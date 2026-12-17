@@ -1,6 +1,6 @@
 # Copy to terraform.tfvars and edit. Keep secrets out of the file:
 #   export TF_VAR_secret_key="$(openssl rand -base64 48)"
-# Guide: https://docs.turbo-ea.org/admin/terraform/
+# Guide: https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/terraform.md
 
 region     = "eu-west-1"
 name       = "turbo-ea"

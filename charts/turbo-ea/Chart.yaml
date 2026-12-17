@@ -13,7 +13,7 @@ type: application
 version: 0.0.0
 appVersion: "0.0.0"
 kubeVersion: ">=1.27.0-0"
-home: https://turbo-ea.org
+home: https://github.com/TommasoChi/turbo-ea
 icon: https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/frontend/public/favicon.png
 sources:
   - https://github.com/TommasoChi/turbo-ea
@@ -23,7 +23,7 @@ keywords:
   - architecture
   - togaf
 maintainers:
-  - name: Vincent Verdet
+  - name: TommasoChi
     url: https://github.com/TommasoChi
 annotations:
   artifacthub.io/license: FSL-1.1-MIT

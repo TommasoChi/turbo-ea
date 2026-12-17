@@ -1,5 +1,5 @@
 # Turbo EA on Google Cloud Run + Cloud SQL for PostgreSQL + Filestore.
-# Guide: https://docs.turbo-ea.org/admin/managed-containers/#google-cloud-run
+# Guide: https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/managed-containers.md#google-cloud-run
 #
 # One Cloud Run service runs the whole stack as sidecars sharing localhost: the
 # edge nginx (ingress container, port 8920) in front of the frontend (8080),

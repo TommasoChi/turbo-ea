@@ -5,7 +5,7 @@
 # (`az aks approuting enable`), a cert-manager ClusterIssuer or an Azure Key
 # Vault certificate is available, and the Flexible Server allows the cluster's
 # VNet (private access) or its outbound IP (public access + firewall rule).
-# Guide: https://docs.turbo-ea.org/admin/kubernetes/#azure-aks
+# Guide: https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/kubernetes.md#azure-aks
 
 publicUrl: https://ea.example.com
 

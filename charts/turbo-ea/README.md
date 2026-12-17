@@ -1,6 +1,6 @@
 # Turbo EA Helm chart
 
-Installs [Turbo EA](https://turbo-ea.org) — backend, frontend, edge nginx and
+Installs [Turbo EA](https://github.com/TommasoChi/turbo-ea) — backend, frontend, edge nginx and
 optionally the MCP server — on any Kubernetes ≥ 1.27 cluster, against a
 PostgreSQL server you provide.
 
@@ -45,4 +45,4 @@ cosign verify ghcr.io/tommasochi/turbo-ea/charts/turbo-ea:<X.Y.Z> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Full guide: <https://docs.turbo-ea.org/admin/kubernetes/>.
+Full guide: <https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/kubernetes.md>.

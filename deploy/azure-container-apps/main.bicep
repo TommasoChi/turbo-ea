@@ -1,5 +1,5 @@
 // Turbo EA on Azure Container Apps + Azure Database for PostgreSQL Flexible Server.
-// Guide: https://docs.turbo-ea.org/admin/managed-containers/#azure-container-apps
+// Guide: https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/managed-containers.md#azure-container-apps
 //
 // One container app runs the whole stack as sidecars sharing localhost: the edge
 // nginx (ingress, port 8920) in front of the frontend (8080), the backend (8000)
