@@ -905,7 +905,6 @@ describe("AppLayout — user menu", () => {
     await waitFor(() => expect(screen.queryByText("Logout")).not.toBeInTheDocument());
   });
 
-
   it("does not offer a Sponsor button in the user menu", async () => {
     const user = userEvent.setup();
     renderLayout();
