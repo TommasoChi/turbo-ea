@@ -40,7 +40,9 @@ STORE_CATALOG_TIMEOUT = 6.0
 #: instance came to see an empty Store tab (#958). The same block hits license
 #: auto-renewal, where it is invisible, so the fix belongs on every store call
 #: rather than on the catalogue alone.
-STORE_USER_AGENT = f"TurboEA/{APP_VERSION} (+https://turbo-ea.org; extension-store)"
+STORE_USER_AGENT = (
+    f"TurboEA/{APP_VERSION} (+https://github.com/TommasoChi/turbo-ea; extension-store)"
+)
 
 
 def store_client(timeout: float) -> httpx.AsyncClient:

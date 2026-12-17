@@ -698,6 +698,11 @@ def test_every_store_call_identifies_itself():
     assert "httpx" not in STORE_USER_AGENT
 
 
+def test_store_user_agent_points_at_the_fork():
+    assert "github.com/TommasoChi/turbo-ea" in STORE_USER_AGENT
+    assert "turbo-ea.org" not in STORE_USER_AGENT
+
+
 def test_a_refusal_is_blocked_and_carries_its_status():
     request = httpx.Request("GET", f"{STORE}/catalog.json")
     response = httpx.Response(403, request=request)
