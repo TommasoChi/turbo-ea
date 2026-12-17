@@ -17,7 +17,7 @@
 - Follow [AGENTS.md](../../../AGENTS.md), [workflow recording](../../../.workflow/README.md), [architecture](../../../dev/ARCHITECTURE.md), [UI guidelines](../../../frontend/UI_GUIDELINES.md), [catalogue](../../../frontend/system-design.md) and [MCP guidelines](../../../dev/MCP_GUIDELINES.md). Main session owns integration, scripts, Git, packaging and monitoring. Assign backend and its API tests to backend-dev, server and its tests to mcp-dev, UI and Vitest to frontend-dev, browser cases to e2e-tester. Record actual agent starts, reported skills, checks, corrections, waits and stops. A task spanning layers has a separate handoff at each boundary. No parallel test suites.
 - Preserve the fork when behaviours conflict. Author English source strings and English docs, run /translate for all ten languages. Obtain approval on exact lines before protected edits, including incoming changes that would otherwise merge cleanly. Already approved content stays intact. A plan approval does not authorize publishing, purchases, deployment, production data access or editing an unapproved protected file.
 - Work only on synthetic data and checkout-specific isolated stacks. No shared or protected instance, live extension installation, external geocoder or live purchase. No VAPT run in this planning session. No local mutation runs. A database exercise uses a disposable test database and a verified rehearsal backup. Rollback before reopening uses the matching code and database. Preserve later writes through corrective reconciliation.
-- Keep the server upload switch off. Keep MCP file contents off by default. Keep the existing authentication, extension ownership, subtype and card checks. Route all UI calls through the current API client and MCP calls through the authenticated existing HTTP client. Separate permission from readiness. Preserve public redaction and private diagram protections.
+- Keep uploads disabled in the target deployment. Exercise both settings only on disposable test fixtures. Keep MCP file contents off by default. Keep the existing authentication, extension ownership, subtype and card checks. Route all UI calls through the current API client and MCP calls through the authenticated existing HTTP client. Separate permission from readiness. Preserve public redaction and private diagram protections.
 - New mandatory policy or routing work outside the approved decision tables, a new native 4.0 model, Draw.io 3.2, Studio history, configurable approvals and extension migration are out of scope. Use the existing contract for duplicate relation IDs during transfer, including its limitations.
 
 ## Review Focus
@@ -34,6 +34,7 @@
 
 The upstream changes overlap the fork in shared routers, models, manifests, tests and translations. The file groups below give primary ownership. Consume only the relevant hunks from a shared file, carry its existing tests forward and keep each interim commit runnable. The same file can appear in several tasks.
 
+- [ ] Update `frontend/src/types/index.ts` with each using task. Add mapping types in T04, the dependency mode union in T05, DiagramNotation in T06, approval policy in T07, PPM fields in T09 and per-card actions in T11. Keep the two stored drawing notations distinct from the three personal modes. Add dashboard kinds only when each widget works. Likewise land the needed backend model registrations, test fixtures and English keys with their first consumers. The register assigns shared files once, without delaying these prerequisites.
 - [ ] Before T01 verify a clean worktree, branch and the two PR ancestors. Fetch refs, record the exact starting HEAD as `before` in the local run notes. Do not follow a moved upstream ref. If main moved, integrate its changes on this branch, recompute counts, migration IDs and review affected decisions first.
 - [ ] Run the following in Git Bash from the worktree root. With these baselines the simulation exits 1 because it reports conflicts. Any other error stops integration. Keep the resulting tree ID for the reviewer, including when the plan commit changes it. Reproduce it from the pinned parents if Git collects the temporary tree.
 
@@ -46,6 +47,7 @@ git diff --name-status "$base" "$incoming"
 git merge-tree --write-tree --name-only --no-messages "$before" "$incoming"
 ```
 
+- [ ] Before the first product edit, preserve verified baseline screenshots or have e2e-tester capture the affected baseline pages using the existing isolated specs on synthetic data. Save each run outside tracked files before starting another Playwright run. Keep the approved mockups as separate target references.
 - [ ] Assign each incoming path to the task register. Compare `git diff "$base" "$incoming" -- <path>` with `git diff "$base" "$before" -- <path>`. For a genuinely new, non-colliding path read the incoming blob. For shared files reuse the compatible upstream change on the fork version. Do not replay upstream migration files at their old numbers. Do not use blanket ours/theirs or a synthetic merge. Track each path as adopted, adapted, superseded or omitted with rationale. Use the path register to locate related files, not as permission to import a whole directory. A conflict already resolved in an earlier task may still appear in T29.
 - [ ] Recheck `cd backend && python -m alembic heads` in the isolated environment. The expected starting result is one head, 225. Adapt upstream 186 → 226 (T02), 187 → 227 (T07), 188 → 228 (T08), 189 → 229 (T09). T10 adds 230 for the fork's role changes. Each revision has exactly the preceding revision as its parent. Keep all applied migrations through 225 byte-identical. Inspect fresh install and upgrade to each new head. The existing 225 check continues to allow only native 3.2 and null for non-native diagrams.
 - [ ] The working order is T01–06 mapping and rendering, T07–11 policies, history and PPM storage, T12–18 interoperability, grids and attachments, T19–27 reporting and application flows, T28–30 packaging, merge and final review. Shared source files require small commits in this order. A failure goes back to its owning task.
@@ -70,16 +72,16 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 | T03 | Expose two mapping contracts in one atomic edit | 3 | 1 |
 | T04 | Edit mappings, stakeholder roles and palette | 22 | 13 |
 | T05 | Resolve record-level Dependencies in three modes | 29 | 14 |
-| T06 | Create and reopen exactly one drawing | 35 | 8 |
+| T06 | Create and reopen exactly one drawing | 36 | 8 |
 | T07 | Install approval policy and lifecycle scoring | 22 | 3 |
-| T08 | Retain and restore Draw.io revisions | 14 | 0 |
+| T08 | Retain and restore Draw.io revisions | 13 | 0 |
 | T09 | Add PPM references on tasks and work packages | 30 | 2 |
 | T10 | Protect Viewer and the assignment matrix | 2 | 2 |
 | T11 | Enforce approval actions on each surface | 22 | 3 |
 | T12 | Preserve extension contracts and test original packages | 7 | 4 |
-| T13 | Transfer settings, policies, mappings and user roles | 13 | 7 |
+| T13 | Transfer settings, policies, mappings and user roles | 11 | 7 |
 | T14 | Deliver diagram tools on both MCP profiles | 3 | 2 |
-| T15 | Unify width persistence and contrast | 127 | 6 |
+| T15 | Unify width persistence and contrast | 129 | 6 |
 | T16 | Limit the PPM risk chooser to permitted columns | 7 | 2 |
 | T17 | Preview files without enabling uploads | 30 | 0 |
 | T18 | Gate the four MCP file tools | 11 | 0 |
@@ -152,18 +154,20 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Implement SPEC 510–530 in order.
 - [ ] Expand nullable version keys, backfill 3.2 and relation tuples, check duplicate null scopes and orphans, install NULLS NOT DISTINCT and versioned foreign keys, switch every existing native query, join, seeder and writer to 3.2 before removing global key uniqueness.
 - [ ] Populate 4.0 from pinned defaults after the switch.
-- [ ] No live dual reads.
+- [ ] No live dual reads. Route existing native consumers through 3.2 before exposing any new settings. Include `backend/app/api/v1/metamodel.py` and the modules `card_type_mapping.py`, `viewpoint_seed.py`, `ldv_creation.py`, `sync_preview.py`, `sync_apply.py` and `filtered_view.py` in `backend/app/services/archimate/`.
+- [ ] Build the native synchronization snapshot from version-filtered rows, never retained legacy columns. Assert `digest_after_4_edit == original_digest`. Changing the 3.2 mapping must cause the outstanding native apply to conflict. Exclude other-profile rows in preview and commit.
+- [ ] Fix the filtered native verb for Access in filtered_view.py. A dormant inverse flag remains visible in raw MCP data, but cannot select reverse_label for native Access. Check this in both filtered-view suites and the T05 rendered view.
 - [ ] Preserve UUIDs, cleared defaults, local subtype keys, native XML, viewpoint links and disabled modules.
 - [ ] Compare a clean synthetic install with a 225 upgrade and second seed.
 - [ ] Verify rollback before reopening.
-- [ ] Adapt test_alembic_186_archimate_mapping.py under the new number.
+- [ ] Adapt test_alembic_186_archimate_mapping.py under the new number. In the 226 upgrade fixture assert `(relationship, inverse) == ("triggering", True)` for a previously unmapped 4.0 self-relation ending in Successor, including a custom type. Exclude extension-owned types, relations and stamped subtypes. Verify non-self keys and overridden or deliberately cleared entries are unchanged on repeat.
 - [ ] Verify the isolated PostgreSQL engine accepts the fork’s existing NULLS NOT DISTINCT constraints from 159 and 222.
 - [ ] Do not rely on the chart comment alone.
 - [ ] Fail preflight on an incompatible engine.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
-./scripts/test.sh --serial tests/services/test_archimate_version_migration.py tests/services/test_enterprise_object_seed.py tests/api/test_archimate_catalogue_version.py tests/services/test_archimate_sync_migration.py tests/services/test_alembic_226_versioned_mappings.py
+./scripts/test.sh --serial tests/services/test_archimate_version_migration.py tests/services/test_enterprise_object_seed.py tests/api/test_archimate_catalogue_version.py tests/services/test_archimate_sync_migration.py tests/services/test_alembic_226_versioned_mappings.py tests/services/test_archimate_filtered_view.py tests/api/test_archimate_filtered_view.py tests/api/test_archimate_sync_concurrency.py tests/services/test_archimate_sync_apply.py tests/services/test_archimate_sync_preview.py
 ```
 
 - [ ] Complete the independent review and commit T02 after fixes and rechecks.
@@ -186,15 +190,16 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
     `assert response.status_code == 409 and after == concurrent_snapshot and audit_delta == 0`
 
 - [ ] Run the focused checks first and record the baseline.
-- [ ] Reuse the current type and relation edit endpoints.
+- [ ] Reuse the current type and relation edit endpoints. Extend `backend/app/schemas/metamodel_type.py` with the supplied-field, mapping and precondition schemas. Confirm the full request survives validation and regenerate the API definition.
 - [ ] Compare expected_default_mapping_id and a new expected_mappings object keyed by edited profile and stable scope with original nullable fields, plus expected_fields for edited parent values, only on the integrated edit.
-- [ ] Keep legacy single-profile callers working.
+- [ ] Keep legacy single-profile callers working. Reject missing original-value checks in a combined edit, but preserve legacy single-profile preconditions. Test a conflict on each side and a concurrent explicit clear.
 - [ ] Serialize all writers on the same parent row.
 - [ ] Validate ownership, both drafts and audit in one transaction.
 - [ ] Explicit null clears one scope, omission preserves.
 - [ ] Accept Access, Read, Write, ReadWrite or crud for 4.0 access.
 - [ ] Default to Access on entry, retain on omission, clear on exit.
-- [ ] Keep native require_version rejecting 4.0.
+- [ ] Keep native require_version rejecting 4.0. In `backend/app/api/v1/metamodel.py` apply the T02 Successor exception when Supports Lineage first creates the relation type only. Cover initial creation, unhide, repeated enable, clear and legacy import in `test_metamodel.py` and T13. Do not infer this mapping from arbitrary form edits.
+- [ ] Share the 3.2 shape preference across Card Types and Card Mapping. Resolve exact subtype first. Only absent scope falls through to type. Ambiguity or ineligibility must stay visible. A sole eligible shape resolves automatically and clearing a preference preserves its associations. For 4.0 clear a subtype override to inherit its type.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
@@ -228,7 +233,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
     `expect([callsAfterSwitch, callsAfterRole, callsAfterRetry]).toEqual([[], ['role'], ['role','type','type']])`
 
 - [ ] Run the focused checks first and record the baseline.
-- [ ] Retain drafts on profile switch and on failure.
+- [ ] Retain drafts on profile switch and on failure. Start at 3.2 when available. Require admin.metamodel. Focus the first invalid profile on failure. Show the 3.2 Access inverse switch disabled and off without changing a dormant stored value.
 - [ ] Ask about each outstanding role before any header write.
 - [ ] Save role only, discard only that draft or cancel.
 - [ ] Require another Save to submit type and both drafts.
@@ -239,7 +244,8 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] PATCH color with expected_color independently.
 - [ ] Keep other successes after 409 type_color_changed.
 - [ ] Refresh before retry.
-- [ ] Use the imported picker for 4.0, label simulated CRUD separately, keep Assignment distinct from Access and never infer ownership.
+- [ ] Keep the existing native picker and icon at their AREA paths. Port the incoming components to `frontend/src/features/archimate/drawio4/ArchimateElementPicker.tsx` and `frontend/src/features/archimate/drawio4/ArchimateElementIcon.tsx` with their tests. Port the 4.0 catalogue and fill tokens without shadowing the native renderer or replacing the shared colour constants.
+- [ ] Label simulated CRUD separately, keep Assignment distinct from Access and never infer ownership. In `archimate-metamodel-shapes.spec.ts` exercise both profile drafts, invalid role, cancellation, separate save and palette conflict.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
@@ -257,7 +263,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 **Files**
 
 - Inspect and adapt in AREA · `frontend/src/features/reports/DependencyReport.tsx`, `frontend/src/features/reports/LayeredDependencyView.tsx`, `frontend/src/features/reports/LdvNotationSelect.tsx`, `frontend/src/features/reports/LdvArchimateMarkers.tsx`, `frontend/src/features/reports/ArchimateNodeShape.tsx`, `frontend/src/features/reports/ldvArchimateEdges.ts`, `frontend/src/features/reports/ldvViewModel.ts`, `frontend/src/features/reports/ldvDisplaySettings.ts`, `frontend/src/features/archimate/mapping/resolveMapping.ts`
-- Targeted tests · `frontend/src/features/reports/LayeredDependencyView.test.tsx`, `frontend/src/features/reports/ldvArchimateEdges.test.ts`, `frontend/src/features/reports/LdvArchimateMarkers.test.tsx`, `frontend/src/features/reports/LdvNode.test.tsx`, `frontend/e2e/dependency-view.spec.ts`
+- Targeted tests · `frontend/src/features/reports/LayeredDependencyView.test.tsx`, `frontend/src/features/reports/ldvArchimateEdges.test.ts`, `frontend/src/features/reports/LdvArchimateMarkers.test.tsx`, `frontend/src/features/reports/LdvNode.test.tsx`, `frontend/e2e/dependency-view.spec.ts`, `frontend/src/features/archimate/engine/connectionStyle.test.ts`, `frontend/src/features/archimate/engine/ArchimateRenderer.test.ts`, `frontend/src/features/archimate/mapping/resolveMapping.test.ts`, `frontend/src/features/archimate/mapping/resolveLdvShape.test.ts`, `frontend/e2e/archimate-editor.spec.ts`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `frontend/src/features/reports/` · `ArchimateNodeShape.test.tsx`, `LdvEdge.test.tsx`, `LdvLineStyleSelect.test.tsx`, `LdvLineStyleSelect.tsx`, `LdvNotationSelect.test.tsx`, `archimateSvg.test.ts`, `archimateSvg.ts`, `layeredDependencyLayout.ts`, `ldvDiagramExport.test.ts`, `ldvDiagramExport.ts`, `ldvDisplaySettings.test.ts`, `ldvEdgeGeometry.test.ts`, `ldvEdgeGeometry.ts`, `ldvLineStyle.test.ts`, `ldvLineStyle.ts`, `ldvViewModel.test.ts`
 
@@ -268,7 +274,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
     `expect([read32,write32,both32,generic32,reversedRead40]).toEqual(['source','target','both','none','target'])`
 
 - [ ] Run the focused checks first and record the baseline.
-- [ ] Keep one filtered graph.
+- [ ] Keep one filtered graph. On mapping discovery failure retain the preference, offer Retry and disable only creation with the unavailable mapping. A legacy drawing containing `data.notation=archimate` means 4.0, independently of the user's old personal preference.
 - [ ] Standard groups by pair and type.
 - [ ] Each detailed ArchiMate view draws each visible saved ID.
 - [ ] Resolve subtype then type within the profile, retain Standard fallback and reason.
@@ -279,12 +285,14 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Exercise both entry points and account switch.
 - [ ] For explicit Flow, forward, reverse or bidirectional wins over inversion.
 - [ ] Keep the upstream directed Association separate from arrowless Association.
-- [ ] Freeze viewport, bends and dragged positions when switching modes.
+- [ ] Freeze viewport, bends and dragged positions when switching modes. Verify one Standard summary versus two distinct record IDs on both hosts, including opposite and hidden records.
+- [ ] Correct `connectionStyle(type, opts): ConnectionStyle` in `frontend/src/features/archimate/engine/connectionStyle.ts`. Preserve the dotted line. In native 3.2 set sourceMarker only for Read, targetMarker only for Write, both for ReadWrite and neither for explicit Access. Use arrow-open. In `ArchimateRenderer.ts` render legacy XML missing accessType as Write without inserting an attribute, changing endpoint IDs or saving. Keep the Draw.io marker code separate.
+- [ ] Replace the inverted native assertions in the engine tests below. For Read assert `expect([style.sourceMarker, style.targetMarker]).toEqual(['arrow-open', null])`. Compare rendered arrowheads for all four modes and omitted accessType on reopen. Check all 16 CRUD combinations per profile on card and report, incoming traversal, dormant inverse flags and fixed mode precedence. Repeat across export and reopen in T06. Preserve the canonical native verb on filtered views and raw inverse on the T14 MCP response.
 - [ ] Preserve access-filtered records off screen.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
-(cd frontend && npm run test:run -- src/features/reports/LayeredDependencyView.test.tsx src/features/reports/ldvArchimateEdges.test.ts src/features/reports/LdvArchimateMarkers.test.tsx src/features/reports/LdvNode.test.tsx)
+(cd frontend && npm run test:run -- src/features/reports/LayeredDependencyView.test.tsx src/features/reports/ldvArchimateEdges.test.ts src/features/reports/LdvArchimateMarkers.test.tsx src/features/reports/LdvNode.test.tsx src/features/archimate/engine/connectionStyle.test.ts src/features/archimate/engine/ArchimateRenderer.test.ts src/features/archimate/mapping/resolveMapping.test.ts src/features/archimate/mapping/resolveLdvShape.test.ts)
 ```
 
 - [ ] Complete the independent review and commit T05 after fixes and rechecks.
@@ -298,13 +306,13 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 **Files**
 
 - Inspect and adapt in AREA · `frontend/src/features/diagrams/CreateDiagramDialog.tsx`, `frontend/src/features/diagrams/DiagramEditor.tsx`, `frontend/src/features/diagrams/DiagramViewer.tsx`, `frontend/src/features/diagrams/DiagramsPage.tsx`, `frontend/src/features/diagrams/drawio-shapes.ts`, `frontend/src/features/diagrams/staleCheck.ts`, `frontend/src/features/diagrams/expandChildren.ts`, `frontend/src/features/reports/ldvDiagramExport.ts`, `backend/app/api/v1/diagrams.py`, `backend/app/schemas/diagrams.py`
-- Reuse from upstream · `frontend/src/features/diagrams/notation.ts`
+- Reuse from upstream · `frontend/src/features/diagrams/notation.ts`, `frontend/src/features/diagrams/editorOwnedWrite.ts`, `frontend/src/features/diagrams/pageSideTables.ts`
 - Targeted tests · `backend/tests/api/test_diagrams_archimate_kind.py`, `backend/tests/api/test_archimate_ldv_creation.py`, `backend/tests/services/test_archimate_ldv_creation.py`, `backend/tests/api/test_archimate_sync.py`, `frontend/src/features/diagrams/CreateDiagramDialog.test.tsx`, `frontend/src/features/reports/ldvDiagramExport.test.ts`, `frontend/e2e/diagram-archimate.spec.ts`, `frontend/e2e/archimate-sync.spec.ts`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `backend/tests/api/` · `test_diagrams.py`
   - `frontend/e2e/` · `diagram-pages.spec.ts`
   - `frontend/scripts/` · `gen-archimate-icons.mjs`
-  - `frontend/src/features/diagrams/` · `DiagramEditor.notation.test.tsx`, `DiagramEditor.notationLines.test.tsx`, `DiagramEditor.ownedWrites.test.tsx`, `DiagramEditor.pages.test.tsx`, `DiagramEditor.versions.test.tsx`, `DiagramViewer.test.tsx`, `ExpandMenu.tsx`, `PublicDiagramPage.test.tsx`, `archimateEnds.parity.test.ts`, `drawio-shapes.archimateLines.test.ts`, `drawio-shapes.graph.test.ts`, `drawio-shapes.mutation.test.ts`, `drawio-shapes.test.ts`, `expandChildren.test.ts`, `groupMemory.test.ts`, `groupMemory.ts`, `notation.test.ts`, `pageSideTables.test.ts`, `pageSideTables.ts`, `viewerSrc.test.ts`, `viewerSrc.ts`
+  - `frontend/src/features/diagrams/` · `DiagramEditor.notation.test.tsx`, `DiagramEditor.notationLines.test.tsx`, `DiagramEditor.ownedWrites.test.tsx`, `DiagramEditor.pages.test.tsx`, `DiagramViewer.test.tsx`, `ExpandMenu.tsx`, `PublicDiagramPage.test.tsx`, `archimateEnds.parity.test.ts`, `drawio-shapes.archimateLines.test.ts`, `drawio-shapes.graph.test.ts`, `drawio-shapes.mutation.test.ts`, `drawio-shapes.test.ts`, `expandChildren.test.ts`, `groupMemory.test.ts`, `groupMemory.ts`, `notation.test.ts`, `pageSideTables.test.ts`, `editorOwnedWrite.test.ts`, `viewerSrc.test.ts`, `viewerSrc.ts`
 
 **Interfaces** · Use T05. Preserve onCreateDiagram, native viewpoint selection and kind checks. Draw.io stores data.notation separately from diagrams.archimate_version. Keep the upstream library pinned to 32.7.10.
 
@@ -318,13 +326,14 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Confirm aggregated group export to Draw.io and disable Studio there.
 - [ ] Keep pending IDs, cardSubtype, pages, labels, original edge relation and unsynced opacity.
 - [ ] No automatic redraw or inventory mutation.
-- [ ] Preserve stale submission checks and native Sync.
+- [ ] Preserve stale submission checks and native Sync. Open a managed drawing if it exists. Otherwise use the supplied callback once, with no second create on callback failure. Export proposals as freeforms and aggregate edges as counts. Keep both toolbar actions and the Studio viewpoint review.
+- [ ] Test explicit reapplication, confirmation, cancellation and Undo across appearance and notation. Verify the next save uses the restored notation. For a failed callback assert one invocation and zero fallback requests. For an existing managed drawing assert zero create requests. A failed linked-card lookup aborts the redraw. Preserve hidden or manual shapes without disclosing data, show skipped lines, leave pending lines half opaque and never start Sync.
 - [ ] Test reopening after mappings change, switching notation both ways, restricted menus and public rendering.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
 ./scripts/test.sh --serial tests/api/test_diagrams_archimate_kind.py tests/api/test_archimate_ldv_creation.py tests/services/test_archimate_ldv_creation.py tests/api/test_archimate_sync.py
-(cd frontend && npm run test:run -- src/features/diagrams/CreateDiagramDialog.test.tsx src/features/reports/ldvDiagramExport.test.ts)
+(cd frontend && npm run test:run -- src/features/diagrams/CreateDiagramDialog.test.tsx src/features/reports/ldvDiagramExport.test.ts src/features/diagrams/pageSideTables.test.ts src/features/diagrams/editorOwnedWrite.test.ts src/features/diagrams/DiagramEditor.ownedWrites.test.tsx)
 ```
 
 - [ ] Complete the independent review and commit T06 after fixes and rechecks.
@@ -362,10 +371,10 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Ended links count only from the card end date inclusive.
 - [ ] Evaluate each endpoint separately on UTC day changes.
 - [ ] Keep active-only formula and reporting semantics.
-- [ ] Extend daily sweep and use dataQualityCanonicalRescoreDoneV9 once after V8.
+- [ ] Extend daily sweep and use dataQualityCanonicalRescoreDoneV9 once after V8. Inject a scoring failure and assert V9 is absent. Restart, require exactly one successful rescore and marker, then zero additional updates on another restart.
 - [ ] Adapt the upstream policy migration test and verify restart idempotence.
 - [ ] Test 69.5 and 69.4 at 70.
-- [ ] Keep the existing sweep catch-up, non-archived selection, PPM preservation, no user-edit events.
+- [ ] Keep the existing sweep catch-up, non-archived selection, PPM preservation and no user-edit events. Include a card reaching its own end of life with no relation change and test both directions at UTC midnight.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
@@ -385,12 +394,12 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 - Inspect and adapt in AREA · `backend/app/api/v1/diagrams.py`, `frontend/src/features/diagrams/DiagramEditor.tsx`
 - Create · `backend/alembic/versions/228_diagram_versions.py`
-- Reuse from upstream · `backend/app/models/diagram_version.py`, `backend/app/services/diagram_versions.py`, `frontend/src/features/diagrams/DiagramVersionsDialog.tsx`, `frontend/src/features/diagrams/diagramDraft.ts`, `frontend/src/features/diagrams/editorOwnedWrite.ts`, `frontend/src/features/diagrams/pageSideTables.ts`
+- Reuse from upstream · `backend/app/models/diagram_version.py`, `backend/app/services/diagram_versions.py`, `frontend/src/features/diagrams/DiagramVersionsDialog.tsx`, `frontend/src/features/diagrams/diagramDraft.ts`
 - Targeted tests · `backend/tests/api/test_diagram_versions.py`, `backend/tests/services/test_diagram_versions.py`, `frontend/src/features/diagrams/DiagramVersionsDialog.test.tsx`, `frontend/e2e/diagram-versions.spec.ts`, `frontend/e2e/diagram-draft.spec.ts`, `frontend/e2e/diagram-pages.spec.ts`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `backend/alembic/versions/` · `188_diagram_versions.py`
   - `backend/app/models/` · `__init__.py`
-  - `frontend/src/features/diagrams/` · `diagramDraft.test.ts`, `editorOwnedWrite.test.ts`
+  - `frontend/src/features/diagrams/` · `diagramDraft.test.ts`, `DiagramEditor.versions.test.tsx`
 
 **Interfaces** · Port 188 as 228_diagram_versions.py after 227. Reuse upstream list, detail and restore routes below /diagrams/{diagram_id}/versions. Require diagrams.manage, a matching parent and kind drawio on every operation. Return 404 for private boRelationship.
 
@@ -416,7 +425,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 ```bash
 ./scripts/test.sh --serial tests/api/test_diagram_versions.py tests/services/test_diagram_versions.py
-(cd frontend && npm run test:run -- src/features/diagrams/DiagramVersionsDialog.test.tsx)
+(cd frontend && npm run test:run -- src/features/diagrams/DiagramVersionsDialog.test.tsx src/features/diagrams/DiagramEditor.versions.test.tsx src/features/diagrams/diagramDraft.test.ts)
 ```
 
 - [ ] Complete the independent review and commit T08 after fixes and rechecks.
@@ -487,7 +496,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Use businessProduct for Service.
 - [ ] Admin retains all actions.
 - [ ] Responsible has only approve on Organization.
-- [ ] Test positive and negative scopes, legacy imports in T13 and repeat upgrade.
+- [ ] Test positive and negative scopes and repeat upgrade. Verify legacy imports when T13 lands.
 - [ ] Do not edit 206.
 - [ ] Deny archive and delete, preserve the bootstrap Admin.
 - [ ] Use exact untouched template equality after normalization, never is_system alone.
@@ -534,7 +543,8 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Preserve authorized REJECTED and BROKEN, omit a manual Break action.
 - [ ] Keep Excel semantics.
 - [ ] Show eligible counts and per-row results.
-- [ ] Test membership revocation after preview.
+- [ ] After acquiring the write lock re-read permissions, current assignments and subtype. Revoke a grant between preview and commit on a quality-ready card. Verify HTTP 403, unchanged status and no success notification. Also test a non-admin Organization custom grant that attempts to widen the exception.
+- [ ] Check authorized and unauthorized REJECTED and BROKEN on incomplete cards in REST and MCP. In create_cards_bulk compare per-row downgrades and reasons. In transition_card_lifecycle check approval_refused, distinguish gate_checked=false from a successful gate and test a separate readiness failure.
 - [ ] Update transition_card_lifecycle guidance, tool responses and backend tests, including a quality-ready Process Designer denial with unchanged status.
 - [ ] Run these checks and the related cases in the additional paths.
 
@@ -555,7 +565,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - Inspect and adapt in AREA · `backend/app/services/extensions/sdk.py`, `backend/app/services/extensions/data_service.py`, `backend/app/services/extensions/contribution_guard.py`, `frontend/src/lib/extensionHost.tsx`, `backend/app/api/v1/extensions.py`
 - Targeted tests · `backend/tests/services/test_extension_sdk.py`, `backend/tests/services/test_extension_sdk_bridges.py`, `backend/tests/services/test_extension_card_write_bridge.py`, `backend/tests/services/test_extension_native_reauthorization.py`, `frontend/src/lib/extensionHost.test.tsx`, `mcp-server/tests/test_extension_tools.py`
 
-**Interfaces** · Use one backend SDK 1.23 and UI host 1.47. Merge AREA exports extension_context, ExtensionRequestContext, ExtensionBridgeError, CardRef, CoreQueryGateway, ApplicationCandidate, ResolvedCard. Keep existing import paths, major-version checks, plugin-owned data and host checks from T03 and T11. Retain backend import locations, add width helpers only when T15 lands.
+**Interfaces** · Prepare backend SDK 1.23 and keep UI host 1.19 advertised until T15. Expose backend 1.23 only once the server surface and compatibility checks pass. Merge AREA exports extension_context, ExtensionRequestContext, ExtensionBridgeError, CardRef, CoreQueryGateway, ApplicationCandidate, ResolvedCard. Keep existing import paths, major-version checks, plugin-owned data and host checks from T03 and T11. Retain backend import locations, add width helpers only when T15 lands.
 
 - [ ] Add or extend `test_extension_compatibility` in the relevant test file. Expected assertion
 
@@ -568,7 +578,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Record missing packages as unverified.
 - [ ] Block release on incompatibility.
 - [ ] No migration or disabling extensions.
-- [ ] Re-run the UI package checks after T15 exposes grid helpers.
+- [ ] Defer host width helper exports and their UI acceptance to T15. Re-run the three package checks there.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
@@ -589,13 +599,12 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - Targeted tests · `backend/tests/services/test_workspace_applier_exact.py`, `backend/tests/services/test_workspace_io_roundtrip.py`, `backend/tests/services/test_workspace_io_unit.py`, `backend/tests/services/test_workspace_missing_extensions.py`, `frontend/src/features/admin/WorkspaceTransferAdmin.test.tsx`, `backend/tests/services/test_extension_secrets.py`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `backend/tests/api/` · `test_settings.py`
-  - `frontend/src/features/ea-delivery/initiatives/` · `InitiativeWorkspace.test.tsx`, `InitiativeWorkspace.tsx`
 
 **Interfaces** · Consume T02–03, T07–12. Keep preview/apply and full/selective policy identical where supported. Use clean_policy_row for approval settings. Retain the current relation matching contract. Round-trip PPM links and use the exact SPEC mapping import matrix.
 
 - [ ] Add or extend `test_viewer_fallback` in the relevant test file. Expected assertion
 
-    `assert created_roles == ['member'] and missing_user_blocked and viewer_archived and destination_markers == original_markers and preview_writes == 0`
+    `assert created_roles == ['member'] and missing_user_blocked and viewer_state in ('missing', 'archived') and destination_markers == original_markers and preview_writes == 0`
 
 - [ ] Run the focused checks first and record the baseline.
 - [ ] Exclude every dataQualityCanonicalRescoreDone marker on import and both exports.
@@ -606,13 +615,13 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] New users inactive.
 - [ ] Keep explicitly requested active roles, else active Viewer only.
 - [ ] If unavailable, block that account and continue.
-- [ ] Recheck at apply.
+- [ ] Parameterize missing and archived Viewer separately. Recheck at apply after changing availability since preview. Preserve active requested roles, report unresolved dependent assignments and retry after recovery without duplicate users. Ignore incoming archive and system flags.
 - [ ] Report sorted distinct missing_extensions for absent or removed installations only.
 - [ ] Keep selective import behaviour.
 - [ ] Exercise preview with no writes, complete and selective rescoring and re-import.
 - [ ] A blank policy switch preserves, a blank threshold clears, an invalid value is reported and skipped individually.
 - [ ] Preserve 4.0 explicit blank semantics and keep instance-local native choices.
-- [ ] Recompute all active cards on full import (Organization for Admin only).
+- [ ] Recompute derived fields and quality on all non-archived cards on full import (Organization for Admin only).
 - [ ] Use §3.1 triggers on selective import.
 - [ ] Show the extension link only for authorized users.
 - [ ] Preserve type element, subtype override, relation, inverse and mode on 4.0 round trip.
@@ -650,18 +659,18 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
     `assert writes_after_preview == 0 and selected_tools == ['create_archimate_diagram'] and wrong_editor_calls == 0 and read_count_per_update == 1`
 
 - [ ] Run the focused checks first and record the baseline.
-- [ ] Apply the decision table and recovery sequence in SPEC 653–693.
+- [ ] Apply the decision table and recovery sequence in SPEC 653–693. Test schema discovery and text fallback on both hosts, cancellation, unsupported old servers and each supported destination. Pass `notation` as `standard` or `archimate` for Draw.io. An omitted argument preserves legacy Standard. No additional confirmation token for a single diagram.
 - [ ] Ask before generating XML when ambiguous.
 - [ ] Never generate two diagrams.
 - [ ] Restrict listing by kind.
 - [ ] Check current kind once before each update including name-only.
 - [ ] Refuse filtered native edits, keep expected_digest after Sync.
-- [ ] Metadata PATCH omits data.
+- [ ] Metadata PATCH omits data. Update TestUpdateDiagramKeepsItsSettings in `mcp-server/tests/test_write_tools_v2.py` to expect one authorized read even on rename. Test standalone validation when Studio is off and a commit refused after a valid preview.
 - [ ] Preserve Draw.io data keys except xml and card_refs on XML replacement.
 - [ ] Preview dry_run=True, validate native XML without granting write permission, stop on backend_ignored_dry_run.
 - [ ] Confirm and submit once.
 - [ ] Reconcile uncertain commits by ID and history.
-- [ ] No automatic retry.
+- [ ] No automatic retry. Implement the entire MCP acceptance matrix at SPEC 822–826. Verify a legacy server without 4.0, text fallback, authorized catalogue reads with Studio off, denial at commit after viewpoint revocation, archimate_access_mode in the 4.0 relation tool and resource, type inheritance in both type surfaces, unchanged 3.2 response and no new revision after dry run.
 - [ ] Verify the resource URIs turbo-ea://types and turbo-ea://relation-types, list_diagrams default drawio versus archimate and all, get_diagram, get_archimate_mapping and list_viewpoints.
 - [ ] Preserve batch_id, kept_data_keys and get_change_history recovery.
 - [ ] The MCP server owns XML format detection before previews and commits.
@@ -683,7 +692,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 - Inspect and adapt in AREA · `frontend/src/components/grid/useColumnFreeze.ts`, `frontend/src/features/inventory/InventoryPage.tsx`, `frontend/src/features/inventory/InventoryFilterSidebar.tsx`, `frontend/src/features/ea-delivery/AdrGrid.tsx`, `frontend/src/features/admin/UsersAdmin.tsx`, `frontend/src/features/grc/risk/RiskFilterSidebar.tsx`, `frontend/src/theme/tokens.ts`, `frontend/src/lib/extensionHost.tsx`, `frontend/UI_GUIDELINES.md`, `frontend/src/theme/index.ts`, `frontend/src/features/reports/heatScale.ts`, `frontend/src/features/diagrams/DiagramsPage.tsx`
 - Reuse from upstream · `frontend/src/components/grid/columnWidths.ts`, `frontend/src/components/grid/useColumnWidths.ts`, `frontend/src/components/grid/TruncatedText.tsx`, `frontend/src/components/grid/ColumnsResetMenu.tsx`, `frontend/src/hooks/useReadableColor.ts`
-- Targeted tests · `frontend/src/components/grid/columnWidths.test.ts`, `frontend/src/components/grid/useColumnWidths.test.tsx`, `frontend/src/features/inventory/InventoryWidthPersistence.test.tsx`, `frontend/src/features/ea-delivery/AdrGrid.test.tsx`, `frontend/src/hooks/useReadableColor.test.tsx`, `frontend/src/features/grc/risk/RiskFilterSidebar.test.tsx`, `frontend/e2e/grid-hover-title.spec.ts`
+- Targeted tests · `frontend/src/components/grid/columnWidths.test.ts`, `frontend/src/components/grid/useColumnWidths.test.tsx`, `frontend/src/features/inventory/InventoryWidthPersistence.test.tsx`, `frontend/src/features/ea-delivery/AdrGrid.test.tsx`, `frontend/src/hooks/useReadableColor.test.tsx`, `frontend/src/features/grc/risk/RiskFilterSidebar.test.tsx`, `frontend/e2e/grid-hover-title.spec.ts`, `frontend/src/features/ea-delivery/initiatives/InitiativeWorkspace.test.tsx`, `frontend/src/components/grid/useColumnWidths.sourceScan.test.ts`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `frontend/src/components/` · `AiSuggestPanel.tsx`, `CardLogoAvatar.test.tsx`, `CardLogoAvatar.tsx`, `EolLinkSection.tsx`, `IconPicker.test.tsx`, `IconPicker.tsx`, `OriginChip.test.tsx`, `OriginChip.tsx`, `SearchDialog.tsx`
   - `frontend/src/components/filters/` · `stateChipSx.test.ts`, `stateChipSx.ts`
@@ -710,6 +719,8 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 **Interfaces** · Keep upstream columnWidths helpers and useColumnWidths. Snapshot carries sorting only after legacy width migration. Reuse AREA bookmark layout, role filtering and stable IDs. Document the width rule in the existing guidelines with approval.
 
+- [ ] Wire useColumnWidths into `frontend/src/features/ppm/PpmRiskGrid.tsx` and `frontend/src/features/admin/ResourcesAdmin.tsx` here for the all-grid source scan. T16 adds the permission-aware counts and T17 the file previews. Never exclude grids from the scan.
+- [ ] Apply the contrast changes in `frontend/src/features/ea-delivery/initiatives/InitiativeWorkspace.tsx` and verify `frontend/src/features/ea-delivery/initiatives/InitiativeWorkspace.test.tsx` here and again in T26.
 - [ ] Add or extend `test_width_after_rebuild` in the relevant test file. Expected assertion
 
     `expect([afterSort.width,afterReopen.width,resizeWrites,hiddenEmailRendered]).toEqual([216,216,0,false])`
@@ -720,14 +731,14 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Apply the complete §9 table including risk, resources, audit, user, diagram and collaboration views.
 - [ ] Preserve withheld emails, read-only menus, extension rendering and sort through rebuilds.
 - [ ] Check hover only for clipped content, keyboard access, both themes and frozen/scrollable header alignment.
-- [ ] Expose ColumnsResetMenu and loadAgGrid() helpers on T12 host.
+- [ ] Expose ColumnsResetMenu, useColumnWidths, TruncatedText and titleWhenTruncated through the T12 host following upstream loadAgGrid(). Test the helpers, recheck all three unchanged packages and only then advertise UI 1.47. If any check fails, keep 1.19 and fix the compatibility issue first.
 - [ ] Preserve renderCardMenu guard on filtered native diagrams.
 - [ ] A saved Owner width of 180 overrides local 300 without affecting Reference 250.
 - [ ] For turboea_inventory only persist completed manual widths, ignore auto sizing, retain pending view preferences on reset of visibility alone.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
-(cd frontend && npm run test:run -- src/components/grid/columnWidths.test.ts src/components/grid/useColumnWidths.test.tsx src/features/inventory/InventoryWidthPersistence.test.tsx src/features/ea-delivery/AdrGrid.test.tsx src/hooks/useReadableColor.test.tsx src/features/grc/risk/RiskFilterSidebar.test.tsx)
+(cd frontend && npm run test:run -- src/components/grid/columnWidths.test.ts src/components/grid/useColumnWidths.test.tsx src/features/inventory/InventoryWidthPersistence.test.tsx src/features/ea-delivery/AdrGrid.test.tsx src/hooks/useReadableColor.test.tsx src/features/grc/risk/RiskFilterSidebar.test.tsx src/lib/extensionHost.test.tsx src/components/grid/useColumnWidths.sourceScan.test.ts src/features/ea-delivery/initiatives/InitiativeWorkspace.test.tsx)
 ```
 
 - [ ] Complete the independent review and commit T15 after fixes and rechecks.
@@ -769,7 +780,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 - Inspect and adapt in AREA · `frontend/src/features/cards/sections/ResourcesTab.tsx`, `frontend/src/features/admin/ResourcesAdmin.tsx`, `frontend/src/features/ea-delivery/DecisionFilesSection.tsx`
 - Reuse from upstream · `frontend/src/components/filePreview/FilePreviewDialog.tsx`, `frontend/src/lib/fileDownload.ts`, `frontend/src/lib/filePreview.ts`, `frontend/src/components/filePreview/sheetData.ts`
-- Targeted tests · `frontend/src/components/filePreview/FilePreviewDialog.test.tsx`, `frontend/src/lib/filePreview.test.ts`, `frontend/src/components/filePreview/sheetData.test.ts`, `frontend/src/components/filePreview/pdfZoom.test.ts`, `frontend/e2e/file-preview.spec.ts`
+- Targeted tests · `frontend/src/components/filePreview/FilePreviewDialog.test.tsx`, `frontend/src/lib/filePreview.test.ts`, `frontend/src/components/filePreview/sheetData.test.ts`, `frontend/src/components/filePreview/pdfZoom.test.ts`, `frontend/e2e/file-preview.spec.ts`, `backend/tests/api/test_file_attachments.py`, `backend/tests/api/test_adr_files.py`, `backend/tests/api/test_document_images.py`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `frontend/src/components/filePreview/` · `ImagePreview.test.tsx`, `ImagePreview.tsx`, `PdfPreview.test.tsx`, `PdfPreview.tsx`, `PreviewLoading.tsx`, `PreviewUnavailable.tsx`, `SheetPreview.test.tsx`, `SheetPreview.tsx`, `TextPreview.test.tsx`, `TextPreview.tsx`, `delimitedText.test.ts`, `delimitedText.ts`, `pdfZoom.ts`, `pdfjs.test.ts`, `pdfjs.ts`
   - `frontend/src/features/admin/` · `ResourcesAdmin.page.test.tsx`, `ResourcesFilterSidebar.test.tsx`, `ResourcesFilterSidebar.tsx`
@@ -790,10 +801,11 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] DOCX and PPTX remain download-only.
 - [ ] Test disabled uploads, unreadable content, fast switching, closing, revocation between opens and removal.
 - [ ] Revoke stale URLs and ignore obsolete responses.
-- [ ] Include keyboard dismissal.
+- [ ] Include keyboard dismissal. Use isolated synthetic fixtures with uploads on and off without changing deployment settings. backend-dev verifies the three authenticated routes for T17–18 with matching, mismatched and revoked access. Re-run the same backend cases after T18 alongside mcp-dev’s HTTP client tests.
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
+./scripts/test.sh --serial tests/api/test_file_attachments.py tests/api/test_adr_files.py tests/api/test_document_images.py
 (cd frontend && npm run test:run -- src/components/filePreview/FilePreviewDialog.test.tsx src/lib/filePreview.test.ts src/components/filePreview/sheetData.test.ts src/components/filePreview/pdfZoom.test.ts)
 ```
 
@@ -811,18 +823,18 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `mcp-server/tests/` · `file_samples.py`
 
-**Interfaces** · Reuse current routes as the caller. Expose get_card_files(card_id), read_card_file(card_id,file_id), read_adr_file(adr_id,file_id), get_document_image(document_type,image_id). Keep get_card_documents for links. Use MCP_FILE_CONTENT_ENABLED=false on absence. Keep the four registrations discoverable.
+**Interfaces** · Reuse current routes as the caller. Expose get_card_files(card_id), read_card_file(card_id, file_id, offset=0, max_chars=20000), read_adr_file(adr_id, file_id, offset=0, max_chars=20000), get_document_image(document_type,image_id). Keep get_card_documents for links. Use MCP_FILE_CONTENT_ENABLED=false on absence. Keep the four registrations discoverable.
 
 - [ ] Add or extend `test_disabled_content` in the relevant test file. Expected assertion
 
-    `assert status == 'file_reading_disabled' and byte_requests == 0 and authorized_metadata and builtin_count == 94`
+    `assert summary['error'] == 'file_reading_disabled' and byte_requests == 0 and authorized_metadata and builtin_count == 94`
 
 - [ ] Run the focused checks first and record the baseline.
 - [ ] Return file_reading_disabled before fetching bytes for the three content tools when off.
 - [ ] Check authentication, card, subtype, documents.view, adr.view or soaw.view on every window as appropriate.
 - [ ] Deny mismatches, missing files and revoked access.
 - [ ] Preserve next_offset, 20000 default characters, 50000 cap, 3145728 image bytes and 512 MiB worker.
-- [ ] Keep metadata and existing text routes independent.
+- [ ] Keep metadata and existing text routes independent. Cover `get_card_documents`, `get_adr` and `list_soaws` hints with both switch values. Use the existing authenticated API client and test metadata responses for authorized and inaccessible resources.
 - [ ] Cover damaged DOCX, notes, unsupported images and scanned PDF without OCR.
 - [ ] Recount built-ins after T09, T11, T12 and T14.
 - [ ] Simulate revocation after offset zero and assert that the second fetch returns no bytes and preserves no cached data.
@@ -859,13 +871,13 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
     `expect([afterUpgrade,smallRadar.kind,series.length]).toEqual([savedLayout,'bar',6])`
 
 - [ ] Run the focused checks first and record the baseline.
-- [ ] Register components once.
+- [ ] Register components once. Include RadarChart, RadarComponent and TitleComponent only where not already registered.
 - [ ] Enforce the §7.1 dimension matrix, small radar fallback and six polygon limit.
 - [ ] Keep labels and drill-through, saved widget rendering, zero values and empty/error states.
-- [ ] Verify unchanged serialized dashboard after upgrade.
+- [ ] Verify unchanged serialized dashboard after upgrade for each of the ten existing kinds. Seed the quality leaderboard, quality radar and Application TIME donut only for new or explicitly reset Overview. Omit the donut when Application or timeModel is unavailable. Skip unresolved queries.
 - [ ] Complete the sixteen kinds through T20–22.
 - [ ] Cover Recent Activity links to authorized diagrams from T08.
-- [ ] No radar drill.
+- [ ] No radar drill. Until T20–22 land, expose only chart kinds with registered renderers and working endpoints. Keep each later widget’s catalogue, query validation and renderer changes together.
 - [ ] Horizontal stacks require two dimensions, preserve vertical stacks.
 - [ ] Run these checks and the related cases in the additional paths.
 
@@ -898,8 +910,8 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Keep zero axes, drop missing axes.
 - [ ] Respect global cost rights even for stakeholder grants.
 - [ ] Sort size descending with null last, X descending then ID, limit 1–500 with default 100.
-- [ ] Verify click-through.
-- [ ] Use minimum diameter for missing size without a fabricated tooltip value.
+- [ ] Verify click-through. Expect a response with dimension_2, points, labels and total, plus folded counts when truncated. Keep the upstream points schema while applying the fork cost filters.
+- [ ] Use minimum diameter for missing size without a fabricated tooltip value. Keep labels restricted to the displayed subset, report total before truncation and test costBudget and costActual against the existing AREA dashboard.
 - [ ] Keep percentage axes at 0–100.
 - [ ] Check portfolio costs.view first, then AREA bulk cost access once for candidates before label generation, totals, ranking and top truncation even for size alone.
 - [ ] Test hidden high-cost record and zero-cost Initiative.
@@ -952,7 +964,8 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 - Inspect and adapt in AREA · `backend/app/api/v1/dashboards.py`, `frontend/src/features/dashboard/widgets/ChartWidget.tsx`
 - Reuse from upstream · `backend/app/services/dashboard_places.py`, `backend/app/services/geo_gazetteer.py`, `backend/app/services/data/gazetteer.tsv.gz`, `frontend/src/features/dashboard/customize/sections/MapSection.tsx`, `frontend/src/components/charts/worldMap.ts`
-- Targeted tests · `backend/tests/api/test_dashboards_places.py`, `backend/tests/services/test_dashboard_places.py`, `backend/tests/services/test_geo_gazetteer.py`, `frontend/src/features/dashboard/charts/buildMap.test.ts`, `frontend/src/features/dashboard/widgets/ChartWidget.map.test.tsx`, `frontend/src/features/dashboard/customize/sections/MapSection.test.tsx`, `frontend/e2e/dashboard-sync.spec.ts`
+- Inspect and adapt in AREA · `backend/app/services/dashboard_service.py`, `backend/app/services/card_read_scope.py`, `backend/app/api/v1/cards.py`, `frontend/src/features/dashboard/Dashboard.tsx`
+- Targeted tests · `backend/tests/api/test_dashboards.py`, `frontend/src/features/dashboard/Dashboard.test.tsx`, `backend/tests/api/test_dashboards_places.py`, `backend/tests/services/test_dashboard_places.py`, `backend/tests/services/test_geo_gazetteer.py`, `frontend/src/features/dashboard/charts/buildMap.test.ts`, `frontend/src/features/dashboard/widgets/ChartWidget.map.test.tsx`, `frontend/src/features/dashboard/customize/sections/MapSection.test.tsx`, `frontend/e2e/dashboard-sync.spec.ts`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `frontend/scripts/` · `gen-gazetteer.mjs`
 
@@ -963,7 +976,10 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
     `assert totals_for_complete_partial_empty_children == [100,60,100] and hidden_ancestor not in response_paths`
 
 - [ ] Run the focused checks first and record the baseline.
-- [ ] Filter before grouping, subtree selection or sample selection.
+- [ ] Apply reports.ea_dashboard and bulk AREA module, subtype, inherited and active-card checks before resolving any branch. For cost size apply both T20 checks and fiscal rules before selecting descendants, samples, markers or totals.
+- [ ] In dashboard serialization for every reader including managers, omit unreadable saved branches. Return a per-widget availability marker outside persisted configuration. Show the map unavailable, without a fallback request. Reject ambiguous paths. Never leak a hidden ancestor through picker, response, tooltip or error.
+- [ ] On full widget PATCH match the prior entry by dashboard and stable widget ID, recheck actual permissions, retain the previous server-side branch when unavailable and reject unauthorized filter replacement. Ignore client availability flags. Reject ambiguous widget identity. Never persist a redacted projection over a saved filter.
+- [ ] Test an unauthorized dashboard manager loading the widget, moving another widget and saving the entire layout. Assert `private_path not in manager_response and unfiltered_requests == 0 and authorized_reopen_filter == original_filter`. Repeat with revocation between GET and PATCH.
 - [ ] Resolve ambiguous and unmatched places as §7.4 specifies.
 - [ ] Count mode includes every eligible placed card.
 - [ ] Numeric mode excludes any parent with a placed numeric descendant across all locations.
@@ -975,8 +991,8 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
-./scripts/test.sh --serial tests/api/test_dashboards_places.py tests/services/test_dashboard_places.py tests/services/test_geo_gazetteer.py
-(cd frontend && npm run test:run -- src/features/dashboard/charts/buildMap.test.ts src/features/dashboard/widgets/ChartWidget.map.test.tsx src/features/dashboard/customize/sections/MapSection.test.tsx)
+./scripts/test.sh --serial tests/api/test_dashboards.py tests/api/test_dashboards_places.py tests/services/test_dashboard_places.py tests/services/test_geo_gazetteer.py
+(cd frontend && npm run test:run -- src/features/dashboard/Dashboard.test.tsx src/features/dashboard/charts/buildMap.test.ts src/features/dashboard/widgets/ChartWidget.map.test.tsx src/features/dashboard/customize/sections/MapSection.test.tsx)
 ```
 
 - [ ] Complete the independent review and commit T22 after fixes and rechecks.
@@ -1002,7 +1018,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Block the entire workbook on explicit denied id or parent_id regardless of parent_path.
 - [ ] Return only generic sheet, row and column information.
 - [ ] Keep cross-instance warning and confirmation on genuinely unmatched IDs.
-- [ ] Retain stakeholder columns omitted or partly unresolved and clear genuine blanks.
+- [ ] Retain stakeholder columns omitted or partly unresolved and clear genuine blanks. Preserve cross-instance confirmation for missing IDs and the distinction between unreturned hidden types and explicit denials.
 - [ ] Exercise the original Excel status path independently from T11.
 - [ ] Include T13 transfer alerts in isolated browser coverage.
 - [ ] Run these checks and the related cases in the additional paths.
@@ -1032,14 +1048,13 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
     `assert rescored == {changed_id} and after_score == 80 and no_op_approval == prior_approval and copied_fill_count == 1`
 
 - [ ] Run the focused checks first and record the baseline.
-- [ ] Deduplicate IDs before commit.
+- [ ] Deduplicate IDs, flush formula writes, then score before commit in the same transaction. Assert rollback of both values and scores on error. Test zero, explicit clear, multiple writes on one card and empty set.
 - [ ] No score update for equal, failed, inaccessible or untouched results.
 - [ ] Preserve fill changes and score a filled card again only if later changed.
 - [ ] Keep dates and approvals on maintenance alone.
 - [ ] Use the exact two English empty-run messages in §8.2 and distinguish fill-only success, partial errors and failed request in UI and copied report.
 - [ ] Verify a ten-field 70 to 80 case with no other weights.
-- [ ] Use the literal strings “No active cards were available to you for this calculation.” and “No formula ran on the available cards.
-- [ ] Check whether rules are active and whether any target fields need filling.”
+- [ ] Use the literal strings “No active cards were available to you for this calculation.” and “No formula ran on the available cards. Check whether rules are active and whether any target fields need filling.”
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
@@ -1107,7 +1122,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 ```bash
 ./scripts/test.sh --serial tests/api/test_soaw.py tests/services/test_soaw_service.py
-(cd frontend && npm run test:run -- src/features/ea-delivery/initiatives/DeliverableSection.test.tsx)
+(cd frontend && npm run test:run -- src/features/ea-delivery/initiatives/DeliverableSection.test.tsx src/features/ea-delivery/initiatives/InitiativeWorkspace.test.tsx)
 ```
 
 - [ ] Complete the independent review and commit T26 after fixes and rechecks.
@@ -1140,7 +1155,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 ```bash
 ./scripts/test.sh --serial tests/api/test_extensions_api.py
-(cd frontend && npm run test:run -- src/features/admin/extensions/StoreTile.test.tsx src/features/admin/extensions/storeActionRules.test.ts src/features/admin/extensions/licenseErrors.test.ts src/features/admin/ExtensionsAdmin.test.tsx)
+(cd frontend && npm run test:run -- src/features/admin/extensions/StoreTile.test.tsx src/features/admin/extensions/storeActionRules.test.ts src/features/admin/extensions/licenseErrors.test.ts src/features/admin/ExtensionsAdmin.test.tsx src/features/admin/ExtensionsAdmin.purchase.test.tsx)
 ```
 
 - [ ] Complete the independent review and commit T27 after fixes and rechecks.
@@ -1249,6 +1264,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 ### Details for T29 · real merge, including changes Git would accept silently
 
 - [ ] Compare the integration branch with the original automatic merge and upstream inventory. Carry all compatible upstream deltas, including clean test files, resources and supporting helpers. Use the incoming path register and the approved decisions in the SPEC. Keep AREA-first protections including event timing, filtered diagrams, cost and licensing restrictions, protected authentication and ignored local workflow files. Verify the 28 incoming PRs against SPEC lines 43–56.
+- [ ] Request the precise protected edits for `.claude/rules/card-read-scope.md` (Organization exception) and `.claude/rules/feature-map.md` (recounted MCP tools). Reconcile `dev/ARCHITECTURE.md` tool count and native language with implemented registrations and native 3.2. Keep the XML format identifier distinct.
 - [ ] Inspect changes to both assistant files, each affected rule, architecture, existing learnings and contributor instructions before merging. Obtain exact protected-line approvals before applying proposed changes. Preserve existing approval evidence for the two previously agreed rule passages. Keep the project's templates and omit upstream-only community intake changes (#1496, #1498). Do not introduce contradictory guidance from upstream notes. Keep the reviewer, role, hook and worktree configuration of the fork.
 - [ ] From a clean, reviewed task HEAD run `git merge --no-ff --no-commit "$incoming"` on the sync branch. Resolve each outstanding file explicitly. Review automatic additions too. Exclude original incoming migrations 186–189 and their obsolete test paths, keeping their adapted replacements and AREA's historical migrations. Resolve the incoming Python module collision in favour of T02's package and T04's separate rendering catalogue. Review shared manifests and lockfile against T01. Preserve first-parent changes in every ported slice, including settings and translations. Check each conflict in the index. Do not retain conflict-marker blobs from the simulation.
 - [ ] Run `git ls-files -u` (empty), `git diff --cached --check` (clean) and `git diff --cached --stat`. Compare each final path with the three inputs. Keep the fork base VERSION until the one product bump in T30. Retain the fork changelog and trace upstream features without importing upstream numbering. Re-run changed tests, then commit the merge through the main session. Confirm two parents with `git show -s --format=%P HEAD`, then `git merge-base --is-ancestor "$incoming" HEAD`. A squash of the entire sync would discard ancestry. Preserve the merge when the owner later integrates the PR.
@@ -1259,12 +1275,12 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Recheck main, integration drift, agents and skill links. Follow project rules for changed routes, English canonical files, i18n and manual screenshots. Run `python scripts/dump_openapi.py` and verify a second generation has no further diff. Inspect the 94 built-in tools independently of extension registrations. Exercise the installed MCP SDK with synthetic caller contexts, schemas, refusal cases, offsets and confirmations, with no external model call. Document transport or extension checks that could not be exercised.
 - [ ] Run /translate first. Have docs-keeper run `./scripts/docs/docker-docs.sh capture` for affected images and `./scripts/docs/docker-docs.sh all` for the manual before the final test pass. Keep `100_value_chain`, `99c_diagram_version_history` and `13d_dependencies_archimate` with 4.0 selected, plus separate native 3.2 coverage. Verify ten locales, screenshots, anchors, notices, README, architecture and table guidance.
 - [ ] Run affected test paths from each task plus affected guards, one suite at a time. Include backend `python -m mypy app/` with the CI dev dependencies. In mcp-server run `ruff format --check .`, `ruff check .`, `vulture` and the selected pytest files. In frontend use `npm run lint`, `npm run lint:biome`, `npm run knip`, `npm run build` and the selected Vitest files. Investigate local hook warnings even if CI is green. No disabled guards, broad test skips or local full suite.
-- [ ] Run the following isolated browser cases only. Include previous, proposed, successful and error states from the [four new views](../specs/2026-12-15-upstream-sync-design-assets/area-controls.html) and the linked ArchiMate references. Verify 1600 × 1000 and 390 × 844, both themes, RTL, focus, clipping, redaction, changes of account and failed requests. For unchanged upstream interfaces show actual screenshots without adding mockups. Obtain explicit owner acceptance of the rendered result or an explicit waiver before simplification.
+- [ ] Verify the PPM risk total, Build cost legend selection and report menus using the real renderer. Include both light and dark themes with 4.5:1 normal text and 3:1 large text and meaningful graphics in T15. Run the following isolated browser cases only. Include previous, proposed, successful and error states from the [four new views](../specs/2026-12-15-upstream-sync-design-assets/area-controls.html) and the linked ArchiMate references. Verify 1600 × 1000 and 390 × 844, both themes, RTL, focus, clipping, redaction, changes of account and failed requests. For unchanged upstream interfaces show actual screenshots without adding mockups. Obtain explicit owner acceptance of the rendered result or an explicit waiver before simplification.
 ```bash
-./scripts/e2e/docker-e2e.sh all e2e/archimate-metamodel-shapes.spec.ts e2e/dependency-view.spec.ts e2e/diagram-archimate.spec.ts e2e/archimate-sync.spec.ts e2e/diagram-versions.spec.ts e2e/diagram-draft.spec.ts e2e/diagram-pages.spec.ts e2e/ppm-gantt.spec.ts e2e/approval-actions.spec.ts e2e/grid-hover-title.spec.ts e2e/ppm-risk-access.spec.ts e2e/file-preview.spec.ts e2e/dashboard-sync.spec.ts e2e/inventory-transfer.spec.ts e2e/calculations-fill-when-empty.spec.ts e2e/process-revisions.spec.ts e2e/ea-delivery-copy.spec.ts
+./scripts/e2e/docker-e2e.sh all e2e/archimate-metamodel-shapes.spec.ts e2e/archimate-editor.spec.ts e2e/dependency-view.spec.ts e2e/diagram-archimate.spec.ts e2e/archimate-sync.spec.ts e2e/diagram-versions.spec.ts e2e/diagram-draft.spec.ts e2e/diagram-pages.spec.ts e2e/ppm-gantt.spec.ts e2e/approval-actions.spec.ts e2e/grid-hover-title.spec.ts e2e/ppm-risk-access.spec.ts e2e/file-preview.spec.ts e2e/dashboard-sync.spec.ts e2e/inventory-transfer.spec.ts e2e/calculations-fill-when-empty.spec.ts e2e/process-revisions.spec.ts e2e/ea-delivery-copy.spec.ts e2e/initiative-card-page.spec.ts e2e/ppm-overview.spec.ts e2e/ppm-plan-budget.spec.ts e2e/pml-financials.spec.ts e2e/ppm-build-cost.spec.ts
 ```
 
-- [ ] Project rules flag changes to routes, models and permissions for a separate pre-PR security gate. No VAPT execution is part of this plan. Keep an unperformed gate visible and resolve the outstanding project requirement with the owner before representing the PR as ready.
+- [ ] Project rules flag changes to routes, models and permissions for a separate pre-PR security gate. No VAPT execution is part of this plan. The owner previously excluded this run. Keep the gate recorded as outstanding. Stop before the review chain until the owner resolves that requirement. If later changes trigger it again, pause before final security review and resolve the renewed requirement.
 - [ ] Prepare the fork version and changelog, ask about learnings one at a time and use local Trail only on approval. Run fresh code-simplifier, affected checks, independent code-reviewer with one branch-wide ponytail-review, guidance-reviewer and final independent security-reviewer in that order. Re-run only affected checks after fixes, including changed visual states. Recheck project gates when permissions or routes change. A new commit or diff invalidates the security receipt. Respect the two required checks on the final scope and the 30-minute window. Never claim a review that did not run.
 - [ ] Deliver the evidence and any limitations. Only after explicit publication authorization use the fork PR template, mutation status pending CI, justified new suppressions in the Test Plan and CI results in chat. Do not merge the PR, deploy or tag.
 
