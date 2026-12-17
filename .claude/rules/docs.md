@@ -19,7 +19,7 @@ paths:
 
 ### User Documentation (User Manual)
 
-Every feature or UI change **must** include updates to the user manual. The user manual lives in `docs/` and is built with **MkDocs Material** + **mkdocs-static-i18n**. It deploys automatically to Cloudflare Pages on every push to `main`. See `CONTRIBUTING.md` for the full documentation guide — the rules below are the mandatory checklist for every change.
+Every feature or UI change **must** include updates to the user manual. The user manual lives in `docs/` and is built with **MkDocs Material** + **mkdocs-static-i18n**. This fork does not publish it as a site (read it on GitHub or with `mkdocs serve`). See `CONTRIBUTING.md` for the full documentation guide — the rules below are the mandatory checklist for every change.
 
 #### Documentation Structure
 
@@ -68,7 +68,7 @@ mkdocs serve
 
 ### Screenshot Automation
 
-The project includes a **Playwright-based screenshot capture script** at `scripts/screenshots/` that automatically generates all documentation and marketing screenshots. When you add a new page, UI feature, or change existing UI, you **must** update the screenshot definitions so that automated captures stay in sync.
+The project includes a **Playwright-based screenshot capture script** at `scripts/screenshots/` that automatically generates all documentation screenshots (this fork's `MARKETING_PAGES` is empty). When you add a new page, UI feature, or change existing UI, you **must** update the screenshot definitions so that automated captures stay in sync.
 
 **IMPORTANT**: Screenshots and documentation are a **two-way contract**. Adding a screenshot to `pages.ts` without referencing it in the docs means it will be captured but never displayed. Adding an image reference in a doc without a `pages.ts` entry means it will never be auto-captured. Always update both together:
 1. Add/update the entry in `scripts/screenshots/pages.ts`. Provide `filenames` for the 8 locales that use translated names (`en`, `de`, `fr`, `es`, `it`, `pt`, `zh`, `ru`); **`da` and `ar` deliberately carry no key** and fall back to the entry `id`, so their files are named exactly like the English one.
