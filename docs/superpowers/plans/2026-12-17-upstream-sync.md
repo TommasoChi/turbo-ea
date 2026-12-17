@@ -34,7 +34,7 @@
 
 The upstream changes overlap the fork in shared routers, models, manifests, tests and translations. The file groups below give primary ownership. Consume only the relevant hunks from a shared file, carry its existing tests forward and keep each interim commit runnable. The same file can appear in several tasks.
 
-- [ ] Update `frontend/src/types/index.ts` with each using task. Add mapping types in T04, the dependency mode union in T05, DiagramNotation in T06, approval policy in T07, PPM fields in T09 and per-card actions in T11. Keep the two stored drawing notations distinct from the three personal modes. Add dashboard kinds only when each widget works. Likewise land the needed backend model registrations, test fixtures and English keys with their first consumers. The register assigns shared files once, without delaying these prerequisites.
+- [ ] Update `frontend/src/types/index.ts` with each using task. Add mapping types in T04, the dependency mode union in T05, approval policy in T07, PPM fields in T09 and per-card actions in T11. Reuse the fork's existing `DiagramNotation` (`standard` or `archimate`) in T05 and T06. Keep it separate from the three personal display modes. Add dashboard kinds only when each widget works. Likewise land the needed backend model registrations, test fixtures and English keys with their first consumers. The register assigns shared files once, without delaying these prerequisites.
 - [ ] Before T01 verify a clean worktree, branch and the two PR ancestors. Fetch refs, record the exact starting HEAD as `before` in the local run notes. Do not follow a moved upstream ref. If main moved, integrate its changes on this branch, recompute counts, migration IDs and review affected decisions first.
 - [ ] Run the following in Git Bash from the worktree root. With these baselines the simulation exits 1 because it reports conflicts. Any other error stops integration. Keep the resulting tree ID for the reviewer, including when the plan commit changes it. Reproduce it from the pinned parents if Git collects the temporary tree.
 
@@ -70,9 +70,9 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 | T01 | Preserve the fork dependency corrections | 6 | 2 |
 | T02 | Version the AREA store and bring in the notation catalogue | 4 | 0 |
 | T03 | Expose two mapping contracts in one atomic edit | 3 | 1 |
-| T04 | Edit mappings, stakeholder roles and palette | 22 | 13 |
+| T04 | Edit mappings, stakeholder roles and palette | 24 | 13 |
 | T05 | Resolve record-level Dependencies in three modes | 29 | 14 |
-| T06 | Create and reopen exactly one drawing | 36 | 8 |
+| T06 | Create and reopen exactly one drawing | 34 | 8 |
 | T07 | Install approval policy and lifecycle scoring | 22 | 3 |
 | T08 | Retain and restore Draw.io revisions | 13 | 0 |
 | T09 | Add PPM references on tasks and work packages | 30 | 2 |
@@ -233,15 +233,16 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 
 - Inspect and adapt in AREA · `frontend/src/features/admin/MetamodelAdmin.tsx`, `frontend/src/features/admin/metamodel/TypeDetailDrawer.tsx`, `frontend/src/features/admin/metamodel/StakeholderRolePanel.tsx`, `frontend/src/features/admin/metamodel/RelationTypesPanel.tsx`, `frontend/src/features/admin/metamodel/PalettePresetDialog.tsx`, `frontend/src/features/admin/metamodel/ArchimateElementPicker.tsx`, `frontend/src/components/ArchimateElementIcon.tsx`, `frontend/src/lib/archimate.ts`
 - Create · `frontend/src/features/archimate/drawio4/catalogue.ts`
-- Targeted tests · `frontend/src/features/admin/metamodel/TypeDetailDrawer.test.tsx`, `frontend/src/features/admin/metamodel/RelationTypesPanel.test.tsx`, `frontend/src/features/admin/metamodel/PalettePresetDialog.test.tsx`, `frontend/src/features/admin/metamodel/ArchimateElementPicker.test.tsx`, `frontend/e2e/archimate-metamodel-shapes.spec.ts`
+- Reuse from upstream · `frontend/src/features/reports/archimateSvg.ts`
+- Targeted tests · `frontend/src/features/admin/metamodel/TypeDetailDrawer.test.tsx`, `frontend/src/features/admin/metamodel/RelationTypesPanel.test.tsx`, `frontend/src/features/admin/metamodel/PalettePresetDialog.test.tsx`, `frontend/src/features/admin/metamodel/ArchimateElementPicker.test.tsx`, `frontend/e2e/archimate-metamodel-shapes.spec.ts`, `frontend/src/features/reports/archimateSvg.test.ts`, `frontend/src/lib/archimateNodeShapes.test.ts`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `frontend/src/components/` · `ArchimateElementIcon.test.tsx`
   - `frontend/src/features/admin/` · `MetamodelAdmin.test.tsx`
   - `frontend/src/features/admin/metamodel/` · `PalettePresetDialog.mutation.test.tsx`, `RelationTypesPanel.mutation.test.tsx`
-  - `frontend/src/lib/` · `archimate.structure.test.ts`, `archimate.test.ts`, `archimateIcons.test.ts`, `archimateIcons.ts`, `archimateNodeShapes.test.ts`, `archimateNodeShapes.ts`
+  - `frontend/src/lib/` · `archimate.structure.test.ts`, `archimate.test.ts`, `archimateIcons.test.ts`, `archimateIcons.ts`, `archimateNodeShapes.ts`
   - `frontend/src/theme/` · `archimateTokens.test.ts`
 
-**Interfaces** · Bind T03 through one profile selector per form. Keep native components and isolate upstream controls and catalogue under frontend/src/features/archimate/drawio4/. Keep shared colour helpers in lib/archimate.ts. Use the same profile when resolving the preview and building the request.
+**Interfaces** · Bind T03 through one profile selector per form. Keep native components and isolate upstream controls and catalogue under frontend/src/features/archimate/drawio4/. Keep shared colour helpers in lib/archimate.ts. Use the same profile when resolving the preview and building the request. Bring in `archimateSvg.ts` with the generated shape definitions. Verify `MARKER_PATH_COMMANDS` and `markerOverhang` in the same task as their first consumer, `archimateNodeShapes.test.ts`.
 
 - [ ] Add or extend `test_mixed_role_save` in the relevant test file. Expected assertion
 
@@ -264,7 +265,7 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
-(cd frontend && npm run test:run -- src/features/admin/metamodel/TypeDetailDrawer.test.tsx src/features/admin/metamodel/RelationTypesPanel.test.tsx src/features/admin/metamodel/PalettePresetDialog.test.tsx src/features/admin/metamodel/ArchimateElementPicker.test.tsx)
+(cd frontend && npm run test:run -- src/features/admin/metamodel/TypeDetailDrawer.test.tsx src/features/admin/metamodel/RelationTypesPanel.test.tsx src/features/admin/metamodel/PalettePresetDialog.test.tsx src/features/admin/metamodel/ArchimateElementPicker.test.tsx src/features/reports/archimateSvg.test.ts src/lib/archimateNodeShapes.test.ts)
 ```
 
 - [ ] Complete the independent review and commit T04 after fixes and rechecks.
@@ -278,11 +279,12 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 **Files**
 
 - Inspect and adapt in AREA · `frontend/src/features/reports/DependencyReport.tsx`, `frontend/src/features/reports/LayeredDependencyView.tsx`, `frontend/src/features/reports/LdvNotationSelect.tsx`, `frontend/src/features/reports/LdvArchimateMarkers.tsx`, `frontend/src/features/reports/ArchimateNodeShape.tsx`, `frontend/src/features/reports/ldvArchimateEdges.ts`, `frontend/src/features/reports/ldvViewModel.ts`, `frontend/src/features/reports/ldvDisplaySettings.ts`, `frontend/src/features/archimate/mapping/resolveMapping.ts`
-- Targeted tests · `frontend/src/features/reports/LayeredDependencyView.test.tsx`, `frontend/src/features/reports/ldvArchimateEdges.test.ts`, `frontend/src/features/reports/LdvArchimateMarkers.test.tsx`, `frontend/src/features/reports/LdvNode.test.tsx`, `frontend/e2e/dependency-view.spec.ts`, `frontend/src/features/archimate/engine/connectionStyle.test.ts`, `frontend/src/features/archimate/engine/ArchimateRenderer.test.ts`, `frontend/src/features/archimate/mapping/resolveMapping.test.ts`, `frontend/src/features/archimate/mapping/resolveLdvShape.test.ts`, `frontend/e2e/archimate-editor.spec.ts`
+- Reuse from upstream · `frontend/src/features/diagrams/notation.ts`
+- Targeted tests · `frontend/src/features/reports/LayeredDependencyView.test.tsx`, `frontend/src/features/reports/ldvArchimateEdges.test.ts`, `frontend/src/features/reports/LdvArchimateMarkers.test.tsx`, `frontend/src/features/reports/LdvNode.test.tsx`, `frontend/e2e/dependency-view.spec.ts`, `frontend/src/features/archimate/engine/connectionStyle.test.ts`, `frontend/src/features/archimate/engine/ArchimateRenderer.test.ts`, `frontend/src/features/archimate/mapping/resolveMapping.test.ts`, `frontend/src/features/archimate/mapping/resolveLdvShape.test.ts`, `frontend/e2e/archimate-editor.spec.ts`, `frontend/src/features/diagrams/notation.test.ts`
 - Other incoming paths to reconcile, with obsolete paths as source material only
-  - `frontend/src/features/reports/` · `ArchimateNodeShape.test.tsx`, `LdvEdge.test.tsx`, `LdvLineStyleSelect.test.tsx`, `LdvLineStyleSelect.tsx`, `LdvNotationSelect.test.tsx`, `archimateSvg.test.ts`, `archimateSvg.ts`, `layeredDependencyLayout.ts`, `ldvDiagramExport.test.ts`, `ldvDiagramExport.ts`, `ldvDisplaySettings.test.ts`, `ldvEdgeGeometry.test.ts`, `ldvEdgeGeometry.ts`, `ldvLineStyle.test.ts`, `ldvLineStyle.ts`, `ldvViewModel.test.ts`
+  - `frontend/src/features/reports/` · `ArchimateNodeShape.test.tsx`, `LdvEdge.test.tsx`, `LdvLineStyleSelect.test.tsx`, `LdvLineStyleSelect.tsx`, `LdvNotationSelect.test.tsx`, `layeredDependencyLayout.ts`, `ldvDiagramExport.test.ts`, `ldvDiagramExport.ts`, `ldvDisplaySettings.test.ts`, `ldvEdgeGeometry.test.ts`, `ldvEdgeGeometry.ts`, `ldvLineStyle.test.ts`, `ldvLineStyle.ts`, `ldvViewModel.test.ts`
 
-**Interfaces** · Use T03–04. Persist standard | archimate-3.2 | archimate-4.0 in tea.ldv.notation.v1:<userId> for both entry points. Treat legacy personal archimate as 3.2. Ignore global notation, use Standard on missing or unknown values.
+**Interfaces** · Use T03–04. Reuse T04's SVG helpers. Wire the upstream `notation.ts` helpers to T04's 4.0 catalogue and the fork's `DiagramNotation` before importing `relationArchimate` and `ArchimateRelationTypeInput` in `ldvArchimateEdges.ts`. Persist `standard`, `archimate-3.2` or `archimate-4.0` in `tea.ldv.notation.v1:<userId>` for both entry points. Treat legacy personal archimate as 3.2. Ignore global notation, use Standard on missing or unknown values.
 
 - [ ] Add or extend `test_access_incoming` in the relevant test file. Expected assertion
 
@@ -307,7 +309,7 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
-(cd frontend && npm run test:run -- src/features/reports/LayeredDependencyView.test.tsx src/features/reports/ldvArchimateEdges.test.ts src/features/reports/LdvArchimateMarkers.test.tsx src/features/reports/LdvNode.test.tsx src/features/archimate/engine/connectionStyle.test.ts src/features/archimate/engine/ArchimateRenderer.test.ts src/features/archimate/mapping/resolveMapping.test.ts src/features/archimate/mapping/resolveLdvShape.test.ts)
+(cd frontend && npm run test:run -- src/features/reports/LayeredDependencyView.test.tsx src/features/reports/ldvArchimateEdges.test.ts src/features/reports/LdvArchimateMarkers.test.tsx src/features/reports/LdvNode.test.tsx src/features/archimate/engine/connectionStyle.test.ts src/features/archimate/engine/ArchimateRenderer.test.ts src/features/archimate/mapping/resolveMapping.test.ts src/features/archimate/mapping/resolveLdvShape.test.ts src/features/diagrams/notation.test.ts)
 ```
 
 - [ ] Complete the independent review and commit T05 after fixes and rechecks.
@@ -321,15 +323,15 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 **Files**
 
 - Inspect and adapt in AREA · `frontend/src/features/diagrams/CreateDiagramDialog.tsx`, `frontend/src/features/diagrams/DiagramEditor.tsx`, `frontend/src/features/diagrams/DiagramViewer.tsx`, `frontend/src/features/diagrams/DiagramsPage.tsx`, `frontend/src/features/diagrams/drawio-shapes.ts`, `frontend/src/features/diagrams/staleCheck.ts`, `frontend/src/features/diagrams/expandChildren.ts`, `frontend/src/features/reports/ldvDiagramExport.ts`, `backend/app/api/v1/diagrams.py`, `backend/app/schemas/diagrams.py`
-- Reuse from upstream · `frontend/src/features/diagrams/notation.ts`, `frontend/src/features/diagrams/editorOwnedWrite.ts`, `frontend/src/features/diagrams/pageSideTables.ts`
+- Reuse from upstream · `frontend/src/features/diagrams/editorOwnedWrite.ts`, `frontend/src/features/diagrams/pageSideTables.ts`
 - Targeted tests · `backend/tests/api/test_diagrams_archimate_kind.py`, `backend/tests/api/test_archimate_ldv_creation.py`, `backend/tests/services/test_archimate_ldv_creation.py`, `backend/tests/api/test_archimate_sync.py`, `frontend/src/features/diagrams/CreateDiagramDialog.test.tsx`, `frontend/src/features/reports/ldvDiagramExport.test.ts`, `frontend/e2e/diagram-archimate.spec.ts`, `frontend/e2e/archimate-sync.spec.ts`
 - Other incoming paths to reconcile, with obsolete paths as source material only
   - `backend/tests/api/` · `test_diagrams.py`
   - `frontend/e2e/` · `diagram-pages.spec.ts`
   - `frontend/scripts/` · `gen-archimate-icons.mjs`
-  - `frontend/src/features/diagrams/` · `DiagramEditor.notation.test.tsx`, `DiagramEditor.notationLines.test.tsx`, `DiagramEditor.ownedWrites.test.tsx`, `DiagramEditor.pages.test.tsx`, `DiagramViewer.test.tsx`, `ExpandMenu.tsx`, `PublicDiagramPage.test.tsx`, `archimateEnds.parity.test.ts`, `drawio-shapes.archimateLines.test.ts`, `drawio-shapes.graph.test.ts`, `drawio-shapes.mutation.test.ts`, `drawio-shapes.test.ts`, `expandChildren.test.ts`, `groupMemory.test.ts`, `groupMemory.ts`, `notation.test.ts`, `pageSideTables.test.ts`, `editorOwnedWrite.test.ts`, `viewerSrc.test.ts`, `viewerSrc.ts`
+  - `frontend/src/features/diagrams/` · `DiagramEditor.notation.test.tsx`, `DiagramEditor.notationLines.test.tsx`, `DiagramEditor.ownedWrites.test.tsx`, `DiagramEditor.pages.test.tsx`, `DiagramViewer.test.tsx`, `ExpandMenu.tsx`, `PublicDiagramPage.test.tsx`, `archimateEnds.parity.test.ts`, `drawio-shapes.archimateLines.test.ts`, `drawio-shapes.graph.test.ts`, `drawio-shapes.mutation.test.ts`, `drawio-shapes.test.ts`, `expandChildren.test.ts`, `groupMemory.test.ts`, `groupMemory.ts`, `pageSideTables.test.ts`, `editorOwnedWrite.test.ts`, `viewerSrc.test.ts`, `viewerSrc.ts`
 
-**Interfaces** · Use T05. Preserve onCreateDiagram, native viewpoint selection and kind checks. Draw.io stores data.notation separately from diagrams.archimate_version. Keep the upstream library pinned to 32.7.10.
+**Interfaces** · Use the notation helpers integrated in T05 and the existing `DiagramNotation` for the Draw.io editor. Preserve onCreateDiagram, native viewpoint selection and kind checks. Draw.io stores data.notation separately from diagrams.archimate_version. Keep the upstream library pinned to 32.7.10.
 
 - [ ] Add or extend `test_no_conversion` in the relevant test file. Expected assertion
 
