@@ -25,7 +25,7 @@ The merge simulation repeated at `a14600ebe` against `44ad51e20` confirmed **203
 | Editors | Studio creates native 3.2 only. Draw.io supports Standard and 4.0 notation. Preserve native Sync and restore up to 20 local Draw.io revisions independently of inventory. | [Reopen and restore](#4-reopen-synchronize-and-restore) |
 | MCP | Ask only for missing choices. Preview the selected editor and create one diagram after confirmation. Preserve the existing editor on update. | [Tool contracts](#148-mcp-diagram-creation-and-destination-choice-approved) |
 | Colours and transfer | Apply a shared accent only on explicit action. Retain mapped local subtypes, including preferences, on transfer. | [Colours](#1410-card-type-colours-and-concurrent-edits-approved) and [subtypes](#1411-preserve-mapped-local-subtypes-during-workspace-transfer-approved) |
-| Card approvals | Start ordinary users as Viewer. The same approvers can reject and reset to draft, except that an Organization Responsible can only approve. | [Approval matrix](#built-in-approval-defaults) |
+| Card approvals | Start ordinary users as Viewer, a protected system role. The same approvers can reject and reset to draft, except that an Organization Responsible can only approve. | [Approval matrix](#built-in-approval-defaults) |
 | Later releases | Draw.io 3.2 and native Studio 4.0 are deferred along with the other nine ArchiMate epics. Track the configurable approval workflow separately. Keep validation separate by version. | [AM-01 through AM-11](#future-epics-and-follow-up-decisions) |
 
 ### Visual review for the sync
@@ -74,7 +74,14 @@ With all four file tools accepted, expect 94 built-in tools unless another decis
 
 #### Built-in approval defaults
 
-**Owner decision.** Ship these defaults with AREA. New ordinary users start as Viewer. Keep the bootstrap administrator and explicit Admin, project manager and BPM administrator assignments. A job title, card edit or passing quality score never grants approval. Remove landscape-wide approval from the built-in Member and BPM Admin defaults. Viewer and the PPM role have no general approval grant. Admin retains full authority, subject to the same approval readiness rules.
+**Owner decision.** Ship these defaults with AREA. New ordinary users start as Viewer.
+
+**Viewer protection (approved).** Mark the built-in `viewer` role as `is_system=true` on fresh installations and upgrades. Protect it against archival and deletion even when another role is the configured default. Apply the same lifecycle protection as Admin without granting administrative permissions. Keep the existing Viewer permissions and preserve deliberate local customizations. Distinguish the protected `viewer` key from any role with a similar display name.
+
+- Reuse the [role administration API](../../../backend/app/api/v1/roles.py) and [role screen](../../../frontend/src/features/admin/RolesAdmin.tsx). Hide or disable archive and delete actions and reject direct attempts. There is no need to introduce a delete endpoint.
+- Upgrade an existing active Viewer in place. Preserve its identity, user assignments and permissions. Repeat the upgrade without duplicates. Do not silently restore a previously archived Viewer. Test explicit administrative recovery and the [unavailable fallback](#viewer-during-workspace-transfer).
+
+**Other defaults.** Keep the bootstrap administrator and explicit Admin, project manager and BPM administrator assignments. A job title, card edit or passing quality score never grants approval. Remove landscape-wide approval from the built-in Member and BPM Admin defaults. Viewer and the PPM role have no general approval grant. Admin retains full authority, subject to the same approval readiness rules.
 
 **Who may approve.** A Responsible may approve a readable card of any type on which that assignment is effective. Each additional approver below is an alternative. A single authorized approval is sufficient. There is no extra sign-off or automatic approval in this sync.
 
@@ -160,11 +167,19 @@ Use the existing UTC day boundary. A relation with no lifecycle dates counts as 
 
 **Legacy roles and fallback users.** Apply the [same default and override rules](#approval-identifiers) in full and selective [workspace imports](../../../backend/app/services/workspace_io/applier.py) whenever roles are present. After normalizing legacy permission names, prevent a historical default from restoring blanket approval to Member or BPM Admin or approval solely through Process Owner. Preserve explicit custom grants within the agreed boundaries. Flag ambiguous grants in preview and keep the destination approval setting unchanged until reviewed. Never introduce an uncertain grant on a new role. Preserve unrelated permissions, including existing compatibility rules for cost and licence access.
 
-Also reconcile `Roles.is_default` with the [registration default](../../../backend/app/api/v1/auth.py). An old Member default cannot replace Viewer on import. Preserve an intentional destination default and never create two active defaults.
+#### Viewer during workspace transfer
 
-Use Viewer for a newly imported user with a missing or unknown role. Keep new accounts inactive and preserve valid assignments and existing accounts. Exercise both import paths with legacy defaults, explicit overrides, unknown roles and repeated imports. Verify preview and apply agree and a second import cannot restore a retired grant.
+**Owner decision.** Protect the destination Viewer across full and selective transfers, including preview and apply. Ignore incoming flags that would remove its system status, archive it or reactivate an archived role. A legacy bundle cannot overwrite the destination Viewer's permissions or restore broad grants. Reconcile `Roles.is_default` with the [registration default](../../../backend/app/api/v1/auth.py). An old Member default cannot replace Viewer on import. Preserve an intentional destination default and never create two active defaults.
 
-**Unavailable fallback.** Test an older destination with Viewer missing or archived and a bundle carrying an archived role. Only an active destination role is eligible as a fallback. Preserve the active destination default. If a valid Viewer is unavailable, surface the problem before creating an account that depends on it. Do not silently use Member, revive an archived role or overwrite an administrator's permissions. Check registration and both transfer paths, including a change between preview and apply.
+For each new account, resolve the requested role by key against the destination. Preserve existing accounts and their assignments. New accounts remain inactive until explicitly enabled.
+
+| Requested role | Action |
+| --- | --- |
+| Present and active | Keep the requested role, even if Viewer is unavailable. |
+| Missing, unknown or archived, with active Viewer | Assign Viewer. |
+| Missing, unknown or archived, with no active Viewer | Block creation of that account, report the reason to the administrator and continue with unrelated eligible accounts. |
+
+**Unavailable fallback.** Never substitute Member or revive an archived role automatically. Apply the same protection when ordinary registration needs Viewer. Show affected rows in preview and recheck availability at apply time. Leave dependent assignments unresolved and report them rather than assigning a different user. Test both transfer paths, a mix of valid and missing roles, a previously archived Viewer, a legacy bundle carrying `is_system=false` or `is_archived=true`, a change between preview and apply and a repeat import after recovery. Extend [role tests](../../../backend/tests/api/test_roles.py) for the protected role even when it is not the default.
 
 **Scores and startup markers have separate purposes.** The [startup check](../../../backend/app/main.py) records a completed upgrade rescore for that installation and version. An import neither sets nor clears that marker. If the upgrade rescore is pending, it remains pending after import.
 
@@ -849,7 +864,7 @@ Review clarifications for the implementation team:
 | 1 Cards & inventory | 35 Audit & history | Keep status events and existing rollback checks. |
 | 5 Stakeholders | 8 Data quality & flags | Use the current score after stakeholders change. |
 | 5 Stakeholders | 6 Org chart & cones | Keep assignment and inheritance checks scoped to the card. |
-| 5 Stakeholders | 33 Users & auth | Resolve default approval against the actual role and card. Preserve the Viewer fallback and protect against legacy grant reinstatement during transfer. Preserve cost and licence permissions. Unresolved users must not clear existing stakeholder assignments during import. |
+| 5 Stakeholders | 33 Users & auth | Resolve default approval against the actual role and card. Protect the Viewer system role. Use only active roles for new accounts, report unavailable fallbacks and prevent legacy grant reinstatement during transfer. Preserve cost and licence permissions. Unresolved users must not clear existing stakeholder assignments during import. |
 | 6 Org chart & cones | 34 Settings | Keep cone settings independent of approval defaults. |
 | 7 Tags | 6 Org chart & cones | Approval gives no additional rights to tag an organization. |
 | 28 Surveys & Todos | 5 Stakeholders | Approval roles do not change survey targeting or create approval tasks. |
