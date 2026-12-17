@@ -27,7 +27,7 @@ import ast
 import copy
 import functools
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import timezone
@@ -872,7 +872,7 @@ async def _run(
 
     timeline_state = {"type_rejected": False}
     general_result = SectionResult(sheet=schema.SHEET_SETTINGS)
-    sections = [
+    sections: list[tuple[str, Callable[..., Awaitable[None]]]] = [
         # Categories first: the card types name them, and a built-in one on the
         # target must win over whatever the bundle carries.
         (schema.SHEET_CARD_TYPE_CATEGORIES, _apply_card_type_categories),
