@@ -62,7 +62,7 @@ ingress:
 Installieren Sie mit gepinnter Version — die Chart-Version **ist** die Turbo-EA-Version, `--version 2.141.0` installiert also die Images `2.141.0`:
 
 ```bash
-helm install turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
+helm install turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
   --version 2.141.0 \
   --namespace turbo-ea --create-namespace \
   -f values.yaml --wait
@@ -77,11 +77,11 @@ kubectl get ingress -n turbo-ea           # auf eine Adresse warten, dann public
 
 **Der erste registrierte Benutzer wird Administrator** — registrieren Sie sich sofort. Ohne Ingress: `kubectl port-forward -n turbo-ea svc/turbo-ea-nginx 8920:80` und `publicUrl: http://localhost:8920` setzen, denn die Browser-URL muss für Cookies und CORS mit `publicUrl` übereinstimmen.
 
-Jedes veröffentlichte Chart ist wie die Images mit cosign signiert: `cosign verify ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea:<version> --certificate-identity-regexp '^https://github.com/vincentmakes/turbo-ea/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (siehe [Lieferkette](supply-chain.md)).
+Jedes veröffentlichte Chart ist wie die Images mit cosign signiert: `cosign verify ghcr.io/tommasochi/turbo-ea/charts/turbo-ea:<version> --certificate-identity-regexp '^https://github.com/TommasoChi/turbo-ea/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (siehe [Lieferkette](supply-chain.md)).
 
 ## Wichtige Werte
 
-Die vollständige, kommentierte Liste steht in der [`values.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/values.yaml) des Charts. Die Werte, die ein Betreiber setzt:
+Die vollständige, kommentierte Liste steht in der [`values.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/values.yaml) des Charts. Die Werte, die ein Betreiber setzt:
 
 | Wert | Zweck |
 |---|---|
@@ -151,7 +151,7 @@ Für TLS entweder ein cert-manager-`tls:`-Block am Ingress oder das verwaltete Z
 ## Upgrades
 
 ```bash
-helm upgrade turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
+helm upgrade turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
   --version 2.142.0 -n turbo-ea -f values.yaml --wait
 ```
 
@@ -171,7 +171,7 @@ Jeder Container läuft als uid 1000 mit schreibgeschütztem Root-Dateisystem, oh
 
 **Secrets.** Legen Sie `SECRET_KEY` und das Datenbankpasswort in AWS Secrets Manager ab und synchronisieren Sie sie mit dem External Secrets Operator (IRSA auf dessen ServiceAccount); die Turbo-EA-Pods selbst brauchen keine AWS-Identität.
 
-Beginnen Sie mit [`examples/values-aws.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-aws.yaml):
+Beginnen Sie mit [`examples/values-aws.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-aws.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com
@@ -204,7 +204,7 @@ ingress:
 
 **Identität.** Die Entra-ID-Anmeldung wird in Turbo EA konfiguriert ([SSO](sso.md)), nicht am Cluster. Secrets werden aus Key Vault über den Secrets Store CSI Driver oder den External Secrets Operator mit Workload Identity synchronisiert.
 
-Beginnen Sie mit [`examples/values-azure.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-azure.yaml):
+Beginnen Sie mit [`examples/values-azure.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-azure.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com
@@ -237,7 +237,7 @@ ingress:
 
 **Ingress.** Der GKE-Ingress-Controller (Klasse `gce`) baut einen globalen externen HTTPS-Load-Balancer. Sein Standard-Backend-Timeout von 30 Sekunden würde den Event-Stream jede halbe Minute abbrechen; hängen Sie daher eine `BackendConfig` mit `timeoutSec: 86400` und dem Health Check `/api/health` an den nginx-Service (`nginx.service.annotations`), aktivieren Sie containernatives Load Balancing per NEG-Annotation, reservieren Sie eine globale statische IP und verwenden Sie ein `ManagedCertificate` für TLS. Beide Custom Resources werden über `extraObjects` mit dem Release ausgeliefert.
 
-Beginnen Sie mit [`examples/values-gcp.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-gcp.yaml):
+Beginnen Sie mit [`examples/values-gcp.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-gcp.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com

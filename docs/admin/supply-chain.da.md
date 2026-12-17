@@ -20,7 +20,7 @@ Signerede images:
 
 Helm-chartet, `ghcr.io/tommasochi/turbo-ea/charts/turbo-ea`, signeres på samme måde af `.github/workflows/helm-publish.yml` ved hvert release-tag (identitet `…/helm-publish.yml@<ref>`).
 
-Alle images, som `docker-compose.yml` henter fra GHCR, står på den liste. Den valgfrie Ollama-container gør ikke: siden 2.155.0 fastlåser `docker-compose.yml` direkte udgivelsestagget for upstream-imaget `ollama/ollama`, og Turbo EA hverken signerer eller scanner det image — verificér det med de midler, upstream stiller til rådighed. En patchet kopi, `ghcr.io/vincentmakes/turbo-ea/ollama`, findes kun for 2.154.0 til 2.154.2.
+Alle images, som `docker-compose.yml` henter fra GHCR, står på den liste. Den valgfrie Ollama-container gør ikke: siden 2.155.0 fastlåser `docker-compose.yml` direkte udgivelsestagget for upstream-imaget `ollama/ollama`, og Turbo EA hverken signerer eller scanner det image — verificér det med de midler, upstream stiller til rådighed. En patchet kopi, `ghcr.io/tommasochi/turbo-ea/ollama`, findes kun for 2.154.0 til 2.154.2.
 
 Signaturen gælder for OCI manifest list-digest, så en enkelt signatur dækker transparent både `linux/amd64` og `linux/arm64`. Der er ingen per-platform-signatur at jagte.
 

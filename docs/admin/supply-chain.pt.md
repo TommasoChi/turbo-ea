@@ -20,7 +20,7 @@ Imagens assinadas:
 
 O chart do Helm, `ghcr.io/tommasochi/turbo-ea/charts/turbo-ea`, é assinado da mesma forma por `.github/workflows/helm-publish.yml` em cada tag de versão (identidade `…/helm-publish.yml@<ref>`).
 
-Todas as imagens que o `docker-compose.yml` baixa do GHCR estão nessa lista. O contêiner opcional do Ollama não está: desde a 2.155.0, o `docker-compose.yml` fixa diretamente a tag de versão da imagem original `ollama/ollama`, e o Turbo EA não assina nem analisa essa imagem — verifique-a com os meios que o projeto original oferece. Uma cópia com correções, `ghcr.io/vincentmakes/turbo-ea/ollama`, existe apenas para as versões 2.154.0 a 2.154.2.
+Todas as imagens que o `docker-compose.yml` baixa do GHCR estão nessa lista. O contêiner opcional do Ollama não está: desde a 2.155.0, o `docker-compose.yml` fixa diretamente a tag de versão da imagem original `ollama/ollama`, e o Turbo EA não assina nem analisa essa imagem — verifique-a com os meios que o projeto original oferece. Uma cópia com correções, `ghcr.io/tommasochi/turbo-ea/ollama`, existe apenas para as versões 2.154.0 a 2.154.2.
 
 A assinatura se aplica ao digest da lista de manifestos OCI, então uma única assinatura cobre de forma transparente tanto `linux/amd64` quanto `linux/arm64`. Não há assinatura por plataforma para procurar.
 

@@ -1,6 +1,6 @@
 # Terraform
 
-Les équipes qui gèrent leur cloud avec Terraform peuvent déployer Turbo EA de la même manière. Le dépôt fournit quatre modules racines sous [`deploy/terraform/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy/terraform) — un pour chaque service de conteneurs managé couvert par la page [Services de conteneurs managés](managed-containers.md), plus un qui installe le chart Helm de la page [Kubernetes et cloud](kubernetes.md) sur un cluster que vous exploitez déjà. Cette page traite des modules ; les deux pages liées restent la référence sur ce que chaque plateforme peut faire ou non.
+Les équipes qui gèrent leur cloud avec Terraform peuvent déployer Turbo EA de la même manière. Le dépôt fournit quatre modules racines sous [`deploy/terraform/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy/terraform) — un pour chaque service de conteneurs managé couvert par la page [Services de conteneurs managés](managed-containers.md), plus un qui installe le chart Helm de la page [Kubernetes et cloud](kubernetes.md) sur un cluster que vous exploitez déjà. Cette page traite des modules ; les deux pages liées restent la référence sur ce que chaque plateforme peut faire ou non.
 
 ## Ce que construisent les modules
 
@@ -66,7 +66,7 @@ Les deux blocs `provider` lisent un kubeconfig ; remplacez-les par l'authentific
 
 ## Mises à niveau et suppression
 
-Une montée de version est un changement d'`image_tag` (ou de `chart_version`) suivi d'un `terraform apply` ; le backend exécute les migrations au démarrage, sous le verrou de démarrage sur les plateformes qui font se chevaucher l'ancienne et la nouvelle instance. Lisez d'abord les [notes de version](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md) et sauvegardez la base comme pour toute autre installation — [Exploitation et mises à niveau](operations.md) s'applique.
+Une montée de version est un changement d'`image_tag` (ou de `chart_version`) suivi d'un `terraform apply` ; le backend exécute les migrations au démarrage, sous le verrou de démarrage sur les plateformes qui font se chevaucher l'ancienne et la nouvelle instance. Lisez d'abord les [notes de version](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md) et sauvegardez la base comme pour toute autre installation — [Exploitation et mises à niveau](operations.md) s'applique.
 
 `terraform destroy` est refusé tant que la protection contre la suppression est active : désactivez `db_deletion_protection` (AWS, Google Cloud et les verrous sur Azure), `deletion_protection` sur le service Cloud Run et, sur AWS, décidez de l'instantané final RDS (`db_skip_final_snapshot`), appliquez, puis détruisez. Le nom d'une instance Cloud SQL supprimée ne peut pas être réutilisé pendant une semaine.
 

@@ -1,6 +1,6 @@
 # Terraform
 
-Teams, der styrer deres cloud med Terraform, kan udrulle Turbo EA på samme måde. Repositoriet leverer fire rodmoduler under [`deploy/terraform/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy/terraform) — ét for hver administreret containertjeneste på siden [Administrerede containertjenester](managed-containers.md), plus ét, der installerer Helm-chartet fra siden [Kubernetes og cloud](kubernetes.md) på et cluster, du allerede driver. Denne side handler om modulerne; de to linkede sider er fortsat referencen for, hvad hver platform kan og ikke kan.
+Teams, der styrer deres cloud med Terraform, kan udrulle Turbo EA på samme måde. Repositoriet leverer fire rodmoduler under [`deploy/terraform/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy/terraform) — ét for hver administreret containertjeneste på siden [Administrerede containertjenester](managed-containers.md), plus ét, der installerer Helm-chartet fra siden [Kubernetes og cloud](kubernetes.md) på et cluster, du allerede driver. Denne side handler om modulerne; de to linkede sider er fortsat referencen for, hvad hver platform kan og ikke kan.
 
 ## Hvad modulerne bygger
 
@@ -66,7 +66,7 @@ De to `provider`-blokke læser en kubeconfig; erstat dem med dit clusters egen a
 
 ## Opgraderinger og fjernelse
 
-En opgradering er en ændring af `image_tag` (eller `chart_version`) efterfulgt af `terraform apply`; backenden kører migreringer ved opstart, under startlåsen på platforme, der overlapper gammel og ny instans. Læs først [udgivelsesnoterne](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md), og tag en databasebackup som ved enhver anden installation — [Drift og opgraderinger](operations.md) gælder.
+En opgradering er en ændring af `image_tag` (eller `chart_version`) efterfulgt af `terraform apply`; backenden kører migreringer ved opstart, under startlåsen på platforme, der overlapper gammel og ny instans. Læs først [udgivelsesnoterne](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md), og tag en databasebackup som ved enhver anden installation — [Drift og opgraderinger](operations.md) gælder.
 
 `terraform destroy` afvises, mens sletningsbeskyttelsen er slået til: slå `db_deletion_protection` fra (AWS, Google Cloud og låsene på Azure), `deletion_protection` på Cloud Run-servicen, og tag på AWS stilling til det endelige RDS-snapshot (`db_skip_final_snapshot`), kør apply, og destroy. Navnet på en slettet Cloud SQL-instans kan ikke genbruges i en uge.
 

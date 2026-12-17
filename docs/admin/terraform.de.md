@@ -1,6 +1,6 @@
 # Terraform
 
-Teams, die ihre Cloud mit Terraform verwalten, können Turbo EA auf demselben Weg ausrollen. Das Repository liefert vier Root-Module unter [`deploy/terraform/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy/terraform) — eines für jeden verwalteten Container-Dienst der Seite [Verwaltete Container-Dienste](managed-containers.md) sowie eines, das das Helm-Chart der Seite [Kubernetes & Cloud](kubernetes.md) auf einem bereits vorhandenen Cluster installiert. Diese Seite behandelt die Module; die beiden verlinkten Seiten bleiben die Referenz dafür, was jede Plattform kann und was nicht.
+Teams, die ihre Cloud mit Terraform verwalten, können Turbo EA auf demselben Weg ausrollen. Das Repository liefert vier Root-Module unter [`deploy/terraform/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy/terraform) — eines für jeden verwalteten Container-Dienst der Seite [Verwaltete Container-Dienste](managed-containers.md) sowie eines, das das Helm-Chart der Seite [Kubernetes & Cloud](kubernetes.md) auf einem bereits vorhandenen Cluster installiert. Diese Seite behandelt die Module; die beiden verlinkten Seiten bleiben die Referenz dafür, was jede Plattform kann und was nicht.
 
 ## Was die Module aufbauen
 
@@ -66,7 +66,7 @@ Die beiden `provider`-Blöcke lesen eine kubeconfig; ersetzen Sie sie durch die 
 
 ## Upgrades und Entfernung
 
-Ein Release-Upgrade ist eine Änderung von `image_tag` (bzw. `chart_version`) gefolgt von `terraform apply`; das Backend führt Migrationen beim Start aus, unter der Startsperre auf Plattformen, die alte und neue Instanz überlappen. Lesen Sie zuerst die [Release Notes](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md) und erstellen Sie ein Datenbank-Backup wie bei jeder anderen Installation — [Betrieb & Upgrades](operations.md) gilt.
+Ein Release-Upgrade ist eine Änderung von `image_tag` (bzw. `chart_version`) gefolgt von `terraform apply`; das Backend führt Migrationen beim Start aus, unter der Startsperre auf Plattformen, die alte und neue Instanz überlappen. Lesen Sie zuerst die [Release Notes](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md) und erstellen Sie ein Datenbank-Backup wie bei jeder anderen Installation — [Betrieb & Upgrades](operations.md) gilt.
 
 `terraform destroy` wird verweigert, solange der Löschschutz aktiv ist: Schalten Sie `db_deletion_protection` aus (AWS, Google Cloud und die Sperren auf Azure), `deletion_protection` am Cloud-Run-Dienst und entscheiden Sie auf AWS über den finalen RDS-Snapshot (`db_skip_final_snapshot`), wenden Sie an und zerstören Sie. Der Name einer gelöschten Cloud-SQL-Instanz kann eine Woche lang nicht wiederverwendet werden.
 
