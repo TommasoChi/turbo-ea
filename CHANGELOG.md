@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.246.1] - 2026-12-17
+
+### Security
+
+- Updated the semver copy bundled with the BPMN editor to 7.8.6, clearing a moderate ReDoS advisory in version range parsing (GHSA-rfgr-cjwv-66j6).
+
 ## [2.246.0] - 2026-12-14
 
 ### Added
