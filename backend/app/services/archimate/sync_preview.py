@@ -11,7 +11,7 @@ import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import NoReturn, cast
+from typing import Any, NoReturn, cast
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -618,7 +618,7 @@ class _Review:
         blocked: str | None = (
             "relation_type_choice_required" if matching else "no_eligible_relation_type"
         )
-        proposed = {}
+        proposed: dict[str, Any] = {}
         if data:
             meaning, ends, existing = data
             proposed = dict(

@@ -435,9 +435,11 @@ async def seeded_access(db: AsyncSession, spec: Mapping[str, Any]) -> list[str]:
     if not permission:
         return []
     rows = (
-        await db.execute(select(Role.key, Role.permissions, Role.is_archived, Role.sort_order))
-    ).all()
-    return roles_holding(permission, [tuple(r) for r in rows])
+        (await db.execute(select(Role.key, Role.permissions, Role.is_archived, Role.sort_order)))
+        .tuples()
+        .all()
+    )
+    return roles_holding(permission, rows)
 
 
 async def seed_dashboards(db: AsyncSession) -> list[str]:
