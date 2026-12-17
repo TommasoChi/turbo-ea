@@ -160,9 +160,10 @@ async def _get_all_products() -> list[str]:
         logger.warning("endoflife.date API error: %s", exc)
         raise HTTPException(status_code=502, detail="endoflife.date API is unavailable") from exc
 
-    _products_cache = resp.json()
+    products: list[str] = resp.json()
+    _products_cache = products
     _products_cache_time = now
-    return _products_cache  # type: ignore[return-value]
+    return products
 
 
 def _normalize(text: str) -> str:
