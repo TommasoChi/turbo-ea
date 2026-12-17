@@ -1,7 +1,7 @@
 """The community language library: list its languages, install or update one.
 
-The library (``LANGUAGE_CATALOGUE_URL``, by default the ``index.json`` of
-``vincentmakes/turbo-ea-translations``) publishes one language pack per
+The library (off by default; ``LANGUAGE_CATALOGUE_URL`` points it at a library's
+``index.json``) publishes one language pack per
 language — the app's own "Share (community pack)" export — and a generated
 index of them. Packs are written by the community and **not reviewed by the
 project**, so everything read from the network here is untrusted:

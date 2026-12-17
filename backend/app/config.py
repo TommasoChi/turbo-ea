@@ -37,10 +37,8 @@ APP_VERSION = _read_version()
 # This fork ships no store: empty means "not configured", so the Store tab says so, the store
 # probe and the store licence refresh do nothing, and file-based install keeps working.
 EXTENSION_STORE_URL = ""
-#: The index of the community language library (services/language_catalogue.py).
-DEFAULT_LANGUAGE_CATALOGUE_URL = (
-    "https://raw.githubusercontent.com/vincentmakes/turbo-ea-translations/main/index.json"
-)
+#: Off by default in this fork; set LANGUAGE_CATALOGUE_URL to an index.json to switch it on.
+DEFAULT_LANGUAGE_CATALOGUE_URL = ""
 
 
 def _parse_role_map(raw: str) -> list[tuple[str, str]]:
