@@ -1348,9 +1348,8 @@ async def _card_records(
 
     out = Records([])
     per_card: dict[Any, tuple[Any, ...]] = {}
-    for card_id, raw_1, raw_2, raw_metric, lifecycle, name_1, name_2 in (
-        await db.execute(stmt)
-    ).all():
+    rows: Sequence[tuple[Any, ...]] = (await db.execute(stmt)).tuples().all()
+    for card_id, raw_1, raw_2, raw_metric, lifecycle, name_1, name_2 in rows:
         if q.lifecycle_phase and lifecycle_key(lifecycle) != q.lifecycle_phase:
             continue
         if window.fiscal is not None:
