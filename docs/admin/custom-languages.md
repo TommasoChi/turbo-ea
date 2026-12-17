@@ -34,7 +34,7 @@ Offer a language to your users with its switch. Users can then pick it from the 
 
 ## Installing a language from the community library { #installing-a-language-from-the-community-library }
 
-Other Turbo EA users share their translations in the [community language library](https://github.com/vincentmakes/turbo-ea-translations). Below your own languages, the **Community languages** block lists the languages it holds, each with its native name and code, how much of the interface it translates, and the Turbo EA version its pack was made with.
+A community language library is a collection of language packs that Turbo EA users share. It is **switched off by default**: an administrator of the installation turns it on by pointing Turbo EA at a library (see [Turning the library on](#turning-the-library-on)). When it is on, the **Community languages** block below your own languages lists the languages it holds, each with its native name and code, how much of the interface it translates, and the Turbo EA version its pack was made with.
 
 !!! warning "Community-provided, not reviewed"
     The packs are written by members of the community. **The Turbo EA project does not review them.** Automatic checks make sure a pack cannot add markup, links or broken placeholders that the English text does not have, but nobody checks whether the translations are accurate or complete. Review a language before you offer it to your users.
@@ -54,13 +54,13 @@ If you added a language yourself and the library has the same code, its row show
 
 Turbo EA contacts the library only when you ask: the first time the section is shown, the list is downloaded and kept; after that, the kept list is shown (with the date it was downloaded) until you click **Refresh**. Nothing is checked in the background, so a newer pack shows as **Update available** only after a refresh. If the library cannot be reached, the block says so and keeps showing the list from the last successful download.
 
-### Turning the library off
+### Turning the library on { #turning-the-library-on }
 
-The library's address is set by the `LANGUAGE_CATALOGUE_URL` environment variable (Helm value `customLanguages.catalogueUrl`). Set it to an empty value to switch the feature off, for example on an installation without internet access; the block then says that the community library is switched off. You can also point it at a copy of the library on your own server: packs are downloaded from the `packs/<code>/pack.json` files beside its `index.json`.
+The library's address is set by the `LANGUAGE_CATALOGUE_URL` environment variable (Helm value `customLanguages.catalogueUrl`). It is empty by default, and the block then says that the community library is switched off. Set it to the address of a library's `index.json` to turn the feature on; packs are downloaded from the `packs/<code>/pack.json` files beside it, so you can also host a copy of a library on your own server.
 
 ### Contributing a language
 
-Translated a language that is not in the library yet, or improved one? Export it with **Export language pack > Share (community pack)** and propose it to the library — see its [contributing guide](https://github.com/vincentmakes/turbo-ea-translations/blob/main/CONTRIBUTING.md).
+Translated a language that is not in the library yet, or improved one? Export it with **Export language pack > Share (community pack)** and propose it to the library you use, following that library's own contributing guide.
 
 ## Three ways to translate
 
