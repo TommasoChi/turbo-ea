@@ -79,7 +79,11 @@ def main():
     parser.add_argument("site", type=Path)
     args = parser.parse_args()
     config = Path(__file__).resolve().parents[2] / "mkdocs.yml"
-    url = yaml.safe_load(config.read_text(encoding="utf-8"))["site_url"]
+    # The fork publishes no manual site: any base resolves the relative links the same way.
+    url = (
+        yaml.safe_load(config.read_text(encoding="utf-8")).get("site_url")
+        or "https://docs.invalid/"
+    )
     errors = list(check_site(args.site, url))
     for error in errors:
         print(error)
