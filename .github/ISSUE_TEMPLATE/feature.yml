@@ -1,13 +1,8 @@
 name: Feature request
-description: Propose new functionality. Per CONTRIBUTING.md, larger ideas should go through Discussions first.
+description: Propose new functionality.
 title: "[feature] "
 labels: ["enhancement"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Before filing, please consider whether [Discussions → Ideas](https://github.com/vincentmakes/turbo-ea/discussions/new?category=ideas) is a better fit. The maintainer is not actively reviewing PRs, so feature work is more likely to land via your own fork.
-
   - type: textarea
     id: problem
     attributes:
