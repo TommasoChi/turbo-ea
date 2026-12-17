@@ -1,6 +1,6 @@
 # AREA upstream sync decisions and ArchiMate design
 
-**Ready for overall approval.** The owner confirmed the scope of all twelve topics, including sections 10 through 12 on 17 December 2026. The [card approval rules](#card-approvals-and-built-in-defaults) include the confirmed Business Context subtype, PPM Manager role and initial bulk statuses. The full specification and the implementation plan each require separate approval. This review integrates no product code.
+**Second review.** The owner confirmed the scope of all twelve topics, including sections 10 through 12 on 17 December 2026. The [card approval rules](#card-approvals-and-built-in-defaults) include the confirmed Business Context subtype, PPM Manager role and initial bulk statuses. The [mixed Save case](#mixed-save-review) needs a decision before overall approval. The specification and the implementation plan require separate approval. This review integrates no product code.
 
 ## Scope and baseline
 
@@ -110,6 +110,8 @@ Narrow the [current Organization guard](../../../backend/app/services/organizati
 
 **UI and MCP.** Expose only authorized actions. Check [CardDetail](../../../frontend/src/features/cards/CardDetail.tsx) with an approval-only grant before relying on its shared `canChange` switch. Apply the [visual review rule](#visual-review-for-the-sync) to these actions. Reuse the upstream controls unchanged where possible. Prepare mockups for any AREA-specific changes to their presentation or interaction. Update the description and tests of `transition_card_lifecycle` to reflect action-specific and card-level rights. Distinguish lack of permission from unmet quality requirements. Neither the readiness response nor `gate_checked` authorizes a write.
 
+**Approval-only UI.** The current [badge](../../../frontend/src/components/ApprovalStatusBadge.tsx) and [mass editor](../../../frontend/src/features/inventory/InventoryPage.tsx) expose all three actions together. A single boolean cannot express the Organization exception. Check each action independently in both places. Preserve per-card results for mixed selections. Never send a known unauthorized action or report skipped rows as successes. Recheck authorization on the server if the assignment changes. Reconcile the Organization exception in the [read-scope rule](../../../.claude/rules/card-read-scope.md) under the protected-file procedure. Before implementation link mockups here and in the plan for the Responsible's Approve-only state and mixed selection feedback. The existing ArchiMate mockup does not cover these states.
+
 #### Approval identifiers
 
 The [seed](../../../backend/app/services/seed.py) defaults to Member. Align ordinary registration, account creation and fallback defaults with Viewer. Retain trusted identity mappings. Provide a Business Owner stakeholder definition for Business Context and reuse an existing matching role where available. Do not rely on a display label.
@@ -118,6 +120,8 @@ The [seed](../../../backend/app/services/seed.py) defaults to Member. Align ordi
 2. **Portfolio role (confirmed).** The owner used `PPM_ADMIN` to refer to the existing PPM Manager (`ppm_manager`). Its [default permissions](../../../backend/app/core/permissions.py) add portfolio management to Viewer. Use the existing `itProjectManager` assignment on the target initiative for the PM grant. Do not require portfolio management for that assignment to be effective. Preserve the independent Admin and Responsible paths. Do not create a duplicate portfolio role or change existing assignments.
 
 **Existing installations.** Distinguish built-in defaults from administrator overrides. Use the same distinction when [importing roles](#31-workspace-transfer-and-instance-settings-approved). Rehearse a fresh installation and an upgrade. Preserve explicit assignments, custom roles, identity mappings and modified permissions. Identify legacy global grants separately so they cannot silently defeat the target policy. Report ambiguous matches for review before changing them. Reapplying defaults must not recreate removed grants or duplicate roles. No live account changes are part of this specification review.
+
+**Shared defaults.** In [the permission defaults](../../../backend/app/core/permissions.py), both Technical Owners and `processDesign` currently reference the same dictionary. Scope the two Technical Owner grants to their respective card types. Test that Process Designer alone cannot approve a Business Process on clean install, upgrade or legacy import. Neither `is_system` nor a single true permission establishes that a stored role is an untouched default.
 
 **Permission checks.** Exercise each positive row and its negative counterpart with an unrelated card or subtype. Include a plain Viewer, a PM without an assignment, a BPM Admin on a Journey, a Technical Owner on another application, a Process Owner without a second grant, an inaccessible card and a reassigned stakeholder. Check that an assigned Business Owner has the same rights on `BusinessContext.businessProduct` before and after a label change. The same grant must not apply to `ITComponent.service` or an unrelated subtype labelled Service. Test two readable initiatives A and B with the same PPM Manager assigned as PM only on A and no other approval grant. Only A allows the PM to approve, subject to readiness. Move the assignment to B and verify that the right follows it. Verify the Organization exception grants only approval. Changing roles does not revoke prior approvals. Check the same decision for the action shown in the UI, the API, mass approval and MCP. In bulk creation, a type/subtype check can be reused only for role-wide rights. Resolve stakeholder rights per existing card against validated assignments. Bulk creation currently carries no stakeholder assignments. Never infer card-level rights from an imported role label.
 
@@ -159,6 +163,8 @@ Use the existing UTC day boundary. A relation with no lifecycle dates counts as 
 Also reconcile `Roles.is_default` with the [registration default](../../../backend/app/api/v1/auth.py). An old Member default cannot replace Viewer on import. Preserve an intentional destination default and never create two active defaults.
 
 Use Viewer for a newly imported user with a missing or unknown role. Keep new accounts inactive and preserve valid assignments and existing accounts. Exercise both import paths with legacy defaults, explicit overrides, unknown roles and repeated imports. Verify preview and apply agree and a second import cannot restore a retired grant.
+
+**Unavailable fallback.** Test an older destination with Viewer missing or archived and a bundle carrying an archived role. Only an active destination role is eligible as a fallback. Preserve the active destination default. If a valid Viewer is unavailable, surface the problem before creating an account that depends on it. Do not silently use Member, revive an archived role or overwrite an administrator's permissions. Check registration and both transfer paths, including a change between preview and apply.
 
 **Scores and startup markers have separate purposes.** The [startup check](../../../backend/app/main.py) records a completed upgrade rescore for that installation and version. An import neither sets nor clears that marker. If the upgrade rescore is pending, it remains pending after import.
 
@@ -444,7 +450,7 @@ Apply [section 6.2](#62-reading-files-through-mcp-approved) across server defaul
 - In the [screenshot registry](../../../scripts/screenshots/pages.ts) retain AREA's `100_value_chain` alongside `99c_diagram_version_history`. Adapt `13d_dependencies_archimate` to explicitly select the imported ArchiMate 4 presentation in the three-mode selector. Keep native 3.2 coverage separate. Check stable IDs and localized filenames, visible controls, dark and light themes where applicable, synthetic data and guide links. Run [the manual checks](../../../scripts/docs/docker-docs.sh) before release.
 - At planning time refresh the merge simulation if either baseline moves. Cover clean textual merges as well as conflict resolutions. Include tests for package contents, effective deployment settings, fork-only permissions and routes, the separate migration collisions below and documentation parity.
 
-**Review boundary.** Sections 10 through 12 are approved for the sync. They authorize no release, purchase, protected-file edit or change to a running installation. The [portfolio role](#approval-identifiers) and [initial bulk statuses](#23-status-actions-and-organization-exception-approved) are confirmed. Overall specification approval is the next decision.
+**Review boundary.** Sections 10 through 12 are approved for the sync. They authorize no release, purchase, protected-file edit or change to a running installation. The [portfolio role](#approval-identifiers) and [initial bulk statuses](#23-status-actions-and-organization-exception-approved) are confirmed. See the [remaining review question](#mixed-save-review) before overall approval.
 
 ### Migration collisions to resolve
 
@@ -663,6 +669,14 @@ Follow the [project MCP guidelines](../../../dev/MCP_GUIDELINES.md), [server rul
 
 Keep the existing Save button on each administrator form. Submit one request to the [existing metamodel endpoint](../../../backend/app/api/v1/metamodel.py) for the edited resource. Use the card type endpoint for types and their subtypes, and the relation type endpoint for relationships. Keep each profile's fields and validation rules separate as specified in section 1.3. No new endpoint is required.
 
+#### Mixed Save review
+
+The approved transaction covers the card or relation type and both mapping drafts. The [current header Save](../../../frontend/src/features/admin/metamodel/TypeDetailDrawer.tsx) also saves an open [stakeholder role](../../../frontend/src/features/admin/metamodel/StakeholderRolePanel.tsx) in a separate request first. A later type conflict cannot roll back that role's permissions. The [current test](../../../frontend/src/features/admin/metamodel/TypeDetailDrawer.test.tsx) and [manual](../../../docs/admin/metamodel.md) describe this behaviour.
+
+**Pending owner decision.** When both edits are pending, the recommendation is to ask the administrator to save or discard the role explicitly before submitting the type and mappings. Keep the two mapping drafts and all unsaved type fields while resolving the role. Cancelling the prompt writes nothing. The alternative is to keep the current order and report a committed role separately if the type fails. In either case verify a role error, a type conflict after the role is saved, cancellation, retry and an ordinary type-only save. Align the test, mockup and manual with the chosen behaviour.
+
+#### Mapping transaction
+
 - Include the parent form edits and only the changed mapping settings. When both profiles changed, send both sets of edits in the same request. Preserve any omitted profile, even when replacing a subtype list. A deliberate clear applies only to its own profile and scope.
 - Validate the parent, permissions, ownership, stale edits and each submitted profile before committing. Save the changes and their audit records in one database transaction. Any failure rolls back the whole submission, including otherwise valid edits. Keep the drafts visible and identify the affected profile and field.
 - For an edit, the integrated form submits the original values of fields and mappings being changed, including explicit absence and subtype keys. Keep the existing [3.2 precondition](../../../backend/app/schemas/metamodel_type.py) `expected_default_mapping_id`. Compare the 4.0 element and each edited relationship tuple (relationship, mode and inverse) against their original state under the parent lock, before any write. Every mapping writer must serialize on the same parent. On a mismatch return HTTP 409, roll back the entire form and retain both drafts for review. Preserve unrelated concurrent edits.
@@ -672,6 +686,8 @@ Keep the existing Save button on each administrator form. Submit one request to 
 ### 1.4.10 Card type colours and concurrent edits (approved)
 
 Keep [AREA's palette dialog](../../../frontend/src/features/admin/metamodel/PalettePresetDialog.tsx) and [existing palette behaviour](2026-12-11-archimate-colors-shape-preview-design.md). Add a 3.2 / 4.0 source selector to the preview. Use the same accent colours and optional shades for both sources.
+
+**Visual coverage.** The earlier palette preview predates the source selector. Before implementation link the two-source mockup here and in the plan. Include one type with different colours under the two profiles and one unresolved type. Show that changing the source alone leaves the saved palette untouched.
 
 | Preview source | Type-wide mapping used |
 | --- | --- |
@@ -754,6 +770,8 @@ A diagram's editor kind, drawing notation and saved revision number are distinct
 
 **Workspace transfer.** Apply the [mapped subtype preservation rule](#1411-preserve-mapped-local-subtypes-during-workspace-transfer-approved). Keep AREA 3.2 Enterprise Object links, preferred shapes and viewpoint configuration local to the destination. Preserve the existing handling of native relations. When transferring metamodel types, include the 4.0 type element, subtype override, relationship, inverse setting and Access mode, including CRUD. Preview and apply must agree.
 
+**Identity across workspaces.** The source drawing can distinguish two stored relation IDs even if they share type and directed endpoints. The existing [transfer lookup](../../../backend/app/services/workspace_io/applier.py) matches by type, source and target, with an unordered exception for Business Object ER pairs. The [XML remapper](../../../backend/app/services/workspace_io/remap.py) can therefore point two source IDs to the same destination ID. The per-record rendering guarantee does not introduce a new cross-instance identity scheme. Exercise a synthetic duplicate pair with different CRUD flags in preview and round trip. Inspect remapped links in Draw.io and native XML. Distinguish this case from opposite directed edges and different relation types. Record any loss of distinct references explicitly in the verification results.
+
 - A missing 4.0 column in an older bundle preserves the destination field. In a legacy type sheet without the element column, match existing subtype elements by subtype key even if the subtype list is replaced. In a current sheet an explicitly cleared subtype override restores type inheritance.
 - A present, explicitly empty type or relationship clears that mapping. Clearing the relationship also clears inversion and Access mode. A blank inverse cell preserves its value, while explicit false turns it off. A blank Access mode on Access selects generic Access. Removing Access as a relationship clears the mode even if an old sheet omits that column. New records imported without 4.0 mapping columns have no implicit mapping, inverse or CRUD setting, even for a custom Successor.
 - Report unknown values in the import preview. Skip the invalid mapping as a unit and keep the destination value during apply. Recheck destination permissions and stale previews. The merge must not reset existing local 3.2 selections.
@@ -797,6 +815,8 @@ The approved design keeps native 3.2 Access canonical and shows the disabled exp
 Review clarifications for the implementation team:
 
 - Keep historical subtype keys during migration and retain live mapped subtypes during transfer. Neither operation creates a missing subtype from a mapping alone.
+
+- Test the approved least-privilege defaults with shared role definitions, missing Viewer and archived fallback roles. Keep action-specific checks independent of readiness. Track the extra visual states under sections 2.3 and 1.4.10. Preserve the current relation matching contract during transfer and test its identity limit.
 - Reuse the upstream minimum-score rule for types whose total scoring weight is zero. Apply the same legacy role protections on upgrade and transfer. Compare original values for integrated edits without requiring new fields from legacy clients.
 - Use AREA's existing mode spellings on the distinct 4.0 Access field. The 4.0 relationship identifier remains the upstream lowercase `access`.
 - Apply the Successor default at initial backfill or first automatic creation only. Keep the 3.2 MCP wire format and document the effective direction separately.
