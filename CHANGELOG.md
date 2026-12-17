@@ -5,6 +5,18 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.247.0] - 2026-12-17
+
+### Changed
+
+- The update notice now checks this fork's GitHub releases.
+- The Extension Store and the community language library are switched off by default.
+- The user menu's manual link opens this fork's documentation on GitHub.
+
+### Removed
+
+- The Sponsor button, its admin setting and the consulting notice on the Extensions page.
+
 ## [2.246.1] - 2026-12-17
 
 ### Security
