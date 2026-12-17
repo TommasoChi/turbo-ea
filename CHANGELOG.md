@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
-- Raised the floor for the semver copy bundled with the BPMN editor to 7.8.6, clearing a moderate ReDoS advisory in version range parsing (GHSA-rfgr-cjwv-66j6).
+- Updated the semver copy bundled with the BPMN editor to 7.8.6, clearing a moderate ReDoS advisory in version range parsing (GHSA-rfgr-cjwv-66j6).
 
 ## [2.246.0] - 2026-12-14
 
