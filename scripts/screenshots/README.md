@@ -1,6 +1,6 @@
 # Screenshot Capture Automation
 
-Automated screenshot capture for Turbo EA documentation and marketing site using [Playwright](https://playwright.dev/).
+Automated screenshot capture for Turbo EA documentation using [Playwright](https://playwright.dev/).
 
 > Looking for the browser **tests**? Those live in `frontend/e2e/` (the `Frontend E2E`
 > CI job) and share this script's idioms — the API login, the demo-data lookups and the
@@ -49,11 +49,9 @@ to display its legend. The change lasts only for that capture run.
 
 # Diagram legend
 ./scripts/docs/docker-docs.sh capture --locale en --only 99b
-
-# Marketing only, or both sets
-./scripts/docs/docker-docs.sh capture --marketing
-./scripts/docs/docker-docs.sh capture --all
 ```
+
+This fork has no marketing site, so `MARKETING_PAGES` is empty and `--marketing` stops with "Nothing to capture".
 
 The `npm run capture` shortcuts in `scripts/screenshots/` use the same wrapper.
 To list planned screenshots without starting Docker or a browser, run the
@@ -70,11 +68,10 @@ npx tsx capture.ts --dry-run --only 01
 | Mode | Output Directory | Naming |
 |------|------------------|--------|
 | Docs | `docs/assets/img/{locale}/` | `NN_description.png` (locale-specific names) |
-| Marketing | `marketing-site/assets/screenshots/` | `kebab-case.png` |
 
 ## Adding a New Screenshot
 
-1. Add an entry to `pages.ts` in either `DOC_PAGES` or `MARKETING_PAGES`
+1. Add an entry to `DOC_PAGES` in `pages.ts`
 2. Provide `route`, `waitFor` selector, optional `actions`, and per-locale `filenames`
 3. Run `./scripts/docs/docker-docs.sh capture --only <id>` to test it
 4. Reference the image from the matching doc page in all 10 locale files
