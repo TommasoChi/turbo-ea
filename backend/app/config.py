@@ -33,14 +33,10 @@ def _read_version() -> str:
 
 APP_VERSION = _read_version()
 
-# The vendor's extension catalogue — a hard constant, deliberately NOT an
-# environment variable. The Store tab on Admin → Extensions is part of the
-# product on every install; there is no opt-in/opt-out configuration
-# (repointing it means forking, exactly like the trusted vendor keys in
-# app/core/extension_signing.py). Air-gapped instances need nothing: an
-# unreachable catalogue degrades to a friendly offline hint and the
-# file-based install flow is always fully functional.
-EXTENSION_STORE_URL = "https://store.turbo-ea.org"
+# Extension catalogue URL — a hard constant, deliberately NOT an environment variable.
+# This fork ships no store: empty means "not configured", so the Store tab says so, the store
+# probe and the store licence refresh do nothing, and file-based install keeps working.
+EXTENSION_STORE_URL = ""
 #: The index of the community language library (services/language_catalogue.py).
 DEFAULT_LANGUAGE_CATALOGUE_URL = (
     "https://raw.githubusercontent.com/vincentmakes/turbo-ea-translations/main/index.json"
