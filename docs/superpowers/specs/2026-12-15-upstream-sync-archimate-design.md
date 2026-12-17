@@ -47,8 +47,8 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 | PPM | #1529, #1516 | Adopt [external links on work packages and tasks](#51-ppm-external-links-on-work-packages-and-tasks-approved) with AREA safeguards. Adopt [risk grid widths and read-only access](#52-ppm-risk-grid-widths-and-read-only-access-approved) and count permitted columns only. |
 | Files and MCP | #1502, #1504 | Adopt [browser previews](#61-file-previews-in-the-browser-approved). Adopt [MCP access with content disabled by default](#62-reading-files-through-mcp-approved) for `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
 | Dashboards | #1497, #1510, #1512 | Adopt [radar, horizontal stacked bars and area charts](#71-dashboard-charts-and-saved-layouts-approved) without replacing saved layouts. Adopt the [bubble chart with AREA cost checks](#72-bubble-chart-approved). Adopt the [calendar chart](#73-calendar-chart-approved) with AREA visibility rules. Adopt the [geographic map](#74-geographic-map-approved) with AREA visibility and upstream headcount aggregation. |
-| Inventory, imports and quality recalculation | #1490, #1489, #1516 | Keep the existing workbook lookup and [block denied references](#81-inventory-excel-import-and-restricted-references-approved). Keep [AREA's manual run results](#82-manual-calculation-results-approved) and clarify empty runs. [Rescore cards changed by manual formulas](#83-data-quality-recalculation-approved). Review [Inventory widths and clipped text](#84-inventory-column-widths-and-clipped-text-open-proposal). |
-| Tables and appearance | #1516, #1523 | Test saved widths, reset, clipped text, hidden actions, keyboard access and dark-mode contrast across AREA screens, including PPM, risk, reports and extensions. |
+| Inventory, imports and quality recalculation | #1490, #1489, #1516 | Keep the existing workbook lookup and [block denied references](#81-inventory-excel-import-and-restricted-references-approved). Keep [AREA's manual run results](#82-manual-calculation-results-approved) and clarify empty runs. [Rescore cards changed by manual formulas](#83-data-quality-recalculation-approved). Adopt [Inventory widths and clipped text](#84-inventory-column-widths-and-clipped-text-approved) with AREA safeguards. |
+| Tables and appearance | #1516, #1523 | Review [shared grids and contrast in both themes](#9-shared-tables-and-appearance-open-proposal), including the extension host and restricted diagram menus. |
 | Process flows and EA Delivery | #1531, #1500 | Check BPMN link indicators in full-size, draft and print views. Preserve extension actions, fork navigation, SoAW positioning and duplication permissions. |
 | Extension marketplace | #1492, #1493 | Check purchase visibility and tests for directly issued licences separately from AREA's licence inventory and costs. |
 | Operations and project guidance | #1496, #1498, #1524, #1529, #1502 | Reconcile contribution and discussion templates, image versions, MCP memory settings, Helm, Compose, translations, documentation, screenshot coverage and protected rules. Keep Codex and Claude guidance in sync. Preserve local deployment safeguards and isolated tests. |
@@ -331,9 +331,9 @@ Use the existing validation report and a generic message that the reference cann
 
 **Acceptance.** Cover an ordinary-only change, fill followed by another change, several writes on one card, a cleared field, zero, unchanged results, a restricted card and mixed successes and errors. Check the stored score against the final field values. A scoring failure rolls back the calculation transaction. No extra full-type scan, per-card score query, scheduled job or API change.
 
-### 8.4 Inventory column widths and clipped text (open proposal)
+### 8.4 Inventory column widths and clipped text (approved)
 
-**Merge choice.** Adopt the Inventory changes in [upstream #1516](https://github.com/vincentmakes/turbo-ea/pull/1516). AREA currently restores widths from a grid snapshot. After the first drag a rebuild can silently restore default widths. Reuse [columnWidths](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/grid/columnWidths.ts) and [useColumnWidths](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/grid/useColumnWidths.ts), shared with section 5.2.
+**Owner decision.** Adopt the Inventory changes in [upstream #1516](https://github.com/vincentmakes/turbo-ea/pull/1516). AREA currently restores widths from a grid snapshot. After the first drag a rebuild can silently restore default widths. Reuse [columnWidths](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/grid/columnWidths.ts) and [useColumnWidths](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/grid/useColumnWidths.ts), shared with section 5.2.
 
 | Action | Expected result |
 | --- | --- |
@@ -346,9 +346,27 @@ Use the existing validation report and a generic message that the reference cann
 
 **Merge safeguards.** In [InventoryPage](../../../frontend/src/features/inventory/InventoryPage.tsx), retain both `gridColumnWidths` and `canEditCostsGlobally` in the column dependencies. Keep AREA's card logos, cost and stakeholder permissions and relation orientation alongside upstream approval handling. Preserve relation column ID migration and discard obsolete `via:` widths when their query steps are removed. A width or a tooltip cannot expose a restricted column or value. In [InventoryFilterSidebar](../../../frontend/src/features/inventory/InventoryFilterSidebar.tsx) keep AREA's lifecycle-stage filters and user labels alongside upstream chip styling and reset controls on desktop and mobile.
 
-**Acceptance if adopted.** Port [InventoryWidthPersistence tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/inventory/InventoryWidthPersistence.test.tsx) and shared width and truncation tests. Exercise old and new views, restricted users, both resets, card-type changes, query steps and the AREA controls above. Check the inherited UI with synthetic data under [visual review](#visual-review-for-the-sync).
+**Guidance.** During the sync align [UI_GUIDELINES.md](../../../frontend/UI_GUIDELINES.md) with the upstream width rule. The grid snapshot restores sorting only. Read old snapshot widths for migration and use the explicit width preference thereafter. Preserve AREA-specific guidance.
 
-**Next check.** Review shared tables and appearance beyond Inventory and the PPM risk grid.
+**Acceptance.** Port [InventoryWidthPersistence tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/inventory/InventoryWidthPersistence.test.tsx) and shared width and truncation tests. Exercise old and new views, restricted users, both resets, card-type changes, query steps and the AREA controls above. Check the inherited UI with synthetic data under [visual review](#visual-review-for-the-sync).
+
+### 9 Shared tables and appearance (open proposal)
+
+**Merge choice.** Adopt [upstream #1516](https://github.com/vincentmakes/turbo-ea/pull/1516) for the ten core AG Grid tables and [#1523](https://github.com/vincentmakes/turbo-ea/pull/1523) for contrast in both themes. Reuse the controls and colour helpers. Preserve AREA actions, permissions, filters and stored business values.
+
+| Surface | Integration and checks |
+| --- | --- |
+| Inventory and PPM risks | Follow sections 8.4 and 5.2, including the hidden Actions column for read-only access. |
+| Users and architecture decisions | Carry over valid legacy widths. Keep nullable or withheld email addresses hidden where required and preserve decision permissions. |
+| Risk register, compliance and custom EOL products | Preserve widths through sorting, column changes and saves. Keep AREA's owner search and both sets of sidebar tests. |
+| Security log, audit changes and resources | Preserve the chosen sort across grid rebuilds, filters and paging. Keep the existing default order when no user sort applies. |
+| Extensions | Under [section 4.1](#41-extension-sdk-compatibility-and-migration-approved), expose the upstream width and truncated-text helpers via `loadAgGrid()` and expose `ColumnsResetMenu` through the UI host. Test the existing extensions. Each extension must opt into width persistence in its own grid. |
+
+- **Shared behaviour.** Keep each grid's own browser preferences. Apply widths before freezing and ordering. Reset widths and reset column selection independently. On hover, show only permitted text that is actually clipped and clear stale titles when a cell is reused. Keep the [upstream wiring check](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/grid/useColumnWidths.sourceScan.test.ts) for all ten grids. The same change does not add resizing to ordinary HTML tables.
+- **Colour and controls.** Use the [theme palette](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/theme/index.ts), readable text helpers and [theme-specific heat scales](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/reports/heatScale.ts). Preserve heat thresholds, stored colours and ArchiMate notation. In the [diagram gallery](../../../frontend/src/features/diagrams/DiagramsPage.tsx) apply the themed background to AREA's menu and favourite controls. Keep `renderCardMenu` and its `native_access === "filtered"` guard. Do not restore an unconditional menu.
+- **Guidance and acceptance if adopted.** During integration, reconcile [UI guidelines](../../../frontend/UI_GUIDELINES.md), [grid rules](../../../.claude/rules/frontend-grids.md) and [frontend patterns](../../../.claude/rules/frontend-patterns.md) under the protected-file procedure. Keep AREA's native dependency view and free-text link rules. Run the upstream tests with AREA's permission and search cases. On the isolated stack check keyboard focus, clipping, reset and reload. Check the process and capability maps, card avatars, status chips, EOL figures, dependency labels and diagram controls in both themes. Follow the upstream contrast targets of 4.5:1 for normal text and 3:1 for large text and meaningful graphics. Use [visual review](#visual-review-for-the-sync) for the inherited UI.
+
+**Next check.** Review BPMN link indicators and EA Delivery under section 10.
 
 ### Migration collisions to resolve
 
@@ -704,7 +722,7 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 21, 22, 23, 27, 31, 33, 36, 38, 42 and 43. The grouped card-page entry follows the map. Sections 5.1 through 8.3 are agreed, including the Inventory workbook part of platform feature 38. Section 8.4 awaits owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 9, 12, 13, 15, 16, 18, 21, 22, 23, 24, 25, 26, 27, 31, 32, 33, 35, 36, 38, 41, 42 and 43. The grouped card-page entry follows the map. Sections 5.1 through 8.4 are agreed, including the Inventory workbook part of platform feature 38. Section 9 awaits owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -841,6 +859,26 @@ Review clarifications for the implementation team:
 | 42 Extensions | 18 Diagrams | Preserve embedded Draw.io metadata and the diagram gateway permissions. |
 | 42 Extensions | 16 ArchiMate | Keep stored-version validation for native artifacts. |
 | 42 Extensions | 43 MCP server | An extension operation cannot bypass diagram authorization. Keep extension-owned resources outside the core file tools. |
+| 10 Costs | 32 Web portals | Colour and layout changes leave shared cost filters intact. |
+| 13 BPM | 28 Surveys & Todos | Process colours leave approver tasks unchanged. |
+| 13 BPM | 29 Notifications | Preserve flow approval notifications. |
+| 13 BPM | 10 Costs | Keep permitted cost values and thresholds on process maps. |
+| 14 Value chain | 13 BPM | Preserve top-level process selection and access. |
+| 24 Risk Register | 25 TurboLens & Compliance | Keep promotion and status feedback between findings and risks. |
+| 24 Risk Register | 28 Surveys & Todos | Grid preferences do not change mitigation tasks. |
+| 24 Risk Register | 29 Notifications | Resizing sends no assignment or status event. |
+| 25 TurboLens & Compliance | 15 Catalogues & principles | Contrast changes preserve the active principles shown. |
+| 25 TurboLens & Compliance | 41 AI features | Preserve provider choice and analysis inputs. |
+| 25 TurboLens & Compliance | 29 Notifications | Keep scan completion events unchanged. |
+| 26 EOL | 32 Web portals | Keep the portal filter evaluator for EOL reports. |
+| 26 EOL | 35 Audit & history | Audit product edits as before. Width changes stay local. |
+| 32 Web portals | 13 BPM | Check public process map contrast with the existing visibility rules. |
+| 32 Web portals | 10 Costs | Portal text and tooltips must omit restricted costs. |
+| 34 Settings | 41 AI features | Styling the suggestion panel leaves provider settings untouched. |
+| 40 Custom locales | 41 AI features | Keep the existing translation provider flow. |
+| 41 AI & ServiceNow | 10 Costs | UI changes leave cost synchronization and recomputation intact. |
+| 46 Demo data | 25 TurboLens & Compliance | Use synthetic fixtures without changing the scanner or seed logic. |
+| 46 Demo data | 13 BPM | Reuse demo processes without modifying the parser. |
 
 ## Future epics and follow-up decisions
 
