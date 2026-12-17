@@ -12,7 +12,7 @@ Integrate upstream into AREA while preserving the fork's capabilities, data, per
 | Common ancestor | `aa91cb150` | Compare each side with this commit. Version numbers alone do not measure divergence. |
 | Upstream | [44ad51e20](https://github.com/vincentmakes/turbo-ea/tree/44ad51e20) · 2.244.2 | 28 commits affecting 878 files since the common ancestor. Recheck the delta if either revision changes. |
 
-The merge simulation at `f13eeeaba` against `44ad51e20` reported **203 paths with textual conflicts** across 87 documentation files, 75 frontend files, 26 backend files, 9 agent rules, 2 MCP files, the screenshot script and 3 root files. Even a clean merge needs a check of the resulting behaviour. For example, new Alembic files can reuse an existing revision ID without a textual conflict.
+The merge simulation repeated at `a14600ebe` against `44ad51e20` confirmed **203 paths with textual conflicts** across 87 documentation files, 75 frontend files, 26 backend files, 9 agent rules, 2 MCP files, the screenshot script and 3 root files. Even a clean merge needs a check of the resulting behaviour. For example, new Alembic files can reuse an existing revision ID without a textual conflict.
 
 ## Decisions at a glance
 
@@ -40,7 +40,7 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 
 | Topic | Upstream PRs | What remains to check against AREA |
 | --- | --- | --- |
-| ArchiMate and Draw.io | #1499, #1501, #1503, #1518, #1529 | Decisions above apply. Reconcile module and file name collisions, editor routing, saved notation, pending items, history and tests. The PPM links in #1529 are agreed in section 5.1. Infrastructure remains open. |
+| ArchiMate and Draw.io | #1499, #1501, #1503, #1518, #1529 | Decisions above apply. Reconcile module and file name collisions, editor routing, saved notation, pending items, history and tests. The PPM links in #1529 are agreed in section 5.1. See [section 12](#12-operations-and-project-guidance-proposal) for the infrastructure proposal. |
 | Card approvals and lifecycle | #1511, #1513, #1528 | [Approval rules](#card-approvals-and-built-in-defaults) and [mandatory relations](#24-mandatory-relations-over-time-approved) agreed. Verify AREA rescoring, visibility, import and MCP together. |
 | Workspace Transfer | #1509, #1516 | Keep [instance-local settings](#31-workspace-transfer-and-instance-settings-approved) on the destination. Adopt the [upstream warning](#32-missing-extensions-during-workspace-transfer-approved) and preserve the agreed ArchiMate exceptions. |
 | Extension SDK and existing extensions | #1491, #1505, #1508, #1516 | Use [upstream SDKs with AREA functions](#41-extension-sdk-compatibility-and-migration-approved). Verify all three existing packages before release. Migrate each extension into AREA separately after the sync. |
@@ -370,7 +370,7 @@ Use the existing validation report and a generic message that the reference cann
 
 #### 10.1 BPMN links
 
-Adopt [#1531](https://github.com/vincentmakes/turbo-ea/pull/1531). Reuse the [link renderer](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/bpm/linkDots.ts). A step linked to two applications and one data object shows two dots, one per linked card type. Use the existing colours and authorized link data.
+Adopt [#1531](https://github.com/vincentmakes/turbo-ea/pull/1531). Reuse the [link renderer](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/bpm/linkDots.ts). A step linked to two organizations and one data object shows two dots, one per [linked card type](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/bpm/calledProcess.ts). Use the existing colours and authorized link data.
 
 | View | Links to show |
 | --- | --- |
@@ -912,7 +912,7 @@ Review clarifications for the implementation team:
 | 11 Licensing | 42 Extensions | Leave the existing licensing migration and grants intact. |
 | 29 Notifications | 42 Extensions | Preserve declared types, delivery channels and recipient checks. |
 | 31 Documents & resources | 42 Extensions | Keep extension resources isolated from core routes, including preview downloads. |
-| 34 Settings | 42 Extensions | Keep store reachability and announcements independent of transfer warnings. |
+| 34 Settings | 42 Extensions | Keep store reachability and announcements independent of transfer warnings. Preserve existing purchase eligibility and confirmation for entitlement loss. |
 | 41 AI & ServiceNow | 42 Extensions | Respect lifecycle phases maintained by extensions. |
 | 42 Extensions | 36 Workspace transfer | Warn on full transfers only. Preserve selective content-pack installation. |
 | 42 Extensions | 23 ADR & SoAW | Keep the decisions bridge and draft permissions. |
