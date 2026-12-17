@@ -1,6 +1,6 @@
 # AREA upstream sync decisions and ArchiMate design
 
-**Draft for review · 17 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. The owner approved upstream’s mandatory-relation rules with AREA’s recalculation mechanism. The owner also approved the Workspace Transfer rules and the upstream SDK with AREA additions. The owner approved both PPM changes, including AREA permissions and the corrected risk column count. The owner approved browser previews under AREA permissions with uploads kept disabled for the target installation. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
+**Draft for review · 17 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. The owner approved upstream’s mandatory-relation rules with AREA’s recalculation mechanism. The owner also approved the Workspace Transfer rules and the upstream SDK with AREA additions. The owner approved both PPM changes, including AREA permissions and the corrected risk column count. The owner approved browser previews under AREA permissions with uploads kept disabled for the target installation. The owner accepted the four MCP file tools with content disabled by default. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
 
 ## Scope and baseline
 
@@ -45,8 +45,8 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 | Workspace Transfer | #1509, #1516 | Keep [instance-local settings](#31-workspace-transfer-and-instance-settings-approved) on the destination. Adopt the [upstream warning](#32-missing-extensions-during-workspace-transfer-approved) and preserve the agreed ArchiMate exceptions. |
 | Extension SDK and existing extensions | #1491, #1505, #1508, #1516 | Use [upstream SDKs with AREA functions](#41-extension-sdk-compatibility-and-migration-approved). Verify all three existing packages before release. Migrate each extension into AREA separately after the sync. |
 | PPM | #1529, #1516 | Adopt [external links on work packages and tasks](#51-ppm-external-links-on-work-packages-and-tasks-approved) with AREA safeguards. Adopt [risk grid widths and read-only access](#52-ppm-risk-grid-widths-and-read-only-access-approved) and count permitted columns only. |
-| Files and MCP | #1502, #1504 | Adopt [browser previews](#61-file-previews-in-the-browser-approved). Review [MCP access](#62-reading-files-through-mcp-open-proposal) separately for `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
-| Dashboards | #1497, #1510, #1512 | Reconcile chart registration, radar, stacked bars, area, bubble, calendar and location maps with existing charts, filters and saved dashboards. Verify headcounts, unknown locations and scrolling. |
+| Files and MCP | #1502, #1504 | Adopt [browser previews](#61-file-previews-in-the-browser-approved). Adopt [MCP access with content disabled by default](#62-reading-files-through-mcp-approved) for `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
+| Dashboards | #1497, #1510, #1512 | Review [radar, horizontal stacked bars, area charts and saved layouts](#71-dashboard-charts-and-saved-layouts-open-proposal), then bubbles, calendar and location maps. Verify headcounts, unknown locations and scrolling. |
 | Inventory, imports and quality recalculation | #1490, #1489, #1516 | Compare workbook rows against the authorized inventory beyond the current grid. Preserve local fields and role assignments. Distinguish a recalculation with no work from a failure. |
 | Tables and appearance | #1516, #1523 | Test saved widths, reset, clipped text, hidden actions, keyboard access and dark-mode contrast across AREA screens, including PPM, risk, reports and extensions. |
 | Process flows and EA Delivery | #1531, #1500 | Check BPMN link indicators in full-size, draft and print views. Preserve extension actions, fork navigation, SoAW positioning and duplication permissions. |
@@ -60,11 +60,11 @@ The [AREA server](../../../mcp-server/turbo_ea_mcp/server.py) declares 90 built-
 | Boundary | Preserve or verify |
 | --- | --- |
 | Five AREA-only registrations | Keep `get_value_chain`, `get_archimate_mapping`, `list_viewpoints`, `create_archimate_diagram` and `update_archimate_diagram`. Preserve the native editor boundary even when upstream tool descriptions use ArchiMate to mean Draw.io notation. |
-| Four upstream-only reads, open decision | `get_card_documents` returns links. `get_card_files` lists uploads. `get_adr` exposes attachment metadata. `read_card_file` and `read_adr_file` read the selected attachment. `get_document_image` resolves images embedded in decisions or SoAW text. Check `list_soaws` and `get_adr` discovery hints. |
-| File content policy, open decision | Upstream enables `MCP_FILE_CONTENT_ENABLED` by default. Turning it off still allows authorized metadata listings. Section 6.2 proposes an explicit opt-in for content in AREA. Verify `next_offset` through the last text window, image size limits, content-disabled errors and a permission change between reads. |
+| Four upstream-only reads, approved | `get_card_documents` returns links. `get_card_files` lists uploads. `get_adr` exposes attachment metadata. `read_card_file` and `read_adr_file` read the selected attachment. `get_document_image` resolves images embedded in decisions or SoAW text. Check `list_soaws` and `get_adr` discovery hints. |
+| File content policy, approved | Upstream enables `MCP_FILE_CONTENT_ENABLED` by default. Turning it off still allows authorized metadata listings. AREA requires explicit opt-in for content under section 6.2. Verify `next_offset` through the last text window, image size limits, content-disabled errors and a permission change between reads. |
 | Existing registrations changed on both sides | Compare `update_diagram`, `save_ppm_work_packages` and `save_ppm_tasks` with the common ancestor. Verify field preservation and refusal behaviour even where signatures match. Review the additional approval and PPM changes in their own rows above. |
 
-If all four file tools are accepted and no tool is added or removed elsewhere, the combined built-in count would be 94. Recount from the implemented server before updating the manual, architecture references, agent rules and feature map. Keep host-specific extension discovery and permissions separate.
+With all four file tools accepted, expect 94 built-in tools unless another decision changes the inventory. Recount from the implemented server before updating the manual, architecture references, agent rules and feature map. Keep host-specific extension discovery and permissions separate.
 
 ### Card approvals and built-in defaults
 
@@ -204,9 +204,9 @@ Keep the underlying [AREA bridges](../../../backend/app/services/extensions/brid
 - **Browser rendering.** Use the [stored MIME type](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/lib/filePreview.ts). Support PNG, JPEG, GIF, WebP and SVG as images, PDF, plain text, Markdown, JSON, XML, CSV, XLS, XLSX and ODS. Keep SVG in an image element and text as inert text. Use the existing authenticated download response and local rendering. Do not send files to an external viewer. The browser fetches the complete file. Display limits are not transfer limits. Keep the 1 MiB text preview, 8 MiB delimited-text decoding limit and [sheet limits](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/filePreview/sheetData.ts) of 1,000 rows and 100 columns. Indicate truncation and handle unreadable content without breaking the page.
 - **Integration and acceptance.** Reuse the upstream dialog, download helper, PDF worker and associated tests. Preserve AREA controls when integrating the three entry points. Check preview and explicit download with uploads on and off, including a read-only user, a hidden card, a removed attachment, access revoked between opens, invalid files, truncation and rapid switching between files. Verify keyboard access, closing and reopening on the [isolated stack](#visual-review-for-the-sync) using synthetic files. Reuse the unchanged UI without new mockups.
 
-### 6.2 Reading files through MCP (open proposal)
+### 6.2 Reading files through MCP (approved)
 
-Adopt the four read tools from [upstream #1502](https://github.com/vincentmakes/turbo-ea/pull/1502) with the existing AREA identity and permissions. Keep the upstream names and response shapes. Decide the server-wide content default independently of the upload switch and section 6.1. Upstream enables content in both [server configuration](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/mcp-server/turbo_ea_mcp/config.py) and [Compose](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/docker-compose.yml). **Proposed AREA default** is `MCP_FILE_CONTENT_ENABLED=false` in both, with explicit opt-in per MCP deployment. Align examples, deployment defaults and tests. This proposal changes no running installation.
+**Owner decision.** Adopt the four read tools from [upstream #1502](https://github.com/vincentmakes/turbo-ea/pull/1502) with the existing AREA identity and permissions. Keep the upstream names and response shapes. Keep the server-wide content switch independent of the upload switch and section 6.1. Upstream enables content in both [server configuration](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/mcp-server/turbo_ea_mcp/config.py) and [Compose](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/docker-compose.yml). Set `MCP_FILE_CONTENT_ENABLED=false` by default in both AREA server configuration and Compose. Require explicit opt-in per MCP deployment. Align examples, deployment defaults and tests. This specification changes no running installation.
 
 | User request | Tool and result | Permission and behaviour with content disabled |
 | --- | --- | --- |
@@ -219,7 +219,23 @@ Adopt the four read tools from [upstream #1502](https://github.com/vincentmakes/
 
 **Enabled behaviour.** Recheck the caller and access at each request, including subsequent windows. Use the same backend routes and refuse mismatched file IDs, hidden cards and removed files. Retain the [upstream extraction limits](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/mcp-server/turbo_ea_mcp/file_text.py) and separate worker. Return a JSON summary and the available text or image. Keep 20,000 characters per window by default, capped at 50,000 by default configuration. Follow `next_offset` until null and report truncation. Refuse images over the default 3 MiB. MCP can extract text from DOCX and PPTX, including speaker notes, even though the browser only downloads those formats. No OCR for scanned PDFs.
 
-**Acceptance if adopted.** Adapt [file tool tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/mcp-server/tests/test_file_tools.py), configuration, HTTP client, extraction and worker tests. Check absent, disabled and explicitly enabled configuration, metadata visibility in both modes, authentication, forbidden or missing files, revocation between windows, offsets, oversized images, unsupported or damaged files and timeouts with synthetic fixtures. Preserve the existing fork tools, extension boundaries and write controls. No upload, database or browser permission change is required.
+**Acceptance.** Adapt [file tool tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/mcp-server/tests/test_file_tools.py), configuration, HTTP client, extraction and worker tests. Check absent, disabled and explicitly enabled configuration, metadata visibility in both modes, authentication, forbidden or missing files, revocation between windows, offsets, oversized images, unsupported or damaged files and timeouts with synthetic fixtures. Preserve the existing fork tools, extension boundaries and write controls. No upload, database or browser permission change is required.
+
+### 7.1 Dashboard charts and saved layouts (open proposal)
+
+Start with the three charts in [upstream #1497](https://github.com/vincentmakes/turbo-ea/pull/1497) that reuse existing query results. AREA offers ten [dashboard chart kinds](../../../frontend/src/features/dashboard/widgets/chartConfig.ts). [Upstream](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/dashboard/widgets/chartConfig.ts) retains all ten and adds six. Decide bubble charts (7.2), the calendar (7.3) and location maps (7.4, including #1510 and #1512) separately. Keep the frontend catalogue and backend allowlist in sync for every accepted kind.
+
+| Kind | Use in a dashboard | Compatibility |
+| --- | --- | --- |
+| `radar` | Compare average data quality across card types or compare series across the same axes. | Reuse the radar support already used for Build costs. Follow the [upstream renderer](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/dashboard/charts/buildOption.ts) for one or two axes (bars or stacked bars), at most six polygons and missing values. A radar never drills into inventory. |
+| `stacked_bar` | Show a horizontal bar per category, split by a second dimension, for example applications by lifecycle phase and subtype. | Keep `stacked_column` as a distinct vertical choice. Require two dimensions. |
+| `area` | Show a line with the space underneath filled. | Keep the existing line option and query semantics. Radar and area can also use compatible module series. |
+
+**Preserve saved dashboards.** Retain [AREA's insert-only seeding and role checks](../../../.claude/rules/dashboards.md). Never rewrite existing widgets, settings or role assignments on upgrade. Offer the new kinds through the editor. For a new Overview or an explicit reset to default, adopt the [upstream Overview](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/app/services/dashboard_defaults.py) with the quality leaderboard, quality radar and Application TIME donut. Skip unresolved queries, including the donut when the Application type or `timeModel` is unavailable. Do not reset an existing dashboard to expose new charts.
+
+**Shared renderer.** Reconcile [EChart.tsx](../../../frontend/src/components/charts/EChart.tsx) once. Register `RadarChart` and `RadarComponent` only once. Keep AREA's `TitleComponent` for the PPM risk total, Build cost legend selection, report context menus and existing chart handlers. Preserve both the AREA tooltip escaping tests and upstream chart tests in [buildOption.test.ts](../../../frontend/src/features/dashboard/charts/buildOption.test.ts). Preserve dashboard permissions, card and subtype visibility, restricted KPI history, cost visibility and fiscal-year rules.
+
+**Acceptance if adopted.** Compare stored and reopened configurations for all ten existing kinds before and after the sync. Exercise creation, editing and reopening for the three proposed kinds, both radar fallbacks, hidden cards, restricted users, unavailable fields and default reset. Verify unaffected PPM totals, legends and report actions. Reuse the upstream editor and perform [visual acceptance](#visual-review-for-the-sync) on synthetic fixtures.
 
 ### Migration collisions to resolve
 
@@ -575,7 +591,7 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 21, 22, 23, 31, 33, 36, 42 and 43. The grouped card-page entry follows the map. Sections 5.1 and 5.2 are agreed. Browser previews in section 6.1 are agreed. File access through MCP in section 6.2 awaits owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 21, 22, 23, 31, 33, 36, 42 and 43. The grouped card-page entry follows the map. Sections 5.1 through 6.2 are agreed. The dashboard proposal in section 7.1 awaits owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -676,15 +692,15 @@ Review clarifications for the implementation team:
 | 21 Reports | 11 Licensing | No changes to the licensing router. |
 | 21 Reports | 26 EOL | No changes to EOL reporting. |
 | 21 Reports | 14 Value chain | No changes to value-chain endpoints. |
-| 21 Reports | 22 Dashboards | KPI snapshots are independent of diagram history. |
+| 21 Reports | 22 Dashboards | Keep existing KPI snapshots and the restrictions on trend history. |
 | 21 Reports | 32 Web portals | Reuse existing report and portal filters. Never add write controls to public views. |
 | 21 Reports | 23 ADR & SoAW | Keep EA Delivery links and dialog permissions. |
 | 21 Reports | 18 Diagrams | Export detailed or aggregated Draw.io drawings with the chosen profile and existing layout. |
 | 21 Reports | 16 ArchiMate | Create Studio 3.2 from the detailed inventory records after review and authorization. |
 | 21 Reports | 8 Data quality & flags | Changing notation does not affect quality bands. |
-| 22 Dashboards | 8 Data quality & flags | Activity routing does not change quality widgets. |
-| 22 Dashboards | 10 Costs | Do not alter fiscal measures or visibility. |
-| 22 Dashboards | 1 Cards & inventory | Keep saved queries and dashboard layout intact. |
+| 22 Dashboards | 8 Data quality & flags | Use existing data quality scores for the proposed radar, subject to visibility. |
+| 22 Dashboards | 10 Costs | Preserve fiscal measures and cost visibility for every chart. |
+| 22 Dashboards | 1 Cards & inventory | Preserve saved queries, chart kinds and layout. Apply card scope to all chart data. |
 | 23 ADR & SoAW | 18 Diagrams | Open linked diagrams by kind and with current permissions. |
 | 23 ADR & SoAW | 28 Surveys & Todos | Previewing an attachment leaves signature requests and signer tasks unchanged. |
 | 23 ADR & SoAW | 29 Notifications | Preview emits no signature, comment or mention notification. |
@@ -694,7 +710,7 @@ Review clarifications for the implementation team:
 | 25 TurboLens & Compliance | 3 Metamodel admin | Compliance settings are outside this mapping. |
 | 25 TurboLens & Compliance | 21 Reports | Keep existing graph host behavior and permissions. Do not enable Studio creation there. |
 | 27 Calculations | 4 Relations | Mapping changes never change effective dates. |
-| 30 Live updates | 43 MCP server | Session revalidation remains mandatory on MCP updates. Proposed file reads use the caller's current session on every request. |
+| 30 Live updates | 43 MCP server | Session revalidation remains mandatory on MCP updates. File reads use the caller's current session on every request. |
 | 36 Workspace transfer | 16 ArchiMate | Preserve local 3.2 mappings and defaults, retain mapped subtypes under 1.4.11, validate the native version and preserve destination revision checks. |
 | 36 Workspace transfer | 18 Diagrams | Round-trip the current Draw.io drawing with its notation and version. Keep revision history local. |
 | 40 Custom locales | 3 Metamodel admin | Translate the controls. Preserve customized type and relation labels. |
@@ -709,7 +725,7 @@ Review clarifications for the implementation team:
 | 42 Extensions | 28 Surveys & Todos | Preserve survey and todo operations and event subscriptions. |
 | 42 Extensions | 18 Diagrams | Preserve embedded Draw.io metadata and the diagram gateway permissions. |
 | 42 Extensions | 16 ArchiMate | Keep stored-version validation for native artifacts. |
-| 42 Extensions | 43 MCP server | An extension operation cannot bypass diagram authorization. Keep extension-owned resources outside the proposed core file tools. |
+| 42 Extensions | 43 MCP server | An extension operation cannot bypass diagram authorization. Keep extension-owned resources outside the core file tools. |
 
 ## Future epics and follow-up decisions
 
