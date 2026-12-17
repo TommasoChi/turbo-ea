@@ -610,7 +610,7 @@ Review clarifications for the implementation team:
 | 2 Card page | 8 Data quality & flags | A display preference cannot rescore a card. |
 | 2 Card page | 27 Calculations | Calculated values stay read-only. |
 | 2 Card page | 30 Live updates | A refresh must not silently change a selected profile or reuse a stale creation preview. |
-| 2 Card page | 4/5/7/28/29/31/35 Relations, Stakeholders, Tags, Todos, Comments, Resources, History | Resources and history preserve diagram kind. Other tabs and stored relation attributes keep their existing behavior. |
+| 2 Card page | 4/5/7/28/29/31/35 Relations, Stakeholders, Tags, Todos, Comments, Resources, History | Resources and history preserve diagram kind. Under section 6.1, Resources would preview supported files and retain download for every authorized file. Other tabs and stored relation attributes keep their existing behavior. |
 | 2 Card page | 42 Extensions | Keep extension slots and embedded contexts intact. |
 | 3 Metamodel admin | 16 ArchiMate | Separate 3.2 Enterprise Object preferences from the 4 element selector. Preserve existing alternatives. |
 | 3 Metamodel admin | 8 Data quality & flags | Keep the existing rescore policy for real metamodel edits. Merely switching profile has no write effect. |
