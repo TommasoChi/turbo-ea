@@ -47,7 +47,7 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 | PPM | #1529, #1516 | Adopt [external links on work packages and tasks](#51-ppm-external-links-on-work-packages-and-tasks-approved) with AREA safeguards. Adopt [risk grid widths and read-only access](#52-ppm-risk-grid-widths-and-read-only-access-approved) and count permitted columns only. |
 | Files and MCP | #1502, #1504 | Adopt [browser previews](#61-file-previews-in-the-browser-approved). Adopt [MCP access with content disabled by default](#62-reading-files-through-mcp-approved) for `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
 | Dashboards | #1497, #1510, #1512 | Adopt [radar, horizontal stacked bars and area charts](#71-dashboard-charts-and-saved-layouts-approved) without replacing saved layouts. Adopt the [bubble chart with AREA cost checks](#72-bubble-chart-approved). Adopt the [calendar chart](#73-calendar-chart-approved) with AREA visibility rules. Adopt the [geographic map](#74-geographic-map-approved) with AREA visibility and upstream headcount aggregation. |
-| Inventory, imports and quality recalculation | #1490, #1489, #1516 | Keep the existing workbook lookup and [block denied references](#81-inventory-excel-import-and-restricted-references-approved). Review [manual calculation results](#82-manual-calculation-results-open-proposal) and Data Quality triggers separately. |
+| Inventory, imports and quality recalculation | #1490, #1489, #1516 | Keep the existing workbook lookup and [block denied references](#81-inventory-excel-import-and-restricted-references-approved). Keep [AREA's manual run results](#82-manual-calculation-results-approved) and clarify empty runs. Review [targeted Data Quality recalculation](#83-data-quality-recalculation-open-proposal). |
 | Tables and appearance | #1516, #1523 | Test saved widths, reset, clipped text, hidden actions, keyboard access and dark-mode contrast across AREA screens, including PPM, risk, reports and extensions. |
 | Process flows and EA Delivery | #1531, #1500 | Check BPMN link indicators in full-size, draft and print views. Preserve extension actions, fork navigation, SoAW positioning and duplication permissions. |
 | Extension marketplace | #1492, #1493 | Check purchase visibility and tests for directly issued licences separately from AREA's licence inventory and costs. |
@@ -298,13 +298,13 @@ Use the existing validation report and a generic message that the reference cann
 
 **Acceptance.** Extend the [reference loader tests](../../../frontend/src/features/inventory/importReferenceCards.test.ts), validator and dialog tests. Exercise filtered and paginated matches, an unmatched ID versus a withheld one, an ID omitted by the hidden-type filter, a denied `parent_id` with and without a supplied path, cross-sheet references, mixed stakeholder resolution and failure on a later page. Assert that a blocked workbook issues no writes. Reuse the current error layout and verify it on synthetic data.
 
-### 8.2 Manual calculation results (open proposal)
+### 8.2 Manual calculation results (approved)
 
-**Merge choice.** Keep AREA's [manual recalculation report](../../../frontend/src/features/admin/calculationRunReport.ts) and [admin screen](../../../frontend/src/features/admin/CalculationsAdmin.tsx). AREA already includes the outcome handling from [upstream #1489](https://github.com/vincentmakes/turbo-ea/pull/1489) as well as counts for fill-when-empty rules. Retain the disabled action and explanatory tooltip on inactive rows. A manual run processes the selected card type, not just the formula whose button was clicked.
+**Owner decision.** Keep AREA's [manual recalculation report](../../../frontend/src/features/admin/calculationRunReport.ts) and [admin screen](../../../frontend/src/features/admin/CalculationsAdmin.tsx). AREA already includes the outcome handling from [upstream #1489](https://github.com/vincentmakes/turbo-ea/pull/1489) as well as counts for fill-when-empty rules. Retain the disabled action and explanatory tooltip on inactive rows. A manual run processes the selected card type, not just the formula whose button was clicked.
 
 **Why change the wording?** The [fill pass](../../../backend/app/services/calculation_fill.py) skips populated targets. The [ordinary pass](../../../backend/app/services/calculation_engine.py) skips fill rules. When only fill rules are active and all accessible targets are populated, the report can therefore contain processed cards, no evaluations and no fills. The same report can result when no calculation is active. The current banner infers inactivity from that report. State only what the result establishes.
 
-| Manual run result | Proposed feedback |
+| Manual run result | Approved feedback |
 | --- | --- |
 | No cards processed and no results or fills | Information. “No active cards were available to you for this calculation.” |
 | Cards processed but no evaluations or fills | Warning. “No formula ran on the available cards. Check whether rules are active and whether any target fields need filling.” |
@@ -312,9 +312,26 @@ Use the existing validation report and a generic message that the reference cann
 | At least one evaluation failed | Warning. Keep the failure count and available per-formula details, even if other calculations or fills succeeded. |
 | Request failed without a report | Error. Never present this as an empty run or success. |
 
-**Boundaries and acceptance if adopted.** Keep the [existing API](../../../backend/app/api/v1/calculations.py), `admin.metamodel` permission, effective card scope, fill and error handling, audit and nightly schedules. No extra query or schema change is needed. No new Data Quality trigger. A manual formula outcome does not certify that a full Data Quality rescore ran. Update the existing localized banner strings, [manual](../../../docs/admin/calculations.md), [outcome tests](../../../frontend/src/features/admin/CalculationsAdmin.test.tsx) and [page tests](../../../frontend/src/features/admin/CalculationsAdmin.page.test.tsx). Exercise both reasons for an empty evaluation list, a restricted reader, fill-only success, mixed results and request failure. Check the existing banner and tooltip with synthetic fixtures. No layout change.
+**Boundaries and acceptance.** Keep the [existing API](../../../backend/app/api/v1/calculations.py), `admin.metamodel` permission, effective card scope, fill and error handling, audit and nightly schedules. No extra query or schema change is needed. Section 8.2 changes feedback only. A manual formula outcome does not certify a full Data Quality rescore. Section 8.3 considers a separate correction for ordinary formula writes. Update the existing localized banner strings, [manual](../../../docs/admin/calculations.md), [outcome tests](../../../frontend/src/features/admin/CalculationsAdmin.test.tsx) and [page tests](../../../frontend/src/features/admin/CalculationsAdmin.page.test.tsx). Exercise both reasons for an empty evaluation list, a restricted reader, fill-only success, mixed results and request failure. Check the existing banner and tooltip with synthetic fixtures. No layout change.
 
-**Remaining checks.** Review Data Quality triggers in section 8.3 separately from this result banner and the local upgrade markers in section 3.1. Reconcile Inventory column preferences from #1516 with the shared grid changes in section 8.4.
+### 8.3 Data Quality recalculation (open proposal)
+
+**Why this matters.** A visible calculated field with positive weight contributes to completeness even when it is read-only. With ten equally weighted fields, no missing mandatory fields and all other weights at zero, filling the eighth field moves the score from 70% to 80%. Clearing it reverses the change. Zero counts as a value.
+
+**Current behaviour.** The [manual action](../../../backend/app/api/v1/calculations.py) runs two passes. The [fill pass](../../../backend/app/services/calculation_fill.py) scores the cards it recalculates. The [ordinary pass](../../../backend/app/services/calculation_engine.py) can change another field or process a card skipped by the fill pass. It records `wrote` per result and commits without refreshing the stored score. This gap already exists in AREA. Upstream #1489 concerns the run report.
+
+| Event | Scope to retain in the sync |
+| --- | --- |
+| [Card creation or edit](../../../backend/app/services/card_write_service.py) | Score the card after its calculations. Keep targeted updates for changes to relations, tags and stakeholders. |
+| [Scoring configuration change](../../../backend/app/api/v1/metamodel.py) | Rescore active cards of the affected type when scoring inputs change. Changing only the threshold for approval does not change the score. |
+| Scheduled maintenance | Keep [daily formulas](../../../backend/app/services/calculation_daily_sweep.py) limited to eligible cards and rules. Apply the [lifecycle changes and one-time upgrade rescore](#24-mandatory-relations-over-time-approved). |
+| Workspace Transfer | Keep the [full, selective and preview rules](#31-workspace-transfer-and-instance-settings-approved) independent of startup markers. |
+
+**Proposed correction.** During a manual run, collect each card ID once if any ordinary formula reports `wrote=true`, including a cleared value. After all ordinary calculations, flush their changes and use the existing [batch scorer](../../../backend/app/services/data_quality.py) on those IDs inside derived maintenance, before the engine commits. Skip this step when the set is empty. A card already scored during filling needs a second score only if the ordinary pass changes it. Preserve the active-card and permission filters, evaluation order, report and audit behaviour. Keep genuine fill edits. Score maintenance alone must leave modification dates and approval status unchanged.
+
+**Acceptance if adopted.** Cover an ordinary-only change, fill followed by another change, several writes on one card, a cleared field, zero, unchanged results, a restricted card and mixed successes and errors. Check the stored score against the final field values. A scoring failure rolls back the calculation transaction. No extra full-type scan, per-card score query, scheduled job or API change.
+
+**Next check.** Reconcile Inventory column preferences from #1516 with the shared grid changes in section 8.4.
 
 ### Migration collisions to resolve
 
@@ -670,7 +687,7 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 21, 22, 23, 27, 31, 33, 36, 38, 42 and 43. The grouped card-page entry follows the map. Sections 5.1 through 8.1 are agreed, including the Inventory workbook part of platform feature 38. Section 8.2 awaits owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 21, 22, 23, 27, 31, 33, 36, 38, 42 and 43. The grouped card-page entry follows the map. Sections 5.1 through 8.2 are agreed, including the Inventory workbook part of platform feature 38. Section 8.3 awaits owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -703,7 +720,7 @@ Review clarifications for the implementation team:
 | 17 Data Modeller | 1 Cards & inventory | Existing card writes remain subject to the same status rules. |
 | 25 TurboLens & Compliance | 1 Cards & inventory | Creating an Initiative does not grant approval. |
 | 26 EOL | 8 Data quality & flags | Keep EOL flag definitions. Rescore a card when it reaches its own end of life under section 2.4. |
-| 27 Calculations | 8 Data quality & flags | Preserve fill rescoring. The manual results banner reports formula outcomes only. |
+| 27 Calculations | 8 Data quality & flags | Preserve fill rescoring. Section 8.3 proposes rescoring cards changed by ordinary formulas in a manual run. The banner reports formula outcomes only. |
 | 27 Calculations | 10 Costs | Keep existing access to cost totals and derived-field protections. |
 | 27 Calculations | 35 Audit & history | Keep fill events, mutation batches and audit counts unchanged. |
 | 28 Surveys & Todos | 1 Cards & inventory | Preserve survey writes without introducing an approval assignment. |
