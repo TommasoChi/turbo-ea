@@ -38,7 +38,7 @@ Ofereça um idioma aos seus usuários com o respetivo interruptor. Os usuários 
 
 </div>
 
-Outros usuários do Turbo EA compartilham suas traduções na [biblioteca de idiomas da comunidade](https://github.com/vincentmakes/turbo-ea-translations). Abaixo dos seus próprios idiomas, o bloco **Idiomas da comunidade** lista os idiomas que ela contém, cada um com seu nome nativo e seu código, a parte da interface que traduz e a versão do Turbo EA com que seu pacote foi criado.
+Uma biblioteca de idiomas da comunidade é um conjunto de pacotes de idioma que os usuários do Turbo EA compartilham. Ela vem **desativada por padrão**: um administrador da instalação a ativa indicando ao Turbo EA uma biblioteca (veja [Ativar a biblioteca](#turning-the-library-on)). Quando está ativa, o bloco **Idiomas da comunidade**, abaixo dos seus próprios idiomas, lista os idiomas que ela contém, cada um com o seu nome nativo e o seu código, a parte da interface que traduz e a versão do Turbo EA com que o seu pacote foi criado.
 
 !!! warning "Fornecido pela comunidade, não revisado"
     Os pacotes são escritos por membros da comunidade. **O projeto Turbo EA não os revisa.** Verificações automáticas garantem que um pacote não possa adicionar marcação, links ou marcadores de posição quebrados que o texto em inglês não tenha, mas ninguém verifica se as traduções são precisas ou completas. Revise um idioma antes de oferecê-lo aos seus usuários.
@@ -58,13 +58,13 @@ Se você mesmo adicionou um idioma e a biblioteca tem o mesmo código, a linha d
 
 O Turbo EA só contata a biblioteca quando você pede: na primeira vez que a seção é exibida, a lista é baixada e guardada; depois, a lista guardada é exibida (com a data em que foi baixada) até você clicar em **Atualizar**. Nada é verificado em segundo plano, então um pacote mais recente só aparece como **Atualização disponível** depois de uma atualização. Se a biblioteca não puder ser acessada, o bloco informa isso e continua mostrando a lista do último download bem-sucedido.
 
-### Desativar a biblioteca
+### Ativar a biblioteca { #turning-the-library-on }
 
-O endereço da biblioteca é definido pela variável de ambiente `LANGUAGE_CATALOGUE_URL` (valor do Helm `customLanguages.catalogueUrl`). Defina-a como um valor vazio para desativar o recurso, por exemplo em uma instalação sem acesso à internet; o bloco então informa que a biblioteca da comunidade está desativada. Você também pode apontá-la para uma cópia da biblioteca no seu próprio servidor: os pacotes são baixados dos arquivos `packs/<code>/pack.json` ao lado do `index.json` dela.
+O endereço da biblioteca é definido pela variável de ambiente `LANGUAGE_CATALOGUE_URL` (valor do Helm `customLanguages.catalogueUrl`). Ele fica vazio por padrão, e o bloco informa então que a biblioteca da comunidade está desativada. Para ativar o recurso, defina-o com o endereço do `index.json` de uma biblioteca. Os pacotes são baixados dos arquivos `packs/<code>/pack.json` que ficam ao lado dele, então você também pode hospedar uma cópia da biblioteca no seu próprio servidor.
 
 ### Contribuir com um idioma
 
-Traduziu um idioma que ainda não está na biblioteca, ou melhorou um? Exporte-o com **Exportar pacote de idioma > Compartilhar (pacote da comunidade)** e proponha-o à biblioteca — veja o [guia de contribuição](https://github.com/vincentmakes/turbo-ea-translations/blob/main/CONTRIBUTING.md) dela.
+Traduziu um idioma que ainda não está na biblioteca, ou melhorou um? Exporte-o com **Exportar pacote de idioma > Compartilhar (pacote da comunidade)** e proponha-o à biblioteca que você usa, seguindo o guia de contribuição dessa biblioteca.
 
 ## Três formas de traduzir
 

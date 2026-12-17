@@ -6,7 +6,8 @@ Las extensiones se instalan de dos maneras: **con un clic desde la Tienda integr
 
 La página tiene dos pestañas: **Tienda** explora el catálogo de extensiones de tu proveedor con instalación en un clic, e **Instaladas** gestiona licencias e instala desde archivos.
 
-**Las extensiones las crea y firma Turbo EA** — no son de creación propia ni están abiertas a terceros. Si necesitas una funcionalidad adaptada a tu organización, podemos crearla y licenciarla para ti. Consulta [la consultoría de Turbo EA](https://www.turbo-ea.org/consulting).
+!!! note "Sin tienda en este fork"
+    Este fork no tiene configurada ninguna Extension Store: la pestaña **Store** lo indica, la comprobación diaria de la tienda no hace nada y las extensiones se instalan desde un archivo (consulte [Instalar una extensión](#installing-an-extension)). Las secciones siguientes sobre la pestaña Tienda, las pruebas, las suscripciones y las actualizaciones de la tienda solo se aplican cuando hay una tienda configurada.
 
 ## Cómo funciona la confianza
 
@@ -59,7 +60,7 @@ Algunas extensiones de pago ofrecen una **prueba gratuita de 30 días** — busq
 - La pestaña «Instaladas» muestra los derechos de prueba como **Prueba hasta …**.
 - Las pruebas terminan por sí solas — no hay nada que cancelar y nunca se factura nada.
 
-## Instalar una extensión
+## Instalar una extensión { #installing-an-extension }
 
 1. Si aún no lo ha hecho, aplique primero su licencia (véase más abajo).
 2. Abre **Admin → Extensiones**, pulsa **Instalar desde archivo…** encima del catálogo en la pestaña Tienda o encima de la lista en la pestaña Instaladas (y dentro del aviso que aparece cuando no se puede acceder a la tienda) y sube el archivo `.teax` recibido.

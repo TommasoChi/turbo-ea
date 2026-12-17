@@ -6,7 +6,8 @@ Erweiterungen lassen sich auf zwei Wegen installieren: **mit einem Klick aus dem
 
 Die Seite hat zwei Tabs: **Store** durchsucht den Erweiterungskatalog Ihres Anbieters mit Ein-Klick-Installation, **Installiert** verwaltet Lizenzen und installiert aus Dateien.
 
-**Erweiterungen werden von Turbo EA erstellt und signiert** — sie sind nicht selbst erstellbar und nicht für Dritte offen. Wenn Sie eine auf Ihre Organisation zugeschnittene Funktion benötigen, erstellen und lizenzieren wir sie für Sie. Siehe [Turbo-EA-Beratung](https://www.turbo-ea.org/consulting).
+!!! note "Kein Store in diesem Fork"
+    Dieser Fork enthält keinen konfigurierten Extension Store: Der Tab **Store** weist darauf hin, die tägliche Store-Prüfung bleibt wirkungslos, und Erweiterungen werden aus Dateien installiert (siehe [Eine Erweiterung installieren](#installing-an-extension)). Die folgenden Abschnitte zum Store-Tab, zu Testphasen, Abonnements und Store-Updates gelten nur, wenn ein Store konfiguriert ist.
 
 ## So funktioniert das Vertrauensmodell
 
@@ -59,7 +60,7 @@ Einige kostenpflichtige Erweiterungen bieten eine **kostenlose 30-Tage-Testphase
 - Der Tab «Installiert» zeigt Test-Berechtigungen als **Testphase bis …** an.
 - Testphasen enden von selbst — es gibt nichts zu kündigen, und es wird niemals etwas berechnet.
 
-## Eine Erweiterung installieren
+## Eine Erweiterung installieren { #installing-an-extension }
 
 1. Falls noch nicht geschehen, wenden Sie zuerst Ihre Lizenz an (siehe unten).
 2. Öffnen Sie **Admin → Erweiterungen**, klicken Sie oben auf der Seite auf **Aus Datei installieren…** über dem Katalog im Tab Store bzw. über der Liste im Tab Installiert (und im Hinweis, der erscheint, wenn der Store nicht erreichbar ist) und laden Sie die erhaltene `.teax`-Datei hoch.

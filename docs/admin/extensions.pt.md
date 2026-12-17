@@ -6,7 +6,8 @@ As extensões instalam-se de duas formas: **com um clique a partir da Loja integ
 
 A página tem dois separadores: **Loja** percorre o catálogo de extensões do fornecedor com instalação num clique, e **Instaladas** gere licenças e instala a partir de ficheiros.
 
-**As extensões são criadas e assinadas pela Turbo EA** — não são de criação própria nem abertas a terceiros. Se precisar de uma funcionalidade adaptada à sua organização, podemos criá-la e licenciá-la para si. Consulte [a consultoria da Turbo EA](https://www.turbo-ea.org/consulting).
+!!! note "Sem loja neste fork"
+    Este fork não tem nenhuma Extension Store configurada: o separador **Store** informa isso, a verificação diária da loja não faz nada, e as extensões são instaladas a partir de um arquivo (veja [Instalar uma extensão](#installing-an-extension)). As seções abaixo sobre o separador Loja, as avaliações, as assinaturas e as atualizações da loja só se aplicam onde uma loja está configurada.
 
 ## Como funciona a confiança
 
@@ -59,7 +60,7 @@ Algumas extensões pagas oferecem uma **avaliação gratuita de 30 dias** — pr
 - A aba «Instaladas» mostra os direitos de avaliação como **Avaliação até …**.
 - As avaliações terminam por si mesmas — não há nada a cancelar e nada é jamais cobrado.
 
-## Instalar uma extensão
+## Instalar uma extensão { #installing-an-extension }
 
 1. Se ainda não o fez, aplique primeiro a sua licença (ver abaixo).
 2. Abra **Admin → Extensões**, prima **Instalar a partir de ficheiro…** acima do catálogo no separador Loja ou acima da lista no separador Instaladas (e dentro do aviso mostrado quando a loja não está acessível) e carregue o ficheiro `.teax` recebido.

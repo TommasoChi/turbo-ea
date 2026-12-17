@@ -6,7 +6,8 @@ Le estensioni si installano in due modi: **con un clic dallo Store integrato** (
 
 La pagina ha due schede: **Store** sfoglia il catalogo delle estensioni del fornitore con installazione a un clic, mentre **Installate** gestisce le licenze e installa da file.
 
-**Le estensioni sono realizzate e firmate da Turbo EA** — non sono auto-sviluppate né aperte a terzi. Se ti serve una funzionalità su misura per la tua organizzazione, possiamo realizzarla e concederla in licenza per te. Vedi [la consulenza Turbo EA](https://www.turbo-ea.org/consulting).
+!!! note "Nessuno store in questo fork"
+    Questo fork non ha alcun Extension Store configurato: la scheda **Store** lo segnala, il controllo quotidiano dello store non fa nulla e le estensioni si installano da file (vedi [Installare un'estensione](#installing-an-extension)). Le sezioni seguenti sulla scheda Store, le prove, gli abbonamenti e gli aggiornamenti dello store si applicano solo dove è configurato uno store.
 
 ## Come funziona la fiducia
 
@@ -59,7 +60,7 @@ Alcune estensioni a pagamento offrono una **prova gratuita di 30 giorni** — ce
 - La scheda «Installate» mostra i diritti di prova come **Prova fino al …**.
 - Le prove terminano da sole — non c'è nulla da annullare e non viene mai addebitato nulla.
 
-## Installare un'estensione
+## Installare un'estensione { #installing-an-extension }
 
 1. Se non lo hai già fatto, applica prima la licenza (vedi sotto).
 2. Apri **Admin → Estensioni**, premi **Installa da file…** sopra il catalogo nella scheda Store o sopra l'elenco nella scheda Installate (e dentro l'avviso mostrato quando lo store non è raggiungibile) e carica il file `.teax` ricevuto.
