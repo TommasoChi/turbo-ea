@@ -491,9 +491,9 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 
 **Files**
 
-- Inspect and adapt in AREA · `backend/app/core/permissions.py`, `backend/app/services/permission_service.py`, `backend/app/api/v1/auth.py`, `backend/app/api/v1/roles.py`, `backend/app/api/v1/users.py`, `backend/app/services/seed.py`, `frontend/src/features/admin/RolesAdmin.tsx`
+- Inspect and adapt in AREA · `backend/app/core/permissions.py`, `backend/app/services/permission_service.py`, `backend/app/api/v1/auth.py`, `backend/app/api/v1/roles.py`, `backend/app/api/v1/users.py`, `backend/app/services/seed.py`, `frontend/src/features/admin/RolesAdmin.tsx`, `backend/app/models/user.py`, `frontend/src/features/admin/UsersAdmin.tsx`, `frontend/src/features/admin/users/defaultRole.ts`
 - Create · `backend/alembic/versions/230_approval_defaults.py`
-- Targeted tests · `backend/tests/core/test_permissions.py`, `backend/tests/api/test_roles.py`, `backend/tests/services/test_permission_service.py`, `backend/tests/services/test_seed.py`, `backend/tests/services/test_alembic_206_required_stakeholder_roles.py`, `backend/tests/services/test_alembic_230_approval_defaults.py`, `frontend/src/features/admin/RolesAdmin.test.tsx`, `backend/tests/api/test_auth.py`, `backend/tests/api/test_users.py`
+- Targeted tests · `backend/tests/core/test_permissions.py`, `backend/tests/api/test_roles.py`, `backend/tests/services/test_permission_service.py`, `backend/tests/services/test_seed.py`, `backend/tests/services/test_alembic_206_required_stakeholder_roles.py`, `backend/tests/services/test_alembic_230_approval_defaults.py`, `frontend/src/features/admin/RolesAdmin.test.tsx`, `backend/tests/api/test_auth.py`, `backend/tests/api/test_users.py`, `backend/tests/api/test_auth_helpers.py`, `backend/tests/api/test_auth_sso_callback.py`, `backend/tests/api/test_auth_proxy.py`, `frontend/src/features/admin/users/defaultRole.test.ts`, `frontend/src/features/admin/UsersAdmin.test.tsx`
 
 **Interfaces** · After T09, make viewer a protected system key. Use 230 after 229 for the one-time upgrade of known untouched role templates. Add async approval_actions(db: AsyncSession, user: User, card: Card) -> frozenset[str] in permission_service.py. Return a subset of approve, reject, reset. Check read scope first, then grants. Reuse per-request permission context.
 
@@ -504,7 +504,7 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 - [ ] Run the focused checks first and record the baseline.
 - [ ] Use the entire SPEC matrix at lines 79–149.
 - [ ] Preserve local overrides, assignments, deliberate defaults and archived Viewer.
-- [ ] Update default registration, user creation and the RolesAdmin controls.
+- [ ] Update default registration, user creation and the RolesAdmin controls as specified below.
 - [ ] No blanket Member, BPM Admin or Process Owner approval.
 - [ ] Split technicalApplicationOwner, technicalComponentOwner and processDesign defaults into independent maps.
 - [ ] PM must be assigned to that Initiative.
@@ -520,11 +520,21 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 - [ ] Check a renamed businessProduct and ITComponent.service separately.
 - [ ] On reassignment from Initiative A to B approval follows it.
 - [ ] Process Owner and Business Application Owner alone never qualify.
+
+**Role selection for new accounts**
+
+- [ ] Keep the first administrator bootstrap and existing account assignments intact. In `_default_role_key(db)`, use an active administrator-configured default, then the active system key `viewer`. Preserve a deliberate active default, including Member. Never synthesize Member, reactivate an archived role or infer a role from a label. Remove the implicit Member default on `User.role`. Require creation paths to resolve a valid role before insertion.
+- [ ] For `POST /users`, validate an explicitly supplied role against current active roles and the caller's delegation rights. Reject an unknown, archived or unauthorized selection without creating a user or substituting another role. For omitted or null input use the server default. Separate the optional lookup of a configured default for delegated invitations from mandatory fallback resolution. A valid authorized explicit choice must still work without Viewer.
+- [ ] In ordinary registration and first-time SSO or proxy provisioning, resolve valid invitations and trusted role mappings under the existing precedence and trust rules before requiring a fallback. Preserve absent-claim behaviour for existing users. If an implicit assignment is required and neither default nor Viewer is active, report the configuration problem before persisting an account or consuming an invitation. Keep T13's import-specific rules separate.
+- [ ] In `defaultRoleKey(roles): string | null`, return the active configured default, active Viewer or null. Remove the hard-coded Member initial value from the create form. In `UsersAdmin`, distinguish loading, failure and a successful empty result. On failure clear stale choices, show an error and Retry, and prevent submission until a successful reload. Track a deliberate selection separately. Omit the role from the request for automatic selection so the backend resolves it at submission. Without a fallback allow only an explicit valid choice.
+- [ ] Replace the old implicit Member assertions in the helper, registration and user-creation tests. Parameterize omitted and null roles, configured active default, archived default with active Viewer, Viewer missing or archived without another default, and explicit active Member. Assert `roles_for_default_viewer_and_explicit_choice == ["architect", "viewer", "member"]` across the three successful cases. Check rejected requests leave the user count unchanged. Verify first-user Admin, existing users, a valid invitation and trusted SSO and proxy mappings when Viewer is unavailable.
+- [ ] In Vitest cover default selection, no eligible fallback and a failed roles request after a prior successful load. Assert `expect(createRequests).toHaveLength(0)` until Retry succeeds. Then verify the automatic request omits role and a deliberate selection sends exactly the selected key. Test a role archived between display and submit, denied delegation and no implicit grant on error.
+
 - [ ] Run these checks and the related cases in the additional paths.
 
 ```bash
-./scripts/test.sh --serial tests/core/test_permissions.py tests/api/test_roles.py tests/services/test_permission_service.py tests/services/test_seed.py tests/services/test_alembic_206_required_stakeholder_roles.py tests/services/test_alembic_230_approval_defaults.py tests/api/test_auth.py tests/api/test_users.py
-(cd frontend && npm run test:run -- src/features/admin/RolesAdmin.test.tsx)
+./scripts/test.sh --serial tests/core/test_permissions.py tests/api/test_roles.py tests/services/test_permission_service.py tests/services/test_seed.py tests/services/test_alembic_206_required_stakeholder_roles.py tests/services/test_alembic_230_approval_defaults.py tests/api/test_auth.py tests/api/test_users.py tests/api/test_auth_helpers.py tests/api/test_auth_sso_callback.py tests/api/test_auth_proxy.py
+(cd frontend && npm run test:run -- src/features/admin/RolesAdmin.test.tsx src/features/admin/users/defaultRole.test.ts src/features/admin/UsersAdmin.test.tsx)
 ```
 
 - [ ] Complete the independent review and commit T10 after fixes and rechecks.
