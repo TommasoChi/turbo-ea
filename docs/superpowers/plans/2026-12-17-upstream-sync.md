@@ -422,7 +422,7 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 
 - [ ] Add or extend `test_restore_twenty` in the relevant test file. Expected assertion
 
-    `assert len(history) == 20 and newest.number > prior.number and explicit_links == original_links and inventory_delta == 0`
+    `assert len(history) == 20 and newest.version_no > prior.version_no and explicit_links == original_links and inventory_delta == 0`
 
 - [ ] Run the focused checks first and record the baseline.
 - [ ] Preserve baseline and unchanged XML behaviour.
@@ -1139,7 +1139,7 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 
 - [ ] Add or extend `test_independent_copy` in the relevant test file. Expected assertion
 
-    `assert response.status_code == 201 and copy.revision == 1 and len(copy.name) <= 500 and copy.name.endswith(' (copy)') and original == snapshot`
+    `assert response.status_code == 201 and copy.revision_number == 1 and len(copy.name) <= 500 and copy.name.endswith(' (copy)') and original == snapshot`
 
 - [ ] Run the focused checks first and record the baseline.
 - [ ] Reuse collaboration picture copy, independent sections and document information.
