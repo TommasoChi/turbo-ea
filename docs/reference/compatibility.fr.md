@@ -90,6 +90,6 @@ Les éléments suivants sont explicitement hors périmètre et peuvent changer �
 
 ## Ce que « 1.0.0 » change réellement
 
-Par rapport à la série `0.x`, `1.0.0` n’est pas une version fonctionnelle en soi : c’est le point de départ des engagements ci-dessus. Le code livré dans `1.0.0` est le même que celui de `0.71.0`, auquel s’ajoutent le renforcement de la chaîne d’approvisionnement et les changements du processus de contribution décrits dans l’[entrée du CHANGELOG de `1.0.0`](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md#100---2026-05-05).
+Par rapport à la série `0.x`, `1.0.0` n’est pas une version fonctionnelle en soi : c’est le point de départ des engagements ci-dessus. Le code livré dans `1.0.0` est le même que celui de `0.71.0`, auquel s’ajoutent le renforcement de la chaîne d’approvisionnement et les changements du processus de contribution décrits dans l’[entrée du CHANGELOG de `1.0.0`](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md#100---2026-05-05).
 
 Les versions antérieures à `1.0` n’étaient pas couvertes par cette politique. Les migrations entre versions `0.x` pouvaient inclure, et ont effectivement inclus, des suppressions de schéma, des renommages et des changements incompatibles du métamodèle. À partir de `1.0.0`, ces changements suivent le cycle de dépréciation.

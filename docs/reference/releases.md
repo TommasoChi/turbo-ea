@@ -89,4 +89,4 @@ For a minor that warrants an RC:
 
 ## End-of-life
 
-Only the latest minor line receives security fixes. See [`SECURITY.md`](https://github.com/vincentmakes/turbo-ea/blob/main/SECURITY.md) for the full policy. Older minor lines are end-of-life and will not receive backports — operators on older versions should plan upgrades through the compatibility policy.
+Only the latest minor line receives security fixes. See [`SECURITY.md`](https://github.com/TommasoChi/turbo-ea/blob/main/SECURITY.md) for the full policy. Older minor lines are end-of-life and will not receive backports — operators on older versions should plan upgrades through the compatibility policy.

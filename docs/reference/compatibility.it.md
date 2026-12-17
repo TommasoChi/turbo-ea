@@ -90,6 +90,6 @@ Questi elementi sono esplicitamente fuori ambito e possono cambiare in qualsiasi
 
 ## Cosa cambia davvero con «1.0.0»
 
-Rispetto alla serie `0.x`, la `1.0.0` non è di per sé una versione con nuove funzionalità: è il momento in cui iniziano ad applicarsi gli impegni sopra descritti. Il codice distribuito nella `1.0.0` è lo stesso della `0.71.0`, con in più il rafforzamento della catena di fornitura e le modifiche al flusso di contribuzione documentate nella [voce del CHANGELOG della `1.0.0`](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md#100---2026-05-05).
+Rispetto alla serie `0.x`, la `1.0.0` non è di per sé una versione con nuove funzionalità: è il momento in cui iniziano ad applicarsi gli impegni sopra descritti. Il codice distribuito nella `1.0.0` è lo stesso della `0.71.0`, con in più il rafforzamento della catena di fornitura e le modifiche al flusso di contribuzione documentate nella [voce del CHANGELOG della `1.0.0`](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md#100---2026-05-05).
 
 Le versioni precedenti alla `1.0` non erano coperte da questa politica. Le migrazioni tra versioni `0.x` potevano includere, e di fatto includevano, eliminazioni e rinominazioni dello schema e modifiche incompatibili del metamodello. Dalla `1.0.0` in poi, tali modifiche seguono il ciclo di deprecazione.
