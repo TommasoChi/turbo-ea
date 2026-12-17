@@ -164,7 +164,7 @@ _OFFICIAL_BUILD_CHECK = "nginx -V 2>&1 | grep -q -- '--prefix=/etc/nginx '"
 
 class TestNginxStagesKeepTheOfficialBuild:
     """The nginx in ``nginx:<version>-alpine`` is nginx.org's package. The
-    image pins it in ``/etc/apk/world`` (``nginx=1.30.8-r1``) but installs it
+    image pins it in ``/etc/apk/world`` (``nginx=<version>-r1``) but installs it
     from a repository it does not keep, so to ``apk upgrade`` any Alpine
     package named ``nginx`` with that exact version is the one to have.
 
