@@ -24,7 +24,19 @@ const BACKEND = path.resolve(__dirname, "../../../../backend/app");
 const CHANGES_FILE = path.join(BACKEND, "services/audit_changes.py");
 const API_DIR = path.join(BACKEND, "api/v1");
 
-const KIND_RE = /^(?:[a-z_]+\.[a-z_]+|more)$/;
+const AUTOMATION_KINDS = [
+  "automation.action_added",
+  "automation.action_changed",
+  "automation.action_removed",
+  "automation.actions_reordered",
+  "automation.condition_added",
+  "automation.condition_changed",
+  "automation.condition_removed",
+  "automation.option_changed",
+  "automation.trigger_changed",
+];
+
+const KIND_RE =/^(?:[a-z_]+\.[a-z_]+|more)$/;
 const LITERAL_KIND_RE = /(?:\bitem\(\s*|\bkind\s*=\s*|["']kind["']\s*:\s*)(["'])([^"'\n]+)\1/g;
 
 /** The `AUDIT_ITEM_KINDS` frozenset, read as text. */
@@ -91,6 +103,17 @@ describeSourceScan("change item templates", () => {
           expect(typeof tpl === "string" && tpl.trim().length > 0, `${locale}: ${key}`).toBe(true);
         }
       }
+    }
+  });
+
+  itSourceScan("words the nine Automations kinds in English, never as a raw code", () => {
+    const labels = en as Record<string, string>;
+    const kinds = declaredKinds().filter((k) => k.startsWith("automation."));
+    expect(kinds).toEqual(AUTOMATION_KINDS);
+    for (const kind of kinds) {
+      const sentence = labels[changeKindKey(kind)];
+      expect(typeof sentence === "string" && sentence.trim().length > 0, kind).toBe(true);
+      expect(sentence, kind).not.toMatch(/\b(extension|install|plug-?in)\b/i);
     }
   });
 

@@ -40,6 +40,7 @@ import { useApiQuery } from "@/hooks/useApiQuery";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { localeLabel } from "@/i18n/customLocales";
 import { originColor } from "./AuditLogBatchDrawer";
+import { automationSentence, isAutomationItem } from "./securityLogAutomation";
 import {
   actionLabelKey,
   categoryColor,
@@ -209,6 +210,7 @@ export function useItemSentence(fmt: ValueFormatter): (item: ChangeItem) => stri
   const { t } = useTranslation("admin");
   return useCallback(
     (item: ChangeItem) => {
+      if (isAutomationItem(item)) return automationSentence(item, t, fmt.fieldLabel);
       const args: Record<string, unknown> = {};
       const generic: string[] = [];
       for (const [arg, value] of Object.entries(item)) {
