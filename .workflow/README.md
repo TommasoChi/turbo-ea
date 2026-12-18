@@ -4,12 +4,13 @@
 
 The diagram shows the monitor layout. Follow the project order linked above. Before simplification, complete any required VAPT, update the version and changelog when applicable and ask about learnings. Resolve findings and repeat affected checks after each review before starting the next one, including before guidance review.
 
-This is the agent command reference for AREA. The general manual, program, design, plan and tests belong to the separate **AREA-Workflow** repository. If the local recorder is unavailable, report its absence and continue the development task without inventing events.
+This is the agent command reference for AREA. Turbo EA ships the recorder, its Python modules and its tests. The separate **AREA-Workflow** repository contains the read-only dashboard and its general manual. If the local recorder is unavailable, report its absence and continue the development task without inventing events.
 
 ## Locations
 
 | Location | Responsibility | Git |
 | --- | --- | --- |
+| [scripts/workflow/recorder.py](../scripts/workflow/recorder.py) and its sibling modules | Local writer for Codex and Claude | Tracked |
 | Each linked AREA worktree · `.workflow/workflow.csv` | One journal for this worktree only | Ignored |
 | `.workflow/` locks, temporary files and archives | Local recorder state | Ignored |
 | `.workflow/README.md` and `.workflow/spec-to-pr.png` | Shared agent instructions and diagram | Tracked |
@@ -18,10 +19,10 @@ The Owner configures the reader in **AREA-Workflow**. Keep the configuration out
 
 ## Main session only
 
-Work from the root of your own linked AREA worktree. The local environment variable `AREA_WORKFLOW_HOME` points to the folder containing `recorder.py`. Both assistants can share the software while keeping their worktrees and journals separate. Never put its machine-specific value in tracked files. Check that the recorder is installed and that Git ignores the journal before the first write.
+Run these commands from the **root of your own linked Turbo EA worktree** with Python 3.12 and Git on `PATH`. Both assistants use the same relative command in their respective checkouts. The recorder needs neither the monitor nor `AREA_WORKFLOW_HOME`. Never run a script from the other assistant's directories. If this worktree predates the recorder, update it through the normal branch workflow before recording.
 
 ```powershell
-$recorder = Join-Path $env:AREA_WORKFLOW_HOME 'recorder.py'
+$recorder = 'scripts/workflow/recorder.py'
 if (-not (Test-Path -LiteralPath $recorder -PathType Leaf)) { throw 'Recorder missing' }
 python -B $recorder check
 if ($LASTEXITCODE -ne 0) { throw 'Check worktree registration and Git exclusions' }
@@ -31,26 +32,21 @@ Proceed only if the recorder reports `{"ignored": true}` for the journal, lock, 
 
 ## Recover the last receipt
 
-If the chat lost the receipt for an existing journal, read its last validated event from your own linked worktree. The following PowerShell command uses the local monitor installation and does not write an event.
+If the chat lost the receipt for an existing journal, read its last validated event from your own linked worktree. This read-only command returns `journal`, `run`, `seq` and `kind` as JSON.
 
 ```powershell
-@'
-import sys
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from discovery import journal_path, linked_checkout
-from journal import read_events
-last = read_events(journal_path(linked_checkout(Path.cwd())))[-1]
-for field in ("journal", "run", "seq", "kind"):
-    print(field, last[field])
-'@ | python -I -B - "$env:AREA_WORKFLOW_HOME"
+$receipt = python -B scripts/workflow/recorder.py last | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot recover the last receipt' }
+$receipt
 ```
+
+Existing CSV v1 journals stay in place. Keep their UUID, run and sequence. No migration, reset or archive is needed when switching to the local recorder. Stop the previous writer before continuing.
 
 If validation fails, stop recording and report the problem. A receipt does not authorize taking over another session's run. Only the current writer may continue it at the next sequence. After `pr-opened`, `cancel` or `abandon`, start a new run with the same journal UUID, a fresh run ID and event ID, and sequence 1.
 
 ## Specification iterations for Codex and Claude
 
-Keep the same run while refining a specification. Use the current receipt and a fresh event ID for each new action. Update the reader and recorder together. Until both support draft topics and Owner questions, omit unsupported labels and events. After updating AREA-Workflow, restart the monitor and reload the page. The `check` command verifies the linked worktree and Git exclusions. It does not detect label support.
+Keep the same run while refining a specification. Use the current receipt and a fresh event ID for each new action. The monitor can be offline while you record. Before viewing draft labels, labelled waits or questions on an older monitor, update AREA-Workflow, restart its server and reload the page. Older readers can report these valid CSV v1 events as an invalid journal. The `check` command verifies the linked worktree and Git exclusions.
 
 | What actually happened | What to record |
 | --- | --- |
@@ -93,7 +89,7 @@ python -B $recorder record --journal $journal --run demo3 --seq 7 --event e7 --k
 
 | Event | When to record | Required context beyond the common fields |
 | --- | --- | --- |
-| `phase` | A step starts or its outcome changes | `--phase`, `--step`, `--status` from the monitor definition |
+| `phase` | A step starts or its outcome changes | `--phase`, `--step`, `--status` from the [local CSV definitions](../scripts/workflow/journal.py) (`_PHASE_STEPS` and `_STATUSES`) |
 | `lane` | An area is planned, active, finished, failed or explicitly skipped | `--task`, `--area`, `--status` |
 | `wait` | The Owner must decide | `--decision` with spec, plan, appearance, protected, learning or other. Add `--label` for the question when safe. |
 | `question` | Supply a missing question once during an open wait | `--label` with the actual question |
@@ -105,3 +101,7 @@ python -B $recorder record --journal $journal --run demo3 --seq 7 --event e7 --k
 Use one invocation ID per dispatch. Include `--model` only on `agent-start` if explicitly reported at dispatch. Otherwise leave it unknown, even when a model appears later. Read the `Monitor: loaded=[…] unavailable=[…]` line from the six shared roles (backend-dev, mcp-dev, frontend-dev, e2e-tester, code-simplifier and docs-keeper). For MCP server work, record `--role mcp-dev --area mcp` on `agent-start`. Keep backend API work under `--role backend-dev --area backend`. For each skill use `--kind skill --invocation ID --skill NAME --skill-state reported` for a declared load or `--skill-state unavailable` for a reported failure. Preserve fixed response formats for all other agents. Without an explicit declaration, leave skill usage unknown. Use `--skill-state expected` only for planned skills. Record failed checks faithfully. A blocking failure also needs a failed phase event. Never infer success from stopping an agent or completing the last task.
 
 Never record prompts, paths, credentials, private data, commands or raw output. If recording fails, tell the Owner in chat, preserve existing data and continue normal work. Do not archive, reset or replace a journal automatically.
+
+## Recorder tests
+
+From the Turbo EA worktree root, run `python -B -m unittest discover -s scripts/workflow/tests`. The suite creates disposable repositories and includes a synthetic CSV from the original recorder. For changes to the protocol, also run the two-repository compatibility check in the AREA-Workflow manual.
