@@ -90,6 +90,25 @@ function renderPage() {
 }
 
 describe("formatRunReport", () => {
+  it.each([
+    [0, "No active cards were available to you for this calculation."],
+    [
+      4,
+      "No formula ran on the available cards. Check whether rules are active and whether any target fields need filling.",
+    ],
+  ])("explains an empty run with %i available cards in the copied report", (cards, message) => {
+    const report: CalculationRunReport = {
+      cards_processed: cards,
+      calculations_succeeded: 0,
+      calculations_failed: 0,
+      calculations: [],
+    };
+    expect(formatRunReport(report, "Application")).toContain(message);
+    expect(
+      formatRunReport({ ...report, cards_processed: 4, cards_filled: 1 }, "Application"),
+    ).not.toContain(message);
+  });
+
   it("renders counts, the grouped error and its cards as plain text", () => {
     const text = formatRunReport(FAILING_REPORT, "Application");
     expect(text).toContain("22 cards processed, 1 succeeded, 21 failed");
