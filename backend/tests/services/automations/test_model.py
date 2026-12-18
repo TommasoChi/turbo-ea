@@ -1089,3 +1089,148 @@ class TestFallbackUserProblem:
 
 def test_read_scope_restricted_is_a_known_problem_code():
     assert "read_scope_restricted" in model.PROBLEM_CODES
+
+
+class TestCostUseProblems:
+    COST = frozenset({"costTotalAnnual", "budget"})
+
+    @staticmethod
+    def row(field, op="gt", value=1):
+        return {"field": field, "op": op, "value": value}
+
+    def problems(self, rule, *, view=False, edit=False):
+        found = model.cost_use_problems(rule, self.COST, can_view=view, can_edit=edit)
+        return [(p.code, p.path, p.params) for p in found]
+
+    def rule(self, members=(), actions=()):
+        return {"conditions": {"mode": "all", "members": list(members)}, "actions": list(actions)}
+
+    def test_new_codes_are_known(self):
+        assert {"cost_view_required", "cost_edit_required"} <= model.PROBLEM_CODES
+
+    def test_a_condition_on_a_cost_field_needs_view_at_its_member(self):
+        rule = self.rule([self.row("name", "contains"), self.row("attributes.costTotalAnnual")])
+        assert self.problems(rule) == [("cost_view_required", "conditions.members[1]", {})]
+        assert self.problems(rule, view=True) == []
+
+    def test_every_cost_key_of_the_type_counts_not_only_the_derived_one(self):
+        rule = self.rule([self.row("attributes.budget")])
+        assert self.problems(rule) == [("cost_view_required", "conditions.members[0]", {})]
+
+    def test_a_nested_group_and_a_change_condition_are_caught(self):
+        rule = self.rule(
+            [
+                {"mode": "any", "members": [self.row("attributes.budget")]},
+                self.row("change.attributes.costTotalAnnual", "increased_above"),
+            ]
+        )
+        assert self.problems(rule) == [
+            ("cost_view_required", "conditions.members[0].members[0]", {}),
+            ("cost_view_required", "conditions.members[1]", {}),
+        ]
+
+    def test_a_change_of_a_change_is_still_a_cost_condition(self):
+        rule = self.rule([self.row("change.change.attributes.budget", "changed", None)])
+        assert self.problems(rule) == [("cost_view_required", "conditions.members[0]", {})]
+
+    def test_a_field_that_is_no_cost_is_never_refused(self):
+        rule = self.rule(
+            [self.row("attributes.users"), self.row("change.attributes.notes", "changed")],
+            [{"kind": "set_field", "field": "notes", "value": 1}],
+        )
+        assert self.problems(rule) == []
+
+    def test_a_write_to_a_cost_field_needs_view_and_edit_at_its_action(self):
+        rule = self.rule(actions=[{"kind": "set_field", "field": "budget", "value": 1}])
+        assert self.problems(rule) == [
+            ("cost_view_required", "actions[0]", {}),
+            ("cost_edit_required", "actions[0]", {}),
+        ]
+        assert self.problems(rule, view=True) == [("cost_edit_required", "actions[0]", {})]
+        assert self.problems(rule, view=True, edit=True) == []
+
+    def test_clearing_a_cost_field_is_a_write_too(self):
+        rule = self.rule(actions=[{"kind": "stop"}, {"kind": "clear_field", "field": "budget"}])
+        assert self.problems(rule, view=True) == [("cost_edit_required", "actions[1]", {})]
+
+    def test_edit_without_view_still_needs_view(self):
+        rule = self.rule(actions=[{"kind": "set_field", "field": "budget", "value": 1}])
+        assert self.problems(rule, edit=True) == [("cost_view_required", "actions[0]", {})]
+
+    def test_a_malformed_rule_is_no_cost_use_and_never_raises(self):
+        for rule in (
+            None,
+            {},
+            {"conditions": "x", "actions": "y"},
+            {"conditions": {"members": "z"}, "actions": [None, 3, {"kind": 4}]},
+            {"conditions": {"members": [None, 3, {"field": 7}, {"members": None}]}},
+        ):
+            assert self.problems(rule) == []
+
+    def test_a_group_nested_past_the_limit_is_not_walked_but_the_walk_ends(self):
+        group: dict = {"members": [self.row("attributes.budget")]}
+        for _ in range(model.MAX_GROUP_DEPTH + 5):
+            group = {"members": [group]}
+        assert self.problems({"conditions": group}) == []
+
+
+class TestSizeBounds:
+    LONG = "x" * (model.MAX_TEMPLATE_LENGTH + 1)
+
+    @staticmethod
+    def codes(rule):
+        return [(p.code, p.path, p.params) for p in model.structure_problems(rule)]
+
+    @staticmethod
+    def rule(*, members=(), actions=(), trigger=None):
+        return {
+            "trigger": trigger or {"kind": "card.created"},
+            "conditions": {"mode": "all", "members": list(members)},
+            "actions": list(actions),
+        }
+
+    def test_an_action_text_over_the_template_cap_is_refused_at_its_parameter(self):
+        too_long = {"kind": "set_field", "field": "notes", "value": self.LONG}
+        assert self.codes(self.rule(actions=[too_long])) == [
+            ("template_too_long", "actions[0].value", {"max": model.MAX_TEMPLATE_LENGTH})
+        ]
+        fits = {**too_long, "value": "x" * model.MAX_TEMPLATE_LENGTH}
+        assert self.codes(self.rule(actions=[fits])) == []
+
+    def test_an_action_list_over_the_member_cap_is_refused(self):
+        ids = [str(i) for i in range(model.MAX_MEMBERS + 1)]
+        tags = {"kind": "set_tags", "tag_ids": ids, "mode": "add"}
+        assert self.codes(self.rule(actions=[tags])) == [
+            ("too_many_members", "actions[0].tag_ids", {"max": model.MAX_MEMBERS})
+        ]
+        assert self.codes(self.rule(actions=[{**tags, "tag_ids": ids[:-1]}])) == []
+
+    def test_a_condition_value_is_bounded_as_a_text_a_list_and_the_texts_in_a_list(self):
+        def row(value):
+            return {"field": "attributes.notes", "op": "is_one_of", "value": value}
+
+        members = [
+            row(self.LONG),
+            row(list(range(model.MAX_MEMBERS + 1))),
+            row([self.LONG]),
+            row(["fine", list(range(model.MAX_MEMBERS))]),
+        ]
+        assert self.codes(self.rule(members=members)) == [
+            ("template_too_long", "conditions.members[0].value", {"max": 4000}),
+            ("too_many_members", "conditions.members[1].value", {"max": 50}),
+            ("template_too_long", "conditions.members[2].value[0]", {"max": 4000}),
+        ]
+
+    def test_a_trigger_with_extra_keys_or_a_huge_key_is_refused(self):
+        extra = {"kind": "card.created", **{f"k{i}": 1 for i in range(model.MAX_TRIGGER_KEYS)}}
+        assert self.codes(self.rule(trigger=extra)) == [("trigger_invalid", "trigger", {})]
+        huge_key = {"kind": "card.created", "k" * (model.MAX_NAME_LENGTH + 1): 1}
+        assert self.codes(self.rule(trigger=huge_key)) == [("trigger_invalid", "trigger", {})]
+        edge = {"kind": "schedule", "cron": "0 9 * * *", "relation_type": "r"}
+        assert self.codes(self.rule(trigger=edge)) == []
+
+    def test_a_trigger_text_over_the_template_cap_is_refused(self):
+        trigger = {"kind": "schedule", "cron": self.LONG}
+        assert ("template_too_long", "trigger.cron", {"max": 4000}) in self.codes(
+            self.rule(trigger=trigger)
+        )

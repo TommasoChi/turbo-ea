@@ -10,6 +10,8 @@ import time
 from datetime import UTC, date, datetime
 from typing import Any
 
+from app.services.card_read_scope import CardReadScope
+
 from . import conditions, gateway, model
 
 SNAPSHOT_TTL = 60.0
@@ -122,9 +124,10 @@ async def fetch_eol(card_ids: list[str]) -> dict[str, dict]:
     return {cid: dataclasses.asdict(entry) for cid, entry in resolved.items()}
 
 
-async def _visible_relations(card_id: str) -> list[dict[str, str]]:
+async def _visible_relations(card_id: str, scope: CardReadScope | None) -> list[dict[str, str]]:
     """The card's relations whose far end the card read path returns: a card of a hidden
-    type does not exist for a rule, and neither does a relation to it. One read for all
+    type does not exist for a rule, and neither does a relation to it. In a run a person
+    started, a card outside the person's ``scope`` does not exist either. One read for all
     the far ends."""
     rows = await gateway.get_relations(card_id)
 
@@ -132,7 +135,7 @@ async def _visible_relations(card_id: str) -> list[dict[str, str]]:
         return r.target_id if r.source_id == card_id else r.source_id
 
     ends = sorted({far_end(r) for r in rows})
-    visible = {c.id for c in await gateway.get_cards(ends)} if ends else set()
+    visible = {c.id for c in await gateway.get_cards(ends, scope=scope)} if ends else set()
     return [
         {"type": r.type, "source_id": r.source_id, "target_id": r.target_id}
         for r in rows
@@ -147,9 +150,11 @@ async def build_subject(
     changes: dict | None = None,
     today: date | None = None,
     eol: dict[str, dict] | None = None,
+    scope: CardReadScope | None = None,
 ) -> conditions.Subject:
     """``eol`` is an optional prefetched ``{card_id: entry}`` map (a scan resolves a page in
-    one call); without it a rule that needs it resolves the one card."""
+    one call); without it a rule that needs it resolves the one card. ``scope`` limits the
+    relations to cards a person may read (a run a person started)."""
     data = dataclasses.asdict(card)
     cid = card.id
     tags = await gateway.get_card_tags(cid) if "tags" in need else []
@@ -158,7 +163,7 @@ async def build_subject(
         if "stakeholders" in need
         else []
     )
-    relations = await _visible_relations(cid) if "relations" in need else []
+    relations = await _visible_relations(cid, scope) if "relations" in need else []
     entry: dict = {}
     if "eol" in need:
         entry = (eol if eol is not None else await fetch_eol([cid])).get(cid) or {}

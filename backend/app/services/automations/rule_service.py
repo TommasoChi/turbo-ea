@@ -7,6 +7,7 @@ A route handler calls these and shapes the answer; nothing here knows about HTTP
 from __future__ import annotations
 
 import uuid
+from typing import NamedTuple
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,6 +78,32 @@ def require_role_grant(rule: dict, *, can_grant_roles: bool) -> None:
         raise RuleInvalid(problems)
 
 
+class CostAccess(NamedTuple):
+    """The caller's GLOBAL ``costs.view`` and ``costs.edit``: a rule runs on every card of its
+    type, so the per-card stakeholder grants do not count."""
+
+    view: bool
+    edit: bool
+
+
+async def require_cost_access(rule: dict, costs: CostAccess) -> None:
+    """Refuse (``cost_view_required`` / ``cost_edit_required``, at the condition member or action)
+    a rule that reads or writes a cost field of its card type for a caller without the cost
+    permissions: the one gate for saving, switching on and both kinds of test run, and Run now."""
+    if costs.view and costs.edit:
+        return
+    subject_type = rule.get("subject_type")
+    info = (
+        (await metamodel()).card_types.get(subject_type, {})
+        if isinstance(subject_type, str)
+        else {}
+    )
+    if problems := model.cost_use_problems(
+        rule, info.get("cost_fields", ()), can_view=costs.view, can_edit=costs.edit
+    ):
+        raise RuleInvalid(problems)
+
+
 def require_full_read_scope(scope: CardReadScope) -> None:
     """Refuse (``read_scope_restricted``) a caller who cannot read every card: a rule's unattended
     runs read every card of its type, so such a caller may neither save a rule nor switch one on."""
@@ -133,16 +160,18 @@ async def save(
     user_id: uuid.UUID,
     can_grant_roles: bool,
     scope: CardReadScope,
+    costs: CostAccess,
 ) -> tuple[dict, dict | None]:
     """Create (``rule_id`` None) or replace a rule; returns ``(saved row, the row it replaced)``.
 
     A caller whose read scope misses a card cannot save; a rule that hands out roles needs
-    ``can_grant_roles``; a rule of the wrong shape or size is never stored; a card must be one the
-    caller can read, or the token of one the rule holds; a rule with other problems is saved only
-    while it stays off.
+    ``can_grant_roles``; a rule that uses a cost field needs ``costs``; a rule of the wrong shape
+    or size is never stored; a card must be one the caller can read, or the token of one the rule
+    holds; a rule with other problems is saved only while it stays off.
     """
     require_full_read_scope(scope)
     require_role_grant(payload, can_grant_roles=can_grant_roles)
+    await require_cost_access(payload, costs)
     stored = None
     if rule_id is not None:
         stored = await repository.get_rule(db, rule_id)
@@ -169,9 +198,10 @@ async def set_enabled(
     user_id: uuid.UUID,
     can_grant_roles: bool,
     scope: CardReadScope,
+    costs: CostAccess,
 ) -> dict:
     """Switch a rule on (re-validated) or off. Switching on needs a read scope over every card,
-    and the grant when the rule hands out roles."""
+    the grant when the rule hands out roles and the cost permissions its cost fields need."""
     stored = await repository.get_rule(db, rule_id)
     if stored is None:
         raise RuleNotFound
@@ -179,6 +209,7 @@ async def set_enabled(
     if enabled:
         require_full_read_scope(scope)
         require_role_grant(rule, can_grant_roles=can_grant_roles)
+        await require_cost_access(rule, costs)
         problems, _ = await check(rule, can_grant_roles=can_grant_roles)
         if problems:
             raise RuleInvalid(problems)
@@ -188,10 +219,12 @@ async def set_enabled(
     return saved
 
 
-async def ensure_runnable(row: dict, *, can_grant_roles: bool) -> dict:
+async def ensure_runnable(row: dict, *, can_grant_roles: bool, costs: CostAccess) -> dict:
     """``row`` itself when the stored rule may be run by the caller and has no problem; the scan
-    reads it as it is. A test run passes ``can_grant_roles=True``: it writes nothing."""
+    reads it as it is. A test run passes ``can_grant_roles=True``: it writes nothing. ``costs``
+    applies to every run, a test run included: its outcome is an oracle on a cost."""
     require_role_grant(as_rule(row), can_grant_roles=can_grant_roles)
+    await require_cost_access(as_rule(row), costs)
     problems, _ = await check(as_rule(row), can_grant_roles=can_grant_roles)
     if problems:
         raise RuleInvalid(problems)
@@ -199,11 +232,17 @@ async def ensure_runnable(row: dict, *, can_grant_roles: bool) -> dict:
 
 
 async def draft_for_scan(
-    db: AsyncSession, payload: dict, *, scope: CardReadScope, stored: dict | None = None
+    db: AsyncSession,
+    payload: dict,
+    *,
+    scope: CardReadScope,
+    costs: CostAccess,
+    stored: dict | None = None,
 ) -> dict:
     """An unsaved rule as the engine reads a stored one, for a test run. A hidden-card token is
     turned back into a card only against ``stored``, the saved rule the draft edits; with none, it
-    stands for nothing and is refused like any unknown token."""
+    stands for nothing and is refused like any unknown token. A cost field needs ``costs``."""
+    await require_cost_access(payload, costs)
     rule = await _restore(db, scope, payload, stored)
     problems, _ = await check(rule, can_grant_roles=True)
     if problems:

@@ -9,8 +9,8 @@ from sqlalchemy import select
 
 from app.models.audit_log import AuditLogEntry
 from app.models.card_type import CardType
+from app.services.automations import jobs, scan_jobs
 from app.services.automations import repository as repo
-from app.services.automations import scan_jobs
 from app.services.automations.model import MAX_NAME_LENGTH
 from app.services.permission_service import PermissionService
 from tests.api.automations_support import (  # noqa: F401 - fixtures
@@ -20,7 +20,7 @@ from tests.api.automations_support import (  # noqa: F401 - fixtures
     rule_body,
     stakeholder_actions,
 )
-from tests.conftest import create_card, create_user
+from tests.conftest import auth_headers, create_card, create_role, create_user
 
 URL = "/api/v1/automations"
 PROBLEMS_ONLY = ["actions_required"]
@@ -1383,3 +1383,207 @@ async def test_the_same_role_without_the_deny_saves_and_switches_on(client, worl
         headers=world.headers["manager"],
     )
     assert on.status_code == 200 and on.json()["enabled"] is True
+
+
+# --- cost fields in a rule need the caller's cost permissions ---------------------------
+
+COST_FIELD = "costTotalAnnual"
+COST_ROW = {"field": f"attributes.{COST_FIELD}", "op": "gt", "value": 40000}
+
+
+def cost_refused(path: str, *codes: str) -> dict:
+    return {"detail": {"problems": [{"code": c, "path": path, "params": {}} for c in codes]}}
+
+
+def cost_conditions(*members) -> dict:
+    return {"mode": "all", "members": list(members or [COST_ROW])}
+
+
+async def cost_caller(db, name: str, *permissions: str) -> dict:
+    """A manager (inventory.view, automations.manage) who also holds ``permissions``."""
+    await create_role(
+        db,
+        key=name,
+        label=name,
+        permissions={
+            "automations.view": True,
+            "automations.manage": True,
+            "inventory.view": True,
+            **{p: True for p in permissions},
+        },
+        is_system=False,
+    )
+    return auth_headers(await create_user(db, role=name, display_name=name))
+
+
+async def test_a_cost_condition_needs_costs_view_on_every_way_in(client, world, db):
+    stored = await make_rule(client, world, "admin", conditions=cost_conditions())
+    headers = await cost_caller(db, "nocost")
+    refused = cost_refused("conditions.members[0]", "cost_view_required")
+    body = rule_body(conditions=cost_conditions())
+
+    created = await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert created.status_code == 422 and created.json() == refused
+    assert len(await repo.list_rules(db)) == 1
+
+    updated = await client.put(f"{URL}/rules/{stored['id']}", json=body, headers=headers)
+    assert updated.status_code == 422 and updated.json() == refused
+
+    on = await client.post(
+        f"{URL}/rules/{stored['id']}/enabled", json={"enabled": True}, headers=headers
+    )
+    assert on.status_code == 422 and on.json() == refused
+    assert (await repo.get_rule(db, uuid.UUID(stored["id"])))["enabled"] is False
+
+    draft_run = await draft(client, headers, body)
+    assert draft_run.status_code == 422 and draft_run.json() == refused
+    saved_run = await client.post(f"{URL}/rules/{stored['id']}/test-run", headers=headers)
+    assert saved_run.status_code == 422 and saved_run.json() == refused
+
+
+async def test_run_now_of_a_cost_rule_needs_costs_view_and_starts_no_job(client, world, db):
+    stored = await make_rule(client, world, "admin", conditions=cost_conditions(), enabled=True)
+    headers = await cost_caller(db, "nocost")
+    run = await client.post(f"{URL}/rules/{stored['id']}/run", json={}, headers=headers)
+    assert run.status_code == 422
+    assert run.json() == cost_refused("conditions.members[0]", "cost_view_required")
+    assert jobs.registry.running() == []
+
+
+async def test_a_nested_and_a_change_cost_condition_are_refused_at_their_path(client, world, db):
+    headers = await cost_caller(db, "nocost")
+    nested = {
+        "mode": "all",
+        "members": [
+            {"field": "name", "op": "contains", "value": "x"},
+            {"mode": "any", "members": [COST_ROW]},
+        ],
+    }
+    resp = await client.post(f"{URL}/rules", json=rule_body(conditions=nested), headers=headers)
+    assert resp.json() == cost_refused("conditions.members[1].members[0]", "cost_view_required")
+
+    change = cost_conditions(
+        {"field": f"change.attributes.{COST_FIELD}", "op": "increased_above", "value": 1}
+    )
+    resp = await client.post(
+        f"{URL}/rules",
+        json=rule_body(trigger={"kind": "card.updated"}, conditions=change),
+        headers=headers,
+    )
+    assert resp.json() == cost_refused("conditions.members[0]", "cost_view_required")
+
+
+async def test_a_cost_write_needs_costs_edit_beside_costs_view(client, world, db):
+    view = await cost_caller(db, "viewer_of_cost", "costs.view")
+    ok = await client.post(
+        f"{URL}/rules", json=rule_body(conditions=cost_conditions()), headers=view
+    )
+    assert ok.status_code == 201
+    for action in (
+        {"kind": "set_field", "field": COST_FIELD, "value": 5},
+        {"kind": "clear_field", "field": COST_FIELD},
+    ):
+        resp = await client.post(f"{URL}/rules", json=rule_body(actions=[action]), headers=view)
+        assert resp.status_code == 422
+        assert resp.json() == cost_refused("actions[0]", "cost_edit_required")
+        run = await draft(client, view, rule_body(actions=[action]))
+        assert run.status_code == 422 and run.json() == cost_refused(
+            "actions[0]", "cost_edit_required"
+        )
+
+
+async def test_a_caller_with_both_cost_permissions_saves_and_runs_a_cost_rule(client, world, db):
+    both = await cost_caller(db, "coster", "costs.view", "costs.edit")
+    body = rule_body(
+        conditions=cost_conditions(),
+        actions=[{"kind": "set_field", "field": COST_FIELD, "value": 5}],
+    )
+    created = await client.post(f"{URL}/rules", json=body, headers=both)
+    assert created.status_code == 201
+    rule_id = created.json()["id"]
+    on = await client.post(f"{URL}/rules/{rule_id}/enabled", json={"enabled": True}, headers=both)
+    assert on.status_code == 200
+    for start in (
+        lambda: draft(client, both, body),
+        lambda: client.post(f"{URL}/rules/{rule_id}/test-run", headers=both),
+        lambda: client.post(f"{URL}/rules/{rule_id}/run", json={}, headers=both),
+    ):
+        started = await start()
+        assert started.status_code == 202
+        await scan_jobs.wait(started.json()["job_id"])
+
+
+async def test_a_caller_without_costs_view_still_reads_switches_off_and_deletes(client, world, db):
+    stored = await make_rule(client, world, "admin", conditions=cost_conditions(), enabled=True)
+    headers = await cost_caller(db, "nocost")
+    got = await client.get(f"{URL}/rules/{stored['id']}", headers=headers)
+    assert got.status_code == 200 and got.json()["conditions"] == cost_conditions()
+    listed = await client.get(f"{URL}/rules", headers=headers)
+    assert listed.status_code == 200 and len(listed.json()) == 1
+    off = await client.post(
+        f"{URL}/rules/{stored['id']}/enabled", json={"enabled": False}, headers=headers
+    )
+    assert off.status_code == 200 and off.json()["enabled"] is False
+    gone = await client.delete(f"{URL}/rules/{stored['id']}", headers=headers)
+    assert gone.status_code == 204
+
+
+async def test_a_field_that_is_no_cost_is_never_refused_without_costs_view(client, world, db):
+    headers = await cost_caller(db, "nocost")
+    body = rule_body(
+        conditions=cost_conditions({"field": "attributes.users", "op": "gt", "value": 1})
+    )
+    assert (await client.post(f"{URL}/rules", json=body, headers=headers)).status_code == 201
+    assert (await draft(client, headers, body)).status_code == 202
+
+
+async def test_the_cost_gate_comes_after_roles_and_before_the_rules_own_problems(client, world, db):
+    headers = await cost_caller(db, "nocost")
+    assign = stakeholder_actions(world.users["manager"].id)
+    both = rule_body(conditions=cost_conditions(), actions=assign)
+    resp = await client.post(f"{URL}/rules", json=both, headers=headers)
+    assert resp.json() == ROLE_REFUSED
+    broken = rule_body(
+        conditions=cost_conditions(), actions=[{"kind": "set_field", "field": "nope", "value": 1}]
+    )
+    resp = await client.post(f"{URL}/rules", json=broken, headers=headers)
+    assert resp.json() == cost_refused("conditions.members[0]", "cost_view_required")
+
+
+# --- size bounds --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("changes", "code", "path"),
+    [
+        (
+            {"actions": [{"kind": "set_field", "field": "notes", "value": "x" * 5000}]},
+            "template_too_long",
+            "actions[0].value",
+        ),
+        (
+            {
+                "conditions": cost_conditions(
+                    {"field": "name", "op": "is_one_of", "value": ["a"] * 51}
+                )
+            },
+            "too_many_members",
+            "conditions.members[0].value",
+        ),
+        (
+            {"trigger": {"kind": "card.created", **{f"k{i}": 1 for i in range(9)}}},
+            "trigger_invalid",
+            "trigger",
+        ),
+    ],
+    ids=["text", "list", "trigger"],
+)
+async def test_an_oversized_value_is_refused_even_while_the_rule_stays_off(
+    client, world, db, changes, code, path
+):
+    resp = await client.post(
+        f"{URL}/rules", json=rule_body(**changes), headers=world.headers["admin"]
+    )
+    assert resp.status_code == 422
+    assert [(p["code"], p["path"]) for p in resp.json()["detail"]["problems"]] == [(code, path)]
+    assert await repo.list_rules(db) == []

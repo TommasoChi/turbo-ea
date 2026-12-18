@@ -453,13 +453,18 @@ async def get_card(card_id: str) -> CardData | None:
         return _card_data(card) if card else None
 
 
-async def get_cards(ids: Sequence[str], *, include_archived: bool = False) -> list[CardData]:
+async def get_cards(
+    ids: Sequence[str], *, include_archived: bool = False, scope: CardReadScope | None = None
+) -> list[CardData]:
+    """The cards among ``ids`` a rule may see; ``scope`` narrows them to what a person may read."""
     wanted = [c for c in (_uuid(i) for i in ids) if c is not None]
     if not wanted:
         return []
     q = select(Card).where(Card.id.in_(wanted), Card.type.not_in(_hidden_types()))
     if not include_archived:
         q = q.where(Card.status == "ACTIVE")
+    if scope is not None:
+        q = q.where(*scope.where(Card, mode="module"))
     async with async_session() as db:
         rows = (await db.execute(q.order_by(Card.name.asc(), Card.id.asc()))).scalars().all()
         return [_card_data(c) for c in rows]

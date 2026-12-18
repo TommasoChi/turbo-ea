@@ -71,6 +71,13 @@ async def _can_grant_roles(db: AsyncSession, user: User) -> bool:
     return await PermissionService.check_permission(db, user, "automations.grant_roles")
 
 
+async def _cost_access(db: AsyncSession, user: User) -> rule_service.CostAccess:
+    return rule_service.CostAccess(
+        view=await PermissionService.check_permission(db, user, "costs.view"),
+        edit=await PermissionService.check_permission(db, user, "costs.edit"),
+    )
+
+
 def _not_found() -> HTTPException:
     return HTTPException(404, "Rule not found")
 
@@ -197,6 +204,7 @@ async def _save(
             user_id=user.id,
             can_grant_roles=await _can_grant_roles(db, user),
             scope=scope,
+            costs=await _cost_access(db, user),
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
@@ -276,6 +284,7 @@ async def set_rule_enabled(
             user_id=user.id,
             can_grant_roles=await _can_grant_roles(db, user),
             scope=scope,
+            costs=await _cost_access(db, user),
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
@@ -341,7 +350,11 @@ async def test_run_draft(
     stored = await _stored(db, body.rule_id) if body.rule_id else None
     try:
         rule = await rule_service.draft_for_scan(
-            db, body.model_dump(exclude={"rule_id"}), scope=scope, stored=stored
+            db,
+            body.model_dump(exclude={"rule_id"}),
+            scope=scope,
+            costs=await _cost_access(db, user),
+            stored=stored,
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
@@ -368,7 +381,9 @@ async def test_run_saved_rule(
 ) -> dict[str, str]:
     row = await _stored(db, rule_id)
     try:
-        await rule_service.ensure_runnable(row, can_grant_roles=True)
+        await rule_service.ensure_runnable(
+            row, can_grant_roles=True, costs=await _cost_access(db, user)
+        )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
     job = _start_job(
@@ -406,7 +421,11 @@ async def run_rule_now(
     if not row["enabled"]:
         raise HTTPException(409, detail={"error": "rule_paused"})
     try:
-        await rule_service.ensure_runnable(row, can_grant_roles=await _can_grant_roles(db, user))
+        await rule_service.ensure_runnable(
+            row,
+            can_grant_roles=await _can_grant_roles(db, user),
+            costs=await _cost_access(db, user),
+        )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
     try:

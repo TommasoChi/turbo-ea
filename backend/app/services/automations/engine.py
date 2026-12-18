@@ -409,7 +409,7 @@ async def _card_subjects(
             if len(seen) >= cap:
                 return
             seen.add(card.id)
-            yield page, result.total, await build_subject(card, need=need, eol=eol)
+            yield page, result.total, await build_subject(card, need=need, eol=eol, scope=scope)
         if len(result.items) < PAGE_SIZE or page * PAGE_SIZE >= result.total:
             return
         page += 1

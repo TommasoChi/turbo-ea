@@ -34,6 +34,7 @@ stakeholder roles) is handed in as a plain :class:`Metamodel` snapshot.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -44,6 +45,8 @@ MAX_MEMBERS = 50
 MAX_ACTIONS = 25
 MAX_NAME_LENGTH = 200
 MAX_TEMPLATE_LENGTH = 4000
+#: A trigger is a kind, a cron and a relation type.
+MAX_TRIGGER_KEYS = 5
 #: How many levels a list or object inside a condition value or an action parameter may nest.
 MAX_VALUE_DEPTH = 3
 
@@ -261,6 +264,9 @@ _ACTION_CATEGORIES = {
 #: permissions: authoring one needs ``automations.grant_roles``.
 ROLE_ACTIONS = frozenset({"assign_stakeholder", "remove_stakeholder"})
 
+#: Actions that write the attribute named by their ``field``.
+ATTRIBUTE_WRITE_ACTIONS = ("set_field", "clear_field")
+
 #: Who an "assignee" / "owner" / "target" points at.
 PERSON_REFS = ("user", "role_holder", "actor", "parent_role_holder")
 CARD_REFS = ("card", "subject", "parent", "related", "trigger_card")
@@ -292,6 +298,8 @@ PROBLEM_CODES = frozenset(
         "not_available",
         "role_permission_required",
         "read_scope_restricted",
+        "cost_view_required",
+        "cost_edit_required",
         "cron_required",
         "cron_invalid",
         "relation_not_reaching",
@@ -948,6 +956,26 @@ def _deep_problems(container: Any, where: str) -> list[Problem]:
     ]
 
 
+def _long_text(where: str) -> list[Problem]:
+    return [_p("template_too_long", where, max=MAX_TEMPLATE_LENGTH)]
+
+
+def _size_problems(value: Any, where: str) -> list[Problem]:
+    """A text over the template cap, a list over the member cap, or a long text in a list."""
+    if isinstance(value, str):
+        return _long_text(where) if len(value) > MAX_TEMPLATE_LENGTH else []
+    if not isinstance(value, list):
+        return []
+    if len(value) > MAX_MEMBERS:
+        return [_p("too_many_members", where, max=MAX_MEMBERS)]
+    return [
+        p
+        for i, item in enumerate(value)
+        if isinstance(item, str) and len(item) > MAX_TEMPLATE_LENGTH
+        for p in _long_text(f"{where}[{i}]")
+    ]
+
+
 def _not_text(value: Any) -> bool:
     return value is not None and not isinstance(value, str)
 
@@ -977,12 +1005,17 @@ def _group_shape(group: dict, depth: int, where: str) -> list[Problem]:
             if _not_text(member.get("op")):
                 problems.append(_p("condition_operator_invalid", f"{here}.op"))
             problems += _deep_problems(member.get("value"), f"{here}.value")
+            problems += _size_problems(member.get("value"), f"{here}.value")
     return problems
 
 
 def _trigger_shape(trigger: Any) -> list[Problem]:
     problems = _deep_problems(trigger, "trigger")
     if isinstance(trigger, dict):
+        if len(trigger) > MAX_TRIGGER_KEYS or any(len(k) > MAX_NAME_LENGTH for k in trigger):
+            problems.append(_p("trigger_invalid", "trigger"))
+        for key, value in trigger.items():
+            problems += _size_problems(value, f"trigger.{key}")
         if _not_text(trigger.get("kind")):
             problems.append(_p("trigger_invalid", "trigger.kind"))
         if _not_text(trigger.get("cron")):
@@ -994,11 +1027,8 @@ def _action_shape(i: int, action: dict) -> list[Problem]:
     problems = _deep_problems(action, f"actions[{i}]")
     if _not_text(action.get("kind")):
         problems.append(_p("action_unknown", f"actions[{i}].kind"))
-    problems += [
-        _p("template_too_long", f"actions[{i}].{key}", max=MAX_TEMPLATE_LENGTH)
-        for key, value in action.items()
-        if key.endswith("template") and isinstance(value, str) and len(value) > MAX_TEMPLATE_LENGTH
-    ]
+    for key, value in action.items():
+        problems += _size_problems(value, f"actions[{i}].{key}")
     return problems
 
 
@@ -1044,6 +1074,65 @@ def role_permission_problems(rule: Any) -> list[Problem]:
         and isinstance(action.get("kind"), str)
         and action["kind"] in ROLE_ACTIONS
     ]
+
+
+def _cost_condition_paths(
+    group: Any, cost_keys: frozenset[str], depth: int, where: str
+) -> list[str]:
+    """Paths of the condition rows that name a cost field (``attributes.<key>`` or its
+    ``change.`` form), nested groups included, no deeper than a valid rule goes."""
+    members = group.get("members") if isinstance(group, dict) else None
+    found: list[str] = []
+    for i, member in enumerate(members if isinstance(members, list) else []):
+        here = f"{where}.members[{i}]"
+        if not isinstance(member, dict):
+            continue
+        if "members" in member:
+            if depth < MAX_GROUP_DEPTH:
+                found += _cost_condition_paths(member, cost_keys, depth + 1, here)
+            continue
+        path = member.get("field")
+        while isinstance(path, str) and path.startswith("change."):
+            path = path.removeprefix("change.")
+        if (
+            isinstance(path, str)
+            and path.startswith("attributes.")
+            and path.removeprefix("attributes.") in cost_keys
+        ):
+            found.append(here)
+    return found
+
+
+def cost_use_problems(
+    rule: Any, cost_keys: Iterable[str], *, can_view: bool, can_edit: bool
+) -> list[Problem]:
+    """What a caller lacks to use the cost fields of a rule: ``cost_view_required`` at each
+    condition member that reads one and each action that writes one, and ``cost_edit_required``
+    at each action that writes one when the caller cannot edit costs. A test run's matched / would
+    outcome and a written value are an oracle on a cost, so reading one is gated like writing it."""
+    keys = frozenset(cost_keys)
+    if not isinstance(rule, dict) or not keys or (can_view and can_edit):
+        return []
+    problems: list[Problem] = []
+    if not can_view:
+        problems += [
+            _p("cost_view_required", path)
+            for path in _cost_condition_paths(rule.get("conditions"), keys, 1, "conditions")
+        ]
+    actions = rule.get("actions")
+    for i, action in enumerate(actions if isinstance(actions, list) else []):
+        if not (
+            isinstance(action, dict)
+            and action.get("kind") in ATTRIBUTE_WRITE_ACTIONS
+            and isinstance(action.get("field"), str)
+            and action["field"] in keys
+        ):
+            continue
+        if not can_view:
+            problems.append(_p("cost_view_required", f"actions[{i}]"))
+        if not can_edit:
+            problems.append(_p("cost_edit_required", f"actions[{i}]"))
+    return problems
 
 
 def rule_assigns_roles(rule: Any) -> bool:

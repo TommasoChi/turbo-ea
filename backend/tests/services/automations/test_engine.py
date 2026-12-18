@@ -1008,3 +1008,78 @@ async def test_one_rules_release_check_crash_does_not_stop_the_next(db, world, m
     monkeypatch.setattr(engine, "build_subject", crash_once)
     await engine.handle_event(_message("card.updated", card, changes={}))
     assert await _count(db, AutomationHold) == 1
+
+
+# --- a person's run does not see a relation to a card the person cannot read ----------------
+
+
+def _scope(*, denied=(), unrestricted=False, readable_ids=()):
+    return CardReadScope(
+        role_key="reader",
+        wildcard=unrestricted,
+        base_view=True,
+        denied_types=frozenset(denied),
+        allowed_types=frozenset(),
+        stakeholder_card_ids=frozenset(readable_ids),
+    )
+
+
+def _relation_rule(op, value=None):
+    row = {"field": "relations.app_to_itc", "op": op}
+    if value is not None:
+        row["value"] = value
+    return {"mode": "all", "members": [row]}
+
+
+async def _app_with_hidden_component(db):
+    app = await create_card(db, name="App")
+    itc = await create_card(db, card_type="ITComponent", name="Secret component")
+    await create_relation(db, type_key="app_to_itc", source_id=app.id, target_id=itc.id)
+    return app
+
+
+@pytest.mark.parametrize(
+    ("op", "value", "matches"),
+    [("count_eq", 1, 0), ("count_eq", 0, 1), ("has_any", None, 0), ("has_none", None, 1)],
+)
+async def test_a_relation_to_a_card_the_caller_cannot_read_is_not_counted(
+    db, world, op, value, matches
+):
+    await _app_with_hidden_component(db)
+    rule = await _rule(db, trigger="schedule", conditions=_relation_rule(op, value))
+    result = await engine.scan(
+        rule, trigger_kind="schedule", dry_run=True, scope=_scope(denied={"ITComponent"})
+    )
+    assert (result.scanned, result.matched) == (1, matches)
+
+
+@pytest.mark.parametrize("scope", [None, _scope(unrestricted=True), _scope()])
+async def test_the_same_relation_counts_for_an_unscoped_scan_and_an_unrestricted_caller(
+    db, world, scope
+):
+    await _app_with_hidden_component(db)
+    rule = await _rule(db, trigger="schedule", conditions=_relation_rule("count_eq", 1))
+    result = await engine.scan(rule, trigger_kind="schedule", dry_run=True, scope=scope)
+    assert (result.scanned, result.matched) == (1, 1)
+
+
+async def test_a_related_reference_does_not_resolve_a_card_the_caller_cannot_read(db, world):
+    subject = await create_card(db, name="Subject")
+    other = await create_card(db, name="Other")
+    await create_relation(db, type_key="app_to_app", source_id=subject.id, target_id=other.id)
+    lonely = await create_card(db, name="Lonely")
+    set_parent = {
+        "kind": "set_parent",
+        "target": {"kind": "related", "relation_type": "app_to_app"},
+    }
+    rule = await _rule(db, trigger="schedule", actions_=[set_parent])
+    scope = _scope(denied={"Application"}, readable_ids={subject.id, lonely.id})
+
+    scoped = await engine.scan(rule, trigger_kind="schedule", dry_run=True, scope=scope)
+    unscoped = await engine.scan(rule, trigger_kind="schedule", dry_run=True)
+
+    outcome = {r["subject_name"]: r["actions"][0] for r in scoped.reports}
+    assert outcome["Subject"] == outcome["Lonely"]
+    assert outcome["Subject"]["refs"] == []
+    assert "Other" not in str(scoped.reports)
+    assert unscoped.reports and "Other" in str(unscoped.reports)
