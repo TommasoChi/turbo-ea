@@ -98,28 +98,34 @@ function valueText(row: AutomationConditionRow, l: Ctx): string {
   const v = row.value;
   if (v === null || v === undefined || v === "") return missing(l);
   const render = VALUE_RENDERERS[KIND_ALIASES[kind] ?? kind];
-  return render ? render(row, l) : quote(l, v);
+  if (render) return render(row, l);
+  // A select the vocabulary lists no options for has nothing to name its value by: the raw key stays out.
+  const type = l.vocabulary.fields.find((f) => f.path === row.field.replace(/^change\./, ""))?.type;
+  return type === "select" && kind === "text" ? missing(l) : quote(l, v);
 }
 
 /** Whole-sentence patterns for a relation row: its verb label cannot be a subject on its own. */
 function relationRowText(row: AutomationConditionRow, l: Ctx): string | null {
   const field = l.vocabulary?.fields.find((f) => f.path === row.field.replace(/^change\./, ""));
   if (field?.source !== "relation" || !l.vocabulary?.operators.relation?.includes(row.op)) return null;
-  const name = quote(l, fieldName(row.field, l));
+  const named = Boolean(l.fieldNames[row.field.replace(/^change\./, "")]);
+  // A relation the metamodel no longer holds has its own sentences, so none reads «a field».
+  const key = named ? `sum.relationRow.${row.op}` : `sum.relationUnnamed.${row.op}`;
+  const values: Values = named ? { field: quote(l, fieldName(row.field, l)) } : {};
   const n = row.value;
-  if (kindOf(row, l) !== "int") return tOr(l, `sum.relationRow.${row.op}`, { field: name });
+  if (kindOf(row, l) !== "int") return tOr(l, key, values);
   if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return null;
-  return tOr(l, `sum.relationRow.${row.op}`, { field: name, count: n });
+  return tOr(l, key, { ...values, count: n });
 }
 
 function rowText(row: AutomationConditionRow, l: Ctx): string {
   // Without the vocabulary neither the field nor the operator can be read back: say so, never guess.
   if (!l.vocabulary) return missing(l);
-  const value = valueText(row, l);
   const field = fieldName(row.field, l);
   if (!row.op) return l.t("sum.rowNoValue", { field, op: missing(l) });
   const relation = relationRowText(row, l);
   if (relation) return relation;
+  const value = valueText(row, l);
   // A day or count operator's phrase takes its value inside ("was more than {{value}} ago").
   if (kindOf(row, l) === "int") {
     return l.t("sum.rowNoValue", { field, op: tOr(l, `operator.${row.op}`, { value }) });

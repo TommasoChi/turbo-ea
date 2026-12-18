@@ -236,6 +236,25 @@ describe("RulesPage", () => {
     expect(await screen.findByText(/has at least one «is used by» relation/)).toBeInTheDocument();
   });
 
+  it("reads the reverse verb of a relation in a target-side rule's trigger and action too", async () => {
+    metamodel.relationTypes = [
+      { key: "uses", label: "uses", reverse_label: "is used by", source_type_key: "Application", target_type_key: "ITComponent" },
+    ];
+    mockApi.on("get", "/automations/rules", [
+      rule({
+        id: "t",
+        name: "From target",
+        subject_type: "ITComponent",
+        trigger: { kind: "relation.created", relation_type: "uses" },
+        actions: [{ kind: "link_relation", relation_type: "uses", target: { kind: "related", relation_type: "uses" } }],
+      }),
+    ]);
+    renderPage();
+    const sentence = await screen.findByText(/When a relation \(is used by\) is added/);
+    expect(sentence.textContent).toContain("add the relation «is used by» to the card related through «is used by»");
+    expect(sentence.textContent).not.toContain("«uses»");
+  });
+
   it("names a subtype by the rule's own card type when two types share its key", async () => {
     metamodel.types = [
       { key: "Application", label: "Application", stakeholder_roles: [], subtypes: [{ key: "microservice", label: "Web application" }] },

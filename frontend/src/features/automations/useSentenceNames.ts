@@ -98,7 +98,7 @@ const EOL_STATUS_KEYS: Record<string, string> = {
   unknown: "unknown",
 };
 
-type AttributeDef =Labelled & { options?: Labelled[] };
+type AttributeDef = Labelled & { options?: Labelled[] };
 
 function optionName(key: string, f: AutomationVocabularyField, input: FieldNameInput, def: AttributeDef | undefined) {
   if (f.source === "attribute") {

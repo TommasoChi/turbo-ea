@@ -136,6 +136,12 @@ describe("clientProblems", () => {
       ["condition_value_required", "conditions.members[1].value"],
     ]);
   });
+  it("holds between to the server's rule: real numbers, never numeric strings or booleans", () => {
+    const between = (value: unknown) => codes(rows({ field: "data_quality", op: "between", value }));
+    expect(between(["1", "2"])).toEqual([["condition_value_required", "conditions.members[0].value"]]);
+    expect(between([true, false])).toEqual([["condition_value_required", "conditions.members[0].value"]]);
+    expect(between([1, 2])).toEqual([]);
+  });
   it("reads a change row's operators from the field it watches", () => {
     expect(codes(rows({ field: "change.name", op: "changed", value: null }))).toEqual([]);
     expect(codes(rows({ field: "change.name", op: "increased_above", value: 1 }))).toEqual([

@@ -169,7 +169,7 @@ describe("summarize", () => {
       return base(key, values);
     };
     const days = (n: number) =>
-      summarize(conds({ field: "data_quality", op: "within_next_days", value: n }), labels({ t }));
+      summarize(conds({ field: "attributes.launched", op: "within_next_days", value: n }), labels({ t }));
     expect(days(1)).toContain("1 day,");
     expect(days(2)).toContain("2 days,");
     const when = (n: number) =>
@@ -225,27 +225,29 @@ describe("summarize", () => {
     expect(summarize(deep, labels())).toContain("if Name is «a», then");
   });
   it("renders a count operator as a bare number, never as days", () => {
-    const s = summarize(conds({ field: "data_quality", op: "count_gte", value: 3 }), labels());
-    expect(s).toContain("Data quality has at least 3, ");
+    const s = summarize(conds({ field: "relations.uses", op: "count_gte", value: 3 }), labels());
+    expect(s).toContain("at least 3 «uses» relations");
     expect(s).not.toContain("day");
   });
   it("puts the value inside a day operator, so it reads naturally", () => {
-    const row = (op: string) => summarize(conds({ field: "data_quality", op, value: 3 }), labels());
+    const row = (op: string) => summarize(conds({ field: "attributes.launched", op, value: 3 }), labels());
     expect(row("more_than_days_ago")).toContain("was more than 3 days ago");
     expect(row("more_than_days_ahead")).toContain("is more than 3 days ahead");
     expect(row("within_next_days")).toContain("is within the next 3 days");
   });
   it("shows an unreadable day count as the missing text, never NaN", () => {
-    const s = summarize(conds({ field: "data_quality", op: "within_next_days", value: "abc" }), labels());
-    expect(s).not.toContain("NaN");
-    expect(s).toContain("is within the next …");
+    for (const value of ["abc", "3"]) {
+      const s = summarize(conds({ field: "attributes.launched", op: "within_next_days", value }), labels());
+      expect(s).not.toContain("NaN");
+      expect(s).toContain("is within the next …");
+    }
   });
   it("states no field, operator or value reading while the vocabulary is absent", () => {
     const id = "33333333-cccc-4ccc-8ccc-333333333333";
     const rowsAbsent = conds(
       { field: "parent_id", op: "is", value: id },
       { field: "name", op: "is_empty", value: null },
-      { field: "data_quality", op: "more_than_days_ago", value: 3 },
+      { field: "attributes.launched", op: "more_than_days_ago", value: 3 },
     );
     for (const vocabulary of [null, undefined]) {
       const s = summarize(rowsAbsent, labels({ vocabulary }));
@@ -257,12 +259,8 @@ describe("summarize", () => {
     }
   });
   it("renders set_field and clear_field by the server's bare attribute key: names, never option keys", () => {
-    const vocabulary: AutomationVocabulary = {
-      ...vocabularyFixture,
-      fields: [...vocabularyFixture.fields, { path: "parent_id", type: "card", group: "card", source: "builtin" }],
-    };
     const set = (field: string, value: unknown) =>
-      summarize(draft({ actions: [{ kind: "set_field", field, value }] }), labels({ vocabulary, cardNames: { c1: "Billing" } }));
+      summarize(draft({ actions: [{ kind: "set_field", field, value }] }), labels());
     expect(set("criticality", "high")).toContain("set Business criticality to «Mission critical»");
     const unknownOption = set("criticality", "secret-key");
     expect(unknownOption).not.toContain("secret-key");
@@ -287,6 +285,63 @@ describe("summarize", () => {
     expect(row("has_none")).toContain("the card has no «uses» relation");
     expect(row("count_gte", 3)).toContain("the card has at least 3 «uses» relations");
     expect(row("count_gte", 1)).toContain("the card has at least 1 «uses» relation,");
+  });
+  it("reads a date condition row in the locale, and an unreadable value as the missing text", () => {
+    const before = (value: unknown, locale = "en") =>
+      summarize(conds({ field: "attributes.launched", op: "before", value }), labels(), locale);
+    expect(before("2026-12-18")).toContain("Launch date is before «Dec 18, 2026»");
+    expect(before("2026-12-18", "de")).toContain("«18.12.2026»");
+    expect(before("12/18/2026")).toContain("Launch date is before «…»");
+  });
+  it("words an unnamed relation with its own phrase, never as «a field»", () => {
+    const vocabulary: AutomationVocabulary = {
+      ...vocabularyFixture,
+      fields: [
+        ...vocabularyFixture.fields,
+        { path: "relations.gone", type: "relation", group: "relations", source: "relation", key: "gone" },
+      ],
+    };
+    const row = (op: string, value: unknown = null) =>
+      summarize(conds({ field: "relations.gone", op, value }), labels({ vocabulary }));
+    for (const s of [row("has_any"), row("has_none"), row("count_gte", 3), row("count_eq", 1)]) {
+      expect(s).not.toContain("a field");
+      expect(s).toContain("no longer in the metamodel");
+    }
+    expect(row("has_any")).toContain("the card has at least one relation that is no longer in the metamodel");
+    expect(row("count_lte", 2)).toContain("the card has at most 2 relations that are no longer in the metamodel");
+  });
+  it("reads a set_field number, multiselect and option-less select by what each is", () => {
+    const vocabulary: AutomationVocabulary = {
+      ...vocabularyFixture,
+      fields: [
+        ...vocabularyFixture.fields,
+        { path: "attributes.score", type: "number", group: "attributes", source: "attribute", key: "score" },
+        {
+          path: "attributes.tools",
+          type: "multiselect",
+          group: "attributes",
+          source: "attribute",
+          key: "tools",
+          options: [{ key: "git" }, { key: "ci" }],
+        },
+        { path: "attributes.bare", type: "select", group: "attributes", source: "attribute", key: "bare" },
+      ],
+    };
+    const l = labels({
+      vocabulary,
+      fieldNames: { ...labels().fieldNames, "attributes.score": "Score", "attributes.tools": "Tools", "attributes.bare": "Bare" },
+      optionNames: { "attributes.tools": { git: "Git", ci: "CI" } },
+    });
+    const set = (field: string, value: unknown) =>
+      summarize(draft({ actions: [{ kind: "set_field", field, value }] }), l);
+    expect(set("score", 7)).toContain("set Score to «7»");
+    expect(set("tools", ["git", "ci"])).toContain("set Tools to «Git», «CI»");
+    const unknown = set("tools", ["git", "secret-key"]);
+    expect(unknown).toContain("«Git», «…»");
+    expect(unknown).not.toContain("secret-key");
+    const bare = set("bare", "raw-key");
+    expect(bare).toContain("set Bare to …");
+    expect(bare).not.toContain("raw-key");
   });
   it("describes a schedule the form can show in words, in the locale's own formats", () => {
     const at = (cron: string, locale = "en") =>

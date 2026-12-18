@@ -153,7 +153,8 @@ export function valueKind(vocab: AutomationVocabulary, path: string, op: string)
 const blank = (v: unknown) =>
   v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
 
-const isNumber = (x: unknown) => x !== "" && x !== null && !Number.isNaN(Number(x));
+/** The server's `_is_number`: a real number, never a numeric string or a boolean. */
+const isNumber = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 
 type Add = (code: string, path: string, params?: Record<string, unknown>) => void;
 type Limits = AutomationVocabulary["limits"];
