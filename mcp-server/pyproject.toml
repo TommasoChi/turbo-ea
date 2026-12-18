@@ -9,10 +9,15 @@ description = "MCP server for Turbo EA — AI tool access to EA data plus artifa
 license = "FSL-1.1-MIT"
 requires-python = ">=3.12"
 dependencies = [
+    # After changing this list, regenerate `requirements.lock` with the command
+    # in its first lines: the image installs from the lock, and its build fails
+    # on `pip check` when the two disagree.
     # Capped below 2.0: the SDK's 2.0 release deleted the whole
     # `mcp.server.fastmcp` subpackage, which `server.py` is built on. The
     # unbounded floor let `pip install .` resolve to 2.0.0, breaking both the
-    # CI test job and the mcp-server image (the Dockerfile installs unpinned).
+    # CI test job and the mcp-server image (the Dockerfile installed unpinned
+    # then; it now installs from `requirements.lock`, which is regenerated from
+    # this file).
     # Lift the cap only together with a port off FastMCP.
     # Floored at the first release this server runs on whatever pydantic 2.x
     # pip picks: 1.9.x has no `mcp.server.transport_security` (server.py does
@@ -31,8 +36,8 @@ dependencies = [
     # Fernet seals the access token handed to an AI tool (oauth.py), so it
     # survives a restart without being stored. Same range as the backend.
     "cryptography>=42.0.0,<51",
-    # Same reasoning as the cap above: starlette crossed 0.x -> 1.x, and this
-    # image installs unpinned at build time.
+    # Same reasoning as the cap above: starlette crossed 0.x -> 1.x, and
+    # `requirements.lock` is regenerated from these ranges.
     "starlette>=0.45.0,<2",
     "uvicorn>=0.34.0",
 ]

@@ -847,7 +847,9 @@ async def apply_responses(
             continue
         except Exception:
             await savepoint.rollback()
-            logger.exception("Applying survey response %s failed", rid_str)
+            # Sonar S5145: rid_str was parsed as a UUID above, so it cannot carry
+            # a line break into the log.
+            logger.exception("Applying survey response %s failed", rid_str)  # NOSONAR
             errors.append({"response_id": rid_str, "error": UNEXPECTED_APPLY_ERROR})
             continue
         await savepoint.commit()

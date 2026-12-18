@@ -2272,7 +2272,9 @@ async def dependencies(
         # BFS
         visited: set[str] = {center_id}
         frontier: set[str] = {center_id}
-        for _ in range(depth):
+        # Sonar S6680: depth is limited to 1-3 by the Query declaration of this
+        # route, so the loop runs three times at most.
+        for _ in range(depth):  # NOSONAR
             next_frontier: set[str] = set()
             for nid in frontier:
                 for neighbor, _ in adj.get(nid, []):

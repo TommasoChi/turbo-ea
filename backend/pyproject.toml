@@ -5,6 +5,9 @@ description = "Turbo EA - Enterprise Architecture Management API"
 license = "FSL-1.1-MIT"
 requires-python = ">=3.12"
 dependencies = [
+    # After changing this list, regenerate `requirements.lock` with the command
+    # in its first lines: the images install from the lock, and their build
+    # fails on `pip check` when the two disagree.
     # 0.136.3 silently added an undocumented `fastar` dependency to the
     # [standard] extra (MAL-2026-4750 — supply-chain / typosquat-shaped
     # namespace abuse). Pin away from that single release; re-evaluate
@@ -15,9 +18,11 @@ dependencies = [
     # version=…)`), and fastapi's request telemetry (0.165.1,
     # `fastapi/telemetry/_asgi.py`) still passes the version and the provider
     # positionally, so EVERY request raises `TypeError` before it reaches a
-    # route. Capped here for the same reason as the major caps below: the
-    # images install from this file with no lockfile. Lift the cap once a
-    # fastapi release calls the 1.46 signature, after running the suite on it.
+    # route. Capped here for the same reason as the major caps below:
+    # `requirements.lock` is regenerated from this file, and CI installs from
+    # it directly, so both take the newest version a range allows. Lift the
+    # cap once a fastapi release calls the 1.46 signature, after running the
+    # suite on it.
     "opentelemetry-api>=1.44.0,<1.46",
     "uvicorn[standard]>=0.32.0",
     "sqlalchemy[asyncio]>=2.0.36",
@@ -25,11 +30,12 @@ dependencies = [
     "alembic>=1.14.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.14.2",
-    # Major-version caps below. The images install straight from this file with
-    # no lockfile, and `docker-publish` rebuilds weekly on cron without a test
-    # gate — so an unbounded floor lets a breaking major ship in a published
-    # image with no code change and no test run against it. That is exactly how
-    # the MCP SDK 2.0 break reached us. Raise a cap deliberately, after checking
+    # Major-version caps below. The images install from `requirements.lock`,
+    # which is regenerated from this file, and CI installs from this file
+    # directly — so an unbounded floor lets a breaking major into the next
+    # regeneration or CI run with no code change. That is exactly how the MCP
+    # SDK 2.0 break reached us, when the images still installed straight from
+    # this file. Raise a cap deliberately, after checking
     # the upstream changelog, not by deleting it.
     "bcrypt>=4.0.0,<6",
     "python-multipart>=0.0.12",
@@ -37,9 +43,10 @@ dependencies = [
     "httpx>=0.28.0",
     # certifi reaches the image only through httpx, so it is floored here on
     # purpose: 2026.10.18 bundles compromised emSign roots
-    # (GHSA-6q48-6c7w-9gw2, CRITICAL), and the publish build keeps the pip
-    # layer cached between releases, so a transitive fix only lands when
-    # this file changes. Raise the floor on the next advisory of this kind.
+    # (GHSA-6q48-6c7w-9gw2, CRITICAL), and a fix in a transitive dependency
+    # reaches the image only when `requirements.lock` is regenerated; raising
+    # the floor here is what makes the next regeneration take it. Raise the
+    # floor on the next advisory of this kind.
     "certifi>=2026.10.19",
     "email-validator>=2.1.0",
     "PyJWT>=2.9.0",

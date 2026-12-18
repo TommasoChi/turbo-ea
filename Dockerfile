@@ -7,10 +7,11 @@ RUN apk add --no-cache gcc musl-dev
 
 WORKDIR /app
 
-COPY backend/pyproject.toml ./
-RUN mkdir -p app && touch app/__init__.py && \
-    pip install --no-cache-dir --prefix=/install . && \
-    rm -rf app
+# Every dependency comes from the lock file: one exact version each, and pip
+# refuses a download whose hash is not the one listed. Regenerate the lock
+# with the command in its first lines after changing pyproject.toml.
+COPY backend/requirements.lock ./
+RUN pip install --no-cache-dir --prefix=/install --require-hashes -r requirements.lock
 
 COPY VERSION ./VERSION
 # The changelog ships with the backend so the "what's new after an upgrade"
@@ -19,7 +20,10 @@ COPY VERSION ./VERSION
 # and re-admits this one file.
 COPY CHANGELOG.md ./CHANGELOG.md
 COPY backend/ ./
-RUN pip install --no-cache-dir --no-deps --prefix=/install .
+# `pip check` fails the build when pyproject.toml asks for something the lock
+# does not carry, so a stale lock never ships an image missing a dependency.
+RUN pip install --no-cache-dir --no-deps --prefix=/install . && \
+    PYTHONPATH=/install/lib/python3.12/site-packages pip check
 # The English UI strings: custom languages (services/language_pack.py) diff,
 # validate and export against them, so the backend needs its own copy.
 COPY frontend/src/i18n/locales/en/ ./i18n/en/
@@ -89,6 +93,9 @@ FROM postgres:18-alpine AS db
 ARG APP_UID
 ARG APP_GID
 
+# Sonar S2612: /var/run/postgresql holds the PostgreSQL socket and the
+# container runs as one user only; the official image is wider (3777).
+# NOSONAR
 RUN apk upgrade --no-cache && \
     apk add --no-cache shadow && \
     groupmod -g ${APP_GID} postgres && \
@@ -114,7 +121,8 @@ FROM node:24-alpine AS frontend-build
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json frontend/xlsx-0.20.3.tgz ./
-RUN npm ci
+# No install scripts: a dependency's own script never runs during the build.
+RUN npm ci --ignore-scripts
 COPY VERSION ./VERSION
 COPY frontend/ ./
 # The Vite/tsc build outgrows Node's default heap in a container.
@@ -1035,7 +1043,11 @@ COPY mcp-server/ ./
 # the former `--upgrade 'pip>=26.1'` step is gone. `python -m ensurepip`
 # restores pip for debugging.
 # Same self-verifying `import pip` check as the backend stage — see there.
-RUN pip install --no-cache-dir . && \
+# Dependencies come from the lock file (exact versions, checked hashes), as in
+# the backend stage; `pip check` fails the build on a stale lock.
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock && \
+    pip install --no-cache-dir --no-deps . && \
+    pip check && \
     { python -m pip uninstall -y pip 2>/dev/null || true; } && \
     find /usr/local/lib -maxdepth 3 \( -name 'pip' -o -name 'pip-*.dist-info' \) \
         -prune -exec rm -rf {} + && \
