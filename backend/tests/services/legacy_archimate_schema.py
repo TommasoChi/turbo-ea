@@ -56,6 +56,45 @@ def legacy_schema(revision):
         *identity(),
     )
 
+    def role_fields():
+        return (
+            sa.Column("key", sa.String(50), nullable=False),
+            sa.Column("label", sa.String(200), nullable=False),
+            sa.Column("description", sa.Text),
+            sa.Column("color", sa.String(20), nullable=False),
+            sa.Column("permissions", JSONB, nullable=False),
+            sa.Column("is_archived", sa.Boolean, nullable=False),
+            sa.Column("sort_order", sa.Integer, nullable=False),
+            sa.Column("archived_at", sa.DateTime(timezone=True)),
+            sa.Column("archived_by", sa.UUID, sa.ForeignKey("users.id", ondelete="SET NULL")),
+            *identity(),
+        )
+
+    sa.Table(
+        "roles",
+        metadata,
+        *role_fields(),
+        sa.Column("is_system", sa.Boolean, nullable=False),
+        sa.Column("is_default", sa.Boolean, nullable=False),
+        sa.UniqueConstraint("key"),
+    )
+    sa.Table(
+        "stakeholder_role_definitions",
+        metadata,
+        *role_fields(),
+        sa.Column(
+            "card_type_key",
+            sa.String(100),
+            sa.ForeignKey("card_types.key", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("is_required", sa.Boolean, nullable=False, server_default=sa.false()),
+        sa.Column("is_position_role", sa.Boolean, nullable=False, server_default=sa.false()),
+        sa.Column("counts_for_quality", sa.Boolean, nullable=False),
+        sa.Column("translations", JSONB, nullable=False, server_default="{}"),
+        sa.UniqueConstraint("card_type_key", "key", name="uq_srd_type_key"),
+    )
+
     sa.Table(
         "cards",
         metadata,

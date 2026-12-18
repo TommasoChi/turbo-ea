@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultRoleKey, FALLBACK_ROLE_KEY } from "./defaultRole";
+import { defaultRoleKey } from "./defaultRole";
 
 const role = (key: string, is_default = false, is_archived = false) => ({
   key,
@@ -15,22 +15,29 @@ describe("defaultRoleKey", () => {
     );
   });
 
-  it("falls back to member when no role is flagged", () => {
-    expect(FALLBACK_ROLE_KEY).toBe("member");
-    expect(defaultRoleKey([role("admin"), role("viewer")])).toBe("member");
-    expect(defaultRoleKey([])).toBe("member");
+  it("falls back to active viewer when no role is flagged", () => {
+    expect(defaultRoleKey([role("admin"), role("viewer")])).toBe("viewer");
+    expect(defaultRoleKey([])).toBeNull();
   });
 
   it("ignores an archived default role", () => {
-    expect(defaultRoleKey([role("legacy", true, true), role("viewer")])).toBe("member");
+    expect(defaultRoleKey([role("legacy", true, true), role("viewer")])).toBe("viewer");
     expect(defaultRoleKey([role("legacy", true, true), role("architect", true)])).toBe(
       "architect",
     );
   });
 
-  it("does not pick an active role that is not the default", () => {
+  it("uses viewer without relying on the label", () => {
     expect(defaultRoleKey([role("viewer", false, false), role("legacy", false, true)])).toBe(
-      "member",
+      "viewer",
     );
   });
+});
+
+it("does not assign an archived viewer or an arbitrary active role", () => {
+  expect(defaultRoleKey([role("viewer", false, true), role("member")])).toBeNull();
+});
+
+it("preserves a deliberate member default", () => {
+  expect(defaultRoleKey([role("member", true), role("viewer")])).toBe("member");
 });

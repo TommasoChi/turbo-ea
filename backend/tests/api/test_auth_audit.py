@@ -267,7 +267,7 @@ class TestLogout:
 
 
 @pytest.fixture
-async def sso_roles(db):
+async def sso_roles(db, viewer_role):
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
     await create_role(db, key="member", label="Member", permissions=MEMBER_PERMISSIONS)
 

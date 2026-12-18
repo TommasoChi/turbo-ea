@@ -454,14 +454,57 @@ class TestCreateUserDefaultRole:
         assert resp.status_code == 201, resp.text
         assert resp.json()["role"] == "architect"
 
-    async def test_omitted_role_is_member_when_no_default_is_flagged(self, client, db, users_env):
-        resp = await client.post(
-            "/api/v1/users",
-            json=self._payload("default3@test.com"),
-            headers=auth_headers(users_env["admin"]),
-        )
-        assert resp.status_code == 201, resp.text
-        assert resp.json()["role"] == "member"
+    @pytest.mark.parametrize("automatic", [{}, {"role": None}])
+    async def test_explicit_role_needs_no_automatic_fallback(
+        self, client, db, users_env, automatic
+    ):
+        from sqlalchemy import func, select
+
+        from app.models.role import Role
+        from app.models.user import User
+
+        architect = await create_role(db, key="architect", permissions={}, is_default=True)
+        viewer = await db.scalar(select(Role).filter_by(key="viewer"))
+        headers = auth_headers(users_env["admin"])
+
+        async def submit(email, extra):
+            return await client.post(
+                "/api/v1/users", json=self._payload(email, **extra), headers=headers
+            )
+
+        roles_for_default_viewer_and_explicit_choice = []
+        for i, extra in enumerate((automatic, automatic, {"role": "member"})):
+            result = await submit(f"create{i}@test.com", extra)
+            assert result.status_code == 201, result.text
+            roles_for_default_viewer_and_explicit_choice.append(result.json()["role"])
+            if i == 0:
+                architect.is_archived = True
+            elif i == 1:
+                viewer.is_archived = True
+            await db.flush()
+        assert roles_for_default_viewer_and_explicit_choice == ["architect", "viewer", "member"]
+        before = await db.scalar(select(func.count(User.id)))
+        for key in ("viewer", "architect", "", "unknown"):
+            assert (await submit("invalid@test.com", {"role": key})).status_code == 400
+        assert (await submit("unavailable@test.com", automatic)).status_code == 503
+        assert await db.scalar(select(func.count(User.id))) == before
+
+    async def test_delegation_without_viewer(self, client, db, member_role):
+        from sqlalchemy import select
+
+        from app.models.user import User
+
+        inviter = await self._inviter(db, "delegated@test.com")
+        await create_role(db, key="admin", permissions={"*": True})
+        for i, (role, status) in enumerate((("member", 201), ("admin", 403), (None, 503))):
+            email = f"delegated{i}@test.com"
+            result = await client.post(
+                "/api/v1/users", json=self._payload(email, role=role), headers=auth_headers(inviter)
+            )
+            assert result.status_code == status, result.text
+            assert await db.scalar(select(User.role).filter_by(email=email)) == (
+                "member" if status == 201 else None
+            )
 
     async def test_explicit_role_wins_over_the_default(self, client, db, users_env):
         await create_role(db, key="architect", label="Architect", permissions={}, is_default=True)

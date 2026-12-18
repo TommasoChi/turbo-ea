@@ -31,6 +31,7 @@ import { useTheme } from "@mui/material/styles";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
 import { escapeHtml } from "@/lib/escapeHtml";
 import { api } from "@/api/client";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useThemeMode } from "@/hooks/useThemeMode";
 import { useIsRtl } from "@/hooks/useIsRtl";
@@ -91,7 +92,7 @@ const EMPTY_CREATE_USER: CreateUserFormState = {
   email: "",
   display_name: "",
   password: "",
-  role: "member",
+  role: "",
   send_email: true,
 };
 
@@ -182,6 +183,8 @@ export default function UsersAdmin() {
 
   // Roles
   const [roles, setRoles] = useState<AppRole[]>([]);
+  const [rolesStatus, setRolesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const rolesRequest = useLatestRequest();
 
   // Pending invitations
   const [invitations, setInvitations] = useState<SsoInvitation[]>([]);
@@ -250,14 +253,14 @@ export default function UsersAdmin() {
     sidebarCollapsed,
   ]);
 
-  const fetchRoles = useCallback(async () => {
-    try {
-      const data = await api.get<AppRole[]>("/roles");
-      setRoles(data);
-    } catch {
-      // Silently fail — roles are supplementary; table still works
-    }
-  }, []);
+  const fetchRoles = useCallback(() => rolesRequest.run(async ({ signal, isCurrent }) => {
+    if (!isCurrent()) return;
+    setRolesStatus("loading");
+    const data = await api.get<AppRole[]>("/roles", { signal }).catch(() => null);
+    if (!isCurrent()) return;
+    setRoles(data ?? []);
+    setRolesStatus(data ? "ready" : "error");
+  }), [rolesRequest]);
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -458,13 +461,13 @@ export default function UsersAdmin() {
 
   // --- Create-user dialog ---
   const openCreateUser = () => {
-    // Start on the role the admin flagged as default, not a fixed one (#1388).
-    setCreateUserForm({ ...EMPTY_CREATE_USER, role: defaultRoleKey(roles) });
+    setCreateUserForm({ ...EMPTY_CREATE_USER });
     setCreateUserError(null);
     setCreateUserOpen(true);
   };
 
   const handleCreateUser = async () => {
+    if (!canCreateWithRole) return;
     if (!createUserForm.email.trim() || !createUserForm.display_name.trim()) {
       setCreateUserError(t("users.create.requiredFields"));
       return;
@@ -481,7 +484,7 @@ export default function UsersAdmin() {
           email: createUserForm.email.trim(),
           display_name: createUserForm.display_name.trim(),
           password: createUserForm.password || null,
-          role: createUserForm.role,
+          ...(createUserForm.role ? { role: createUserForm.role } : {}),
           send_email: createUserForm.send_email,
         }
       );
@@ -618,6 +621,12 @@ export default function UsersAdmin() {
   // Build a map from role key to AppRole for quick lookups
   const roleMap = useMemo(() => new Map(roles.map((r) => [r.key, r])), [roles]);
   const activeRoles = useMemo(() => roles.filter((r) => !r.is_archived), [roles]);
+
+  const automaticRoleKey = defaultRoleKey(roles);
+  const selectedCreateRoleActive = activeRoles.some((r) => r.key === createUserForm.role);
+  const canCreateWithRole = rolesStatus === "ready" && (
+    createUserForm.role ? selectedCreateRoleActive : automaticRoleKey !== null
+  );
 
   // Helper: render a role chip
   const renderRoleChip = useCallback(
@@ -1438,7 +1447,9 @@ export default function UsersAdmin() {
                   <InputLabel>{t("users.columns.role")}</InputLabel>
                   <Select
                     label={t("users.columns.role")}
-                    value={createUserForm.role}
+                    displayEmpty={rolesStatus === "ready"}
+                    value={selectedCreateRoleActive ? createUserForm.role : ""}
+                    disabled={rolesStatus !== "ready" || activeRoles.length === 0 || createUserSubmitting}
                     onChange={(e) =>
                       setCreateUserForm((p) => ({
                         ...p,
@@ -1446,6 +1457,11 @@ export default function UsersAdmin() {
                       }))
                     }
                   >
+                    <MenuItem value="" disabled={!automaticRoleKey}>
+                      {automaticRoleKey
+                        ? t("users.create.automaticRole", { role: roleMap.get(automaticRoleKey)?.label })
+                        : t(activeRoles.length === 0 ? "users.create.noRoles" : "users.create.chooseRole")}
+                    </MenuItem>
                     {activeRoles.map((r) => (
                       <MenuItem key={r.key} value={r.key}>
                         <Chip
@@ -1463,6 +1479,25 @@ export default function UsersAdmin() {
                     ))}
                   </Select>
                 </FormControl>
+                {rolesStatus === "loading" && (
+                  <FormHelperText>{t("users.create.rolesLoading")}</FormHelperText>
+                )}
+                {rolesStatus === "error" && (
+                  <Alert severity="error" action={
+                    <Button color="inherit" size="small" onClick={fetchRoles}>
+                      {t("common:actions.retry")}
+                    </Button>
+                  }>
+                    {t("users.create.rolesLoadError")}
+                  </Alert>
+                )}
+                {rolesStatus === "ready" && !canCreateWithRole && (
+                  <Alert severity="warning">
+                    {activeRoles.length === 0
+                      ? t("users.create.noActiveRoles")
+                      : t("users.create.roleRequired")}
+                  </Alert>
+                )}
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -1490,7 +1525,7 @@ export default function UsersAdmin() {
               <Button
                 variant="contained"
                 onClick={handleCreateUser}
-                disabled={createUserSubmitting}
+                disabled={createUserSubmitting || !canCreateWithRole}
               >
                 {createUserSubmitting
                   ? t("users.create.creating")

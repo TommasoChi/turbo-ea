@@ -1,9 +1,7 @@
 """Tests for trusted reverse-proxy authentication (#1006).
 
 The security-relevant assertions here are the ones about what an *unverified*
-header may do. The seeded default role is ``member``, which can create, edit and
-archive across the whole inventory, so "a forged header only gets you a member"
-is not a mitigation — hence the tests that no user row is written on the
+header may do. Assert that no user row is written on the
 unverified path, and that a pending invitation confers nothing.
 
 Gated features are enabled by patching the settings attribute rather than the env
@@ -456,7 +454,7 @@ async def test_unrecognised_claim_value_falls_back_to_the_default_role(
     )
 
     assert response.status_code == 200
-    assert await role_of(db, "alice@example.com") == "member"
+    assert await role_of(db, "alice@example.com") == "viewer"
 
 
 async def test_absent_claim_leaves_the_existing_role_untouched(client, db, proxy_enabled, role_map):
@@ -492,7 +490,7 @@ async def test_archived_target_role_falls_back_to_the_default_role(
     )
 
     assert response.status_code == 200
-    assert await role_of(db, "alice@example.com") == "member"
+    assert await role_of(db, "alice@example.com") == "viewer"
 
 
 async def test_unknown_target_role_falls_back_to_the_default_role(
@@ -509,7 +507,7 @@ async def test_unknown_target_role_falls_back_to_the_default_role(
     )
 
     assert response.status_code == 200
-    assert await role_of(db, "alice@example.com") == "member"
+    assert await role_of(db, "alice@example.com") == "viewer"
 
 
 async def test_the_map_never_demotes_the_last_active_admin(client, db, proxy_enabled, role_map):
@@ -617,7 +615,8 @@ async def test_verified_id_token_maps_a_list_valued_roles_claim(client, db, monk
             "roles": ["MANAGER", "ADMIN"],
         },
     )
-    await seed_roles(db)
+    await create_role(db, key="admin")
+    await db.commit()
 
     response = await client.post(ENDPOINT, headers={"X-MS-TOKEN-AAD-ID-TOKEN": "signed.id.token"})
 

@@ -611,8 +611,8 @@ async def test_226_ppm_reference_upgrade_preserves_rows_and_restart(test_engine,
         return snapshot(conn, ("ppm_tasks", "ppm_wbs"))
 
     def verify(conn, before):
-        assert MigrationContext.configure(conn).get_current_revision() == "229"
-        assert HEAD == "229"
+        assert MigrationContext.configure(conn).get_current_revision() == "230"
+        assert HEAD == "230"
         for name in ("ppm_tasks", "ppm_wbs"):
             columns = {c["name"]: c for c in sa.inspect(conn).get_columns(name)}
             for field, length in (("external_url", 2048), ("external_ref", 200)):
@@ -657,3 +657,105 @@ async def test_226_ppm_reference_upgrade_preserves_rows_and_restart(test_engine,
         await main._migrate_and_seed(None)
         async with engine.begin() as conn:
             await conn.run_sync(verify, before)
+
+
+async def test_229_approval_upgrade_and_restart(test_engine, monkeypatch):
+    from alembic import command
+    from app.core.permissions import MEMBER_PERMISSIONS, TECH_APP_OWNER_CARD_PERMISSIONS
+    from app.models.role import Role
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.models.user import User
+
+    def prepare(conn):
+        populate(conn, "225")
+        config = Config("alembic.ini")
+        config.attributes["connection"] = conn
+        command.upgrade(config, "229")
+        assert MigrationContext.configure(conn).get_current_revision() == "229"
+
+    async with isolated_schema(test_engine) as engine:
+        factory = startup(engine, monkeypatch)
+        async with engine.begin() as conn:
+            await conn.run_sync(prepare)
+        async with factory() as db:
+            viewer = Role(
+                key="viewer",
+                label="Readers",
+                permissions={"inventory.view": True, "boRelationship.view": False},
+            )
+            member = Role(
+                key="member",
+                label="Member",
+                description="Standard access to create, edit, and manage cards.",
+                sort_order=2,
+                color="#1976d2",
+                is_default=True,
+                permissions={**MEMBER_PERMISSIONS, "inventory.approval_status": True},
+            )
+            owner = StakeholderRoleDefinition(
+                card_type_key="Application",
+                key="technicalApplicationOwner",
+                label="Technical Application Owner",
+                is_required=True,
+                permissions={**TECH_APP_OWNER_CARD_PERMISSIONS, "card.approval_status": False},
+            )
+            db.add_all([viewer, member, owner])
+            user = await create_user(db, role="member")
+            await db.commit()
+        for _ in range(2):
+            await engine.dispose()
+            await main._migrate_and_seed(None)
+            async with factory() as db:
+                roles = {r.key: r for r in await db.scalars(sa.select(Role))}
+                assert roles["viewer"].id == viewer.id and roles["viewer"].is_system
+                assert roles["viewer"].permissions == viewer.permissions
+                assert {r.key for r in roles.values() if r.is_default} == {"viewer"}
+                assert roles["member"].permissions["inventory.approval_status"] is False
+                assert (await db.get(User, user.id)).role == "member"
+                tech = await db.get(StakeholderRoleDefinition, owner.id)
+                assert tech.is_required and tech.permissions["card.approval_status"] is True
+                async with engine.connect() as conn:
+                    assert (
+                        await conn.run_sync(
+                            lambda c: MigrationContext.configure(c).get_current_revision()
+                        )
+                        == "230"
+                    )
+
+
+async def test_fresh_install_keeps_revoked_technical_approval_across_migration_cycle(
+    test_engine, monkeypatch
+):
+    from alembic import command
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+
+    def cycle(conn):
+        config = Config("alembic.ini")
+        config.attributes["connection"] = conn
+        assert MigrationContext.configure(conn).get_current_revision() == HEAD
+        command.downgrade(config, "229")
+        assert MigrationContext.configure(conn).get_current_revision() == "229"
+        command.upgrade(config, "head")
+        assert MigrationContext.configure(conn).get_current_revision() == HEAD
+
+    async with isolated_schema(test_engine) as engine:
+        factory = startup(engine, monkeypatch)
+        await main._migrate_and_seed(None)
+        async with factory() as db:
+            tech = await db.scalar(
+                sa.select(StakeholderRoleDefinition).filter_by(
+                    card_type_key="Application", key="technicalApplicationOwner"
+                )
+            )
+            assert tech.permissions["card.approval_status"] is True
+            tech.permissions = {**tech.permissions, "card.approval_status": False}
+            await db.commit()
+        async with engine.begin() as conn:
+            await conn.run_sync(cycle)
+        async with factory() as db:
+            assert (
+                await db.get(StakeholderRoleDefinition, tech.id)
+            ).permissions == tech.permissions
+            assert (await db.get(AppSettings, "default")).general_settings[
+                "approvalDefaultsApplied230"
+            ] is True

@@ -27,10 +27,21 @@ logger = logging.getLogger(__name__)
 
 def _alembic_stamp_sync(sync_connection, alembic_cfg):
     """Stamp alembic_version using an existing sync connection."""
-    from alembic import command
+    from sqlalchemy.dialects.postgresql import insert
 
-    alembic_cfg.attributes["connection"] = sync_connection
-    command.stamp(alembic_cfg, "head")
+    from alembic import command
+    from app.models.app_settings import AppSettings
+
+    # create_all skips 230. Revoking a Technical Owner grant then recreates
+    # the old template, so the one-time upgrade must already be marked done.
+    with sync_connection.begin():
+        sync_connection.execute(
+            insert(AppSettings)
+            .values(id="default", general_settings={"approvalDefaultsApplied230": True})
+            .on_conflict_do_nothing()
+        )
+        alembic_cfg.attributes["connection"] = sync_connection
+        command.stamp(alembic_cfg, "head")
 
 
 def _alembic_upgrade_sync(sync_connection, alembic_cfg):

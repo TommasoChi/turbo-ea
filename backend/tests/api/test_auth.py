@@ -5,6 +5,8 @@ These tests require a PostgreSQL test database and an HTTP test client.
 
 from __future__ import annotations
 
+import pytest
+
 from tests.conftest import LONG_ROLE_KEY, auth_headers, create_role, create_user, stored_role
 
 # ---------------------------------------------------------------------------
@@ -28,20 +30,27 @@ class TestRegister:
         assert "access_token" in data
         assert data["token_type"] == "bearer"
 
-    async def test_second_user_gets_member_role(self, client, db):
-        """Subsequent users get the default member role."""
-        # First user already exists
-        await create_user(db, email="admin@test.com", role="admin")
+    @pytest.mark.parametrize("archived", [False, True])
+    async def test_no_automatic_role_creates_no_user(self, client, db, admin_user, archived):
+        from sqlalchemy import select
 
+        from app.models.user import User
+
+        await create_role(db, key="member", permissions={})
+        if archived:
+            viewer = await create_role(db, key="viewer", permissions={})
+            viewer.is_archived = True
+            await db.flush()
         response = await client.post(
             "/api/v1/auth/register",
             json={
                 "email": "second@test.com",
-                "display_name": "Second User",
+                "display_name": "Second",
                 "password": "ValidPassword1",
             },
         )
-        assert response.status_code == 200
+        assert response.status_code == 503
+        assert await db.scalar(select(User.id).filter_by(email="second@test.com")) is None
 
     async def test_second_user_respects_configured_default_role(self, client, db):
         """A non-first registration gets the admin-configured default role (#798)."""
@@ -104,8 +113,8 @@ class TestRegister:
         assert response.status_code == 200, response.text
         assert await stored_role(db, User, "regional@test.com") == LONG_ROLE_KEY
 
-    async def test_second_user_falls_back_to_member_without_default(self, client, db):
-        """With no role flagged default, a non-first registration falls back to member."""
+    async def test_second_user_falls_back_to_viewer_without_default(self, client, db, viewer_role):
+        """With no role flagged default, a non-first registration falls back to Viewer."""
         from sqlalchemy import select
 
         from app.models.user import User
@@ -125,7 +134,7 @@ class TestRegister:
         created = (
             await db.execute(select(User).where(User.email == "second@test.com"))
         ).scalar_one()
-        assert created.role == "member"
+        assert created.role == "viewer"
 
     async def test_first_user_ignores_default_role(self, client, db):
         """The very first user is always admin, regardless of the default flag."""
@@ -193,6 +202,20 @@ class TestRegister:
 
 
 class TestDefaultRoleKey:
+    async def test_multiple_active_defaults_follow_roles_screen_order(
+        self, db, viewer_role, member_role
+    ):
+        from app.api.v1.auth import _default_role_key
+
+        viewer_role.is_default = member_role.is_default = True
+        viewer_role.sort_order = 1
+        member_role.sort_order = 2
+        await db.flush()
+        assert await _default_role_key(db) == "viewer"
+        member_role.sort_order = 1
+        await db.flush()
+        assert await _default_role_key(db) == "member"
+
     async def test_returns_flagged_default_role(self, db):
         from app.api.v1.auth import _default_role_key
         from app.models.role import Role
@@ -211,18 +234,18 @@ class TestDefaultRoleKey:
 
         assert await _default_role_key(db) == "viewer"
 
-    async def test_falls_back_to_member(self, db):
+    async def test_falls_back_to_viewer(self, db, viewer_role):
         from app.api.v1.auth import _default_role_key
 
-        assert await _default_role_key(db) == "member"
+        assert await _default_role_key(db) == "viewer"
 
-    async def test_ignores_archived_default_role(self, db):
+    async def test_ignores_archived_default_role(self, db, viewer_role):
         from app.api.v1.auth import _default_role_key
         from app.models.role import Role
 
         db.add(
             Role(
-                key="viewer",
+                key="architect",
                 label="Viewer",
                 permissions={},
                 is_system=False,
@@ -233,7 +256,7 @@ class TestDefaultRoleKey:
         )
         await db.flush()
 
-        assert await _default_role_key(db) == "member"
+        assert await _default_role_key(db) == "viewer"
 
 
 # ---------------------------------------------------------------------------

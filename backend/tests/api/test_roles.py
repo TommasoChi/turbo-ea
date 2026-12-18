@@ -829,3 +829,29 @@ async def test_default_role_creation_locks_organization_before_existing_default(
             if created_admin_role:
                 await cleanup.execute(delete(Role).where(Role.key == "admin"))
             await cleanup.commit()
+
+
+async def test_viewer_key_is_protected_even_with_stale_flags(client, db, admin_user):
+    viewer = await create_role(db, key="viewer", label="Readers", permissions={}, is_system=False)
+    await create_role(db, key="member", permissions={}, is_default=True)
+    await create_role(db, key="local", label="Viewer", permissions={}, is_system=False)
+    headers = auth_headers(admin_user)
+    assert (await client.post("/api/v1/roles/viewer/archive", headers=headers)).status_code == 403
+    assert (await client.delete("/api/v1/roles/viewer", headers=headers)).status_code == 405
+    assert (await client.post("/api/v1/roles/local/archive", headers=headers)).status_code == 200
+    viewer.is_archived = True
+    viewer.is_system = True
+    await db.flush()
+    assert (await client.post("/api/v1/roles/viewer/restore", headers=headers)).status_code == 200
+    await db.refresh(viewer)
+    assert not viewer.is_archived and viewer.is_system and not viewer.is_default
+
+
+async def test_explicit_recovery_creates_a_protected_viewer(client, db, admin_user):
+    result = await client.post(
+        "/api/v1/roles",
+        json={"key": "viewer", "label": "Read only"},
+        headers=auth_headers(admin_user),
+    )
+    assert result.status_code == 201
+    assert result.json()["is_system"] and not result.json()["is_archived"]

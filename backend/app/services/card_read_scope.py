@@ -182,6 +182,7 @@ class CardReadScope:
                 denied=denied,
                 allowed=allowed,
                 subtype_denials=subtype_denials,
+                fresh=fresh,
             )
         return cls(
             role_key=role_key,
@@ -418,15 +419,19 @@ async def _stakeholder_readable_ids(
     denied: set[str],
     allowed: set[str],
     subtype_denials: Mapping[str, frozenset[str]],
+    fresh: bool = False,
 ) -> frozenset[uuid.UUID]:
     """Cards readable through a ``card.view`` stakeholder role.
 
     Only cards whose type is *not* already readable in inventory mode are
-    returned — the rest need no carve-out. The role check reads through the
-    same cached map as ``PermissionService.has_card_permission`` so archived
-    roles and truthiness behave identically.
+    returned — the rest need no carve-out. Fresh authorization checks join
+    the current role definitions instead of reusing cached grants.
     """
-    q = PermissionService.direct_stakeholder_card_roles(user.id)
+    q = (
+        PermissionService.direct_stakeholder_grants(user.id)
+        if fresh
+        else PermissionService.direct_stakeholder_card_roles(user.id)
+    )
     if base_view:
         q = q.where(
             or_(
@@ -439,6 +444,10 @@ async def _stakeholder_readable_ids(
         )
     elif allowed:
         q = q.where(Card.type.not_in(allowed))
+    if fresh:
+        return frozenset(
+            cid for cid, _, perms in await db.execute(q) if (perms or {}).get("card.view") is True
+        )
     out: set[uuid.UUID] = set()
     rows = (
         (card_id, type_key, role)

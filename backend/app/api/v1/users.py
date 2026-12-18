@@ -38,7 +38,12 @@ from app.services.data_quality import (
 )
 from app.services.derived_writes import derived_maintenance
 from app.services.extensions import notification_channels, notification_types
-from app.services.permission_service import PermissionService, effective_role_key
+from app.services.permission_service import (
+    PermissionService,
+    active_default_role_key,
+    active_role_key,
+    effective_role_key,
+)
 from app.services.sso_service import get_sso_config
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -783,6 +788,27 @@ async def get_user(
 INVITE_ALLOWED_ROLES: set[str] = {"member", "viewer"}
 
 
+async def _creation_role(db: AsyncSession, requested: str | None, *, is_admin: bool) -> str:
+    from app.api.v1.auth import _default_role_key
+
+    if requested is None:
+        return await _default_role_key(db)
+    if await active_role_key(db, requested) is None:
+        raise HTTPException(400, f"Unknown or archived role '{requested}'")
+    if is_admin or requested in INVITE_ALLOWED_ROLES:
+        return requested
+    # Delegated inviters may also select the role available to ordinary sign-ups.
+    default_role = await active_default_role_key(db)
+    if requested != default_role:
+        allowed = INVITE_ALLOWED_ROLES | ({default_role} if default_role else set())
+        raise HTTPException(
+            403,
+            f"Inviting users with role '{requested}' requires admin.users. "
+            f"Allowed delegated roles: {sorted(allowed)}",
+        )
+    return requested
+
+
 @router.post("", status_code=201)
 async def create_user(
     body: UserCreate,
@@ -799,30 +825,7 @@ async def create_user(
     if not can_invite:
         raise HTTPException(403, "Insufficient permissions")
 
-    # No role given means the admin-configured default role — the same one
-    # self-registration and SSO provisioning hand out (#1388). Imported here
-    # for the same reason as ``generate_setup_token`` below.
-    from app.api.v1.auth import _default_role_key
-
-    default_role = await _default_role_key(db)
-    role_key = body.role or default_role
-
-    # Validate role key exists in roles table
-    role_result = await db.execute(select(Role).where(Role.key == role_key))
-    if not role_result.scalar_one_or_none():
-        raise HTTPException(400, f"Unknown role '{role_key}'")
-
-    # Privilege-escalation guard: a users.invite holder without admin.users
-    # may only create users with non-privileged roles. The default role counts
-    # as one: every self-registered or SSO-provisioned account already gets
-    # it, and a wildcard role can never be made the default (``roles.py``).
-    delegated_roles = INVITE_ALLOWED_ROLES | {default_role}
-    if not is_admin and role_key not in delegated_roles:
-        raise HTTPException(
-            403,
-            f"Inviting users with role '{role_key}' requires admin.users. "
-            f"Allowed delegated roles: {sorted(delegated_roles)}",
-        )
+    role_key = await _creation_role(db, body.role, is_admin=is_admin)
 
     email = body.email.lower().strip()
 

@@ -12,10 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.permissions import (
     ADMIN_PERMISSIONS,
     BPM_ADMIN_PERMISSIONS,
-    DEFAULT_CARD_PERMISSIONS_BY_ROLE,
     MEMBER_PERMISSIONS,
     PPM_MANAGER_APP_PERMISSIONS,
     VIEWER_PERMISSIONS,
+    default_stakeholder_permissions,
 )
 from app.models.card_type import CardType
 from app.models.compliance_regulation import ComplianceRegulation
@@ -6690,6 +6690,15 @@ _DEFAULT_ROLES: list[dict[str, Any]] = [
 next(t for t in TYPES if t["key"] == "ITComponent")["stakeholder_roles"] = _DEFAULT_ROLES + [
     _COST_CONTROLLER_ROLE
 ]
+next(t for t in TYPES if t["key"] == "BusinessContext")["stakeholder_roles"] = [
+    *_DEFAULT_ROLES,
+    {
+        "key": "businessOwner",
+        "label": "Business Owner",
+        "description": "Approves customer journeys and business products.",
+        "translations": {},
+    },
+]
 _APP_ROLES: list[dict[str, Any]] = _DEFAULT_ROLES + [
     {
         "key": "technicalApplicationOwner",
@@ -7491,7 +7500,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
             "label": "Member",
             "description": "Standard access to create, edit, and manage cards.",
             "is_system": False,
-            "is_default": True,
+            "is_default": False,
             "color": "#1976d2",
             "permissions": MEMBER_PERMISSIONS,
             "sort_order": 2,
@@ -7500,8 +7509,8 @@ async def seed_metamodel(db: AsyncSession) -> None:
             "key": "viewer",
             "label": "Viewer",
             "description": "Read-only access to the EA landscape.",
-            "is_system": False,
-            "is_default": False,
+            "is_system": True,
+            "is_default": not any(role.is_default for role in existing_roles.values()),
             "color": "#757575",
             "permissions": VIEWER_PERMISSIONS,
             "sort_order": 3,
@@ -7523,6 +7532,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
         if existing is None:
             db.add(Role(**r))
             continue
+        existing.is_system = existing.is_system or existing.key == "viewer"
         permissions = existing.permissions
         if (
             r["permissions"].get("boRelationship.view")
@@ -7581,7 +7591,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
                     if merged != (existing_srd.translations or {}):
                         existing_srd.translations = merged
                 continue
-            permissions = DEFAULT_CARD_PERMISSIONS_BY_ROLE.get(sr_key, {})
+            permissions = default_stakeholder_permissions(type_key, sr_key, built_in=True)
             db.add(
                 StakeholderRoleDefinition(
                     card_type_key=type_key,

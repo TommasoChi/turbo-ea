@@ -883,7 +883,6 @@ describe("UsersAdmin — create user", () => {
       email: "new@test.local",
       display_name: "New Person",
       password: "s3cret",
-      role: "member",
       send_email: true,
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -912,23 +911,131 @@ describe("UsersAdmin — create user", () => {
     return { shown, body: mockApi.callsOf("post", "/users")[0].body as { role: string } };
   }
 
-  it("pre-selects the role flagged as default and posts it (#1388)", async () => {
+  it("shows the configured default but lets the server resolve it", async () => {
     const { shown, body } = await createWithUntouchedRole([
       role({ key: "admin", label: "Admin", is_system: true }),
       role({ key: "member", label: "Member" }),
       role({ key: "viewer", label: "Viewer", is_default: true }),
     ]);
-    expect(shown).toBe("Viewer");
-    expect(body.role).toBe("viewer");
+    expect(shown).toContain("Viewer");
+    expect(body).not.toHaveProperty("role");
   });
 
-  it("pre-selects member when no role is flagged as default", async () => {
+  it("uses automatic viewer when no role is flagged as default", async () => {
     const { shown, body } = await createWithUntouchedRole([
       role({ key: "member", label: "Member" }),
       role({ key: "viewer", label: "Viewer" }),
     ]);
-    expect(shown).toBe("Member");
-    expect(body.role).toBe("member");
+    expect(shown).toContain("Viewer");
+    expect(body).not.toHaveProperty("role");
+  });
+
+  it.each([{ roles: [] }, { roles: [role({ key: "viewer", label: "Viewer", is_archived: true })] }])(
+    "reports a configuration problem when no active roles exist (%j)",
+    async ({ roles }) => {
+      mockApi.on("get", "/roles", roles);
+      const { user } = renderPage();
+      await loaded();
+      const dialog = await openCreate(user);
+      expect(within(dialog).getByText(t("admin:users.create.noActiveRoles"))).toBeInTheDocument();
+      expect(within(dialog).getByRole("combobox")).toHaveAttribute("aria-disabled", "true");
+      expect(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) })).toBeDisabled();
+      expect(mockApi.callsOf("post", "/users")).toHaveLength(0);
+    },
+  );
+
+  it("requires an explicit active choice when no fallback exists", async () => {
+    mockApi.on("get", "/roles", [role({ key: "member", label: "Member" })]);
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/Display Name/), "Explicit Person");
+    await user.type(within(dialog).getByLabelText(/^Email/), "explicit@test.local");
+    const submit = within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) });
+    expect(submit).toBeDisabled();
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("Choose a role");
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(0);
+    mockApi.on("post", "/users", (_p, body) => ({ ...MEMBER_USER, ...(body as object) }));
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: "Member" }));
+    await user.click(submit);
+    await waitFor(() => expect(mockApi.callsOf("post", "/users")).toHaveLength(1));
+    expect(mockApi.callsOf("post", "/users")[0].body).toMatchObject({ role: "member" });
+  });
+
+  it("clears stale roles on a failed reload and blocks creation until Retry succeeds", async () => {
+    const { user } = renderPage();
+    await loaded();
+    mockApi.fail("get", "/roles");
+    await user.click(screen.getByRole("tab", { name: t("admin:users.tabs.roles") }));
+    await user.click(screen.getByTestId("roles-changed"));
+    await user.click(screen.getByRole("tab", { name: t("admin:users.tabs.users") }));
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/Display Name/), "Retry Person");
+    await user.type(within(dialog).getByLabelText(/^Email/), "retry@test.local");
+    const submit = within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) });
+    expect(submit).toBeDisabled();
+    expect(within(dialog).getByRole("combobox")).toHaveAttribute("aria-disabled", "true");
+    expect(within(dialog).getByRole("combobox")).not.toHaveTextContent(t("admin:users.create.noRoles"));
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(0);
+    mockApi.on("get", "/roles", ROLES);
+    mockApi.on("post", "/users", (_p, body) => ({ ...VIEWER_USER, ...(body as object) }));
+    await user.click(within(dialog).getByRole("button", { name: t("common:actions.retry") }));
+    await waitFor(() => expect(submit).toBeEnabled());
+    await user.click(submit);
+    await waitFor(() => expect(mockApi.callsOf("post", "/users")).toHaveLength(1));
+    expect(mockApi.callsOf("post", "/users")[0].body).not.toHaveProperty("role");
+  });
+
+  it("shows loading and prevents creation until the role request settles", async () => {
+    let resolveRoles!: (roles: AppRole[]) => void;
+    mockApi.on("get", "/roles", () => new Promise<AppRole[]>((resolve) => { resolveRoles = resolve; }));
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openCreate(user);
+    expect(within(dialog).getByText(t("admin:users.create.rolesLoading"))).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox")).not.toHaveTextContent(t("admin:users.create.noRoles"));
+    expect(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) })).toBeDisabled();
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(0);
+    await act(async () => resolveRoles(ROLES));
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("Automatic (Member)");
+    expect(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) })).toBeEnabled();
+  });
+
+  it("retains a role archived between display and submit without assigning a replacement", async () => {
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openCreate(user);
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: "Viewer" }));
+    // The creation can fail because the displayed role has since been archived.
+    mockApi.fail("post", "/users", 400, "Role is archived");
+    await user.type(within(dialog).getByLabelText(/Display Name/), "Archived Person");
+    await user.type(within(dialog).getByLabelText(/^Email/), "archived@test.local");
+    await user.click(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) }));
+    expect(await within(dialog).findByText("POST /users failed")).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("Viewer");
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(1);
+    expect(mockApi.callsOf("post", "/users")[0].body).toMatchObject({ role: "viewer" });
+    await loaded();
+  });
+
+  it.each([400, 403, 503])("preserves an explicit choice on HTTP %s without granting a fallback", async (status) => {
+    mockApi.fail("post", "/users", status, "Role unavailable");
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/Display Name/), "Keep Person");
+    await user.type(within(dialog).getByLabelText(/^Email/), "keep@test.local");
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: "Viewer" }));
+    await user.click(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) }));
+    expect(await within(dialog).findByText("POST /users failed")).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("Viewer");
+    expect(within(dialog).getByLabelText(/^Email/)).toHaveValue("keep@test.local");
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(1);
+    expect(mockApi.callsOf("post", "/users")[0].body).toMatchObject({ role: "viewer" });
+    await loaded();
   });
 
   it("sends a null password and no email when the boxes are left blank / unticked", async () => {

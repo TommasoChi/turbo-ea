@@ -1,18 +1,12 @@
-/**
- * The role a newly created user starts on: the one flagged as default in
- * Admin → Users & Roles → Roles, or `member` when none is. Mirrors
- * `_default_role_key` in `backend/app/api/v1/auth.py`, which is what the API
- * applies when `POST /users` carries no role.
- */
-
+/** Active configured default, then the active system Viewer; null requires an explicit choice. */
 export interface DefaultRoleCandidate {
   key: string;
   is_default: boolean;
   is_archived: boolean;
 }
 
-export const FALLBACK_ROLE_KEY = "member";
-
-export function defaultRoleKey(roles: readonly DefaultRoleCandidate[]): string {
-  return roles.find((r) => r.is_default && !r.is_archived)?.key ?? FALLBACK_ROLE_KEY;
+export function defaultRoleKey(roles: readonly DefaultRoleCandidate[]): string | null {
+  return roles.find((r) => r.is_default && !r.is_archived)?.key
+    ?? roles.find((r) => r.key === "viewer" && !r.is_archived)?.key
+    ?? null;
 }

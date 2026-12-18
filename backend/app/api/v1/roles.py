@@ -251,7 +251,7 @@ async def create_role(
         color=body.color,
         permissions=body.permissions,
         is_default=body.is_default,
-        is_system=False,
+        is_system=body.key == "viewer",
     )
     db.add(role)
     await db.flush()
@@ -361,7 +361,7 @@ async def archive_role(
     if not role:
         raise HTTPException(404, "Role not found")
 
-    if role.is_system:
+    if role.is_system or role.key in {"admin", "viewer"}:
         raise HTTPException(403, "Cannot archive a system role")
 
     if role.is_default:
@@ -411,6 +411,8 @@ async def restore_role(
         raise HTTPException(400, "Role is not archived")
 
     role.is_archived = False
+    if role.key == "viewer":
+        role.is_system = True
     role.archived_at = None
     role.archived_by = None
     await audit_log.record(

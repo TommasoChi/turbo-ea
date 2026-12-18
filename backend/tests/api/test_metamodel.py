@@ -220,6 +220,44 @@ class TestCreateType:
             ("steward", "steward", "{}"),
         }
 
+    async def test_custom_type_does_not_inherit_specialized_approvers(
+        self, client, db, metamodel_env
+    ):
+        from app.services.permission_service import approval_actions
+
+        keys = [
+            "businessOwner",
+            "technicalApplicationOwner",
+            "technicalComponentOwner",
+            "itProjectManager",
+        ]
+        response = await client.post(
+            "/api/v1/metamodel/types",
+            json={
+                "key": "CustomWidget",
+                "label": "Widget",
+                "stakeholder_roles": [{"key": key, "label": key} for key in [*keys, "responsible"]],
+            },
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert response.status_code == 201, response.text
+        definitions = {
+            row.key: row
+            for row in await db.scalars(
+                select(StakeholderRoleDefinition).filter_by(card_type_key="CustomWidget")
+            )
+        }
+        assert definitions["responsible"].permissions == RESPONSIBLE_CARD_PERMISSIONS
+        assert {k for k in keys if definitions[k].permissions.get("card.approval_status")} == set()
+        viewer = metamodel_env["viewer"]
+        card = await create_card(db, card_type="CustomWidget")
+        db.add_all([Stakeholder(user_id=viewer.id, card_id=card.id, role=k) for k in keys])
+        await db.flush()
+        assert not await approval_actions(db, viewer, card)
+        definitions["businessOwner"].permissions = {"card.approval_status": True}
+        await db.flush()
+        assert await approval_actions(db, viewer, card) == {"approve", "reject", "reset"}
+
     async def test_an_empty_role_list_gets_the_defaults(self, client, db, metamodel_env):
         admin = metamodel_env["admin"]
         r = await client.post(
