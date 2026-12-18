@@ -655,7 +655,9 @@ async def remove_stakeholder(
 ) -> bool:
     """Remove a role holder under the card lock; True when a row went.
 
-    Refuses to remove the last eligible holder of a required role. Flushes, never commits.
+    Refuses to remove the last eligible holder of a required role by raising
+    ``HTTPException(409)`` (detail code ``required_stakeholder_last_holder``) from
+    ``require_required_holders``, not ``StakeholderWriteError``. Flushes, never commits.
     """
     card = (await db.execute(select(Card).where(Card.id == card_id))).scalar_one_or_none()
     if card is not None:

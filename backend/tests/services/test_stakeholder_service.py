@@ -285,6 +285,10 @@ class TestAssignAndRemove:
                 check_card_type=self._allow,
             )
         assert stakeholder_service.StakeholderWriteError.__mro__[1] is ValueError
+        assert await stakeholder_service.find_assignment(db, card.id, user.id, "ceo") is None
+        assert (
+            await db.execute(select(Event).where(Event.event_type == "stakeholder.added"))
+        ).first() is None
 
     async def test_remove_refuses_last_required_holder(self, db):
         card, user = await self._env(db, required=True)
@@ -348,6 +352,7 @@ class TestAssignAndRemove:
         assert event.user_id == actor.id
         assert event.data["role_label"] == "Owner"
         assert event.data["user_display_name"] == "Uma"
+        assert "ext" not in event.data
         assert rescored == [card.id]
 
     async def test_check_card_type_refusal_writes_nothing(self, db):
@@ -368,6 +373,30 @@ class TestAssignAndRemove:
                 check_card_type=refuse,
             )
         assert seen == ["Application"]
+        assert await stakeholder_service.find_assignment(db, card.id, user.id, "owner") is None
+        assert (
+            await db.execute(select(Event).where(Event.event_type == "stakeholder.added"))
+        ).first() is None
+
+    async def test_check_card_type_refusal_after_the_locks_writes_nothing(self, db):
+        card, user = await self._env(db)
+        calls: list[str] = []
+
+        def refuse_second(type_key: str) -> None:
+            calls.append(type_key)
+            if len(calls) == 2:
+                raise ValueError("changed under the lock")
+
+        with pytest.raises(ValueError, match="changed under the lock"):
+            await stakeholder_service.assign_stakeholder(
+                db,
+                card_id=card.id,
+                user_id=user.id,
+                role="owner",
+                actor_id=None,
+                check_card_type=refuse_second,
+            )
+        assert calls == ["Application", "Application"]
         assert await stakeholder_service.find_assignment(db, card.id, user.id, "owner") is None
         assert (
             await db.execute(select(Event).where(Event.event_type == "stakeholder.added"))
