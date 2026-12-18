@@ -217,7 +217,7 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "remove_stakeholder": ("role", "assignee"),
     "create_todo": ("description_template", "assignee"),
     "create_risk": ("title_template", "category", "probability", "impact"),
-    "update_risk": ("source_ref_template",),
+    "update_risk": (),
     "create_decision": ("title_template",),
     "stop": (),
 }
@@ -235,7 +235,13 @@ _OPTIONAL_PARAMS: dict[str, tuple[str, ...]] = {
     "archive_card": ("cascade_children",),
     "create_todo": ("due",),
     "create_risk": ("description_template", "owner", "target"),
-    "update_risk": ("title_template", "description_template", "owner", "target"),
+    "update_risk": (
+        "source_ref_template",
+        "title_template",
+        "description_template",
+        "owner",
+        "target",
+    ),
     "create_decision": ("context_template",),
 }
 
@@ -320,6 +326,7 @@ PROBLEM_CODES = frozenset(
         "card_ref_invalid",
         "card_ref_card_required",
         "card_ref_relation_required",
+        "card_ref_unknown",
         "risk_category_invalid",
         "risk_probability_invalid",
         "risk_impact_invalid",
@@ -345,6 +352,11 @@ class Problem:
 
 def _p(code: str, path: str, **params: Any) -> Problem:
     return Problem(code, path, params)
+
+
+def unknown_card_ref(path: str) -> Problem:
+    """A hidden-card token that stands for no card the saved rule names."""
+    return _p("card_ref_unknown", path)
 
 
 @dataclass(frozen=True)

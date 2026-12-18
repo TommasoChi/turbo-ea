@@ -73,6 +73,8 @@ class Job:
     slot: str = ""
     #: :func:`fingerprint` of the definition the job works on.
     definition_key: str | None = None
+    #: Who started it: the only person its result is shown to.
+    owner: str | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -100,6 +102,7 @@ class Registry:
         *,
         slot: str | None = None,
         definition_key: str | None = None,
+        owner: str | None = None,
     ) -> Job:
         """Start a job for ``rule_id``. One job runs per ``slot`` (the rule id
         unless given): a second start raises :class:`JobBusy`, which says
@@ -118,6 +121,7 @@ class Registry:
             started_at=self._now(),
             slot=key,
             definition_key=definition_key,
+            owner=owner,
         )
         self._jobs[job.id] = job
         return job

@@ -577,6 +577,21 @@ class TestValidate:
                 p.params["param"] for p in problems if p.code == "action_param_required"
             } == set(required), kind
 
+    def test_update_risk_needs_no_reference(self):
+        assert one_action({"kind": "update_risk"}) == []
+        assert one_action({"kind": "update_risk", "source_ref_template": "{{card.id}}"}) == []
+        long = {"kind": "update_risk", "source_ref_template": "x" * 4001}
+        assert one_action(long) == [("template_too_long", "actions[0].source_ref_template")]
+
+    def test_the_vocabulary_does_not_require_the_update_risk_reference(self):
+        action = next(
+            a
+            for a in model.vocabulary(MM, "Application", can_grant_roles=True)["actions"]
+            if a["kind"] == "update_risk"
+        )
+        assert action["required"] == []
+        assert "source_ref_template" in action["params"]
+
     def test_available_actions(self):
         with_roles = model.action_kinds_available(can_grant_roles=True)
         assert set(with_roles) == model.RELEASED_ACTIONS

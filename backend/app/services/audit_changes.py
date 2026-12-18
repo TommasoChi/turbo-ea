@@ -26,7 +26,8 @@ renamed/moved, changed, each in input order.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 AUDIT_ITEM_KINDS: frozenset[str] = frozenset(
@@ -88,6 +89,15 @@ AUDIT_ITEM_KINDS: frozenset[str] = frozenset(
         # Settings, users, misc.
         "locale.enabled",
         "locale.disabled",
+        # Automation rules.
+        "automation.trigger_changed",
+        "automation.condition_added",
+        "automation.condition_removed",
+        "automation.condition_changed",
+        "automation.action_added",
+        "automation.action_removed",
+        "automation.action_changed",
+        "automation.option_changed",
         "image.replaced",
         "image.removed",
         "user.changed",
@@ -1022,3 +1032,184 @@ def cap_items(items: list[dict[str, Any]], limit: int = 200) -> list[dict[str, A
     if len(items) <= limit:
         return list(items)
     return [*items[:limit], item("more", count=len(items) - limit)]
+
+
+# ── Automation rules ──────────────────────────────────────────────────────
+
+_UUID_TEXT = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+_RULE_OPTIONS = ("once_per_subject", "reconcile")
+
+
+def _say(value: Any, labels: Mapping[str, str]) -> str | None:
+    """A value as a person reads it: its label, else itself, never an id nobody labelled."""
+    if value is None or isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    text = str(value)
+    if text in labels:
+        return str(labels[text])
+    return None if _UUID_TEXT.match(text) else text
+
+
+def _words(value: Any, labels: Mapping[str, str]) -> list[str]:
+    """Every leaf of a rule parameter, labelled; a reference's kind tag is dropped."""
+    if isinstance(value, Mapping):
+        out: list[str] = []
+        for key, inner in value.items():
+            if key == "kind" and inner in ("user", "card"):
+                continue
+            out += _words(inner, labels)
+        return out
+    if isinstance(value, list):
+        return [w for inner in value for w in _words(inner, labels)]
+    word = _say(value, labels)
+    return [word] if word else []
+
+
+def _same_json(a: Any, b: Any) -> bool:
+    return json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+
+
+_Row = Mapping[str, Any]
+
+
+def _diff(
+    before: Sequence[_Row], after: Sequence[_Row], key: Any
+) -> tuple[list[_Row], list[_Row], list[tuple[_Row, _Row]]]:
+    """``(added, removed, changed)``: equal entries cancel, leftovers sharing a ``key`` pair up."""
+    pool = list(after)
+    left: list[_Row] = []
+    for old in before:
+        match = next((i for i, new in enumerate(pool) if _same_json(old, new)), None)
+        if match is None:
+            left.append(old)
+        else:
+            del pool[match]
+    removed: list[_Row] = []
+    changed: list[tuple[_Row, _Row]] = []
+    for old in left:
+        match = next((i for i, new in enumerate(pool) if key(new) == key(old)), None)
+        if match is None:
+            removed.append(old)
+        else:
+            changed.append((old, pool.pop(match)))
+    return pool, removed, changed
+
+
+def _condition_rows(group: Any) -> list[dict]:
+    """The condition rows of a group, each tagged with the mode of the group it sits in."""
+    group = _as_dict(group)
+    mode = str(group.get("mode") or "all")
+    rows: list[dict] = []
+    for member in _as_list(group.get("members")):
+        if not isinstance(member, Mapping):
+            continue
+        if "members" in member:
+            rows += _condition_rows(member)
+        else:
+            rows.append({**member, "group": mode})
+    return rows
+
+
+def _trigger_text(trigger: Any, labels: Mapping[str, str]) -> str:
+    trigger = _as_dict(trigger)
+    extra = trigger.get("cron") or _say(trigger.get("relation_type"), labels)
+    return " ".join(str(p) for p in (trigger.get("kind"), extra) if p)
+
+
+def _field_label(path: Any, labels: Mapping[str, str]) -> str:
+    text = str(path or "").removeprefix("change.")
+    return labels.get(text, text)
+
+
+def _rule_condition_text(row: Mapping[str, Any], labels: Mapping[str, str]) -> str:
+    return " ".join([str(row.get("op") or ""), *_words(row.get("value"), labels)]).strip()
+
+
+def _action_list(value: Any) -> list[Mapping[str, Any]]:
+    return [a for a in _as_list(value) if isinstance(a, Mapping)]
+
+
+def _action_text(action: Mapping[str, Any], labels: Mapping[str, str]) -> str:
+    return ", ".join(_words({k: v for k, v in action.items() if k != "kind"}, labels))
+
+
+def _condition_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[str, Any]]:
+    def one(kind: str, row: Mapping[str, Any]) -> dict[str, Any]:
+        return item(
+            kind,
+            field=_field_label(row.get("field"), labels),
+            operator=row.get("op"),
+            value=" ".join(_words(row.get("value"), labels)) or None,
+            group=row.get("group"),
+        )
+
+    added, removed, changed = _diff(
+        _condition_rows(old), _condition_rows(new), lambda row: row.get("field")
+    )
+    items = [one("automation.condition_added", row) for row in added]
+    items += [one("automation.condition_removed", row) for row in removed]
+    for was, now in changed:
+        regrouped = (
+            {"old_group": was.get("group"), "new_group": now.get("group")}
+            if was.get("group") != now.get("group")
+            else {}
+        )
+        items.append(
+            item(
+                "automation.condition_changed",
+                field=_field_label(now.get("field"), labels),
+                old=_rule_condition_text(was, labels),
+                new=_rule_condition_text(now, labels),
+                **regrouped,
+            )
+        )
+    return items
+
+
+def _action_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[str, Any]]:
+    added, removed, changed = _diff(_action_list(old), _action_list(new), lambda a: a.get("kind"))
+    items = [
+        item(
+            "automation.action_added", action=a.get("kind"), detail=_action_text(a, labels) or None
+        )
+        for a in added
+    ]
+    items += [
+        item(
+            "automation.action_removed",
+            action=a.get("kind"),
+            detail=_action_text(a, labels) or None,
+        )
+        for a in removed
+    ]
+    items += [
+        item(
+            "automation.action_changed",
+            action=now.get("kind"),
+            old=_action_text(was, labels),
+            new=_action_text(now, labels),
+        )
+        for was, now in changed
+    ]
+    return items
+
+
+def automation_rule_items(
+    before: Any, after: Any, labels: Mapping[str, str]
+) -> list[dict[str, Any]]:
+    """What changed between two versions of a rule's definition (trigger, conditions, actions,
+    options), in words. ``labels`` maps the keys and ids the definition holds (field paths, roles,
+    relation types, tags, people, cards) to their labels; an id with no label is left out."""
+    old, new = _as_dict(before), _as_dict(after)
+    items: list[dict[str, Any]] = []
+    was, now = _trigger_text(old.get("trigger"), labels), _trigger_text(new.get("trigger"), labels)
+    if was != now:
+        items.append(item("automation.trigger_changed", old=was, new=now))
+    items += _condition_items(old.get("conditions"), new.get("conditions"), labels)
+    items += _action_items(old.get("actions"), new.get("actions"), labels)
+    was_options, now_options = _as_dict(old.get("options")), _as_dict(new.get("options"))
+    for name in _RULE_OPTIONS:
+        was_flag, now_flag = bool(was_options.get(name, True)), bool(now_options.get(name, True))
+        if was_flag != now_flag:
+            items.append(item("automation.option_changed", option=name, old=was_flag, new=now_flag))
+    return items

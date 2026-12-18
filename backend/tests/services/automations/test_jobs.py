@@ -130,3 +130,11 @@ def test_unsaved_drafts_share_one_slot_per_person():
     assert reg.start("draft-id-3", "simulate", slot="draft:user-2").state == "running"
     reg.finish(job.id, {})
     assert reg.start("draft-id-4", "simulate", slot="draft:user-1").state == "running"
+
+
+def test_a_job_remembers_who_started_it_and_does_not_show_it():
+    reg = jobs.Registry(now=Clock())
+    job = reg.start("rule-1", "run", owner="user-1")
+    assert reg.get(job.id).owner == "user-1"
+    assert "owner" not in job.as_dict()
+    assert reg.start("rule-2", "run").owner is None
