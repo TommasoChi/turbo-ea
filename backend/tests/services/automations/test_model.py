@@ -685,6 +685,7 @@ class TestVocabulary:
             "no_value_ops",
             "list_value_ops",
             "int_value_ops",
+            "count_value_ops",
             "range_value_ops",
             "user_value_ops",
             "phase_value_ops",
@@ -709,6 +710,11 @@ class TestVocabulary:
             "probabilities": list(model.RISK_PROBABILITIES),
             "impacts": list(model.RISK_IMPACTS),
         }
+
+    def test_count_operators_are_int_operators_that_count(self):
+        v = self.vocab()
+        assert v["count_value_ops"] == ["count_eq", "count_gte", "count_lte"]
+        assert set(v["count_value_ops"]) <= set(v["int_value_ops"])
 
     def test_value_operator_lists(self):
         v = self.vocab()

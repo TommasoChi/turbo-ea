@@ -122,17 +122,14 @@ NO_VALUE_OPS = frozenset(
 LIST_VALUE_OPS = frozenset(
     {"is_one_of", "is_not_one_of", "contains_any", "contains_all", "contains_none", "has_all"}
 )
-#: Operators whose value is an integer count / day count.
-INT_VALUE_OPS = frozenset(
-    {
-        "within_next_days",
-        "within_past_days",
-        "more_than_days_ago",
-        "more_than_days_ahead",
-        "count_gte",
-        "count_lte",
-        "count_eq",
-    }
+#: Operators whose value is a number of related cards.
+COUNT_VALUE_OPS = frozenset({"count_gte", "count_lte", "count_eq"})
+#: Operators whose value is an integer: a number of days, or a count.
+INT_VALUE_OPS = (
+    frozenset(
+        {"within_next_days", "within_past_days", "more_than_days_ago", "more_than_days_ahead"}
+    )
+    | COUNT_VALUE_OPS
 )
 #: Operators whose value is a range, a user, a lifecycle phase.
 RANGE_VALUE_OPS = frozenset({"between"})
@@ -947,6 +944,7 @@ def vocabulary(mm: Metamodel, subject_type: str, *, can_grant_roles: bool) -> di
         "no_value_ops": sorted(NO_VALUE_OPS),
         "list_value_ops": sorted(LIST_VALUE_OPS),
         "int_value_ops": sorted(INT_VALUE_OPS),
+        "count_value_ops": sorted(COUNT_VALUE_OPS),
         "range_value_ops": sorted(RANGE_VALUE_OPS),
         "user_value_ops": sorted(USER_VALUE_OPS),
         "phase_value_ops": sorted(PHASE_VALUE_OPS),
