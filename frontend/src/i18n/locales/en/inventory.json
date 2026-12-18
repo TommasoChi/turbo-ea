@@ -313,6 +313,7 @@
   "import.errors.missingTypeColumn": "Missing required column: type (or select a single type filter before importing)",
   "import.errors.nameRequired": "Row {{row}}: name is required",
   "import.errors.unknownType": "Row {{row}}: unknown type \"{{type}}\"",
+  "import.errors.referenceUnavailable": "Row {{row}}, {{column}}: this reference cannot be used.",
   "import.errors.invalidId": "Row {{row}}: invalid id format \"{{id}}\"",
   "import.errors.duplicateId": "Row {{row}}: duplicate id \"{{id}}\" (also on row {{prevRow}})",
   "import.errors.typeMismatch": "Row {{row}}: type mismatch — file has \"{{fileType}}\", existing has \"{{existingType}}\"",

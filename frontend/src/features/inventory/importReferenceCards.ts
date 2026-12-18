@@ -1,14 +1,14 @@
 import { api } from "@/api/client";
-import { fetchCardsByIds } from "@/api/cardsByIds";
+import { fetchCardsByIdsDetailed } from "@/api/cardsByIds";
 import type { Card, CardListResponse } from "@/types";
 
-import { MAX_PATH_DEPTH, UUID_RE, normalizeId, type ParsedWorkbook } from "./excelImport";
+import { MAX_PATH_DEPTH, normalizeId, rowReferenceIds, type ParsedWorkbook } from "./excelImport";
 
 /** `GET /cards` page size for the type listing — the endpoint's maximum. */
 export const REFERENCE_PAGE_SIZE = 10000;
 
 /**
- * Ids handed to `fetchCardsByIds` per call. That helper splits a call into
+ * Ids handed to `fetchCardsByIdsDetailed` per call. That helper splits a call into
  * 200-id requests run in parallel; awaiting these batches one after another
  * keeps at most five requests in flight when a cross-instance workbook names
  * thousands of ids this instance does not have.
@@ -30,14 +30,15 @@ export const REFERENCE_ID_BATCH = 1000;
  *
  * All or nothing: any failed request rejects. An empty or partial set would
  * report existing cards as new, which is the bug this exists to prevent.
- * Cards a View deny hides from the caller stay absent: they do not exist for
- * them.
+ * Preserve explicit denials separately so an inaccessible card cannot be
+ * mistaken for an unmatched id from another instance.
  */
 export async function loadImportReferenceCards(
   parsed: ParsedWorkbook,
   typeKeys: string[],
-): Promise<Card[]> {
+): Promise<{ cards: Card[]; withheldIds: Set<string> }> {
   const byId = new Map<string, Card>();
+  const withheldIds = new Set<string>();
   const add = (cards: Card[]) => {
     for (const card of cards) byId.set(normalizeId(card.id), card);
   };
@@ -61,14 +62,13 @@ export async function loadImportReferenceCards(
   const named = new Set<string>();
   for (const sheet of parsed.sheets) {
     for (const row of sheet.rows) {
-      for (const cell of [row["id"] ?? row["Id"] ?? row["ID"], row["parent_id"]]) {
-        const id = String(cell ?? "").trim();
-        if (UUID_RE.test(id)) named.add(normalizeId(id));
+      for (const id of Object.values(rowReferenceIds(row))) {
+        if (id) named.add(id);
       }
     }
   }
   const missing = [...named].filter((id) => !byId.has(id));
-  const fetched = await fetchInBatches(missing);
+  const fetched = await fetchInBatches(missing, withheldIds);
   add(fetched);
 
   // 3. Ancestors of the step-2 cards, round by round (a round with nothing
@@ -81,18 +81,20 @@ export async function loadImportReferenceCards(
         parents.add(normalizeId(card.parent_id));
       }
     }
-    frontier = await fetchInBatches([...parents]);
+    frontier = await fetchInBatches([...parents], withheldIds);
     add(frontier);
   }
 
-  return [...byId.values()];
+  return { cards: [...byId.values()], withheldIds };
 }
 
-/** `fetchCardsByIds` over `ids`, `REFERENCE_ID_BATCH` at a time, sequentially. */
-async function fetchInBatches(ids: string[]): Promise<Card[]> {
+/** `fetchCardsByIdsDetailed` over `ids`, `REFERENCE_ID_BATCH` at a time, sequentially. */
+async function fetchInBatches(ids: string[], withheldIds: Set<string>): Promise<Card[]> {
   const cards: Card[] = [];
   for (let i = 0; i < ids.length; i += REFERENCE_ID_BATCH) {
-    cards.push(...(await fetchCardsByIds(ids.slice(i, i + REFERENCE_ID_BATCH))));
+    const batch = await fetchCardsByIdsDetailed(ids.slice(i, i + REFERENCE_ID_BATCH));
+    cards.push(...batch.cards);
+    for (const id of batch.withheldIds) withheldIds.add(normalizeId(id));
   }
   return cards;
 }

@@ -1,5 +1,4 @@
-"""``PATCH /cards/bulk`` and the read scope: a card the caller cannot read is an id that
-does not exist, in status, body, events and what gets written."""
+"""Explicit ID lookups report permission denials. Bulk edits treat denied cards as missing."""
 
 from __future__ import annotations
 
@@ -52,6 +51,52 @@ async def _bulk(client, user, ids, updates=None):
 
 async def _events_for(db, card_id) -> int:
     return await db.scalar(select(func.count()).select_from(Event).where(Event.card_id == card_id))
+
+
+async def test_explicit_archived_ids_distinguish_denial_from_missing_or_hidden_type(
+    client, db, env
+):
+    await create_card_type(db, key="Retired", built_in=True, is_hidden=True)
+    omitted = await create_card(db, card_type="Retired")
+    readable, denied = env["readable"], env["hidden"]
+    readable.status = denied.status = "ARCHIVED"
+    await db.flush()
+
+    resp = await client.get(
+        "/api/v1/cards",
+        params={"ids": f"{readable.id},{denied.id},{uuid.uuid4()},{omitted.id}"},
+        headers=auth_headers(env["member"]),
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [(c["id"], c["status"]) for c in body["items"]] == [(str(readable.id), "ARCHIVED")]
+    assert body["total"] == 1
+    assert body["withheld_ids"] == [str(denied.id)]
+    assert denied.name not in resp.text
+
+
+async def test_withheld_parent_by_subtype_does_not_hide_readable_child(client, db, env):
+    await create_card_type(
+        db,
+        key="Tree",
+        has_hierarchy=True,
+        subtypes=[{"key": "Private", "label": "Private"}],
+        role_permissions={"member": {"inventory.view": {"value": False, "subtypes": ["Private"]}}},
+    )
+    parent = await create_card(db, card_type="Tree", subtype="Private", name="Restricted parent")
+    child = await create_card(db, card_type="Tree", parent_id=parent.id)
+    PermissionService.invalidate_type_permission_cache()
+
+    resp = await client.get(
+        "/api/v1/cards",
+        params={"ids": f"{child.id},{parent.id}"},
+        headers=auth_headers(env["member"]),
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [c["id"] for c in body["items"]] == [str(child.id)]
+    assert body["withheld_ids"] == [str(parent.id)]
+    assert parent.name not in resp.text
 
 
 class TestHiddenCardIsAMissingId:

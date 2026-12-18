@@ -59,6 +59,7 @@ import {
   type ValidateImportOptions,
   keepMaintainedPhases,
   validateImport,
+  validateMultiSheet,
 } from "./excelImport";
 
 /* ------------------------------------------------------------------------- */
@@ -223,6 +224,59 @@ describe("validateImport — structure", () => {
 /* ------------------------------------------------------------------------- */
 /*  Rows                                                                       */
 /* ------------------------------------------------------------------------- */
+
+describe("validateMultiSheet — explicit permission denials", () => {
+  const denied = "aaaaaaaa-2222-4333-8444-555555555555";
+  const validate = (rows: Row[]) =>
+    validateMultiSheet(
+      {
+        sheets: [
+          { sheet: "Other", rows: [bc(), erp({ name: "Changed" })] },
+          { sheet: "Details", rows },
+        ],
+        relationRows: [],
+      },
+      CARDS, CARD_TYPES, [], [], undefined, TAG_GROUPS, {}, USERS, STAKEHOLDER_ROLES_BY_TYPE,
+      new Set([denied]),
+    );
+
+  it.each(["", "ERP Core", "Hidden Path"])("test_withheld_parent with path %j", async (path) => {
+    const report = await validate([
+      app(),
+      app({ name: "Hidden Name", parent_id: ` ${denied.toUpperCase()} `, parent_path: path }),
+    ]);
+    expect(report.errors).toEqual([{
+      row: 3, column: "parent_id",
+      message: "Details: Row 3, parent_id: this reference cannot be used.",
+    }]);
+    expect(report.totalRows).toBe(4);
+    expect(report.creates).toEqual([]);
+    expect(report.updates).toEqual([]);
+    expect(report.relationOps).toEqual([]);
+    expect(report.warnings).toEqual([]);
+    expect(JSON.stringify(report)).not.toMatch(/Hidden Name|Hidden Path|aaaaaaaa/i);
+  });
+
+  it("reports all denied cells before row validation, even for an invalid row", async () => {
+    const report = await validate([
+      { ID: denied.toUpperCase(), parent_id: denied },
+      app({ Id: denied, parent_path: "ERP Core" }),
+    ]);
+    expect(report.errors.map(({ row, column }) => [row, column])).toEqual([
+      [2, "id"], [2, "parent_id"], [3, "id"],
+    ]);
+    expect(report.creates).toEqual([]);
+    expect(report.updates).toEqual([]);
+    expect(report.warnings).toEqual([]);
+  });
+
+  it("ignores an ancestor withheld only for path enrichment", async () => {
+    const report = await validate([app()]);
+    expect(report.errors).toEqual([]);
+    expect(report.creates).toHaveLength(2);
+    expect(report.updates).toHaveLength(1);
+  });
+});
 
 describe("validateImport — rows", () => {
   it("skips a fully blank row and still counts it in totalRows", () => {

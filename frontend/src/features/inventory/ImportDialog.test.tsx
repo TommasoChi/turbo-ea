@@ -511,6 +511,39 @@ describe("ImportDialog — report and import", () => {
     expect(screen.queryByText(/doesn't exist in this instance/)).not.toBeInTheDocument();
   });
 
+  it.each(["id", "parent_id"])("blocks the entire workbook on a denied %s", async (column) => {
+    const denied = "aaaaaaaa-2222-4333-8444-555555555555";
+    mockApi.on("get", "/cards?ids=*", { items: [], total: 0, withheld_ids: [denied] });
+    const { onComplete } = renderDialog();
+    await uploadAndReport(workbook({
+      Application: [erp({ name: "Changed" }), app({ "rel:relAppToBC": "Finance" })],
+      Details: [{}, app({ [column]: denied, name: "Hidden Name", parent_path: "Hidden Path" })],
+    }));
+    expect(screen.getByText(`Details: Row 3, ${column}: this reference cannot be used.`)).toBeVisible();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/Hidden Name|Hidden Path|aaaaaaaa/i);
+    expect(importButton()).toBeDisabled();
+    expect(importButton()).toHaveTextContent("Import 0 row(s)");
+    fireEvent.click(importButton());
+    expect(mockApi.calls.filter((call) => call.method !== "get")).toEqual([]);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("lets the user confirm a new local card when the lookup omits an id without denial", async () => {
+    const id = "bbbbbbbb-2222-4333-8444-555555555555";
+    mockApi.on("get", "/cards?ids=*", { items: [], total: 0, withheld_ids: [] });
+    const { user } = renderDialog();
+    await uploadAndReport(workbook({ Application: [app({ id, approval_status: "APPROVED" })] }));
+    await user.click(screen.getByText("Warnings (1)"));
+    expect(screen.getByText(/doesn't exist in this instance/)).toBeVisible();
+    expect(mockApi.callsOf("post", "/cards/bulk-create")).toHaveLength(0);
+    await user.click(importButton());
+    expect(await screen.findByText("Import Complete")).toBeInTheDocument();
+    const created = mockApi.callsOf("post", "/cards/bulk-create")[0].body as BulkCreateBody;
+    expect(created.cards).toHaveLength(1);
+    expect(created.cards[0]).not.toHaveProperty("id");
+    expect(created.cards[0]).not.toHaveProperty("approval_status");
+  });
+
   it("stays on the upload step when the reference cards cannot be loaded", async () => {
     mockApi.fail("get", "/cards?type=*", 500);
     renderDialog();
