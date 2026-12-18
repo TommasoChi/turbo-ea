@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CHART_CATEGORICAL, CHART_SEQUENTIAL, STATUS_COLORS } from "@/theme/tokens";
 import type { DashboardChartKind, DashboardQueryRow } from "@/types";
 import {
+  BUBBLE_MIN_SIZE, BUBBLE_MAX_SIZE, BUBBLE_FIXED_SIZE, BUBBLE_X_NAME_WIDTH, BUBBLE_Y_NAME_WIDTH, bubbleSize, bubbleAxisRange,
   AREA_OPACITY,
   RADAR_MAX_SERIES,
   RADAR_MIN_AXES,
@@ -1337,5 +1338,201 @@ describe("hasDrawableRows — new kinds", () => {
     expect(hasDrawableRows("stacked_bar", [{ x: "a", y: "b", value: 2 }])).toBe(true);
     expect(hasDrawableRows("area", [{ key: "a", value: 0 }])).toBe(true);
     expect(hasDrawableRows("area", [])).toBe(false);
+  });
+});
+
+const POINTS: DashboardQueryRow[] = [
+  { card: "c1", x: 10, y: 80, size: 4, color: "P" },
+  { card: "c2", x: 60, y: 20, size: 16, color: "Q" },
+  { card: "c3", x: 30, y: 40, size: 0, color: "P" },
+];
+
+describe("bubble", () => {
+  const MEASURES = { x: "Cost", y: "Quality", size: "Users" };
+  const bubble = (c: Partial<BuildContext> = {}, rows: DashboardQueryRow[] = POINTS) =>
+    opt("bubble", rows, {
+      labels: (k) => `Card ${k}`,
+      labels2: (k) => `Y:${k}`,
+      colors2: (k, i) => `c2-${k}-${i}`,
+      measures: MEASURES,
+      ...c,
+    });
+
+  it("plots each card on two value axes named after the measures", () => {
+    const o = bubble();
+    expect(o.xAxis).toMatchObject({
+      type: "value",
+      inverse: false,
+      min: 0,
+      max: 100,
+      name: "Cost",
+      nameLocation: "middle",
+      nameGap: 28,
+      nameTextStyle: { color: chrome.textSecondary, fontSize: 12 },
+      splitLine: { show: false },
+    });
+    expect(o.yAxis).toMatchObject({
+      type: "value",
+      position: "left",
+      min: 0,
+      max: 100,
+      name: "Quality",
+      nameLocation: "middle",
+      nameGap: 40,
+      axisLine: { show: true, lineStyle: { color: chrome.divider } },
+    });
+    expect(o.grid).toMatchObject({ left: 8, right: 16, top: 16, bottom: 40, outerBoundsMode: "same", outerBoundsContain: "all" });
+    expect(o.grid.containLabel).toBeUndefined();
+    expect(o.series.every((s: any) => s.type === "scatter")).toBe(true);
+  });
+
+  it("colours by the colour dimension: one series per key, most cards first, with a legend", () => {
+    const o = bubble();
+    const colours = o.series.slice(0, -1);
+    expect(colours.map((s: any) => s.name)).toEqual(["Y:P", "Y:Q"]);
+    expect(colours.map((s: any) => s.itemStyle.color)).toEqual(["c2-P-0", "c2-Q-1"]);
+    expect(o.series[0].itemStyle).toMatchObject({ opacity: 0.8, borderColor: chrome.surface, borderWidth: 1 });
+    expect(o.legend.data).toEqual(["Y:P", "Y:Q"]);
+    expect(o.series[0].data.map((d: any) => d.card)).toEqual(["c1", "c3"]);
+    expect(o.series[1].data[0]).toEqual({
+      value: [60, 20, 16],
+      card: "c2",
+      name: "Card c2",
+      symbolSize: BUBBLE_MAX_SIZE,
+    });
+    // A card with no colour value goes under "none"; ties keep the order of first appearance.
+    const mixed = bubble({}, [
+      { card: "a", x: 1, y: 1, size: null, color: "P" },
+      { card: "b", x: 1, y: 1, size: null, color: null },
+      { card: "c", x: 1, y: 1, size: null, color: null },
+    ]);
+    expect(mixed.series.map((s: any) => s.name)).toEqual(["Y:none", "Y:P", undefined]);
+    expect(mixed.series[0].data.map((d: any) => d.card)).toEqual(["b", "c"]);
+  });
+
+  it("without a colour dimension draws one series in the series hue, and no legend", () => {
+    const plain = POINTS.map((p) => ({ ...(p as object), color: null })) as DashboardQueryRow[];
+    const o = bubble({ seriesColor: "#336699", seriesName: "Cards" }, plain);
+    // The bubbles, then the dividers' own series.
+    expect(o.series).toHaveLength(2);
+    expect(o.series[0].name).toBe("Cards");
+    expect(o.series[0].itemStyle.color).toBe("#336699");
+    expect(o.series[0].data).toHaveLength(3);
+    expect(o.legend).toBeUndefined();
+    expect(o.grid.bottom).toBe(8);
+    expect(bubble({}, plain).series[0]).toMatchObject({ name: "", itemStyle: { color: chrome.categorical[0] } });
+  });
+
+  it("sizes each bubble's area in proportion to its size measure, within the bounds", () => {
+    expect([BUBBLE_MIN_SIZE, BUBBLE_MAX_SIZE, BUBBLE_FIXED_SIZE]).toEqual([8, 40, 14]);
+    const sizes = bubble().series.flatMap((s: any) => s.data.map((d: any) => [d.card, d.symbolSize]));
+    // 4 of 16 is a quarter of the area, half the extra diameter.
+    expect(Object.fromEntries(sizes)).toEqual({ c1: 24, c3: 8, c2: 40 });
+    expect(bubbleSize(16, 16)).toBe(40);
+    expect(bubbleSize(4, 16)).toBe(24);
+    expect(bubbleSize(1, 16)).toBe(16);
+    expect(bubbleSize(32, 16)).toBe(40);
+    expect(bubbleSize(0, 16)).toBe(8);
+    expect(bubbleSize(-3, 16)).toBe(8);
+    expect(bubbleSize(5, 0)).toBe(8);
+    expect(bubbleSize(null, 16)).toBe(14);
+    expect(bubbleSize(undefined, 16)).toBe(14);
+    expect(bubbleSize(Number.NaN, 16)).toBe(14);
+  });
+
+  it("draws every bubble one size without a size measure", () => {
+    const fixed = POINTS.map((p) => ({ ...(p as object), size: null })) as DashboardQueryRow[];
+    const o = bubble({ measures: { x: "Cost", y: "Quality" } }, fixed);
+    expect(o.series.flatMap((s: any) => s.data.map((d: any) => d.symbolSize))).toEqual([14, 14, 14]);
+  });
+
+  it("draws a card with no size value at the smallest size when a size measure is set", () => {
+    const rows = [...POINTS, { card: "c4", x: 5, y: 5, size: null, color: "P" }] as DashboardQueryRow[];
+    const sizes = bubble({}, rows).series.flatMap((s: any) => s.data.map((d: any) => [d.card, d.symbolSize]));
+    expect(Object.fromEntries(sizes)).toEqual({ c1: 24, c2: 40, c3: 8, c4: BUBBLE_MIN_SIZE });
+    // Without a size measure every bubble is the fixed size, whatever sizes arrive.
+    const plain = bubble({ measures: { x: "Cost", y: "Quality" } });
+    expect(plain.series.flatMap((s: any) => s.data.map((d: any) => d.symbolSize))).toEqual([14, 14, 14]);
+  });
+
+  it("cuts the plot into quadrants with dashed dividers at each axis's midpoint", () => {
+    const o = bubble();
+    // The dividers are a series of their own: no data, no name, silent, last.
+    const dividers = o.series.at(-1);
+    expect(dividers).toEqual({
+      type: "scatter",
+      silent: true,
+      data: [],
+      markLine: {
+        silent: true,
+        symbol: "none",
+        label: { show: false },
+        lineStyle: { color: chrome.divider, type: "dashed", width: 1 },
+        data: [{ xAxis: 50 }, { yAxis: 50 }],
+      },
+    });
+    // No colour series carries them, so hiding any colour from the legend keeps them.
+    expect(o.series.slice(0, -1).every((s: any) => s.markLine === undefined)).toBe(true);
+    expect(o.legend.data).not.toContain(undefined);
+    expect(o.legend.data).toHaveLength(o.series.length - 1);
+    const pct = bubble({ measures: { ...MEASURES, xPercent: true, yPercent: true } }, [
+      { card: "a", x: 3, y: 240, size: 1, color: null },
+    ]);
+    // An ungrouped chart has them too.
+    expect(pct.legend).toBeUndefined();
+    expect(pct.series).toHaveLength(2);
+    expect(pct.xAxis).toMatchObject({ min: 0, max: 100 });
+    expect(pct.yAxis).toMatchObject({ min: 0, max: 100 });
+    expect(pct.series[1].markLine.data).toEqual([{ xAxis: 50 }, { yAxis: 50 }]);
+    const wide = bubble({}, [{ card: "a", x: 120, y: 7, size: 1, color: null }]);
+    expect(wide.xAxis).toMatchObject({ min: 0, max: 200 });
+    expect(wide.yAxis).toMatchObject({ min: 0, max: 10 });
+    expect(wide.series[1].markLine.data).toEqual([{ xAxis: 100 }, { yAxis: 5 }]);
+  });
+
+  it("ranges an axis from 0, or a nice floor below a negative value, to a nice ceiling", () => {
+    expect(bubbleAxisRange([3, 42], false)).toEqual({ min: 0, max: 50, mid: 25 });
+    expect(bubbleAxisRange([-30, 7], false)).toEqual({ min: -50, max: 10, mid: -20 });
+    expect(bubbleAxisRange([-30, -4], false)).toEqual({ min: -50, max: 0, mid: -25 });
+    expect(bubbleAxisRange([0, 0], false)).toEqual({ min: 0, max: 1, mid: 0.5 });
+    expect(bubbleAxisRange([], false)).toEqual({ min: 0, max: 1, mid: 0.5 });
+    expect(bubbleAxisRange([-30, 400], true)).toEqual({ min: 0, max: 100, mid: 50 });
+  });
+
+  it("names the card and its figures in an escaped tooltip", () => {
+    const o = bubble({
+      measures: { x: "<x>", y: "Y&", size: "\"s\"" },
+      valueFormatter: (v) => `${v}€`,
+    });
+    expect(o.tooltip.trigger).toBe("item");
+    expect(o.tooltip.formatter({ name: "<img>", value: [1, 2, 3] })).toBe(
+      "<b>&lt;img&gt;</b><br/>&lt;x&gt;: 1€<br/>Y&amp;: 2€<br/>&quot;s&quot;: 3€",
+    );
+    // No size line without a size measure, or without a size.
+    expect(o.tooltip.formatter({ name: "a", value: [1, 2, null] })).toBe("<b>a</b><br/>&lt;x&gt;: 1€<br/>Y&amp;: 2€");
+    const noSize = bubble({ measures: { x: "X", y: "Y" } });
+    expect(noSize.tooltip.formatter({ name: "a", value: [1, 2, 9] })).toBe("<b>a</b><br/>X: 1<br/>Y: 2");
+    expect(noSize.tooltip.formatter({})).toBe("<b></b><br/>X: 0<br/>Y: 0");
+  });
+
+  it("ellipsises long axis names", () => {
+    const long = "m".repeat(60);
+    const o = bubble({ measures: { x: long, y: long } });
+    expect(o.xAxis.name).toBe(truncateName(long, BUBBLE_X_NAME_WIDTH));
+    expect(o.yAxis.name).toBe(truncateName(long, BUBBLE_Y_NAME_WIDTH));
+    expect(o.xAxis.name.length).toBe(30);
+    expect(o.yAxis.name.length).toBe(18);
+    // Without measures the axes are unnamed.
+    expect(opt("bubble", POINTS).xAxis.name).toBe("");
+  });
+
+  it("mirrors in RTL and takes the drill cursor", () => {
+    const o = bubble({ isRtl: true, cursor: "pointer" });
+    expect(o.xAxis.inverse).toBe(true);
+    expect(o.yAxis.position).toBe("right");
+    expect(o.grid).toMatchObject({ left: 16, right: 8 });
+    expect(o.series[0].cursor).toBe("pointer");
+    expect(bubble().series[0].cursor).toBe("default");
+    expect(o.series[0].emphasis).toEqual({ focus: "series" });
   });
 });

@@ -247,7 +247,21 @@ export function dimensionOptions(type: CardType | undefined, relationTypes: Rela
  * never takes `card`: the backend does not fold a grid, so one row per card
  * would be unbounded (and `card` is never a second grouping).
  */
+export const BUBBLE_COLOR_DIMENSIONS = [
+  "subtype",
+  "approval_status",
+  "lifecycle_phase",
+  "data_quality_bucket",
+  "eol_coverage",
+  "stakeholders",
+] as const;
+
+export function isBubbleColorDimension(dimension: string): boolean {
+  return (BUBBLE_COLOR_DIMENSIONS as readonly string[]).includes(dimension) || fieldOfDimension(dimension) !== null;
+}
+
 export function chartDimensionOptions(dimensions: string[], chart: DashboardChartKind): string[] {
+  if (chart === "bubble") return dimensions.filter(isBubbleColorDimension);
   return hasSecondDimension(chart) ? dimensions.filter((d) => d !== CARD_DIMENSION) : dimensions;
 }
 
@@ -344,7 +358,7 @@ export function availableChartKinds(hasRelationTypes: boolean): DashboardChartKi
 }
 
 export function isSourceExcludedKind(chart: DashboardChartKind): boolean {
-  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey";
+  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey" || chart === "bubble";
 }
 
 /** The chart kinds a module series can be drawn as: one number on a gauge, rows on the rest. */
@@ -400,6 +414,8 @@ export interface ConfigDraft {
   relationPresence: RelationPresence;
   sparkline: boolean;
   secondary: KpiSecondaryChoice;
+  yField: string;
+  sizeField: string;
 }
 
 /** Split a query's flags into the plain list and the first relation-presence flag. */
@@ -440,6 +456,8 @@ export function draftFromWidget(widget: DashboardWidget): ConfigDraft {
   const defaultRows = widget.type === "quality_leaderboard" ? leaderboard.maxRows : 12;
   const views = readInventoryViewsConfig(config);
   return {
+    yField: chart.yField ?? "",
+    sizeField: chart.sizeField ?? "",
     title: widget.title ?? "",
     query,
     chart: chart.chart,
@@ -487,6 +505,14 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
     const flags = normalizeFlags(q.flags);
     if (flags) q.flags = flags;
     else delete q.flags;
+  }
+  if (kind === "chart" && chart === "bubble") {
+    // One point per card of the type, its X measure the card's own value;
+    // `group_by_2` is the colour. The Y and size measures live beside the query.
+    delete q.relation_type;
+    q.group_by = CARD_DIMENSION;
+    q.metric = "sum";
+    return q;
   }
   if (q.metric === "count") delete q.metric;
   if (!q.metric || q.metric === "share") delete q.metric_field;
@@ -735,6 +761,14 @@ function dimensionProblem(chart: DashboardChartKind, query: DashboardQuery, seri
   return query.group_by_2 === query.group_by ? "sameDimension" : null;
 }
 
+function bubbleDraftProblem(kind: ConfigKind, draft: ConfigDraft, query: DashboardQuery): string | null {
+  if (kind !== "chart" || draft.chart !== "bubble") return null;
+  if (!query.card_type) return "pointsNeedCardType";
+  if (!query.metric_field || !draft.yField.trim()) return "bubbleNeedsTwoMeasures";
+  if (query.group_by_2 && !isBubbleColorDimension(query.group_by_2)) return "pointsColorDimension";
+  return null;
+}
+
 /** The i18n key (under `dashboard.config.problem.`) of the first rule a draft breaks, or null. */
 export function draftProblem(
   kind: ConfigKind,
@@ -762,7 +796,7 @@ export function draftProblem(
   }
 
   const q = cleanQuery(draftQuery(draft), kind, draft.chart);
-  const structural = queryProblem(q);
+  const structural = bubbleDraftProblem(kind, draft, q) ?? queryProblem(q);
   if (structural) return structural;
   if (ctx) {
     const meta = metamodelProblem(q, ctx);
@@ -800,6 +834,12 @@ function applyGauge(config: Record<string, unknown>, draft: ConfigDraft, percent
 function applyShowValues(config: Record<string, unknown>, draft: ConfigDraft): void {
   if (draft.showValues && VALUE_LABEL_KINDS.has(draft.chart)) config.show_values = true;
   else delete config.show_values;
+}
+
+function applyBubble(config: Record<string, unknown>, draft: ConfigDraft): void {
+  if (draft.chart !== "bubble") return;
+  config.y_field = draft.yField;
+  if (draft.sizeField) config.size_field = draft.sizeField;
 }
 
 function keepsPresetTitle(base: Record<string, unknown>, chart: DashboardChartKind, query: DashboardQuery): boolean {
@@ -871,6 +911,7 @@ export function widgetFromDraft(
       if (draft.max.trim() !== "") config.max = Number(draft.max);
       applyGauge(config, draft, gaugeIsPercent(kind, draft, ctx));
       applyShowValues(config, draft);
+      applyBubble(config, draft);
       // A built-in chart names itself by an i18n key; keep it only while the
       // chart still shows what that name says.
       if (keepsPresetTitle(base, draft.chart, query)) config.title_key = base.title_key;

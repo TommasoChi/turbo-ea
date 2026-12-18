@@ -10,6 +10,13 @@ import type { TFunction } from "i18next";
 
 /** Backend code → key under `dashboard.config.problem.`. */
 export const BACKEND_PROBLEMS: Record<string, string> = {
+  bubble_needs_two_measures: "bubbleNeedsTwoMeasures",
+  invalid_size_field: "invalidSizeField",
+  points_color_dimension: "pointsColorDimension",
+  points_need_card_dimension: "pointsNeedCardDimension",
+  points_need_card_type: "pointsNeedCardType",
+  points_need_sum: "pointsNeedSum",
+  points_relation_type: "pointsRelationType",
   unknown_dimension: "unknownDimension",
   card_dimension_needs_card_type: "cardDimensionNeedsCardType",
   card_dimension_not_second: "cardDimensionNotSecond",

@@ -52,14 +52,15 @@ from __future__ import annotations
 import json
 import math
 import urllib.parse
+import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import and_, case, exists, func, not_, select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import UUID, and_, any_, case, exists, func, literal, not_, select
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -1019,13 +1020,15 @@ def flag_conditions(
     card: Any, resolved: ResolvedQuery, read_scope: CardReadScope, *, today: date | None = None
 ) -> list[Any]:
     """One SQL condition per flag — the ``card_flags`` definitions, so a flag
-    reads exactly what the inventory filter and the Data Quality report do.
+    uses the same rules as inventory within the dashboard reader's scope.
     ``today`` is the query's own day (default: today, UTC): the relation flags
     and the orphaned flag count only relations in effect on it."""
     clauses: list[Any] = []
     for flag in flag_list(resolved.query.flags):
         if flag == "orphaned":
-            clauses.append(orphaned_condition(card=card, today=today))
+            other = aliased(Card)
+            visible_ids = select(other.id).where(*_visible(other, resolved, read_scope))
+            clauses.append(orphaned_condition(card=card, today=today, visible_ids=visible_ids))
         elif flag == "stale":
             clauses.append(stale_condition(card=card))
         elif flag in STAKEHOLDER_FLAGS:
@@ -1307,8 +1310,24 @@ def measure_value(field_key: str | None, raw: Any, today: date) -> Any:
     return raw
 
 
+def card_filters(resolved: ResolvedQuery, read_scope: CardReadScope, today: date) -> list[Any]:
+    """The same SQL scope for the candidate IDs and their measurements."""
+    clauses = _live(Card, resolved, read_scope, today=today)
+    q = resolved.query
+    if q.card_type:
+        clauses.append(Card.type == q.card_type)
+    if q.subtype:
+        clauses.append(Card.subtype == q.subtype)
+    return clauses
+
+
 async def _card_records(
-    db: AsyncSession, resolved: ResolvedQuery, read_scope: CardReadScope, window: Window
+    db: AsyncSession,
+    resolved: ResolvedQuery,
+    read_scope: CardReadScope,
+    window: Window,
+    *,
+    card_ids: set[uuid.UUID] | None = None,
 ) -> Records:
     """One record per card — or per (card, related card) for a ``related:``
     dimension — for what SQL cannot group: the lifecycle phase (computed from
@@ -1340,11 +1359,9 @@ async def _card_records(
     ).select_from(Card)
     for pairs in joins:
         stmt = stmt.outerjoin(pairs, pairs.c.card_id == Card.id)
-    stmt = stmt.where(*_live(Card, resolved, read_scope, today=window.today))
-    if q.card_type:
-        stmt = stmt.where(Card.type == q.card_type)
-    if q.subtype:
-        stmt = stmt.where(Card.subtype == q.subtype)
+    stmt = stmt.where(*card_filters(resolved, read_scope, window.today))
+    if card_ids is not None:
+        stmt = stmt.where(Card.id == any_(literal(list(card_ids), ARRAY(UUID()))))
 
     out = Records([])
     per_card: dict[Any, tuple[Any, ...]] = {}
@@ -1397,6 +1414,57 @@ async def fiscal_year_keys(
     start_month = await get_fiscal_year_start(db)
     day = today or datetime.now(timezone.utc).date()
     return {"fiscal_year": fiscal_year_for(day, start_month), "fiscal_year_start": start_month}
+
+
+def window_for(day: date, fiscal: Mapping[str, int]) -> Window:
+    """The ``Window`` one resolved query runs in on ``day``: the fiscal year
+    only when ``fiscal`` (``fiscal_year_keys``) names one — a cost measure."""
+    return Window(
+        months=last_months(day),
+        phase_window=phase_months(day),
+        today=day,
+        fiscal=(fiscal["fiscal_year"], fiscal["fiscal_year_start"]) if fiscal else None,
+    )
+
+
+@dataclass
+class CardValues:
+    """One measure read card by card (``card_values``): the raw metric of each
+    card (``None`` when it has none — the caller decides what is a number),
+    the card's key on the query's second dimension, the readable cards' names
+    and the fiscal year a cost measure counts in."""
+
+    values: dict[str, Any]
+    colors: dict[str, str | None]
+    labels: dict[str, str]
+    fiscal: dict[str, int]
+
+
+async def card_values(
+    db: AsyncSession,
+    resolved: ResolvedQuery,
+    read_scope: CardReadScope,
+    *,
+    today: date,
+    card_ids: set[uuid.UUID] | None,
+) -> CardValues:
+    """The per-card values of a resolved ``group_by="card"`` sum, read by the
+    very reader the charts use (``_card_records``): the same filters, read
+    scope, flags, ``@relations`` lifecycle, fiscal-year liveness for a cost
+    (in this query's own window — only a cost measure narrows to the cards
+    live in the fiscal year) and stored Initiative values. Card ids are keys of the
+    response only, every one through ``read_scope``. The query must not name
+    a ``related:`` dimension (one record per card is assumed), which
+    ``dashboard_points.points_problem`` guarantees."""
+    fiscal = await fiscal_year_keys(db, resolved, today)
+    read = await _card_records(
+        db, resolved, read_scope, window_for(today, fiscal), card_ids=card_ids
+    )
+    out = CardValues(values={}, colors={}, labels=read.labels, fiscal=fiscal)
+    for card, color, raw in read.records:
+        out.values[card] = raw
+        out.colors[card] = color
+    return out
 
 
 async def _compute(
@@ -1474,12 +1542,7 @@ async def run_query(
     """
     day = today or datetime.now(timezone.utc).date()
     fiscal = await fiscal_year_keys(db, resolved, day)
-    window = Window(
-        months=last_months(day),
-        phase_window=phase_months(day),
-        today=day,
-        fiscal=(fiscal["fiscal_year"], fiscal["fiscal_year_start"]) if fiscal else None,
-    )
+    window = window_for(day, fiscal)
     q = resolved.query
     if q.metric == "share":
         count = q.model_copy(update={"metric": "count"})

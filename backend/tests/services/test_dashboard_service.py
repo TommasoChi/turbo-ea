@@ -100,6 +100,7 @@ class TestVisibility:
         assert [d.key for d in sort_dashboards(rows)] == ["a", "b", "c"]
 
 
+BUBBLE = {"card_type": "Application", "group_by": "card", "metric": "sum", "metric_field": "cost"}
 QUERY = {"card_type": "Application", "group_by": "approval_status"}
 
 
@@ -257,6 +258,102 @@ class TestWidgetConfig:
                 "chart",
                 {"query": {"relation_type": "r", "group_by": "card"}, "chart": "sankey"},
                 None,
+            ),
+            # A bubble: cards of one type on the query's measure and ``y_field``.
+            ("chart", {"query": BUBBLE, "chart": "bubble", "y_field": "users"}, None),
+            (
+                "chart",
+                {
+                    "query": {**BUBBLE, "group_by_2": "field:timeModel"},
+                    "chart": "bubble",
+                    "y_field": "@data_quality",
+                    "size_field": "cost",
+                    "drill": True,
+                    "max": 50,
+                },
+                None,
+            ),
+            ("chart", {"query": BUBBLE, "chart": "bubble", "y_field": "u" * 100}, None),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "users", "size_field": None},
+                None,
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "users", "size_field": "s" * 100},
+                None,
+            ),
+            ("chart", {"query": BUBBLE, "chart": "bubble"}, "bubble_needs_two_measures"),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": ""},
+                "bubble_needs_two_measures",
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "u" * 101},
+                "bubble_needs_two_measures",
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": ["users"]},
+                "bubble_needs_two_measures",
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "users", "size_field": ""},
+                "invalid_size_field",
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "users", "size_field": 5},
+                "invalid_size_field",
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "users", "size_field": "s" * 101},
+                "invalid_size_field",
+            ),
+            # ...whose query ``/dashboards/points`` must answer.
+            (
+                "chart",
+                {"query": QUERY, "chart": "bubble", "y_field": "users"},
+                "points_need_card_dimension",
+            ),
+            (
+                "chart",
+                {
+                    "query": {**BUBBLE, "group_by_2": "created_month"},
+                    "chart": "bubble",
+                    "y_field": "u",
+                },
+                "points_color_dimension",
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "@bogus"},
+                "unknown_field",
+            ),
+            (
+                "chart",
+                {"query": {"relation_type": "r"}, "chart": "bubble", "y_field": "users"},
+                "points_relation_type",
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "users", "drill": 1},
+                "invalid_drill",
+            ),
+            (
+                "chart",
+                {"query": BUBBLE, "chart": "bubble", "y_field": "users", "max": "5"},
+                "invalid_max",
+            ),
+            (
+                "chart",
+                {"source": "risks_metrics", "series": "by_level", "chart": "bubble"},
+                "source_chart_kind",
             ),
             ("chart", {"query": QUERY, "chart": "sankey"}, "sankey_needs_relation_type"),
             (
@@ -826,7 +923,7 @@ def test_horizontal_stack_needs_two_dimensions():
     )
 
 
-@pytest.mark.parametrize("chart", ["bubble", "calendar", "map"])
+@pytest.mark.parametrize("chart", ["calendar", "map"])
 def test_future_chart_kinds_are_not_exposed(chart):
     assert (
         widget_config_problem("chart", {"chart": chart, "query": {"group_by": "type"}})

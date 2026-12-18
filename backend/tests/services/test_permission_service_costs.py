@@ -124,6 +124,18 @@ class TestCanViewCosts:
 
 
 class TestCardIdsWithCostAccess:
+    @pytest.mark.parametrize("type_override", [False, True])
+    async def test_large_candidate_set_fits_one_bulk_check(self, db, roles, type_override):
+        """Both type overrides and direct grants must fit asyncpg's bind limit."""
+        user = await _viewer(db)
+        if type_override:
+            await _deny_view(db, "Application", "viewer")
+        owned = await create_card(db)
+        await _make_stakeholder(db, user=user, card=owned)
+        candidates = {uuid.UUID(int=i) for i in range(32768)}
+        candidates.add(owned.id)
+        assert await PermissionService.card_ids_with_cost_access(db, user, candidates) == {owned.id}
+
     async def test_global_perm_returns_all(self, db, app_card_type):
         await create_role(db, key="cost_role", permissions={"costs.view": True})
         user = await create_user(db, role="cost_role")

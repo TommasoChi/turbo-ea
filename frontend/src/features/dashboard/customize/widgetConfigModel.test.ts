@@ -79,6 +79,8 @@ const draft = (patch: Partial<ConfigDraft> = {}): ConfigDraft => ({
   relationPresence: { rt: null, has: true },
   sparkline: false,
   secondary: "",
+  yField: "",
+  sizeField: "",
   ...patch,
 });
 
@@ -204,7 +206,10 @@ describe("metamodel helpers", () => {
   it("drops sankey when there is no relation type to draw", () => {
     expect(availableChartKinds(true)).toContain("sankey");
     expect(availableChartKinds(false)).not.toContain("sankey");
-    expect(availableChartKinds(false)).toHaveLength(12);
+    expect(availableChartKinds(false)).toHaveLength(13);
+    expect(availableChartKinds(true)).toHaveLength(14);
+    expect(availableChartKinds(true)).not.toContain("calendar");
+    expect(availableChartKinds(true)).not.toContain("map");
     expect(availableChartKinds(false)).toContain("stacked_column");
   });
 });
@@ -1197,7 +1202,7 @@ describe("KPI presentation", () => {
 describe("radar, stacked bars and area", () => {
   it("keeps module series off the kinds that read two dimensions or a relation", () => {
     const keyed = sourceChartKinds("by_level");
-    for (const kind of ["stacked_bar", "stacked_column", "heatmap", "sankey"] as const) {
+    for (const kind of ["stacked_bar", "stacked_column", "heatmap", "sankey", "bubble"] as const) {
       expect(keyed).not.toContain(kind);
       expect(isSourceExcludedKind(kind)).toBe(true);
     }
@@ -1208,7 +1213,7 @@ describe("radar, stacked bars and area", () => {
     expect(isSourceExcludedKind("heatmap")).toBe(true);
     expect(isSourceExcludedKind("sankey")).toBe(true);
     const chart = widget("chart", { source: "risks_metrics", series: "by_level", chart: "donut" });
-    for (const kind of ["stacked_bar", "stacked_column", "heatmap", "sankey"] as const) {
+    for (const kind of ["stacked_bar", "stacked_column", "heatmap", "sankey", "bubble"] as const) {
       expect(draftProblem("source", draft({ chart: kind }), ctx, chart), kind).toBe("sourceChartKind");
     }
     expect(draftProblem("source", draft({ chart: "radar" }), ctx, chart)).toBeNull();
@@ -1283,5 +1288,24 @@ describe("dashboard upgrade", () => {
     expect(draft.chart).toBe(chart);
     expect(JSON.stringify(widgetFromDraft(reopened, "chart", draft))).toBe(serialized);
     expect(JSON.stringify(reopened)).toBe(serialized);
+  });
+});
+
+
+describe("bubble configuration", () => {
+  const query = { card_type: "Application", group_by: "card", metric: "sum" as const, metric_field: "costTotalAnnual" };
+  const bubble = () => draft({ chart: "bubble", query, yField: "@data_quality", sizeField: "vendorScore" });
+  it("requires a type and two measures, and a single-valued colour", () => {
+    expect(draftProblem("chart", bubble())).toBeNull();
+    expect(draftProblem("chart", { ...bubble(), query: {} })).toBe("pointsNeedCardType");
+    expect(draftProblem("chart", { ...bubble(), yField: " " })).toBe("bubbleNeedsTwoMeasures");
+    expect(draftProblem("chart", { ...bubble(), query: { ...query, group_by_2: "created_month" } })).toBe("pointsColorDimension");
+    expect(sourceChartKinds("by_status")).not.toContain("bubble");
+  });
+  it("saves X with sum and card grouping and Y and size beside the query", () => {
+    const w = widgetFromDraft(widget("chart"), "chart", { ...bubble(), query: { card_type: "Application", metric_field: "vendorScore" } });
+    expect(w.config).toMatchObject({ chart: "bubble", query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "vendorScore" }, y_field: "@data_quality", size_field: "vendorScore" });
+    expect(draftFromWidget(w)).toMatchObject({ yField: "@data_quality", sizeField: "vendorScore" });
+    expect(widgetFromDraft(w, "chart", { ...bubble(), chart: "bar", query: { group_by: "type" } }).config).not.toHaveProperty("y_field");
   });
 });

@@ -11,6 +11,8 @@ import type {
   CardType,
   DashboardChartKind,
   DashboardKpiHistory,
+  DashboardPointRow,
+  DashboardPointsResult,
   DashboardQuery,
   DashboardQueryResult,
   DashboardQueryRow,
@@ -33,6 +35,7 @@ export const CHART_KINDS: DashboardChartKind[] = [
   "stacked_bar",
   "area",
   "radar",
+  "bubble",
 ];
 
 /** Kinds that give every category its own hue — capped at the palette. */
@@ -67,7 +70,12 @@ export const VALUE_LABEL_KINDS: ReadonlySet<DashboardChartKind> = new Set<Dashbo
 export const DEFAULT_TOP = 20;
 export const MAX_TOP = 200;
 
+export const DEFAULT_POINTS_TOP = 100;
+export const MAX_POINTS_TOP = 500;
+
 export interface ChartConfig {
+  yField?: string;
+  sizeField?: string;
   query: DashboardQuery;
   chart: DashboardChartKind;
   drill: boolean;
@@ -114,6 +122,10 @@ export function isPercentMeasure(
   return findField(types, q.card_type, q.metric_field)?.type === "percentage";
 }
 
+function readMeasure(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
 export function readChartConfig(config: Record<string, unknown> | undefined): ChartConfig {
   const c = config ?? {};
   const chart = CHART_KINDS.includes(c.chart as DashboardChartKind) ? (c.chart as DashboardChartKind) : "bar";
@@ -131,6 +143,8 @@ export function readChartConfig(config: Record<string, unknown> | undefined): Ch
     max,
     series,
     source,
+    yField: readMeasure(c.y_field),
+    sizeField: readMeasure(c.size_field),
     thresholds: readThresholds(c.thresholds),
     goodDirection: c.good_direction === "down" ? "down" : c.good_direction === "up" ? "up" : undefined,
   };
@@ -151,11 +165,24 @@ export function chartTop(config: ChartConfig): number {
   return Math.min(Math.max(Math.round(top), 1), MAX_TOP);
 }
 
+/** The `top` a bubble chart asks the points endpoint for: its `max`, default 100, within 1–500. */
+export function pointsTop(config: Pick<ChartConfig, "max">): number {
+  const top = config.max ?? DEFAULT_POINTS_TOP;
+  return Math.min(Math.max(Math.round(top), 1), MAX_POINTS_TOP);
+}
+
 /** The endpoint a chart config reads, or null for a source chart (the shared payload). */
 export function chartPath(config: ChartConfig): string | null {
   if (config.source) return null;
   if (isKpiHistory(config)) {
     return withQuery("/dashboards/kpi-history", config.query, "days=90");
+  }
+  if (config.chart === "bubble") {
+    if (!config.yField) return null;
+    const params = new URLSearchParams({ y: config.yField });
+    if (config.sizeField) params.set("size", config.sizeField);
+    params.set("top", String(pointsTop(config)));
+    return withQuery("/dashboards/points", config.query, params.toString());
   }
   // `top` is a parameter of the endpoint, never part of the stored query.
   return withQuery("/dashboards/query", config.query, usesCardKeys(config) ? `top=${chartTop(config)}` : undefined);
@@ -176,6 +203,7 @@ export interface NormalizedChartResult {
 
 export function normalizeChartResult(raw: unknown, config: ChartConfig): NormalizedChartResult | null {
   if (!raw || typeof raw !== "object") return null;
+  if (config.chart === "bubble") return normalizePointsResult(raw, config);
   if (isKpiHistory(config)) {
     const points = Array.isArray(raw) ? raw : (raw as DashboardKpiHistory).points ?? [];
     const rows = (points as { date: string; value: number }[]).map((p) => ({ key: p.date, value: p.value }));
@@ -196,6 +224,43 @@ export function normalizeChartResult(raw: unknown, config: ChartConfig): Normali
     dimension2: r.dimension_2 ?? config.query.group_by_2 ?? null,
     rows: Array.isArray(r.rows) ? r.rows : [],
     total: typeof r.total === "number" ? r.total : 0,
+    ...resultMetadata(r),
+  };
+}
+
+const isPoint = (p: unknown): p is DashboardPointRow => {
+  if (!p || typeof p !== "object") return false;
+  const r = p as Record<string, unknown>;
+  return (
+    typeof r.card === "string" &&
+    typeof r.x === "number" && Number.isFinite(r.x) &&
+    typeof r.y === "number" && Number.isFinite(r.y) &&
+    (r.size === null || r.size === undefined || (typeof r.size === "number" && Number.isFinite(r.size))) &&
+    (r.color === null || r.color === undefined || typeof r.color === "string")
+  );
+};
+
+/**
+ * A `/dashboards/points` answer in the shape every chart reads: its points
+ * as rows (a missing size or colour as null), the colour dimension as the
+ * second dimension, the card names, and the cards `top` left out.
+ */
+export function normalizePointsResult(raw: unknown, config: Pick<ChartConfig, "query">): NormalizedChartResult | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<DashboardPointsResult>;
+  const points = Array.isArray(r.points) ? r.points.filter(isPoint) : [];
+  return {
+    dimension: "card",
+    dimension2: r.dimension_2 ?? config.query.group_by_2 ?? null,
+    rows: points.map((p) => ({ card: p.card, x: p.x, y: p.y, size: p.size ?? null, color: p.color ?? null })),
+    total: typeof r.total === "number" ? r.total : points.length,
+    ...resultMetadata(r),
+  };
+}
+
+
+function resultMetadata(r: Partial<DashboardPointsResult>) {
+  return {
     labels: r.labels && typeof r.labels === "object" ? r.labels : {},
     fiscalYear: typeof r.fiscal_year === "number" ? r.fiscal_year : null,
     fiscalYearStart: typeof r.fiscal_year_start === "number" ? r.fiscal_year_start : null,

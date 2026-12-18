@@ -45,11 +45,12 @@ from app.services.dashboard_defaults import (
     LEADERBOARD_MIN_CARDS,
     LEADERBOARD_RANKINGS,
     SERIES_SHAPES,
+    SOURCE_EXCLUDED_CHARTS,
     SOURCE_SERIES,
-    TWO_DIMENSION_CHARTS,
     WIDGET_TYPES,
     default_widgets,
 )
+from app.services.dashboard_points import points_problem
 from app.services.dashboard_query import (
     DashboardQuery,
     DashboardQueryError,
@@ -57,6 +58,7 @@ from app.services.dashboard_query import (
     resolve_query,
 )
 
+MEASURE_KEY_MAX = 100
 MAX_WIDGETS = 60
 MAX_CONFIG_CHARS = 4000
 MAX_RECENT_ROWS = 50
@@ -205,9 +207,37 @@ def _show_values_problem(config: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _new_chart_dimensions_problem(config: Mapping[str, Any]) -> str | None:
+def _measure_key(value: Any) -> bool:
+    """A non-empty string a ``metric_field`` could hold."""
+    return isinstance(value, str) and 0 < len(value) <= MEASURE_KEY_MAX
+
+
+def _bubble_problem(config: Mapping[str, Any]) -> str | None:
+    """A bubble places cards on two measures: the query's own (``x``) and
+    ``y_field``, with an optional ``size_field`` — and its query must be one
+    ``/dashboards/points`` answers (``points_problem``). Called once the query
+    itself is valid."""
+    y = config.get("y_field")
+    if not _measure_key(y):
+        return "bubble_needs_two_measures"
+    size = config.get("size_field")
+    if size is not None and not _measure_key(size):
+        return "invalid_size_field"
+    return points_problem(DashboardQuery.model_validate(config["query"]), y, size)
+
+
+def _chart_dimensions_problem(config: Mapping[str, Any]) -> str | None:
     chart = config.get("chart")
     query = config["query"]
+    if chart == "bubble":
+        return _bubble_problem(config)
+    if (chart == "sankey") != bool(query.get("relation_type")):
+        return "sankey_needs_relation_type"
+    two_dimensions = bool(query.get("group_by") and query.get("group_by_2"))
+    if chart == "heatmap" and not two_dimensions:
+        return "heatmap_needs_two_dimensions"
+    if chart in {"stacked_column", "stacked_bar"} and not two_dimensions:
+        return f"{chart}_needs_two_dimensions"
     if chart == "area" and query.get("group_by_2"):
         return "area_needs_one_dimension"
     if (
@@ -227,7 +257,7 @@ def _chart_problem(config: Mapping[str, Any]) -> str | None:
     if "source" in config:
         if chart not in CHART_KINDS:
             return "unknown_chart"
-        if chart in TWO_DIMENSION_CHARTS:
+        if chart in SOURCE_EXCLUDED_CHARTS:
             return "source_chart_kind"
         problem = _source_problem(config, "single" if chart == "gauge" else "keyed")
         return (
@@ -241,22 +271,11 @@ def _chart_problem(config: Mapping[str, Any]) -> str | None:
         return problem
     if chart not in CHART_KINDS:
         return "unknown_chart"
-    query = config["query"]
-    if (chart == "sankey") != bool(query.get("relation_type")):
-        return "sankey_needs_relation_type"
-    two_dimensions = bool(query.get("group_by") and query.get("group_by_2"))
-    if chart == "heatmap" and not two_dimensions:
-        return "heatmap_needs_two_dimensions"
-    if chart in {"stacked_column", "stacked_bar"} and not two_dimensions:
-        return f"{chart}_needs_two_dimensions"
+    if problem := _chart_dimensions_problem(config):
+        return problem
     if "drill" in config and not isinstance(config["drill"], bool):
         return "invalid_drill"
-    return (
-        _new_chart_dimensions_problem(config)
-        or _max_problem(config)
-        or _gauge_problem(config)
-        or _show_values_problem(config)
-    )
+    return _max_problem(config) or _gauge_problem(config) or _show_values_problem(config)
 
 
 def _kpi_problem(config: Mapping[str, Any]) -> str | None:

@@ -1,5 +1,5 @@
-"""Request bodies of ``/dashboards``, and the Data quality leaderboard's
-parameters and response.
+"""Request bodies of ``/dashboards``, the bubble chart's points and the
+Data quality leaderboard's parameters and response.
 
 The validators only call the plain rule functions in
 ``services/dashboard_service.py`` (decorated validators are invisible to
@@ -164,3 +164,26 @@ class LeaderboardResponse(LeaderboardParams):
 
     rows: list[LeaderboardRow]
     total_people: int
+
+
+class DashboardPoint(BaseModel):
+    card: str
+    x: int | float
+    y: int | float
+    size: int | float | None
+    color: str | None
+
+
+class FoldedPoints(BaseModel):
+    top: int
+    cards: int
+
+
+class DashboardPointsResponse(BaseModel):
+    dimension_2: str | None
+    points: list[DashboardPoint]
+    labels: dict[str, str]
+    total: int
+    folded: FoldedPoints | None = None
+    fiscal_year: int | None = None
+    fiscal_year_start: int | None = None

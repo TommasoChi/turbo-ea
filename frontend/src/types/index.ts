@@ -1415,7 +1415,8 @@ export type DashboardChartKind =
   | "stacked_column"
   | "radar"
   | "stacked_bar"
-  | "area";
+  | "area"
+  | "bubble";
 
 export interface DashboardKeyRow {
   key: string;
@@ -1434,7 +1435,15 @@ export interface DashboardCellRow {
   value: number;
 }
 
-export type DashboardQueryRow = DashboardKeyRow | DashboardFlowRow | DashboardCellRow;
+export interface DashboardPointRow {
+  card: string;
+  x: number;
+  y: number;
+  size: number | null;
+  color: string | null;
+}
+
+export type DashboardQueryRow = DashboardKeyRow | DashboardFlowRow | DashboardCellRow | DashboardPointRow;
 
 export interface DashboardQueryResult {
   dimension: DashboardDimension | null;
@@ -1451,6 +1460,21 @@ export interface DashboardQueryResult {
    *  `cards` is how many more were folded into Other (a count or sum), or
    *  dropped (an average or share, where a merged Other would be wrong). */
   folded?: { top: number; cards: number };
+}
+
+/** `GET /dashboards/points`: one point per card the caller may read. */
+export interface DashboardPointsResult {
+  /** The colour dimension (`group_by_2`), or null. */
+  dimension_2: DashboardDimension | null;
+  points: DashboardPointRow[];
+  /** Card names by id, resolved through the caller's read scope. */
+  labels: Record<string, string>;
+  /** Cards with both measures, before `top` kept the largest. */
+  total: number;
+  /** Present when only the `top` largest cards were kept: `cards` were left out. */
+  folded?: { top: number; cards: number };
+  fiscal_year?: number;
+  fiscal_year_start?: number;
 }
 
 export interface DashboardKpiTrend {

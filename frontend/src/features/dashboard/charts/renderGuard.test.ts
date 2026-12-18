@@ -19,12 +19,14 @@ import {
   PieChart,
   RadarChart,
   SankeyChart,
+  ScatterChart,
   TreemapChart,
 } from "echarts/charts";
 import {
   AriaComponent,
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
   RadarComponent,
   TooltipComponent,
   VisualMapComponent,
@@ -44,9 +46,11 @@ echarts.use([
   HeatmapChart,
   TreemapChart,
   SankeyChart,
+  ScatterChart,
   GridComponent,
   TooltipComponent,
   LegendComponent,
+  MarkLineComponent,
   RadarComponent,
   VisualMapComponent,
   AriaComponent,
@@ -90,6 +94,15 @@ const TARGETS = Array.from({ length: 8 }, (_, i) => longName("Target", i));
 
 function rowsFor(kind: DashboardChartKind): DashboardQueryRow[] {
   switch (kind) {
+    case "bubble":
+      // Cards coloured by a dimension: the legend carries the long names.
+      return CATEGORIES.map((card, i) => ({
+        card,
+        x: 5 + ((i * 37) % 90),
+        y: 3 + ((i * 53) % 95),
+        size: 1 + i * 4,
+        color: SERIES[i % SERIES.length],
+      }));
     case "gauge":
       return [{ key: "total", value: 73 }];
     case "heatmap":
@@ -113,6 +126,7 @@ function ctxFor(kind: DashboardChartKind, isRtl: boolean, showValues = false): B
     theme: chrome,
     isRtl,
     showValues,
+    ...(kind === "bubble" ? { measures: { x: longName("Measure", 1), y: longName("Measure", 2) } } : {}),
     seriesName: longName("Measure", 0),
     // A printed value can be longer than the axis' own tick label (a share
     // with a decimal and a unit): the plot must keep room for it.

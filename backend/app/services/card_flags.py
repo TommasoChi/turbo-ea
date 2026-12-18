@@ -17,8 +17,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
+from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import Select, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -114,29 +115,33 @@ def not_updated_condition(filters: dict | None):
     return Card.updated_at < cutoff
 
 
-def connected_card_ids(*, today: date | None = None):
+def connected_card_ids(*, today: date | None = None, visible_ids: Select[UUID] | None = None):
     """``SELECT`` of every card id at either end of a relation in effect on
     ``today`` (default: today, UTC) — the complement of "orphaned". A relation
     that has not started yet, or has ended, connects nothing
     (``lifecycle_in_effect_sql``). The inventory filter / dashboard flag
     (``orphaned_condition``) and the Data Quality report's count both read it,
-    so the tile and the view it deep-links to always agree."""
+    with an optional filter on the opposite endpoint for scoped reads."""
     in_effect = lifecycle_in_effect_sql(Relation, today=today)
-    return (
-        select(Relation.source_id)
-        .where(in_effect)
-        .union(select(Relation.target_id).where(in_effect))
-    )
+    sources = select(Relation.source_id).where(in_effect)
+    targets = select(Relation.target_id).where(in_effect)
+    if visible_ids is not None:
+        # The outer query scopes the near card. Scope the other end in both directions.
+        sources = sources.where(Relation.target_id.in_(visible_ids))
+        targets = targets.where(Relation.source_id.in_(visible_ids))
+    return sources.union(targets)
 
 
-def orphaned_condition(card=Card, *, today: date | None = None):
+def orphaned_condition(
+    card=Card, *, today: date | None = None, visible_ids: Select[UUID] | None = None
+):
     """SQLAlchemy condition selecting cards with no relation in effect, in
     either direction. Not "no outgoing relation" — an Application nothing
     points at but which points at a capability is connected, and reporting it
     as orphaned would send people looking for a problem that isn't there. A
     card whose only relations are planned or ended IS orphaned.
     ``card`` is ``Card`` or an alias of it."""
-    return card.id.not_in(connected_card_ids(today=today))
+    return card.id.not_in(connected_card_ids(today=today, visible_ids=visible_ids))
 
 
 def stakeholder_condition(has: bool, card=Card):

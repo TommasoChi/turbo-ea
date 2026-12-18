@@ -1,9 +1,9 @@
 """Admin-editable homepage dashboards (``/dashboards``).
 
 Reads: the list of dashboards the caller sees, the generic aggregation the
-Chart / KPI widgets draw from (``/query``, ``/kpi``, ``/kpi-history``) and the
-Data quality leaderboard (``/leaderboard``) — every count through the caller's
-``CardReadScope`` in module mode. Writes need
+Chart / KPI widgets draw from (``/query``, ``/kpi``, ``/kpi-history``), the bubble
+chart (``/points``) and the Data quality leaderboard (``/leaderboard``)
+use the caller's ``CardReadScope`` in module mode. Writes need
 ``admin.dashboards`` and each records one Security & admin log row.
 
 The rules live in ``services/dashboard_service.py`` (visibility, validation,
@@ -15,7 +15,8 @@ only wire them together, so the logic carries a mutation score.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Literal
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -28,6 +29,7 @@ from app.models.user import User
 from app.schemas.dashboard import (
     DashboardCreate,
     DashboardDuplicate,
+    DashboardPointsResponse,
     DashboardUpdate,
     LeaderboardParams,
     LeaderboardResponse,
@@ -42,6 +44,7 @@ from app.services.dashboard_defaults import (
     default_widgets,
 )
 from app.services.dashboard_leaderboard import LeaderboardError, leaderboard
+from app.services.dashboard_points import DEFAULT_TOP, MAX_TOP, resolve_points, run_points
 from app.services.dashboard_query import (
     DashboardQuery,
     DashboardQueryError,
@@ -86,20 +89,30 @@ def _query_params(
     )
 
 
-async def _prepare(
-    db: AsyncSession, user: User, query: DashboardQuery
-) -> tuple[ResolvedQuery, CardReadScope]:
-    """Gate, resolve and scope a data query. A sum or average of a cost field
+async def _gate[R](
+    db: AsyncSession,
+    user: User,
+    resolve: Callable[[], Awaitable[R]],
+    is_cost: Callable[[R], bool],
+) -> tuple[R, CardReadScope]:
+    """Gate, resolve and scope a data read. A sum or average of a cost field
     also needs ``costs.view`` — the figure is landscape-wide, so a per-card
     stakeholder grant cannot stand in for it (the portfolio-axes precedent)."""
     await PermissionService.require_permission(db, user, READ_DATA)
     try:
-        resolved = await resolve_query(db, query)
+        resolved = await resolve()
     except DashboardQueryError as exc:
         raise HTTPException(400, exc.code) from exc
-    if resolved.metric_is_cost:
+    if is_cost(resolved):
         await PermissionService.require_permission(db, user, "costs.view")
     return resolved, await CardReadScope.load(db, user)
+
+
+async def _prepare(
+    db: AsyncSession, user: User, query: DashboardQuery
+) -> tuple[ResolvedQuery, CardReadScope]:
+    """``_gate`` for one chart / KPI query."""
+    return await _gate(db, user, lambda: resolve_query(db, query), lambda r: r.metric_is_cost)
 
 
 async def _load(db: AsyncSession, dashboard_id: uuid.UUID) -> Dashboard:
@@ -183,6 +196,31 @@ async def dashboard_query(
     for a cost."""
     resolved, read_scope = await _prepare(db, user, query)
     return await run_query(db, resolved, read_scope, top=top)
+
+
+@router.get("/points", response_model=DashboardPointsResponse, response_model_exclude_unset=True)
+async def dashboard_points(
+    query: Annotated[DashboardQuery, Depends(_query_params)],
+    y: Annotated[str, Query(min_length=1, max_length=100)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    size: Annotated[str | None, Query(max_length=100)] = None,
+    top: Annotated[int, Query(ge=1, le=MAX_TOP)] = DEFAULT_TOP,
+):
+    """The bubble chart: one point per card of ``card_type`` (``group_by=card``,
+    ``metric=sum``) with a number on the query's ``metric_field`` (``x``) and
+    on ``y``, an optional ``size`` measure and a colour key on ``group_by_2``.
+    ``{dimension_2, points: [{card, x, y, size, color}], labels, total}``,
+    the ``top`` largest kept (``folded`` — ``{top, cards}`` — when any was
+    cut) and ``fiscal_year`` / ``fiscal_year_start`` when a measure is a cost,
+    which needs ``costs.view``."""
+    resolved, read_scope = await _gate(
+        db,
+        user,
+        lambda: resolve_points(db, query, y, size),
+        lambda r: r.metric_is_cost,
+    )
+    return await run_points(db, resolved, read_scope, user=user, top=top)
 
 
 @router.get("/kpi")

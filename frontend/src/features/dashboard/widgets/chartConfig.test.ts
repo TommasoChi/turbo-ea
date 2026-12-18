@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CardType } from "@/types";
 import {
+  DEFAULT_POINTS_TOP, MAX_POINTS_TOP, pointsTop, normalizePointsResult,
   CHART_KINDS,
   TWO_DIMENSION_KINDS,
   OPTIONAL_SECOND_DIMENSION_KINDS,
@@ -302,4 +303,129 @@ describe("new chart kinds", () => {
       total: 3,
     });
   });
+});
+
+describe("bubble path", () => {
+  const bubble = (over: Record<string, unknown> = {}) =>
+    readChartConfig({
+      chart: "bubble",
+      query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "costTotalAnnual" },
+      y_field: "@data_quality",
+      ...over,
+    });
+
+  it("asks the points endpoint for the stored query plus the measures and top, never in the query", () => {
+    expect(chartPath(bubble())).toBe(
+      "/dashboards/points?card_type=Application&group_by=card&metric=sum&metric_field=costTotalAnnual" +
+        "&y=%40data_quality&top=100",
+    );
+    expect(chartPath(bubble({ size_field: "userCount", max: 25 }))).toBe(
+      "/dashboards/points?card_type=Application&group_by=card&metric=sum&metric_field=costTotalAnnual" +
+        "&y=%40data_quality&size=userCount&top=25",
+    );
+    expect(chartPath(bubble({ query: { card_type: "A", group_by: "card", metric: "sum", metric_field: "f", group_by_2: "lifecycle_phase" } }))).toBe(
+      "/dashboards/points?card_type=A&group_by=card&group_by_2=lifecycle_phase&metric=sum&metric_field=f&y=%40data_quality&top=100",
+    );
+  });
+
+  it("asks for nothing without a Y measure", () => {
+    expect(chartPath(bubble({ y_field: undefined }))).toBeNull();
+  });
+
+  it("keeps top within 1–500, 100 by default", () => {
+    expect([DEFAULT_POINTS_TOP, MAX_POINTS_TOP]).toEqual([100, 500]);
+    expect(pointsTop({})).toBe(100);
+    expect(pointsTop({ max: 1 })).toBe(1);
+    expect(pointsTop({ max: 0.4 })).toBe(1);
+    expect(pointsTop({ max: 12.6 })).toBe(13);
+    expect(pointsTop({ max: 500 })).toBe(500);
+    expect(pointsTop({ max: 501 })).toBe(500);
+    expect(chartPath(bubble({ max: 9000 }))).toContain("&top=500");
+  });
+});
+
+describe("normalizePointsResult", () => {
+  const cfg = readChartConfig({ chart: "bubble", query: { group_by_2: "subtype" }, y_field: "y" });
+
+  it("reads the points as rows, the colour dimension, the names and the cards left out", () => {
+    const out = normalizeChartResult(
+      {
+        dimension_2: "lifecycle_phase",
+        points: [
+          { card: "c1", x: 1, y: 2, size: 3, color: "active" },
+          { card: "c2", x: 4, y: 5 },
+        ],
+        labels: { c1: "One", c2: "Two" },
+        total: 7,
+        folded: { top: 2, cards: 5 },
+        fiscal_year: 2026,
+        fiscal_year_start: 4,
+      },
+      cfg,
+    );
+    expect(out).toEqual({
+      dimension: "card",
+      dimension2: "lifecycle_phase",
+      rows: [
+        { card: "c1", x: 1, y: 2, size: 3, color: "active" },
+        { card: "c2", x: 4, y: 5, size: null, color: null },
+      ],
+      total: 7,
+      labels: { c1: "One", c2: "Two" },
+      fiscalYear: 2026,
+      fiscalYearStart: 4,
+      folded: { top: 2, cards: 5 },
+    });
+  });
+
+  it("drops a malformed point and defaults what is missing", () => {
+    const out = normalizePointsResult(
+      {
+        points: [
+          { card: "ok", x: 1, y: 2, size: null, color: null },
+          { card: 3, x: 1, y: 2 },
+          { card: "a", x: "1", y: 2 },
+          { card: "b", x: 1, y: "2" },
+          { card: "c", x: 1, y: 2, size: "big" },
+          { card: "d", x: 1, y: 2, color: 4 },
+          null,
+          "x",
+        ],
+        labels: "nope",
+        folded: { top: "2", cards: 1 },
+        fiscal_year: "2026",
+      },
+      cfg,
+    );
+    expect(out).toEqual({
+      dimension: "card",
+      dimension2: "subtype",
+      rows: [{ card: "ok", x: 1, y: 2, size: null, color: null }],
+      total: 1,
+      labels: {},
+      fiscalYear: null,
+      fiscalYearStart: null,
+      folded: null,
+    });
+    expect(normalizePointsResult({ points: "x" }, readChartConfig({ chart: "bubble" }))).toMatchObject({
+      rows: [],
+      total: 0,
+      dimension2: null,
+    });
+    expect(normalizePointsResult({ folded: { top: 2, cards: "1" } }, cfg)?.folded).toBeNull();
+    expect(normalizePointsResult(null, cfg)).toBeNull();
+    expect(normalizePointsResult("x", cfg)).toBeNull();
+  });
+});
+
+
+it("keeps numeric zero axes and rejects missing and nonfinite measures", () => {
+  const result = normalizePointsResult({ points: [
+    { card: "zero", x: 0, y: 0, size: null },
+    { card: "missing", x: null, y: 1 },
+    { card: "nan", x: Number.NaN, y: 1 },
+    { card: "infinite", x: 1, y: Number.POSITIVE_INFINITY },
+    { card: "bad-size", x: 1, y: 2, size: Number.NaN },
+  ] }, readChartConfig({ chart: "bubble" }));
+  expect(result?.rows).toEqual([{ card: "zero", x: 0, y: 0, size: null, color: null }]);
 });

@@ -17,6 +17,7 @@ import type {
   DashboardChartKind,
   DashboardFlowRow,
   DashboardKeyRow,
+  DashboardPointRow,
   DashboardQueryRow,
 } from "@/types";
 import {
@@ -64,6 +65,7 @@ export const EOL_COVERAGE_ORDER = ["linked", "manual", "missing"] as const;
 export const STAKEHOLDER_ORDER = ["true", "false"] as const;
 
 export interface BuildContext extends ChartChromeContext {
+  measures?: BubbleMeasures;
   /** Label of a row key (the x / category dimension). */
   labels: (key: string) => string;
   /** Label of a second-dimension key — a heatmap row, a stacked column's
@@ -109,9 +111,24 @@ export interface BuildContext extends ChartChromeContext {
   showValues?: boolean;
 }
 
+/** What a bubble chart's axes and tooltip name, and which axis reads 0–100. */
+export interface BubbleMeasures {
+  /** The X measure's name (the horizontal axis). */
+  x: string;
+  /** The Y measure's name (the vertical axis). */
+  y: string;
+  /** The size measure's name; none when every bubble has one size. */
+  size?: string;
+  /** The X measure is a rate on 0–100. */
+  xPercent?: boolean;
+  /** The Y measure is a rate on 0–100. */
+  yPercent?: boolean;
+}
+
 const isKeyRow = (r: DashboardQueryRow): r is DashboardKeyRow => "key" in r;
 const isFlowRow = (r: DashboardQueryRow): r is DashboardFlowRow => "source" in r && "target" in r;
-export const isCellRow = (r: DashboardQueryRow): r is DashboardCellRow => "x" in r && "y" in r;
+export const isCellRow = (r: DashboardQueryRow): r is DashboardCellRow => "x" in r && "y" in r && !("card" in r);
+export const isPointRow = (r: DashboardQueryRow): r is DashboardPointRow => "card" in r;
 
 function fixedOrder(rows: DashboardKeyRow[], order: readonly string[], fillMissing: boolean): DashboardKeyRow[] {
   const byKey = new Map(rows.map((r) => [r.key, r]));
@@ -962,6 +979,155 @@ function buildRadar(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOp
   };
 }
 
+/** A bubble's diameter bounds, and its one size when there is no size measure, in px. */
+export const BUBBLE_MIN_SIZE = 8;
+export const BUBBLE_MAX_SIZE = 40;
+export const BUBBLE_FIXED_SIZE = 14;
+/** Longest an axis name is drawn before it is ellipsised, in px: the y name runs up the plot's side. */
+export const BUBBLE_X_NAME_WIDTH = 200;
+export const BUBBLE_Y_NAME_WIDTH = 120;
+
+/**
+ * A bubble's diameter: its area in proportion to `size` (the square root of
+ * its share of the largest), between `BUBBLE_MIN_SIZE` and `BUBBLE_MAX_SIZE`.
+ * No size, or no positive largest, gives the fixed size or the minimum. Pure.
+ */
+export function bubbleSize(size: number | null | undefined, largest: number): number {
+  if (size === null || size === undefined || !Number.isFinite(size)) return BUBBLE_FIXED_SIZE;
+  if (!(largest > 0) || size <= 0) return BUBBLE_MIN_SIZE;
+  return BUBBLE_MIN_SIZE + (BUBBLE_MAX_SIZE - BUBBLE_MIN_SIZE) * Math.sqrt(Math.min(size, largest) / largest);
+}
+
+/**
+ * One bubble axis's range and the midpoint its quadrant divider sits on:
+ * 0–100 for a rate; else from 0 (or a nice floor below the smallest negative
+ * value) to a nice ceiling over the largest. Pure.
+ */
+export function bubbleAxisRange(values: number[], percent: boolean): { min: number; max: number; mid: number } {
+  if (percent) return { min: 0, max: 100, mid: 50 };
+  const low = values.reduce((m, v) => Math.min(m, v), 0);
+  const high = values.reduce((m, v) => Math.max(m, v), 0);
+  const min = low < 0 ? -niceMax(-low) : 0;
+  const max = high > 0 ? niceMax(high) : low < 0 ? 0 : 1;
+  return { min, max, mid: (min + max) / 2 };
+}
+
+/** The colour key of a point on a chart coloured by a dimension: "none" for no value. */
+const NO_COLOR_KEY = "none";
+
+/**
+ * Cards on two measures: one bubble per card on two value axes named after
+ * the measures, its area in proportion to the size measure (one size without
+ * one), dashed dividers at each axis's midpoint cutting the plot into
+ * quadrants. Coloured by the colour dimension — one series per key, most
+ * cards first, with a legend — else in the series hue (the card type's
+ * colour). Each bubble carries its card id (`card`) for a click.
+ */
+function buildBubble(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOption {
+  const points = rows.filter(isPointRow);
+  const measures = ctx.measures ?? { x: "", y: "" };
+  const grouped = points.some((p) => p.color !== null);
+  const keyOf = (p: DashboardPointRow) => p.color ?? NO_COLOR_KEY;
+  const counts = new Map<string, number>();
+  for (const p of points) counts.set(keyOf(p), (counts.get(keyOf(p)) ?? 0) + 1);
+  const keys = grouped
+    ? uniqueInOrder(points.map(keyOf))
+        .map((k, i) => ({ k, i }))
+        .sort((a, b) => (counts.get(b.k) ?? 0) - (counts.get(a.k) ?? 0) || a.i - b.i)
+        .map(({ k }) => k)
+    : [null];
+  const largest = points.reduce((m, p) => Math.max(m, p.size ?? 0), 0);
+  const sized = Boolean(ctx.measures?.size);
+  const xRange = bubbleAxisRange(points.map((p) => p.x), !!measures.xPercent);
+  const yRange = bubbleAxisRange(points.map((p) => p.y), !!measures.yPercent);
+  const labelKey = ctx.labels2 ?? ctx.labels;
+  const colorKey = ctx.colors2 ?? ctx.colors;
+  const valueOf = fmt(ctx);
+  const nameStyle = { color: ctx.theme.textSecondary, fontSize: 12 };
+  const bubbleGrid = { ...grid(ctx, 16, grouped ? 40 : 8), containLabel: undefined };
+  const series = keys.map((k, i) => {
+    const color = k === null ? seriesColor(ctx) : colorKey(k, i);
+    return {
+      type: "scatter",
+      name: k === null ? (ctx.seriesName ?? "") : labelKey(k),
+      cursor: ctx.cursor ?? "default",
+      itemStyle: { color, opacity: 0.8, borderColor: ctx.theme.surface, borderWidth: 1 },
+      emphasis: { focus: "series" },
+      data: points
+        .filter((p) => k === null || keyOf(p) === k)
+        .map((p) => ({
+          value: [p.x, p.y, p.size],
+          card: p.card,
+          name: ctx.labels(p.card),
+          // With a size measure, a card without a size value is drawn at the smallest size.
+          symbolSize: sized ? bubbleSize(p.size ?? 0, largest) : BUBBLE_FIXED_SIZE,
+        })),
+    };
+  });
+  // The quadrant dividers ride on a series of their own, with no data and no
+  // name, so hiding a colour from the legend never takes them away.
+  const dividers = {
+    type: "scatter",
+    silent: true,
+    data: [],
+    markLine: {
+      silent: true,
+      symbol: "none",
+      label: { show: false },
+      lineStyle: { color: ctx.theme.divider, type: "dashed", width: 1 },
+      data: [{ xAxis: xRange.mid }, { yAxis: yRange.mid }],
+    },
+  };
+  return {
+    ...base(ctx),
+    // The grid keeps the axis names inside it as well as the labels.
+    grid: { ...bubbleGrid, outerBoundsMode: "same", outerBoundsContain: "all" },
+    tooltip: tooltip(ctx, {
+      trigger: "item",
+      formatter: (p: { name?: string; value?: [number, number, number | null] }) => {
+        const [x, y, size] = p.value ?? [0, 0, null];
+        const lines = [
+          `<b>${escapeHtml(p.name ?? "")}</b>`,
+          `${escapeHtml(measures.x)}: ${valueOf(Number(x))}`,
+          `${escapeHtml(measures.y)}: ${valueOf(Number(y))}`,
+        ];
+        if (measures.size && size !== null && size !== undefined) {
+          lines.push(`${escapeHtml(measures.size)}: ${valueOf(Number(size))}`);
+        }
+        return lines.join("<br/>");
+      },
+    }),
+    ...(grouped && { legend: legend(ctx, series.map((s) => s.name)) }),
+    xAxis: {
+      type: "value",
+      inverse: ctx.isRtl,
+      min: xRange.min,
+      max: xRange.max,
+      name: truncateName(measures.x, BUBBLE_X_NAME_WIDTH),
+      nameLocation: "middle",
+      nameGap: 28,
+      nameTextStyle: nameStyle,
+      axisLabel: axisLabel(ctx, { hideOverlap: true }),
+      splitLine: { show: false },
+      axisLine: { lineStyle: { color: ctx.theme.divider } },
+    },
+    yAxis: {
+      type: "value",
+      position: ctx.isRtl ? "right" : "left",
+      min: yRange.min,
+      max: yRange.max,
+      name: truncateName(measures.y, BUBBLE_Y_NAME_WIDTH),
+      nameLocation: "middle",
+      nameGap: 40,
+      nameTextStyle: nameStyle,
+      axisLabel: axisLabel(ctx),
+      splitLine: { show: false },
+      axisLine: { show: true, lineStyle: { color: ctx.theme.divider } },
+    },
+    series: [...series, dividers],
+  };
+}
+
 /**
  * A KPI tile's sparkline: one thin line and a faint area under it. Its axes
  * exist only because a line series needs a cartesian grid to sit on — they
@@ -1031,6 +1197,8 @@ export function buildOption(
     case "stacked_column":
     case "stacked_bar":
       return buildStacked(rows, ctx, kind === "stacked_bar");
+    case "bubble":
+      return buildBubble(rows, ctx);
     case "radar":
       return buildRadar(rows, ctx);
   }
@@ -1039,6 +1207,7 @@ export function buildOption(
 /** True when the rows give the chart something to draw. */
 export function hasDrawableRows(kind: DashboardChartKind, rows: DashboardQueryRow[]): boolean {
   if (kind === "gauge") return true;
+  if (kind === "bubble") return rows.some(isPointRow);
   if (kind === "sankey") return rows.some((r) => isFlowRow(r) && r.value > 0);
   if (kind === "heatmap") return rows.some(isCellRow);
   if (kind === "radar") return radarAxes(rows).length >= RADAR_MIN_AXES;

@@ -208,7 +208,8 @@ describe("WidgetConfigDialog — chart", () => {
     withMetamodel(CARD_TYPES, []);
     const { user } = renderDialog(NEW_CHART);
     const kinds = await options(user, tc("dashboard.config.chartKind"));
-    expect(kinds).toHaveLength(12);
+    expect(kinds).toHaveLength(13);
+    expect(kinds).toContain(tc("dashboard.query.chart.bubble"));
     expect(kinds).not.toContain(tc("dashboard.query.chart.sankey"));
   });
 
@@ -726,5 +727,66 @@ describe("WidgetConfigDialog — radar, stacked bars and area", () => {
       chart: "stacked_bar",
       drill: true,
     });
+  });
+});
+
+describe("bubble editor integration", () => {
+  it("builds a bubble chart from a card type and two measures, sized and coloured", async () => {
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.bubble"));
+    expect(screen.getByTestId("config-bubble")).toBeInTheDocument();
+    // No grouping or metric of its own: a bubble is one card.
+    expect(screen.queryByRole("combobox", { name: startsWith(tc("dashboard.config.dimension")) })).not.toBeInTheDocument();
+    expect(problem()).toBe(tc("dashboard.config.problem.pointsNeedCardType"));
+    expect(saveButton()).toBeDisabled();
+    await choose(user, tc("dashboard.config.cardType"), "Application");
+    expect(problem()).toBe(tc("dashboard.config.problem.bubbleNeedsTwoMeasures"));
+    await choose(user, tc("dashboard.config.xMeasure"), "Total Annual Cost");
+    expect(problem()).toBe(tc("dashboard.config.problem.bubbleNeedsTwoMeasures"));
+    await choose(user, tc("dashboard.config.yMeasure"), tc("dashboard.query.measure.data_quality"));
+    expect(problem()).toBeNull();
+    const sizes = await options(user, tc("dashboard.config.sizeMeasure"));
+    expect(sizes[0]).toBe(tc("dashboard.config.optionNone"));
+    await choose(user, tc("dashboard.config.sizeMeasure"), "Vendor Score");
+    const colours = await options(user, tc("dashboard.config.colorBy"));
+    expect(colours[0]).toBe(tc("dashboard.config.optionNone"));
+    expect(colours).toContain(tc("dashboard.query.dimension.lifecycle_phase"));
+    expect(colours).not.toContain(tc("dashboard.query.dimension.type"));
+    expect(colours).not.toContain(tc("dashboard.query.dimension.card"));
+    await choose(user, tc("dashboard.config.colorBy"), tc("dashboard.query.dimension.lifecycle_phase"));
+    expect(screen.getByLabelText(startsWith(tc("dashboard.config.maxBubbles")))).toBeInTheDocument();
+    expect(screen.getByText(tc("dashboard.config.drillCard"))).toBeInTheDocument();
+    await user.click(saveButton());
+    const saved = onSave.mock.calls[0][0].config;
+    expect(saved.query).toEqual({
+      card_type: "Application",
+      group_by: "card",
+      group_by_2: "lifecycle_phase",
+      metric: "sum",
+      metric_field: "costTotalAnnual",
+    });
+    expect(saved).toMatchObject({ chart: "bubble", y_field: "@data_quality" });
+    expect(typeof saved.size_field).toBe("string");
+    expect(saved.size_field).not.toBe("");
+    // The preview reads the points endpoint.
+    await waitFor(() =>
+      expect(mockApi.calls.some((c) => c.method === "get" && c.path.startsWith("/dashboards/points?"))).toBe(true),
+    );
+  });
+
+});
+
+describe("bubble measure access", () => {
+  it("offers cost measures on neither axis nor size without portfolio cost rights", async () => {
+    const { user, onSave } = renderDialog(widget("chart", { chart: "bubble", query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "costTotalAnnual" }, y_field: "costTotalAnnual", size_field: "costTotalAnnual" }), { mode: "edit", user: userWith("reports.ea_dashboard", "admin.dashboards") });
+    for (const label of ["xMeasure", "yMeasure", "sizeMeasure"]) {
+      expect(await options(user, tc(`dashboard.config.${label}`))).not.toContain("Total Annual Cost");
+    }
+    expect(saveButton("edit")).toBeDisabled();
+    await choose(user, tc("dashboard.config.xMeasure"), "Vendor Score");
+    await choose(user, tc("dashboard.config.yMeasure"), "Test Coverage");
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config).toMatchObject({ y_field: "coverage", query: { metric_field: "vendorScore" } });
+    expect(onSave.mock.calls[0][0].config).not.toHaveProperty("size_field");
   });
 });

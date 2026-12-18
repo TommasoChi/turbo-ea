@@ -31,6 +31,7 @@ import { DashboardSourcesProvider } from "../DashboardSources";
 import { useDashboardModules } from "../useDashboardModules";
 import { WIDGET_REGISTRY } from "../widgets/registry";
 import WidgetFrame from "../widgets/WidgetFrame";
+import BubbleSection from "./sections/BubbleSection";
 import FiltersSection from "./sections/FiltersSection";
 import LeaderboardSection from "./sections/LeaderboardSection";
 import PresentationSection from "./sections/PresentationSection";
@@ -117,6 +118,7 @@ function ConfigForm({
   const query = draft.query;
   const isChart = kind === "chart";
   const isSankey = isChart && draft.chart === "sankey";
+  const isBubble = isChart && draft.chart === "bubble";
   const isGauge = isChart && draft.chart === "gauge";
   const selectedType = cardTypes.find((ct) => ct.key === query.card_type);
   const dimensions = chartDimensionOptions(dimensionOptions(selectedType, relations), draft.chart);
@@ -132,7 +134,8 @@ function ConfigForm({
   useEffect(() => {
     setDraft((d) => {
       const q = { ...d.query };
-      let changed = false;
+      const compatible = pruneBubbleMeasures(d, (field) => measures.includes(field));
+      let changed = compatible !== d;
       const clear = (key: keyof DashboardQuery) => {
         if (q[key]) {
           q[key] = null;
@@ -160,7 +163,7 @@ function ConfigForm({
         relationPresence = { rt: null, has: true };
         changed = true;
       }
-      return changed ? { ...d, query: q, flags, relationPresence } : d;
+      return changed ? { ...compatible, query: q, flags, relationPresence } : d;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on the inputs the option lists derive from
   }, [query.card_type, query.relation_type, query.metric, draft.chart, canViewCosts, relations, types]);
@@ -212,7 +215,10 @@ function ConfigForm({
 
             {isSankey && <SankeySection {...draftProps} relations={relations} types={types} />}
 
-            {showQuery && !isSankey && (
+            {isBubble && (
+              <BubbleSection {...draftProps} cardTypes={cardTypes} measures={measures} colorDimensions={dimensions} />
+            )}
+            {showQuery && !isSankey && !isBubble && (
               <QuerySection
                 {...draftProps}
                 cardTypes={cardTypes}
@@ -316,4 +322,11 @@ function ConfigForm({
 function PreviewBody({ widget }: { widget: DashboardWidget }) {
   const Component = WIDGET_REGISTRY[widget.type].Component;
   return <Component widget={widget} />;
+}
+
+function pruneBubbleMeasures(draft: ConfigDraft, offered: (field: string) => boolean): ConfigDraft {
+  const available = (field: string) => offered(field) ? field : "";
+  const yField = available(draft.yField);
+  const sizeField = available(draft.sizeField);
+  return yField === draft.yField && sizeField === draft.sizeField ? draft : { ...draft, yField, sizeField };
 }

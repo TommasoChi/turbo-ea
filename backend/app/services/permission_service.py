@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import Uuid, any_, literal, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 from sqlalchemy.sql import Select
@@ -557,7 +558,8 @@ class PermissionService:
         if affected_types:
             possible = await db.execute(
                 select(Card.id, Card.type, Card.subtype).where(
-                    Card.id.in_(candidates), Card.type.in_(affected_types)
+                    Card.id == any_(literal(list(candidates), ARRAY(Uuid()))),
+                    Card.type.in_(affected_types),
                 )
             )
             for card_id, card_type, subtype in possible.all():
@@ -601,7 +603,7 @@ class PermissionService:
             return set()
         held = await db.execute(
             PermissionService.direct_stakeholder_card_roles(user.id).where(
-                Stakeholder.card_id.in_(pending)
+                Stakeholder.card_id == any_(literal(list(pending), ARRAY(Uuid())))
             )
         )
         rows = ((card_id, type_key, role) for card_id, type_key, role in held)

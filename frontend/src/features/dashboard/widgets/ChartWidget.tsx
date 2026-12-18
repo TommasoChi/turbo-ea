@@ -27,6 +27,7 @@ import type { DashboardKeyRow, DashboardQuery, DashboardQueryRow } from "@/types
 import EChart, { type EChartClickParams } from "@/components/charts/EChart";
 import {
   buildOption,
+  type BubbleMeasures,
   drawnKind,
   isCellRow,
   defaultValueFormatter,
@@ -53,12 +54,14 @@ import {
   type ChartConfig,
 } from "./chartConfig";
 import { extractSeries, seriesLabelKey, sourceSeriesResolver } from "./sourceSeries";
+import { useConfigLabels } from "../customize/sections/useConfigLabels";
 import { widgetTitle, type WidgetProps } from "./widgetMeta";
 
 export default function ChartWidget({ widget }: WidgetProps) {
   const config = useMemo(() => readChartConfig(widget.config), [widget.config]);
   if (config.source === "compliance_overview") return <ComplianceSourceChart widget={widget} config={config} />;
   if (config.source) return <SourceChart widget={widget} config={config} />;
+  if (config.chart === "bubble") return <BubbleChart key={chartPath(config)} widget={widget} config={config} />;
   return <QueryChart widget={widget} config={config} />;
 }
 
@@ -344,6 +347,94 @@ function SourceChart({
       error={error && !data ? queryErrorMessage(error, t) : null}
       drawable={hasDrawableRows(kind, rows)}
       emptyText={t("emptyStates.noData")}
+    />
+  );
+}
+
+function BubbleChart({ widget, config }: ChartProps) {
+  const { t } = useTranslation("common");
+  const navigate = useNavigate();
+  const theme = useEChartsTheme();
+  const { types } = useMetamodel();
+  const labels = useConfigLabels();
+  const title = widgetTitle(widget, t);
+  const query = config.query;
+
+  const { data: raw, loading, error } = useApiQuery<unknown>(chartPath(config));
+  const result = useMemo(() => normalizeChartResult(raw, config), [raw, config]);
+  const deps = useResolverDeps(result?.labels);
+  const cards = useMemo(() => dimensionResolver("card", query, deps), [query, deps]);
+  const colour = useMemo(
+    () => dimensionResolver(result?.dimension2 ?? null, query, deps),
+    [result?.dimension2, query, deps],
+  );
+
+  const measures = useMemo<BubbleMeasures>(() => {
+    const percent = (field: string | undefined) =>
+      !!field && isPercentMeasure({ query: { ...query, metric: "avg", metric_field: field } }, types);
+    const x = query.metric_field ?? "";
+    return {
+      x: x ? labels.measure(x, query.card_type) : "",
+      y: config.yField ? labels.measure(config.yField, query.card_type) : "",
+      size: config.sizeField ? labels.measure(config.sizeField, query.card_type) : undefined,
+      xPercent: percent(x),
+      yPercent: percent(config.yField),
+    };
+  }, [query, config.yField, config.sizeField, labels, types]);
+
+  const rows = useMemo(() => result?.rows ?? [], [result]);
+  const drillable = config.drill;
+  const typeColour = types.find((ct) => ct.key === query.card_type)?.color;
+  const option = useMemo(
+    () =>
+      buildOption("bubble", rows, {
+        labels: cards.label,
+        labels2: colour.label,
+        colors2: colour.color,
+        theme,
+        isRtl: theme.isRtl,
+        seriesColor: typeColour || undefined,
+        seriesName: t("labels.cards"),
+        cursor: drillable ? "pointer" : "default",
+        measures,
+      }),
+    [rows, cards, colour, theme, typeColour, t, drillable, measures],
+  );
+
+  const handleClick = useCallback(
+    (params: EChartClickParams) => {
+      if (!drillable) return;
+      const card = (params.data as { card?: unknown } | undefined)?.card;
+      if (typeof card !== "string") return;
+      const url = drillUrl("card", card, query);
+      if (url) navigate(url);
+    },
+    [drillable, query, navigate],
+  );
+
+  const fiscalLine =
+    result?.fiscalYear != null
+      ? t("dashboard.config.fiscalYear", {
+          year: fiscalYearLabel(result.fiscalYear, result.fiscalYearStart ?? 1, t),
+        })
+      : null;
+  // `top` keeps the largest cards; the rest are not drawn.
+  const folded = result?.folded;
+  const foldLine = folded
+    ? t("dashboard.chart.foldedDropped", { count: folded.cards, top: folded.top })
+    : null;
+  const caption = [fiscalLine, foldLine].filter(Boolean).join(" · ") || null;
+
+  return (
+    <ChartBody
+      option={option}
+      onClick={handleClick}
+      title={title}
+      loading={loading && !raw}
+      error={error && !raw ? queryErrorMessage(error, t) : null}
+      drawable={hasDrawableRows("bubble", rows)}
+      emptyText={t("dashboard.chart.noPoints")}
+      caption={caption}
     />
   );
 }
