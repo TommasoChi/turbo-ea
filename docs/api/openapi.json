@@ -63836,6 +63836,47 @@
         ]
       }
     },
+    "/api/v1/soaw/{soaw_id}/duplicate": {
+      "post": {
+        "description": "Copy a SoAW in any status to an independent draft at revision 1.\n\nThe copy keeps the initiative, sections and document information. It starts\nwithout a parent, version history, signatories or review outcome.",
+        "operationId": "duplicate_soaw_api_v1_soaw__soaw_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "soaw_id",
+            "required": true,
+            "schema": {
+              "title": "Soaw Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Soaw",
+        "tags": [
+          "soaw"
+        ]
+      }
+    },
     "/api/v1/soaw/{soaw_id}/history": {
       "get": {
         "description": "The SoAW's timeline, newest first:\n``{can_view_versions, can_restore, total, entries}``.",

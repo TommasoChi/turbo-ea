@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -9,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.api.deps import get_current_user, parse_uuid, uuid_or_400
+from app.api.deps import get_current_user, parse_uuid, require_row_card_readable, uuid_or_400
 from app.database import get_db
 from app.models.soaw import SoAW
 from app.models.todo import Todo
@@ -801,6 +802,28 @@ async def revise_soaw(
     await db.refresh(new_revision)
 
     return await _respond(db, new_revision, user)
+
+
+@router.post("/{soaw_id}/duplicate", status_code=201)
+async def duplicate_soaw(
+    soaw_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+):
+    """Copy a SoAW in any status to an independent draft at revision 1.
+
+    The copy keeps the initiative, sections and document information. It starts
+    without a parent, version history, signatories or review outcome.
+    """
+    await PermissionService.require_permission(db, user, "soaw.manage")
+    s = await _get_soaw(db, soaw_id)
+    await require_row_card_readable(
+        db, user, s.initiative_id, not_found=document_collab.NOT_FOUND[document_collab.SOAW]
+    )
+    dup = await soaw_service.duplicate_soaw(db, s, created_by=user.id)
+    await db.commit()
+    await db.refresh(dup)
+    return await _respond(db, dup, user)
 
 
 # ---------------------------------------------------------------------------
