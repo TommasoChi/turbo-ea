@@ -159,12 +159,19 @@ describe("clientProblems", () => {
     const d = valid({
       actions: [{ kind: "stop" }, { kind: "set_field", field: "" }, { kind: "set_field", field: "name", value: "" }],
     });
-    expect(codes(d)).toEqual([["action_param_required", "actions[1].field"]]);
+    // set_field requires both its field and its value, as the server's vocabulary says.
+    expect(codes(d)).toEqual([
+      ["action_param_required", "actions[1].field"],
+      ["action_param_required", "actions[1].value"],
+      ["action_param_required", "actions[2].value"],
+    ]);
   });
   it("limits the number of actions and the template length", () => {
     const many = valid({ actions: Array.from({ length: 26 }, () => ({ kind: "stop" })) });
     expect(codes(many)).toEqual([["too_many_actions", "actions"]]);
-    const long = valid({ actions: [{ kind: "create_todo", description_template: "x".repeat(4001) }] });
+    const long = valid({
+      actions: [{ kind: "create_todo", description_template: "x".repeat(4001), assignee: { kind: "actor" } }],
+    });
     expect(codes(long)).toEqual([["template_too_long", "actions[0].description_template"]]);
   });
   it("reads which operators take a range, a user or a phase from the vocabulary", () => {

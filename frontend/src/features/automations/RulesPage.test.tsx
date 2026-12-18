@@ -231,10 +231,14 @@ describe("RulesPage", () => {
 
   it("shows a type missing from the metamodel as a neutral phrase, not its key", async () => {
     mockApi.on("get", "/automations/rules", [rule({ id: "x", name: "Old", subject_type: "Gone" })]);
-    renderPage();
+    const { user } = renderPage();
     const card = (await screen.findAllByTestId("automation-rule-card"))[0];
     expect(within(card).getByText("Unknown card type")).toBeInTheDocument();
     expect(card.textContent).not.toContain("Gone");
+    await user.click(screen.getByRole("combobox", { name: "Card type" }));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getByRole("option", { name: "Unknown card type" })).toBeInTheDocument();
+    expect(within(listbox).queryByRole("option", { name: "Gone" })).not.toBeInTheDocument();
   });
 
   it("says so once when a vocabulary could not be loaded", async () => {
@@ -245,21 +249,41 @@ describe("RulesPage", () => {
     expect(await screen.findByText(/could not be loaded in full/i)).toBeInTheDocument();
   });
 
-  it("opens the copy of a rule, cut to the name limit the vocabulary gives", async () => {
-    const long = "x".repeat(200);
-    mockApi.on("get", "/automations/rules", [rule({ id: "a", name: long })]);
-    mockApi.on("post", "/automations/rules", (_p, body) => ({ ...rule({ id: "copy" }), ...(body as object) }));
-    const { user } = renderPage();
-    await screen.findByText(long);
+  const duplicate = async (user: ReturnType<typeof renderPage>["user"]) => {
     await user.click(within(cards()[0]).getByRole("button", { name: "More actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
     expect((await screen.findByTestId("probe")).textContent).toBe("/admin/automations/rules/copy");
-    const sent = mockApi.calls.find((c) => c.method === "post" && c.path === "/automations/rules")?.body as {
+    return mockApi.calls.find((c) => c.method === "post" && c.path === "/automations/rules")?.body as {
       name: string;
       enabled: boolean;
     };
-    expect(sent.name).toHaveLength(vocabularyFixture.limits.name_length);
+  };
+  const shortLimit = { ...vocabularyFixture, limits: { ...vocabularyFixture.limits, name_length: 50 } };
+
+  it("opens the copy of a rule, cut to the name limit the vocabulary gives", async () => {
+    const long = "x".repeat(200);
+    mockApi.on("get", "/automations/rules", [rule({ id: "a", name: long })]);
+    mockApi.on("get", /^\/automations\/vocabulary/, shortLimit);
+    mockApi.on("post", "/automations/rules", (_p, body) => ({ ...rule({ id: "copy" }), ...(body as object) }));
+    const { user } = renderPage();
+    await screen.findByText(long);
+    const sent = await duplicate(user);
+    expect(sent.name).toHaveLength(50);
     expect(sent.enabled).toBe(false);
+  });
+
+  it("asks for the limit when the vocabulary was not loaded with the list", async () => {
+    const long = "x".repeat(200);
+    mockApi.on("get", "/automations/rules", [rule({ id: "a", name: long })]);
+    mockApi.on("get", /^\/automations\/vocabulary/, () => {
+      throw new Error("down");
+    });
+    mockApi.on("post", "/automations/rules", (_p, body) => ({ ...rule({ id: "copy" }), ...(body as object) }));
+    const { user } = renderPage();
+    await screen.findByText(/could not be loaded in full/i);
+    mockApi.on("get", /^\/automations\/vocabulary/, shortLimit);
+    const sent = await duplicate(user);
+    expect(sent.name).toHaveLength(50);
   });
 
   it("says one card, not '1 cards', after Let it act again", async () => {

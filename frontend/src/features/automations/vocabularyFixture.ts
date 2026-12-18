@@ -1,22 +1,38 @@
 import type { AutomationVocabulary } from "@/types";
 
+/** The server's vocabulary in its real shape: identifiers only, no display text. */
 export const vocabularyFixture: AutomationVocabulary = {
   triggers: ["card.created", "card.updated", "relation.created", "schedule"],
   fields: [
-    { path: "name", type: "text", label: "Name", group: "card" },
-    { path: "data_quality", type: "number", label: "Data quality", group: "card" },
-    { path: "lifecycle.phase", type: "phase", label: "Lifecycle phase", group: "lifecycle" },
+    { path: "name", type: "text", group: "card", source: "builtin" },
+    { path: "data_quality", type: "number", group: "card", source: "builtin" },
+    { path: "tags", type: "tags", group: "card", source: "tag" },
+    {
+      path: "subtype",
+      type: "select",
+      group: "card",
+      source: "builtin",
+      options: [{ key: "businessApplication" }, { key: "microservice" }],
+    },
+    { path: "lifecycle.phase", type: "phase", group: "lifecycle", source: "builtin" },
+    { path: "lifecycle.plan", type: "date", group: "lifecycle", source: "builtin" },
     {
       path: "attributes.criticality",
       type: "select",
-      label: "Business criticality",
       group: "attributes",
-      options: [
-        { key: "high", label: "Mission critical" },
-        { key: "low", label: "Low" },
-      ],
+      source: "attribute",
+      key: "criticality",
+      options: [{ key: "high" }, { key: "low" }],
     },
-    { path: "stakeholders.owner", type: "stakeholder_role", label: "Owner", group: "stakeholders" },
+    {
+      path: "eol.status",
+      type: "select",
+      group: "eol",
+      source: "eol",
+      options: [{ key: "eol" }, { key: "approaching" }, { key: "supported" }, { key: "unknown" }],
+    },
+    { path: "stakeholders.owner", type: "stakeholder_role", group: "stakeholders", source: "stakeholder", key: "owner" },
+    { path: "relations.uses", type: "relation", group: "relations", source: "relation", key: "uses" },
   ],
   operators: {
     text: ["is", "contains", "is_empty"],
@@ -37,16 +53,21 @@ export const vocabularyFixture: AutomationVocabulary = {
   user_value_ops: ["has_user", "not_has_user"],
   phase_value_ops: ["entered_phase", "left_phase"],
   actions: [
-    { kind: "set_field", category: "cards", params: ["field", "value"], required: ["field"] },
+    { kind: "set_field", category: "cards", params: ["field", "value"], required: ["field", "value"] },
     {
       kind: "create_todo",
       category: "people",
-      params: ["description_template", "assignee"],
-      required: ["description_template"],
+      params: ["description_template", "assignee", "due"],
+      required: ["description_template", "assignee"],
     },
     { kind: "stop", category: "flow", params: [], required: [] },
   ],
-  person_refs: ["role_holder", "user", "actor"],
-  card_refs: ["card", "subject", "parent"],
+  person_refs: ["user", "role_holder", "actor", "parent_role_holder"],
+  card_refs: ["card", "subject", "parent", "related", "trigger_card"],
+  risk: {
+    categories: ["security", "operational"],
+    probabilities: ["very_high", "high", "medium", "low"],
+    impacts: ["critical", "high", "medium", "low"],
+  },
   limits: { max_depth: 2, max_members: 50, max_actions: 25, name_length: 200, template_length: 4000 },
 };

@@ -5197,12 +5197,16 @@ export interface AutomationSettings {
   max_cards_per_scan: number;
 }
 
+/** Where a field comes from; the client names it from this, never from a label the server sends. */
+export type AutomationFieldSource = "builtin" | "attribute" | "relation" | "stakeholder" | "tag" | "eol";
 export interface AutomationVocabularyField {
   path: string;
   type: string;
-  label: string;
   group: string;
-  options?: { key: string; label: string }[];
+  source: AutomationFieldSource;
+  /** The attribute, relation type or stakeholder role key; absent on a built-in field. */
+  key?: string;
+  options?: { key: string }[];
 }
 export interface AutomationVocabularyAction {
   kind: string;
@@ -5229,6 +5233,8 @@ export interface AutomationVocabulary {
   actions: AutomationVocabularyAction[];
   person_refs: string[];
   card_refs: string[];
+  /** The keys a risk action accepts. */
+  risk: { categories: string[]; probabilities: string[]; impacts: string[] };
   limits: {
     max_depth: number;
     max_members: number;

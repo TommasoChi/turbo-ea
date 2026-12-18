@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import common from "@/i18n/locales/en/common.json";
 import en from "@/i18n/locales/en/automations.json";
-import type { AutomationRuleDraft } from "@/types";
+import type { AutomationRuleDraft, AutomationVocabulary } from "@/types";
 import { emptyDraft } from "./ruleModel";
 import { summarize as summarizeIn, type SummaryLabels } from "./summary";
 import { vocabularyFixture } from "./vocabularyFixture";
@@ -221,10 +221,18 @@ describe("summarize", () => {
     expect(s).not.toContain("NaN");
     expect(s).toContain("is within the next …");
   });
+  it("shows a condition value as the missing text while the vocabulary is absent: never an id", () => {
+    const id = "33333333-cccc-4ccc-8ccc-333333333333";
+    for (const vocabulary of [null, undefined]) {
+      const s = summarize(conds({ field: "parent_id", op: "is", value: id }), labels({ vocabulary }));
+      expect(s).not.toContain(id);
+      expect(s).toContain("is …");
+    }
+  });
   it("renders set_field values by the field's kind: no option key, card id or user id", () => {
-    const vocabulary = {
+    const vocabulary: AutomationVocabulary = {
       ...vocabularyFixture,
-      fields: [...vocabularyFixture.fields, { path: "parent_id", type: "card", label: "Parent", group: "card" }],
+      fields: [...vocabularyFixture.fields, { path: "parent_id", type: "card", group: "card", source: "builtin" }],
     };
     const set = (field: string, value: unknown) =>
       summarize(draft({ actions: [{ kind: "set_field", field, value }] }), labels({ vocabulary, cardNames: { c1: "Billing" } }));

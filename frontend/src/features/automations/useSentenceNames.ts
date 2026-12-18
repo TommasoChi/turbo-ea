@@ -7,6 +7,7 @@ import type {
   AutomationConditionGroup,
   AutomationRule,
   AutomationVocabulary,
+  AutomationVocabularyField,
   CardType,
   TagGroup,
   TranslationMap,
@@ -58,50 +59,94 @@ interface Labelled {
   translations?: TranslationMap;
 }
 
-/** Field and option names by vocabulary path, from the metamodel's own labels, never the vocabulary's. */
-export function fieldNamesFor(
-  type: CardType | undefined,
-  vocabulary: AutomationVocabulary | undefined,
-  roleNames: Names,
-  label: (e: Labelled) => string,
-  builtin: (path: string) => string,
-) {
+interface FieldNameInput {
+  type: CardType | undefined;
+  vocabulary: AutomationVocabulary | undefined;
+  /** Stakeholder role and relation type names, by key. */
+  roleNames: Names;
+  relationNames: Names;
+  /** The entity-aware label resolvers of the metamodel. */
+  label: { field: (e: Labelled) => string; option: (e: Labelled) => string; subtype: (e: Labelled) => string };
+  /** The `automations` namespace's `t`, and whether it holds a key. */
+  t: (key: string, values?: Record<string, string | number>) => string;
+  exists: (key: string) => boolean;
+}
+
+/** A built-in field is named by an i18n key made of its path; a key the table lacks gives no name. */
+const pathKey = (path: string) => path.replace(/\./g, "_");
+
+function builtinName(path: string, { t, exists }: FieldNameInput): string | undefined {
+  const lifecycle = /^lifecycle\.(plan|phaseIn|active|phaseOut|endOfLife)$/.exec(path);
+  if (lifecycle) return t("field.lifecycle_date", { phase: t(`common:lifecycle.${lifecycle[1]}`) });
+  const key = `field.${pathKey(path)}`;
+  return exists(key) ? t(key) : undefined;
+}
+
+function fieldName(f: AutomationVocabularyField, input: FieldNameInput, def: Labelled | undefined) {
+  const key = f.key ?? "";
+  if (f.source === "attribute") return def && input.label.field(def);
+  if (f.source === "stakeholder") return input.roleNames[key];
+  if (f.source === "relation") return input.relationNames[key];
+  return builtinName(f.path, input);
+}
+
+type AttributeDef = Labelled & { options?: Labelled[] };
+
+function optionName(key: string, f: AutomationVocabularyField, input: FieldNameInput, def: AttributeDef | undefined) {
+  if (f.source === "attribute") {
+    const option = def?.options?.find((o) => o.key === key);
+    return option && input.label.option(option);
+  }
+  if (f.path === "subtype") {
+    const subtype = input.type?.subtypes?.find((s) => s.key === key);
+    return subtype && input.label.subtype(subtype);
+  }
+  const optionKey = `option.${pathKey(f.path)}.${key}`;
+  return input.exists(optionKey) ? input.t(optionKey) : undefined;
+}
+
+function optionNamesOf(f: AutomationVocabularyField, input: FieldNameInput, def: AttributeDef | undefined) {
+  const entries = (f.options ?? []).map((o) => [o.key, optionName(o.key, f, input, def)] as const);
+  return f.options ? Object.fromEntries(entries.filter((e): e is [string, string] => !!e[1])) : undefined;
+}
+
+/**
+ * Field and option names by vocabulary path, from identifiers: the metamodel's own labels for attributes,
+ * relation types and stakeholder roles, i18n keys for everything built in. A name nobody can give is left
+ * out, and the sentence then says "a field" (or the missing text for an option): never a key or an empty text.
+ */
+export function fieldNamesFor(input: FieldNameInput) {
   const fieldNames: Names = {};
   const optionNames: Record<string, Names> = {};
-  const defs = (type?.fields_schema ?? []).flatMap((s) => s.fields);
-  const nameOf = (path: string): string => {
-    const dot = path.indexOf(".");
-    const [scope, key] = [path.slice(0, dot), path.slice(dot + 1)];
-    if (scope === "attributes") {
-      const def = defs.find((d) => d.key === key);
-      return def ? label(def) : "";
-    }
-    if (scope === "stakeholders") return roleNames[key] ?? "";
-    return builtin(path);
-  };
-  for (const { path } of vocabulary?.fields ?? []) {
-    const name = nameOf(path);
-    if (name) fieldNames[path] = name;
-    const options = defs.find((d) => `attributes.${d.key}` === path)?.options;
-    if (options) optionNames[path] = Object.fromEntries(options.map((o) => [o.key, label(o)]));
+  const defs = (input.type?.fields_schema ?? []).flatMap((s) => s.fields);
+  for (const f of input.vocabulary?.fields ?? []) {
+    const def = f.source === "attribute" ? defs.find((d) => d.key === f.key) : undefined;
+    const name = fieldName(f, input, def);
+    if (name) fieldNames[f.path] = name;
+    const options = optionNamesOf(f, input, def);
+    if (options) optionNames[f.path] = options;
   }
   return { fieldNames, optionNames };
 }
 
+const sorted = (s: Set<string>) => [...s].sort().join(",");
+
+const named = (wanted: Set<string>, fetched: Names, phrase: string): Names =>
+  Object.fromEntries([...wanted].map((id) => [id, fetched[id] ?? phrase]));
+
 /**
  * What a rule list needs to word its sentences: the vocabulary of every card type the rules work on,
- * and the names behind the user, tag and card ids they mention. An id nobody can name reads as a neutral
- * phrase, never as the id.
+ * and the names behind the user, tag and card ids they mention. Each id kind is fetched on its own and
+ * only when its own ids change; an id nobody can name reads as a neutral phrase, added at render time,
+ * never as the id.
  */
 export function useSentenceNames(rules: AutomationRule[]) {
   const { t } = useTranslation("automations");
   const [vocabularies, setVocabularies] = useState<Record<string, AutomationVocabulary>>({});
   const [failed, setFailed] = useState(false);
-  const [names, setNames] = useState<{ userNames: Names; tagNames: Names; cardNames: Names }>({
-    userNames: {},
-    tagNames: {},
-    cardNames: {},
-  });
+  const [users, setUsers] = useState<Names>({});
+  const [tags, setTags] = useState<Names>({});
+  const [cards, setCards] = useState<Names>({});
 
   const subjectKey = [...new Set(rules.map((r) => r.subject_type))].sort().join("|");
   useAbortableEffect(
@@ -120,28 +165,36 @@ export function useSentenceNames(rules: AutomationRule[]) {
     for (const r of rules) collectRefs(r, vocabularies[r.subject_type], out);
     return out;
   }, [rules, vocabularies]);
-  const refKey = [refs.users, refs.tags, refs.cards].map((s) => [...s].sort().join(",")).join("|");
+  const [userKey, tagKey, cardKey] = [sorted(refs.users), sorted(refs.tags), sorted(refs.cards)];
 
   useAbortableEffect(
     async ({ isCurrent, signal }) => {
-      const [users, groups, cards] = await Promise.all([
-        refs.users.size ? api.get<{ id: string; display_name: string }[]>("/users", { signal }).catch(() => []) : [],
-        refs.tags.size ? api.get<TagGroup[]>("/tag-groups", { signal }).catch(() => []) : [],
-        refs.cards.size ? fetchCardsByIdsLenient(refs.cards, { signal }).then((r) => r.cards) : [],
-      ]);
-      if (!isCurrent()) return;
-      const neutral = (set: Set<string>, phrase: string): Names => Object.fromEntries([...set].map((i) => [i, phrase]));
-      setNames({
-        userNames: { ...neutral(refs.users, t("names.user")), ...Object.fromEntries(users.map((u) => [u.id, u.display_name])) },
-        tagNames: {
-          ...neutral(refs.tags, t("names.tag")),
-          ...Object.fromEntries(groups.flatMap((g) => g.tags).map((tag) => [tag.id, tag.name])),
-        },
-        cardNames: { ...neutral(refs.cards, t("names.card")), ...Object.fromEntries(cards.map((c) => [c.id, c.name])) },
-      });
+      if (!refs.users.size) return setUsers({});
+      const list = await api.get<{ id: string; display_name: string }[]>("/users", { signal }).catch(() => []);
+      if (isCurrent()) setUsers(Object.fromEntries(list.map((u) => [u.id, u.display_name])));
     },
-    [refKey, t],
+    [userKey],
+  );
+  useAbortableEffect(
+    async ({ isCurrent, signal }) => {
+      if (!refs.tags.size) return setTags({});
+      const groups = await api.get<TagGroup[]>("/tag-groups", { signal }).catch(() => []);
+      if (isCurrent()) setTags(Object.fromEntries(groups.flatMap((g) => g.tags).map((tag) => [tag.id, tag.name])));
+    },
+    [tagKey],
+  );
+  useAbortableEffect(
+    async ({ isCurrent, signal }) => {
+      if (!refs.cards.size) return setCards({});
+      const { cards: found } = await fetchCardsByIdsLenient(refs.cards, { signal });
+      if (isCurrent()) setCards(Object.fromEntries(found.map((c) => [c.id, c.name])));
+    },
+    [cardKey],
   );
 
-  return { vocabularies, vocabularyFailed: failed, ...names };
+  const userNames = useMemo(() => named(refs.users, users, t("names.user")), [refs, users, t]);
+  const tagNames = useMemo(() => named(refs.tags, tags, t("names.tag")), [refs, tags, t]);
+  const cardNames = useMemo(() => named(refs.cards, cards, t("names.card")), [refs, cards, t]);
+
+  return { vocabularies, vocabularyFailed: failed, userNames, tagNames, cardNames };
 }

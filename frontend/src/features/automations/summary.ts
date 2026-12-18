@@ -61,13 +61,8 @@ function fieldName(path: string, l: Ctx): string {
   return change ? l.t("sum.change", { field: name }) : name;
 }
 
-function optionNames(row: AutomationConditionRow, l: Ctx): Names {
-  const path = row.field.replace(/^change\./, "");
-  const fromVocabulary = Object.fromEntries(
-    (l.vocabulary?.fields.find((f) => f.path === path)?.options ?? []).map((o) => [o.key, o.label]),
-  );
-  return { ...fromVocabulary, ...l.optionNames[path] };
-}
+const optionNames = (row: AutomationConditionRow, l: Ctx): Names =>
+  l.optionNames[row.field.replace(/^change\./, "")] ?? {};
 
 type ValueRenderer = (row: AutomationConditionRow, l: Ctx) => string;
 const VALUE_RENDERERS: Record<string, ValueRenderer> = {
@@ -94,6 +89,8 @@ function kindOf(row: AutomationConditionRow, l: Ctx) {
 }
 
 function valueText(row: AutomationConditionRow, l: Ctx): string {
+  // Without the vocabulary the kind of value is unknown, and a raw value may be an id.
+  if (!l.vocabulary) return missing(l);
   const kind = kindOf(row, l);
   if (kind === "none") return "";
   const v = row.value;

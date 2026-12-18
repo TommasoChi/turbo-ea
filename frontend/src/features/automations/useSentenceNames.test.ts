@@ -1,56 +1,206 @@
-import { describe, expect, it } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AutomationVocabulary, CardType } from "@/types";
-import { fieldNamesFor } from "./useSentenceNames";
+vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
+import i18n from "@/i18n";
+import { mockApi } from "@/test/apiMock";
+import type { AutomationRule, AutomationVocabulary, AutomationVocabularyField, CardType } from "@/types";
+import { fieldNamesFor, useSentenceNames } from "./useSentenceNames";
 import { vocabularyFixture } from "./vocabularyFixture";
+
+const en = i18n.getFixedT("en", "automations");
+const exists = (key: string) => i18n.exists(key, { ns: "automations", lng: "en" });
+const GENERIC = en("sum.unknownField");
+
+/** Every built-in path the backend emits (`CARD_FIELDS`, `LIFECYCLE_PHASES`, `EOL_FIELDS`). */
+const BUILTIN: [string, string, AutomationVocabularyField["source"]][] = [
+  ["name", "text", "builtin"],
+  ["description", "text", "builtin"],
+  ["alias", "text", "builtin"],
+  ["reference", "text", "builtin"],
+  ["subtype", "select", "builtin"],
+  ["parent_id", "card", "builtin"],
+  ["approval_status", "select", "builtin"],
+  ["data_quality", "number", "builtin"],
+  ["created_at", "date", "builtin"],
+  ["updated_at", "date", "builtin"],
+  ["lifecycle.phase", "phase", "builtin"],
+  ["tags", "tags", "tag"],
+  ...["plan", "phaseIn", "active", "phaseOut", "endOfLife"].map(
+    (p): [string, string, AutomationVocabularyField["source"]] => [`lifecycle.${p}`, "date", "builtin"],
+  ),
+  ["eol.status", "select", "eol"],
+  ["eol.date", "date", "eol"],
+  ["eol.support_date", "date", "eol"],
+  ["eol.source", "select", "eol"],
+  ["eol.linked", "boolean", "eol"],
+];
+const keys = (...k: string[]) => k.map((key) => ({ key }));
+const OPTIONS: Record<string, { key: string }[]> = {
+  subtype: keys("web", "batch"),
+  approval_status: keys("DRAFT", "APPROVED", "BROKEN", "REJECTED"),
+  "eol.status": keys("eol", "approaching", "supported", "unknown"),
+  "eol.source": keys("api", "manual", "custom"),
+};
+
+const vocabulary: AutomationVocabulary = {
+  ...vocabularyFixture,
+  fields: [
+    ...BUILTIN.map(([path, type, source]) => ({
+      path,
+      type,
+      source,
+      group: "g",
+      ...(OPTIONS[path] ? { options: OPTIONS[path] } : {}),
+    })),
+    { path: "attributes.hosting", type: "select", group: "attributes", source: "attribute", key: "hosting", options: keys("cloud") },
+    { path: "stakeholders.owner", type: "stakeholder_role", group: "stakeholders", source: "stakeholder", key: "owner" },
+    { path: "relations.uses", type: "relation", group: "relations", source: "relation", key: "uses" },
+  ],
+};
 
 const type = {
   key: "Application",
+  subtypes: [
+    { key: "web", label: "Web application" },
+    { key: "batch", label: "Batch job" },
+  ],
   fields_schema: [
-    {
-      section: "Main",
-      fields: [
-        {
-          key: "criticality",
-          label: "Criticality",
-          type: "single_select",
-          options: [
-            { key: "high", label: "High" },
-            { key: "low", label: "Low" },
-          ],
-        },
-      ],
-    },
+    { section: "Main", fields: [{ key: "hosting", label: "Hosting", type: "single_select", options: [{ key: "cloud", label: "Cloud" }] }] },
   ],
 } as unknown as CardType;
 
-const label = (e: { label: string }) => `<${e.label}>`;
-const builtin = (path: string) => ({ name: "the name", data_quality: "the data quality" })[path] ?? "";
-// Names that differ from the vocabulary's own labels: the result must come from the metamodel.
-const vocabulary = {
-  ...vocabularyFixture,
-  fields: [...vocabularyFixture.fields, { path: "attributes.gone", type: "text", label: "Server label", group: "attributes" }],
-} as AutomationVocabulary;
-
-describe("fieldNamesFor", () => {
-  const out = fieldNamesFor(type, vocabulary, { owner: "Owner" }, label, builtin);
-
-  it("names an attribute and its options from the metamodel, not from the vocabulary", () => {
-    expect(out.fieldNames["attributes.criticality"]).toBe("<Criticality>");
-    expect(out.optionNames["attributes.criticality"]).toEqual({ high: "<High>", low: "<Low>" });
+const names = () =>
+  fieldNamesFor({
+    type,
+    vocabulary,
+    roleNames: { owner: "Owner" },
+    relationNames: { uses: "uses" },
+    label: { field: (e) => `<${e.label}>`, option: (e) => `<${e.label}>`, subtype: (e) => `<${e.label}>` },
+    t: en as (key: string, values?: Record<string, string | number>) => string,
+    exists,
   });
 
-  it("names a stakeholder field after its role", () => {
-    expect(out.fieldNames["stakeholders.owner"]).toBe("Owner");
+describe("fieldNamesFor, with the real English resources", () => {
+  it("gives every field the backend can emit a real name, never the neutral phrase or a key", () => {
+    const { fieldNames } = names();
+    for (const { path } of vocabulary.fields) {
+      expect(fieldNames[path], path).toBeTruthy();
+      expect(fieldNames[path], path).not.toBe(GENERIC);
+      expect(fieldNames[path], path).not.toMatch(/^(field|option)\./);
+    }
   });
 
-  it("names a built-in field through the translated builtin lookup", () => {
-    expect(out.fieldNames.name).toBe("the name");
-    expect(out.fieldNames.data_quality).toBe("the data quality");
+  it("names an attribute, a relation and a stakeholder role from the metamodel, by key", () => {
+    const { fieldNames } = names();
+    expect(fieldNames["attributes.hosting"]).toBe("<Hosting>");
+    expect(fieldNames["relations.uses"]).toBe("uses");
+    expect(fieldNames["stakeholders.owner"]).toBe("Owner");
   });
 
-  it("leaves a field it cannot name out, so the sentence says 'a field'", () => {
-    expect(out.fieldNames["attributes.gone"]).toBeUndefined();
-    expect(out.fieldNames["lifecycle.phase"]).toBeUndefined();
+  it("names a lifecycle date after its phase", () => {
+    expect(names().fieldNames["lifecycle.phaseIn"]).toBe("the Phase In date");
+  });
+
+  it("names every option of a built-in select and of an attribute", () => {
+    const { optionNames } = names();
+    expect(optionNames["attributes.hosting"]).toEqual({ cloud: "<Cloud>" });
+    expect(optionNames.subtype).toEqual({ web: "<Web application>", batch: "<Batch job>" });
+    for (const path of ["approval_status", "eol.status", "eol.source"]) {
+      const shown = optionNames[path];
+      expect(Object.keys(shown), path).toEqual(OPTIONS[path].map((o) => o.key));
+      for (const [k, v] of Object.entries(shown)) {
+        expect(v, `${path}.${k}`).toBeTruthy();
+        expect(v, `${path}.${k}`).not.toMatch(/^option\./);
+      }
+    }
+  });
+
+  it("leaves a field it cannot name out, so the sentence says 'a field', never a key or an empty text", () => {
+    const { fieldNames } = fieldNamesFor({
+      type,
+      vocabulary: {
+        ...vocabulary,
+        fields: [
+          { path: "attributes.gone", type: "text", group: "attributes", source: "attribute", key: "gone" },
+          { path: "stakeholders.ghost", type: "stakeholder_role", group: "stakeholders", source: "stakeholder", key: "ghost" },
+          { path: "mystery", type: "text", group: "card", source: "builtin" },
+        ],
+      },
+      roleNames: {},
+      relationNames: {},
+      label: { field: (e) => e.label, option: (e) => e.label, subtype: (e) => e.label },
+      t: en as (key: string, values?: Record<string, string | number>) => string,
+      exists,
+    });
+    expect(fieldNames).toEqual({});
+  });
+});
+
+const rule = (id: string, over: Partial<AutomationRule> = {}): AutomationRule =>
+  ({
+    id,
+    name: id,
+    subject_type: "Application",
+    trigger: { kind: "card.updated" },
+    conditions: { mode: "all", members: [] },
+    actions: [],
+    ...over,
+  }) as AutomationRule;
+
+const USER = "11111111-aaaa-4aaa-8aaa-111111111111";
+const TAG_A = "22222222-bbbb-4bbb-8bbb-222222222222";
+const TAG_B = "55555555-eeee-4eee-8eee-555555555555";
+const withRefs = (tag: string) =>
+  rule("r", {
+    actions: [
+      { kind: "create_todo", assignee: { kind: "user", user_id: USER } },
+      { kind: "set_tags", mode: "add", tag_ids: [tag] },
+    ],
+  });
+const calls = (path: string) => mockApi.calls.filter((c) => c.method === "get" && c.path === path).length;
+
+describe("useSentenceNames", () => {
+  beforeEach(() => {
+    mockApi.reset();
+    mockApi.on("get", /^\/automations\/vocabulary/, vocabularyFixture);
+    mockApi.on("get", "/users", [{ id: USER, display_name: "Ada" }]);
+    mockApi.on("get", "/tag-groups", [
+      { id: "g", name: "G", mode: "multi", tags: [{ id: TAG_A, name: "Critical" }, { id: TAG_B, name: "Legacy" }] },
+    ]);
+  });
+
+  it("asks again only for the ids that changed", async () => {
+    const { result, rerender } = renderHook(({ rules }) => useSentenceNames(rules), {
+      initialProps: { rules: [withRefs(TAG_A)] },
+    });
+    await waitFor(() => expect(result.current.tagNames[TAG_A]).toBe("Critical"));
+    expect([calls("/users"), calls("/tag-groups")]).toEqual([1, 1]);
+    rerender({ rules: [withRefs(TAG_B)] });
+    await waitFor(() => expect(result.current.tagNames[TAG_B]).toBe("Legacy"));
+    expect([calls("/users"), calls("/tag-groups")]).toEqual([1, 2]);
+    expect(result.current.userNames[USER]).toBe("Ada");
+  });
+
+  it("asks for nothing when the language changes", async () => {
+    mockApi.on("get", "/users", []);
+    const { result } = renderHook(() => useSentenceNames([withRefs(TAG_A)]));
+    await waitFor(() => expect(result.current.userNames[USER]).toBe("a person"));
+    const before = mockApi.calls.length;
+    await act(async () => {
+      await i18n.changeLanguage("fr");
+    });
+    expect(mockApi.calls.length).toBe(before);
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+    expect(mockApi.calls.length).toBe(before);
+  });
+
+  it("never exposes an id while its name is still being fetched", async () => {
+    const { result } = renderHook(() => useSentenceNames([withRefs(TAG_A)]));
+    expect(Object.values(result.current.userNames)).not.toContain(USER);
+    await waitFor(() => expect(result.current.userNames[USER]).toBeTruthy());
+    expect(Object.values(result.current.userNames)).not.toContain(USER);
   });
 });
