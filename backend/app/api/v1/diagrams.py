@@ -105,7 +105,7 @@ _extract_card_refs = extract_card_refs
 # the inventory. Without this the "no drill-through" decision would be enforced
 # only by the UI, while the raw XML still handed every visitor the card UUIDs
 # and the relation graph behind the picture.
-_PRIVATE_CELL_ATTRS = (
+_PRIVATE_CELL_ATTRS = {
     "cardId",
     "cardName",
     "cardDetail",
@@ -117,13 +117,17 @@ _PRIVATE_CELL_ATTRS = (
     "cardType",
     "relationId",
     "relationType",
+    "flowDirection",
+    "crudCreate",
+    "crudRead",
+    "crudUpdate",
+    "crudDelete",
     "parentGroupCell",
     "childCellIds",
     "expanded",
-)
-_PRIVATE_ATTR_RE = re.compile(
-    r"\s(?:" + "|".join(_PRIVATE_CELL_ATTRS) + r')="[^"]*"',
-)
+}
+# Consume whole values so attribute-like text inside a label stays visible.
+_CELL_ATTR_RE = re.compile(r"""\s([\w:.-]+)\s*=\s*(?:"[^"<]*"|'[^'<]*')""")
 
 
 def sanitise_public_xml(xml: str | None) -> str:
@@ -142,7 +146,7 @@ def sanitise_public_xml(xml: str | None) -> str:
     """
     if not xml:
         return ""
-    return _PRIVATE_ATTR_RE.sub("", xml)
+    return _CELL_ATTR_RE.sub(lambda match: "" if match[1] in _PRIVATE_CELL_ATTRS else match[0], xml)
 
 
 def _public_cookie_path(slug: str) -> str:
@@ -194,6 +198,11 @@ DIAGRAM_KINDS = ("drawio", "archimate")
 
 def check_kind_data(kind: str, data: dict | None) -> None:
     """422 unless ``data`` has the shape its ``kind`` stores."""
+    if data is not None and "notation" in data:
+        if kind != "drawio":
+            raise HTTPException(422, "data.notation is only valid for Draw.io diagrams")
+        if data["notation"] not in ("standard", "archimate"):
+            raise HTTPException(422, "data.notation must be 'standard' or 'archimate'")
     is_archimate = isinstance(data, dict) and data.get("format") == ARCHIMATE_FORMAT
     if kind == "archimate":
         xml = data.get("xml") if isinstance(data, dict) else None
@@ -667,8 +676,6 @@ async def remove_diagram_favorite(
 def _check_create_kind(body: DiagramCreate) -> None:
     if body.kind not in DIAGRAM_KINDS:
         raise HTTPException(422, "kind must be 'drawio' or 'archimate'")
-    if body.kind != "archimate" and body.viewpoint_key is not None:
-        raise HTTPException(422, "viewpoint_key is only valid for archimate diagrams")
     if body.kind == "archimate" and not body.viewpoint_key:
         raise HTTPException(422, "viewpoint_key is required for archimate diagrams")
 
@@ -685,9 +692,8 @@ async def create_diagram(
     if body.kind != "archimate":
         await PermissionService.require_permission(db, user, "diagrams.manage")
     _check_create_kind(body)
-    if body.viewpoint_key:
-        await require_creation_viewpoint(db, body.viewpoint_key)
     if body.kind == "archimate":
+        await require_creation_viewpoint(db, body.viewpoint_key)
         await require_archimate_permission(db, user, body.viewpoint_key, "manage")
         await require_module(db)
     check_kind_data(body.kind, body.data)
@@ -721,6 +727,8 @@ async def create_diagram(
             and "archimate_version" in body.data
         )
     )
+    if body.kind != "archimate" and body.viewpoint_key is not None:
+        raise HTTPException(422, "viewpoint_key is only valid for archimate diagrams")
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:

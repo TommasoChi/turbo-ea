@@ -205,6 +205,57 @@ class TestUpdateDiagram:
         )
         assert resp.status_code == 200
 
+    async def test_notation_round_trips_through_patch_and_get(self, client, diagrams_env):
+        headers = auth_headers(diagrams_env["admin"])
+        data = {
+            "xml": "<mxGraphModel><root/></mxGraphModel>",
+            "notation": "standard",
+            "hideRelationLabels": True,
+        }
+        created = await client.post(
+            "/api/v1/diagrams", json={"name": "ArchiMate", "data": data}, headers=headers
+        )
+        assert created.status_code == 201, created.text
+        url = f"/api/v1/diagrams/{created.json()['id']}"
+        for notation in ("archimate", "standard"):
+            data["notation"] = notation
+            updated = await client.patch(url, json={"data": data}, headers=headers)
+            assert updated.status_code == 200, updated.text
+            fetched = await client.get(url, headers=headers)
+            assert fetched.status_code == 200
+            drawing = fetched.json()
+            assert drawing["kind"] == "drawio"
+            assert "archimate_version" not in drawing
+            assert drawing["data"] == {**data, "card_refs": []}
+
+    async def test_metadata_patch_keeps_drawio_notation_and_settings(self, client, diagrams_env):
+        headers = auth_headers(diagrams_env["admin"])
+        data = {"xml": "<mxGraphModel/>", "notation": "archimate", "hideRelationLabels": True}
+        created = await client.post(
+            "/api/v1/diagrams", json={"name": "Original", "data": data}, headers=headers
+        )
+        assert created.status_code == 201
+        url = f"/api/v1/diagrams/{created.json()['id']}"
+        renamed = await client.patch(url, json={"name": "Renamed"}, headers=headers)
+        assert renamed.status_code == 200
+        saved = (await client.get(url, headers=headers)).json()
+        assert saved["name"] == "Renamed"
+        assert saved["data"] == data
+
+    async def test_permissions_precede_notation_validation(self, client, diagrams_env):
+        headers = auth_headers(diagrams_env["viewer"])
+        invalid = {"name": "Blocked", "data": {"notation": "archimate-3.2"}}
+        assert (
+            await client.post("/api/v1/diagrams", json=invalid, headers=headers)
+        ).status_code == 403
+        created = await client.post(
+            "/api/v1/diagrams",
+            json={"name": "Protected"},
+            headers=auth_headers(diagrams_env["admin"]),
+        )
+        url = f"/api/v1/diagrams/{created.json()['id']}"
+        assert (await client.patch(url, json=invalid, headers=headers)).status_code == 403
+
     async def test_update_nonexistent_returns_404(self, client, db, diagrams_env):
         admin = diagrams_env["admin"]
         fake_id = str(uuid.uuid4())

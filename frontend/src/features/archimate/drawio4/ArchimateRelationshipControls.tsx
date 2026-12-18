@@ -57,7 +57,7 @@ export function ArchimateRelationshipControls({
   const canonical = native && isAccess;
   const inverse = !!relationship && !canonical && value.inverse;
   const label = (id: string) => {
-    if (native && isRelationshipType(id)) return t("relationships." + id, { ns: "archimate" });
+    if (native && isRelationshipType(id)) return t(`relationships.${id}`, { ns: "archimate" });
     return !native && isArchimateRelationship(id) ? t(ARCHIMATE_RELATIONSHIPS[id].labelKey) : id;
   };
 
@@ -215,7 +215,7 @@ function DirectionPreview({
             {vars.from} {arrow} {vars.to}
           </Typography>
           {isAccess && (
-            <Typography variant="body2">{t("metamodel.archimate." + mode, vars)}</Typography>
+            <Typography variant="body2">{t(`metamodel.archimate.${mode}`, vars)}</Typography>
           )}
           {canonical && (
             <Typography variant="caption" component="p">
@@ -269,7 +269,7 @@ function AccessFields({
         {native && <MenuItem value="">{t("metamodel.relationsMapping.archimateNone")}</MenuItem>}
         {ACCESS_TYPES.map((item) => (
           <MenuItem key={item} value={item}>
-            {t("access." + item, { ns: "archimate" })}
+            {t(`access.${item}`, { ns: "archimate" })}
           </MenuItem>
         ))}
         <MenuItem value="crud">{t("metamodel.archimate.crud")}</MenuItem>

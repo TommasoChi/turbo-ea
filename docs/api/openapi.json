@@ -9043,6 +9043,7 @@
                 "type": "null"
               }
             ],
+            "description": "Canvas and view settings. Draw.io accepts optional data.notation 'standard' (default) or 'archimate' (ArchiMate 4.0). Omit notation for native diagrams.",
             "title": "Data"
           },
           "description": {
@@ -9202,6 +9203,7 @@
                 "type": "null"
               }
             ],
+            "description": "Canvas and view settings. Draw.io accepts optional data.notation 'standard' (default) or 'archimate' (ArchiMate 4.0). Omit notation for native diagrams.",
             "title": "Data"
           },
           "description": {

@@ -326,11 +326,11 @@ function markerTokens(end: "start" | "end", marker: ArchimateMarker | null): str
  */
 export function relationshipLineStyle(
   id: string | null | undefined,
-  reversed = false,
+  orientation: boolean | ArchimateEndsOptions = false,
 ): string | null {
-  if (!isArchimateRelationship(id)) return null;
-  const def = ARCHIMATE_RELATIONSHIPS[id];
-  const [atStart, atEnd] = reversed ? [def.target, def.source] : [def.source, def.target];
+  const def = relationshipEnds(id, typeof orientation === "boolean" ? { incoming: orientation } : orientation);
+  if (!def) return null;
+  const { atStart, atEnd } = def;
   const dash = def.line.dashed
     ? `dashed=1;${def.line.dashPattern ? `dashPattern=${def.line.dashPattern};` : ""}`
     : "dashed=0;";

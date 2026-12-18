@@ -275,6 +275,7 @@ export default function LayeredDependencySection({ cardId }: Props) {
               nativeCreation={archimate.nativeEnabled ? { context: { host: "card", effective_date: isoOf(new Date(snapshotDate)), preview_planned: false, persist_retired: false, timeline_span: null }, onRefresh: refreshGraph } : undefined}
               nodes={ldvVisible.nodes}
               edges={ldvEdges}
+              summaryEdges={summaryEdges}
               layoutEdges={ldvVisible.edges}
               types={types}
               onNodeClick={handleNodeClick}

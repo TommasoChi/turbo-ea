@@ -91,13 +91,13 @@ import { useTypeLabel, useFieldLabel } from "@/hooks/useResolveLabel";
 import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useLdvSettings, toCardLabels } from "./ldvDisplaySettings";
-import type { ArchimateLdvShapeResolution, ArchimateLdvScope, ArchimateLdvHostContext, ArchimateLdvCreationViewpoint, CardType, LdvNotation } from "@/types";
+import type { ArchimateLdvShapeResolution, ArchimateLdvScope, ArchimateLdvHostContext, ArchimateLdvCreationViewpoint, CardType, DiagramNotation, LdvNotation } from "@/types";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import { captureLdvArchimateSnapshot, storedLdvRelationRecords, type LdvArchimateSnapshot } from "./ldvArchimateSnapshot";
+import { captureLdvArchimateSnapshot, storedLdvRelationRecords, summarizeLdvRelations, type LdvArchimateSnapshot } from "./ldvArchimateSnapshot";
 import LdvArchimateCreateDialog from "./LdvArchimateCreateDialog";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { buildLdvDiagramXml } from "@/features/diagrams/drawio-shapes";
-import { collectDiagramInputs } from "./ldvDiagramExport";
+import { collectDiagramInputs, withArchimateInputs } from "./ldvDiagramExport";
 import LdvExportAggregatedDialog from "./LdvExportAggregatedDialog";
 import { withRelationStates } from "./ldvLayoutShared";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -1307,6 +1307,8 @@ interface Props {
   edges: GEdge[];
   /** Both hosts route the same filtered records even when painting a Standard summary. */
   layoutEdges?: GEdge[];
+  /** Original representatives for Standard export from a detailed notation. */
+  summaryEdges?: GEdge[];
   types: CardType[];
   onNodeClick: (id: string) => void;
   onNodeShiftClick?: (id: string) => void;
@@ -1434,6 +1436,7 @@ function LayeredDependencyInner({
   nodes: rawNodes,
   edges: rawEdges,
   layoutEdges = rawEdges,
+  summaryEdges,
   types,
   onNodeClick,
   onNodeShiftClick,
@@ -1541,7 +1544,7 @@ function LayeredDependencyInner({
     };
   }, [rawNodes, selectedDisplayKeySignature, cardTypeByKey]);
 
-  const { relationTypes, invalidateCache } = useMetamodel();
+  const { relationTypes, invalidateCache, loading: metaLoading, error: metaError } = useMetamodel();
   const relTypeByKey = useMemo(
     () => new Map(relationTypes.map((rt) => [rt.key, rt])),
     [relationTypes],
@@ -1953,11 +1956,16 @@ function LayeredDependencyInner({
   const [createConfirmOpen, setCreateConfirmOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
+  const [destination, setDestination] = useState<DiagramNotation | "">("");
+  const drawioBusy = useRef(false);
+  const mappingUnavailable = !!(metaLoading || metaError ||
+    (archimate?.notation === "archimate-4.0" && archimate.error));
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState(false);
 
   const openCreateNameDialog = useCallback(() => {
     setCreateConfirmOpen(false);
+    setDestination(notation === "archimate-3.2" ? "" : notation === "archimate-4.0" ? "archimate" : "standard");
     setCreateError(false);
     setCreateName(
       t("dependency.createDiagramDefaultName", {
@@ -1965,7 +1973,7 @@ function LayeredDependencyInner({
       }),
     );
     setCreateOpen(true);
-  }, [centerName, t]);
+  }, [centerName, notation, t]);
 
   const openCreateDialog = useCallback(() => {
     if (settings.aggregateBy !== "none") setCreateConfirmOpen(true);
@@ -1974,24 +1982,40 @@ function LayeredDependencyInner({
 
   const submitCreateDiagram = useCallback(async () => {
     const name = createName.trim();
-    if (!name || creating) return;
+    if (!name || drawioBusy.current || !canCreateDiagram || !destination) return;
+    if (managedDiagramId) {
+      navigate('/diagrams/' + managedDiagramId + '/edit');
+      return;
+    }
+    const mapped = destination === "archimate";
+    if (mapped && mappingUnavailable) return;
+    drawioBusy.current = true;
     setCreating(true);
     setCreateError(false);
     try {
       // Live nodes, so a dragged box or card exports where the reader put it.
-      const { cards, rels, layers, groups, connectors, freeforms } =
-        collectDiagramInputs(
-          getNodes(),
-          rfEdges,
-          settings.showType
-            ? {
-                typeRow: (d) => ({
-                  label: t("dependency.typeLabel"),
-                  value: d.typeLabel || d.typeKey,
-                }),
-              }
-            : {},
-        );
+      const records = storedLdvRelationRecords(rawEdges, edges);
+      const recordIds = new Set(records.map(row => row.id));
+      // Both hosts route every filtered row, including those hidden by Standard.
+      // Keep aggregate connectors intact and never invent a relation for a hierarchy.
+      let exportEdges = rfEdges;
+      if (settings.aggregateBy === "none") {
+        if (mapped) exportEdges = routed;
+        else if (notation !== "standard") {
+          const representatives = new Set(summarizeLdvRelations(records, summaryEdges)
+            .map(row => row.representativeId));
+          exportEdges = routed.filter(edge => !recordIds.has(edge.id) || representatives.has(edge.id));
+        }
+      }
+      const inputs = collectDiagramInputs(getNodes(), exportEdges, {
+        recordIds,
+        typeRow: settings.showType
+          ? d => ({ label: t("dependency.typeLabel"), value: d.typeLabel || d.typeKey })
+          : undefined,
+      });
+      const { cards, rels, layers, groups, connectors, freeforms } = mapped
+        ? withArchimateInputs(inputs, types, relationTypes)
+        : inputs;
 
       if (cards.length + freeforms.length === 0) {
         setCreateError(true);
@@ -2012,22 +2036,33 @@ function LayeredDependencyInner({
         // Seed the diagram's own display settings from the report's, so the
         // editor's card-display dropdown opens pre-set to what was on screen
         // and a later re-apply reproduces the same rows.
-        data: { xml, cardLabels: toCardLabels(settings) },
+        data: { xml, notation: destination, cardLabels: toCardLabels(settings) },
         cardIds: cards.map((card) => card.cardId),
       };
       const created = onCreateDiagram
         ? await onCreateDiagram(payload)
-        : await api.post<{ id: string }>("/diagrams", payload);
+        : await api.post<{ id: string }>("/diagrams", { name, data: payload.data, card_ids: payload.cardIds });
       setCreateOpen(false);
       navigate(`/diagrams/${created.id}/edit`);
     } catch {
       setCreateError(true);
     } finally {
+      drawioBusy.current = false;
       setCreating(false);
     }
   }, [
     createName,
-    creating,
+    canCreateDiagram,
+    managedDiagramId,
+    mappingUnavailable,
+    destination,
+    notation,
+    types,
+    relationTypes,
+    rawEdges,
+    edges,
+    summaryEdges,
+    routed,
     getNodes,
     rfEdges,
     navigate,
@@ -2987,7 +3022,6 @@ function LayeredDependencyInner({
             <TextField
               autoFocus
               fullWidth
-              size="small"
               label={t("dependency.createDiagramNameLabel")}
               value={createName}
               onChange={(e) => setCreateName(e.target.value)}
@@ -3000,6 +3034,19 @@ function LayeredDependencyInner({
               }
               disabled={creating}
             />
+            <TextField
+              select
+              fullWidth
+              sx={{ mt: 2 }}
+              label={t("dependency.notation")}
+              value={destination}
+              disabled={creating}
+              onChange={event => setDestination(event.target.value as DiagramNotation)}
+              helperText={mappingUnavailable ? t("dependency.mappingError") : t("dependency.drawioNotationHint")}
+            >
+              <MenuItem value="standard">{t("dependency.createDiagramStandard")}</MenuItem>
+              <MenuItem value="archimate" disabled={mappingUnavailable}>{t("dependency.createDiagramArchimate")}</MenuItem>
+            </TextField>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setCreateOpen(false)} disabled={creating}>
@@ -3008,7 +3055,7 @@ function LayeredDependencyInner({
             <Button
               variant="contained"
               onClick={submitCreateDiagram}
-              disabled={creating || !createName.trim()}
+              disabled={creating || !createName.trim() || !destination || (destination === "archimate" && mappingUnavailable)}
               startIcon={
                 creating ? (
                   <CircularProgress size={16} color="inherit" />

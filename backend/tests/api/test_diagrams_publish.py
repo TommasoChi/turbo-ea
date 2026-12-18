@@ -42,6 +42,9 @@ CARD_XML = (
     'vertex="1" parent="1"/></object>'
     '<object label="" relationId="22222222-2222-2222-2222-222222222222" '
     'relationType="app_to_itc"><mxCell edge="1" parent="1"/></object>'
+    '<object label="Reads" pending="1" flowDirection="reverse" '
+    'crudCreate="0" crudRead="1" crudUpdate="0" crudDelete="0">'
+    '<mxCell edge="1" style="turboAccess=read;opacity=50;"/></object>'
     # A card created on the canvas and not yet pushed to the inventory: the
     # description typed in the Create-card dialog rides on the cell until Sync.
     '<object label="Draft App" cardName="Draft App" cardId="pending-abc" '
@@ -108,6 +111,15 @@ class TestSanitiser:
             "cardDescription=",
         ):
             assert attr not in out, f"{attr} survived sanitisation"
+
+    @pytest.mark.parametrize("quote", ['"', "'"])
+    def test_strips_pending_edge_metadata_but_preserves_label_and_style(self, quote):
+        label = """<object label="Show crudRead='1'">"""
+        attrs = (
+            'crudCreate="0" crudRead = "1" crudUpdate="0" crudDelete="0" flowDirection = "reverse"'
+        ).replace('"', quote)
+        style = '<mxCell edge="1" style="turboAccess=read;opacity=50;"/></object>'
+        assert sanitise_public_xml(f"{label[:-1]} {attrs}>{style}") == label + style
 
     def test_strips_a_pending_cards_description(self):
         """A diagram saved with a card still pending carries the description
@@ -267,6 +279,12 @@ class TestPublicAccess:
         assert "cardId" not in body["xml"]
         assert "relationId" not in body["xml"]
         assert "11111111-1111-1111-1111-111111111111" not in body["xml"]
+        for key in ("crudCreate", "crudRead", "crudUpdate", "crudDelete", "flowDirection"):
+            assert key not in body["xml"]
+        assert 'label="Reads"' in body["xml"]
+        assert 'style="turboAccess=read;opacity=50;"' in body["xml"]
+        private = await client.get(f"/api/v1/diagrams/{did}", headers=auth_headers(admin))
+        assert private.json()["data"]["xml"] == CARD_XML
 
     async def test_public_legend_is_aggregate_only(self, client, db, publish_env):
         """The colour legend travels with the picture — labels, colours and

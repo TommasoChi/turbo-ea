@@ -117,8 +117,13 @@ export default function DiagramSyncPanel({
     pendingRelRemovals.length +
     pendingParentChanges.length;
 
+  // Keep the canvas on the same page until the pending writes settle.
+  const close = () => {
+    if (!syncing) onClose();
+  };
+
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} PaperProps={{ sx: { width: 360 } }}>
+    <Drawer anchor="right" open={open} onClose={close} PaperProps={{ sx: { width: 360 } }}>
       {/* Header */}
       <Box
         sx={{
@@ -135,7 +140,7 @@ export default function DiagramSyncPanel({
         <Typography variant="subtitle1" fontWeight={700} sx={{ flex: 1 }}>
           {t("sync.title")}
         </Typography>
-        <IconButton size="small" onClick={onClose}>
+        <IconButton size="small" onClick={close} disabled={syncing}>
           <MaterialSymbol icon="close" size={18} />
         </IconButton>
       </Box>

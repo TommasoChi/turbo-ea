@@ -4,6 +4,11 @@ from pydantic import Field
 
 from app.schemas.archimate_version import VersionInput
 
+_DATA_DESCRIPTION = (
+    "Canvas and view settings. Draw.io accepts optional data.notation 'standard' "
+    "(default) or 'archimate' (ArchiMate 4.0). Omit notation for native diagrams."
+)
+
 
 def _native_version_schema(schema: dict) -> None:
     schema.pop("default", None)
@@ -18,7 +23,7 @@ class DiagramCreate(VersionInput):
     )
     name: str
     description: str | None = None
-    data: dict | None = None
+    data: dict | None = Field(default=None, description=_DATA_DESCRIPTION)
     card_ids: list[str] | None = None
     kind: str = "drawio"
     viewpoint_key: str | None = None
@@ -28,7 +33,7 @@ class DiagramCreate(VersionInput):
 class DiagramUpdate(VersionInput):
     name: str | None = None
     description: str | None = None
-    data: dict | None = None
+    data: dict | None = Field(default=None, description=_DATA_DESCRIPTION)
     card_ids: list[str] | None = None
     kind: str | None = None
     dry_run: bool = False

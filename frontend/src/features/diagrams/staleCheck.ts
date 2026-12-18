@@ -1,5 +1,6 @@
 import { fetchCardsByIdsDetailed, fetchRelationsByCardIds } from "@/api/cardsByIds";
 import type { Card, Relation } from "@/types";
+import { drawnEdgeIncoming } from "./expandChildren";
 import type {
   RelationFlowDirection,
   ScannedSyncedEdge,
@@ -216,9 +217,7 @@ export function diffStaleItems(
         sourceName: edge.sourceName,
         targetName: edge.targetName,
         newFlow,
-        incoming:
-          (edge.sourceCardId === relation.target_id &&
-            edge.targetCardId === relation.source_id) !== runsAgainst(relation),
+        incoming: drawnEdgeIncoming(edge, relation, runsAgainst(relation)),
       });
     }
   }

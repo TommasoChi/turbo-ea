@@ -1550,6 +1550,7 @@ export default function DependencyReport() {
               } : undefined}
               nodes={ldvData.nodes}
               edges={ldvEdges}
+              summaryEdges={summaryEdges}
               layoutEdges={ldvData.edges}
               types={types}
               onNodeClick={setSidePanelCardId}

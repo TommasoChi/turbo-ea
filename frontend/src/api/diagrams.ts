@@ -1,7 +1,7 @@
 import { api } from "@/api/client";
 import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ArchimateViewpointForPicker, ArchimateLdvCreateBody } from "@/types";
-import type { NativeVersion, NativeDiagramDetail } from "@/types";
+import type { DiagramNotation, NativeVersion, NativeDiagramDetail } from "@/types";
 import type { GetOptions } from "@/api/client";
 import type { ArchimateSyncPreviewRequest, ArchimateSyncPreviewResponse, ArchimateSyncApplyRequest, ArchimateSyncApplyResponse } from "@/types";
 
@@ -29,7 +29,7 @@ export type ViewpointTab = "business" | "application" | "technology";
 export interface DiagramCreateBody {
   name: string;
   description?: string;
-  data?: { format: string; xml: string };
+  data?: { format: string; xml: string } | { notation: DiagramNotation };
   card_ids?: string[];
   kind?: "drawio" | "archimate";
   viewpoint_key?: string;

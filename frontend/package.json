@@ -21,6 +21,7 @@
     "test:coverage": "vitest run --coverage",
     "mutation": "stryker run",
     "test:e2e": "playwright test",
+    "gen:archimate-icons": "node scripts/gen-archimate-icons.mjs",
     "gen:diagram-icons": "node scripts/gen-diagram-icon-paths.mjs",
     "gen:brand-icons": "node scripts/gen-brand-icons.mjs",
     "gen:demo-logos": "node scripts/gen-demo-logos.mjs"

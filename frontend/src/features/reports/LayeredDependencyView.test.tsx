@@ -30,6 +30,7 @@ import * as rf from "@xyflow/react";
 
 import { summarizeLdvRelations } from "./ldvArchimateSnapshot";
 import LayeredDependencyView from "./LayeredDependencyView";
+import DiagramViewer from "@/features/diagrams/DiagramViewer";
 import { LDV_NODE_W, type GNode, type GEdge } from "./layeredDependencyLayout";
 import { LANE_INSETS } from "./ldvLaneSizing";
 import {
@@ -45,6 +46,7 @@ import { createTheme } from "@mui/material/styles";
 import { invalidateCache } from "@/hooks/useMetamodel";
 import type { RelationType } from "@/types";
 
+vi.mock("@/components/CardDetailSidePanel", () => ({ default: () => null }));
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("html-to-image", () => ({ toBlob: vi.fn(), toSvg: vi.fn() }));
@@ -476,6 +478,131 @@ describe("LayeredDependencyView create diagram", () => {
     renderView({ canCreateDiagram: true, managedDiagramId: "d-1" });
     expect(screen.getByRole("button", { name: T.openDiagram })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: T.createDiagram })).toBeNull();
+  });
+
+  it("opens an existing managed drawing without creating a second copy", () => {
+    const onCreateDiagram = vi.fn();
+    renderView({ canCreateDiagram: true, managedDiagramId: "d-1", onCreateDiagram });
+    fireEvent.click(screen.getByRole("button", { name: T.openDiagram }));
+    expect(location()).toBe("/diagrams/d-1/edit");
+    expect(onCreateDiagram).not.toHaveBeenCalled();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+
+  it("never falls back to the API after an embedded create fails", async () => {
+    const onCreateDiagram = vi.fn().mockRejectedValue(new Error("not saved"));
+    renderView({ canCreateDiagram: true, onCreateDiagram });
+    openCreate();
+    fireEvent.keyDown(nameField(), { key: "Enter" });
+    expect(await screen.findByText(T.createError)).toBeInTheDocument();
+    expect(onCreateDiagram).toHaveBeenCalledTimes(1);
+    expect(onCreateDiagram).toHaveBeenCalledWith(expect.objectContaining({
+      cardIds: expect.arrayContaining(NODES.map(n => n.id)),
+      data: expect.objectContaining({ notation: "standard" }),
+    }));
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+
+  it("requires a Draw.io choice from 3.2 and keeps a proposed name and freeform without any inventory card", async () => {
+    const onCreateDiagram = vi.fn().mockResolvedValue({ id: "proposal" });
+    const onNotationChange = vi.fn();
+    renderView({ canCreateDiagram: true, nodes: [{ ...APP, proposed: true }], edges: [], onCreateDiagram,
+      archimate: { notation: "archimate-3.2", scopes: [], onNotationChange } });
+    openCreate();
+    fireEvent.change(nameField(), { target: { value: "Proposal" } });
+    fireEvent.keyDown(nameField(), { key: "Enter" });
+    expect(onCreateDiagram).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: T.createSubmit })).toBeDisabled();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Notation" }));
+    fireEvent.click(await screen.findByRole("option", { name: "ArchiMate 4.0 notation" }));
+    expect(nameField()).toHaveValue("Proposal");
+    fireEvent.click(screen.getByRole("button", { name: T.createSubmit }));
+    await waitFor(() => expect(location()).toBe("/diagrams/proposal/edit"));
+    expect(onCreateDiagram).toHaveBeenCalledTimes(1);
+    const draft = onCreateDiagram.mock.calls[0][0];
+    expect(draft).toMatchObject({ name: "Proposal", data: { notation: "archimate" }, cardIds: [] });
+    expect(draft.data.xml).toContain(APP.name);
+    expect(draft.data.xml).not.toContain('cardId="');
+    expect(onNotationChange).not.toHaveBeenCalled();
+  });
+
+  it.each(["standard", "archimate-4.0"] as const)("exports the chosen record set and Access markers from %s", async notation => {
+    const mapped = { key: "uses", label: "uses", source_type_key: APP.type, target_type_key: ITC.type,
+      archimate_relationship: "access", archimate_access_mode: "crud" } as RelationType;
+    withMetamodel(CARD_TYPES, [mapped]);
+    const row = { source: APP.id, target: ITC.id, type: mapped.key, label: "uses", crudRead: true };
+    const rows = [{ ...row, id: "r1" }, { ...row, id: "r2", crudCreate: true, description: "Both" }];
+    mockApi.on("post", "/diagrams", { id: "d" });
+    renderView({ canCreateDiagram: true, nodes: [APP, ITC], layoutEdges: rows,
+      edges: notation === "standard" ? summarizeLdvRelations(rows, [rows[1]]) : rows,
+      archimate: { notation, scopes: [], onNotationChange: vi.fn() } });
+    openCreate();
+    const select = screen.getByRole("combobox", { name: "Notation" });
+    expect(select).toHaveTextContent(notation === "standard" ? "Standard notation" : "ArchiMate 4.0 notation");
+    fireEvent.mouseDown(select);
+    fireEvent.click(await screen.findByRole("option", { name: notation === "standard" ? "ArchiMate 4.0 notation" : "Standard notation" }));
+    fireEvent.click(screen.getByRole("button", { name: T.createSubmit }));
+    await waitFor(() => expect(location()).toBe("/diagrams/d/edit"));
+    const [post] = mockApi.callsOf("post", "/diagrams");
+    const { card_ids, data } = post.body as { card_ids: string[]; data: { xml: string; notation: string } };
+    expect(new Set(card_ids)).toEqual(new Set([APP.id, ITC.id]));
+    const doc = new DOMParser().parseFromString(data.xml, "text/xml");
+    const lines = doc.querySelectorAll("object[relationId]");
+    if (notation === "standard") {
+      expect(lines).toHaveLength(2);
+      expect(data.notation).toBe("archimate");
+      expect(doc.querySelector('[relationId="r1"] mxCell')?.getAttribute("style")).toContain("turboAccess=Read;");
+      expect(doc.querySelector('[relationId="r2"] mxCell')?.getAttribute("style")).toContain("turboAccess=ReadWrite;");
+    } else {
+      expect(lines).toHaveLength(1);
+      expect(data.notation).toBe("standard");
+      expect(data.xml).not.toContain("turboArchimate");
+    }
+  });
+
+  it("test_no_conversion: reopens the saved line after a remap, with no Studio or inventory writes", async () => {
+    const mapped = { key: "uses", label: "uses", source_type_key: APP.type, target_type_key: ITC.type,
+      archimate_relationship: "access", archimate_access_mode: "Read" } as RelationType;
+    withMetamodel(CARD_TYPES, [mapped]);
+    const created: { name: string; data: Record<string, unknown> }[] = [];
+    const onCreateDiagram = async (draft: typeof created[number]) => {
+      created.push(draft);
+      return { id: "saved" };
+    };
+    const props = {
+      canCreateDiagram: true, onCreateDiagram, nodes: [APP, ITC],
+      edges: [{ id: "saved-edge", source: APP.id, target: ITC.id, type: mapped.key, label: "uses" }],
+      archimate: { notation: "archimate-4.0" as const, scopes: [], onNotationChange: vi.fn() },
+    };
+    const detailed = renderView(props);
+    openCreate();
+    fireEvent.click(screen.getByRole("button", { name: T.createSubmit }));
+    await waitFor(() => expect(location()).toBe("/diagrams/saved/edit"));
+    const line = (xml: string) => new DOMParser().parseFromString(xml, "text/xml")
+      .querySelector('object[relationId="saved-edge"]')?.outerHTML;
+    const originalEdge = line(String(created[0].data.xml));
+    expect(originalEdge).toContain("turboAccess=Read;");
+    detailed.unmount();
+
+    setLdvSettings({ aggregateBy: "type" });
+    mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2",
+      [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
+    const grouped = renderView({ ...props, nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
+    const native = await screen.findByRole("button", { name: "Create native ArchiMate diagram" });
+    const studioFromAggregate = !(native as HTMLButtonElement).disabled;
+    openCreate();
+    expect(screen.getByText(T.aggregatedTitle)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    grouped.unmount();
+
+    withMetamodel(CARD_TYPES, [{ ...mapped, archimate_relationship: "flow" }]);
+    mockApi.on("get", "/diagrams/saved", { id: "saved", ...created[0] });
+    render(<MemoryRouter><DiagramViewer diagramId="saved" embedded /></MemoryRouter>);
+    await waitFor(() => expect(document.querySelector("iframe")).not.toBeNull());
+    const savedEdgeAfterRemap = line(decodeURIComponent(document.querySelector("iframe")!.src.split("#R")[1]));
+    const inventoryWrites = mockApi.calls.filter(call => call.method !== "get").length;
+    expect([created.length, studioFromAggregate, inventoryWrites, savedEdgeAfterRemap])
+      .toEqual([1, false, 0, originalEdge]);
   });
 
   it("opens a name prompt pre-filled from the centred card, posting nothing yet", () => {
