@@ -60,6 +60,16 @@ class TestActiveExtensionKeys:
 
 
 class TestSchemaStamps:
+    def test_stamps_in_collects_distinct_section_field_and_subtype_owners(self):
+        sections = [sec("A", [fd("a", "fields"), fd("b", K)], K), sec("B", [fd("c")])]
+        subtypes = [{"key": "x", "ext": "types"}, {"key": "y"}]
+        assert g.stamps_in(sections, subtypes) == {K, "fields", "types"}
+
+    def test_stamps_in_ignores_malformed_entries_and_containers(self):
+        assert g.stamps_in([None, {"ext": 2, "fields": [None, {"ext": ""}]}], [0]) == set()
+        assert g.stamps_in({"ext": K}, None) == set()
+        assert g.stamps_in([{"fields": {"ext": K}}], {"ext": K}) == set()
+
     def test_stamps_follow_the_stored_ones_and_flags_are_stripped(self):
         stored = [sec("A", [fd("a")]), sec("E", [fd("x", K)], K)]
         body = [

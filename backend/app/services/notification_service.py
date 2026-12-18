@@ -105,6 +105,7 @@ async def create_notification(
     card_id: uuid.UUID | None = None,
     actor_id: uuid.UUID | None = None,
     send_email: bool = True,
+    deferred_in_app: list[dict[str, Any]] | None = None,
 ) -> Notification | None:
     """Deliver a notification to a user on whichever channels they want.
 
@@ -121,6 +122,9 @@ async def create_notification(
     SMTP connection per message, so a caller creating notifications in bulk
     must not take it inline — use ``deliver_notification_batch``, which sends
     the emails with no database session held open.
+
+    The request-scoped extension bridge passes ``deferred_in_app`` to request
+    bell-only delivery. It owns fan-out after its transaction commits.
     """
     # Load user to check preferences
     result = await db.execute(select(User).where(User.id == user_id))
@@ -145,8 +149,14 @@ async def create_notification(
         return None
 
     wants_in_app = _user_wants_notification(user, notif_type, "in_app")
-    wants_email = send_email and _user_wants_notification(user, notif_type, "email")
-    channels = notification_channels.wanted_channels(user, notif_type)
+    wants_email = (
+        deferred_in_app is None
+        and send_email
+        and _user_wants_notification(user, notif_type, "email")
+    )
+    channels = (
+        notification_channels.wanted_channels(user, notif_type) if deferred_in_app is None else []
+    )
     if not wants_in_app and not wants_email and not channels:
         return None
 
@@ -175,6 +185,7 @@ async def create_notification(
         # the entry to another person's bell.
         await event_bus.publish(
             event_type="notification.created",
+            deferred_messages=deferred_in_app,
             data={
                 "id": str(notif.id),
                 "user_id": str(user_id),

@@ -87,6 +87,10 @@
  * an optional `moves` (cards entering / leaving a view for another reason) —
  * plus `relationAtDate`, the planned / ended visibility rule. Every addition
  * is optional and omitting it reproduces the previous results exactly.
+ * Since SDK 1.45 the host exposes core's metamodel hook, type/relation/subtype
+ * labels, lifecycle-in-effect rule and PPM-managed cost-field helper.
+ * Since SDK 1.46 `useSavedReport` also returns `resetSavedReport`, which leaves
+ * an opened saved report while preserving the viewer's auto-saved layout.
  *
  * Since SDK 1.12 the preferred way to add a plug point is the GENERIC SLOT
  * registry, not a new named extension point. An extension declares
@@ -139,7 +143,21 @@ import * as tokens from "@/theme/tokens";
 // no code-split graph, and no cycle back through cardDetailUtils.
 import { OptionChip, SELECT_CHIP_BASE, chipWidthForField } from "@/components/OptionChip";
 import { readableTextColor } from "@/lib/color";
-import { fieldLabel, optionLabel, useFieldLabel, useOptionLabel } from "@/hooks/useResolveLabel";
+import {
+  fieldLabel,
+  optionLabel,
+  relationLabel,
+  subtypeLabel,
+  typeLabel,
+  useFieldLabel,
+  useOptionLabel,
+  useRelationLabel,
+  useSubtypeLabel,
+  useTypeLabel,
+} from "@/hooks/useResolveLabel";
+import { isAliveAtDate } from "@/lib/lifecycleAtDate";
+import { todayLifecycleMs } from "@/lib/relationLifecycle";
+import { isPpmCostField } from "@/lib/ppmCostFields";
 // SDK 1.20 - the workspace date format, and in-app navigation. Both are things
 // an extension can only otherwise approximate: a hand-rolled toLocaleDateString
 // ignores Admin -> Settings -> Date format, and an <a href> to a core route
@@ -1007,11 +1025,18 @@ export function ExtensionCreateCardDialog(props: {
  * `persistConfig(config)` on every change to auto-save, and `resetAll()` clears
  * both localStorage and the URL saved report. See any core report
  * (`CostReport.tsx`) for the canonical usage.
+ *
+ * SDK 1.46 adds `resetSavedReport` for ReportShell's leave-saved-report action:
+ * it clears the URL report and restores the viewer's auto-save without deleting
+ * it. `resetAll` also deletes that auto-save. `loadFailed` exposes core's failure
+ * state so extensions can distinguish an unavailable report from no selection.
  */
 export function useExtensionSavedReport(reportType: string): {
   config: Record<string, unknown> | null;
   savedReportId: string | null;
   name: string | null;
+  loadFailed: boolean;
+  resetSavedReport: () => void;
   consumeConfig: () => Record<string, unknown> | null;
   persistConfig: (config: Record<string, unknown>) => void;
   resetAll: () => void;
@@ -1021,6 +1046,8 @@ export function useExtensionSavedReport(reportType: string): {
     config: (saved.savedReport?.config as Record<string, unknown> | undefined) ?? null,
     savedReportId: saved.savedReport?.id ?? null,
     name: saved.savedReportName,
+    loadFailed: saved.loadFailed,
+    resetSavedReport: saved.resetSavedReport,
     consumeConfig: saved.consumeConfig,
     persistConfig: saved.persistConfig,
     resetAll: saved.resetAll,
@@ -1297,6 +1324,17 @@ export function initExtensionHost(): void {
       useFieldLabel,
       optionLabel,
       fieldLabel,
+      // SDK 1.45 — reuse core's metamodel, labels and lifecycle rules.
+      useMetamodel,
+      useTypeLabel,
+      typeLabel,
+      useRelationLabel,
+      relationLabel,
+      useSubtypeLabel,
+      subtypeLabel,
+      isAliveAtDate,
+      todayLifecycleMs,
+      isPpmCostField,
       // SDK 1.6 — saved-report participation (see useExtensionSavedReport).
       useSavedReport: useExtensionSavedReport,
       SaveReportDialog,
