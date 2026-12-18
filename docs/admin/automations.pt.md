@@ -2,7 +2,7 @@
 
 As **Automatizações** (**Admin > Automatizações**) permitem a um administrador escrever **regras** que mantêm o inventário em ordem sem que ninguém tenha de se lembrar: *quando* acontece algo a um cartão, *se* o cartão tem um determinado aspeto, *então* faz-se algo em relação a isso.
 
-![Automatizações: a lista de regras](../assets/img/en/124_admin_automations.png)
+![Automatizações: a lista de regras](../assets/img/pt/124_admin_automatizacoes.png)
 
 ## O que é uma regra
 
@@ -53,7 +53,7 @@ Criar, editar, ativar ou desativar e eliminar uma regra fica registado no [regis
 
 Uma regra nova é guardada **Em pausa**. Não faz nada até a ativar.
 
-![Automatizações: uma regra aberta no editor](../assets/img/en/125_admin_automations_editor.png)
+![Automatizações: uma regra aberta no editor](../assets/img/pt/125_admin_automatizacoes_editor.png)
 
 Junto aos passos, **Por palavras simples** mostra a frase que a regra representa e uma lista do que ainda há a corrigir. Clique num item da lista para ir ao respetivo campo. Uma regra com algo por corrigir pode ser guardada, mas não pode ser ativada.
 
@@ -145,7 +145,7 @@ Tal como um teste, uma execução iniciada por si abrange apenas os cartões que
 
 O separador **Atividade** lista o que as regras fizeram: quando, que regra, que cartão, o que iniciou a execução, o resultado e um resumo. Filtre por regra, resultado ou cartão; abra uma linha para ver o detalhe de cada ação.
 
-![Automatizações: a página Atividade](../assets/img/en/126_admin_automations_activity.png)
+![Automatizações: a página Atividade](../assets/img/pt/126_admin_automatizacoes_atividade.png)
 
 Só vê as execuções em cartões que consegue ler. Uma execução falhada indica o motivo, e a respetiva regra aparece em **Precisa de atenção** na lista de regras.
 

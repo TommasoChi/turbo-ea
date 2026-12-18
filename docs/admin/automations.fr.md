@@ -2,7 +2,7 @@
 
 Les **Automatisations** (**Admin > Automatisations**) permettent à un administrateur d'écrire des **règles** qui maintiennent l'inventaire en ordre sans que personne ait à y penser : *quand* quelque chose arrive à une fiche, *si* la fiche présente un certain aspect, *alors* on agit en conséquence.
 
-![Automatisations : la liste des règles](../assets/img/en/124_admin_automations.png)
+![Automatisations : la liste des règles](../assets/img/fr/124_admin_automatisations.png)
 
 ## Ce qu'est une règle
 
@@ -53,7 +53,7 @@ La création, la modification, l'activation ou la désactivation et la suppressi
 
 Une nouvelle règle est enregistrée **en pause**. Elle ne fait rien tant que vous ne l'activez pas.
 
-![Automatisations : une règle ouverte dans l'éditeur](../assets/img/en/125_admin_automations_editor.png)
+![Automatisations : une règle ouverte dans l'éditeur](../assets/img/fr/125_admin_automatisations_editeur.png)
 
 À côté des étapes, **En clair** affiche la phrase que la règle représente, ainsi que la liste des points encore à corriger. Cliquez sur un élément de la liste pour aller à son champ. Une règle comportant un point à corriger peut être enregistrée, mais elle ne peut pas être activée.
 
@@ -145,7 +145,7 @@ Comme pour un test, une exécution que vous lancez ne couvre que les fiches que 
 
 L'onglet **Activité** liste ce que les règles ont fait : quand, quelle règle, quelle fiche, ce qui a lancé l'exécution, le résultat et un résumé. Filtrez par règle, résultat ou fiche ; ouvrez une ligne pour le détail de chaque action.
 
-![Automatisations : la page Activité](../assets/img/en/126_admin_automations_activity.png)
+![Automatisations : la page Activité](../assets/img/fr/126_admin_automatisations_activite.png)
 
 Vous ne voyez que les exécutions sur les fiches que vous pouvez lire. Une exécution échouée indique la raison, et sa règle apparaît sous **Requiert votre attention** dans la liste des règles.
 

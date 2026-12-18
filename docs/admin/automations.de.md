@@ -2,7 +2,7 @@
 
 **Automatisierungen** (**Admin > Automatisierungen**) ermöglichen es einer Administratorin oder einem Administrator, **Regeln** zu schreiben, die das Inventar in Ordnung halten, ohne dass jemand daran denken muss: *wenn* mit einer Karte etwas geschieht, *falls* die Karte bestimmte Merkmale hat, *dann* wird etwas dagegen unternommen.
 
-![Automatisierungen: die Liste der Regeln](../assets/img/en/124_admin_automations.png)
+![Automatisierungen: die Liste der Regeln](../assets/img/de/124_admin_automatisierungen.png)
 
 ## Was eine Regel ist
 
@@ -53,7 +53,7 @@ Das Anlegen, Bearbeiten, Ein- und Ausschalten sowie das Löschen einer Regel wir
 
 Eine neue Regel wird **pausiert** gespeichert. Sie tut nichts, bis Sie sie einschalten.
 
-![Automatisierungen: eine Regel im Editor geöffnet](../assets/img/en/125_admin_automations_editor.png)
+![Automatisierungen: eine Regel im Editor geöffnet](../assets/img/de/125_admin_automatisierungen_editor.png)
 
 Neben den Schritten zeigt **Einfach erklärt** den Satz, als den die Regel gelesen wird, sowie eine Liste der noch zu behebenden Punkte. Klicken Sie auf einen Eintrag der Liste, um zu seinem Feld zu springen. Eine Regel mit offenen Punkten kann gespeichert werden, aber nicht eingeschaltet.
 
@@ -145,7 +145,7 @@ Wie ein Testlauf umfasst ein von Ihnen gestarteter Lauf nur die Karten, die Sie 
 
 Der Reiter **Aktivität** listet auf, was die Regeln getan haben: wann, welche Regel, welche Karte, was den Lauf ausgelöst hat, das Ergebnis und eine Zusammenfassung. Filtern Sie nach Regel, Ergebnis oder Karte; öffnen Sie eine Zeile für die Details jeder Aktion.
 
-![Automatisierungen: die Seite Aktivität](../assets/img/en/126_admin_automations_activity.png)
+![Automatisierungen: die Seite Aktivität](../assets/img/de/126_admin_automatisierungen_aktivitaet.png)
 
 Sie sehen nur die Läufe auf Karten, die Sie lesen dürfen. Ein fehlgeschlagener Lauf nennt den Grund, und seine Regel erscheint in der Regelliste unter **Benötigt Aufmerksamkeit**.
 

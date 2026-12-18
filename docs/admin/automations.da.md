@@ -2,7 +2,7 @@
 
 **Automatiseringer** (**Admin > Automatiseringer**) gør det muligt for en administrator at skrive **regler**, der holder beholdningen i orden, uden at nogen behøver at huske det: *når* noget sker med et kort, *hvis* kortet ser ud på en bestemt måde, *så* gør man noget ved det.
 
-![Automatiseringer: listen over regler](../assets/img/en/124_admin_automations.png)
+![Automatiseringer: listen over regler](../assets/img/da/124_admin_automations.png)
 
 ## Hvad en regel er
 
@@ -53,7 +53,7 @@ Oprettelse, redigering, til- og frakobling og sletning af en regel registreres i
 
 En ny regel gemmes som **På pause**. Den gør ingenting, før du slår den til.
 
-![Automatiseringer: en regel åbnet i editoren](../assets/img/en/125_admin_automations_editor.png)
+![Automatiseringer: en regel åbnet i editoren](../assets/img/da/125_admin_automations_editor.png)
 
 Ved siden af trinene viser **Med enkle ord** den sætning, reglen læses som, og en liste over det, der stadig skal rettes. Klik på et punkt på listen for at hoppe til dets felt. En regel med noget at rette kan gemmes, men den kan ikke slås til.
 
@@ -145,7 +145,7 @@ Ligesom en testkørsel dækker en kørsel, du starter, kun de kort, du kan læse
 
 Fanen **Aktivitet** viser, hvad reglerne har gjort: hvornår, hvilken regel, hvilket kort, hvad der startede kørslen, udfaldet og et resumé. Filtrer efter regel, udfald eller kort; åbn en række for detaljerne for hver handling.
 
-![Automatiseringer: siden Aktivitet](../assets/img/en/126_admin_automations_activity.png)
+![Automatiseringer: siden Aktivitet](../assets/img/da/126_admin_automations_activity.png)
 
 Du ser kun kørsler på kort, du kan læse. En mislykket kørsel angiver, hvorfor, og dens regel vises under **Kræver opmærksomhed** i listen over regler.
 

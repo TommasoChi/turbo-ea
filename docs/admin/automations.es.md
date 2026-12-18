@@ -2,7 +2,7 @@
 
 Las **Automatizaciones** (**Admin > Automatizaciones**) permiten a un administrador escribir **reglas** que mantienen el inventario en orden sin que nadie tenga que acordarse: *cuando* ocurre algo con una ficha, *si* la ficha tiene cierto aspecto, *entonces* se hace algo al respecto.
 
-![Automatizaciones: la lista de reglas](../assets/img/en/124_admin_automations.png)
+![Automatizaciones: la lista de reglas](../assets/img/es/124_admin_automatizaciones.png)
 
 ## Qué es una regla
 
@@ -53,7 +53,7 @@ Crear, editar, activar o desactivar y eliminar una regla queda registrado en el 
 
 Una regla nueva se guarda **En pausa**. No hace nada hasta que la active.
 
-![Automatizaciones: una regla abierta en el editor](../assets/img/en/125_admin_automations_editor.png)
+![Automatizaciones: una regla abierta en el editor](../assets/img/es/125_admin_automatizaciones_editor.png)
 
 Junto a los pasos, **En palabras sencillas** muestra la frase que la regla representa y una lista de lo que aún hay que corregir. Haga clic en un elemento de la lista para ir a su campo. Una regla con algo por corregir puede guardarse, pero no activarse.
 
@@ -145,7 +145,7 @@ Igual que una prueba, una ejecución que usted inicia solo cubre las fichas que 
 
 La pestaña **Actividad** lista lo que hicieron las reglas: cuándo, qué regla, qué ficha, qué inició la ejecución, el resultado y un resumen. Filtre por regla, resultado o ficha; abra una fila para ver el detalle de cada acción.
 
-![Automatizaciones: la página de Actividad](../assets/img/en/126_admin_automations_activity.png)
+![Automatizaciones: la página de Actividad](../assets/img/es/126_admin_automatizaciones_actividad.png)
 
 Solo ve las ejecuciones sobre fichas que puede leer. Una ejecución fallida indica por qué, y su regla aparece en **Requiere atención** en la lista de reglas.
 

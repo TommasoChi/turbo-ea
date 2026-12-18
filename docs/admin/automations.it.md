@@ -2,7 +2,7 @@
 
 Le **Automazioni** (**Admin > Automazioni**) permettono a un amministratore di scrivere **regole** che mantengono in ordine l'inventario senza che nessuno debba ricordarsene: *quando* accade qualcosa a una scheda, *se* la scheda ha un certo aspetto, *allora* si fa qualcosa al riguardo.
 
-![Automazioni: l'elenco delle regole](../assets/img/en/124_admin_automations.png)
+![Automazioni: l'elenco delle regole](../assets/img/it/124_admin_automazioni.png)
 
 ## Che cos'è una regola
 
@@ -53,7 +53,7 @@ Creare, modificare, attivare o disattivare ed eliminare una regola viene registr
 
 Una nuova regola viene salvata **In pausa**. Non fa nulla finché non la attivi.
 
-![Automazioni: una regola aperta nell'editor](../assets/img/en/125_admin_automations_editor.png)
+![Automazioni: una regola aperta nell'editor](../assets/img/it/125_admin_automazioni_editor.png)
 
 Accanto ai passaggi, **In parole semplici** mostra la frase che la regola rappresenta e un elenco di cose ancora da correggere. Fai clic su una voce dell'elenco per saltare al suo campo. Una regola con qualcosa da correggere può essere salvata, ma non può essere attivata.
 
@@ -145,7 +145,7 @@ Come una prova, un'esecuzione avviata da te copre solo le schede che puoi legger
 
 La scheda **Attività** elenca ciò che hanno fatto le regole: quando, quale regola, quale scheda, cosa ha avviato l'esecuzione, l'esito e un riepilogo. Filtra per regola, esito o scheda; apri una riga per il dettaglio di ogni azione.
 
-![Automazioni: la pagina Attività](../assets/img/en/126_admin_automations_activity.png)
+![Automazioni: la pagina Attività](../assets/img/it/126_admin_automazioni_attivita.png)
 
 Vedi solo le esecuzioni su schede che puoi leggere. Un'esecuzione non riuscita indica il motivo, e la sua regola compare in **Richiede attenzione** nell'elenco delle regole.
 
