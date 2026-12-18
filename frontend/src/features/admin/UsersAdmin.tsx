@@ -40,6 +40,10 @@ import type { User, SsoInvitation, AppRole } from "@/types";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { displayColumns } from "@/components/grid/displayColumns";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
 import {
   AUTH_METHOD_LABEL_KEYS,
   USER_STATUS_LABEL_KEYS,
@@ -79,6 +83,7 @@ import {
 } from "./users/userRoleManaged";
 import { defaultRoleKey } from "./users/defaultRole";
 import { WARNING_STRONG_COLOR } from "@/theme/tokens";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 interface CreateUserFormState {
   email: string;
@@ -115,6 +120,8 @@ interface UsersAdminPrefs {
   frozenColumns?: string[];
   /** colId order, owned by `useColumnOrder` (header drag + Columns tab). */
   columnOrder?: string[];
+  /** colId → px for the columns the user sized, owned by `useColumnWidths`. */
+  columnWidths?: ColumnWidths;
   sidebarWidth?: number;
   sidebarCollapsed?: boolean;
 }
@@ -140,6 +147,7 @@ function savePrefs(prefs: UsersAdminPrefs) {
 }
 
 export default function UsersAdmin() {
+  const readable = useReadableColor();
   const { t, i18n } = useTranslation(["admin", "common"]);
   const { formatDate, formatDateTime } = useDateFormat();
   const { mode } = useThemeMode();
@@ -228,6 +236,17 @@ export default function UsersAdmin() {
     order: columnOrderIds,
     onOrderChange: setColumnOrderIds,
   });
+  // Widths the user set, keyed by the grid's colId (`is_active`, not the
+  // chooser's `status`). Its own pref: AG Grid re-applies a colDef's width on
+  // every column rebuild, and this grid rebuilds on roles, invitations and
+  // every column toggle. The stored value is hand-editable, so it is sanitised.
+  const [columnWidthsMap, setColumnWidthsMap] = useState<ColumnWidths>(
+    () => sanitizeWidths(savedPrefsRef.current?.columnWidths) ?? {},
+  );
+  const columnWidths = useColumnWidths<User>(gridApiRef, {
+    widths: columnWidthsMap,
+    onWidthsChange: setColumnWidthsMap,
+  });
   // One drag can move a column *and* pin it; capture both at drag end.
   const handleDragStopped = useCallback(() => {
     columnOrder.syncFromGrid();
@@ -241,6 +260,7 @@ export default function UsersAdmin() {
       columns: Array.from(selectedColumns),
       frozenColumns,
       columnOrder: columnOrderIds,
+      columnWidths: columnWidthsMap,
       sidebarWidth,
       sidebarCollapsed,
     });
@@ -249,6 +269,7 @@ export default function UsersAdmin() {
     selectedColumns,
     frozenColumns,
     columnOrderIds,
+    columnWidthsMap,
     sidebarWidth,
     sidebarCollapsed,
   ]);
@@ -639,7 +660,7 @@ export default function UsersAdmin() {
             label={role.label}
             sx={{
               bgcolor: role.color + "22",
-              color: role.color,
+              color: readable(role.color, 0x22 / 255),
               fontWeight: 600,
               border: `1px solid ${role.color}44`,
             }}
@@ -648,7 +669,7 @@ export default function UsersAdmin() {
       }
       return <Chip size="small" label={roleKey} variant="outlined" />;
     },
-    [roleMap],
+    [roleMap, readable],
   );
 
   // Map invitations by email so we can flag invited users in the main grid.
@@ -738,7 +759,7 @@ export default function UsersAdmin() {
                 variant="body2"
                 noWrap
                 sx={{ flex: 1, minWidth: 0 }}
-                title={p.value}
+                onMouseEnter={titleWhenTruncated(p.value)}
               >
                 {p.value}
               </Typography>
@@ -881,7 +902,7 @@ export default function UsersAdmin() {
                         label={r.label}
                         sx={{
                           bgcolor: r.color + "22",
-                          color: r.color,
+                          color: readable(r.color, 0x22 / 255),
                           fontWeight: 600,
                           border: `1px solid ${r.color}44`,
                           pointerEvents: "none",
@@ -899,7 +920,7 @@ export default function UsersAdmin() {
                         label={r.label}
                         sx={{
                           bgcolor: r.color + "22",
-                          color: r.color,
+                          color: readable(r.color, 0x22 / 255),
                           fontWeight: 600,
                           border: `1px solid ${r.color}44`,
                           pointerEvents: "none",
@@ -914,7 +935,7 @@ export default function UsersAdmin() {
                         label={roleMap.get(u.role)!.label}
                         sx={{
                           bgcolor: roleMap.get(u.role)!.color + "22",
-                          color: roleMap.get(u.role)!.color,
+                          color: readable(roleMap.get(u.role)!.color, 0x22 / 255),
                           fontWeight: 600,
                           border: `1px solid ${roleMap.get(u.role)!.color}44`,
                           pointerEvents: "none",
@@ -1087,15 +1108,18 @@ export default function UsersAdmin() {
       handleResendInvitationRow,
       handleDeleteInvitation,
       handleUnlock,
+      readable,
     ],
   );
 
   const columnDefs = useMemo<ColDef<User>[]>(
     () =>
       columnOrder.applyOrder(
-        columnFreeze.applyFrozen(displayColumns(rawColumnDefs, { locale: i18n.language })),
+        columnFreeze.applyFrozen(
+          columnWidths.applyWidths(displayColumns(rawColumnDefs, { locale: i18n.language })),
+        ),
       ),
-    [rawColumnDefs, columnFreeze, columnOrder, i18n.language],
+    [rawColumnDefs, columnFreeze, columnOrder, columnWidths, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section. NOTE the two id spaces:
@@ -1211,6 +1235,8 @@ export default function UsersAdmin() {
       frozenColumns={columnFreeze.frozenColumns}
       onToggleFrozen={columnFreeze.toggleFrozen}
       onResetColumns={handleResetColumns}
+      hasCustomColumnWidths={columnWidths.hasCustomWidths}
+      onResetColumnWidths={columnWidths.resetWidths}
       columnOrderItems={columnOrderItems}
       columnOrder={columnOrder.orderedIds}
       onColumnOrderChange={setColumnOrderIds}
@@ -1354,6 +1380,7 @@ export default function UsersAdmin() {
                   gridApiRef.current = params.api;
                 }}
                 onDragStopped={handleDragStopped}
+                onColumnResized={columnWidths.onColumnResized}
                 onSelectionChanged={(e: { api: GridApi<User> }) => {
                   const rows = e.api.getSelectedRows();
                   setSelectedIds(rows.map((r) => r.id));
@@ -1469,7 +1496,7 @@ export default function UsersAdmin() {
                           label={r.label}
                           sx={{
                             bgcolor: r.color + "22",
-                            color: r.color,
+                            color: readable(r.color, 0x22 / 255),
                             fontWeight: 600,
                             border: `1px solid ${r.color}44`,
                             pointerEvents: "none",
@@ -1635,7 +1662,7 @@ export default function UsersAdmin() {
                           label={r.label}
                           sx={{
                             bgcolor: r.color + "22",
-                            color: r.color,
+                            color: readable(r.color, 0x22 / 255),
                             fontWeight: 600,
                             border: `1px solid ${r.color}44`,
                             pointerEvents: "none",
@@ -1650,7 +1677,7 @@ export default function UsersAdmin() {
                           label={roleMap.get(editForm.role)!.label}
                           sx={{
                             bgcolor: roleMap.get(editForm.role)!.color + "22",
-                            color: roleMap.get(editForm.role)!.color,
+                            color: readable(roleMap.get(editForm.role)!.color, 0x22 / 255),
                             fontWeight: 600,
                             border: `1px solid ${roleMap.get(editForm.role)!.color}44`,
                             pointerEvents: "none",

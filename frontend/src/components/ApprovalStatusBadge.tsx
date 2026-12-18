@@ -1,5 +1,7 @@
 import { useState } from "react";
 import Chip from "@mui/material/Chip";
+import { useTheme } from "@mui/material/styles";
+import { labelInk } from "@/lib/color";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import ListSubheader from "@mui/material/ListSubheader";
@@ -52,9 +54,13 @@ export default function ApprovalStatusBadge(props: Props) {
   const { status, size = "small", actions = [], onAction, onMenuOpen } = props;
   const { t } = useTranslation("common");
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const { palette } = useTheme();
   const cfg = STATUS_CONFIG[status];
   if (!cfg) return null;
 
+  const ink = cfg.color === "default"
+    ? palette.text.primary
+    : labelInk(palette[cfg.color].main, palette.mode === "dark", palette.background.default);
   const interactive =
     actions.some((a) => a === "approve" || a === "reject" || a === "reset") && onAction;
   const openMenu = (el: HTMLElement | null) => {
@@ -78,7 +84,11 @@ export default function ApprovalStatusBadge(props: Props) {
             : undefined
         }
         onClick={interactive ? (e) => openMenu(e.currentTarget) : undefined}
-        sx={interactive ? { cursor: "pointer" } : undefined}
+        sx={{
+          color: ink,
+          "& .MuiChip-icon, & .MuiChip-deleteIcon": { color: "inherit" },
+          ...(interactive && { cursor: "pointer" }),
+        }}
       />
       {interactive && (
         <ApprovalMenu

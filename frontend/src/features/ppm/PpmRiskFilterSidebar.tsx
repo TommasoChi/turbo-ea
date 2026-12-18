@@ -33,6 +33,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnOrderSection, { type ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import {
   DEFAULT_VISIBLE_RISK_COLUMNS,
@@ -178,6 +179,8 @@ interface Props {
   onResetColumnOrder?: () => void;
   /** The Actions column does not exist: it is not offered in the chooser. */
   readOnly?: boolean;
+  hasCustomColumnWidths: boolean;
+  onResetColumnWidths: () => void;
 }
 
 export default function PpmRiskFilterSidebar({
@@ -197,6 +200,8 @@ export default function PpmRiskFilterSidebar({
   onColumnOrderChange,
   onResetColumnOrder,
   readOnly = false,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
 }: Props) {
   const { t } = useTranslation("ppm");
   const [tab, setTab] = useState<0 | 1>(0);
@@ -438,16 +443,17 @@ export default function PpmRiskFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("riskGridColumnsSelected", { count: visibleColumns.size })}
                 </Typography>
-                {columnsChanged && (
-                  <Button
-                    size="small"
-                    onClick={() => onVisibleColumnsChange(new Set(DEFAULT_VISIBLE_RISK_COLUMNS))}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                    sx={SX.resetButton}
-                  >
-                    {t("common:actions.reset")}
-                  </Button>
-                )}
+                <ColumnsResetMenu
+                  label={t("common:actions.reset")}
+                  canResetColumns={columnsChanged}
+                  onResetColumns={() =>
+                    onVisibleColumnsChange(new Set(DEFAULT_VISIBLE_RISK_COLUMNS))
+                  }
+                  hasCustomWidths={hasCustomColumnWidths}
+                  onResetWidths={onResetColumnWidths}
+                  iconSize={14}
+                  sx={SX.resetButton}
+                />
               </Box>
               <FilterSectionHeader
                 label={t("riskGridColumnsSection")}

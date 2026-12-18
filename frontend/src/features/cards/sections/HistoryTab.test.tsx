@@ -27,7 +27,9 @@ vi.mock("@/hooks/useDateFormat", () => ({
 }));
 
 import { api } from "@/api/client";
+import { decomposeColor, getContrastRatio, ThemeProvider } from "@mui/material/styles";
 import { STATUS_COLORS } from "@/theme/tokens";
+import { buildTheme } from "@/theme";
 import { AuthProvider } from "@/hooks/AuthContext";
 import i18n from "@/i18n";
 import type { User } from "@/types";
@@ -44,6 +46,37 @@ function renderTab() {
 }
 
 describe("HistoryTab — approval status changes", () => {
+  it.each(["light", "dark"] as const)("keeps both changes legible over the %s row tint", async (mode) => {
+    const theme = buildTheme(mode);
+    vi.mocked(api.get).mockResolvedValue([{
+      id: "change",
+      event_type: "card.updated",
+      created_at: "2026-09-04T10:00:00Z",
+      data: { changes: { description: { old: "Old text", new: "New text" } } },
+    }]);
+    render(
+      <ThemeProvider theme={theme}>
+        <MemoryRouter>
+          <HistoryTab fsId={CARD_ID} cardType="Application" />
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+    const paper = decomposeColor(theme.palette.background.paper).values;
+    for (const [label, hue] of [["Old text", theme.palette.error.main], ["New text", theme.palette.success.main]]) {
+      const element = await screen.findByText(label);
+      const style = getComputedStyle(element);
+      const row = decomposeColor(getComputedStyle(element.parentElement!.parentElement!).backgroundColor).values;
+      const tint = decomposeColor(style.backgroundColor).values;
+      const actual = paper.map((channel, i) => {
+        const base = channel * (1 - (row[3] ?? 1)) + row[i] * (row[3] ?? 1);
+        return Math.round(base * (1 - (tint[3] ?? 1)) + tint[i] * (tint[3] ?? 1));
+      });
+      expect(getContrastRatio(style.color, `rgb(${actual.join(",")})`)).toBeGreaterThanOrEqual(4.5);
+      const rgb = decomposeColor(hue).values;
+      expect(actual).toEqual(paper.map((channel, i) => Math.round(channel * 0.9 + rgb[i] * 0.1)));
+    }
+  });
+
   it("shows current stage labels and retains unknown historical keys", async () => {
     meta.type = { key: "Application", color: "#0f7eb5", fields_schema: [], lifecycle_stages: [{ key: "pilot_stage", label: "Pilot", color: "#123456" }] };
     vi.mocked(api.get).mockResolvedValue([{ id: "stage-event", event_type: "card.updated", created_at: "2026-09-04T10:00:00Z", data: { changes: { lifecycle_stage: { old: "retired_stage", new: "pilot_stage" } } } }]);

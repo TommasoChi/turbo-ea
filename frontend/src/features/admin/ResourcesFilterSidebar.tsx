@@ -36,6 +36,7 @@ import CardPicker, { type CardOption } from "@/components/CardPicker";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -43,6 +44,7 @@ import ColumnOrderSection, {
 import { ATTACHMENT_MIME_TYPES } from "@/lib/attachmentFormats";
 import { LAYER_COLORS, STATUS_COLORS } from "@/theme";
 import type { ResourceKind } from "@/types";
+import { useStateChipSx } from "@/components/filters/stateChipSx";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Types
@@ -161,6 +163,10 @@ interface Props {
   cardTypeOptions: FilterOption[];
   categoryOptions: FilterOption[];
   creatorOptions: FilterOption[];
+  /** Whether any column width is customised (`useColumnWidths().hasCustomWidths`). */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width (`useColumnWidths().resetWidths`). */
+  onResetColumnWidths?: () => void;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -241,7 +247,10 @@ export default function ResourcesFilterSidebar({
   cardTypeOptions,
   categoryOptions,
   creatorOptions,
+  hasCustomColumnWidths = false,
+  onResetColumnWidths,
 }: Props) {
+  const chipSx = useStateChipSx();
   const { t } = useTranslation("admin");
   const [tab, setTab] = useState<0 | 1>(0);
   const [cardPickerOpen, setCardPickerOpen] = useState(false);
@@ -661,11 +670,7 @@ export default function ResourcesFilterSidebar({
                         label={t(o.labelKey)}
                         variant={selected ? "filled" : "outlined"}
                         onClick={() => setField("archived", o.id)}
-                        sx={
-                          selected
-                            ? { bgcolor: o.color, color: "common.white", borderColor: o.color }
-                            : { borderColor: o.color, color: o.color }
-                        }
+                        sx={chipSx(o.color, selected)}
                       />
                     );
                   })}
@@ -723,16 +728,15 @@ export default function ResourcesFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("resources.filters.selectedCount", { count: visibleColumns.size })}
                 </Typography>
-                {columnsChanged && onResetColumns && (
-                  <Button
-                    size="small"
-                    onClick={onResetColumns}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                    sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
-                  >
-                    {t("resources.filters.reset")}
-                  </Button>
-                )}
+                <ColumnsResetMenu
+                  label={t("resources.filters.reset")}
+                  canResetColumns={columnsChanged}
+                  onResetColumns={onResetColumns}
+                  hasCustomWidths={hasCustomColumnWidths}
+                  onResetWidths={onResetColumnWidths}
+                  iconSize={14}
+                  sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
+                />
               </Box>
               <FilterSectionHeader
                 label={t("resources.filters.columnsHint")}

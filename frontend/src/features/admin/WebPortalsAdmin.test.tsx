@@ -6,12 +6,14 @@
  * round-trips, the cards-portal display table, SSO domain gating and the
  * PPM board, which is where the page's branches live.
  */
+import { expectReadableTint } from "@/test/expectReadableTint";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 
 import i18n from "@/i18n";
 import type { WebPortal } from "@/types";
-import { alpha, createTheme } from "@mui/material/styles";
+import { RAG_COLORS } from "@/theme/tokens";
+import { alpha, createTheme, getContrastRatio } from "@mui/material/styles";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
@@ -285,11 +287,22 @@ describe("WebPortalsAdmin — the portal list", () => {
     expect(opens[0]).toHaveAttribute("href", "/portal/app-catalog");
   });
 
+  it("adjusts a type hue that passes on paper but fails on the chip tint", async () => {
+    const color = RAG_COLORS.red;
+    expect(getContrastRatio(color, createTheme().palette.background.paper)).toBeGreaterThanOrEqual(4.5);
+    withMetamodel([{ ...APPLICATION_TYPE, color }], RELATION_TYPES);
+    await renderList([CARDS_PORTAL]);
+    const chip = screen.getByText("Application").closest(".MuiChip-root")!;
+    expectReadableTint(chip, color, 0.094);
+    expect(screen.getByText("language")).toHaveStyle({ color });
+  });
+
   it("colours each portal by its card type, dark grey for a type the metamodel lacks", async () => {
     const ghost: WebPortal = { ...PPM_PORTAL, id: "p9", name: "Ghost portal", slug: "ghost", card_type: "Ghost" };
     await renderList([CARDS_PORTAL, ghost]);
     const grey = createTheme().palette.grey[700];
-    expect(screen.getByText("Application").closest(".MuiChip-root")).toHaveStyle({ color: APPLICATION_TYPE.color });
+    const application = screen.getByText("Application").closest(".MuiChip-root")!;
+    expectReadableTint(application, APPLICATION_TYPE.color, 0.094);
     expect(screen.getByText("Ghost").closest(".MuiChip-root")).toHaveStyle({
       color: grey,
       backgroundColor: alpha(grey, 0.094),

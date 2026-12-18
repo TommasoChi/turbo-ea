@@ -4,7 +4,11 @@ import userEvent from "@testing-library/user-event";
 
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
 
+import { getContrastRatio, ThemeProvider } from "@mui/material/styles";
+import { buildTheme } from "@/theme";
+import { readableTypeColor } from "@/lib/color";
 import OriginChip from "./OriginChip";
+import { ORIGIN_META } from "./originMeta";
 
 describe("OriginChip", () => {
   it.each([["web"], [null], [undefined], ["robot"]])("renders nothing for %s", (origin) => {
@@ -25,6 +29,32 @@ describe("OriginChip", () => {
     expect(chip).toHaveClass("MuiChip-outlined");
     expect(chip).toHaveClass("MuiChip-sizeSmall");
     expect(chip).toHaveAttribute("data-origin", origin);
+  });
+
+  it("keeps the origin label, icon and border legible on both papers", () => {
+    const hue = ORIGIN_META.system.color;
+    const lifted = readableTypeColor(hue, true);
+    expect(lifted).not.toBe(hue);
+
+    const light = render(<OriginChip origin="system" />);
+    const chip = light.container.querySelector(".MuiChip-root")!;
+    const ink = getComputedStyle(chip).color;
+    expect(getContrastRatio(ink, buildTheme("light").palette.background.paper)).toBeGreaterThanOrEqual(4.5);
+    expect(chip).toHaveStyle({ borderColor: ink });
+    expect(light.container.querySelector(".MuiChip-icon")).toHaveStyle({ color: ink });
+    light.unmount();
+
+    const dark = render(
+      <ThemeProvider theme={buildTheme("dark")}>
+        <OriginChip origin="system" />
+      </ThemeProvider>,
+    );
+    expect(getContrastRatio(lifted, buildTheme("dark").palette.background.paper)).toBeGreaterThanOrEqual(4.5);
+    expect(dark.container.querySelector(".MuiChip-root")).toHaveStyle({
+      color: lifted,
+      borderColor: lifted,
+    });
+    expect(dark.container.querySelector(".MuiChip-icon")).toHaveStyle({ color: lifted });
   });
 
   it("names the person and the date in a tooltip", async () => {

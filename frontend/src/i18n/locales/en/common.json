@@ -702,6 +702,8 @@
   "grid.columnOrder.a11y.dragOver": "{{label}} moved to position {{position}} of {{total}}.",
   "grid.columnOrder.a11y.dragEnd": "{{label}} dropped in position {{position}} of {{total}}.",
   "grid.columnOrder.a11y.dragCancel": "Reordering cancelled. {{label}} returned to position {{position}} of {{total}}.",
+  "grid.resetWidths": "Reset widths",
+  "grid.resetColumns": "Reset columns",
   "grid.showMatching": "Show matching",
   "grid.filterOut": "Filter out",
   "grid.copyValue": "Copy value",

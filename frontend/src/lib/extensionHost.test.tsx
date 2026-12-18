@@ -44,6 +44,10 @@ import { isAliveAtDate } from "@/lib/lifecycleAtDate";
 import { todayLifecycleMs } from "@/lib/relationLifecycle";
 import { itSourceScan } from "@/test/sourceScan";
 import type { User } from "@/types";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
+import TruncatedText from "@/components/grid/TruncatedText";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
 import {
   ExtensionBoundary,
   ExtensionSlot,
@@ -92,11 +96,11 @@ describe("extensionHost", () => {
     expect(typeof window.TurboEA?.register).toBe("function");
   });
 
-  it("exposes DependencyGraph through UI SDK 1.19", () => {
+  it("keeps the UI SDK 1.19 DependencyGraph on the 1.47 host", () => {
     initExtensionHost();
 
-    expect(UI_SDK_VERSION).toBe("1.19");
-    expect(window.TurboEA?.sdk.uiSdkVersion).toBe("1.19");
+    expect(UI_SDK_VERSION).toBe("1.47");
+    expect(window.TurboEA?.sdk.uiSdkVersion).toBe("1.47");
     expect(window.TurboEA?.sdk.DependencyGraph).toBe(ExtensionDependencyGraph);
   });
 
@@ -136,7 +140,7 @@ describe("extensionHost", () => {
       "data-layer-overrides",
       JSON.stringify({ typeGroups: { DataObject: "data_object" } }),
     );
-    expect(UI_SDK_VERSION).toBe("1.19");
+    expect(UI_SDK_VERSION).toBe("1.47");
   });
 
   it("forwards uniform group sizing without changing UI SDK version", async () => {
@@ -152,7 +156,7 @@ describe("extensionHost", () => {
       "data-layer-overrides",
       JSON.stringify({ groupSizeMode: "uniform" }),
     );
-    expect(UI_SDK_VERSION).toBe("1.19");
+    expect(UI_SDK_VERSION).toBe("1.47");
   });
 
   it("exposes the SDK 1.6–1.8 report/dashboard surface", () => {
@@ -238,6 +242,7 @@ describe("extensionHost", () => {
     expect(sdk.FilterSectionHeader).toBeDefined();
     expect(sdk.FilterCheckboxList).toBeDefined();
     expect(sdk.ColumnFreezeToggle).toBeDefined();
+    expect(sdk.ColumnsResetMenu).toBe(ColumnsResetMenu);
     expect(typeof sdk.loadReportExport).toBe("function");
     // 1.25 — the card-detail lifecycle line plus gantt arrow routing.
     expect(sdk.LifecycleSection).toBeTruthy();
@@ -336,6 +341,9 @@ describe("extensionHost", () => {
     // SDK 1.18 — the documented grid-template hooks ride the same chunk.
     expect(typeof loaded.useColumnFreeze).toBe("function");
     expect(typeof loaded.useColumnOrder).toBe("function");
+    expect(loaded.useColumnWidths).toBe(useColumnWidths);
+    expect(loaded.TruncatedText).toBe(TruncatedText);
+    expect(loaded.titleWhenTruncated).toBe(titleWhenTruncated);
     // SDK 1.22 — the shared cell context-menu hook rides it too.
     expect(typeof loaded.useCellContextMenu).toBe("function");
     // SDK 1.30 — the drag-fill hook, so an extension grid with editable
@@ -799,7 +807,7 @@ describe("extensionHost", () => {
 
   it("pins the current UI SDK version", () => {
     // The fork keeps the SDK version pinned while incorporating upstream surfaces.
-    expect(UI_SDK_VERSION).toBe("1.19");
+    expect(UI_SDK_VERSION).toBe("1.47");
   });
 
   it("exposes the SDK 1.45 metamodel hook, label resolvers and in-effect rule", () => {

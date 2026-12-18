@@ -8,6 +8,7 @@
  * sibling is mocked through the `@/` alias so the mocks also apply to an
  * out-of-tree copy of the report.
  */
+import { expectReadableTint } from "@/test/expectReadableTint";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -963,7 +964,7 @@ describe("tree tile states", () => {
     await openTree("portal");
 
     const retired = style(tile("Legacy ERP"));
-    expect([retired.opacity, retired.borderTopStyle, retired.borderTopWidth]).toEqual(["0.6", "dashed", "1.5px"]);
+    expect([retired.opacity, retired.borderTopStyle, retired.borderTopWidth]).toEqual(["1", "dashed", "1.5px"]);
     // Part of the landscape at the viewed date: drawn solid, not ghosted.
     const arrived = style(tile("Arriving Platform"));
     expect([arrived.opacity, arrived.borderTopStyle, arrived.borderTopWidth]).toEqual(["1", "solid", "1.5px"]);
@@ -971,7 +972,7 @@ describe("tree tile states", () => {
     const plain = style(tile("CRM Cloud"));
     expect([plain.opacity, plain.borderTopStyle, plain.borderTopWidth]).toEqual(["1", "solid", "1px"]);
 
-    // Dimmed by a hover elsewhere, a ghost fades further.
+    // A hover elsewhere temporarily dims both cards.
     fireEvent.mouseEnter(tile("CRM Cloud"));
     expect(style(tile("Legacy ERP")).opacity).toBe("0.4");
     expect(style(tile("Arriving Platform")).opacity).toBe("0.4");
@@ -1102,7 +1103,8 @@ describe("picker chip states", () => {
     fireEvent.click(chip("IT Component (2)"));
     await waitFor(() => expect(style(chip("All")).fontWeight).toBe("400"));
     const on = style(chip("IT Component (2)"));
-    expect([on.fontWeight, on.color, on.borderColor]).toEqual(["700", "rgb(210, 146, 112)", "rgb(210, 146, 112)"]);
+    expect([on.fontWeight, on.borderColor]).toEqual(["700", "rgb(210, 146, 112)"]);
+    expectReadableTint(chip("IT Component (2)"), ITC, 0x18 / 255);
     expect(style(chip("Application (2)")).color).not.toBe("rgb(15, 126, 181)");
   });
 });

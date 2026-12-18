@@ -38,6 +38,8 @@ import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import { labelInk } from "@/lib/color";
 import { bandColor } from "@/lib/dataQualityBands";
 import { STATUS_COLORS } from "@/theme/tokens";
 import { ImpactShine, ScoreBar } from "@/features/cards/gamification/ScoreBar";
@@ -56,6 +58,7 @@ import { useDataQualityBreakdown } from "./useDataQualityBreakdown";
 
 /** Unmet slots the tooltip names before "+N more". */
 const TOOLTIP_TOP = 3;
+const FILL_OPACITY = 0.18;
 
 export function DataQualityPill({
   value,
@@ -91,6 +94,8 @@ export function DataQualityPill({
   const { t } = useTranslation(["cards", "common"]);
   const v = Math.max(0, Math.min(100, Math.round(value)));
   const color = bandColor(v);
+  const { palette } = useTheme();
+  const figureInk = labelInk(color, palette.mode === "dark", palette.background.default, FILL_OPACITY);
   const explains = !!cardId;
   const open = explains ? onOpenBreakdown : undefined;
   const reduced = useReducedMotion();
@@ -212,7 +217,7 @@ export function DataQualityPill({
             height="100%"
             radius={0}
             track={false}
-            sx={{ position: "absolute", inset: 0, opacity: 0.18 }}
+            sx={{ position: "absolute", inset: 0, opacity: FILL_OPACITY }}
           />
         ) : (
           <Box
@@ -223,7 +228,7 @@ export function DataQualityPill({
               left: 0,
               width: `${v}%`,
               bgcolor: color,
-              opacity: 0.18,
+              opacity: FILL_OPACITY,
             }}
           />
         )}
@@ -236,7 +241,7 @@ export function DataQualityPill({
           className={loss && !reduced ? "dq-dim" : undefined}
           sx={{
             position: "relative",
-            color,
+            color: figureInk,
             lineHeight: 1,
             fontSize: "0.7rem",
           }}

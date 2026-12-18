@@ -47,6 +47,7 @@ import {
 import { alpha, useTheme } from "@mui/material/styles";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useMetamodel } from "@/hooks/useMetamodel";
+import { useReadableColor } from "@/hooks/useReadableColor";
 import { useReadableCardTypes } from "@/hooks/useReadableCardTypes";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useSavedReport } from "@/hooks/useSavedReport";
@@ -216,6 +217,7 @@ function ChangeBadge({
   state: BadgeState;
   t: (key: string) => string;
 }) {
+  const readable = useReadableColor();
   if (isPresentAtDate(state)) return null;
   const labelKey =
     state === "planned" ? "dependency.plannedBadge" : "dependency.retiredBadge";
@@ -230,7 +232,7 @@ function ChangeBadge({
         fontWeight: 700,
         letterSpacing: 0.4,
         bgcolor: `${color}18`,
-        color,
+        color: readable(color, 0x18 / 255),
         border: `1px solid ${color}55`,
         "& .MuiChip-label": { px: 0.6 },
       }}
@@ -519,6 +521,7 @@ export default function DependencyReport() {
   const typeLabel = useTypeLabel();
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
+  const readable = useReadableColor();
   const saved = useSavedReport("dependencies");
   const [searchParams, setSearchParams] = useSearchParams();
   const timeline = useTimeline();
@@ -1857,11 +1860,6 @@ export default function DependencyReport() {
                           borderTop: changeOutline,
                           borderRight: changeOutline,
                           borderBottom: changeOutline,
-                          // A running spotlight decides opacity on its own.
-                          ...(!isPresentAtDate(card.node.changeState) &&
-                            !pulsing && {
-                              opacity: dimmed ? 0.4 : 0.6,
-                            }),
                         }),
                       }}
                       onClick={() => toggleExpand(card.instanceId)}
@@ -2096,7 +2094,7 @@ export default function DependencyReport() {
                         fontWeight: active ? 700 : 400,
                         ...(active && {
                           bgcolor: color + "18",
-                          color: color,
+                          color: readable(color, 0x18 / 255),
                           borderColor: color,
                         }),
                       }}
@@ -2139,7 +2137,7 @@ export default function DependencyReport() {
               <Box sx={{ maxHeight: 420, overflow: "auto", px: 2.5, pb: 2 }}>
                 {pickerGroups.order.map((tk) => {
                   const items = pickerGroups.groups.get(tk)!;
-                  const color = tc(tk, types);
+                  const color = readable(tc(tk, types));
                   return (
                     <Box key={tk} sx={{ mb: 2 }}>
                       <Box
