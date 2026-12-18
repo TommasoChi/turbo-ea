@@ -43,12 +43,17 @@ function Probe() {
   return <div data-testid="probe">{pathname}</div>;
 }
 
+function StateProbe() {
+  return <div data-testid="state">{JSON.stringify(useLocation().state)}</div>;
+}
+
 const EDIT = "/admin/automations/rules/r1";
 
 function renderEditor(route = EDIT, ...permissions: string[]) {
   const page = (
     <>
       <RuleEditorPage />
+      <StateProbe />
       <Link to="/elsewhere">leave</Link>
       <Link to="/admin/automations/rules/new">go-new</Link>
       <Link to="/admin/automations/rules/r2">go-r2</Link>
@@ -284,6 +289,24 @@ describe("RuleEditorPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("Application without an owner"));
     expect(screen.getByText("The rule was saved.")).toBeInTheDocument();
+    // Shown once: a reload or a Back to this entry must not announce a save that did not just happen.
+    await waitFor(() => expect(screen.getByTestId("state")).toHaveTextContent("null"));
+  });
+
+  it("keeps the problems under the actions and the conditions when only the trigger changes", async () => {
+    mockApi.on("get", "/automations/rules/r1", {
+      ...RULE,
+      problems: [
+        { code: "action_param_required", path: "actions[0]", params: {} },
+        { code: "cron_invalid", path: "trigger.cron", params: {} },
+      ],
+    });
+    const { user } = renderEditor();
+    expect(await screen.findByText("2 things to fix")).toBeInTheDocument();
+    await user.click(await screen.findByRole("combobox", { name: "It starts" }));
+    await user.click(screen.getByRole("option", { name: "When created" }));
+    expect(await screen.findByText("1 thing to fix")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "An action is missing a value it needs." })).toBeInTheDocument();
   });
 
   it("asks before leaving with unsaved changes, and stays when declined", async () => {

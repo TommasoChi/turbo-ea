@@ -291,6 +291,11 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
       live = false;
     };
   }, [savedId, navigate, whenSettled]);
+  const savedBefore = (location.state as { saved?: boolean } | null)?.saved;
+  useEffect(() => {
+    // The notice is read once; a reload or a Back to this entry must not replay it.
+    if (savedBefore) navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [savedBefore, navigate, location.pathname, location.search]);
   useEffect(() => {
     if (pendingFocus && showMore) {
       focusField(pendingFocus);
@@ -303,7 +308,6 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
     setDraft(next);
     setServerProblems((list) => list.filter((p) => !touched.some((prefix) => isUnder(p.path, prefix))));
   };
-  const savedBefore = (location.state as { saved?: boolean } | null)?.saved;
   const { busy, notice, clearNotice, save, toggle } = useRuleActions({
     id,
     draft,
@@ -387,7 +391,8 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
               vocabulary={vocabulary}
               types={typeOptions}
               relations={relationOptions}
-              onChange={(d) => edit(d, "subject_type", "trigger", "conditions", "actions")}
+              // Conditions and actions are only cleared by a new card type; their problems stay until then.
+              onChange={(d) => edit(d, ...(d.subject_type === draft.subject_type ? ["trigger"] : ["subject_type", "trigger", "conditions", "actions"]))}
               disabled={!canManage}
             />
           </Step>

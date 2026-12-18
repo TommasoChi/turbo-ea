@@ -29,7 +29,7 @@ interface Context {
   triggerKind: string;
   disabled?: boolean;
   /** Called just before a filled row or group is removed: the root keeps what it needs to put it back. */
-  onFilledRemoved: (removed: Member, parentPath: string, index: number) => void;
+  onFilledRemoved: (removed: Member, parent: AutomationConditionGroup, parentPath: string, index: number) => void;
   /** Called with the place a row or group was removed from: focus goes there once it has rendered. */
   onRemoved: (parentPath: string, index: number) => void;
   /** A key that follows a row through every edit, so what a row shows is its own. */
@@ -160,7 +160,7 @@ function GroupEditor({ group, path, depth, ctx, onChange, onRemove }: {
     onChange({ ...group, members: group.members.map((x, j) => (j === i ? m : x)) });
   };
   const removeMember = (i: number) => {
-    if (isFilled(group.members[i])) ctx.onFilledRemoved(group.members[i], path, i);
+    if (isFilled(group.members[i])) ctx.onFilledRemoved(group.members[i], group, path, i);
     ctx.onRemoved(path, i);
     onChange({ ...group, members: group.members.filter((_, j) => j !== i) });
   };
@@ -234,25 +234,34 @@ interface Props extends Omit<Context, "onFilledRemoved" | "onRemoved" | "keyOf" 
   onChange: (group: AutomationConditionGroup) => void;
 }
 
-const indicesOf = (path: string) => [...path.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+const ROOT = "root";
 
-/** Puts a removed row or group back at its index in the group it came from; the end of the root when that group is gone. */
-function insertAt(root: AutomationConditionGroup, parentPath: string, index: number, member: Member): AutomationConditionGroup {
-  const put = (g: AutomationConditionGroup, rest: number[]): AutomationConditionGroup | null => {
-    if (!rest.length) {
+/** Puts a removed row or group back at its index in the group it came from, found by its key; the end of the root when that group is gone. */
+function insertInto(
+  root: AutomationConditionGroup,
+  parentKey: string,
+  keyOf: (m: Member) => string,
+  index: number,
+  member: Member,
+): AutomationConditionGroup {
+  const put = (g: AutomationConditionGroup, key: string): AutomationConditionGroup | null => {
+    if (key === parentKey) {
       const at = Math.min(index, g.members.length);
       return { ...g, members: [...g.members.slice(0, at), member, ...g.members.slice(at)] };
     }
-    const child = g.members[rest[0]];
-    const inner = child && isGroup(child) ? put(child, rest.slice(1)) : null;
-    return inner && { ...g, members: g.members.map((m, j) => (j === rest[0] ? inner : m)) };
+    for (const [j, m] of g.members.entries()) {
+      const inner = isGroup(m) ? put(m, keyOf(m)) : null;
+      if (inner) return { ...g, members: g.members.map((x, k) => (k === j ? inner : x)) };
+    }
+    return null;
   };
-  return put(root, indicesOf(parentPath)) ?? { ...root, members: [...root.members, member] };
+  return put(root, ROOT) ?? { ...root, members: [...root.members, member] };
 }
 
 interface Removed {
   member: Member;
-  parentPath: string;
+  /** The key of the group it left (ROOT for the top one): keys follow a group through edits, an index path does not. */
+  parentKey: string;
   index: number;
 }
 
@@ -277,7 +286,8 @@ export default function ConditionBuilder({ group, onChange, ...rest }: Props) {
     ...rest,
     keyOf,
     inherit: (from, to) => keys.current.set(to, keyOf(from)),
-    onFilledRemoved: (member, parentPath, index) => setUndo({ member, parentPath, index }),
+    onFilledRemoved: (member, parent, parentPath, index) =>
+      setUndo({ member, parentKey: parentPath === "conditions" ? ROOT : keyOf(parent), index }),
     onRemoved: (parentPath, index) => {
       focusAfter.current = { parentPath, index };
     },
@@ -305,7 +315,7 @@ export default function ConditionBuilder({ group, onChange, ...rest }: Props) {
             color="inherit"
             size="small"
             onClick={() => {
-              if (undo) onChange(insertAt(group, undo.parentPath, undo.index, undo.member));
+              if (undo) onChange(insertInto(group, undo.parentKey, keyOf, undo.index, undo.member));
               setUndo(null);
             }}
           >

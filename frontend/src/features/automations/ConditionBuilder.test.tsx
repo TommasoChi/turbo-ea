@@ -166,13 +166,39 @@ describe("ConditionBuilder", () => {
     expect(screen.getByRole("button", { name: "Add condition" })).toHaveFocus();
   });
 
+  it("puts a removed row back into its own group when an empty row is removed after it", async () => {
+    const user = userEvent.setup();
+    const x = { field: "name", op: "is", value: "x" };
+    const y = { field: "name", op: "is", value: "y" };
+    render(
+      <Harness
+        initial={{
+          mode: "all",
+          members: [
+            { field: "name", op: "is", value: "a" },
+            { field: "", op: "", value: "" },
+            { mode: "all", members: [x] },
+            { mode: "any", members: [y] },
+          ],
+        }}
+      />,
+    );
+    await user.click(within(screen.getAllByRole("group", { name: "Nested conditions" })[0]).getByRole("button", { name: "Remove condition" }));
+    await user.click(screen.getAllByRole("button", { name: "Remove condition" })[1]);
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(group().members.slice(1)).toEqual([
+      { mode: "all", members: [x] },
+      { mode: "any", members: [y] },
+    ]);
+  });
+
   it("keeps Undo on offer for at least ten seconds", () => {
     vi.useFakeTimers();
     try {
       render(<Harness initial={{ mode: "all", members: [{ field: "name", op: "is", value: "a" }] }} />);
       fireEvent.click(screen.getByRole("button", { name: "Remove condition" }));
       act(() => {
-        vi.advanceTimersByTime(9500);
+        vi.advanceTimersByTime(10000);
       });
       expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
     } finally {
