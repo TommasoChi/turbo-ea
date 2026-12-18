@@ -137,15 +137,33 @@ const TIME_MODEL = "timeModel";
 const TECHNICAL_SUITABILITY = "technicalSuitability";
 const FUNCTIONAL_SUITABILITY = "functionalSuitability";
 
-function hasSingleSelect(type: CardType | undefined, key: string): boolean {
+const LOCATION = "location";
+const HEAD_COUNT = "headCount";
+
+function hasField(type: CardType | undefined, key: string, fieldType = "single_select"): boolean {
   return (type?.fields_schema ?? []).some((section) =>
-    (section.fields ?? []).some((field) => field.key === key && field.type === "single_select"),
+    (section.fields ?? []).some((field) => field.key === key && field.type === fieldType),
   );
+}
+
+function organizationMap(organization: CardType | undefined): ChartPreset | null {
+  if (!hasField(organization, LOCATION, "text")) return null;
+  return {
+    id: "organization_map",
+    config: {
+      query: { card_type: ORGANIZATION, group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: LOCATION,
+      ...(hasField(organization, HEAD_COUNT, "number") ? { size_field: HEAD_COUNT } : {}),
+      title_key: "dashboard.preset.organizationMap",
+    },
+  };
 }
 
 function assessmentPresets(application: CardType | undefined): ChartPreset[] {
   const out: ChartPreset[] = [];
-  if (hasSingleSelect(application, TIME_MODEL)) {
+  if (hasField(application, TIME_MODEL)) {
     out.push({
       id: "time_model",
       config: {
@@ -156,7 +174,7 @@ function assessmentPresets(application: CardType | undefined): ChartPreset[] {
       },
     });
   }
-  if (hasSingleSelect(application, TECHNICAL_SUITABILITY) && hasSingleSelect(application, FUNCTIONAL_SUITABILITY)) {
+  if (hasField(application, TECHNICAL_SUITABILITY) && hasField(application, FUNCTIONAL_SUITABILITY)) {
     out.push({
       id: "application_fit",
       config: {
@@ -247,6 +265,8 @@ export function presetsFor(types: CardType[], relationTypes: RelationType[]): Ch
       },
     });
   }
+  const map = organizationMap(organization);
+  if (map) out.push(map);
   // Rates read against bands: red below 50 %, amber to 80 %, green above.
   if (visibleTypes.length > 0) {
     out.push({

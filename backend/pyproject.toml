@@ -97,7 +97,7 @@ include = ["app*"]
 # `validate_exchange` -- `POST /archimate/validate`, diagram create/update)
 # raises `FileNotFoundError` the first time it runs.
 [tool.setuptools.package-data]
-"app.services" = ["data/*.json", "data/*.pack"]
+"app.services" = ["data/*.json", "data/*.pack", "data/*.gz"]
 "app.services.archimate" = ["*.json", "viewpoint_examples/*.xml"]
 
 [build-system]

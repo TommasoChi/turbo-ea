@@ -1488,6 +1488,10 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
         exc.errors(),
         custom_encoder={float: lambda f: f if math.isfinite(f) else str(f)},
     )
+    # A rejected full layout or map query may contain a now-private branch.
+    if "dashboards" in getattr(_request.scope.get("route"), "tags", ()):
+        for error in errors:
+            error.pop("input", None)
     return JSONResponse(status_code=422, content={"detail": errors})
 
 

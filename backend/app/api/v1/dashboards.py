@@ -2,7 +2,7 @@
 
 Reads: the list of dashboards the caller sees, the generic aggregation the
 Chart / KPI widgets draw from (``/query``, ``/kpi``, ``/kpi-history``), the bubble
-chart (``/points``) and the Data quality leaderboard (``/leaderboard``)
+chart (``/points``), map (``/places``), calendar and Data quality leaderboard (``/leaderboard``)
 use the caller's ``CardReadScope`` in module mode. Writes need
 ``admin.dashboards`` and each records one Security & admin log row.
 
@@ -27,9 +27,11 @@ from app.database import get_db
 from app.models.dashboard import Dashboard
 from app.models.user import User
 from app.schemas.dashboard import (
+    DashboardBranch,
     DashboardCalendarResponse,
     DashboardCreate,
     DashboardDuplicate,
+    DashboardPlacesResponse,
     DashboardPointsResponse,
     DashboardUpdate,
     LeaderboardParams,
@@ -51,6 +53,13 @@ from app.services.dashboard_defaults import (
     default_widgets,
 )
 from app.services.dashboard_leaderboard import LeaderboardError, leaderboard
+from app.services.dashboard_places import (
+    BENEATH_MAX,
+    MapAccess,
+    resolve_places,
+    run_branches,
+    run_places,
+)
 from app.services.dashboard_points import DEFAULT_TOP, MAX_TOP, resolve_points, run_points
 from app.services.dashboard_query import (
     DashboardQuery,
@@ -122,10 +131,14 @@ async def _prepare(
     return await _gate(db, user, lambda: resolve_query(db, query), lambda r: r.metric_is_cost)
 
 
-async def _load(db: AsyncSession, dashboard_id: uuid.UUID) -> Dashboard:
-    dashboard = (
-        await db.execute(select(Dashboard).where(Dashboard.id == dashboard_id))
-    ).scalar_one_or_none()
+async def _load(
+    db: AsyncSession, dashboard_id: uuid.UUID, *, lock_widgets: bool = False
+) -> Dashboard:
+    stmt = select(Dashboard).where(Dashboard.id == dashboard_id)
+    if lock_widgets:
+        # A waiting layout save must recheck the branch committed by the preceding editor.
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    dashboard = (await db.execute(stmt)).scalar_one_or_none()
     if dashboard is None:
         raise HTTPException(404, "Dashboard not found")
     return dashboard
@@ -134,6 +147,15 @@ async def _load(db: AsyncSession, dashboard_id: uuid.UUID) -> Dashboard:
 async def _checked_roles(db: AsyncSession, keys: list[str]) -> list[str]:
     try:
         return await svc.check_allowed_roles(db, keys)
+    except svc.DashboardError as exc:
+        raise HTTPException(exc.status, exc.code) from exc
+
+
+async def _checked_widgets(
+    db: AsyncSession, user: User, previous: list[dict], incoming: list[dict]
+) -> list[dict]:
+    try:
+        return await svc.checked_widgets(MapAccess(db, user), previous, incoming)
     except svc.DashboardError as exc:
         raise HTTPException(exc.status, exc.code) from exc
 
@@ -185,7 +207,8 @@ async def list_dashboards(
         for d in svc.sort_dashboards(rows)
         if svc.can_see(d, role_key=role_key, wildcard=wildcard, can_manage=can_manage)
     ]
-    return [svc.dashboard_payload(d, can_manage=can_manage) for d in visible]
+    access = MapAccess(db, user)
+    return [await svc.reader_payload(d, access, can_manage=can_manage) for d in visible]
 
 
 @router.get("/query")
@@ -228,6 +251,50 @@ async def dashboard_points(
         lambda r: r.metric_is_cost,
     )
     return await run_points(db, resolved, read_scope, user=user, top=top)
+
+
+@router.get("/places", response_model=DashboardPlacesResponse, response_model_exclude_unset=True)
+async def dashboard_places(
+    query: Annotated[DashboardQuery, Depends(_query_params)],
+    location: Annotated[str, Query(min_length=1, max_length=100)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    size: Annotated[str | None, Query(max_length=100)] = None,
+    beneath: Annotated[str | None, Query(max_length=BENEATH_MAX)] = None,
+    exact_path: bool = False,
+):
+    """Group visible cards by city or country, optionally beneath a named path.
+
+    A numeric size sums placed cards without a sized placed descendant.
+    Costs require costs.view and are limited to the current fiscal year.
+    Saved branches use exact_path=true to disable fallback by name.
+    """
+    resolved, read_scope = await _gate(
+        db,
+        user,
+        lambda: resolve_places(db, query, location, size, beneath),
+        lambda r: r.metric_is_cost,
+    )
+    try:
+        return await run_places(db, resolved, read_scope, user=user, exact_path=exact_path)
+    except DashboardQueryError as exc:
+        raise HTTPException(400, exc.code) from exc
+
+
+@router.get("/places/branches", response_model=list[DashboardBranch])
+async def dashboard_branches(
+    query: Annotated[DashboardQuery, Depends(_query_params)],
+    location: Annotated[str, Query(min_length=1, max_length=100)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(require_permission(MANAGE_PERMISSION))],
+    size: Annotated[str | None, Query(max_length=100)] = None,
+    search: Annotated[str, Query(max_length=BENEATH_MAX)] = "",
+):
+    """Up to 50 unique readable branch paths for the dashboard map editor."""
+    resolved, read_scope = await _gate(
+        db, user, lambda: resolve_places(db, query, location, size), lambda r: r.metric_is_cost
+    )
+    return await run_branches(db, resolved, read_scope, user=user, search=search)
 
 
 @router.get("/calendar", response_model=DashboardCalendarResponse)
@@ -326,7 +393,7 @@ async def create_dashboard(
         is_hidden=False,
         sort_order=await svc.next_sort_order(db),
         allowed_roles=roles,
-        widgets=[svc.normalize_widget(w.model_dump()) for w in body.widgets],
+        widgets=await _checked_widgets(db, user, [], [w.model_dump() for w in body.widgets]),
     )
     db.add(dashboard)
     await db.flush()
@@ -343,7 +410,7 @@ async def create_dashboard(
     )
     await _capture_kpis(db, dashboard.widgets)
     await db.commit()
-    return svc.dashboard_payload(dashboard, can_manage=True)
+    return await svc.reader_payload(dashboard, MapAccess(db, user), can_manage=True)
 
 
 @router.patch("/{dashboard_id}")
@@ -354,7 +421,7 @@ async def update_dashboard(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, MANAGE_PERMISSION)
-    dashboard = await _load(db, dashboard_id)
+    dashboard = await _load(db, dashboard_id, lock_widgets=body.widgets is not None)
     updates = {
         k: v
         for k, v in body.model_dump(exclude_unset=True).items()
@@ -363,7 +430,7 @@ async def update_dashboard(
     if "allowed_roles" in updates:
         updates["allowed_roles"] = await _checked_roles(db, updates["allowed_roles"])
     if "widgets" in updates:
-        updates["widgets"] = [svc.normalize_widget(w) for w in updates["widgets"]]
+        updates["widgets"] = await _checked_widgets(db, user, dashboard.widgets, updates["widgets"])
     # The translations name the old name; a renamed dashboard reads as typed.
     if "name" in updates and updates["name"] != dashboard.name:
         updates["translations"] = {}
@@ -379,7 +446,7 @@ async def update_dashboard(
     if "widgets" in updates:
         await _capture_kpis(db, dashboard.widgets)
     await db.commit()
-    return svc.dashboard_payload(dashboard, can_manage=True)
+    return await svc.reader_payload(dashboard, MapAccess(db, user), can_manage=True)
 
 
 @router.delete("/{dashboard_id}", status_code=204)
@@ -432,7 +499,7 @@ async def duplicate_dashboard(
         context={"source": source.name, "widget_count": len(copy.widgets)},
     )
     await db.commit()
-    return svc.dashboard_payload(copy, can_manage=True)
+    return await svc.reader_payload(copy, MapAccess(db, user), can_manage=True)
 
 
 @router.post("/{dashboard_id}/reset")
@@ -458,4 +525,4 @@ async def reset_dashboard(
     changes, items = svc.audit_changes_for(before, after, labels)
     await _audit(db, user, "reset", dashboard, changes=changes, items=items)
     await db.commit()
-    return svc.dashboard_payload(dashboard, can_manage=True)
+    return await svc.reader_payload(dashboard, MapAccess(db, user), can_manage=True)

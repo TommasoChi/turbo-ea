@@ -36,6 +36,8 @@ const base: ConfigDraft = {
   secondary: "",
   yField: "",
   sizeField: "",
+  locationField: "",
+  beneath: "",
 };
 
 const TYPES: CardType[] = [

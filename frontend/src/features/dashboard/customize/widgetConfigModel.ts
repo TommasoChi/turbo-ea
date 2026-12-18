@@ -50,7 +50,8 @@ import { isModuleSource, seriesShape } from "../widgets/sourceSeries";
 /** Which form a widget's configure button opens, or null for none. */
 export type ConfigKind = "title" | "kpi" | "chart" | "activity" | "source" | "leaderboard" | "views";
 
-export function configKind(widget: Pick<DashboardWidget, "type" | "config">): ConfigKind | null {
+export function configKind(widget: Pick<DashboardWidget, "type" | "config" | "map_unavailable">): ConfigKind | null {
+  if (widget.map_unavailable) return null;
   switch (widget.type) {
     case "kpi":
       if (kpiPreset(widget.config?.metric)) return "title";
@@ -163,6 +164,11 @@ function fieldsOf(type: CardType | undefined): FieldDef[] {
 /** A type's fields a chart can group by: single selects and booleans. */
 export function dimensionFields(type: CardType | undefined): FieldDef[] {
   return fieldsOf(type).filter((f) => DIMENSION_FIELD_TYPES.has(f.type));
+}
+
+/** A type's fields a map can read a location from: one-line text fields (the backend's `LOCATION_FIELD_TYPES`). */
+export function locationFields(type: CardType | undefined): FieldDef[] {
+  return fieldsOf(type).filter((f) => f.type === "text");
 }
 
 /** A type's fields a metric can add up: numbers, percentages, and costs for cost readers. */
@@ -358,7 +364,7 @@ export function availableChartKinds(hasRelationTypes: boolean): DashboardChartKi
 }
 
 export function isSourceExcludedKind(chart: DashboardChartKind): boolean {
-  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey" || chart === "bubble" || chart === "calendar";
+  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey" || chart === "bubble" || chart === "calendar" || chart === "map";
 }
 
 /** The chart kinds a module series can be drawn as: one number on a gauge, rows on the rest. */
@@ -416,6 +422,8 @@ export interface ConfigDraft {
   secondary: KpiSecondaryChoice;
   yField: string;
   sizeField: string;
+  locationField: string;
+  beneath: string;
 }
 
 /** Split a query's flags into the plain list and the first relation-presence flag. */
@@ -481,8 +489,15 @@ export function draftFromWidget(widget: DashboardWidget): ConfigDraft {
     relationPresence,
     sparkline: config.sparkline === true,
     secondary: config.secondary === "share_of_total" || config.secondary === "base_count" ? config.secondary : "",
+    locationField: chart.locationField ?? "",
+    beneath: chart.beneath ?? "",
   };
 }
+
+// ── A map's subtree, by name path ────────────────────────────────────────
+
+/** The longest "Only beneath" path the backend takes (`dashboard_places.BENEATH_MAX`). */
+export const BENEATH_MAX = 300;
 
 const blank = (v: unknown) => v === undefined || v === null || v === "";
 
@@ -508,6 +523,16 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
     const flags = normalizeFlags(q.flags);
     if (flags) q.flags = flags;
     else delete q.flags;
+  }
+  if (kind === "chart" && chart === "map") {
+    // One dot per place, each card counted once; the location, size and
+    // subtree live beside the query.
+    delete q.relation_type;
+    delete q.group_by_2;
+    delete q.metric;
+    delete q.metric_field;
+    q.group_by = CARD_DIMENSION;
+    return q;
   }
   if (kind === "chart" && chart === "bubble") {
     // One point per card of the type, its X measure the card's own value;
@@ -772,6 +797,22 @@ function bubbleDraftProblem(kind: ConfigKind, draft: ConfigDraft, query: Dashboa
   return null;
 }
 
+/**
+ * A map's own rules, ahead of the query's (the backend's `places_problem`
+ * and `_map_problem`): the cards of one type, a location field that is a text
+ * field of it, and an "Only beneath" path the backend takes.
+ */
+function mapProblem(q: DashboardQuery, draft: ConfigDraft, ctx?: ProblemContext): string | null {
+  if (!q.card_type) return "placesNeedCardType";
+  if (draft.locationField.trim() === "") return "mapNeedsLocationField";
+  if (ctx) {
+    const type = ctx.types.find((ct) => ct.key === q.card_type);
+    if (type && !locationFields(type).some((f) => f.key === draft.locationField)) return "unknownLocationField";
+  }
+  if (draft.beneath.length > BENEATH_MAX) return "placesInvalidBeneath";
+  return null;
+}
+
 /** The i18n key (under `dashboard.config.problem.`) of the first rule a draft breaks, or null. */
 export function draftProblem(
   kind: ConfigKind,
@@ -799,6 +840,10 @@ export function draftProblem(
   }
 
   const q = cleanQuery(draftQuery(draft), kind, draft.chart);
+  if (kind === "chart" && draft.chart === "map") {
+    const problem = mapProblem(q, draft, ctx);
+    if (problem) return problem;
+  }
   const structural = bubbleDraftProblem(kind, draft, q) ?? queryProblem(q);
   if (structural) return structural;
   if (ctx) {
@@ -806,6 +851,8 @@ export function draftProblem(
     if (meta) return meta;
   }
   if (kind === "chart") {
+    // A map has no limit: its query is all there is to check.
+    if (draft.chart === "map") return null;
     const problem = dimensionProblem(draft.chart, q, widget?.config?.series);
     if (problem) return problem;
     if (draft.chart === "gauge") return gaugeProblem(draft, gaugeIsPercent(kind, draft, ctx));
@@ -839,9 +886,15 @@ function applyShowValues(config: Record<string, unknown>, draft: ConfigDraft): v
   else delete config.show_values;
 }
 
-function applyBubble(config: Record<string, unknown>, draft: ConfigDraft): void {
-  if (draft.chart !== "bubble") return;
-  config.y_field = draft.yField;
+function applyCardMeasures(config: Record<string, unknown>, draft: ConfigDraft, base: Record<string, unknown>): void {
+  if (draft.chart !== "bubble" && draft.chart !== "map") return;
+  if (draft.chart === "bubble") config.y_field = draft.yField;
+  else {
+    config.location_field = draft.locationField;
+    const branch = draft.beneath.trim();
+    // Omission tells the server to preserve a branch the reader may not see.
+    if (branch || "beneath" in base) config.beneath = branch || null;
+  }
   if (draft.sizeField) config.size_field = draft.sizeField;
 }
 
@@ -911,14 +964,14 @@ export function widgetFromDraft(
     case "chart": {
       const query = cleanQuery(draftQuery(draft), "chart", draft.chart);
       config = { query, chart: draft.chart, drill: draft.chart !== "radar" && draft.chart !== "calendar" && draft.drill };
-      if (draft.chart !== "calendar" && draft.max.trim() !== "") config.max = Number(draft.max);
+      if (draft.chart !== "calendar" && draft.chart !== "map" && draft.max.trim() !== "") config.max = Number(draft.max);
       applyGauge(config, draft, gaugeIsPercent(kind, draft, ctx));
       applyShowValues(config, draft);
-      applyBubble(config, draft);
+      applyCardMeasures(config, draft, base);
       // A built-in chart names itself by an i18n key; keep it only while the
       // chart still shows what that name says.
       if (keepsPresetTitle(base, draft.chart, query)) config.title_key = base.title_key;
-      if (draft.chart !== "calendar" && typeof base.series === "string") config.series = base.series;
+      if (draft.chart !== "calendar" && draft.chart !== "map" && typeof base.series === "string") config.series = base.series;
       break;
     }
   }

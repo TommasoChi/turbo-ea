@@ -174,6 +174,7 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
   }
 
   const isGauge = draft.chart === "gauge";
+  const isMap = draft.chart === "map";
   const isBubble = draft.chart === "bubble";
   return (
     <Stack spacing={2}>
@@ -186,13 +187,14 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
       />
       {isGauge ? (
         <GaugeFields draft={draft} set={set} percent={percent} />
-      ) : draft.chart !== "calendar" && (
+      ) : draft.chart !== "calendar" && !isMap && (
         <ChartLimit draft={draft} set={set} />
       )}
       {!isGauge && draft.chart !== "heatmap" && draft.chart !== "radar" && draft.chart !== "calendar" && (
         <FormControlLabel
+          data-testid="config-drill"
           control={<Switch checked={draft.drill} onChange={(e) => set("drill", e.target.checked)} />}
-          label={isBubble ? t("dashboard.config.drillCard") : t("dashboard.config.drill")}
+          label={isBubble || isMap ? t("dashboard.config.drillCard") : t("dashboard.config.drill")}
         />
       )}
       <ShowValuesSwitch draft={draft} set={set} />

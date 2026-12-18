@@ -11,6 +11,8 @@ import type {
   CardType,
   DashboardChartKind,
   DashboardKpiHistory,
+  DashboardPlaceRow,
+  DashboardPlacesResult,
   DashboardPointRow,
   DashboardPointsResult,
   DashboardQuery,
@@ -37,6 +39,7 @@ export const CHART_KINDS: DashboardChartKind[] = [
   "radar",
   "bubble",
   "calendar",
+  "map",
 ];
 
 /** Kinds that give every category its own hue — capped at the palette. */
@@ -77,6 +80,8 @@ export const MAX_POINTS_TOP = 500;
 export interface ChartConfig {
   yField?: string;
   sizeField?: string;
+  locationField?: string;
+  beneath?: string;
   query: DashboardQuery;
   chart: DashboardChartKind;
   drill: boolean;
@@ -146,6 +151,8 @@ export function readChartConfig(config: Record<string, unknown> | undefined): Ch
     source,
     yField: readMeasure(c.y_field),
     sizeField: readMeasure(c.size_field),
+    locationField: readMeasure(c.location_field),
+    beneath: readMeasure(c.beneath),
     thresholds: readThresholds(c.thresholds),
     goodDirection: c.good_direction === "down" ? "down" : c.good_direction === "up" ? "up" : undefined,
   };
@@ -172,6 +179,17 @@ export function pointsTop(config: Pick<ChartConfig, "max">): number {
   return Math.min(Math.max(Math.round(top), 1), MAX_POINTS_TOP);
 }
 
+function placesPath(config: ChartConfig): string | null {
+  if (!config.locationField) return null;
+  const params = new URLSearchParams({ location: config.locationField });
+  if (config.sizeField) params.set("size", config.sizeField);
+  if (config.beneath) {
+    params.set("beneath", config.beneath);
+    params.set("exact_path", "true");
+  }
+  return withQuery("/dashboards/places", config.query, params.toString());
+}
+
 /** The endpoint a chart config reads, or null for a source chart (the shared payload). */
 export function chartPath(config: ChartConfig): string | null {
   if (config.chart === "calendar") {
@@ -188,6 +206,7 @@ export function chartPath(config: ChartConfig): string | null {
     params.set("top", String(pointsTop(config)));
     return withQuery("/dashboards/points", config.query, params.toString());
   }
+  if (config.chart === "map") return placesPath(config);
   // `top` is a parameter of the endpoint, never part of the stored query.
   return withQuery("/dashboards/query", config.query, usesCardKeys(config) ? `top=${chartTop(config)}` : undefined);
 }
@@ -206,21 +225,11 @@ export interface NormalizedChartResult {
 }
 
 export function normalizeChartResult(raw: unknown, config: ChartConfig): NormalizedChartResult | null {
-  if (!raw || typeof raw !== "object") return null;
   if (config.chart === "bubble") return normalizePointsResult(raw, config);
+  if (config.chart === "map") return normalizePlacesResult(raw);
+  if (!raw || typeof raw !== "object") return null;
   if (isKpiHistory(config)) {
-    const points = Array.isArray(raw) ? raw : (raw as DashboardKpiHistory).points ?? [];
-    const rows = (points as { date: string; value: number }[]).map((p) => ({ key: p.date, value: p.value }));
-    return {
-      dimension: "date",
-      dimension2: null,
-      rows,
-      total: rows.length ? rows[rows.length - 1].value : 0,
-      labels: {},
-      fiscalYear: null,
-      fiscalYearStart: null,
-      folded: null,
-    };
+    return normalizeHistory(raw);
   }
   const r = raw as DashboardQueryResult;
   return {
@@ -229,6 +238,21 @@ export function normalizeChartResult(raw: unknown, config: ChartConfig): Normali
     rows: Array.isArray(r.rows) ? r.rows : [],
     total: typeof r.total === "number" ? r.total : 0,
     ...resultMetadata(r),
+  };
+}
+
+function normalizeHistory(raw: object): NormalizedChartResult {
+  const points = Array.isArray(raw) ? raw : (raw as DashboardKpiHistory).points ?? [];
+  const rows = (points as { date: string; value: number }[]).map((p) => ({ key: p.date, value: p.value }));
+  return {
+    dimension: "date",
+    dimension2: null,
+    rows,
+    total: rows.length ? rows[rows.length - 1].value : 0,
+    labels: {},
+    fiscalYear: null,
+    fiscalYearStart: null,
+    folded: null,
   };
 }
 
@@ -272,5 +296,73 @@ function resultMetadata(r: Partial<DashboardPointsResult>) {
       r.folded && typeof r.folded.top === "number" && typeof r.folded.cards === "number"
         ? { top: r.folded.top, cards: r.folded.cards }
         : null,
+  };
+}
+
+/** A map's answer: its places as rows, and the cards it could not place. */
+export interface NormalizedPlacesResult extends NormalizedChartResult {
+  rows: DashboardPlaceRow[];
+  /** Cards whose location names no known place, and up to ten of those texts. */
+  unplaced: { count: number; samples: string[] };
+  /** Cards with no location at all. */
+  noLocation: number;
+}
+
+/** `Number.isFinite` is already false for anything that is not a number. */
+const isFiniteNumber = (v: unknown): v is number => Number.isFinite(v);
+
+/** A place row as the server sends it (`key`), read defensively; else null. */
+function readPlace(p: unknown): DashboardPlaceRow | null {
+  // A string or a number has no `key` either: the next line turns it away.
+  if (!p) return null;
+  const r = p as Record<string, unknown>;
+  if (typeof r.key !== "string" || typeof r.name !== "string") return null;
+  if (!isFiniteNumber(r.lat) || !isFiniteNumber(r.lng) || !isFiniteNumber(r.value)) return null;
+  const cards = Array.isArray(r.cards)
+    ? (r.cards as ({ id?: unknown; name?: unknown } | null)[]).filter(
+        (c): c is { id: string; name: string } => typeof c?.id === "string" && typeof c?.name === "string",
+      )
+    : [];
+  return {
+    place: r.key,
+    name: r.name,
+    country: typeof r.country === "string" ? r.country : "",
+    lat: r.lat,
+    lng: r.lng,
+    precision: r.precision === "country" ? "country" : "city",
+    value: r.value,
+    count: isFiniteNumber(r.count) ? r.count : cards.length,
+    cards,
+  };
+}
+
+/**
+ * A `/dashboards/places` answer in the shape every chart reads: one row per
+ * place, renamed from `key` to `place` so no other chart's row guard takes
+ * it for a category, plus the cards the map could not place.
+ */
+export function normalizePlacesResult(raw: unknown): NormalizedPlacesResult | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<DashboardPlacesResult>;
+  const rows = Array.isArray(r.places)
+    ? r.places.map(readPlace).filter((p): p is DashboardPlaceRow => p !== null)
+    : [];
+  const unplaced = r.unplaced as { count?: unknown; samples?: unknown } | null | undefined;
+  return {
+    dimension: "place",
+    dimension2: null,
+    rows,
+    total: isFiniteNumber(r.total) ? r.total : rows.reduce((n, p) => n + p.count, 0),
+    labels: {},
+    fiscalYear: isFiniteNumber(r.fiscal_year) ? r.fiscal_year : null,
+    fiscalYearStart: isFiniteNumber(r.fiscal_year_start) ? r.fiscal_year_start : null,
+    folded: null,
+    unplaced: {
+      count: isFiniteNumber(unplaced?.count) ? unplaced.count : 0,
+      samples: Array.isArray(unplaced?.samples)
+        ? unplaced.samples.filter((s): s is string => typeof s === "string")
+        : [],
+    },
+    noLocation: isFiniteNumber(r.no_location) ? r.no_location : 0,
   };
 }

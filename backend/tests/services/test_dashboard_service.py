@@ -923,7 +923,7 @@ def test_horizontal_stack_needs_two_dimensions():
     )
 
 
-@pytest.mark.parametrize("chart", ["map"])
+@pytest.mark.parametrize("chart", ["unsupported"])
 def test_future_chart_kinds_are_not_exposed(chart):
     assert (
         widget_config_problem("chart", {"chart": chart, "query": {"group_by": "type"}})
@@ -944,6 +944,38 @@ def test_calendar_chart_config():
     assert (
         widget_config_problem(
             "chart", {"chart": "calendar", "source": "risks_metrics", "series": "by_level"}
+        )
+        == "source_chart_kind"
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, None),
+        ({"location_field": None}, "map_needs_location_field"),
+        ({"location_field": "l" * 101}, "map_needs_location_field"),
+        ({"size_field": 123}, "invalid_size_field"),
+        ({"size_field": "@invalid"}, "unknown_field"),
+        ({"beneath": ["private"]}, "places_invalid_beneath"),
+        ({"beneath": "z" * 301}, "places_invalid_beneath"),
+        ({"beneath": " "}, "places_invalid_beneath"),
+        ({"beneath": "12345678-2222-1234-4321-123456789012"}, "config_holds_an_id"),
+        ({"query": {"group_by": "type"}}, "places_need_card_type"),
+    ],
+)
+def test_map_chart_config(changes, expected):
+    config = {
+        "chart": "map",
+        "query": {"card_type": "Organization", "group_by": "card"},
+        "location_field": "location",
+        "size_field": "headCount",
+        "beneath": "Group / Sales",
+    }
+    assert widget_config_problem("chart", {**config, **changes}) == expected
+    assert (
+        widget_config_problem(
+            "chart", {"chart": "map", "source": "risks_metrics", "series": "by_level"}
         )
         == "source_chart_kind"
     )

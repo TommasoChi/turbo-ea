@@ -47,8 +47,13 @@ class DashboardWidgetIn(BaseModel):
     id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
     type: str = Field(min_length=1, max_length=40)
     title: str | None = Field(None, max_length=120)
-    config: dict[str, Any] = Field(default_factory=dict)
+    config: dict[str, Any] = Field(
+        default_factory=dict,
+        description="PATCH keeps an omitted map branch. Set beneath to null to clear it.",
+    )
     layout: WidgetLayout
+    # Projection only. A layout save may echo it, but the server rechecks access.
+    map_unavailable: bool | None = Field(None, exclude=True)
 
     @model_validator(mode="after")
     def _config_fits_the_type(self) -> DashboardWidgetIn:
@@ -200,3 +205,39 @@ class DashboardCalendarResponse(BaseModel):
     rows: list[DashboardCalendarRow]
     total: int
     days: int
+
+
+class PlaceCard(BaseModel):
+    id: str
+    name: str
+
+
+class DashboardBranch(PlaceCard):
+    type: str
+    path: str
+
+
+class DashboardPlace(BaseModel):
+    key: str
+    name: str
+    country: str
+    lat: float
+    lng: float
+    precision: Literal["city", "country"]
+    value: int | float
+    count: int
+    cards: list[PlaceCard]
+
+
+class UnplacedCards(BaseModel):
+    count: int
+    samples: list[str]
+
+
+class DashboardPlacesResponse(BaseModel):
+    places: list[DashboardPlace]
+    unplaced: UnplacedCards
+    no_location: int
+    total: int
+    fiscal_year: int | None = None
+    fiscal_year_start: int | None = None

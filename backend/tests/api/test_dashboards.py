@@ -853,6 +853,7 @@ class TestKpi:
         "area",
         "bubble",
         "calendar",
+        "map",
     ],
 )
 async def test_dashboard_upgrade_preserves_each_existing_kind(client, db, env, chart):
@@ -913,6 +914,7 @@ async def test_dashboard_upgrade_preserves_each_existing_kind(client, db, env, c
         "area",
         "bubble",
         "calendar",
+        "map",
     ],
 )
 async def test_new_chart_kind_can_be_saved_edited_and_reopened(client, db, env, chart):
@@ -928,6 +930,8 @@ async def test_new_chart_kind_can_be_saved_edited_and_reopened(client, db, env, 
             "metric": "sum",
             "metric_field": "users",
         }
+    elif chart == "map":
+        query = {"card_type": "Application", "group_by": "card"}
     elif chart == "calendar":
         query = {"card_type": "Application"}
     widget = {
@@ -937,6 +941,7 @@ async def test_new_chart_kind_can_be_saved_edited_and_reopened(client, db, env, 
         "config": {
             "chart": chart,
             "query": query,
+            **({"location_field": "location"} if chart == "map" else {}),
             **({"y_field": "score"} if chart == "bubble" else {}),
             "drill": False,
         },

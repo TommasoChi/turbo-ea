@@ -40,6 +40,8 @@ const base: ConfigDraft = {
   secondary: "",
   yField: "",
   sizeField: "",
+  locationField: "",
+  beneath: "",
 };
 
 function Harness({

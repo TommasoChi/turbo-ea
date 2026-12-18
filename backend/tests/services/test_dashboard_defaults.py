@@ -78,6 +78,7 @@ def test_the_chart_kinds():
         "area",
         "bubble",
         "calendar",
+        "map",
     }
     assert TWO_DIMENSION_CHARTS == {"heatmap", "sankey", "stacked_column", "stacked_bar"}
     assert TWO_DIMENSION_CHARTS <= CHART_KINDS
@@ -197,9 +198,9 @@ def test_the_overview_last_row_holds_the_quality_radar_and_the_time_donut():
     assert row[0]["x"] + row[0]["w"] == row[1]["x"]
     assert row[1]["x"] + row[1]["w"] == donut["layout"]["x"]
     assert donut["layout"]["x"] + donut["layout"]["w"] == GRID_COLUMNS
-    # The calendar is an Add-widget preset, never seeded.
+    # Neither the map nor the calendar is seeded.
     for spec in DEFAULT_DASHBOARDS.values():
-        assert "calendar" not in [w["config"].get("chart") for w in spec["widgets"]]
+        assert {"calendar", "map"}.isdisjoint(w["config"].get("chart") for w in spec["widgets"])
 
 
 @pytest.mark.parametrize(("key", "widget"), ALL_WIDGETS)

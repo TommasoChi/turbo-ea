@@ -48,6 +48,8 @@ const base: ConfigDraft = {
   secondary: "",
   yField: "",
   sizeField: "",
+  locationField: "",
+  beneath: "",
 };
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

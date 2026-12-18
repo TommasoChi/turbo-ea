@@ -49,6 +49,8 @@ import {
   keepsFlag,
   measureGroup,
   secondDimensionOptions,
+  BENEATH_MAX,
+  locationFields,
   type ConfigDraft,
 } from "./widgetConfigModel";
 
@@ -81,6 +83,8 @@ const draft = (patch: Partial<ConfigDraft> = {}): ConfigDraft => ({
   secondary: "",
   yField: "",
   sizeField: "",
+  locationField: "",
+  beneath: "",
   ...patch,
 });
 
@@ -206,10 +210,10 @@ describe("metamodel helpers", () => {
   it("drops sankey when there is no relation type to draw", () => {
     expect(availableChartKinds(true)).toContain("sankey");
     expect(availableChartKinds(false)).not.toContain("sankey");
-    expect(availableChartKinds(false)).toHaveLength(14);
-    expect(availableChartKinds(true)).toHaveLength(15);
+    expect(availableChartKinds(false)).toHaveLength(15);
+    expect(availableChartKinds(true)).toHaveLength(16);
     expect(availableChartKinds(true)).toContain("calendar");
-    expect(availableChartKinds(true)).not.toContain("map");
+    expect(availableChartKinds(true)).toContain("map");
     expect(availableChartKinds(false)).toContain("stacked_column");
   });
 });
@@ -1264,6 +1268,167 @@ describe("radar, stacked bars and area", () => {
     for (const kind of ["radar", "stacked_bar", "area"] as const) {
       expect(availableChartKinds(true)).toContain(kind);
     }
+  });
+});
+
+describe("map", () => {
+  const ORG = makeCardType({
+    key: "Organization",
+    fields_schema: [
+      makeSection({
+        fields: [
+          makeField({ key: "location", type: "text" }),
+          makeField({ key: "notes", type: "multiline_text" }),
+          makeField({ key: "headCount", type: "number" }),
+        ],
+      }),
+    ],
+  });
+  const mapCtx = { types: [...CARD_TYPES, ORG], relationTypes: RELATION_TYPES };
+  const mapDraft = (patch: Partial<ConfigDraft> = {}) =>
+    draft({ chart: "map", query: { card_type: "Organization" }, locationField: "location", ...patch });
+
+  it("offers one-line text fields as locations", () => {
+    expect(locationFields(ORG).map((f) => f.key)).toEqual(["location"]);
+    expect(locationFields(undefined)).toEqual([]);
+  });
+
+  it("is never fed by a module series", () => {
+    expect(isSourceExcludedKind("map")).toBe(true);
+    expect(sourceChartKinds("count_by_status")).not.toContain("map");
+  });
+
+  it("cleans its query to one card type counted card by card", () => {
+    expect(
+      cleanQuery(
+        {
+          card_type: "Organization",
+          group_by: "type",
+          group_by_2: "subtype",
+          relation_type: "r",
+          metric: "sum",
+          metric_field: "headCount",
+          subtype: "division",
+          flags: "stale",
+        },
+        "chart",
+        "map",
+      ),
+    ).toEqual({ card_type: "Organization", group_by: "card", subtype: "division", flags: "stale" });
+  });
+
+  it("checks its own rules ahead of the query's", () => {
+    expect(draftProblem("chart", mapDraft({ query: {} }), mapCtx)).toBe("placesNeedCardType");
+    expect(draftProblem("chart", mapDraft({ locationField: " " }), mapCtx)).toBe("mapNeedsLocationField");
+    expect(draftProblem("chart", mapDraft({ locationField: "notes" }), mapCtx)).toBe("unknownLocationField");
+    expect(draftProblem("chart", mapDraft({ locationField: "headCount" }), mapCtx)).toBe("unknownLocationField");
+    // Without the metamodel the field is taken as given; an unknown type too.
+    expect(draftProblem("chart", mapDraft({ locationField: "notes" }))).toBeNull();
+    expect(draftProblem("chart", mapDraft({ query: { card_type: "Gone" } }), { types: [], relationTypes: [] })).toBeNull();
+    expect(draftProblem("chart", mapDraft({ beneath: "x".repeat(BENEATH_MAX) }), mapCtx)).toBeNull();
+    expect(draftProblem("chart", mapDraft({ beneath: "x".repeat(BENEATH_MAX + 1) }), mapCtx)).toBe(
+      "placesInvalidBeneath",
+    );
+    // A map has no limit to get wrong.
+    expect(draftProblem("chart", mapDraft({ max: "-3" }), mapCtx)).toBeNull();
+    expect(draftProblem("chart", mapDraft(), mapCtx)).toBeNull();
+  });
+
+  it("takes any one of a type's several text fields", () => {
+    const sites = makeCardType({
+      key: "Site",
+      fields_schema: [
+        makeSection({
+          fields: [makeField({ key: "address", type: "text" }), makeField({ key: "city", type: "text" })],
+        }),
+      ],
+    });
+    const ctx = { types: [sites], relationTypes: RELATION_TYPES };
+    const siteDraft = (locationField: string) => mapDraft({ query: { card_type: "Site" }, locationField });
+    expect(draftProblem("chart", siteDraft("city"), ctx)).toBeNull();
+    expect(draftProblem("chart", siteDraft("address"), ctx)).toBeNull();
+    expect(draftProblem("chart", siteDraft("zip"), ctx)).toBe("unknownLocationField");
+  });
+
+  it("leaves another widget kind alone when its draft still says map", () => {
+    // A KPI keeps its measure, and is not asked for a card type or a location.
+    const kpiQuery = { metric: "sum", metric_field: "field:headCount", card_type: "Organization" } as const;
+    expect(cleanQuery({ ...kpiQuery }, "kpi", "map")).toEqual(cleanQuery({ ...kpiQuery }, "kpi", "bar"));
+    expect(cleanQuery({ ...kpiQuery }, "kpi", "map")).toMatchObject({ metric: "sum" });
+    const kpiDraft = draft({ chart: "map", query: {}, locationField: "" });
+    expect(draftProblem("kpi", kpiDraft)).toBe(draftProblem("kpi", { ...kpiDraft, chart: "bar" }));
+    expect(draftProblem("kpi", kpiDraft)).not.toBe("placesNeedCardType");
+  });
+
+  it("still checks the query: a flag it does not know", () => {
+    expect(draftProblem("chart", mapDraft({ flags: ["bogus"] }), mapCtx)).not.toBeNull();
+  });
+
+  it("saves its location, size and subtree beside the query, and no limit", () => {
+    const saved = widgetFromDraft(
+      widget("chart", { chart: "bar", max: 5, show_values: true }),
+      "chart",
+      mapDraft({ sizeField: "headCount", beneath: "  Group / Sales  ", max: "5", showValues: true }),
+    );
+    expect(saved.config).toEqual({
+      query: { card_type: "Organization", group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: "location",
+      size_field: "headCount",
+      beneath: "Group / Sales",
+    });
+    const plain = widgetFromDraft(widget("chart"), "chart", mapDraft({ drill: false, beneath: "   " }));
+    expect(plain.config).toEqual({
+      query: { card_type: "Organization", group_by: "card" },
+      chart: "map",
+      drill: false,
+      location_field: "location",
+    });
+  });
+
+  it("only sends an explicit clear for a previously selected branch", () => {
+    const saved = widgetFromDraft(widget("chart"), "chart", mapDraft({ beneath: "Sales" }));
+    const clear = widgetFromDraft(saved, "chart", { ...draftFromWidget(saved), beneath: "" });
+    expect(clear.config.beneath).toBeNull();
+    expect(widgetFromDraft(clear, "chart", draftFromWidget(clear)).config.beneath).toBeNull();
+    const hidden = { ...saved, map_unavailable: true };
+    expect(configKind(hidden)).toBeNull();
+  });
+
+  it.each(["Group / Sales", "A\\/B / C\\\\D", "Sales\\", "a\\\\b / c\\/d\\/e", "Solo", "/ Sales /"])(
+    "passes an existing branch through the editor without reinterpreting it: %s",
+    (beneath) => {
+      const original = widgetFromDraft(widget("chart"), "chart", mapDraft({ beneath }));
+      const reopened = draftFromWidget(original);
+      expect(reopened.beneath).toBe(beneath);
+      expect(widgetFromDraft(original, "chart", reopened).config.beneath).toBe(beneath);
+    },
+  );
+
+  it("reads them back into the draft", () => {
+    const d = draftFromWidget(
+      widget("chart", {
+        chart: "map",
+        query: { card_type: "Organization", group_by: "card" },
+        location_field: "location",
+        size_field: "headCount",
+        beneath: "Group / Sales",
+      }),
+    );
+    expect(d).toMatchObject({ chart: "map", locationField: "location", sizeField: "headCount", beneath: "Group / Sales" });
+    expect(draftFromWidget(widget("chart", { chart: "bar" }))).toMatchObject({ locationField: "", beneath: "" });
+  });
+
+  it("keeps a preset's title while the map still shows what it says", () => {
+    const preset = widget("chart", {
+      chart: "map",
+      query: { card_type: "Organization", group_by: "card" },
+      location_field: "location",
+      title_key: "dashboard.preset.organizationMap",
+    });
+    const same = widgetFromDraft(preset, "chart", draftFromWidget(preset));
+    expect(same.config.title_key).toBe("dashboard.preset.organizationMap");
   });
 });
 
