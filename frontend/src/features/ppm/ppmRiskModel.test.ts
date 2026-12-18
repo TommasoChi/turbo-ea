@@ -561,3 +561,14 @@ describe("grid prefs", () => {
     expect(defaultRiskGridPrefs()).not.toBe(defaultRiskGridPrefs());
   });
 });
+
+
+describe("permitted column defaults", () => {
+  it("ignores unavailable and unknown columns when comparing reader defaults", () => {
+    const permitted = RISK_GRID_COLUMN_IDS.filter((id) => id !== "actions");
+    expect(riskColumnsDifferFromDefault(new Set(DEFAULT_VISIBLE_RISK_COLUMNS), permitted)).toBe(false);
+    expect(riskColumnsDifferFromDefault(new Set([...DEFAULT_VISIBLE_RISK_COLUMNS, "unknown"]), permitted)).toBe(false);
+    expect(riskColumnsDifferFromDefault(new Set([...DEFAULT_VISIBLE_RISK_COLUMNS, "impact"]), permitted)).toBe(true);
+    expect(riskColumnsDifferFromDefault(new Set(["risk", "actions"]), permitted)).toBe(true);
+  });
+});

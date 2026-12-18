@@ -106,6 +106,45 @@ describe("rail", () => {
   });
 });
 
+describe("permitted columns", () => {
+  it("test_risk_columns counts only columns permitted for each initiative", async () => {
+    const { user, update } = renderSidebar({ readOnly: true });
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    const counts = () => ({
+      visible: screen.getAllByRole("checkbox").filter((box) =>
+        box.getAttribute("aria-label") !== "Select all" && (box as HTMLInputElement).checked,
+      ).length,
+      total: document.querySelectorAll("[data-column-row]").length,
+    });
+    const reader = counts();
+    expect(screen.getByText("5 columns shown")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Actions" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId("change-dot")).toHaveLength(0);
+    update({ readOnly: false });
+    const editor = counts();
+    expect([reader.visible, reader.total, editor.visible, editor.total]).toEqual([5, 7, 6, 8]);
+  });
+
+  it("selects and resets only reader columns, ignoring legacy Actions", async () => {
+    const { user, update, onVisibleColumnsChange } = renderSidebar({ readOnly: true });
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    await user.click(screen.getByText("Select all"));
+    const permitted = RISK_GRID_COLUMN_IDS.filter((id) => id !== "actions");
+    expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(new Set(permitted));
+    update({ readOnly: true, visibleColumns: new Set(RISK_GRID_COLUMN_IDS) });
+    expect(screen.getByText("7 columns shown")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select all" })).toBeChecked();
+    await user.click(screen.getByTestId("columns-reset-menu-button"));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
+    expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(
+      new Set(DEFAULT_VISIBLE_RISK_COLUMNS.filter((id) => id !== "actions")),
+    );
+    update({ readOnly: true, visibleColumns: new Set(["risk", "actions"]) });
+    expect(screen.getByRole("checkbox", { name: "Select all" })).toHaveAttribute("data-indeterminate", "false");
+  });
+});
+
 describe("tabs", () => {
   it("dots a tab only when it has changes", async () => {
     const { user } = renderSidebar();

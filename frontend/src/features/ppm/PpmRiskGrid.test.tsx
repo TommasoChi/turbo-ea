@@ -1077,3 +1077,39 @@ describe("column widths (#1514)", () => {
     });
   });
 });
+
+describe("initiative column access", () => {
+  it("keeps stored editor layout across access changes and reader layout writes", async () => {
+    const prefs = {
+      visibleColumns: ["risk", "status", "actions"],
+      columnWidths: { status: 241 },
+      frozenColumns: ["status"],
+      columnOrder: ["status", "risk"],
+      groupBy: "band",
+      sortModel: [{ colId: "status", sort: "asc" }],
+    };
+    localStorage.setItem(RISK_GRID_PREFS_KEY, JSON.stringify(prefs));
+    const props = { risks: RISKS, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onImport: vi.fn() };
+    const user = userEvent.setup();
+    const { rerender } = render(<PpmRiskGrid {...props} />);
+    const before = stored();
+    expect(gridStub.colDefs().some((c) => c.colId === "actions")).toBe(true);
+    rerender(<PpmRiskGrid {...props} readOnly />);
+    expect(gridStub.colDefs().some((c) => c.colId === "actions")).toBe(false);
+    expect(gridStub.colDef("status").width).toBe(241);
+    expect(stored()).toEqual(before);
+    await user.click(sidebar().getByRole("tab", { name: "Columns" }));
+    expect(screen.getByText("2 columns shown")).toBeInTheDocument();
+    await user.click(screen.getByText("Select all"));
+    expect(stored()).toEqual({ ...before, visibleColumns: COLUMNS });
+    expect(gridStub.colDefs().some((c) => c.colId === "actions")).toBe(false);
+    await user.click(screen.getByTestId("columns-reset-menu-button"));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
+    expect(stored().columnWidths).toEqual({ status: 241 });
+    expect(stored().visibleColumns).toEqual(COLUMNS.filter((id) => id !== "probability" && id !== "impact"));
+    expect(screen.getByText("5 columns shown")).toBeInTheDocument();
+    rerender(<PpmRiskGrid {...props} />);
+    expect(gridStub.colDefs().some((c) => c.colId === "actions")).toBe(true);
+    expect(screen.getByText("6 columns shown")).toBeInTheDocument();
+  });
+});

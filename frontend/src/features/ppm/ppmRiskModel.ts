@@ -279,12 +279,12 @@ export const DEFAULT_VISIBLE_RISK_COLUMNS: readonly string[] = RISK_GRID_COLUMN_
   (id) => id !== "probability" && id !== "impact",
 );
 
-/** True when `visible` is anything but the default column set. */
-export function riskColumnsDifferFromDefault(visible: ReadonlySet<string>): boolean {
-  return (
-    visible.size !== DEFAULT_VISIBLE_RISK_COLUMNS.length ||
-    DEFAULT_VISIBLE_RISK_COLUMNS.some((id) => !visible.has(id))
-  );
+/** Compare only permitted columns with their default visibility. */
+export function riskColumnsDifferFromDefault(
+  visible: ReadonlySet<string>,
+  permitted: readonly string[] = RISK_GRID_COLUMN_IDS,
+): boolean {
+  return permitted.some((id) => visible.has(id) !== DEFAULT_VISIBLE_RISK_COLUMNS.includes(id));
 }
 
 // ── Group by ───────────────────────────────────────────────────────────────

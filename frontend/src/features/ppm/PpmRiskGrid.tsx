@@ -165,7 +165,10 @@ export default function PpmRiskGrid({
     saveRiskGridPrefs(merged);
     // Stryker disable next-line ArrayDeclaration: any constant dependency list keeps the callback stable; it reads the latest prefs through prefsRef
   }, []);
-  const visibleColumns = useMemo(() => new Set(prefs.visibleColumns), [prefs.visibleColumns]);
+  const visibleColumns = useMemo(
+    () => new Set(prefs.visibleColumns.filter((id) => !readOnly || id !== "actions")),
+    [prefs.visibleColumns, readOnly],
+  );
 
   // ── Filters ──────────────────────────────────────────────────────────
   const [filters, setFilters] = useState<PpmRiskFilters>(EMPTY_RISK_FILTERS);
@@ -490,7 +493,12 @@ export default function PpmRiskGrid({
     owners,
     visibleColumns,
     onVisibleColumnsChange: (next: Set<string>) =>
-      persist({ visibleColumns: RISK_GRID_COLUMNS.map((c) => c.id).filter((id) => next.has(id)) }),
+      persist({
+        // A reader's layout edits must preserve the editor-only preference.
+        visibleColumns: RISK_GRID_COLUMNS.map((c) => c.id).filter((id) =>
+          readOnly && id === "actions" ? prefsRef.current.visibleColumns.includes(id) : next.has(id),
+        ),
+      }),
     frozenColumns: columnFreeze.frozenColumns,
     onToggleFrozen: columnFreeze.toggleFrozen,
     columnOrderItems,

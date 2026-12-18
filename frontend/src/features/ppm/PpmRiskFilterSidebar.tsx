@@ -41,7 +41,6 @@ import {
   LOCKED_RISK_COLUMNS,
   NO_OWNER,
   RISK_GRID_COLUMNS,
-  RISK_GRID_COLUMN_IDS,
   RISK_SCORE_BANDS,
   RISK_STATUSES,
   SIDEBAR_MAX_WIDTH,
@@ -216,8 +215,13 @@ export default function PpmRiskFilterSidebar({
   const clearKeys = (...keys: (keyof PpmRiskFilters)[]) =>
     onFiltersChange(resetFilterKeys(filters, EMPTY_RISK_FILTERS, keys));
   const activeCount = useMemo(() => activeRiskFilterCount(filters), [filters]);
-  const columnsChanged = riskColumnsDifferFromDefault(visibleColumns);
-  const allColumns = RISK_GRID_COLUMN_IDS.length;
+  const permittedColumns = RISK_GRID_COLUMNS.filter((c) => !readOnly || c.id !== "actions");
+  const permittedIds = permittedColumns.map((c) => c.id);
+  const shownColumns = new Set(permittedIds.filter((id) => visibleColumns.has(id)));
+  const defaultColumns = DEFAULT_VISIBLE_RISK_COLUMNS.filter((id) => permittedIds.includes(id));
+  const columnsChanged = riskColumnsDifferFromDefault(shownColumns, permittedIds);
+  const allColumns = permittedIds.length;
+  const lockedColumns = permittedIds.filter((id) => LOCKED_RISK_COLUMNS.has(id)).length;
 
   const toggleIn = <K extends "statuses" | "bands" | "owners">(key: K, value: string) => {
     const current = filters[key] as string[];
@@ -228,7 +232,7 @@ export default function PpmRiskFilterSidebar({
   };
 
   const toggleColumn = (id: string) => {
-    const next = new Set(visibleColumns);
+    const next = new Set(shownColumns);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     onVisibleColumnsChange(next);
@@ -441,13 +445,13 @@ export default function PpmRiskFilterSidebar({
               />
               <Box sx={SX.columnsCaption}>
                 <Typography variant="caption" color="text.secondary">
-                  {t("riskGridColumnsSelected", { count: visibleColumns.size })}
+                  {t("riskGridColumnsSelected", { count: shownColumns.size })}
                 </Typography>
                 <ColumnsResetMenu
                   label={t("common:actions.reset")}
                   canResetColumns={columnsChanged}
                   onResetColumns={() =>
-                    onVisibleColumnsChange(new Set(DEFAULT_VISIBLE_RISK_COLUMNS))
+                    onVisibleColumnsChange(new Set(defaultColumns))
                   }
                   hasCustomWidths={hasCustomColumnWidths}
                   onResetWidths={onResetColumnWidths}
@@ -460,23 +464,20 @@ export default function PpmRiskFilterSidebar({
                 icon="view_column"
                 expanded
                 onToggle={() => {}}
-                count={visibleColumns.size}
+                count={shownColumns.size}
               />
               <List dense disablePadding sx={SX.columnList}>
                 <ListItemButton
                   dense
-                  onClick={() => onVisibleColumnsChange(new Set(RISK_GRID_COLUMN_IDS))}
-                  disabled={visibleColumns.size === allColumns}
+                  onClick={() => onVisibleColumnsChange(new Set(permittedIds))}
+                  disabled={shownColumns.size === allColumns}
                   sx={SX.row}
                 >
                   <ListItemIcon sx={SX.checkboxCell}>
                     <Checkbox
                       size="small"
-                      checked={visibleColumns.size === allColumns}
-                      indeterminate={
-                        visibleColumns.size > LOCKED_RISK_COLUMNS.size &&
-                        visibleColumns.size < allColumns
-                      }
+                      checked={shownColumns.size === allColumns}
+                      indeterminate={shownColumns.size > lockedColumns && shownColumns.size < allColumns}
                       disableRipple
                       sx={SX.checkbox}
                       inputProps={{ "aria-label": t("riskGridColumnsSelectAll") }}
@@ -490,7 +491,7 @@ export default function PpmRiskFilterSidebar({
                     }
                   />
                 </ListItemButton>
-                {RISK_GRID_COLUMNS.filter((c) => !readOnly || c.id !== "actions").map((c) => {
+                {permittedColumns.map((c) => {
                   const locked = LOCKED_RISK_COLUMNS.has(c.id);
                   const label = t(c.labelKey);
                   const row = (
@@ -503,7 +504,7 @@ export default function PpmRiskFilterSidebar({
                       <ListItemIcon sx={SX.checkboxCell}>
                         <Checkbox
                           size="small"
-                          checked={visibleColumns.has(c.id)}
+                          checked={shownColumns.has(c.id)}
                           disabled={locked}
                           disableRipple
                           sx={SX.checkbox}
