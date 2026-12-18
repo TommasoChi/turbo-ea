@@ -228,6 +228,8 @@ test("a new rule with a name but no card type is refused in the editor's own wor
   await expect(page.getByRole("heading", { name: t("automations:editor.newTitle") })).toBeVisible();
   await nameBox(page).fill(`E2E no type ${randomUUID().slice(0, 8)}`);
   await page.getByRole("button", { name: t("common:actions.save") }).click();
+  // The editor lists the problem before Save, so wait for the server's refusal before checking that nothing was stored.
+  await expect(page.getByRole("alert").filter({ hasText: t("automations:notice.saveRefused", { count: 1 }) })).toBeVisible();
   await expect(panel(page).getByText(t("automations:when.cardTypeMissing"))).toBeVisible();
   await expect(page.getByText("String should have at least 1 character")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`${RULES}/rules/new$`));
