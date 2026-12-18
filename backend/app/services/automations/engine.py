@@ -41,8 +41,6 @@ from .subjects import build_subject, fetch_eol, has_change_rows, metamodel, requ
 logger = logging.getLogger("app.services.automations")
 
 PAGE_SIZE = 100
-#: How many cards a test run walks; a real scan takes the ``max_cards_per_scan`` setting.
-TEST_RUN_CAP = 5000
 #: Per-subject reports a scan keeps.
 REPORT_LIMIT = 50
 
@@ -246,32 +244,36 @@ async def _perform(
     """Open the run row, execute the actions inside a batch, fill the outcome; the run id
     (``None`` for a test run). The batch is opened only now, once the run is about to write."""
     audited = batching.needs_batch(definition)
-    handle: gateway.BatchHandle | None = None
     run_id: uuid.UUID | None = None
     card = run.card
-    if not run.dry_run:
-        if audited and batch is not None:
-            handle = await batch.provide()
-        run_id = await _store(
-            repository.open_run,
-            rule_id=str(rule["id"]),
-            execution_id=execution_id,
-            subject_id=run.card_id,
-            subject_type=card.get("type"),
-            subject_name=card.get("name"),
-            trigger_kind=trigger_kind,
-        )
-        outcome.run_id = str(run_id)
-    if run.dry_run or not audited or batch is not None:
+    # The batch opens before the run row, so a failure opening it leaves no row `running`.
+    async with contextlib.AsyncExitStack() as stack:
+        handle: gateway.BatchHandle | None = None
+        if not run.dry_run and audited:
+            if batch is not None:
+                handle = await batch.provide()
+            else:
+                label = batching.label(rule, trigger_kind)
+                handle = await stack.enter_async_context(gateway.batch(rule, label=label))
+        if not run.dry_run:
+            run_id = await _store(
+                repository.open_run,
+                rule_id=str(rule["id"]),
+                execution_id=execution_id,
+                subject_id=run.card_id,
+                subject_type=card.get("type"),
+                subject_name=card.get("name"),
+                trigger_kind=trigger_kind,
+            )
+            outcome.run_id = str(run_id)
+        before = gateway.batch_writes()
         outcome.state, outcome.error = await _execute_actions(run, definition, outcome)
-    else:
-        async with gateway.batch(rule, label=batching.label(rule, trigger_kind)) as handle:
-            outcome.state, outcome.error = await _execute_actions(run, definition, outcome)
+        # The run links to its batch only when the gateway really wrote into it: it drops
+        # an empty one.
+        if handle is not None and gateway.batch_writes() > before:
+            outcome.batch_id = handle.id
     outcome.counters = run.counters
     outcome.fired = True
-    # The run links to its batch only when it wrote something: the gateway drops an empty one.
-    if handle is not None and batching.writes_in(run.counters) > 0:
-        outcome.batch_id = handle.id
     return run_id
 
 
@@ -389,7 +391,7 @@ async def _card_subjects(
     """Every active card of the rule's type, a page at a time, as ``(page, total, subject)``:
     ``total`` is the number of cards there are. Stops after ``cap`` cards."""
     page = 1
-    seen = 0
+    seen: set[str] = set()
     while True:
         result = await gateway.search_cards(
             definition["subject_type"], page=page, page_size=PAGE_SIZE, scope=scope
@@ -398,19 +400,23 @@ async def _card_subjects(
             return
         eol = await fetch_eol([c.id for c in result.items]) if "eol" in need else None
         for card in result.items:
-            if seen >= cap:
+            # Paging is by offset over names: a rule that renames cards moves them onto a
+            # later page, where they must not run twice.
+            if card.id in seen:
+                continue
+            if len(seen) >= cap:
                 return
-            seen += 1
+            seen.add(card.id)
             yield page, result.total, await build_subject(card, need=need, eol=eol)
-        if len(result.items) < PAGE_SIZE or seen >= result.total:
+        if len(result.items) < PAGE_SIZE or page * PAGE_SIZE >= result.total:
             return
         page += 1
 
 
-async def _scan_cap(max_subjects: int | None, dry_run: bool) -> int:
+async def _scan_cap(max_subjects: int | None) -> int:
     if max_subjects is not None:
         return max_subjects
-    return TEST_RUN_CAP if dry_run else (await settings.load()).max_cards_per_scan
+    return (await settings.load()).max_cards_per_scan
 
 
 def _emit_progress(
@@ -475,7 +481,7 @@ async def scan(
     """
     definition = _definition(rule)
     result = ScanResult(execution_id=str(uuid.uuid4()))
-    cap = await _scan_cap(max_subjects, dry_run)
+    cap = await _scan_cap(max_subjects)
     held: set[str] | None = None
     if _once(definition) and not dry_run:
         held = await _store(repository.held_subject_ids, rule["id"])
@@ -596,9 +602,23 @@ def _wants(rule: dict, card: gateway.CardData, event_type: str, message: dict) -
     )
 
 
+def _without_hidden_ends(message: dict, subjects: Subjects) -> dict:
+    """The event with the name of a relation end no subject was read for left out: a card of
+    a hidden type does not exist for a rule, so its name reaches no template."""
+    data = message.get("data") or {}
+    seen = {card.id for card, _ in subjects}
+    blank = {
+        f"{end}_name": ""
+        for end in ("source", "target")
+        if data.get(f"{end}_id") and str(data[f"{end}_id"]) not in seen
+    }
+    return {**message, "data": {**data, **blank}} if blank else message
+
+
 async def _dispatch(rules: list[dict], subjects: Subjects, event_type: str, message: dict) -> None:
     """One execution per rule and delivery: a relation event runs the rule on both ends
     under the same one."""
+    message = _without_hidden_ends(message, subjects)
     executions = {r["id"]: str(uuid.uuid4()) for r in rules}
     for card, changes in subjects:
         for rule in rules:

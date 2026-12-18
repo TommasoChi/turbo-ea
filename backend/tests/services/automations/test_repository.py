@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select, update
@@ -153,7 +153,7 @@ async def test_stamp_rule_outcome_sets_time_and_outcome(db):
 
 
 async def _age(db, rule_id):
-    past = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    past = datetime(2020, 1, 1, tzinfo=UTC)
     await db.execute(
         update(AutomationRule)
         .where(AutomationRule.id == uuid.UUID(rule_id))
@@ -233,7 +233,7 @@ async def test_list_runs_filters_orders_and_limits(db):
     a = await repo.insert_rule(db, data=_data("A"), user_id=None)
     b = await repo.insert_rule(db, data=_data("B"), user_id=None)
     card = await create_card(db)
-    t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    t0 = datetime(2026, 1, 1, tzinfo=UTC)
     old = await _run(db, a["id"], subject_id=card.id, at=t0)
     new = await _run(db, a["id"], state="failed", at=t0 + timedelta(hours=1))
     other = await _run(db, b["id"], at=t0 + timedelta(hours=2))
@@ -339,7 +339,7 @@ async def test_a_card_read_through_a_stakeholder_grant_keeps_its_runs(db):
 
 async def test_run_counts_count_distinct_executions(db):
     rule = await repo.insert_rule(db, data=_data(), user_id=None)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     shared, solo, boom = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     await _run(db, rule["id"], execution_id=shared)
     await _run(db, rule["id"], execution_id=shared)

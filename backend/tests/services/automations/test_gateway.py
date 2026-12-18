@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -132,6 +132,18 @@ async def test_batch_groups_writes_and_has_automation_origin(db, env):
         (await db.execute(select(Event).where(Event.event_type == "card.updated"))).scalars().all()
     )
     assert {e.batch_id for e in events} == {batches[0].id}
+
+
+async def test_batch_writes_counts_real_writes_and_is_zero_outside_a_batch(db, env):
+    card = await create_card(db, name="One")
+    assert gateway.batch_writes() == 0
+    async with gateway.batch(RULE, label="t"):
+        assert gateway.batch_writes() == 0
+        await gateway.update_card(str(card.id), {"name": "One!"}, dry_run=False)
+        assert gateway.batch_writes() == 1
+        await gateway.update_card(str(card.id), {"name": "One!"}, dry_run=False)
+        assert gateway.batch_writes() == 1
+    assert gateway.batch_writes() == 0
 
 
 async def test_empty_batch_leaves_no_row(db, env):
@@ -445,7 +457,7 @@ async def test_get_user_and_reads(db, env):
 
 # ── Helpers for the direct tests ─────────────────────────────────────────
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 TODAY = NOW.date()
 
 

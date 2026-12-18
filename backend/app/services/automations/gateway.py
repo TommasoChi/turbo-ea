@@ -704,6 +704,12 @@ async def _close_batch(batch_id: uuid.UUID, state: _ActiveBatch, label: str) -> 
         logger.exception("Could not close automation batch %s", batch_id)
 
 
+def batch_writes() -> int:
+    """How many writes the active batch really made so far; 0 outside a batch."""
+    state = _active_batch.get()
+    return state.writes if state else 0
+
+
 def _wrote() -> None:
     state = _active_batch.get()
     if state is not None:

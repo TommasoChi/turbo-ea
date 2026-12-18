@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from contextlib import asynccontextmanager
 
 import pytest
 from sqlalchemy import func, select
@@ -11,6 +12,7 @@ from sqlalchemy import func, select
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.automation_hold import AutomationHold
 from app.models.automation_run import AutomationRun
+from app.models.card import Card
 from app.models.mutation_batch import MutationBatch
 from app.models.risk import Risk
 from app.models.todo import Todo
@@ -19,7 +21,7 @@ from app.services.automations import actions, batching, engine, gateway, subject
 from app.services.automations import repository as repo
 from app.services.automations.settings import AutomationSettings
 from app.services.card_read_scope import CardReadScope
-from tests.conftest import create_card, create_card_type
+from tests.conftest import create_card, create_card_type, create_relation
 from tests.services.automations.conftest import COST_FIELD
 
 NAME_IS_BAD = {"mode": "all", "members": [{"field": "name", "op": "contains", "value": "bad"}]}
@@ -573,11 +575,7 @@ async def test_scan_respects_cap(db, world):
     assert (result.scanned, result.fired, result.truncated) == (3, 3, True)
 
 
-async def test_scan_cap_defaults_to_the_setting_and_a_test_run_takes_the_larger_one(
-    db, world, monkeypatch
-):
-    assert engine.TEST_RUN_CAP == 5000
-
+async def test_a_real_scan_and_a_test_run_both_take_the_scan_cap_setting(db, world, monkeypatch):
     async def small():
         return AutomationSettings(fallback_user_id=None, max_cards_per_scan=2)
 
@@ -587,7 +585,7 @@ async def test_scan_cap_defaults_to_the_setting_and_a_test_run_takes_the_larger_
     real = await engine.scan(rule, trigger_kind="schedule")
     test_run = await engine.scan(rule, trigger_kind="schedule", dry_run=True)
     assert (real.scanned, real.truncated) == (2, True)
-    assert (test_run.scanned, test_run.truncated) == (3, False)
+    assert (test_run.scanned, test_run.truncated) == (2, True)
 
 
 async def test_scan_with_scope_skips_unreadable_cards(db, world):
@@ -677,3 +675,241 @@ async def test_an_event_that_is_not_a_trigger_kind_is_ignored(db, world, kind):
     card = await create_card(db)
     await engine.handle_event(_message(kind, card))
     assert await _runs(db) == []
+
+
+# --- fix round 1 ---------------------------------------------------------------
+
+
+async def _secret_type(db):
+    await create_card_type(db, key="Secret", label="Secret", is_hidden=True)
+
+
+async def test_a_relation_to_a_card_of_a_hidden_type_is_no_relation_for_a_condition(db, world):
+    await _secret_type(db)
+    conditions = {"mode": "all", "members": [{"field": "relations.app_to_itc", "op": "is_empty"}]}
+    rule = await _rule(db, conditions=conditions)
+    card = await create_card(db, name="Billing")
+    hidden = await create_card(db, card_type="Secret", name="Hidden")
+    await create_relation(db, type_key="app_to_itc", source_id=card.id, target_id=hidden.id)
+    out = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert out.matched
+
+
+async def test_a_visible_relation_still_counts_for_a_condition(db, world):
+    conditions = {"mode": "all", "members": [{"field": "relations.app_to_itc", "op": "is_empty"}]}
+    rule = await _rule(db, conditions=conditions)
+    card = await create_card(db, name="Billing")
+    itc = await create_card(db, card_type="ITComponent", name="Server")
+    await create_relation(db, type_key="app_to_itc", source_id=card.id, target_id=itc.id)
+    out = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert not out.matched
+
+
+async def test_the_name_of_a_hidden_relation_end_is_not_rendered(db, world):
+    await _secret_type(db)
+    await _rule(
+        db,
+        trigger="relation.created",
+        extra_trigger={"relation_type": "app_to_itc"},
+        actions_=[{"kind": "set_description", "template": "to:{{trigger.target_name}}"}],
+    )
+    card = await create_card(db, name="Billing")
+    hidden = await create_card(db, card_type="Secret", name="Hidden")
+    await engine.handle_event(
+        {
+            "event": "relation.created",
+            "card_id": str(card.id),
+            "data": {
+                "type": "app_to_itc",
+                "source_id": str(card.id),
+                "target_id": str(hidden.id),
+                "source_name": "Billing",
+                "target_name": "Hidden",
+            },
+        }
+    )
+    await db.refresh(card)
+    assert card.description == "to:"
+
+
+async def test_the_name_of_a_visible_relation_end_is_rendered(db, world):
+    await _rule(
+        db,
+        trigger="relation.created",
+        extra_trigger={"relation_type": "app_to_itc"},
+        actions_=[{"kind": "set_description", "template": "to:{{trigger.target_name}}"}],
+    )
+    card = await create_card(db, name="Billing")
+    itc = await create_card(db, card_type="ITComponent", name="Server")
+    await engine.handle_event(
+        {
+            "event": "relation.created",
+            "card_id": str(card.id),
+            "data": {
+                "type": "app_to_itc",
+                "source_id": str(card.id),
+                "target_id": str(itc.id),
+                "target_name": "Server",
+            },
+        }
+    )
+    await db.refresh(card)
+    assert card.description == "to:Server"
+
+
+async def _converging(db, world, kind):
+    if kind == "assign_stakeholder":
+        return {
+            "kind": kind,
+            "role": "owner",
+            "assignee": {"kind": "user", "user_id": str(world.user.id)},
+        }
+    if kind == "set_tags":
+        return {"kind": kind, "mode": "add", "tag_ids": [str(world.tag.id)]}
+    itc = await create_card(db, card_type="ITComponent", name="Server")
+    return {
+        "kind": kind,
+        "relation_type": "app_to_itc",
+        "target": {"kind": "card", "card_id": str(itc.id)},
+    }
+
+
+@pytest.mark.parametrize("kind", ["assign_stakeholder", "set_tags", "link_relation"])
+async def test_a_run_whose_writes_converged_links_no_batch_and_counts_no_write(db, world, kind):
+    rule = await _rule(db, actions_=[await _converging(db, world, kind)], once=False)
+    card = await create_card(db)
+    first = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    second = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert first.batch_id and writes_of(first) == 1
+    assert (second.state, second.batch_id) == ("done", None)
+    assert second.counters == {}
+    assert await _count(db, MutationBatch) == 1
+
+
+def writes_of(outcome):
+    return batching.writes_in(outcome.counters)
+
+
+async def test_a_failure_opening_the_batch_leaves_no_running_run(db, world, monkeypatch):
+    @asynccontextmanager
+    async def broken(rule, *, label):
+        raise RuntimeError("no batch")
+        yield
+
+    monkeypatch.setattr(gateway, "batch", broken)
+    await _rule(db)
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card))
+    assert await _runs(db) == []
+
+
+async def test_a_rename_during_a_scan_does_not_run_a_card_twice(db, world, monkeypatch):
+    monkeypatch.setattr(engine, "PAGE_SIZE", 2)
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        once=False,
+        actions_=[{"kind": "set_name", "template": "Z-", "mode": "prefix"}],
+    )
+    await _cards(db, 5)
+    await engine.scan(rule, trigger_kind="schedule")
+    names = [c.name for c in (await db.execute(select(Card))).scalars().all()]
+    assert not [n for n in names if n.startswith("Z-Z-")]
+    assert len(names) == 5
+
+
+async def test_a_run_that_writes_more_than_its_actions_rotates_the_batch_early(
+    db, world, monkeypatch
+):
+    monkeypatch.setattr(batching, "BATCH_WRITE_BUDGET", 3)
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        actions_=[
+            {
+                "kind": "create_related_card",
+                "card_type": "ITComponent",
+                "relation_type": "app_to_itc",
+                "name_template": "Part of {{card.name}}",
+            }
+        ],
+    )
+    await _cards(db, 3)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.fired, len(result.batch_ids)) == (3, 3)
+
+
+async def test_a_progress_callback_that_raises_does_not_stop_the_scan(db, world, caplog):
+    rule = await _rule(db, trigger="schedule")
+    await _cards(db, 2)
+
+    def boom(_progress):
+        raise RuntimeError("cosmetic")
+
+    with caplog.at_level(logging.ERROR, logger="app.services.automations"):
+        result = await engine.scan(rule, trigger_kind="schedule", progress=boom)
+    assert (result.scanned, result.fired) == (2, 2)
+    assert "progress callback failed" in caplog.text
+
+
+async def test_a_crash_mid_scan_still_closes_the_batch(db, world, monkeypatch):
+    rule = await _rule(db, trigger="schedule")
+    await _cards(db, 2)
+    real = engine.run_rule
+    calls = []
+
+    async def crash_on_second(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("crash")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "run_rule", crash_on_second)
+    with pytest.raises(RuntimeError):
+        await engine.scan(rule, trigger_kind="schedule")
+    batches = list((await db.execute(select(MutationBatch))).scalars().all())
+    assert len(batches) == 1 and batches[0].committed_at is not None
+
+
+async def test_one_rules_crash_does_not_stop_the_next_rule_of_an_event(db, world, monkeypatch):
+    await _rule(db, name="A first")
+    await _rule(db, name="B second")
+    real = engine.run_rule
+
+    async def crash_for_a(rule, subject, **kwargs):
+        if rule["name"] == "A first":
+            raise RuntimeError("crash")
+        return await real(rule, subject, **kwargs)
+
+    monkeypatch.setattr(engine, "run_rule", crash_for_a)
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card))
+    assert len(await _runs(db)) == 1
+
+
+async def test_one_rules_release_check_crash_does_not_stop_the_next(db, world, monkeypatch):
+    first = await _rule(db, name="A first", conditions=NAME_IS_BAD)
+    second = await _rule(db, name="B second", conditions=NAME_IS_BAD)
+    card = await create_card(db, name="fine")
+    for rule in (first, second):
+        await repo.record_hold(db, rule["id"], card.id, fingerprint="f", episode="e", run_id=None)
+    real = engine.build_subject
+    calls = []
+
+    async def crash_once(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("crash")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "build_subject", crash_once)
+    await engine.handle_event(_message("card.updated", card, changes={}))
+    assert await _count(db, AutomationHold) == 1

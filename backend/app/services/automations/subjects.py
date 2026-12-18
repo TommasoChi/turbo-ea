@@ -121,6 +121,24 @@ async def fetch_eol(card_ids: list[str]) -> dict[str, dict]:
     return {cid: dataclasses.asdict(entry) for cid, entry in resolved.items()}
 
 
+async def _visible_relations(card_id: str) -> list[dict[str, str]]:
+    """The card's relations whose far end the card read path returns: a card of a hidden
+    type does not exist for a rule, and neither does a relation to it. One read for all
+    the far ends."""
+    rows = await gateway.get_relations(card_id)
+
+    def far_end(r: gateway.RelationData) -> str:
+        return r.target_id if r.source_id == card_id else r.source_id
+
+    ends = sorted({far_end(r) for r in rows})
+    visible = {c.id for c in await gateway.get_cards(ends)} if ends else set()
+    return [
+        {"type": r.type, "source_id": r.source_id, "target_id": r.target_id}
+        for r in rows
+        if far_end(r) in visible
+    ]
+
+
 async def build_subject(
     card: gateway.CardData,
     *,
@@ -139,14 +157,7 @@ async def build_subject(
         if "stakeholders" in need
         else []
     )
-    relations = (
-        [
-            {"type": r.type, "source_id": r.source_id, "target_id": r.target_id}
-            for r in await gateway.get_relations(cid)
-        ]
-        if "relations" in need
-        else []
-    )
+    relations = await _visible_relations(cid) if "relations" in need else []
     entry: dict = {}
     if "eol" in need:
         entry = (eol if eol is not None else await fetch_eol([cid])).get(cid) or {}
