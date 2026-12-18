@@ -1017,6 +1017,17 @@ def structure_problems(rule: Any) -> list[Problem]:
     return problems
 
 
+def identity_problems(rule: Any) -> list[Problem]:
+    """A missing or over-long name, or no card type at all: a rule with these is never stored,
+    on or off (an unknown but named card type is stored paused, for a type deleted later)."""
+    if not isinstance(rule, dict):
+        return []
+    problems = _validate_name(rule.get("name"))
+    if rule.get("subject_type") == "":
+        problems.append(_p("card_type_unknown", "subject_type", subject_type=""))
+    return problems
+
+
 def role_permission_problems(rule: Any) -> list[Problem]:
     """One ``role_permission_required`` for each action that hands out a stakeholder role."""
     actions = rule.get("actions") if isinstance(rule, dict) else None

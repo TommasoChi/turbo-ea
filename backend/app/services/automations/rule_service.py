@@ -105,7 +105,7 @@ async def _restore(
     """The payload's definition with each token turned back into the card the stored rule holds.
     A card named by its id must be one the caller can read, even when the rule already holds it:
     the way to keep a card the caller cannot read is its token."""
-    if problems := model.structure_problems(payload):
+    if problems := [*model.identity_problems(payload), *model.structure_problems(payload)]:
         raise RuleInvalid(problems)
     definition = _definition(model.normalise_rule(payload))
     raw_problems = await _raw_ref_problems(db, scope, definition)

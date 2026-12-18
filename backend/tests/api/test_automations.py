@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.models.audit_log import AuditLogEntry
 from app.services.automations import repository as repo
+from app.services.automations.model import MAX_NAME_LENGTH
 from tests.api.automations_support import (  # noqa: F401 - fixtures
     automation_rule_sessions,
     automation_world,
@@ -112,6 +113,69 @@ async def test_creating_an_enabled_rule_with_problems_is_422_and_saves_nothing(c
 async def test_creating_an_enabled_valid_rule_turns_it_on(client, world):
     created = await make_rule(client, world, enabled=True)
     assert created["enabled"] is True
+
+
+UNSAVEABLE = {
+    "blank_name": (
+        {"name": "   "},
+        {"code": "name_required", "path": "name", "params": {}},
+    ),
+    "empty_name": (
+        {"name": ""},
+        {"code": "name_required", "path": "name", "params": {}},
+    ),
+    "long_name": (
+        {"name": "x" * (MAX_NAME_LENGTH + 1)},
+        {"code": "name_too_long", "path": "name", "params": {"max": MAX_NAME_LENGTH}},
+    ),
+    "empty_card_type": (
+        {"subject_type": ""},
+        {"code": "card_type_unknown", "path": "subject_type", "params": {"subject_type": ""}},
+    ),
+}
+
+
+@pytest.mark.parametrize("changes, problem", UNSAVEABLE.values(), ids=list(UNSAVEABLE))
+async def test_creating_a_nameless_or_typeless_rule_is_worded_422_and_saves_nothing(
+    client, world, db, changes, problem
+):
+    resp = await client.post(
+        f"{URL}/rules", json=rule_body(**changes), headers=world.headers["admin"]
+    )
+    assert resp.status_code == 422
+    assert resp.json() == {"detail": {"problems": [problem]}}
+    assert await repo.list_rules(db) == []
+
+
+@pytest.mark.parametrize("changes, problem", UNSAVEABLE.values(), ids=list(UNSAVEABLE))
+async def test_updating_to_a_nameless_or_typeless_rule_is_worded_422_and_keeps_the_rule(
+    client, world, db, changes, problem
+):
+    rule = await make_rule(client, world)
+    resp = await client.put(
+        f"{URL}/rules/{rule['id']}", json=rule_body(**changes), headers=world.headers["admin"]
+    )
+    assert resp.status_code == 422
+    assert resp.json() == {"detail": {"problems": [problem]}}
+    got = await client.get(f"{URL}/rules/{rule['id']}", headers=world.headers["admin"])
+    assert got.json()["name"] == "Mark new applications"
+    assert got.json()["subject_type"] == "Application"
+
+
+@pytest.mark.parametrize("changes, problem", UNSAVEABLE.values(), ids=list(UNSAVEABLE))
+async def test_test_running_a_nameless_or_typeless_draft_is_worded_422(
+    client, world, changes, problem
+):
+    resp = await client.post(
+        f"{URL}/rules/test-run", json=rule_body(**changes), headers=world.headers["admin"]
+    )
+    assert resp.status_code == 422
+    assert resp.json() == {"detail": {"problems": [problem]}}
+
+
+async def test_a_non_empty_unknown_card_type_is_still_saved_paused(client, world):
+    created = await make_rule(client, world, subject_type="Gone")
+    assert [p["code"] for p in created["problems"]] == ["card_type_unknown"]
 
 
 async def test_list_rules_carries_problems_and_warnings(client, world):

@@ -29,9 +29,11 @@ class ProblemsDetail(BaseModel):
 
 
 class RuleIn(BaseModel):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    # The rule model words an empty or over-long name (``name_required``, ``name_too_long``) and
+    # an empty card type; the schema bounds only what would cost the server to read.
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10_000)]
     description: str = Field(default="", max_length=4000)
-    subject_type: str = Field(min_length=1, max_length=100)
+    subject_type: str = Field(max_length=100)
     trigger: dict[str, Any]
     conditions: dict[str, Any] | None = None
     actions: list[dict[str, Any]] = Field(default_factory=list)
