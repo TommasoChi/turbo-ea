@@ -1448,48 +1448,18 @@ class ExtensionData:
             raise ExtensionDataError("A stakeholder assignment needs a role")
 
         async def op(db: AsyncSession) -> ExtStakeholder:
-            card = (await db.execute(select(Card).where(Card.id == cid))).scalar_one_or_none()
-            if card is None:
-                raise ExtensionDataError(f"Card {card_id} not found")
-            self._require_organization_admin(card.type)
-            await stakeholder_service.lock_stakeholder_users(db, [uid])
-            await stakeholder_service.lock_stakeholder_cards(db, [cid])
-            await db.refresh(card)
-            self._require_organization_admin(card.type)
-            if card.status == "ARCHIVED":
-                raise ExtensionDataError(f"Card {card_id} is archived")
-            user = (
-                await db.execute(
-                    select(User).where(User.id == uid).execution_options(populate_existing=True)
+            try:
+                row, _created = await stakeholder_service.assign_stakeholder(
+                    db,
+                    card_id=cid,
+                    user_id=uid,
+                    role=role_key,
+                    actor_id=acting_person_id(),
+                    check_card_type=self._require_organization_admin,
+                    event_extra={"ext": self._key},
                 )
-            ).scalar_one_or_none()
-            if user is None:
-                raise ExtensionDataError(f"User {user_id} not found")
-            if not user.is_active:
-                raise ExtensionDataError(f"User {user_id} is deactivated")
-            roles = await stakeholder_service.roles_for_type(db, card.type)
-            labels = stakeholder_service.role_labels(roles)
-            if role_key not in labels:
-                raise ExtensionDataError(
-                    f"Invalid role {role_key!r} for {card.type} "
-                    f"(one of: {', '.join(sorted(labels))})"
-                )
-            existing = await stakeholder_service.find_assignment(db, cid, uid, role_key)
-            if existing is not None:
-                return _to_ext_stakeholder(existing)
-            row = Stakeholder(card_id=cid, user_id=uid, role=role_key)
-            db.add(row)
-            await db.flush()
-            await stakeholder_service.publish_stakeholder_event(
-                db,
-                "stakeholder.added",
-                row,
-                role_label=labels[role_key],
-                user_display_name=user.display_name,
-                actor_id=acting_person_id(),
-                extra={"ext": self._key},
-            )
-            await stakeholder_service.rescore_after_stakeholder_change(db, cid)
+            except stakeholder_service.StakeholderWriteError as e:
+                raise ExtensionDataError(str(e)) from e
             return _to_ext_stakeholder(row)
 
         return await self._write(op, dry_run=dry_run, grant=STAKEHOLDER_WRITE_GRANT)
@@ -1500,32 +1470,14 @@ class ExtensionData:
         role_key = str(role or "").strip()
 
         async def op(db: AsyncSession) -> bool:
-            card = (await db.execute(select(Card).where(Card.id == cid))).scalar_one_or_none()
-            if card is not None:
-                self._require_organization_admin(card.type)
-            await stakeholder_service.lock_stakeholder_cards(db, [cid])
-            row = await stakeholder_service.find_assignment(db, cid, uid, role_key)
-            if row is None:
-                return False
-            if card is not None:
-                await db.refresh(card)
-                self._require_organization_admin(card.type)
-            await stakeholder_service.require_required_holders(db, cid, [(role_key, uid)])
-            user = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
-            roles = await stakeholder_service.roles_for_type(db, card.type) if card else []
-            labels = stakeholder_service.role_labels(roles)
-            await stakeholder_service.publish_stakeholder_event(
+            return await stakeholder_service.remove_stakeholder(
                 db,
-                "stakeholder.removed",
-                row,
-                role_label=labels.get(role_key, role_key),
-                user_display_name=user.display_name if user else None,
+                card_id=cid,
+                user_id=uid,
+                role=role_key,
                 actor_id=acting_person_id(),
-                extra={"ext": self._key},
+                check_card_type=self._require_organization_admin,
+                event_extra={"ext": self._key},
             )
-            await db.delete(row)
-            await db.flush()
-            await stakeholder_service.rescore_after_stakeholder_change(db, cid)
-            return True
 
         return await self._write(op, grant=STAKEHOLDER_WRITE_GRANT)

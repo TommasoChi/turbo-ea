@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import select
+
+from app.models.event import Event
 from app.models.stakeholder import Stakeholder
 from app.services import stakeholder_service
 from tests.conftest import (
@@ -226,3 +231,191 @@ class TestRolesForTypeLegacyFallback:
 
         roles = await stakeholder_service.roles_for_type(db, "Application")
         assert [r["key"] for r in roles] == ["lead"]
+
+
+class TestAssignAndRemove:
+    @staticmethod
+    def _allow(_type_key: str) -> None:
+        return None
+
+    @staticmethod
+    async def _env(db, *, required: bool = False):
+        await create_card_type(db, key="Application", label="Application")
+        card = await create_card(db, card_type="Application", name="Billing")
+        role = await create_stakeholder_role_def(
+            db, card_type_key="Application", key="owner", label="Owner"
+        )
+        role.is_required = required
+        user = await create_user(db, role="member", display_name="Uma")
+        await db.flush()
+        return card, user
+
+    async def test_assign_is_idempotent(self, db):
+        card, user = await self._env(db)
+        first, created = await stakeholder_service.assign_stakeholder(
+            db,
+            card_id=card.id,
+            user_id=user.id,
+            role="owner",
+            actor_id=None,
+            check_card_type=self._allow,
+        )
+        again, created_again = await stakeholder_service.assign_stakeholder(
+            db,
+            card_id=card.id,
+            user_id=user.id,
+            role="owner",
+            actor_id=None,
+            check_card_type=self._allow,
+        )
+        assert (created, created_again) == (True, False)
+        assert again.id == first.id
+        rows = (await db.execute(select(Stakeholder).where(Stakeholder.card_id == card.id))).all()
+        assert len(rows) == 1
+
+    async def test_assign_refuses_role_not_on_type(self, db):
+        card, user = await self._env(db)
+        with pytest.raises(stakeholder_service.StakeholderWriteError, match="Invalid role 'ceo'"):
+            await stakeholder_service.assign_stakeholder(
+                db,
+                card_id=card.id,
+                user_id=user.id,
+                role="ceo",
+                actor_id=None,
+                check_card_type=self._allow,
+            )
+        assert stakeholder_service.StakeholderWriteError.__mro__[1] is ValueError
+
+    async def test_remove_refuses_last_required_holder(self, db):
+        card, user = await self._env(db, required=True)
+        await stakeholder_service.assign_stakeholder(
+            db,
+            card_id=card.id,
+            user_id=user.id,
+            role="owner",
+            actor_id=None,
+            check_card_type=self._allow,
+        )
+        with pytest.raises(HTTPException) as refused:
+            await stakeholder_service.remove_stakeholder(
+                db,
+                card_id=card.id,
+                user_id=user.id,
+                role="owner",
+                actor_id=None,
+                check_card_type=self._allow,
+            )
+        assert refused.value.detail["code"] == "required_stakeholder_last_holder"
+        assert await stakeholder_service.find_assignment(db, card.id, user.id, "owner")
+
+    async def test_remove_returns_whether_a_row_went(self, db):
+        card, user = await self._env(db)
+        kwargs = {
+            "card_id": card.id,
+            "user_id": user.id,
+            "role": "owner",
+            "actor_id": None,
+            "check_card_type": self._allow,
+        }
+        assert await stakeholder_service.remove_stakeholder(db, **kwargs) is False
+        await stakeholder_service.assign_stakeholder(db, **kwargs)
+        assert await stakeholder_service.remove_stakeholder(db, **kwargs) is True
+        assert await stakeholder_service.find_assignment(db, card.id, user.id, "owner") is None
+
+    async def test_assign_publishes_event_and_rescores(self, db, monkeypatch):
+        card, user = await self._env(db)
+        rescored: list[uuid.UUID] = []
+        real = stakeholder_service.rescore_after_stakeholder_change
+
+        async def spy(session, card_id):
+            rescored.append(card_id)
+            await real(session, card_id)
+
+        monkeypatch.setattr(stakeholder_service, "rescore_after_stakeholder_change", spy)
+        actor = await create_user(db, role="admin", display_name="Ada")
+        await stakeholder_service.assign_stakeholder(
+            db,
+            card_id=card.id,
+            user_id=user.id,
+            role="owner",
+            actor_id=actor.id,
+            check_card_type=self._allow,
+        )
+        event = (
+            await db.execute(select(Event).where(Event.event_type == "stakeholder.added"))
+        ).scalar_one()
+        assert event.card_id == card.id
+        assert event.user_id == actor.id
+        assert event.data["role_label"] == "Owner"
+        assert event.data["user_display_name"] == "Uma"
+        assert rescored == [card.id]
+
+    async def test_check_card_type_refusal_writes_nothing(self, db):
+        card, user = await self._env(db)
+        seen: list[str] = []
+
+        def refuse(type_key: str) -> None:
+            seen.append(type_key)
+            raise ValueError("no")
+
+        with pytest.raises(ValueError, match="no"):
+            await stakeholder_service.assign_stakeholder(
+                db,
+                card_id=card.id,
+                user_id=user.id,
+                role="owner",
+                actor_id=None,
+                check_card_type=refuse,
+            )
+        assert seen == ["Application"]
+        assert await stakeholder_service.find_assignment(db, card.id, user.id, "owner") is None
+        assert (
+            await db.execute(select(Event).where(Event.event_type == "stakeholder.added"))
+        ).first() is None
+
+    async def test_check_card_type_runs_before_and_after_the_locks(self, db):
+        card, user = await self._env(db)
+        seen: list[str] = []
+        await stakeholder_service.assign_stakeholder(
+            db,
+            card_id=card.id,
+            user_id=user.id,
+            role="owner",
+            actor_id=None,
+            check_card_type=seen.append,
+        )
+        await stakeholder_service.remove_stakeholder(
+            db,
+            card_id=card.id,
+            user_id=user.id,
+            role="owner",
+            actor_id=None,
+            check_card_type=seen.append,
+        )
+        assert seen == ["Application"] * 4
+
+    async def test_event_extra_reaches_the_event(self, db):
+        card, user = await self._env(db)
+        kwargs = {
+            "card_id": card.id,
+            "user_id": user.id,
+            "role": "owner",
+            "actor_id": None,
+            "check_card_type": self._allow,
+            "event_extra": {"origin_tag": "x"},
+        }
+        await stakeholder_service.assign_stakeholder(db, **kwargs)
+        await stakeholder_service.remove_stakeholder(db, **kwargs)
+        events = (
+            (
+                await db.execute(
+                    select(Event).where(
+                        Event.event_type.in_(["stakeholder.added", "stakeholder.removed"])
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert {e.event_type for e in events} == {"stakeholder.added", "stakeholder.removed"}
+        assert all(e.data["origin_tag"] == "x" for e in events)
