@@ -248,6 +248,37 @@ async def test_a_rule_that_does_not_validate_is_skipped_and_named(db, monkeypatc
     assert "Broken demo rule" not in {r.name for r in await _rules(db)}
 
 
+async def test_a_rule_only_the_structure_check_refuses_is_skipped_and_named(db, monkeypatch):
+    from app.services import seed_demo_automations as module
+
+    definition = {
+        # A cron that is no text is a fault of shape: the metamodel check lets it through.
+        "trigger": {"kind": "card.created", "cron": ["x"]},
+        "conditions": {"mode": "all", "members": []},
+        "actions": [{"kind": "stop"}],
+        "options": {},
+    }
+    bad = {
+        "name": "Malformed demo rule",
+        "description": "",
+        "subject_type": "Application",
+        "template_key": None,
+        "definition": definition,
+    }
+    payload = {"name": bad["name"], "subject_type": "Application", **definition}
+    await _demo_apps(db)
+    mm = await _metamodel(db)
+    available = frozenset(model.action_kinds_available(can_grant_roles=True))
+    assert model.structure_problems(payload)
+    assert not model.validate_rule(
+        payload, mm, available_actions=available, available_triggers=model.RELEASED_TRIGGERS
+    )
+    monkeypatch.setattr(module, "RULES", [*module.RULES, bad])
+    result = await seed_demo_automations(db)
+    assert result["rules"] == 5
+    assert result["invalid"] == ["Malformed demo rule"]
+
+
 async def test_no_seeded_rule_is_enabled_and_nothing_runs(db, monkeypatch):
     async def boom(*args, **kwargs):
         raise AssertionError("the seeder must not publish an event")
