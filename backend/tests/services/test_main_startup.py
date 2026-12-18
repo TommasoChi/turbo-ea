@@ -255,6 +255,11 @@ class TestMigrateAndSeed:
                 "surveys": 6,
             },
             "app.services.seed_demo_licensing.seed_licensing_demo_data": {"cards": 4},
+            "app.services.seed_demo_automations.seed_demo_automations": {
+                "rules": 5,
+                "runs": 8,
+                "invalid": [],
+            },
             "app.services.seed_demo_security.seed_security_demo_data": {
                 "compliance_findings": 1,
                 "analysis_runs": 2,
@@ -330,6 +335,7 @@ class TestMigrateAndSeed:
             "app.services.seed_demo_logos.seed_logo_demo_data",
             "app.services.seed_demo_workspace.seed_workspace_demo_data",
             "app.services.seed_demo_licensing.seed_licensing_demo_data",
+            "app.services.seed_demo_automations.seed_demo_automations",
         ):
             boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
         collab = AsyncMock(return_value=skipped)
@@ -353,6 +359,7 @@ class TestMigrateAndSeed:
             "app.services.seed_demo_logos.seed_logo_demo_data",
             "app.services.seed_demo_workspace.seed_workspace_demo_data",
             "app.services.seed_demo_licensing.seed_licensing_demo_data",
+            "app.services.seed_demo_automations.seed_demo_automations",
         ):
             boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
         collab = AsyncMock(return_value={"skipped": True})
