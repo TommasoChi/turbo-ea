@@ -228,6 +228,13 @@ class TestCreateDraft:
         with pytest.raises(ExtensionDataError, match="namespaced"):
             await ExtensionDecisions(KEY).create_draft(title="Bag", attributes={"savings": 1})
 
+    async def test_bridge_still_refuses_automation_key(self, db, env):
+        load_registry(grants=["core.adr.write"])
+        with pytest.raises(ExtensionDataError, match="namespaced"):
+            await ExtensionDecisions(KEY).create_draft(
+                title="Bag", attributes={"automation": {"rule_id": "r", "fire_key": "k"}}
+            )
+
     async def test_blank_title_refused(self, db, env):
         load_registry(grants=["core.adr.write"])
         with pytest.raises(ExtensionDataError, match="title"):
