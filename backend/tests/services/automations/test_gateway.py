@@ -525,11 +525,10 @@ async def test_archive_card_refusals(db, env):
     gone = await create_card(db, name="Gone", status="ARCHIVED")
     org = await create_card(db, card_type="Organization", name="Position")
     async with gateway.batch(RULE, label="t"):
-        for target, code in ((gone, "already_archived"), (org, None)):
+        for target, code in ((gone, "already_archived"), (org, "http_403")):
             with pytest.raises(gateway.Refused) as caught:
                 await gateway.archive_card(str(target.id), cascade_children=False, dry_run=False)
-            if code:
-                assert caught.value.code == code
+            assert caught.value.code == code
         with pytest.raises(gateway.Refused) as missing:
             await gateway.archive_card(str(uuid.uuid4()), cascade_children=False, dry_run=False)
         assert missing.value.code == "not_found"
@@ -870,27 +869,23 @@ async def test_dry_run_previews_return_what_they_would_create(db, env, delivered
 
 async def test_dry_run_preview_still_checks_the_cheap_inputs(db, env):
     key = episodes.fire_key("rule-1", "c", "abc")
+    one, two = str(uuid.uuid4()), str(uuid.uuid4())
+    todo = {
+        "description": "x",
+        "card_id": "nope",
+        "assigned_to": None,
+        "due_date": None,
+        "link": None,
+    }
     async with gateway.batch(RULE, label="t"):
-        with pytest.raises(gateway.Refused):
-            await gateway.create_risk(title="", fire_key=key, dry_run=True)
-        with pytest.raises(gateway.Refused):
-            await gateway.create_decision(
-                title="", context=None, linked_card_ids=[], fire_key=key, dry_run=True
-            )
-        with pytest.raises(gateway.Refused):
-            await gateway.assign_stakeholder(
-                str(uuid.uuid4()), str(uuid.uuid4()), " ", dry_run=True
-            )
-        with pytest.raises(gateway.Refused):
-            await gateway.create_todo(
-                description="x",
-                card_id="nope",
-                assigned_to=None,
-                due_date=None,
-                link=None,
-                fire_key=key,
-                dry_run=True,
-            )
+        assert await _code(gateway.create_risk(title="", fire_key=key, dry_run=True)) == "invalid"
+        decision = gateway.create_decision(
+            title="", context=None, linked_card_ids=[], fire_key=key, dry_run=True
+        )
+        assert await _code(decision) == "invalid"
+        assert await _code(gateway.assign_stakeholder(one, two, " ", dry_run=True)) == "invalid"
+        todo_call = gateway.create_todo(**todo, fire_key=key, dry_run=True)
+        assert await _code(todo_call) == "invalid_id"
 
 
 # ── Stakeholders ─────────────────────────────────────────────────────────
@@ -919,15 +914,16 @@ async def test_assign_stakeholder_refusals(db, env):
     card = await create_card(db)
     org = await create_card(db, card_type="Organization", name="Position")
     async with gateway.batch(RULE, label="t"):
-        for card_id, user_id, role in (
-            (card.id, user.id, "nonsense"),
-            (card.id, gone.id, "owner"),
-            (card.id, uuid.uuid4(), "owner"),
-            (uuid.uuid4(), user.id, "owner"),
-            (org.id, user.id, "owner"),
+        for card_id, user_id, role, code in (
+            (card.id, user.id, "nonsense", "invalid"),
+            (card.id, gone.id, "owner", "inactive_user"),
+            (card.id, uuid.uuid4(), "owner", "not_found"),
+            (uuid.uuid4(), user.id, "owner", "not_found"),
+            (org.id, user.id, "owner", "http_403"),
         ):
-            with pytest.raises(gateway.Refused):
+            with pytest.raises(gateway.Refused) as caught:
                 await gateway.assign_stakeholder(str(card_id), str(user_id), role, dry_run=False)
+            assert caught.value.code == code
         with pytest.raises(gateway.Refused) as blank:
             await gateway.assign_stakeholder(str(card.id), str(user.id), "  ", dry_run=False)
         assert blank.value.code == "invalid"
@@ -1473,13 +1469,14 @@ async def _code(awaitable) -> str | None:
     return None
 
 
-async def _same_refusal(make) -> str:
-    """The refusal ``make(dry_run)`` gives for a dry run and for the real run."""
+async def _same_refusal(make, expected: str) -> str:
+    """The refusal ``make(dry_run)`` gives for a dry run and for the real run: the
+    same, and the one expected."""
     async with gateway.batch(RULE, label="t"):
         dry = await _code(make(True))
         real = await _code(make(False))
     assert dry is not None, "the dry run accepted what the real run refuses"
-    assert dry == real
+    assert dry == real == expected
     return dry
 
 
@@ -1492,18 +1489,19 @@ async def test_assign_stakeholder_dry_run_is_refused_like_the_real_run(db, env):
     card = await create_card(db)
     archived = await create_card(db, name="Gone", status="ARCHIVED")
     org = await create_card(db, card_type="Organization", name="Position")
-    for card_id, user_id, role in (
-        (org.id, user.id, "owner"),
-        (archived.id, user.id, "owner"),
-        (uuid.uuid4(), user.id, "owner"),
-        (card.id, gone.id, "owner"),
-        (card.id, uuid.uuid4(), "owner"),
-        (card.id, user.id, "nonsense"),
+    for card_id, user_id, role, code in (
+        (org.id, user.id, "owner", "http_403"),
+        (archived.id, user.id, "owner", "archived"),
+        (uuid.uuid4(), user.id, "owner", "not_found"),
+        (card.id, gone.id, "owner", "inactive_user"),
+        (card.id, uuid.uuid4(), "owner", "not_found"),
+        (card.id, user.id, "nonsense", "invalid"),
     ):
         await _same_refusal(
             lambda dry, c=card_id, u=user_id, r=role: gateway.assign_stakeholder(
                 str(c), str(u), r, dry_run=dry
-            )
+            ),
+            code,
         )
 
 
@@ -1517,12 +1515,13 @@ async def test_remove_stakeholder_dry_run_is_refused_like_the_real_run(db, env):
     db.add(Stakeholder(card_id=card.id, user_id=holder.id, role="owner"))
     await db.flush()
     card_id, org_id, holder_id = str(card.id), str(org.id), str(holder.id)
-    code = await _same_refusal(
-        lambda dry: gateway.remove_stakeholder(card_id, holder_id, "owner", dry_run=dry)
-    )
-    assert code == "required_stakeholder_last_holder"
     await _same_refusal(
-        lambda dry: gateway.remove_stakeholder(org_id, holder_id, "owner", dry_run=dry)
+        lambda dry: gateway.remove_stakeholder(card_id, holder_id, "owner", dry_run=dry),
+        "required_stakeholder_last_holder",
+    )
+    await _same_refusal(
+        lambda dry: gateway.remove_stakeholder(org_id, holder_id, "owner", dry_run=dry),
+        "http_403",
     )
     assert len((await db.execute(select(Stakeholder))).scalars().all()) == 1
 
@@ -1530,10 +1529,10 @@ async def test_remove_stakeholder_dry_run_is_refused_like_the_real_run(db, env):
 async def test_remove_stakeholder_refuses_an_empty_role(db, env):
     card = await create_card(db)
     user = await create_user(db, role="admin")
-    code = await _same_refusal(
-        lambda dry: gateway.remove_stakeholder(str(card.id), str(user.id), "  ", dry_run=dry)
+    await _same_refusal(
+        lambda dry: gateway.remove_stakeholder(str(card.id), str(user.id), "  ", dry_run=dry),
+        "invalid",
     )
-    assert code == "invalid"
 
 
 async def test_remove_stakeholder_needs_an_explicit_dry_run():
@@ -1555,17 +1554,19 @@ async def test_create_todo_dry_run_is_refused_like_the_real_run(db, env):
         "due_date": None,
         "link": None,
     }
-    for override in (
-        {"assigned_to": str(gone.id)},
-        {"assigned_to": str(uuid.uuid4())},
-        {"assigned_to": "nope"},
-        {"card_id": str(uuid.uuid4())},
-        {"card_id": str(archived.id)},
-        {"due_date": "soon"},
-        {"link": "https://elsewhere.example"},
+    for override, code in (
+        ({"assigned_to": str(gone.id)}, "inactive_user"),
+        ({"assigned_to": str(uuid.uuid4())}, "not_found"),
+        ({"assigned_to": "nope"}, "invalid_id"),
+        ({"card_id": str(uuid.uuid4())}, "not_found"),
+        ({"card_id": str(archived.id)}, "archived"),
+        ({"due_date": "soon"}, "invalid_date"),
+        ({"link": "https://elsewhere.example"}, "invalid"),
+        ({"link": "/" + "x" * 500}, "invalid"),
     ):
         await _same_refusal(
-            lambda dry, o=override: gateway.create_todo(**{**base, **o}, fire_key=key, dry_run=dry)
+            lambda dry, o=override: gateway.create_todo(**{**base, **o}, fire_key=key, dry_run=dry),
+            code,
         )
     assert (await db.execute(select(Todo))).scalars().all() == []
 
@@ -1602,14 +1603,15 @@ async def test_create_risk_dry_run_is_refused_like_the_real_run(db, env):
     gone.is_active = False
     await db.flush()
     key = episodes.fire_key("rule-1", "c", "abc")
-    for kwargs in (
-        {"card_ids": [str(uuid.uuid4())]},
-        {"card_ids": [str(archived.id)]},
-        {"owner_id": str(gone.id)},
-        {"owner_id": str(uuid.uuid4())},
+    for kwargs, code in (
+        ({"card_ids": [str(uuid.uuid4())]}, "not_found"),
+        ({"card_ids": [str(archived.id)]}, "archived"),
+        ({"owner_id": str(gone.id)}, "inactive_user"),
+        ({"owner_id": str(uuid.uuid4())}, "not_found"),
     ):
         await _same_refusal(
-            lambda dry, k=kwargs: gateway.create_risk(title="x", **k, fire_key=key, dry_run=dry)
+            lambda dry, k=kwargs: gateway.create_risk(title="x", **k, fire_key=key, dry_run=dry),
+            code,
         )
 
 
@@ -1619,32 +1621,27 @@ async def test_update_risk_dry_run_is_refused_like_the_real_run(db, env):
     gone = await create_user(db, role="admin")
     gone.is_active = False
     await db.flush()
-    for rid, kwargs in (
-        (str(uuid.uuid4()), {"title": "x"}),
-        (str(manual.id), {"title": "x"}),
-        (risk.id, {"owner_id": str(gone.id)}),
-        (risk.id, {"owner_id": str(uuid.uuid4())}),
-        (risk.id, {"add_card_ids": [str(uuid.uuid4())]}),
+    for rid, kwargs, code in (
+        (str(uuid.uuid4()), {"title": "x"}, "not_found"),
+        (str(manual.id), {"title": "x"}, "not_automation_risk"),
+        (risk.id, {"owner_id": str(gone.id)}, "inactive_user"),
+        (risk.id, {"owner_id": str(uuid.uuid4())}, "not_found"),
+        (risk.id, {"add_card_ids": [str(uuid.uuid4())]}, "not_found"),
     ):
-        await _same_refusal(lambda dry, r=rid, k=kwargs: gateway.update_risk(r, **k, dry_run=dry))
+        await _same_refusal(
+            lambda dry, r=rid, k=kwargs: gateway.update_risk(r, **k, dry_run=dry), code
+        )
 
 
 async def test_create_decision_dry_run_is_refused_like_the_real_run(db, env):
     archived = await create_card(db, name="Gone", status="ARCHIVED")
     key = episodes.fire_key("rule-1", "c", "abc")
-    for ids in ([str(archived.id)], [str(uuid.uuid4())]):
+    for ids, code in (([str(archived.id)], "archived"), ([str(uuid.uuid4())], "not_found")):
         await _same_refusal(
             lambda dry, i=ids: gateway.create_decision(
                 title="x", context=None, linked_card_ids=i, fire_key=key, dry_run=dry
-            )
-        )
-
-
-async def test_create_decision_needs_an_open_batch_even_for_a_preview(db, env):
-    key = episodes.fire_key("rule-1", "c", "abc")
-    with pytest.raises(RuntimeError):
-        await gateway.create_decision(
-            title="x", context=None, linked_card_ids=[], fire_key=key, dry_run=True
+            ),
+            code,
         )
 
 
@@ -1785,3 +1782,202 @@ async def test_settings_save_refuses_a_bad_fallback_and_a_bad_number(db):
         with pytest.raises(ValueError):
             await automation_settings.save(values)
     assert (await automation_settings.load()) == automation_settings.AutomationSettings(None, 2000)
+
+
+# ── Fix round 2 ──────────────────────────────────────────────────────────
+
+
+async def test_upsert_relation_links_two_cards_of_a_self_referencing_type(db, env):
+    await create_relation_type(
+        db, key="app_to_app", source_type_key="Application", target_type_key="Application"
+    )
+    one = await create_card(db, name="One")
+    two = await create_card(db, name="Two")
+    async with gateway.batch(RULE, label="t"):
+        out = await gateway.upsert_relation(
+            type="app_to_app", source_id=str(one.id), target_id=str(two.id), dry_run=False
+        )
+    assert out.type == "app_to_app"
+
+
+async def test_upsert_relation_refuses_a_hidden_relation_type(db, app_and_itc):
+    app, itc = app_and_itc
+    await create_relation_type(db, key="hidden_rel", is_hidden=True)
+    app_id, itc_id = str(app.id), str(itc.id)
+    unknown = await _same_refusal(
+        lambda dry: gateway.upsert_relation(
+            type="no_such_type", source_id=app_id, target_id=itc_id, dry_run=dry
+        ),
+        "unknown_relation_type",
+    )
+    await _same_refusal(
+        lambda dry: gateway.upsert_relation(
+            type="hidden_rel", source_id=app_id, target_id=itc_id, dry_run=dry
+        ),
+        unknown,
+    )
+
+
+async def test_search_cards_clamps_the_page_size_to_a_hundred(db, env):
+    for i in range(101):
+        await create_card(db, name=f"c{i:03d}")
+    page = await gateway.search_cards("Application", page=1, page_size=10_000)
+    assert (page.page_size, len(page.items), page.total) == (100, 100, 101)
+
+
+async def test_update_risk_on_a_cardless_risk_counts_no_write(db, env):
+    key = episodes.fire_key("rule-1", "c", "abc")
+    async with gateway.batch(RULE, label="raise"):
+        risk = await gateway.create_risk(title="Old", fire_key=key, dry_run=False)
+    before = len(await _batches(db))
+    async with gateway.batch(RULE, label="t"):
+        out = await gateway.update_risk(risk.id, title="New", dry_run=False)
+    assert out.title == "New"
+    assert len(await _batches(db)) == before
+
+
+async def test_update_risk_whose_links_are_all_new_records_the_field_changes(db, env):
+    key = episodes.fire_key("rule-1", "c", "abc")
+    async with gateway.batch(RULE, label="raise"):
+        risk = await gateway.create_risk(title="Old", fire_key=key, dry_run=False)
+    card = await create_card(db, name="Linked")
+    card_id = card.id
+    async with gateway.batch(RULE, label="t"):
+        await gateway.update_risk(risk.id, title="New", add_card_ids=[str(card_id)], dry_run=False)
+    updated = await _events(db, "risk.updated")
+    assert [e.card_id for e in updated] == [card_id]
+    assert updated[0].data["changes"]["title"] == {"old": "Old", "new": "New"}
+
+
+async def test_update_risk_that_changes_nothing_writes_nothing_at_all(db, env, delivered):
+    card, risk = await _risk(db)
+    owner = await create_user(db, role="admin")
+    owner_id, card_id = owner.id, str(card.id)
+    async with gateway.batch(RULE, label="own"):
+        await gateway.update_risk(risk.id, owner_id=str(owner_id), dry_run=False)
+    rows = (await db.execute(select(Todo).where(Todo.assigned_to == owner_id))).scalars().all()
+    assert len(rows) == 1
+    rows[0].status = "done"
+    todo_id = rows[0].id
+    await db.flush()
+    delivered.clear()
+    before = len(await _batches(db)), len(await _events(db))
+    async with gateway.batch(RULE, label="t"):
+        out = await gateway.update_risk(
+            risk.id, title="Old", owner_id=str(owner_id), add_card_ids=[card_id], dry_run=False
+        )
+    assert out.owner_id == str(owner_id)
+    assert (len(await _batches(db)), len(await _events(db))) == before
+    assert delivered == []
+    again = (await db.execute(select(Todo).where(Todo.assigned_to == owner_id))).scalars().all()
+    assert [(t.id, t.status) for t in again] == [(todo_id, "done")]
+
+
+async def test_create_card_real_path_stamps_origin_rule_and_batch(db, env):
+    async with gateway.batch(RULE, label="t") as handle:
+        out = await gateway.create_card(type="Application", name="Fresh", dry_run=False)
+    events = await _events(db, "card.created")
+    assert [e.card_id for e in events] == [uuid.UUID(out.id)]
+    assert events[0].data["origin"] == "automation"
+    assert events[0].data["automation"] == {"rule_id": "rule-1", "rule_name": "Unowned"}
+    assert str(events[0].batch_id) == handle.id
+    (row,) = await _batches(db)
+    assert row.summary["writes"] == 1
+
+
+async def test_update_card_sets_a_real_parent(db, env):
+    parent = await create_card(db, name="Parent")
+    child = await create_card(db, name="Child")
+    parent_id, child_id = str(parent.id), str(child.id)
+    async with gateway.batch(RULE, label="t"):
+        out = await gateway.update_card(child_id, {"parent_id": parent_id}, dry_run=False)
+    assert out.parent_id == parent_id
+
+
+async def test_the_batch_context_is_reset_when_the_body_raises(db, env):
+    from app.services.event_bus import request_automation, request_batch_id, request_origin
+
+    with pytest.raises(ValueError):
+        async with gateway.batch(RULE, label="t"):
+            raise ValueError("the rule failed")
+    assert request_origin.get() is None
+    assert request_automation.get() is None
+    assert request_batch_id.get() is None
+    async with gateway.batch(RULE, label="again"):
+        pass
+
+
+async def test_no_dry_run_needs_an_open_batch(db, env):
+    """The engine's test run opens no batch: each write previews outside one."""
+    card = await create_card(db, name="Subject")
+    other = await create_card(db, name="Other")
+    user = await create_user(db, role="admin")
+    await create_stakeholder_role_def(db, key="owner", label="Owner")
+    group = await create_tag_group(db, name="Env", mode="multi")
+    tag = await create_tag(db, group=group, name="one")
+    await create_card_type(db, key="ITComponent", label="IT Component")
+    await create_relation_type(db, key="app_to_itc")
+    itc = await create_card(db, card_type="ITComponent", name="Server")
+    held = await create_card(db, name="Held")
+    db.add(Stakeholder(card_id=held.id, user_id=user.id, role="owner"))
+    await db.flush()
+    key = episodes.fire_key("rule-9", str(card.id), "abc")
+    async with gateway.batch(RULE, label="raise"):
+        risk = await gateway.create_risk(title="Old", fire_key=key, dry_run=False)
+    cid, uid = str(card.id), str(user.id)
+    other_id, tag_id, itc_id, held_id = str(other.id), str(tag.id), str(itc.id), str(held.id)
+    await gateway.update_card(cid, {"name": "Changed"}, dry_run=True)
+    await gateway.create_card(type="Application", name="Ghost", dry_run=True)
+    await gateway.archive_card(other_id, cascade_children=False, dry_run=True)
+    await gateway.set_card_tags(cid, [tag_id], "add", dry_run=True)
+    await gateway.upsert_relation(type="app_to_itc", source_id=cid, target_id=itc_id, dry_run=True)
+    await gateway.assign_stakeholder(cid, uid, "owner", dry_run=True)
+    await gateway.remove_stakeholder(held_id, uid, "owner", dry_run=True)
+    await gateway.create_todo(
+        description="x",
+        card_id=cid,
+        assigned_to=uid,
+        due_date=None,
+        link=None,
+        fire_key=key,
+        dry_run=True,
+    )
+    await gateway.create_risk(title="x", card_ids=[cid], fire_key=key, dry_run=True)
+    await gateway.update_risk(risk.id, title="Y", dry_run=True)
+    preview = await gateway.create_decision(
+        title="x",
+        context=None,
+        linked_card_ids=[cid],
+        fire_key=key,
+        dry_run=True,
+        rule_id="rule-9",
+    )
+    assert preview.attributes["automation"]["rule_id"] == "rule-9"
+    bare = await gateway.create_decision(
+        title="x", context=None, linked_card_ids=[cid], fire_key=key, dry_run=True
+    )
+    assert bare.attributes["automation"]["rule_id"] == ""
+
+
+async def test_create_decision_real_run_needs_a_batch_and_names_its_rule(db, env):
+    card = await create_card(db, name="Subject")
+    key = episodes.fire_key("rule-1", str(card.id), "abc")
+    with pytest.raises(RuntimeError):
+        await gateway.create_decision(
+            title="x",
+            context=None,
+            linked_card_ids=[],
+            fire_key=key,
+            dry_run=False,
+            rule_id="rule-1",
+        )
+    async with gateway.batch(RULE, label="t"):
+        out = await gateway.create_decision(
+            title="x",
+            context=None,
+            linked_card_ids=[],
+            fire_key=key,
+            dry_run=False,
+            rule_id="ignored",
+        )
+    assert out.attributes["automation"]["rule_id"] == "rule-1"

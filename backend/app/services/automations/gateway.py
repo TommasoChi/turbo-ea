@@ -22,7 +22,8 @@ the real run is, with the same ``Refused.code``, and writes, publishes and notif
 Card, relation, tag and decision writes run their service in a savepoint that is rolled
 back (the decision with ``publish=False``, as its event would reach live subscribers). The
 stakeholder, to-do and risk writes publish an event of their own, so they run only the
-read-only checks and return a preview: ``id`` and ``reference`` are empty.
+read-only checks and return a preview: no id and no reference (empty), and for
+``update_risk`` the risk as it would then read. A dry run never needs an open batch.
 """
 
 from __future__ import annotations
@@ -79,6 +80,9 @@ from app.services.organization_chart import require_organization_admin_role
 logger = logging.getLogger("app.services.automations")
 
 ORIGIN = "automation"
+
+MAX_PAGE_SIZE = 100
+MAX_TODO_LINK_LENGTH = 500  # Todo.link is String(500)
 
 UPDATABLE_CARD_FIELDS = frozenset(
     {
@@ -455,7 +459,7 @@ async def search_cards(
     """Active cards of ``card_type``, by name then id. A hidden type has none.
     ``scope`` narrows the page and the total to what a person may read."""
     page = max(1, int(page))
-    page_size = max(1, int(page_size))
+    page_size = min(MAX_PAGE_SIZE, max(1, int(page_size)))
     where = [Card.type == card_type, Card.status == "ACTIVE", Card.type.not_in(_hidden_types())]
     if scope is not None:
         where.extend(scope.where(Card, mode="module"))
@@ -937,11 +941,9 @@ async def upsert_relation(
         rt = (
             await db.execute(select(RelationType).where(RelationType.key == type))
         ).scalar_one_or_none()
-        if rt is None:
+        if rt is None or rt.is_hidden:
             raise Refused("unknown_relation_type", f"Unknown relation type {type!r}")
-        if {a.type, b.type} != {rt.source_type_key, rt.target_type_key} and not (
-            a.type == b.type == rt.source_type_key == rt.target_type_key
-        ):
+        if {a.type, b.type} != {rt.source_type_key, rt.target_type_key}:
             raise Refused(
                 "invalid_relation_endpoints",
                 f"{type} links {rt.source_type_key} to {rt.target_type_key}, "
@@ -1092,6 +1094,8 @@ async def create_todo(
         if card is not None:
             await _active_cards(db, [str(card)])
         checked_link = todo_service.validated_link(link)
+        if checked_link and len(checked_link) > MAX_TODO_LINK_LENGTH:
+            raise Refused("invalid", f"A to-do link is at most {MAX_TODO_LINK_LENGTH} characters")
         if dry_run:
             return TodoData(
                 "",
@@ -1295,10 +1299,14 @@ async def update_risk(
         wanted = await _active_cards(db, add_card_ids)
         existing = await risk_service.linked_card_ids(db, risk.id)
         new_links = [c for c in wanted if c not in existing]
+        preview = _risk_preview(
+            risk, [*existing, *new_links], clean_title, description, owner, target
+        )
         if dry_run:
-            return _risk_preview(
-                risk, [*existing, *new_links], clean_title, description, owner, target
-            )
+            return preview
+        current = _risk_data(risk, existing)
+        if preview == current:
+            return current  # nothing to change: no write, and no owner to-do touched
         previous_owner = risk.owner_id
         before = risk_service.risk_snapshot(risk)
         _apply_risk_edits(risk, clean_title, description, owner, target)
@@ -1313,18 +1321,23 @@ async def update_risk(
         )
         linked = await risk_service.linked_card_ids(db, risk.id)
         changes = risk_service.risk_changes(before, risk)
+        audited = bool(new_links)
         if new_links:
             await risk_service.publish_risk_event(db, risk, "risk.added", new_links, actor_id=None)
         if changes:
+            # A risk whose links are all new tells its change to those links; a cardless
+            # risk has nobody to tell (as in PATCH /risks), so it leaves nothing to audit.
+            audience = existing or linked
             await risk_service.publish_risk_event(
                 db,
                 risk,
                 "risk.updated",
-                [c for c in linked if c not in new_links],
+                audience,
                 actor_id=None,
                 extra={"fields": sorted(changes), "changes": changes},
             )
-        if changes or new_links:
+            audited = audited or bool(audience)
+        if audited:
             _wrote()
         await db.refresh(risk)
         return _risk_data(risk, linked)
@@ -1339,13 +1352,17 @@ async def create_decision(
     linked_card_ids: Sequence[str],
     fire_key: str,
     dry_run: bool,
+    rule_id: str | None = None,
 ) -> DecisionData:
-    """File a DRAFT decision; signing it stays with people."""
+    """File a DRAFT decision; signing it stays with people. The real run names the
+    rule of the open batch; a dry run, which needs no batch, takes ``rule_id`` (or
+    an empty one) for its rolled-back preview."""
     clean_title = _clean_title(title, "decision")
     state = _active_batch.get()
-    if state is None:
+    if state is None and not dry_run:
         raise RuntimeError("An automation decision needs an open batch to name its rule")
-    attributes = {"automation": {"rule_id": state.rule_id, "ref": episodes.short_ref(fire_key)}}
+    named = state.rule_id if state else (rule_id or "")
+    attributes = {"automation": {"rule_id": named, "ref": episodes.short_ref(fire_key)}}
 
     async def op(db: AsyncSession, pending: list[dict]) -> DecisionData:
         cards = await _active_cards(db, linked_card_ids)
