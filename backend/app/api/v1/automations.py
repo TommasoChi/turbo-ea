@@ -19,11 +19,14 @@ from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.user import User
 from app.schemas.automations import (
+    DraftIn,
     EnabledIn,
     HoldsCleared,
+    JobBusyDetail,
     JobOut,
     JobStarted,
     OverviewOut,
+    ProblemsDetail,
     RuleIn,
     RuleOut,
     RunNowIn,
@@ -48,16 +51,19 @@ from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/automations", tags=["automations"])
 
+REFUSED: dict[int | str, dict[str, Any]] = {
+    422: {"model": ProblemsDetail, "description": "The rule has problems"}
+}
+BUSY: dict[int | str, dict[str, Any]] = {
+    409: {"model": JobBusyDetail, "description": "The rule is already being scanned"}
+}
+
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 
 def _refused(problems: list[model.Problem]) -> HTTPException:
     return HTTPException(422, detail={"problems": [p.as_dict() for p in problems]})
-
-
-def _role_refused() -> HTTPException:
-    return HTTPException(403, detail={"code": "role_permission_required"})
 
 
 async def _can_grant_roles(db: AsyncSession, user: User) -> bool:
@@ -178,7 +184,7 @@ async def get_rule(
 
 
 async def _save(
-    db: AsyncSession, user: User, body: RuleIn, rule_id: uuid.UUID | None
+    db: AsyncSession, user: User, scope: CardReadScope, body: RuleIn, rule_id: uuid.UUID | None
 ) -> tuple[dict, dict | None]:
     try:
         return await rule_service.save(
@@ -187,16 +193,15 @@ async def _save(
             rule_id=rule_id,
             user_id=user.id,
             can_grant_roles=await _can_grant_roles(db, user),
+            scope=scope,
         )
-    except rule_service.RolePermissionRequired:
-        raise _role_refused() from None
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
     except rule_service.RuleNotFound:
         raise _not_found() from None
 
 
-@router.post("/rules", response_model=RuleOut, status_code=201)
+@router.post("/rules", response_model=RuleOut, status_code=201, responses=REFUSED)
 @limiter.limit("60/minute")
 async def create_rule(
     request: Request,
@@ -205,7 +210,7 @@ async def create_rule(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    saved, _ = await _save(db, user, body, None)
+    saved, _ = await _save(db, user, scope, body, None)
     await _record_saved(db, user, saved, None)
     if saved["enabled"]:
         await _record_enabled(db, user, saved)
@@ -213,7 +218,7 @@ async def create_rule(
     return await _rule_answer(db, scope, saved)
 
 
-@router.put("/rules/{rule_id}", response_model=RuleOut)
+@router.put("/rules/{rule_id}", response_model=RuleOut, responses=REFUSED)
 @limiter.limit("60/minute")
 async def update_rule(
     request: Request,
@@ -223,7 +228,7 @@ async def update_rule(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    saved, before = await _save(db, user, body, rule_id)
+    saved, before = await _save(db, user, scope, body, rule_id)
     await _record_saved(db, user, saved, before)
     await db.commit()
     return await _rule_answer(db, scope, saved)
@@ -250,7 +255,7 @@ async def delete_rule(
     return Response(status_code=204)
 
 
-@router.post("/rules/{rule_id}/enabled", response_model=RuleOut)
+@router.post("/rules/{rule_id}/enabled", response_model=RuleOut, responses=REFUSED)
 @limiter.limit("60/minute")
 async def set_rule_enabled(
     request: Request,
@@ -268,8 +273,6 @@ async def set_rule_enabled(
             user_id=user.id,
             can_grant_roles=await _can_grant_roles(db, user),
         )
-    except rule_service.RolePermissionRequired:
-        raise _role_refused() from None
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
     except rule_service.RuleNotFound:
@@ -279,7 +282,7 @@ async def set_rule_enabled(
     return await _rule_answer(db, scope, saved)
 
 
-@router.delete("/rules/{rule_id}/holds", response_model=HoldsCleared)
+@router.delete("/rules/{rule_id}/holds", response_model=HoldsCleared, responses=REFUSED)
 @limiter.limit("60/minute")
 async def clear_rule_holds(
     request: Request,
@@ -288,6 +291,12 @@ async def clear_rule_holds(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
     rule = await _stored(db, rule_id)
+    try:
+        rule_service.require_role_grant(
+            rule_service.as_rule(rule), can_grant_roles=await _can_grant_roles(db, user)
+        )
+    except rule_service.RuleInvalid as e:
+        raise _refused(e.problems) from None
     cleared = await repository.clear_holds(db, rule_id)
     await _record(db, user, "holds_cleared", rule, context={"cards": cleared})
     await db.commit()
@@ -314,23 +323,37 @@ def _start_job(rule: dict, user: User, scope: CardReadScope, **options: Any) -> 
         raise _job_busy(e.job_id) from None
 
 
-@router.post("/rules/test-run", response_model=JobStarted, status_code=202)
+@router.post(
+    "/rules/test-run", response_model=JobStarted, status_code=202, responses={**REFUSED, **BUSY}
+)
 @limiter.limit("30/minute")
 async def test_run_draft(
     request: Request,
-    body: RuleIn,
+    body: DraftIn,
     user: User = Depends(require_permission("automations.manage")),
     scope: CardReadScope = Depends(get_card_read_scope),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
+    stored = await _stored(db, body.rule_id) if body.rule_id else None
     try:
-        rule = await rule_service.draft_for_scan(body.model_dump())
+        rule = await rule_service.draft_for_scan(
+            db, body.model_dump(exclude={"rule_id"}), scope=scope, stored=stored
+        )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
-    job = _start_job(rule, user, scope, kind=scan_jobs.KIND_TEST_RUN, slot=f"draft:{user.id}")
+    slot = str(body.rule_id) if body.rule_id else f"draft:{user.id}"
+    job = _start_job(
+        rule, user, scope, kind=scan_jobs.KIND_TEST_RUN, slot=slot, rule_id=str(body.rule_id or "")
+    )
     return _started(job)
 
 
-@router.post("/rules/{rule_id}/test-run", response_model=JobStarted, status_code=202)
+@router.post(
+    "/rules/{rule_id}/test-run",
+    response_model=JobStarted,
+    status_code=202,
+    responses={**REFUSED, **BUSY},
+)
 @limiter.limit("30/minute")
 async def test_run_saved_rule(
     request: Request,
@@ -350,7 +373,21 @@ async def test_run_saved_rule(
     return _started(job)
 
 
-@router.post("/rules/{rule_id}/run", response_model=JobStarted, status_code=202)
+@router.post(
+    "/rules/{rule_id}/run",
+    response_model=JobStarted,
+    status_code=202,
+    responses={
+        **REFUSED,
+        409: {
+            "model": JobBusyDetail,
+            "description": (
+                "The rule is already being scanned; or it is off, answering "
+                '{"detail": {"error": "rule_paused"}}'
+            ),
+        },
+    },
+)
 @limiter.limit("30/minute")
 async def run_rule_now(
     request: Request,
@@ -364,29 +401,30 @@ async def run_rule_now(
     row = await _stored(db, rule_id)
     if not row["enabled"]:
         raise HTTPException(409, detail={"error": "rule_paused"})
-    can_grant = await _can_grant_roles(db, user)
-    if model.rule_assigns_roles(rule_service.as_rule(row)) and not can_grant:
-        raise _role_refused()
     try:
-        await rule_service.ensure_runnable(row, can_grant_roles=can_grant)
+        await rule_service.ensure_runnable(row, can_grant_roles=await _can_grant_roles(db, user))
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
-    busy = scan_jobs.running(str(rule_id))
-    if busy is not None:
-        raise _job_busy(busy.id)
-    card_type = await audit_labels.card_type_label(db, row["subject_type"])
-    await _record(db, user, "run_started", row, context={"card_type": card_type, "again": again})
-    await db.commit()
-    job = _start_job(
-        row,
-        user,
-        scope,
-        kind=scan_jobs.KIND_RUN,
-        slot=str(rule_id),
-        rule_id=str(rule_id),
-        again=again,
-    )
-    return _started(job)
+    try:
+        job = scan_jobs.reserve(
+            row,
+            kind=scan_jobs.KIND_RUN,
+            slot=str(rule_id),
+            owner=str(user.id),
+            rule_id=str(rule_id),
+        )
+    except jobs.JobBusy as e:
+        raise _job_busy(e.job_id) from None
+    try:
+        card_type = await audit_labels.card_type_label(db, row["subject_type"])
+        await _record(
+            db, user, "run_started", row, context={"card_type": card_type, "again": again}
+        )
+        await db.commit()
+    except BaseException:
+        jobs.registry.fail(job.id, "not_started")
+        raise
+    return _started(scan_jobs.launch(job, row, scope=scope, again=again))
 
 
 @router.get("/jobs/{job_id}", response_model=JobOut)
@@ -473,13 +511,14 @@ async def put_settings(
             {
                 "fallback_user_id": str(body.fallback_user_id) if body.fallback_user_id else None,
                 "max_cards_per_scan": body.max_cards_per_scan,
-            }
+            },
+            db=db,
         )
     except ValueError:
         raise HTTPException(422, detail={"code": "fallback_user_invalid"}) from None
-    names = await _user_names(db, before.fallback_user_id, after.fallback_user_id)
     changes: dict[str, dict[str, Any]] = {}
     if before.fallback_user_id != after.fallback_user_id:
+        names = await _user_names(db, before.fallback_user_id, after.fallback_user_id)
         changes["fallback_user"] = {
             "old": names.get(before.fallback_user_id),
             "new": names.get(after.fallback_user_id),
@@ -489,13 +528,14 @@ async def put_settings(
             "old": before.max_cards_per_scan,
             "new": after.max_cards_per_scan,
         }
-    await audit_log.record(
-        db,
-        action="admin.automation.settings_changed",
-        category="admin",
-        actor=user,
-        changes=changes,
-    )
+    if changes:
+        await audit_log.record(
+            db,
+            action="admin.automation.settings_changed",
+            category="admin",
+            actor=user,
+            changes=changes,
+        )
     await db.commit()
     return _settings_out(after)
 

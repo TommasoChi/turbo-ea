@@ -20,6 +20,17 @@ from tests.conftest import create_card, create_user
 
 URL = "/api/v1/automations"
 PROBLEMS_ONLY = ["actions_required"]
+ROLE_REFUSED = {
+    "detail": {
+        "problems": [
+            {
+                "code": "role_permission_required",
+                "path": "actions[0].kind",
+                "params": {"kind": "assign_stakeholder"},
+            }
+        ]
+    }
+}
 
 
 async def make_rule(client, world, who="admin", **changes) -> dict:
@@ -154,6 +165,7 @@ async def test_unknown_rule_is_404(client, world):
 async def test_malformed_id_is_422(client, world):
     headers = world.headers["admin"]
     assert (await client.get(f"{URL}/rules/not-a-uuid", headers=headers)).status_code == 422
+    assert (await client.delete(f"{URL}/rules/not-a-uuid", headers=headers)).status_code == 422
     assert (
         await client.put(f"{URL}/rules/not-a-uuid", json=rule_body(), headers=headers)
     ).status_code == 422
@@ -217,8 +229,8 @@ async def test_stakeholder_rule_needs_grant_roles(client, world):
     resp = await client.post(
         f"{URL}/rules", json=rule_body(actions=assign), headers=world.headers["manager"]
     )
-    assert resp.status_code == 403
-    assert resp.json()["detail"]["code"] == "role_permission_required"
+    assert resp.status_code == 422
+    assert resp.json() == ROLE_REFUSED
 
     granted = await make_rule(client, world, "granter", actions=assign)
     put = await client.put(
@@ -226,7 +238,7 @@ async def test_stakeholder_rule_needs_grant_roles(client, world):
         json=rule_body(actions=assign),
         headers=world.headers["manager"],
     )
-    assert put.status_code == 403 and put.json()["detail"]["code"] == "role_permission_required"
+    assert put.status_code == 422 and put.json() == ROLE_REFUSED
     ok = await client.put(
         f"{URL}/rules/{granted['id']}",
         json=rule_body(actions=assign),
@@ -238,9 +250,7 @@ async def test_stakeholder_rule_needs_grant_roles(client, world):
     denied = await client.post(
         f"{URL}/rules/{granted['id']}/enabled", json=enable, headers=world.headers["manager"]
     )
-    assert (
-        denied.status_code == 403 and denied.json()["detail"]["code"] == "role_permission_required"
-    )
+    assert denied.status_code == 422 and denied.json() == ROLE_REFUSED
     allowed = await client.post(
         f"{URL}/rules/{granted['id']}/enabled", json=enable, headers=world.headers["granter"]
     )
@@ -249,7 +259,7 @@ async def test_stakeholder_rule_needs_grant_roles(client, world):
     run = await client.post(
         f"{URL}/rules/{granted['id']}/run", json={}, headers=world.headers["manager"]
     )
-    assert run.status_code == 403 and run.json()["detail"]["code"] == "role_permission_required"
+    assert run.status_code == 422 and run.json() == ROLE_REFUSED
 
 
 async def test_a_manager_may_switch_a_role_granting_rule_off(client, world):
@@ -481,6 +491,7 @@ async def test_settings_refuse_an_inactive_or_unknown_fallback_user(client, worl
             headers=headers,
         )
         assert resp.status_code == 422
+        assert resp.json()["detail"] == {"code": "fallback_user_invalid"}
 
 
 # --- the Security & admin log ------------------------------------------------------------
@@ -551,3 +562,235 @@ async def test_the_update_entry_describes_what_changed_in_words(client, world, d
     }
     condition = next(i for i in items if i["kind"] == "automation.condition_added")
     assert condition["field"] == "Notes"  # the field's label, not attributes.notes
+
+
+# --- holds of a role-granting rule -----------------------------------------------------
+
+
+async def test_clearing_the_holds_of_a_role_granting_rule_needs_grant_roles(client, world, db):
+    assign = stakeholder_actions(world.users["granter"].id)
+    rule = await make_rule(client, world, "granter", actions=assign, enabled=True)
+    card = await create_card(db, card_type="Application", name="One")
+    card_id = str(card.id)
+    await repo.record_hold(db, rule["id"], card.id, fingerprint="f", episode="e", run_id=None)
+    url = f"{URL}/rules/{rule['id']}/holds"
+    refused = await client.delete(url, headers=world.headers["manager"])
+    assert refused.status_code == 422 and refused.json() == ROLE_REFUSED
+    assert await repo.held_subject_ids(db, rule["id"]) == {card_id}
+    ok = await client.delete(url, headers=world.headers["granter"])
+    assert ok.status_code == 200 and ok.json() == {"cleared": 1}
+
+
+# --- a card id the caller cannot read is never accepted ---------------------------------
+
+
+def link_to(card_id: str) -> list[dict]:
+    return [
+        {
+            "kind": "link_relation",
+            "relation_type": "app_to_secret",
+            "target": {"kind": "card", "card_id": card_id},
+        }
+    ]
+
+
+CARD_REF_UNKNOWN = {
+    "detail": {
+        "problems": [{"code": "card_ref_unknown", "path": "actions[0].target", "params": {}}]
+    }
+}
+
+
+async def test_a_raw_id_of_a_hidden_card_is_refused_like_an_unknown_one(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    rule = await hidden_ref_rule(client, world, secret)  # the rule already stores that id
+    await hide_secret_from(db, "manager")
+    headers, url = world.headers["manager"], f"{URL}/rules/{rule['id']}"
+    hidden = await client.put(url, json=rule_body(actions=link_to(str(secret.id))), headers=headers)
+    unknown = await client.put(
+        url, json=rule_body(actions=link_to(str(uuid.uuid4()))), headers=headers
+    )
+    assert hidden.status_code == unknown.status_code == 422
+    assert hidden.text == unknown.text  # nothing tells a hidden card from a missing one
+    assert hidden.json() == CARD_REF_UNKNOWN
+    stored = await repo.get_rule(db, rule["id"])
+    assert stored["definition"]["actions"][0]["target"]["card_id"] == str(secret.id)
+
+
+async def test_a_raw_hidden_id_in_a_condition_is_refused(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    await hide_secret_from(db, "manager")
+    body = rule_body(
+        conditions={
+            "mode": "all",
+            "members": [{"field": "parent_id", "op": "is", "value": str(secret.id)}],
+        }
+    )
+    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["manager"])
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "card_ref_unknown", "path": "conditions.members[0].value", "params": {}}
+    ]
+    assert await repo.list_rules(db) == []
+
+
+async def test_a_new_rule_with_a_raw_hidden_id_is_refused(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    await hide_secret_from(db, "manager")
+    resp = await client.post(
+        f"{URL}/rules",
+        json=rule_body(actions=link_to(str(secret.id))),
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 422 and resp.json() == CARD_REF_UNKNOWN
+    assert await repo.list_rules(db) == []
+
+
+async def test_a_kept_token_cannot_confirm_a_guessed_id(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    rule = await hidden_ref_rule(client, world, secret)
+    await hide_secret_from(db, "manager")
+    headers, url = world.headers["manager"], f"{URL}/rules/{rule['id']}"
+    detail = (await client.get(url, headers=headers)).json()
+    guess = link_to(str(secret.id))[0]
+    body = rule_body(conditions=detail["conditions"], actions=[*detail["actions"], guess])
+    resp = await client.put(url, json=body, headers=headers)
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "card_ref_unknown", "path": "actions[1].target", "params": {}}
+    ]
+
+
+async def test_a_raw_id_the_caller_can_read_is_accepted(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    resp = await client.post(
+        f"{URL}/rules",
+        json=rule_body(actions=link_to(str(secret.id))),
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 201, resp.text
+
+
+# --- a malformed definition is 422, never 500, never stored ------------------------------
+
+MALFORMED = {
+    "member_is_not_an_object": (
+        {"mode": "all", "members": ["x"]},
+        {"code": "condition_not_object", "path": "conditions.members[0]", "params": {}},
+    ),
+    "members_is_not_a_list": (
+        {"mode": "all", "members": 5},
+        {"code": "group_members_not_list", "path": "conditions.members", "params": {}},
+    ),
+}
+
+
+def nested(depth: int) -> dict:
+    group: dict = {"mode": "all", "members": []}
+    for _ in range(depth):
+        group = {"mode": "all", "members": [group]}
+    return group
+
+
+@pytest.mark.parametrize("case", sorted(MALFORMED))
+async def test_a_malformed_condition_group_is_422(client, world, db, case):
+    conditions, problem = MALFORMED[case]
+    headers = world.headers["admin"]
+    created = await client.post(
+        f"{URL}/rules", json=rule_body(conditions=conditions), headers=headers
+    )
+    assert created.status_code == 422 and created.json()["detail"]["problems"] == [problem]
+    rule = await make_rule(client, world)
+    put = await client.put(
+        f"{URL}/rules/{rule['id']}", json=rule_body(conditions=conditions), headers=headers
+    )
+    assert put.status_code == 422 and put.json()["detail"]["problems"] == [problem]
+    draft = await client.post(
+        f"{URL}/rules/test-run", json=rule_body(conditions=conditions), headers=headers
+    )
+    assert draft.status_code == 422 and draft.json()["detail"]["problems"] == [problem]
+    assert len(await repo.list_rules(db)) == 1  # only the valid one made above
+
+
+async def test_a_deeply_nested_group_is_refused_even_when_the_rule_stays_off(client, world, db):
+    resp = await client.post(
+        f"{URL}/rules", json=rule_body(conditions=nested(60)), headers=world.headers["admin"]
+    )
+    assert resp.status_code == 422
+    assert {p["code"] for p in resp.json()["detail"]["problems"]} == {"group_too_deep"}
+    assert await repo.list_rules(db) == []
+    draft = await client.post(
+        f"{URL}/rules/test-run",
+        json=rule_body(conditions=nested(60)),
+        headers=world.headers["admin"],
+    )
+    assert draft.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("changes", "code"),
+    [
+        ({"actions": [{"kind": "stop"}] * 26}, "too_many_actions"),
+        (
+            {
+                "conditions": {
+                    "mode": "all",
+                    "members": [{"field": "name", "op": "is_empty"}] * 51,
+                }
+            },
+            "too_many_members",
+        ),
+        (
+            {"actions": [{"kind": "set_description", "template": "x" * 4001}]},
+            "template_too_long",
+        ),
+    ],
+    ids=["actions", "members", "template"],
+)
+async def test_a_rule_over_a_cap_is_refused_even_when_paused(client, world, db, changes, code):
+    resp = await client.post(
+        f"{URL}/rules", json=rule_body(**changes, enabled=False), headers=world.headers["admin"]
+    )
+    assert resp.status_code == 422
+    assert code in {p["code"] for p in resp.json()["detail"]["problems"]}
+    assert await repo.list_rules(db) == []
+
+
+# --- settings write is one transaction and only logs a change ----------------------------
+
+
+async def test_a_settings_put_that_changes_nothing_writes_no_entry(client, world, db):
+    headers = world.headers["manager"]
+    body = {"fallback_user_id": None, "max_cards_per_scan": 500}
+    assert (await client.put(f"{URL}/settings", json=body, headers=headers)).status_code == 200
+    entries = await audit_actions(db)
+    assert entries == ["admin.automation.settings_changed"]
+    again = await client.put(f"{URL}/settings", json=body, headers=headers)
+    assert again.status_code == 200 and again.json()["max_cards_per_scan"] == 500
+    assert await audit_actions(db) == entries
+
+
+# --- the spec shows the bodies a route answers with --------------------------------------
+
+
+def test_the_spec_documents_the_problem_and_busy_bodies():
+    from app.main import app
+
+    paths = app.openapi()["paths"]
+
+    def schema(path: str, method: str, status: str) -> str:
+        body = paths[f"/api/v1/automations{path}"][method]["responses"][status]
+        return body["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1]
+
+    for method, path in (
+        ("post", "/rules"),
+        ("put", "/rules/{rule_id}"),
+        ("post", "/rules/{rule_id}/enabled"),
+        ("post", "/rules/test-run"),
+        ("post", "/rules/{rule_id}/test-run"),
+        ("post", "/rules/{rule_id}/run"),
+        ("delete", "/rules/{rule_id}/holds"),
+    ):
+        assert schema(path, method, "422") == "ProblemsDetail", (method, path)
+    for path in ("/rules/test-run", "/rules/{rule_id}/test-run", "/rules/{rule_id}/run"):
+        assert schema(path, "post", "409") == "JobBusyDetail", path

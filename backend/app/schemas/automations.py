@@ -18,8 +18,14 @@ class ProblemOut(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
-class ProblemsDetail(BaseModel):
+class ProblemsBody(BaseModel):
     problems: list[ProblemOut]
+
+
+class ProblemsDetail(BaseModel):
+    """The 422 a refused rule answers with."""
+
+    detail: ProblemsBody
 
 
 class RuleIn(BaseModel):
@@ -52,6 +58,13 @@ class RuleOut(BaseModel):
     updated_by: str | None = None
     problems: list[ProblemOut] = Field(default_factory=list)
     warnings: list[ProblemOut] = Field(default_factory=list)
+
+
+class DraftIn(RuleIn):
+    """An unsaved rule to test-run. ``rule_id`` names the saved rule it edits: the hidden-card
+    tokens of its answer stand for cards that rule holds."""
+
+    rule_id: uuid.UUID | None = None
 
 
 class EnabledIn(BaseModel):
@@ -90,10 +103,16 @@ class JobOut(JobStarted):
     finished_at: str | None = None
 
 
-class JobBusyDetail(BaseModel):
+class JobBusyBody(BaseModel):
     error: Literal["job_busy"] = "job_busy"
     job_id: str
     job_kind: str
+
+
+class JobBusyDetail(BaseModel):
+    """The 409 a rule that is already being scanned answers with."""
+
+    detail: JobBusyBody
 
 
 class RunOut(BaseModel):

@@ -300,9 +300,8 @@ async def test_run_now_acts_and_records_the_run(client, world, db):
     assert started.status_code == 202 and started.json()["kind"] == "run"
     job = await finished(client, headers, started)
     assert job["state"] == "done" and job["result"]["fired"] == 1
-    refreshed = (await db.execute(select(Card).where(Card.id == card.id))).scalar_one()
-    await db.refresh(refreshed)
-    assert refreshed.attributes["notes"] == "seen"
+    await db.refresh(card)
+    assert card.attributes["notes"] == "seen"
     runs = (await client.get(f"{URL}/runs", headers=headers)).json()
     assert [r["state"] for r in runs] == ["done"]
     assert runs[0]["trigger_kind"] == "run_now"
@@ -410,3 +409,156 @@ async def test_run_now_is_recorded_but_a_test_run_is_not(client, world, db):
         )
     ).scalar_one()
     assert entry.target_id == rule["id"] and entry.details["context"]["again"] is True
+
+
+# --- a draft names cards the caller may read, or tokens of a saved rule -------------------
+
+
+def link_to(card_id: str) -> list[dict]:
+    return [
+        {
+            "kind": "link_relation",
+            "relation_type": "app_to_secret",
+            "target": {"kind": "card", "card_id": card_id},
+        }
+    ]
+
+
+async def test_a_draft_with_a_raw_id_of_a_hidden_card_is_refused_like_an_unknown_one(
+    client, world, db
+):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    await hide_secret_from(db, "manager")
+    headers = world.headers["manager"]
+    hidden = await client.post(
+        f"{URL}/rules/test-run", json=rule_body(actions=link_to(str(secret.id))), headers=headers
+    )
+    unknown = await client.post(
+        f"{URL}/rules/test-run", json=rule_body(actions=link_to(str(uuid.uuid4()))), headers=headers
+    )
+    assert hidden.status_code == unknown.status_code == 422
+    assert hidden.text == unknown.text
+    assert hidden.json()["detail"]["problems"] == [
+        {"code": "card_ref_unknown", "path": "actions[0].target", "params": {}}
+    ]
+
+
+async def hidden_target_rule(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    await create_card(db, card_type="Application", name="Billing")
+    rule = await make_rule(client, world, actions=link_to(str(secret.id)))
+    await hide_secret_from(db, "manager")
+    detail = (
+        await client.get(f"{URL}/rules/{rule['id']}", headers=world.headers["manager"])
+    ).json()
+    assert "hidden" in detail["actions"][0]["target"]
+    return rule, detail, secret
+
+
+async def test_a_draft_with_a_token_is_refused_without_its_rule(client, world, db):
+    _, detail, _ = await hidden_target_rule(client, world, db)
+    resp = await client.post(
+        f"{URL}/rules/test-run",
+        json=rule_body(actions=detail["actions"]),
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"][0]["code"] == "card_ref_unknown"
+
+
+async def test_a_draft_of_a_saved_rule_keeps_its_hidden_cards_through_their_tokens(
+    client, world, db
+):
+    rule, detail, secret = await hidden_target_rule(client, world, db)
+    secret_id = str(secret.id)
+    headers = world.headers["manager"]
+    started = await client.post(
+        f"{URL}/rules/test-run",
+        json={**rule_body(actions=detail["actions"]), "rule_id": rule["id"]},
+        headers=headers,
+    )
+    assert started.status_code == 202, started.text
+    assert started.json()["rule_id"] == rule["id"]
+    job = await finished(client, headers, started)
+    assert job["result"]["fired"] == 1
+    assert secret_id not in str(job) and "Vault" not in str(job)
+
+
+async def test_a_token_of_another_rule_is_refused_even_with_a_rule_id(client, world, db):
+    _, detail, _ = await hidden_target_rule(client, world, db)
+    other = await make_rule(client, world, name="Another")
+    resp = await client.post(
+        f"{URL}/rules/test-run",
+        json={**rule_body(actions=detail["actions"]), "rule_id": other["id"]},
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"][0]["code"] == "card_ref_unknown"
+
+
+async def test_a_draft_of_an_unknown_rule_is_404(client, world):
+    resp = await client.post(
+        f"{URL}/rules/test-run",
+        json={**rule_body(), "rule_id": str(uuid.uuid4())},
+        headers=world.headers["admin"],
+    )
+    assert resp.status_code == 404
+
+
+async def test_a_draft_of_a_saved_rule_shares_the_slot_of_that_rule(client, world, db, monkeypatch):
+    release = asyncio.Event()
+
+    async def slow_scan(rule, **kwargs):
+        await release.wait()
+        return engine.ScanResult(execution_id="x")
+
+    monkeypatch.setattr(engine, "scan", slow_scan)
+    rule = await make_rule(client, world)
+    headers = world.headers["manager"]
+    first = await client.post(f"{URL}/rules/{rule['id']}/test-run", headers=headers)
+    assert first.status_code == 202
+    draft = await client.post(
+        f"{URL}/rules/test-run", json={**rule_body(), "rule_id": rule["id"]}, headers=headers
+    )
+    assert draft.status_code == 409
+    assert draft.json()["detail"]["job_id"] == first.json()["job_id"]
+    release.set()
+    await scan_jobs.wait(first.json()["job_id"])
+
+
+# --- Run now: the busy answer, and no log entry for a run that did not start ---------------
+
+
+async def test_run_now_while_the_rule_is_running_is_409_and_logs_one_start(
+    client, world, db, monkeypatch
+):
+    release = asyncio.Event()
+
+    async def slow_scan(rule, **kwargs):
+        await release.wait()
+        return engine.ScanResult(execution_id="x")
+
+    monkeypatch.setattr(engine, "scan", slow_scan)
+    rule = await make_rule(client, world, enabled=True)
+    headers = world.headers["admin"]
+    first = await client.post(f"{URL}/rules/{rule['id']}/run", json={}, headers=headers)
+    assert first.status_code == 202
+    second = await client.post(f"{URL}/rules/{rule['id']}/run", json={}, headers=headers)
+    assert second.status_code == 409
+    assert second.json()["detail"] == {
+        "error": "job_busy",
+        "job_id": first.json()["job_id"],
+        "job_kind": "run",
+    }
+    started = (
+        (
+            await db.execute(
+                select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.run_started")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(started) == 1
+    release.set()
+    await scan_jobs.wait(first.json()["job_id"])

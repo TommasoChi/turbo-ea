@@ -9326,6 +9326,83 @@
         "title": "DocumentUpdate",
         "type": "object"
       },
+      "DraftIn": {
+        "description": "An unsaved rule to test-run. ``rule_id`` names the saved rule it edits: the hidden-card\ntokens of its answer stand for cards that rule holds.",
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "subject_type": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Subject Type",
+            "type": "string"
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "title": "Trigger",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "subject_type",
+          "trigger"
+        ],
+        "title": "DraftIn",
+        "type": "object"
+      },
       "DuplicateClusterOut": {
         "properties": {
           "analysed_at": {
@@ -11870,6 +11947,43 @@
           "instance_id"
         ],
         "title": "InstanceOut",
+        "type": "object"
+      },
+      "JobBusyBody": {
+        "properties": {
+          "error": {
+            "const": "job_busy",
+            "default": "job_busy",
+            "title": "Error",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_kind": {
+            "title": "Job Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "job_kind"
+        ],
+        "title": "JobBusyBody",
+        "type": "object"
+      },
+      "JobBusyDetail": {
+        "description": "The 409 a rule that is already being scanned answers with.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/JobBusyBody"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "JobBusyDetail",
         "type": "object"
       },
       "JobOut": {
@@ -20917,6 +21031,35 @@
           "path"
         ],
         "title": "ProblemOut",
+        "type": "object"
+      },
+      "ProblemsBody": {
+        "properties": {
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems"
+        ],
+        "title": "ProblemsBody",
+        "type": "object"
+      },
+      "ProblemsDetail": {
+        "description": "The 422 a refused rule answers with.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/ProblemsBody"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ProblemsDetail",
         "type": "object"
       },
       "ProcessAssessmentCreate": {
@@ -34141,11 +34284,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ProblemsDetail"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The rule has problems"
           }
         },
         "summary": "Create Rule",
@@ -34161,7 +34304,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RuleIn"
+                "$ref": "#/components/schemas/DraftIn"
               }
             }
           },
@@ -34178,15 +34321,25 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobBusyDetail"
+                }
+              }
+            },
+            "description": "The rule is already being scanned"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ProblemsDetail"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The rule has problems"
           }
         },
         "summary": "Test Run Draft",
@@ -34310,11 +34463,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ProblemsDetail"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The rule has problems"
           }
         },
         "summary": "Update Rule",
@@ -34363,11 +34516,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ProblemsDetail"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The rule has problems"
           }
         },
         "summary": "Set Rule Enabled",
@@ -34406,11 +34559,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ProblemsDetail"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The rule has problems"
           }
         },
         "summary": "Clear Rule Holds",
@@ -34462,15 +34615,25 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobBusyDetail"
+                }
+              }
+            },
+            "description": "The rule is already being scanned; or it is off, answering {\"detail\": {\"error\": \"rule_paused\"}}"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ProblemsDetail"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The rule has problems"
           }
         },
         "summary": "Run Rule Now",
@@ -34505,15 +34668,25 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobBusyDetail"
+                }
+              }
+            },
+            "description": "The rule is already being scanned"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ProblemsDetail"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The rule has problems"
           }
         },
         "summary": "Test Run Saved Rule",

@@ -31,10 +31,6 @@ class RuleNotFound(Exception):  # noqa: N818 - named for what the route answers
     pass
 
 
-class RolePermissionRequired(Exception):  # noqa: N818
-    """The rule hands out a stakeholder role and its author may not grant roles."""
-
-
 class RuleInvalid(Exception):  # noqa: N818
     def __init__(self, problems: list[model.Problem]) -> None:
         super().__init__("the rule has problems")
@@ -76,6 +72,59 @@ def _stored_form(payload: dict, *, enabled: bool) -> dict:
     }
 
 
+def require_role_grant(rule: dict, *, can_grant_roles: bool) -> None:
+    """Refuse (``role_permission_required`` at each role action) a rule that hands out stakeholder
+    roles to a caller without ``automations.grant_roles``: the one gate for saving, switching on,
+    running and clearing the holds of such a rule."""
+    if can_grant_roles:
+        return
+    if problems := model.role_permission_problems(rule):
+        raise RuleInvalid(problems)
+
+
+def _canonical(card_id: str) -> str:
+    try:
+        return str(uuid.UUID(card_id))
+    except ValueError:
+        return card_id
+
+
+async def _raw_ref_problems(
+    db: AsyncSession, scope: CardReadScope, definition: dict
+) -> list[model.Problem]:
+    """A ``card_ref_unknown`` for every card named by its id that the caller cannot read. A card
+    that does not exist gets the same answer, so the answer says nothing about either."""
+    refs = hidden_refs.raw_refs(definition)
+    if not refs:
+        return []
+    readable = {
+        _canonical(i) for i in await hidden_refs.visible_ids(db, scope, {i for i, _ in refs})
+    }
+    return [model.unknown_card_ref(path) for i, path in refs if _canonical(i) not in readable]
+
+
+async def _restore(
+    db: AsyncSession,
+    scope: CardReadScope,
+    payload: dict,
+    stored: dict | None,
+) -> dict:
+    """The payload's definition with each token turned back into the card the stored rule holds.
+    A card named by its id must be one the caller can read, even when the rule already holds it:
+    the way to keep a card the caller cannot read is its token."""
+    if problems := model.structure_problems(payload):
+        raise RuleInvalid(problems)
+    definition = _definition(model.normalise_rule(payload))
+    raw_problems = await _raw_ref_problems(db, scope, definition)
+    rule_id = str(stored["id"]) if stored else None
+    restored, token_problems = hidden_refs.unmask(
+        definition, rule_id, stored["definition"] if stored else None
+    )
+    if raw_problems or token_problems:
+        raise RuleInvalid([*raw_problems, *token_problems])
+    return {**payload, **restored}
+
+
 async def save(
     db: AsyncSession,
     *,
@@ -83,27 +132,21 @@ async def save(
     rule_id: uuid.UUID | None,
     user_id: uuid.UUID,
     can_grant_roles: bool,
+    scope: CardReadScope,
 ) -> tuple[dict, dict | None]:
     """Create (``rule_id`` None) or replace a rule; returns ``(saved row, the row it replaced)``.
 
-    A rule that hands out roles needs ``can_grant_roles``; a hidden-card token must stand for a card
-    the rule already names; a rule with problems is saved only while it stays off.
+    A rule that hands out roles needs ``can_grant_roles``; a rule of the wrong shape or size is
+    never stored; a card must be one the caller can read, or the token of one the rule holds; a rule
+    with other problems is saved only while it stays off.
     """
-    if model.rule_assigns_roles(payload) and not can_grant_roles:
-        raise RolePermissionRequired
+    require_role_grant(payload, can_grant_roles=can_grant_roles)
     stored = None
     if rule_id is not None:
         stored = await repository.get_rule(db, rule_id)
         if stored is None:
             raise RuleNotFound
-    restored, token_problems = hidden_refs.unmask(
-        _definition(model.normalise_rule(payload)),
-        str(rule_id) if rule_id else None,
-        stored["definition"] if stored else None,
-    )
-    if token_problems:
-        raise RuleInvalid(token_problems)
-    rule = {**payload, **restored}
+    rule = await _restore(db, scope, payload, stored)
     problems, _ = await check(rule, can_grant_roles=can_grant_roles)
     if payload["enabled"] and problems:
         raise RuleInvalid(problems)
@@ -130,8 +173,7 @@ async def set_enabled(
         raise RuleNotFound
     rule = as_rule(stored)
     if enabled:
-        if model.rule_assigns_roles(rule) and not can_grant_roles:
-            raise RolePermissionRequired
+        require_role_grant(rule, can_grant_roles=can_grant_roles)
         problems, _ = await check(rule, can_grant_roles=can_grant_roles)
         if problems:
             raise RuleInvalid(problems)
@@ -142,27 +184,27 @@ async def set_enabled(
 
 
 async def ensure_runnable(row: dict, *, can_grant_roles: bool) -> dict:
-    """``row`` itself when the stored rule has no problem; the scan reads it as it is."""
+    """``row`` itself when the stored rule may be run by the caller and has no problem; the scan
+    reads it as it is. A test run passes ``can_grant_roles=True``: it writes nothing."""
+    require_role_grant(as_rule(row), can_grant_roles=can_grant_roles)
     problems, _ = await check(as_rule(row), can_grant_roles=can_grant_roles)
     if problems:
         raise RuleInvalid(problems)
     return row
 
 
-async def draft_for_scan(payload: dict) -> dict:
-    """An unsaved rule as the engine reads a stored one, for a test run. A hidden-card token has
-    nothing to stand for in a draft, so it is refused like any unknown token."""
-    restored, token_problems = hidden_refs.unmask(
-        _definition(model.normalise_rule(payload)), None, None
-    )
-    if token_problems:
-        raise RuleInvalid(token_problems)
-    rule = {**payload, **restored}
+async def draft_for_scan(
+    db: AsyncSession, payload: dict, *, scope: CardReadScope, stored: dict | None = None
+) -> dict:
+    """An unsaved rule as the engine reads a stored one, for a test run. A hidden-card token is
+    turned back into a card only against ``stored``, the saved rule the draft edits; with none, it
+    stands for nothing and is refused like any unknown token."""
+    rule = await _restore(db, scope, payload, stored)
     problems, _ = await check(rule, can_grant_roles=True)
     if problems:
         raise RuleInvalid(problems)
-    stored = _stored_form(rule, enabled=False)
-    return {"id": str(uuid.uuid4()), **stored}
+    row_id = str(stored["id"]) if stored else str(uuid.uuid4())
+    return {"id": row_id, **_stored_form(rule, enabled=False)}
 
 
 # --- what a reader sees ----------------------------------------------------------

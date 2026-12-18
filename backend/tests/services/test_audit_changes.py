@@ -98,6 +98,7 @@ def test_the_kinds_are_the_vocabulary():
         "automation.action_added",
         "automation.action_removed",
         "automation.action_changed",
+        "automation.actions_reordered",
         "automation.option_changed",
         "image.replaced",
         "image.removed",
@@ -1489,6 +1490,7 @@ def test_the_automation_kinds_are_declared():
         "automation.action_added",
         "automation.action_removed",
         "automation.action_changed",
+        "automation.actions_reordered",
         "automation.option_changed",
     } <= AUDIT_ITEM_KINDS
 
@@ -1506,8 +1508,9 @@ def test_automation_trigger_changed():
     assert items == [
         {
             "kind": "automation.trigger_changed",
-            "old": "card.created",
-            "new": "schedule 0 3 * * *",
+            "old_kind": "card.created",
+            "new_kind": "schedule",
+            "new_detail": "0 3 * * *",
         }
     ]
 
@@ -1517,8 +1520,15 @@ def test_automation_trigger_names_the_relation_type_by_its_label():
         _rule(trigger={"kind": "relation.created", "relation_type": "app_to_secret"}),
         _rule(trigger={"kind": "relation.deleted", "relation_type": "app_to_secret"}),
     )
-    assert items[0]["old"] == "relation.created uses"
-    assert items[0]["new"] == "relation.deleted uses"
+    assert items == [
+        {
+            "kind": "automation.trigger_changed",
+            "old_kind": "relation.created",
+            "new_kind": "relation.deleted",
+            "old_detail": "uses",
+            "new_detail": "uses",
+        }
+    ]
 
 
 def test_automation_condition_added_and_removed():
@@ -1529,7 +1539,7 @@ def test_automation_condition_added_and_removed():
             "kind": "automation.condition_added",
             "field": "Notes",
             "operator": "is",
-            "value": "x",
+            "value": ["x"],
             "group": "all",
         }
     ]
@@ -1545,8 +1555,10 @@ def test_automation_condition_changed_pairs_the_same_field():
         {
             "kind": "automation.condition_changed",
             "field": "Notes",
-            "old": "is x",
-            "new": "contains y",
+            "old_operator": "is",
+            "new_operator": "contains",
+            "old_value": ["x"],
+            "new_value": ["y"],
         }
     ]
 
@@ -1555,7 +1567,9 @@ def test_a_nested_condition_reports_its_group_mode():
     row = {"field": "name", "op": "is_empty"}
     after = _rule(members=[{"mode": "any", "members": [row]}])
     [added] = _rule_items(_rule(), after)
-    assert added["group"] == "any" and added["field"] == "name"
+    assert added["group"] == "any"
+    # A built-in field travels as its code, for the frontend to label.
+    assert added["field_code"] == "name" and "field" not in added
 
 
 def test_a_root_mode_change_is_reported():
@@ -1564,9 +1578,11 @@ def test_a_root_mode_change_is_reported():
     assert items == [
         {
             "kind": "automation.condition_changed",
-            "field": "name",
-            "old": "is_empty",
-            "new": "is_empty",
+            "field_code": "name",
+            "old_operator": "is_empty",
+            "new_operator": "is_empty",
+            "old_value": [],
+            "new_value": [],
             "old_group": "all",
             "new_group": "any",
         }
@@ -1579,7 +1595,7 @@ def test_automation_action_added_and_removed_use_labels():
         _rule(actions=[{"kind": "stop"}]), _rule(actions=[{"kind": "stop"}, action])
     )
     assert added == [
-        {"kind": "automation.action_added", "action": "set_field", "detail": "Notes, seen"}
+        {"kind": "automation.action_added", "action": "set_field", "detail": ["Notes", "seen"]}
     ]
     removed = _rule_items(_rule(actions=[action]), _rule(actions=[{"kind": "stop"}]))
     assert [i["kind"] for i in removed] == ["automation.action_added", "automation.action_removed"]
@@ -1592,8 +1608,8 @@ def test_automation_action_changed_pairs_the_same_kind():
         {
             "kind": "automation.action_changed",
             "action": "set_field",
-            "old": "Notes, a",
-            "new": "Notes, b",
+            "old_detail": ["Notes", "a"],
+            "new_detail": ["Notes", "b"],
         }
     ]
 
@@ -1639,3 +1655,38 @@ def test_automation_rule_items_never_raise_on_malformed_input():
         _rule_items({"actions": "x", "conditions": 3}, {"actions": [None, 4], "trigger": []}) == []
     )
     assert ac.automation_rule_items(None, None, {}) == []
+
+
+def test_every_automation_item_value_is_flat_and_no_free_text_mixes_a_code():
+    row = {"field": "attributes.notes", "op": "is", "value": "x"}
+    action = {"kind": "set_field", "field": "notes", "value": "seen"}
+    items = _rule_items(
+        _rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}, members=[row], actions=[action]),
+        _rule(
+            trigger={"kind": "card.created"},
+            members=[{**row, "op": "contains"}],
+            actions=[{"kind": "stop"}, action],
+        ),
+    )
+    assert items
+    for entry in items:
+        assert entry["kind"] in AUDIT_ITEM_KINDS
+        for key, value in entry.items():
+            assert ac._is_flat(value), (key, value)
+        # "<code> <label>" strings are gone: a scalar is a lone code or a lone label.
+        for value in (v for k, v in entry.items() if k != "kind" and isinstance(v, str)):
+            assert " " not in value or value in ("0 3 * * *",)
+
+
+def test_reordering_actions_is_one_item_with_the_new_order():
+    stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
+    assert _rule_items(_rule(actions=[mark, stop]), _rule(actions=[stop, mark])) == [
+        {"kind": "automation.actions_reordered", "order": ["stop", "set_field"]}
+    ]
+    assert _rule_items(_rule(actions=[mark, stop]), _rule(actions=[mark, stop])) == []
+
+
+def test_reordering_a_changed_list_is_not_reported_as_a_reorder():
+    stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
+    items = _rule_items(_rule(actions=[mark, stop]), _rule(actions=[stop]))
+    assert [i["kind"] for i in items] == ["automation.action_removed"]

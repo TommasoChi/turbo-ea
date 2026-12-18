@@ -97,6 +97,7 @@ AUDIT_ITEM_KINDS: frozenset[str] = frozenset(
         "automation.action_added",
         "automation.action_removed",
         "automation.action_changed",
+        "automation.actions_reordered",
         "automation.option_changed",
         "image.replaced",
         "image.removed",
@@ -1110,36 +1111,35 @@ def _condition_rows(group: Any) -> list[dict]:
     return rows
 
 
-def _trigger_text(trigger: Any, labels: Mapping[str, str]) -> str:
+def _trigger_parts(trigger: Any, labels: Mapping[str, str]) -> tuple[Any, str | None]:
+    """The trigger's kind (a code) and what narrows it: the cron expression or the relation type's
+    label."""
     trigger = _as_dict(trigger)
-    extra = trigger.get("cron") or _say(trigger.get("relation_type"), labels)
-    return " ".join(str(p) for p in (trigger.get("kind"), extra) if p)
+    return trigger.get("kind"), trigger.get("cron") or _say(trigger.get("relation_type"), labels)
 
 
-def _field_label(path: Any, labels: Mapping[str, str]) -> str:
-    text = str(path or "").removeprefix("change.")
-    return labels.get(text, text)
-
-
-def _rule_condition_text(row: Mapping[str, Any], labels: Mapping[str, str]) -> str:
-    return " ".join([str(row.get("op") or ""), *_words(row.get("value"), labels)]).strip()
+def _field_args(path: Any, labels: Mapping[str, str]) -> dict[str, Any]:
+    """``field`` (the label an admin gave it) or, for a built-in field, ``field_code``."""
+    text = str(path or "")
+    label = labels.get(text.removeprefix("change."))
+    return {"field": label} if label else {"field_code": text or None}
 
 
 def _action_list(value: Any) -> list[Mapping[str, Any]]:
     return [a for a in _as_list(value) if isinstance(a, Mapping)]
 
 
-def _action_text(action: Mapping[str, Any], labels: Mapping[str, str]) -> str:
-    return ", ".join(_words({k: v for k, v in action.items() if k != "kind"}, labels))
+def _action_detail(action: Mapping[str, Any], labels: Mapping[str, str]) -> list[str]:
+    return _words({k: v for k, v in action.items() if k != "kind"}, labels)
 
 
 def _condition_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[str, Any]]:
     def one(kind: str, row: Mapping[str, Any]) -> dict[str, Any]:
         return item(
             kind,
-            field=_field_label(row.get("field"), labels),
+            **_field_args(row.get("field"), labels),
             operator=row.get("op"),
-            value=" ".join(_words(row.get("value"), labels)) or None,
+            value=_words(row.get("value"), labels) or None,
             group=row.get("group"),
         )
 
@@ -1157,9 +1157,11 @@ def _condition_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict
         items.append(
             item(
                 "automation.condition_changed",
-                field=_field_label(now.get("field"), labels),
-                old=_rule_condition_text(was, labels),
-                new=_rule_condition_text(now, labels),
+                **_field_args(now.get("field"), labels),
+                old_operator=was.get("op"),
+                new_operator=now.get("op"),
+                old_value=_words(was.get("value"), labels),
+                new_value=_words(now.get("value"), labels),
                 **regrouped,
             )
         )
@@ -1167,10 +1169,13 @@ def _condition_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict
 
 
 def _action_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[str, Any]]:
-    added, removed, changed = _diff(_action_list(old), _action_list(new), lambda a: a.get("kind"))
+    before, after = _action_list(old), _action_list(new)
+    added, removed, changed = _diff(before, after, lambda a: a.get("kind"))
     items = [
         item(
-            "automation.action_added", action=a.get("kind"), detail=_action_text(a, labels) or None
+            "automation.action_added",
+            action=a.get("kind"),
+            detail=_action_detail(a, labels) or None,
         )
         for a in added
     ]
@@ -1178,7 +1183,7 @@ def _action_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[st
         item(
             "automation.action_removed",
             action=a.get("kind"),
-            detail=_action_text(a, labels) or None,
+            detail=_action_detail(a, labels) or None,
         )
         for a in removed
     ]
@@ -1186,12 +1191,21 @@ def _action_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[st
         item(
             "automation.action_changed",
             action=now.get("kind"),
-            old=_action_text(was, labels),
-            new=_action_text(now, labels),
+            old_detail=_action_detail(was, labels),
+            new_detail=_action_detail(now, labels),
         )
         for was, now in changed
     ]
+    if _reordered(before, after):
+        items.append(item("automation.actions_reordered", order=[a.get("kind") for a in after]))
     return items
+
+
+def _reordered(before: Sequence[_Row], after: Sequence[_Row]) -> bool:
+    """The same actions in another order (the order is what a rule does first)."""
+    was = [json.dumps(a, sort_keys=True, default=str) for a in before]
+    now = [json.dumps(a, sort_keys=True, default=str) for a in after]
+    return was != now and sorted(was) == sorted(now)
 
 
 def automation_rule_items(
@@ -1202,9 +1216,20 @@ def automation_rule_items(
     relation types, tags, people, cards) to their labels; an id with no label is left out."""
     old, new = _as_dict(before), _as_dict(after)
     items: list[dict[str, Any]] = []
-    was, now = _trigger_text(old.get("trigger"), labels), _trigger_text(new.get("trigger"), labels)
-    if was != now:
-        items.append(item("automation.trigger_changed", old=was, new=now))
+    (was_kind, was_detail), (now_kind, now_detail) = (
+        _trigger_parts(old.get("trigger"), labels),
+        _trigger_parts(new.get("trigger"), labels),
+    )
+    if (was_kind, was_detail) != (now_kind, now_detail):
+        items.append(
+            item(
+                "automation.trigger_changed",
+                old_kind=was_kind,
+                new_kind=now_kind,
+                old_detail=was_detail,
+                new_detail=now_detail,
+            )
+        )
     items += _condition_items(old.get("conditions"), new.get("conditions"), labels)
     items += _action_items(old.get("actions"), new.get("actions"), labels)
     was_options, now_options = _as_dict(old.get("options")), _as_dict(new.get("options"))

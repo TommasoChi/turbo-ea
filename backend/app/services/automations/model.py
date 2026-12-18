@@ -870,13 +870,77 @@ def normalise_rule(rule: dict) -> dict:
 
 
 def _normalise_group(group: dict) -> dict:
-    members = []
-    for member in group.get("members", []) or []:
-        if isinstance(member, dict) and "members" in member:
+    """A group with its members copied; what is not a group or a row is left as it came, for the
+    validator to report."""
+    raw = group.get("members", []) or []
+    if not isinstance(raw, list):
+        return {"mode": group.get("mode", "all"), "members": raw}
+    members: list[Any] = []
+    for member in raw:
+        if not isinstance(member, dict):
+            members.append(member)
+        elif "members" in member:
             members.append(_normalise_group(member))
         else:
             members.append(dict(member))
     return {"mode": group.get("mode", "all"), "members": members}
+
+
+def _group_shape(group: dict, depth: int, where: str) -> list[Problem]:
+    """The shape and size problems of a group; it never looks below the deepest allowed level."""
+    members = group.get("members", [])
+    if not isinstance(members, list):
+        return [_p("group_members_not_list", f"{where}.members")]
+    problems: list[Problem] = []
+    if len(members) > MAX_MEMBERS:
+        problems.append(_p("too_many_members", where, max=MAX_MEMBERS))
+    for i, member in enumerate(members):
+        here = f"{where}.members[{i}]"
+        if not isinstance(member, dict):
+            problems.append(_p("condition_not_object", here))
+        elif "members" in member:
+            if depth >= MAX_GROUP_DEPTH:
+                problems.append(_p("group_too_deep", here, max=MAX_GROUP_DEPTH))
+            else:
+                problems += _group_shape(member, depth + 1, here)
+    return problems
+
+
+def structure_problems(rule: Any) -> list[Problem]:
+    """The problems of shape and size that make a definition unsafe to store or to walk (a member
+    that is no object, a group that is too deep, too many actions, an over-long template). They
+    need no metamodel, and a rule is refused for them whether it is on or off."""
+    if not isinstance(rule, dict):
+        return []
+    problems: list[Problem] = []
+    if isinstance(rule.get("conditions"), dict):
+        problems += _group_shape(rule["conditions"], 1, "conditions")
+    actions = rule.get("actions")
+    if isinstance(actions, list):
+        if len(actions) > MAX_ACTIONS:
+            problems.append(_p("too_many_actions", "actions", max=MAX_ACTIONS))
+        for i, action in enumerate(actions):
+            if isinstance(action, dict):
+                problems += [
+                    _p("template_too_long", f"actions[{i}].{key}", max=MAX_TEMPLATE_LENGTH)
+                    for key, value in action.items()
+                    if key.endswith("template")
+                    and isinstance(value, str)
+                    and len(value) > MAX_TEMPLATE_LENGTH
+                ]
+    return problems
+
+
+def role_permission_problems(rule: Any) -> list[Problem]:
+    """One ``role_permission_required`` for each action that hands out a stakeholder role."""
+    actions = rule.get("actions") if isinstance(rule, dict) else None
+    return [
+        _p("role_permission_required", f"actions[{i}].kind", kind=action["kind"])
+        for i, action in enumerate(actions if isinstance(actions, list) else [])
+        if isinstance(action, dict)
+        and isinstance(action.get("kind"), str)
+        and action["kind"] in ROLE_ACTIONS
+    ]
 
 
 def rule_assigns_roles(rule: Any) -> bool:

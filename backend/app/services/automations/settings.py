@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session
 from app.models.user import User
@@ -57,32 +58,40 @@ async def load() -> AutomationSettings:
         return _build(await general_settings.get_keys(db, [_key(n) for n in NAMES]))
 
 
-async def save(values: Mapping[str, Any]) -> AutomationSettings:
-    """Store the named settings and return the result. Raises ``ValueError``
-    for an unknown name, a value that is not a number, or a fallback user who
-    is not an active user."""
+async def _store(db: AsyncSession, values: Mapping[str, Any]) -> AutomationSettings:
     unknown = sorted(set(values) - set(NAMES))
     if unknown:
         raise ValueError(f"Unknown setting: {', '.join(unknown)}")
-    async with async_session() as db:
-        stored: dict[str, Any] = {}
-        if "max_cards_per_scan" in values:
-            stored[_key("max_cards_per_scan")] = _clamped(values["max_cards_per_scan"])
-        if "fallback_user_id" in values:
-            raw = values["fallback_user_id"]
-            if not raw:
-                stored[_key("fallback_user_id")] = None
-            else:
-                try:
-                    user_id = uuid.UUID(str(raw))
-                except ValueError as e:
-                    raise ValueError("fallback_user_id must be a user id") from e
-                active = (
-                    await db.execute(select(User.is_active).where(User.id == user_id))
-                ).scalar_one_or_none()
-                if not active:
-                    raise ValueError("The fallback user must be an active user")
-                stored[_key("fallback_user_id")] = str(user_id)
-        await general_settings.set_keys(db, stored)
-        await db.commit()
-        return _build(await general_settings.get_keys(db, [_key(n) for n in NAMES]))
+    stored: dict[str, Any] = {}
+    if "max_cards_per_scan" in values:
+        stored[_key("max_cards_per_scan")] = _clamped(values["max_cards_per_scan"])
+    if "fallback_user_id" in values:
+        raw = values["fallback_user_id"]
+        if not raw:
+            stored[_key("fallback_user_id")] = None
+        else:
+            try:
+                user_id = uuid.UUID(str(raw))
+            except ValueError as e:
+                raise ValueError("fallback_user_id must be a user id") from e
+            active = (
+                await db.execute(select(User.is_active).where(User.id == user_id))
+            ).scalar_one_or_none()
+            if not active:
+                raise ValueError("The fallback user must be an active user")
+            stored[_key("fallback_user_id")] = str(user_id)
+    await general_settings.set_keys(db, stored)
+    return _build(await general_settings.get_keys(db, [_key(n) for n in NAMES]))
+
+
+async def save(values: Mapping[str, Any], db: AsyncSession | None = None) -> AutomationSettings:
+    """Store the named settings and return the result. Raises ``ValueError``
+    for an unknown name, a value that is not a number, or a fallback user who
+    is not an active user. Given a session, the write is part of its transaction and is not
+    committed here; without one it commits in a session of its own."""
+    if db is not None:
+        return await _store(db, values)
+    async with async_session() as own:
+        saved = await _store(own, values)
+        await own.commit()
+        return saved

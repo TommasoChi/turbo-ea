@@ -917,3 +917,65 @@ class TestADateWithoutADay:
         field = {"kind": "set_field", "field": "goLive"}
         assert one_action({**field, "value": {"kind": "today"}}) == []
         assert one_action({**field, "value": "2026-01-01"}) == []
+
+
+# --- shape and caps, judged before anything else touches the definition -----------------
+
+
+def _codes(problems):
+    return [(p.code, p.path) for p in problems]
+
+
+def test_structure_problems_name_a_member_that_is_not_an_object_and_members_that_are_no_list():
+    assert _codes(model.structure_problems({"conditions": {"members": ["x"]}})) == [
+        ("condition_not_object", "conditions.members[0]")
+    ]
+    assert _codes(model.structure_problems({"conditions": {"members": 5}})) == [
+        ("group_members_not_list", "conditions.members")
+    ]
+
+
+def test_structure_problems_count_the_caps():
+    deep: dict = {"mode": "all", "members": []}
+    for _ in range(5):
+        deep = {"mode": "all", "members": [deep]}
+    assert [p.code for p in model.structure_problems({"conditions": deep})] == ["group_too_deep"]
+    many = {"conditions": {"members": [{"field": "name", "op": "is_empty"}] * 51}}
+    assert [p.code for p in model.structure_problems(many)] == ["too_many_members"]
+    actions = {"actions": [{"kind": "stop"}] * 26}
+    assert [p.code for p in model.structure_problems(actions)] == ["too_many_actions"]
+    long = {"actions": [{"kind": "set_description", "template": "x" * 4001}]}
+    assert _codes(model.structure_problems(long)) == [("template_too_long", "actions[0].template")]
+
+
+def test_structure_problems_of_a_sound_rule_are_empty():
+    sound = {
+        "conditions": {"mode": "all", "members": [{"mode": "any", "members": []}]},
+        "actions": [{"kind": "stop"}],
+    }
+    assert model.structure_problems(sound) == []
+    assert model.structure_problems({}) == []
+    assert model.structure_problems("not a rule") == []
+
+
+def test_normalising_a_malformed_group_keeps_what_it_cannot_read_for_the_validator():
+    rule = model.normalise_rule({"conditions": {"mode": "all", "members": ["x", {"field": "a"}]}})
+    assert rule["conditions"]["members"] == ["x", {"field": "a"}]
+    assert model.normalise_rule({"conditions": {"members": 5}})["conditions"]["members"] == 5
+
+
+def test_role_permission_problems_point_at_each_role_action():
+    rule = {
+        "actions": [
+            {"kind": "stop"},
+            {"kind": "assign_stakeholder"},
+            {"kind": "remove_stakeholder"},
+        ]
+    }
+    problems = model.role_permission_problems(rule)
+    assert [(p.code, p.path, p.params) for p in problems] == [
+        ("role_permission_required", "actions[1].kind", {"kind": "assign_stakeholder"}),
+        ("role_permission_required", "actions[2].kind", {"kind": "remove_stakeholder"}),
+    ]
+    assert model.role_permission_problems({"actions": [{"kind": "stop"}]}) == []
+    assert model.role_permission_problems({}) == []

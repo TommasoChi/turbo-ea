@@ -77,22 +77,27 @@ def _rewrite(definition: dict, on_ref: RefFn, on_value: ValueFn) -> dict:
     return out
 
 
-def card_ids(definition: dict) -> set[str]:
-    """The ids of the cards the definition names."""
-    found: set[str] = set()
+def raw_refs(definition: dict) -> list[tuple[str, str]]:
+    """``(card id, path)`` of every card the definition names by its id (not through a token)."""
+    found: list[tuple[str, str]] = []
 
     def on_ref(ref: dict, path: str) -> dict:
         if ref.get("card_id") is not None:
-            found.add(str(ref["card_id"]))
+            found.append((str(ref["card_id"]), path))
         return ref
 
     def on_value(value: str, path: str) -> str:
         if not value.startswith(VALUE_PREFIX):
-            found.add(value)
+            found.append((value, path))
         return value
 
     _rewrite(definition, on_ref, on_value)
     return found
+
+
+def card_ids(definition: dict) -> set[str]:
+    """The ids of the cards the definition names."""
+    return {card_id for card_id, _ in raw_refs(definition)}
 
 
 def mask(definition: dict, rule_id: str, visible: Iterable[str]) -> dict:

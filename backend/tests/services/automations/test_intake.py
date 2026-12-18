@@ -521,11 +521,13 @@ async def test_own_write_does_not_retrigger(db, world, monkeypatch):
     )
     card = await create_card(db, name="Billing")
     calls: list[str] = []
+    handled: list[str] = []
     real = engine.handle_event
 
     async def counting(message):
         calls.append(message["event"])
         await real(message)
+        handled.append(message["event"])
 
     monkeypatch.setattr(engine, "handle_event", counting)
     before = list(event_bus._subscribers)
@@ -534,8 +536,8 @@ async def test_own_write_does_not_retrigger(db, world, monkeypatch):
     try:
         await _relay_subscriber(before)
         await event_bus.publish("card.updated", {"id": str(card.id), "changes": {}})
-        await _until(lambda: len(calls) == 1)
-        await asyncio.sleep(0.5)  # the rule's own card.updated is on the bus by now
+        await _until(lambda: len(handled) == 1)  # the rule has written, so its own event is out
+        await asyncio.sleep(0.2)  # long enough for that event to come back, were it to retrigger
         assert calls == ["card.updated"]
         await db.refresh(card)
         assert card.attributes["notes"] == "seen"

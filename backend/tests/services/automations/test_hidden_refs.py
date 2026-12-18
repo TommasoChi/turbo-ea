@@ -107,3 +107,25 @@ def test_without_a_stored_rule_every_token_is_refused():
 def test_real_ids_pass_through_unmask_untouched():
     restored, problems = hidden_refs.unmask(definition(), None, None)
     assert problems == [] and restored == definition()
+
+
+def test_raw_refs_list_each_raw_id_with_its_path_and_skip_tokens():
+    definition = {
+        "conditions": {
+            "mode": "all",
+            "members": [
+                {"field": "parent_id", "op": "is", "value": "c1"},
+                {"field": "parent_id", "op": "is", "value": "hidden:abc"},
+                {"mode": "any", "members": [{"field": "parent_id", "op": "in", "value": ["c2"]}]},
+            ],
+        },
+        "actions": [
+            {"kind": "link_relation", "target": {"kind": "card", "card_id": "c3"}},
+            {"kind": "link_relation", "target": {"kind": "card", "hidden": "tok"}},
+        ],
+    }
+    assert sorted(hidden_refs.raw_refs(definition)) == [
+        ("c1", "conditions.members[0].value"),
+        ("c2", "conditions.members[2].members[0].value[0]"),
+        ("c3", "actions[0].target"),
+    ]

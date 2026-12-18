@@ -27,9 +27,27 @@ _TRIGGER_KINDS = {KIND_TEST_RUN: "test_run", KIND_RUN: "run_now"}
 _tasks: dict[str, asyncio.Task] = {}
 
 
-def running(slot: str) -> jobs.Job | None:
-    """The job running in ``slot``, if any."""
-    return next((j for j in jobs.registry.running() if j.slot == slot), None)
+def reserve(rule: dict, *, kind: str, slot: str, owner: str, rule_id: str = "") -> jobs.Job:
+    """Take the slot of a scan of ``rule`` for ``owner`` without starting it; ``rule_id`` is empty
+    for a draft that was never saved. Raises :class:`jobs.JobBusy` when the slot is taken. A
+    reserved job that is never launched must be failed (``jobs.registry.fail``)."""
+    return jobs.registry.start(
+        rule_id,
+        kind,
+        slot=slot,
+        definition_key=jobs.fingerprint(rule.get("definition")),
+        owner=owner,
+    )
+
+
+def launch(job: jobs.Job, rule: dict, *, scope: CardReadScope, again: bool = False) -> jobs.Job:
+    """Run the scan of a reserved job."""
+    task = contextvars.Context().run(
+        asyncio.create_task, _scan(job.id, rule, kind=job.kind, scope=scope, again=again)
+    )
+    _tasks[job.id] = task
+    task.add_done_callback(lambda _: _tasks.pop(job.id, None))
+    return job
 
 
 def start(
@@ -42,21 +60,9 @@ def start(
     rule_id: str = "",
     again: bool = False,
 ) -> jobs.Job:
-    """Start a scan of ``rule`` for ``owner``; ``rule_id`` is empty for a draft that was never
-    saved. Raises :class:`jobs.JobBusy` when the slot is taken."""
-    job = jobs.registry.start(
-        rule_id,
-        kind,
-        slot=slot,
-        definition_key=jobs.fingerprint(rule.get("definition")),
-        owner=owner,
-    )
-    task = contextvars.Context().run(
-        asyncio.create_task, _scan(job.id, rule, kind=kind, scope=scope, again=again)
-    )
-    _tasks[job.id] = task
-    task.add_done_callback(lambda _: _tasks.pop(job.id, None))
-    return job
+    """Reserve the slot and run the scan at once."""
+    job = reserve(rule, kind=kind, slot=slot, owner=owner, rule_id=rule_id)
+    return launch(job, rule, scope=scope, again=again)
 
 
 async def _scan(job_id: str, rule: dict, *, kind: str, scope: CardReadScope, again: bool) -> None:
