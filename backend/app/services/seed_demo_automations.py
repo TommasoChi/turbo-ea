@@ -14,12 +14,10 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
 from app.models.card import Card
-from app.models.card_type import CardType
-from app.models.relation_type import RelationType
-from app.services import stakeholder_service
-from app.services.automations import model, repository
+from app.services.automations import actions, engine, gateway, model, repository, rule_service
 from app.services.automations.subjects import build_metamodel
 from app.services.seed_markers import demo_seed_completed, mark_demo_seed_completed
 
@@ -187,34 +185,24 @@ RUNS: tuple[tuple[int, int, str, int, str], ...] = (
 
 
 async def _metamodel(db: AsyncSession) -> model.Metamodel:
-    """Read from the session in hand: the gateway opens sessions of its own."""
-    types = (await db.execute(select(CardType))).scalars().all()
-    roles = await stakeholder_service.roles_by_type(db)
-    relations = (await db.execute(select(RelationType))).scalars().all()
-    return build_metamodel(
-        [
-            {
-                "key": t.key,
-                "subtypes": list(t.subtypes or []),
-                "fields_schema": list(t.fields_schema or []),
-                "has_hierarchy": t.has_hierarchy,
-                "stakeholder_roles": [{"key": r["key"]} for r in roles.get(t.key, [])],
-            }
-            for t in types
-        ],
-        [
-            {
-                "key": r.key,
-                "source_type_key": r.source_type_key,
-                "target_type_key": r.target_type_key,
-            }
-            for r in relations
-        ],
-        [],
-    )
+    """The metamodel a save judges a rule against, read in the session in hand (the gateway's own
+    reads open sessions of their own). Tags are left out: no demo rule names one."""
+    return build_metamodel(await gateway.card_types_in(db), await gateway.relation_types_in(db), [])
 
 
-async def _add_runs(db: AsyncSession, rule_ids: dict[int, str]) -> int:
+def _action_dict(kind: str, state: str) -> tuple[dict[str, Any], dict[str, int]]:
+    """One action's entry in a run's summary and the counters it leaves, as the engine writes them."""
+    if state == "failed":
+        return engine.failed_action(kind, "unexpected_error", {}), {}
+    if kind == "create_risk":
+        result, counters = actions.ActionResult(kind, "risk_raised"), {"risks_created": 1}
+    else:
+        result = actions.ActionResult(kind, "todos_created", params={"count": 1})
+        counters = {"todos_created": 1}
+    return {**result.as_dict(), "status": "done"}, counters
+
+
+async def _add_runs(db: AsyncSession, rules: dict[int, dict]) -> int:
     cards = {
         c.name: c
         for c in (
@@ -229,37 +217,54 @@ async def _add_runs(db: AsyncSession, rule_ids: dict[int, str]) -> int:
     }
     apps = [cards[n] for n in DEMO_APPS if n in cards]
     now = datetime.now(UTC)
+    executions: dict[tuple[int, int], uuid.UUID] = {}  # one sweep of a rule is one execution
+    latest: dict[int, tuple[datetime, str]] = {}
     count = 0
     for rule_index, app_index, state, days_ago, trigger in RUNS:
-        if rule_index not in rule_ids or app_index >= len(apps):
+        if rule_index not in rules or app_index >= len(apps):
             continue
         card = apps[app_index]
         run_id = await repository.open_run(
             db,
-            rule_id=rule_ids[rule_index],
-            execution_id=uuid.uuid4(),
+            rule_id=rules[rule_index]["id"],
+            execution_id=executions.setdefault((rule_index, days_ago), uuid.uuid4()),
             subject_id=card.id,
             subject_type=card.type,
             subject_name=card.name,
             trigger_kind=trigger,
         )
+        kind = RULES[rule_index]["definition"]["actions"][0]["kind"]
+        action, counters = _action_dict(kind, state)
         failed = state == "failed"
         await repository.close_run(
             db,
             run_id,
             state=state,
-            summary={} if failed else {"actions": 1},
-            error="The assignee could not be resolved." if failed else None,
+            summary={"actions": [action], "counters": counters},
+            error=action["code"] if failed else None,
             batch_id=None,
         )
-        started = now - timedelta(days=days_ago, hours=count)
+        started = now - timedelta(days=days_ago) + timedelta(seconds=count)
+        finished = started + timedelta(seconds=2)
         await db.execute(
             update(AutomationRun)
             .where(AutomationRun.id == run_id)
-            .values(started_at=started, finished_at=started + timedelta(seconds=2))
+            .values(started_at=started, finished_at=finished)
             .execution_options(synchronize_session=False)
         )
+        if rule_index not in latest or finished > latest[rule_index][0]:
+            latest[rule_index] = (finished, state)
         count += 1
+    for rule_index, (finished, state) in latest.items():
+        # What a real run leaves on its rule: the outcome now, at the time the run ended.
+        rule_id = rules[rule_index]["id"]
+        await repository.stamp_rule_outcome(db, rule_id, state)
+        await db.execute(
+            update(AutomationRule)
+            .where(AutomationRule.id == uuid.UUID(rule_id))
+            .values(last_run_at=finished, updated_at=AutomationRule.updated_at)
+            .execution_options(synchronize_session=False)
+        )
     return count
 
 
@@ -268,21 +273,22 @@ async def seed_demo_automations(db: AsyncSession) -> dict:
         return {"skipped": True, "reason": "already seeded"}
 
     mm = await _metamodel(db)
-    actions = frozenset(model.action_kinds_available(can_grant_roles=True))
+    available = frozenset(model.action_kinds_available(can_grant_roles=True))
     invalid: list[str] = []
-    rule_ids: dict[int, str] = {}
+    rules: dict[int, dict] = {}
     for index, spec in enumerate(RULES):
-        rule = {"name": spec["name"], "subject_type": spec["subject_type"], **spec["definition"]}
-        problems = model.validate_rule(
-            rule, mm, available_actions=actions, available_triggers=model.RELEASED_TRIGGERS
+        payload = {"name": spec["name"], "subject_type": spec["subject_type"], **spec["definition"]}
+        problems = model.structure_problems(payload) + model.validate_rule(
+            payload, mm, available_actions=available, available_triggers=model.RELEASED_TRIGGERS
         )
         if problems:
             invalid.append(spec["name"])
             continue
-        row = await repository.insert_rule(db, data={**spec, "enabled": False}, user_id=None)
-        rule_ids[index] = row["id"]
+        # The columns a save stores for this payload, switched off.
+        data = {**rule_service.stored_form(payload, enabled=False), "template_key": None}
+        rules[index] = await repository.insert_rule(db, data=data, user_id=None)
 
-    runs = await _add_runs(db, rule_ids)
+    runs = await _add_runs(db, rules)
     await mark_demo_seed_completed(db, SEEDER_KEY)
     await db.flush()
-    return {"skipped": False, "rules": len(rule_ids), "runs": runs, "invalid": invalid}
+    return {"skipped": False, "rules": len(rules), "runs": runs, "invalid": invalid}

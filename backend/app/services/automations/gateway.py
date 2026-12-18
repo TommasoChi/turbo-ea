@@ -345,64 +345,73 @@ def _hidden_types():
 # ── Reads ────────────────────────────────────────────────────────────────
 
 
+async def card_types_in(db: AsyncSession) -> list[dict]:
+    """The card types a rule may name, read in the caller's session (the demo seeder's)."""
+    rows = (
+        (
+            await db.execute(
+                select(CardType)
+                .where(CardType.is_hidden.is_(False))
+                .order_by(CardType.sort_order.asc(), CardType.key.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    roles = await stakeholder_service.roles_by_type(db)
+    return [
+        {
+            "key": ct.key,
+            "label": ct.label,
+            "category": ct.category,
+            "has_hierarchy": ct.has_hierarchy,
+            "built_in": ct.built_in,
+            "subtypes": list(ct.subtypes or []),
+            "fields_schema": list(ct.fields_schema or []),
+            "cost_fields": sorted(cost_field_keys_for_card_type(ct) | {DERIVED_KEY}),
+            "stakeholder_roles": [
+                {"key": r["key"], "label": r["label"]} for r in roles.get(ct.key, [])
+            ],
+        }
+        for ct in rows
+    ]
+
+
 async def card_types() -> list[dict]:
     async with async_session() as db:
-        rows = (
-            (
-                await db.execute(
-                    select(CardType)
-                    .where(CardType.is_hidden.is_(False))
-                    .order_by(CardType.sort_order.asc(), CardType.key.asc())
-                )
+        return await card_types_in(db)
+
+
+async def relation_types_in(db: AsyncSession) -> list[dict]:
+    rows = (
+        (
+            await db.execute(
+                select(RelationType)
+                .where(RelationType.is_hidden.is_(False))
+                .order_by(RelationType.sort_order.asc(), RelationType.key.asc())
             )
-            .scalars()
-            .all()
         )
-        roles = await stakeholder_service.roles_by_type(db)
-        return [
-            {
-                "key": ct.key,
-                "label": ct.label,
-                "category": ct.category,
-                "has_hierarchy": ct.has_hierarchy,
-                "built_in": ct.built_in,
-                "subtypes": list(ct.subtypes or []),
-                "fields_schema": list(ct.fields_schema or []),
-                "cost_fields": sorted(cost_field_keys_for_card_type(ct) | {DERIVED_KEY}),
-                "stakeholder_roles": [
-                    {"key": r["key"], "label": r["label"]} for r in roles.get(ct.key, [])
-                ],
-            }
-            for ct in rows
-        ]
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "key": rt.key,
+            "label": rt.label,
+            "reverse_label": rt.reverse_label,
+            "source_type_key": rt.source_type_key,
+            "target_type_key": rt.target_type_key,
+            "cardinality": rt.cardinality,
+            "attributes_schema": list(rt.attributes_schema or []),
+            "lifecycle_enabled": bool(rt.lifecycle_enabled),
+        }
+        for rt in rows
+    ]
 
 
 async def relation_types() -> list[dict]:
     async with async_session() as db:
-        rows = (
-            (
-                await db.execute(
-                    select(RelationType)
-                    .where(RelationType.is_hidden.is_(False))
-                    .order_by(RelationType.sort_order.asc(), RelationType.key.asc())
-                )
-            )
-            .scalars()
-            .all()
-        )
-        return [
-            {
-                "key": rt.key,
-                "label": rt.label,
-                "reverse_label": rt.reverse_label,
-                "source_type_key": rt.source_type_key,
-                "target_type_key": rt.target_type_key,
-                "cardinality": rt.cardinality,
-                "attributes_schema": list(rt.attributes_schema or []),
-                "lifecycle_enabled": bool(rt.lifecycle_enabled),
-            }
-            for rt in rows
-        ]
+        return await relation_types_in(db)
 
 
 async def tag_groups() -> list[dict]:

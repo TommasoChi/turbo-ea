@@ -164,7 +164,7 @@ class ScanBatches:
             logger.exception("Closing batch %s failed", self.ids[-1:])
 
 
-def _failed(kind: str, code: str, params: dict) -> dict[str, Any]:
+def failed_action(kind: str, code: str, params: dict) -> dict[str, Any]:
     return {"kind": kind, "status": "failed", "code": code, "refs": [], "params": params}
 
 
@@ -176,11 +176,11 @@ async def _execute_actions(
         try:
             result = await actions.execute(action, run)
         except actions.ActionError as e:
-            outcome.actions.append(_failed(kind, e.code, e.params))
+            outcome.actions.append(failed_action(kind, e.code, e.params))
             return "failed", e.code
         except Exception:  # noqa: BLE001 - a crash fails the run and is logged, never swallowed
             logger.exception("Rule %s crashed on %s", run.rule.get("id"), run.card_id)
-            outcome.actions.append(_failed(kind, "unexpected_error", {}))
+            outcome.actions.append(failed_action(kind, "unexpected_error", {}))
             return "failed", "unexpected_error"
         status = "would" if run.dry_run else "done"
         outcome.actions.append({**result.as_dict(), "status": status})

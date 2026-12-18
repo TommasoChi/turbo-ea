@@ -60,7 +60,7 @@ def _definition(rule: dict) -> dict:
     return {key: rule[key] for key in DEFINITION_KEYS}
 
 
-def _stored_form(payload: dict, *, enabled: bool) -> dict:
+def stored_form(payload: dict, *, enabled: bool) -> dict:
     """The columns a rule is saved as, defaults filled in."""
     rule = model.normalise_rule({**payload, "enabled": enabled})
     return {
@@ -148,7 +148,7 @@ async def save(
     problems, _ = await check(rule, can_grant_roles=can_grant_roles)
     if payload["enabled"] and problems:
         raise RuleInvalid(problems)
-    data = _stored_form(rule, enabled=payload["enabled"])
+    data = stored_form(rule, enabled=payload["enabled"])
     if rule_id is None:
         return await repository.insert_rule(db, data=data, user_id=user_id), None
     saved = await repository.update_rule(db, rule_id, data=data, user_id=user_id)
@@ -202,7 +202,7 @@ async def draft_for_scan(
     if problems:
         raise RuleInvalid(problems)
     row_id = str(stored["id"]) if stored else str(uuid.uuid4())
-    return {"id": row_id, **_stored_form(rule, enabled=False)}
+    return {"id": row_id, **stored_form(rule, enabled=False)}
 
 
 # --- what a reader sees ----------------------------------------------------------

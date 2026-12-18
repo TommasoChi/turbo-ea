@@ -1202,6 +1202,8 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
             if not result.get("skipped"):
                 await db.commit()
                 print(f"[seed_licensing] Seeded licenses on {result['cards']} cards")
+            else:
+                print(f"[seed_licensing] Skipped: {result.get('reason', 'unknown')}")
 
     # Automations demo data: paused example rules and a few past runs.
     if settings.SEED_DEMO:
@@ -1216,7 +1218,7 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
                     f"{result['runs']} example runs; not valid: {result['invalid']}"
                 )
             else:
-                print(f"[seed_licensing] Skipped: {result.get('reason', 'unknown')}")
+                print(f"[seed_automations] Skipped: {result.get('reason', 'unknown')}")
 
     if settings.SEED_DEMO or settings.SEED_SECURITY:
         from app.services.seed_demo_security import seed_security_demo_data
