@@ -143,7 +143,7 @@ const person = (k: Kit, name: string) =>
       value={k.action[name]}
       onChange={(v) => set(k, name, v)}
       path={`${k.path}.${name}`}
-      required={req(k, name)}
+      {...flags(k, name)}
       offered={k.env.vocabulary.person_refs}
       triggerKind={k.env.triggerKind}
       roles={k.env.roles}
@@ -160,7 +160,7 @@ const card = (k: Kit, name: string, allowed: string[] | undefined, cardType: str
       value={k.action[name]}
       onChange={(v) => set(k, name, v)}
       path={`${k.path}.${name}`}
-      required={req(k, name)}
+      {...flags(k, name)}
       offered={k.env.vocabulary.card_refs}
       allowed={allowed}
       triggerKind={k.env.triggerKind}
@@ -256,6 +256,7 @@ function fieldValue(k: Kit) {
       value={k.action.value}
       onChange={(v) => set(k, "value", v)}
       disabled={k.env.disabled}
+      {...flags(k, "value")}
     />,
   );
 }
@@ -301,6 +302,7 @@ const archive = (k: Kit) => (
     <FormControlLabel
       control={<Checkbox color="warning" checked={k.action.confirm === true} disabled={k.env.disabled} onChange={(_e, on) => set(k, "confirm", on)} />}
       label={k.t("actions.confirmArchive")}
+      required={req(k, "confirm")}
       data-problem-path={`${k.path}.confirm`}
     />
     <FormControlLabel
@@ -324,6 +326,7 @@ const tags = (k: Kit) => (
           typeKey={k.env.subjectType}
           value={Array.isArray(k.action.tag_ids) ? (k.action.tag_ids as string[]) : []}
           disabled={k.env.disabled}
+          {...flags(k, "tag_ids")}
           onChange={(ids) => set(k, "tag_ids", ids)}
         />
       </Box>,

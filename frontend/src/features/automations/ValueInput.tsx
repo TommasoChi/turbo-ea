@@ -29,6 +29,7 @@ interface Props {
   onChange: (value: unknown) => void;
   disabled?: boolean;
   error?: boolean;
+  required?: boolean;
 }
 
 export type ValueInputProps = Props;
@@ -42,13 +43,14 @@ interface Choice {
   names: (key: string) => string;
 }
 
-function ChoiceInput({ label, multiple, value, onChange, disabled, error, choice }: {
+function ChoiceInput({ label, multiple, value, onChange, disabled, error, required, choice }: {
   label: string;
   multiple: boolean;
   value: unknown;
   onChange: (v: unknown) => void;
   disabled?: boolean;
   error?: boolean;
+  required?: boolean;
   choice: Choice;
 }) {
   const picked = strings(value);
@@ -56,7 +58,7 @@ function ChoiceInput({ label, multiple, value, onChange, disabled, error, choice
   const keys = [...new Set([...choice.keys, ...picked])];
   if (!multiple) {
     return (
-      <TextField select size="small" label={label} value={picked[0] ?? ""} disabled={disabled} error={error} onChange={(e) => onChange(e.target.value)}>
+      <TextField select size="small" label={label} value={picked[0] ?? ""} disabled={disabled} error={error} required={required} onChange={(e) => onChange(e.target.value)}>
         {keys.map((k) => (
           <MenuItem key={k} value={k}>
             {choice.names(k)}
@@ -75,7 +77,7 @@ function ChoiceInput({ label, multiple, value, onChange, disabled, error, choice
       disabled={disabled}
       getOptionLabel={choice.names}
       onChange={(_, next) => onChange(next)}
-      renderInput={(params) => <TextField {...params} label={label} error={error} />}
+      renderInput={(params) => <TextField {...params} label={label} error={error} required={required} />}
     />
   );
 }
@@ -206,19 +208,19 @@ function CardInput({ multiple, value, onChange, cardNames, disabled, error }: Pi
 
 /** The input a condition row's value needs: one control per kind of value, sending the JSON type the server expects. */
 export default function ValueInput(props: Props) {
-  const { kind, unit, options = [], optionNames = {}, cardNames, tagGroups, value, onChange, disabled, error } = props;
+  const { kind, unit, options = [], optionNames = {}, cardNames, tagGroups, value, onChange, disabled, error, required } = props;
   const { t } = useTranslation(["automations", "common"]);
   const unnamed = t("value.unnamedOption");
   const phase: Choice = { keys: [...PHASES], names: (k) => t(`common:lifecycle.${k}`, { defaultValue: unnamed }) };
-  const common = { value, onChange, disabled, error };
+  const common = { value, onChange, disabled, error, required };
 
   switch (kind) {
     case "none":
       return null;
     case "text":
-      return <TextField size="small" label={t("value.value")} disabled={disabled} error={error} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
+      return <TextField size="small" label={t("value.value")} disabled={disabled} error={error} required={required} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
     case "date":
-      return <TextField size="small" type="date" label={t("value.date")} disabled={disabled} error={error} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
+      return <TextField size="small" type="date" label={t("value.date")} disabled={disabled} error={error} required={required} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
     case "number":
       return <NumberField size="small" label={t("value.number")} {...common} />;
     case "int":
@@ -227,7 +229,7 @@ export default function ValueInput(props: Props) {
       return <BetweenInput {...common} />;
     case "boolean":
       return (
-        <TextField select size="small" label={t("value.value")} disabled={disabled} error={error} value={typeof value === "boolean" ? String(value) : ""} onChange={(e) => onChange(e.target.value === "true")}>
+        <TextField select size="small" label={t("value.value")} disabled={disabled} error={error} required={required} value={typeof value === "boolean" ? String(value) : ""} onChange={(e) => onChange(e.target.value === "true")}>
           <MenuItem value="true">{t("common:labels.yes")}</MenuItem>
           <MenuItem value="false">{t("common:labels.no")}</MenuItem>
         </TextField>

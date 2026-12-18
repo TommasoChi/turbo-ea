@@ -261,6 +261,37 @@ describe("action forms", () => {
     expect(screen.getByRole("combobox", { name: "Which card" })).toHaveAttribute("aria-required", "true");
   });
 
+  it("marks the value, the tags and the archive confirmation as required", () => {
+    const env = withAttributes({ path: "attributes.cost", type: "number", key: "cost" });
+    const num = render(<Harness env={env} initial={{ kind: "set_field", field: "cost", value: "" }} />);
+    expect(screen.getByRole("textbox", { name: "Number" })).toBeRequired();
+    num.unmount();
+    const bool = render(<Harness initial={{ kind: "set_field", field: "active", value: "" }} />);
+    expect(screen.getByRole("combobox", { name: "Value" })).toHaveAttribute("aria-required", "true");
+    bool.unmount();
+    const tags = render(<Harness initial={defaultAction("set_tags")} />);
+    expect(screen.getByRole("combobox", { name: "Tags" })).toBeRequired();
+    tags.unmount();
+    render(<Harness initial={defaultAction("archive_card")} />);
+    expect(screen.getByRole("checkbox", { name: /I confirm that this rule may archive cards/ })).toBeRequired();
+  });
+
+  it("paints the value, the person and the card red only from a problem under their own path", () => {
+    const at = (path: string) => [{ code: "action_param_required", path: `actions[0].${path}`, params: {} }];
+    const env = withAttributes({ path: "attributes.cost", type: "number", key: "cost" });
+    const num = render(<Harness env={{ ...env, problems: at("value") }} initial={{ kind: "set_field", field: "cost", value: "" }} />);
+    expect(screen.getByRole("textbox", { name: "Number" })).toHaveAttribute("aria-invalid", "true");
+    num.unmount();
+    const todo = render(<Harness env={formEnv({ problems: at("assignee") })} initial={defaultAction("create_todo")} />);
+    expect(screen.getByRole("combobox", { name: "Who" })).toHaveAttribute("aria-invalid", "true");
+    todo.unmount();
+    const parent = render(<Harness env={formEnv({ problems: at("target") })} initial={defaultAction("set_parent")} />);
+    expect(screen.getByRole("combobox", { name: "Which card" })).toHaveAttribute("aria-invalid", "true");
+    parent.unmount();
+    render(<Harness initial={defaultAction("set_parent")} />);
+    expect(screen.getByRole("combobox", { name: "Which card" })).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   it("paints a field red only when a problem sits under its own path", () => {
     const problems = [{ code: "action_param_required", path: "actions[0].title_template", params: {} }];
     render(<Harness initial={defaultAction("create_decision")} env={formEnv({ problems })} />);

@@ -40,12 +40,13 @@ interface PersonProps {
   hasHierarchy: boolean;
   disabled?: boolean;
   required?: boolean;
+  error?: boolean;
   /** Where the input sits in the rule: its role and user inputs are anchored under it. */
   path?: string;
 }
 
 /** A person: a named user, the holder of a role, the person who triggered the rule, or the holder of a role on the parent. */
-export function PersonRefInput({ value, onChange, offered, triggerKind, roles, hasHierarchy, disabled, required, path }: PersonProps) {
+export function PersonRefInput({ value, onChange, offered, triggerKind, roles, hasHierarchy, disabled, required, error, path }: PersonProps) {
   const { t } = useTranslation("automations");
   const ref = (value ?? {}) as PersonRef;
   const kinds = personKinds(offered, triggerKind, hasHierarchy, ref.kind);
@@ -57,7 +58,7 @@ export function PersonRefInput({ value, onChange, offered, triggerKind, roles, h
   );
   return (
     <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "flex-start" }}>
-      <TextField select size="small" required={required} label={t("refs.who")} value={ref.kind ?? ""} disabled={disabled} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 240 }}>
+      <TextField select size="small" required={required} error={error} label={t("refs.who")} value={ref.kind ?? ""} disabled={disabled} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 240 }}>
         {kinds.map((k) => (
           <MenuItem key={k} value={k}>
             {t(`refs.person.${k}`)}
@@ -98,6 +99,7 @@ interface CardProps {
   cardNames: Record<string, string>;
   disabled?: boolean;
   required?: boolean;
+  error?: boolean;
   /** Where the input sits in the rule: its card and relation inputs are anchored under it. */
   path?: string;
 }
@@ -137,7 +139,7 @@ function NamedCard({ value, cardType, cardNames, disabled, onChange, path }: Pic
 }
 
 /** A card: a named one, this card, its parent, a related card by relation type, or the other end of the triggering relation. */
-export function CardRefInput({ value, onChange, offered, allowed, triggerKind, relations, hasHierarchy, cardType, cardNames, disabled, required, path }: CardProps) {
+export function CardRefInput({ value, onChange, offered, allowed, triggerKind, relations, hasHierarchy, cardType, cardNames, disabled, required, error, path }: CardProps) {
   const { t } = useTranslation("automations");
   const ref = (value ?? {}) as AutomationCardRef;
   const kinds = cardKinds(allowed ? offered.filter((k) => allowed.includes(k)) : offered, triggerKind, hasHierarchy, relations.length, ref.kind);
@@ -145,7 +147,7 @@ export function CardRefInput({ value, onChange, offered, allowed, triggerKind, r
     onChange(kind === "card" ? { kind, card_id: "" } : kind === "related" ? { kind, relation_type: "" } : { kind });
   return (
     <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "flex-start" }}>
-      <TextField select size="small" required={required} label={t("refs.whichCard")} value={ref.kind ?? ""} disabled={disabled} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 240 }}>
+      <TextField select size="small" required={required} error={error} label={t("refs.whichCard")} value={ref.kind ?? ""} disabled={disabled} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 240 }}>
         {kinds.map((k) => (
           <MenuItem key={k} value={k}>
             {t(`refs.card.${k}`)}
