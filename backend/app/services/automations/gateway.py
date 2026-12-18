@@ -710,10 +710,28 @@ def batch_writes() -> int:
     return state.writes if state else 0
 
 
+#: What a test run's gateway calls found they would write: a dry run writes nothing and
+#: opens no batch, so the count lives here.
+_dry_writes: ContextVar[int] = ContextVar("automation_dry_writes", default=0)
+
+
+def write_count(*, dry_run: bool) -> int:
+    """Writes made so far: in the open batch for a real run, or the ones a test run
+    found it would make. Callers compare two readings."""
+    return _dry_writes.get() if dry_run else batch_writes()
+
+
 def _wrote() -> None:
     state = _active_batch.get()
     if state is not None:
         state.writes += 1
+
+
+def _record_write(dry_run: bool) -> None:
+    if dry_run:
+        _dry_writes.set(_dry_writes.get() + 1)
+    else:
+        _wrote()
 
 
 def _actor() -> WriteActor:
@@ -872,8 +890,8 @@ async def update_card(card_id: str, patch: dict[str, Any], *, dry_run: bool) -> 
         )
         await db.flush()
         await db.refresh(card)
-        if changed and not dry_run:
-            _wrote()
+        if changed:
+            _record_write(dry_run)
         return _card_data(card)
 
     return await _write(op, dry_run=dry_run)
@@ -967,8 +985,8 @@ async def upsert_relation(
             dry_run=dry_run,
         )
         await db.refresh(rel)
-        if not dry_run and (not reused or changed):
-            _wrote()
+        if not reused or changed:
+            _record_write(dry_run)
         return _relation_data(rel)
 
     return await _write(op, dry_run=dry_run)
@@ -995,8 +1013,8 @@ async def set_card_tags(
             actor_id=None,
             dry_run=dry_run,
         )
-        if (added or removed) and not dry_run:
-            _wrote()
+        if added or removed:
+            _record_write(dry_run)
         return [str(t) for t in await tag_service.card_tag_ids(db, cid)]
 
     return await _write(op, dry_run=dry_run)
@@ -1029,6 +1047,8 @@ async def assign_stakeholder(
                 f"Invalid role {role_key!r} for {card.type} (one of: {', '.join(sorted(labels))})",
             )
         if dry_run:
+            if await stakeholder_service.find_assignment(db, cid, uid, role_key) is None:
+                _record_write(True)
             return StakeholderData(str(cid), str(uid), role_key)
         row, created = await stakeholder_service.assign_stakeholder(
             db,
@@ -1308,9 +1328,11 @@ async def update_risk(
         preview = _risk_preview(
             risk, [*existing, *new_links], clean_title, description, owner, target
         )
-        if dry_run:
-            return preview
         current = _risk_data(risk, existing)
+        if dry_run:
+            if preview != current:
+                _record_write(True)
+            return preview
         if preview == current:
             return current  # nothing to change: no write, and no owner to-do touched
         previous_owner = risk.owner_id

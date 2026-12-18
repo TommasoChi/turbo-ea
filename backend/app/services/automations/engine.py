@@ -156,6 +156,8 @@ class ScanBatches:
         if self.current is None:
             return
         self.current = None
+        if gateway.batch_writes() == 0:
+            self.ids.pop()  # the gateway drops a batch nothing was written to
         try:
             await self.stack.aclose()
         except Exception:  # noqa: BLE001 - the runs happened; an unclosed batch is logged
@@ -543,17 +545,30 @@ def _event_card_ids(event_type: str, message: dict) -> list[str]:
 Subjects = list[tuple[gateway.CardData, dict | None]]
 
 
-async def _event_subjects(event_type: str, message: dict, card_ids: list[str]) -> Subjects:
+async def _event_subjects(
+    event_type: str, message: dict, card_ids: list[str]
+) -> tuple[Subjects, set[str]]:
     """The cards a delivery is about, each with the change payload a rule may read (only a
-    ``card.updated`` carries one). A card of a hidden type is not read; an archived card is
-    kept only for the archive trigger."""
+    ``card.updated`` carries one), and the ids of every card that exists for a rule (an
+    archived one among them). A card of a hidden type is not read; an archived card is kept
+    as a subject only for the archive trigger."""
     changes = (message.get("data") or {}).get("changes") if event_type == "card.updated" else None
     cards = await gateway.get_cards(card_ids, include_archived=True)
-    return [
+    subjects = [
         (card, changes)
         for card in cards
         if card.status != "ARCHIVED" or event_type == "card.archived"
     ]
+    return subjects, {card.id for card in cards}
+
+
+def _relation_ends_exist(event_type: str, message: dict, existing: set[str]) -> bool:
+    """A relation to a card of a hidden type does not exist for a rule: its event runs none."""
+    if not event_type.startswith("relation."):
+        return True
+    data = message.get("data") or {}
+    ends = [str(data[end]) for end in ("source_id", "target_id") if data.get(end)]
+    return all(end in existing for end in ends)
 
 
 async def _release_pass(
@@ -672,6 +687,7 @@ async def handle_event(message: dict) -> None:
             holding[cid] = await _store(repository.holding_rule_ids, cid)
     if not rules and not any(holding.values()):
         return
-    subjects = await _event_subjects(event_type, message, card_ids)
-    await _dispatch(rules, subjects, event_type, message)
+    subjects, existing = await _event_subjects(event_type, message, card_ids)
+    if _relation_ends_exist(event_type, message, existing):
+        await _dispatch(rules, subjects, event_type, message)
     await _release_pass(subjects, all_rules, dispatched={r["id"] for r in rules}, holding=holding)

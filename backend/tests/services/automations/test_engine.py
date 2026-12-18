@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import func, select
@@ -709,7 +710,7 @@ async def test_a_visible_relation_still_counts_for_a_condition(db, world):
     assert not out.matched
 
 
-async def test_the_name_of_a_hidden_relation_end_is_not_rendered(db, world):
+async def test_a_relation_event_to_a_card_of_a_hidden_type_runs_no_rule(db, world):
     await _secret_type(db)
     await _rule(
         db,
@@ -733,7 +734,8 @@ async def test_the_name_of_a_hidden_relation_end_is_not_rendered(db, world):
         }
     )
     await db.refresh(card)
-    assert card.description == "to:"
+    assert card.description is None
+    assert await _runs(db) == []
 
 
 async def test_the_name_of_a_visible_relation_end_is_rendered(db, world):
@@ -763,24 +765,36 @@ async def test_the_name_of_a_visible_relation_end_is_rendered(db, world):
 
 async def _converging(db, world, kind):
     if kind == "assign_stakeholder":
-        return {
-            "kind": kind,
-            "role": "owner",
-            "assignee": {"kind": "user", "user_id": str(world.user.id)},
-        }
+        return [
+            {
+                "kind": kind,
+                "role": "owner",
+                "assignee": {"kind": "user", "user_id": str(world.user.id)},
+            }
+        ]
     if kind == "set_tags":
-        return {"kind": kind, "mode": "add", "tag_ids": [str(world.tag.id)]}
+        return [{"kind": kind, "mode": "add", "tag_ids": [str(world.tag.id)]}]
+    if kind == "update_risk":
+        return [
+            {"kind": "create_risk", **_RISK_PARAMS, "title_template": "Risk"},
+            {"kind": kind, "title_template": "Risk"},
+        ]
     itc = await create_card(db, card_type="ITComponent", name="Server")
-    return {
-        "kind": kind,
-        "relation_type": "app_to_itc",
-        "target": {"kind": "card", "card_id": str(itc.id)},
-    }
+    return [
+        {
+            "kind": kind,
+            "relation_type": "app_to_itc",
+            "target": {"kind": "card", "card_id": str(itc.id)},
+        }
+    ]
 
 
-@pytest.mark.parametrize("kind", ["assign_stakeholder", "set_tags", "link_relation"])
+CONVERGING = ["assign_stakeholder", "set_tags", "link_relation", "update_risk"]
+
+
+@pytest.mark.parametrize("kind", CONVERGING)
 async def test_a_run_whose_writes_converged_links_no_batch_and_counts_no_write(db, world, kind):
-    rule = await _rule(db, actions_=[await _converging(db, world, kind)], once=False)
+    rule = await _rule(db, actions_=await _converging(db, world, kind), once=False)
     card = await create_card(db)
     first = await engine.run_rule(
         rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
@@ -796,6 +810,87 @@ async def test_a_run_whose_writes_converged_links_no_batch_and_counts_no_write(d
 
 def writes_of(outcome):
     return batching.writes_in(outcome.counters)
+
+
+@pytest.mark.parametrize("kind", CONVERGING)
+async def test_a_test_run_counts_no_write_for_a_state_already_in_place(db, world, kind):
+    rule = await _rule(db, actions_=await _converging(db, world, kind), once=False)
+    card = await create_card(db)
+    await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    test_run = await engine.run_rule(
+        rule,
+        await _subject(card),
+        trigger_kind="card.created",
+        execution_id=str(uuid.uuid4()),
+        dry_run=True,
+    )
+    assert (test_run.state, test_run.counters) == ("done", {})
+
+
+@pytest.mark.parametrize("kind", ["assign_stakeholder", "set_tags", "link_relation"])
+async def test_a_test_run_counts_the_write_it_would_make(db, world, kind):
+    rule = await _rule(db, actions_=await _converging(db, world, kind), once=False)
+    card = await create_card(db)
+    test_run = await engine.run_rule(
+        rule,
+        await _subject(card),
+        trigger_kind="card.created",
+        execution_id=str(uuid.uuid4()),
+        dry_run=True,
+    )
+    assert writes_of(test_run) == 1
+
+
+async def test_a_risk_update_that_changes_the_risk_counts_a_write_and_a_test_run_counts_it(
+    db, world
+):
+    rule = await _rule(
+        db,
+        actions_=[{"kind": "create_risk", **_RISK_PARAMS, "title_template": "Risk"}],
+        once=False,
+    )
+    # Same rule, edited: its fire key is the one the risk was raised under.
+    edited = {
+        **rule,
+        "definition": {
+            **rule["definition"],
+            "actions": [{"kind": "update_risk", "title_template": "Renamed"}],
+        },
+    }
+    card = await create_card(db)
+    held = SimpleNamespace(id=card.id)  # a test run expires the session's instances
+    await engine.run_rule(
+        rule, await _subject(held), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    test_run = await engine.run_rule(
+        edited,
+        await _subject(held),
+        trigger_kind="card.created",
+        execution_id=str(uuid.uuid4()),
+        dry_run=True,
+    )
+    real = await engine.run_rule(
+        edited, await _subject(held), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert test_run.counters == real.counters == {"risks_updated": 1}
+    assert real.batch_id
+
+
+async def test_a_scan_whose_runs_all_found_the_state_in_place_lists_no_batch(db, world):
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        once=False,
+        actions_=[{"kind": "set_tags", "mode": "add", "tag_ids": [str(world.tag.id)]}],
+    )
+    await _cards(db, 2)
+    first = await engine.scan(rule, trigger_kind="schedule")
+    again = await engine.scan(rule, trigger_kind="schedule")
+    assert len(first.batch_ids) == 1
+    assert (again.fired, again.batch_ids) == (2, [])
+    assert await _count(db, MutationBatch) == 1
 
 
 async def test_a_failure_opening_the_batch_leaves_no_running_run(db, world, monkeypatch):

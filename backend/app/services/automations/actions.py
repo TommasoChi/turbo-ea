@@ -64,10 +64,13 @@ class RunContext:
     def count(self, what: str, n: int = 1) -> None:
         self.counters[what] = self.counters.get(what, 0) + n
 
+    def writes(self) -> int:
+        """The gateway's write count so far; two readings tell whether a call wrote (or, in a
+        test run, would write)."""
+        return gateway.write_count(dry_run=self.dry_run)
+
     def wrote_since(self, before: int) -> bool:
-        """Did the gateway call since ``before`` (:func:`gateway.batch_writes`) really write?
-        A test run's gateway writes nothing and cannot say, so it counts what it would do."""
-        return self.dry_run or gateway.batch_writes() > before
+        return self.writes() > before
 
     @property
     def card(self) -> dict:
@@ -251,7 +254,7 @@ def coerce_value(ctx: RunContext, field_key: str, value: Any) -> Any:
 
 
 async def _update(ctx: RunContext, patch: dict) -> None:
-    before = gateway.batch_writes()
+    before = ctx.writes()
     card = await gateway.update_card(ctx.card_id, patch, dry_run=ctx.dry_run)
     ctx.adopt(card)
     if ctx.wrote_since(before):
@@ -345,7 +348,7 @@ async def act_set_description(a: dict, ctx: RunContext) -> ActionResult:
 async def act_set_tags(a: dict, ctx: RunContext) -> ActionResult:
     mode = a.get("mode", "add")
     tag_ids = a.get("tag_ids") or []
-    before = gateway.batch_writes()
+    before = ctx.writes()
     tags = await gateway.set_card_tags(
         ctx.card_id, tag_ids if isinstance(tag_ids, list) else [tag_ids], mode, dry_run=ctx.dry_run
     )
@@ -394,7 +397,7 @@ async def act_link_relation(a: dict, ctx: RunContext) -> ActionResult:
     if target is None:
         raise ActionError("card_ref_unresolved")
     src, tgt = _relation_ends(ctx, a["relation_type"], target["id"])
-    before = gateway.batch_writes()
+    before = ctx.writes()
     await gateway.upsert_relation(
         type=a["relation_type"], source_id=src, target_id=tgt, dry_run=ctx.dry_run
     )
@@ -423,7 +426,7 @@ async def act_assign_stakeholder(a: dict, ctx: RunContext) -> ActionResult:
     if not people:
         return ActionResult("assign_stakeholder", "nobody_to_assign", params={"role": a["role"]})
     for uid in people:
-        before = gateway.batch_writes()
+        before = ctx.writes()
         await gateway.assign_stakeholder(ctx.card_id, uid, a["role"], dry_run=ctx.dry_run)
         if ctx.wrote_since(before):
             ctx.count("stakeholders_assigned")
@@ -511,7 +514,7 @@ async def act_update_risk(a: dict, ctx: RunContext) -> ActionResult:
         return ActionResult("update_risk", "risk_not_found")
     owners = await resolve_people(ctx, a["owner"]) if a.get("owner") else []
     target = relative_date(a.get("target"), ctx.subject.today)
-    before = gateway.batch_writes()
+    before = ctx.writes()
     await gateway.update_risk(
         risk.id,
         title=(await ctx.render(a.get("title_template"))).strip() or None,
