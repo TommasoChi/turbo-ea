@@ -5039,7 +5039,7 @@ async def test_an_older_bundle_dates_only_the_signed_decisions_it_created_in_utc
                 "ADR-841",
                 "signed",
                 None,
-                signed_at="2026-03-04T23:30:00+00:00",
+                signed_at="2026-03-05T08:30:00+09:00",
             ),
             _legacy_adr_row(
                 sections,
@@ -5056,16 +5056,19 @@ async def test_an_older_bundle_dates_only_the_signed_decisions_it_created_in_utc
     )
 
     saved_tz = os.environ.get("TZ")
-    os.environ["TZ"] = "Asia/Tokyo"
-    time.tzset()
+    # Windows lacks tzset. The input itself crosses the UTC date boundary.
+    if hasattr(time, "tzset"):
+        os.environ["TZ"] = "Asia/Tokyo"
+        time.tzset()
     try:
         result = await apply_bundle(db, parse_bundle(raw), importer)
     finally:
-        if saved_tz is None:
-            os.environ.pop("TZ", None)
-        else:
-            os.environ["TZ"] = saved_tz
-        time.tzset()
+        if hasattr(time, "tzset"):
+            if saved_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = saved_tz
+            time.tzset()
 
     assert result.total_failed == 0, result.as_dict()
     by_ref = {
@@ -6141,3 +6144,895 @@ async def test_encrypted_ai_preference_not_exported(db):
             row for row in source.rows(schema.SHEET_SETTINGS) if row["key"] == "general_settings"
         )
         assert json.loads(general["value"]) == {}
+
+
+def _policy_type_row(columns, **overrides):
+    return dict.fromkeys(columns) | {
+        "key": "Widget",
+        "label": "Widget",
+        "icon": "widgets",
+        "color": "#123456",
+        "has_hierarchy": False,
+        "has_successors": False,
+        "allow_card_logo": False,
+        "subtypes": [],
+        "hierarchy_labels": [],
+        "fields_schema": [],
+        "stakeholder_roles": [],
+        "section_config": {},
+        "built_in": False,
+        "is_hidden": False,
+        "sort_order": 0,
+        "translations": {},
+        **overrides,
+    }
+
+
+def _card_type_errors(result) -> list[str]:
+    [section] = [s for s in result.sections if s.sheet == schema.SHEET_CARD_TYPES]
+    return section.errors
+
+
+async def test_the_approval_policy_roundtrips(db):
+    """Export → change on the target → re-import restores both columns; a
+    second import of the same bundle is all-skip."""
+    user = await create_user(db, email="policy@test.com", role="admin")
+    await create_card_type(
+        db,
+        key="Application",
+        label="Application",
+        approval_requires_fields=True,
+        approval_min_data_quality=70,
+    )
+    raw = await build_bundle(db)
+
+    ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+    ct.approval_requires_fields = False
+    ct.approval_min_data_quality = None
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert _card_type_errors(result) == []
+    await db.refresh(ct)
+    assert ct.approval_requires_fields is True
+    assert ct.approval_min_data_quality == 70
+
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    [section] = [s for s in again.sections if s.sheet == schema.SHEET_CARD_TYPES]
+    assert section.updated == 0 and section.created == 0
+
+
+async def test_a_bundle_without_the_policy_columns_keeps_the_target_s(db):
+    """An export from before #1494 says nothing about approval: a new type is
+    off, an existing type keeps its policy."""
+    user = await create_user(db, email="legacy-policy@test.com", role="admin")
+    await create_card_type(
+        db,
+        key="Gadget",
+        label="Gadget",
+        approval_requires_fields=True,
+        approval_min_data_quality=55,
+    )
+    legacy = tuple(
+        c
+        for c in exp.CARD_TYPE_COLUMNS
+        if c not in ("approval_requires_fields", "approval_min_data_quality")
+    )
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (
+                legacy,
+                exp.CARD_TYPE_JSON,
+                [_policy_type_row(legacy), _policy_type_row(legacy, key="Gadget", label="G")],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    widget = (await db.execute(select(CardType).where(CardType.key == "Widget"))).scalar_one()
+    assert widget.approval_requires_fields is False
+    assert widget.approval_min_data_quality is None
+    gadget = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+    await db.refresh(gadget)
+    assert gadget.label == "G"
+    assert gadget.approval_requires_fields is True
+    assert gadget.approval_min_data_quality == 55
+
+
+async def test_blank_policy_cells_never_write_null_into_the_switch(db):
+    user = await create_user(db, email="blank-policy@test.com", role="admin")
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (
+                exp.CARD_TYPE_COLUMNS,
+                exp.CARD_TYPE_JSON,
+                [_policy_type_row(exp.CARD_TYPE_COLUMNS)],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert _card_type_errors(result) == []
+    widget = (await db.execute(select(CardType).where(CardType.key == "Widget"))).scalar_one()
+    assert widget.approval_requires_fields is False
+    assert widget.approval_min_data_quality is None
+
+
+async def test_spreadsheet_spellings_of_the_policy_are_read(db):
+    user = await create_user(db, email="spelled-policy@test.com", role="admin")
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (
+                exp.CARD_TYPE_COLUMNS,
+                exp.CARD_TYPE_JSON,
+                [
+                    _policy_type_row(
+                        exp.CARD_TYPE_COLUMNS,
+                        approval_requires_fields="TRUE",
+                        approval_min_data_quality=80.0,
+                    )
+                ],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    widget = (await db.execute(select(CardType).where(CardType.key == "Widget"))).scalar_one()
+    assert widget.approval_requires_fields is True
+    assert widget.approval_min_data_quality == 80
+
+
+async def test_an_invalid_policy_value_is_dropped_with_a_report_line(db):
+    user = await create_user(db, email="bad-policy@test.com", role="admin")
+    await create_card_type(
+        db,
+        key="Widget",
+        label="Widget",
+        approval_requires_fields=True,
+        approval_min_data_quality=60,
+    )
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (
+                exp.CARD_TYPE_COLUMNS,
+                exp.CARD_TYPE_JSON,
+                [
+                    _policy_type_row(
+                        exp.CARD_TYPE_COLUMNS,
+                        approval_requires_fields="perhaps",
+                        approval_min_data_quality=250,
+                    )
+                ],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert _card_type_errors(result) == [
+        "card type 'Widget': approval_requires_fields 'perhaps' is not a boolean; ignored",
+        "card type 'Widget': approval_min_data_quality 250 is not a whole number "
+        "from 1 to 100; ignored",
+    ]
+    widget = (await db.execute(select(CardType).where(CardType.key == "Widget"))).scalar_one()
+    await db.refresh(widget)
+    assert widget.approval_requires_fields is True
+    assert widget.approval_min_data_quality == 60
+
+
+async def test_a_work_items_external_reference_survives_export_and_import(db):
+    """Discussion 1525: ``external_url`` / ``external_ref`` on a work package and
+    a task are plain columns of covered entity sections, so they travel by
+    introspection."""
+    from app.models.ppm_task import PpmTask
+    from app.models.ppm_wbs import PpmWbs
+
+    user = await create_user(db, email="ppm-ref@test.com", role="admin")
+    await create_card_type(db, key="Initiative", label="Initiative")
+    initiative = await create_card(db, card_type="Initiative", name="Move", user_id=user.id)
+    wbs = PpmWbs(
+        initiative_id=initiative.id,
+        title="Build",
+        external_url="https://jira.example.com/browse/ERP-1",
+        external_ref="ERP-1",
+    )
+    db.add(wbs)
+    await db.flush()
+    task = PpmTask(
+        initiative_id=initiative.id,
+        title="Configure",
+        wbs_id=wbs.id,
+        external_url="https://planner.example.com/task/9",
+        external_ref=None,
+    )
+    db.add(task)
+    await db.flush()
+    wbs_id, task_id = wbs.id, task.id
+
+    raw = await build_bundle(db)
+    await db.execute(delete(PpmTask))
+    await db.execute(delete(PpmWbs))
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    db.expire_all()
+    await db.refresh(user)
+    restored_wbs = (await db.execute(select(PpmWbs).where(PpmWbs.id == wbs_id))).scalar_one()
+    assert (restored_wbs.external_url, restored_wbs.external_ref) == (
+        "https://jira.example.com/browse/ERP-1",
+        "ERP-1",
+    )
+    restored_task = (await db.execute(select(PpmTask).where(PpmTask.id == task_id))).scalar_one()
+    assert (restored_task.external_url, restored_task.external_ref) == (
+        "https://planner.example.com/task/9",
+        None,
+    )
+
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    assert again.total_failed == 0, again.as_dict()
+    for sheet in ("PpmWbs", "PpmTasks"):
+        section = next(s for s in again.sections if s.sheet == sheet)
+        assert (section.created, section.updated, section.skipped) == (0, 0, 1), sheet
+
+
+async def _transfer(db, actor, sheets, *, selected, preview=False):
+    bundle = bundle_io.WorkspaceBundle(manifest={}, sheets=sheets)
+    if selected:
+        return await apply_selected(db, bundle, actor, sheets=set(sheets), dry_run=preview)
+    return await (diff_bundle if preview else apply_bundle)(db, bundle, actor)
+
+
+@pytest.mark.parametrize("selected", [False, True])
+@pytest.mark.parametrize("viewer_state", ["missing", "archived"])
+async def test_viewer_fallback(db, selected, viewer_state):
+    from app.models.stakeholder import Stakeholder
+    from tests.conftest import create_stakeholder_role_def
+
+    actor = await create_user(db)
+    member = await create_role(db, key="member", permissions={"inventory.view": True})
+    viewer = await create_role(db, key="viewer", permissions={"inventory.view": True})
+    default = await create_role(db, key="staff", is_default=True)
+    retired = await create_role(db, key="retired")
+    retired.is_archived = True
+    await create_card_type(db)
+    await create_stakeholder_role_def(db)
+    card = await create_card(db)
+    await db.flush()
+    holder_id = uuid.uuid4()
+    sheets = {
+        schema.SHEET_ROLES: [
+            {
+                "key": "viewer",
+                "label": "Viewer",
+                "is_archived": True,
+                "is_system": False,
+                "permissions": {"*": True},
+            },
+            {"key": "member", "label": "Member", "is_default": True, "is_archived": True},
+            {"key": "retired", "label": "Retired", "is_archived": False},
+        ],
+        schema.SHEET_USERS: [
+            {"email": "valid@example.org", "role": "member"},
+            {"email": "unknown@example.org", "role": "unknown"},
+            {"email": "retired@example.org", "role": "retired"},
+            {"email": "missing@example.org"},
+            {"email": actor.email, "role": "viewer"},
+        ],
+        "Stakeholders": [
+            {
+                "id": str(holder_id),
+                "user_id__email": "unknown@example.org",
+                "card_id__ref": card.name,
+                "card_id__type": card.type,
+                "role": "responsible",
+            },
+        ],
+    }
+    preview = await _transfer(db, actor, sheets, selected=selected, preview=True)
+    assert next(s for s in preview.sections if s.sheet == schema.SHEET_USERS).created == 4
+    assert list(await db.scalars(select(User))) == [actor]
+    if viewer_state == "archived":
+        viewer.is_archived = True
+    else:
+        await db.delete(viewer)
+    await db.flush()
+    for dry_run in [True, False]:
+        result = await _transfer(db, actor, sheets, selected=selected, preview=dry_run)
+        users = next(s for s in result.sections if s.sheet == schema.SHEET_USERS)
+        assert users.created == 1 and users.conflict == 3
+        assert any("unknown@example.org" in e and "Viewer" in e for e in users.errors)
+        holders = next(s for s in result.sections if s.sheet == "Stakeholders")
+        assert any("unknown@example.org" in e for e in holders.errors)
+        assert await db.get(Stakeholder, holder_id) is None
+        if dry_run:
+            assert list(await db.scalars(select(User))) == [actor]
+    [created] = (await db.scalars(select(User).where(User.id != actor.id))).all()
+    assert (created.email, created.role, created.is_active) == (
+        "valid@example.org",
+        "member",
+        False,
+    )
+    assert actor.role == "admin"
+    assert default.is_default and not member.is_default and not member.is_archived
+    assert retired.is_archived
+    if viewer_state == "archived":
+        await db.refresh(viewer)
+        assert viewer.is_archived and viewer.is_system
+        viewer.is_archived = False
+    else:
+        assert await db.scalar(select(Role).where(Role.key == "viewer")) is None
+        viewer = await create_role(db, key="viewer", permissions={"inventory.view": True})
+    await db.flush()
+    for _ in range(2):
+        result = await _transfer(db, actor, sheets, selected=selected)
+        assert result.total_failed == result.total_conflict == 0, result.as_dict()
+    users = list(await db.scalars(select(User).where(User.role == "viewer")))
+    assert len(users) == 3 and not any(u.is_active for u in users)
+    assert (
+        viewer.is_system
+        and not viewer.is_archived
+        and viewer.permissions == {"inventory.view": True}
+    )
+    assert (await db.get(Stakeholder, holder_id)).user_id == next(
+        u.id for u in users if u.email == "unknown@example.org"
+    )
+
+
+@pytest.mark.parametrize("selected", [False, True])
+async def test_approval_transfer_respects_local_overrides(db, selected):
+    from app.core.permissions import (
+        BPM_ADMIN_PERMISSIONS,
+        MEMBER_PERMISSIONS,
+        PROCESS_OWNER_CARD_PERMISSIONS,
+        TECH_APP_OWNER_CARD_PERMISSIONS,
+    )
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from tests.conftest import create_stakeholder_role_def
+
+    actor = await create_user(db)
+    await create_card_type(db, built_in=True)
+    await create_card_type(db, key="ITComponent", built_in=True)
+    await create_card_type(db, key="BusinessProcess", built_in=True)
+    global_key = "inventory.approval_status"
+    card_key = "card.approval_status"
+    revoked = await create_stakeholder_role_def(
+        db, key="technicalApplicationOwner", permissions={card_key: False}
+    )
+    await create_role(db, key="member", permissions={global_key: False})
+    old_member = {**MEMBER_PERMISSIONS, "inventory.quality_seal": True}
+    old_member.pop(global_key)
+    sheets = {
+        schema.SHEET_ROLES: [
+            {"key": "member", "label": "Member", "permissions": old_member},
+            {
+                "key": "bpm_admin",
+                "label": "BPM Admin",
+                "permissions": {**BPM_ADMIN_PERMISSIONS, global_key: True},
+            },
+            {"key": "custom", "label": "Custom", "permissions": {global_key: True}},
+        ],
+        schema.SHEET_STAKEHOLDER_ROLES: [
+            {
+                "key": "processOwner",
+                "card_type_key": "BusinessProcess",
+                "label": "Owner",
+                "permissions": {**PROCESS_OWNER_CARD_PERMISSIONS, card_key: True},
+            },
+            {
+                "key": "technicalApplicationOwner",
+                "card_type_key": "Application",
+                "label": "A",
+                "permissions": TECH_APP_OWNER_CARD_PERMISSIONS.copy(),
+            },
+            {
+                "key": "technicalComponentOwner",
+                "card_type_key": "ITComponent",
+                "label": "I",
+                "permissions": {**TECH_APP_OWNER_CARD_PERMISSIONS, card_key: False},
+            },
+            {
+                "key": "processDesign",
+                "card_type_key": "BusinessProcess",
+                "label": "Designer",
+                "permissions": {card_key: True, "card.view": True},
+            },
+        ],
+    }
+    for preview in [True, False, False]:
+        result = await _transfer(db, actor, sheets, selected=selected, preview=preview)
+        assert any("processDesign" in e for s in result.sections for e in s.errors)
+        assert result.total_failed == 0
+    roles = {r.key: r.permissions for r in await db.scalars(select(Role))}
+    assert not roles["member"][global_key] and not roles["bpm_admin"][global_key]
+    assert roles["custom"][global_key]
+    assignments = {
+        r.key: r.permissions for r in await db.scalars(select(StakeholderRoleDefinition))
+    }
+    assert not assignments["processOwner"][card_key]
+    assert not assignments["processDesign"].get(card_key)
+    assert assignments["technicalComponentOwner"][card_key]
+    await db.refresh(revoked)
+    assert revoked.permissions[card_key] is False
+
+
+@pytest.mark.parametrize("marker", [None, False, True])
+@pytest.mark.parametrize("selected", [False, True])
+async def test_rescore_marker_is_local_even_on_reimport(db, marker, selected):
+    actor = await create_user(db)
+    await create_card_type(db)
+    card = await create_card(db, data_quality=37)
+    keys = [
+        "dataQualityCanonicalRescoreDoneV8",
+        "dataQualityCanonicalRescoreDoneV99",
+        "approvalDefaultsApplied230",
+    ]
+    local = dict.fromkeys(keys, marker) if marker is not None else {}
+    settings = AppSettings(id="default", general_settings=local.copy())
+    db.add(settings)
+    await db.flush()
+    with parse_bundle(await build_bundle(db)) as exported:
+        [row] = [r for r in exported.rows(schema.SHEET_SETTINGS) if r["key"] == "general_settings"]
+        assert not set(keys).intersection(json.loads(row["value"]))
+    sheets = {
+        schema.SHEET_SETTINGS: [
+            {"key": "general_settings", "value": dict.fromkeys(keys, not marker)}
+        ]
+    }
+    for preview in [True, False, False]:
+        await _transfer(db, actor, sheets, selected=selected, preview=preview)
+        await db.refresh(settings)
+        await db.refresh(card)
+        assert settings.general_settings == local
+        assert (card.data_quality == 37) is (preview or selected)
+
+
+@pytest.fixture
+async def mapped_workspace(db):
+    from app.models.archimate_relation_mapping import ArchimateRelationMapping
+    from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
+    from app.services.archimate.mapping_profiles import save_elements
+
+    actor = await create_user(db)
+    ct = await create_card_type(
+        db,
+        subtypes=[
+            {"key": "SaaS", "label": "SaaS"},
+            {"key": "Legacy", "label": "On-premises"},
+            {"key": "old", "label": "Unmapped"},
+        ],
+    )
+    await create_card_type(db, key="ITComponent")
+    rt = await create_relation_type(db)
+    db.add(EnterpriseObject(key="Node", name="Node"))
+    for key in ["service", "role"]:
+        db.add(EnterpriseObject(key=key, name=key, archimate_version="4.0"))
+    await db.flush()
+    db.add(
+        EnterpriseObjectCardMapping(
+            enterprise_object_key="Node",
+            card_type_key=ct.key,
+            card_subtype_key="Legacy",
+            is_ldv_default=True,
+        )
+    )
+    db.add(
+        ArchimateRelationMapping(
+            relation_type_id=rt.id,
+            archimate_version="4.0",
+            relationship="access",
+            inverse=True,
+            access_mode="crud",
+        )
+    )
+    await save_elements(db, ct.key, {None: "service", "SaaS": "role"})
+    await db.flush()
+    return actor, ct, rt.id
+
+
+async def test_archimate_mapping_round_trips(db, mapped_workspace):
+    from app.services.archimate import drawio4, mapping_profiles
+
+    actor, ct, rid = mapped_workspace
+    with parse_bundle(await build_bundle(db)) as exported:
+        await mapping_profiles.save_elements(db, ct.key, {None: None, "SaaS": None})
+        relation = await mapping_profiles.relation_row(db, rid)
+        relation.relationship = "triggering"
+        relation.inverse = False
+        relation.access_mode = None
+        await db.flush()
+        for again in [False, True]:
+            report = await apply_bundle(db, exported, actor)
+            assert report.total_failed == 0
+            assert await drawio4.load_element_mappings(db) == {
+                ("Application", None): "service",
+                ("Application", "SaaS"): "role",
+            }
+            assert all("archimate_element" not in sub for sub in ct.subtypes)
+            assert mapping_profiles.relation_values(
+                await mapping_profiles.relation_row(db, rid)
+            ) == {
+                "archimate_relationship": "access",
+                "archimate_inverse": True,
+                "archimate_access_mode": "crud",
+            }
+            for section in report.sections:
+                if section.sheet in {schema.SHEET_CARD_TYPES, schema.SHEET_RELATION_TYPES}:
+                    assert section.updated == int(not again)
+
+
+@pytest.mark.parametrize("selected", [False, True])
+@pytest.mark.parametrize("mode", ["absent", "blank", "invalid"])
+async def test_local_subtypes_and_versioned_overrides(db, mapped_workspace, selected, mode):
+    from app.models.enterprise_object import EnterpriseObjectCardMapping
+    from app.services.archimate import drawio4
+
+    actor, ct, _ = mapped_workspace
+    row = {"key": "Application", "subtypes": [{"key": "SaaS"}, {"key": "Microservice"}]}
+    if mode == "blank":
+        row["archimate_element"] = None
+        row["subtypes"][0]["archimate_element"] = None
+    if mode == "invalid":
+        row["archimate_element"] = "role"
+        row["subtypes"][0]["archimate_element"] = "unknown"
+    original = {("Application", None): "service", ("Application", "SaaS"): "role"}
+    for preview in [True, False, False]:
+        result = await _transfer(
+            db, actor, {schema.SHEET_CARD_TYPES: [row]}, selected=selected, preview=preview
+        )
+        errors = _card_type_errors(result)
+        assert any("Application" in e and "Legacy" in e for e in errors)
+        assert any("unknown" in e for e in errors) is (mode == "invalid")
+        await db.refresh(ct)
+        assert [s["key"] for s in ct.subtypes] == (
+            ["SaaS", "Legacy", "old"] if preview else ["SaaS", "Microservice", "Legacy"]
+        )
+        assert await drawio4.load_element_mappings(db) == (
+            {} if mode == "blank" and not preview else original
+        )
+        native = await db.scalar(
+            select(EnterpriseObjectCardMapping).where(
+                EnterpriseObjectCardMapping.archimate_version == "3.2"
+            )
+        )
+        assert native.is_ldv_default and native.card_subtype_key == "Legacy"
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected", "warn"),
+    [
+        ({}, ("access", True, "crud"), False),
+        (
+            {"archimate_inverse": None, "archimate_access_mode": None},
+            ("access", True, "Access"),
+            False,
+        ),
+        ({"archimate_inverse": False}, ("access", False, "crud"), False),
+        ({"archimate_relationship": "triggering"}, ("triggering", True, None), False),
+        ({"archimate_relationship": None}, (None, False, None), False),
+        (
+            {"archimate_relationship": "unknown", "archimate_inverse": False},
+            ("access", True, "crud"),
+            True,
+        ),
+        (
+            {"archimate_access_mode": "invalid", "archimate_inverse": False},
+            ("access", True, "crud"),
+            True,
+        ),
+        (
+            {"archimate_inverse": "invalid", "archimate_access_mode": "Read"},
+            ("access", True, "crud"),
+            True,
+        ),
+    ],
+)
+async def test_transfer_relation_mapping_is_atomic(db, mapped_workspace, changes, expected, warn):
+    from app.services.archimate.mapping_profiles import relation_row
+
+    actor, _, rid = mapped_workspace
+    for preview in [True, False]:
+        report = await _transfer(
+            db,
+            actor,
+            {
+                schema.SHEET_RELATION_TYPES: [{"key": "app_to_itc", **changes}],
+            },
+            selected=True,
+            preview=preview,
+        )
+        assert any(s.errors for s in report.sections) is warn
+        row = await relation_row(db, rid)
+        assert (row.relationship, row.inverse, row.access_mode) == (
+            ("access", True, "crud") if preview else expected
+        )
+
+
+async def test_selective_policy_updates_are_independent(db):
+    actor = await create_user(db)
+    ct = await create_card_type(db, approval_requires_fields=True, approval_min_data_quality=70)
+    for switch, threshold, expected in [(None, None, None), ("bad", 65, 65)]:
+        for preview in [True, False]:
+            result = await _transfer(
+                db,
+                actor,
+                {
+                    schema.SHEET_CARD_TYPES: [
+                        {
+                            "key": "Application",
+                            "approval_requires_fields": switch,
+                            "approval_min_data_quality": threshold,
+                        }
+                    ]
+                },
+                selected=True,
+                preview=preview,
+            )
+            assert bool(_card_type_errors(result)) is (switch == "bad")
+            await db.refresh(ct)
+            assert ct.approval_requires_fields
+            if not preview:
+                assert ct.approval_min_data_quality == expected
+
+
+@pytest.mark.parametrize("case", ["legacy", "bad_url", "number_url", "number_ref"])
+async def test_work_item_transfer_missing_or_invalid_external_reference(db, case):
+    from app.models.ppm_task import PpmTask
+    from app.models.ppm_wbs import PpmWbs
+
+    actor = await create_user(db)
+    await create_card_type(db, key="Initiative")
+    initiative = await create_card(db, card_type="Initiative", user_id=actor.id)
+    data = {
+        "initiative_id": initiative.id,
+        "title": "Plan",
+        "external_url": "https://example.org/",
+        "external_ref": "Test",
+    }
+    package = PpmWbs(**data)
+    db.add(package)
+    await db.flush()
+    db.add(PpmTask(**data, wbs_id=package.id))
+    await db.flush()
+    with parse_bundle(await build_bundle(db)) as exported:
+        sheets = {"PpmTasks", "PpmWbs"}
+        for sheet in sheets:
+            [row] = exported.rows(sheet)
+            if case == "legacy":
+                row.pop("external_url")
+                row.pop("external_ref")
+            elif case == "number_ref":
+                row["external_ref"] = 123
+            else:
+                row["external_url"] = "file:///example" if case == "bad_url" else 42
+        await db.execute(delete(PpmTask))
+        await db.execute(delete(PpmWbs))
+        await db.flush()
+        for preview in [True, False]:
+            result = await apply_selected(db, exported, actor, sheets=sheets, dry_run=preview)
+            for section in result.sections:
+                if section.sheet in sheets:
+                    assert bool(section.errors) is (case != "legacy")
+        for model in [PpmWbs, PpmTask]:
+            rows = list(await db.scalars(select(model)))
+            assert len(rows) == 1
+            assert all(row.external_url is None and row.external_ref is None for row in rows)
+
+
+async def test_retains_omitted_40_only_subtype_and_clears_present_override(db, mapped_workspace):
+    from app.services.archimate import drawio4
+
+    actor, ct, _ = mapped_workspace
+    row = {"key": "Application", "archimate_element": "service", "subtypes": [{"key": "New"}]}
+    for _ in range(2):
+        report = await _transfer(db, actor, {schema.SHEET_CARD_TYPES: [row]}, selected=True)
+        assert any("SaaS" in e for e in _card_type_errors(report))
+        assert [s["key"] for s in ct.subtypes] == ["New", "SaaS", "Legacy"]
+        assert (await drawio4.load_element_mappings(db))[("Application", "SaaS")] == "role"
+    row["subtypes"] = [{"key": "SaaS"}]
+    await _transfer(db, actor, {schema.SHEET_CARD_TYPES: [row]}, selected=True)
+    assert await drawio4.load_element_mappings(db) == {("Application", None): "service"}
+
+
+async def test_unmapped_successor_in_legacy_sheet_stays_unmapped(db):
+    from app.services.archimate import drawio4, mapping_profiles
+
+    actor = await create_user(db)
+    report = await _transfer(
+        db,
+        actor,
+        {
+            schema.SHEET_CARD_TYPES: [{"key": "Widget", "label": "Widget"}],
+            schema.SHEET_RELATION_TYPES: [
+                {
+                    "key": "WidgetSuccessor",
+                    "label": "Next",
+                    "reverse_label": "Previous",
+                    "source_type_key": "Widget",
+                    "target_type_key": "Widget",
+                }
+            ],
+        },
+        selected=True,
+    )
+    assert report.total_failed == 0
+    assert await db.scalar(select(RelationType.key)) == "WidgetSuccessor"
+    assert await drawio4.load_element_mappings(db) == {}
+    assert await mapping_profiles.relation_rows(db) == {}
+
+
+@pytest.mark.parametrize("selected", [False, True])
+async def test_empty_subtypes_column_keeps_local_mapped_definitions(db, mapped_workspace, selected):
+    actor, ct, _ = mapped_workspace
+    sheets = {schema.SHEET_CARD_TYPES: [{"key": "Application", "subtypes": None}]}
+    for preview in [True, False, False]:
+        result = await _transfer(db, actor, sheets, selected=selected, preview=preview)
+        assert any("Legacy" in e for e in _card_type_errors(result))
+        await db.refresh(ct)
+        expected = ["SaaS", "Legacy", "old"] if preview else ["SaaS", "Legacy"]
+        assert [sub["key"] for sub in ct.subtypes] == expected
+
+
+async def test_legacy_default_cannot_replace_destination_viewer(db):
+    from app.services.permission_service import active_default_role_key
+
+    actor = await create_user(db)
+    viewer = await create_role(db, key="viewer", label="Viewer", permissions={})
+    key = "inventory.approval_status"
+    sheets = {
+        schema.SHEET_ROLES: [
+            {
+                "key": "member",
+                "label": "Member",
+                "is_default": True,
+                "is_system": True,
+                "permissions": {key: True, "inventory.view": True, "*": True},
+            },
+            {"key": "viewer", "label": "Reader", "is_archived": True, "permissions": {key: True}},
+        ]
+    }
+    for preview in [True, False]:
+        result = await _transfer(db, actor, sheets, selected=True, preview=preview)
+        assert any("member" in e and key in e for s in result.sections for e in s.errors)
+        await db.refresh(viewer)
+        assert viewer.is_default is not preview
+        assert viewer.permissions == {} and viewer.is_system and not viewer.is_archived
+    assert await active_default_role_key(db) == "viewer"
+    member = await db.scalar(select(Role).where(Role.key == "member"))
+    assert not member.is_default and not member.is_system
+    assert member.permissions == {"inventory.view": True}
+
+
+@pytest.mark.parametrize(
+    "sheet",
+    [
+        schema.SHEET_CARDS,
+        schema.SHEET_CARD_TAGS,
+        schema.SHEET_RELATIONS,
+        schema.SHEET_CALCULATIONS,
+        "CardCosts",
+    ],
+)
+async def test_each_selected_finalizing_sheet_rescores_existing_cards(db, sheet):
+    actor = await create_user(db)
+    await create_card_type(db)
+    existing = await create_card(db, data_quality=37)
+    for preview in [True, False]:
+        await _transfer(db, actor, {sheet: []}, selected=True, preview=preview)
+        await db.refresh(existing)
+        assert (existing.data_quality == 37) is preview
+
+
+@pytest.mark.parametrize("selected", [False, True])
+async def test_local_admin_and_explicit_approval_denials_survive_legacy_roles(db, selected):
+    actor = await create_user(db)
+    admin = await create_role(db)
+    permission = "inventory.approval_status"
+    await create_role(db, key="revoked", permissions={permission: False})
+    await create_role(db, key="broken", permissions={"inventory.view": True})
+    sheets = {
+        schema.SHEET_ROLES: [
+            {"key": "admin", "label": "Admin", "is_system": False, "permissions": {}},
+            {"key": "broken", "label": "Broken", "permissions": ["invalid"]},
+            {"key": "revoked", "label": "Reviewer", "permissions": {permission: True}},
+            {"key": "custom", "label": "Reviewer", "permissions": {permission: True}},
+        ]
+    }
+    for preview in [True, False, False]:
+        result = await _transfer(db, actor, sheets, selected=selected, preview=preview)
+        assert any("broken" in e and "permissions" in e for s in result.sections for e in s.errors)
+        roles = {r.key: r.permissions for r in await db.scalars(select(Role))}
+        assert roles["broken"] == {"inventory.view": True}
+        assert admin.is_system and roles["admin"] == {"*": True}
+        assert roles["revoked"] == {permission: False}
+        if not preview:
+            assert roles["custom"] == {permission: True}
+
+
+async def test_ops_export_excludes_destination_markers(db):
+    from app.api.v1.ops import ops_export
+
+    db.add(
+        AppSettings(
+            id="default",
+            general_settings={
+                "dataQualityCanonicalRescoreDoneV9": True,
+                "dataQualityCanonicalRescoreDoneV10": False,
+                "approvalDefaultsApplied230": True,
+                "instanceId": "TEA-AAAA-BBBB-CCCC",
+            },
+        )
+    )
+    await db.flush()
+    response = await ops_export(db)
+    with parse_bundle(response.body) as exported:
+        [row] = [r for r in exported.rows(schema.SHEET_SETTINGS) if r["key"] == "general_settings"]
+        assert json.loads(row["value"]) == {"instanceId": "TEA-AAAA-BBBB-CCCC"}
+
+
+async def test_explicit_legacy_subtype_override_and_new_access_mapping(db, mapped_workspace):
+    from app.services.archimate import drawio4, mapping_profiles
+
+    actor, _, _ = mapped_workspace
+    sheets = {
+        schema.SHEET_CARD_TYPES: [
+            {"key": "Application", "subtypes": [{"key": "SaaS", "archimate_element": "service"}]},
+        ],
+        schema.SHEET_RELATION_TYPES: [
+            {
+                "key": "new_link",
+                "label": "Link",
+                "reverse_label": "Link",
+                "source_type_key": "Application",
+                "target_type_key": "ITComponent",
+                "archimate_relationship": "access",
+                "archimate_inverse": True,
+                "archimate_access_mode": "ReadWrite",
+            }
+        ],
+    }
+    for preview in [True, False, False]:
+        result = await _transfer(db, actor, sheets, selected=True, preview=preview)
+        assert result.total_failed == 0
+        assert await drawio4.load_element_mappings(db) == {
+            ("Application", None): "service",
+            ("Application", "SaaS"): "role" if preview else "service",
+        }
+        rid = await db.scalar(select(RelationType.id).where(RelationType.key == "new_link"))
+        if preview:
+            assert rid is None
+        else:
+            relation = await mapping_profiles.relation_row(db, rid)
+            assert (relation.relationship, relation.access_mode, relation.inverse) == (
+                "access",
+                "ReadWrite",
+                True,
+            )
+
+
+@pytest.mark.parametrize("selected", [False, True])
+async def test_malformed_new_role_permissions_never_grant_access(db, selected):
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+
+    actor = await create_user(db)
+    await create_card_type(db, built_in=True)
+    sheets = {
+        schema.SHEET_ROLES: [
+            {"key": "malformed", "label": "Unknown", "permissions": ["*"]},
+        ],
+        schema.SHEET_STAKEHOLDER_ROLES: [
+            {
+                "card_type_key": "Application",
+                "key": "technicalApplicationOwner",
+                "label": "Technical owner",
+                "permissions": ["card.approval_status"],
+            },
+        ],
+    }
+    for preview in [True, False, False]:
+        result = await _transfer(db, actor, sheets, selected=selected, preview=preview)
+        assert result.total_failed == 0
+        assert sum("invalid permissions" in e for s in result.sections for e in s.errors) == 2
+        for model in (Role, StakeholderRoleDefinition):
+            permissions = await db.scalar(select(model.permissions))
+            assert permissions == (None if preview else {})

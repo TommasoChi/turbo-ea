@@ -86,6 +86,9 @@ _INSTANCE_SETTINGS = {
     "lastAnnouncedVersion": "2.238.0",
     "announcedFromVersion": "2.237.0",
     "archimate4DefaultsApplied": True,
+    "approvalDefaultsApplied230": True,
+    "dataQualityCanonicalRescoreDoneV8": False,
+    "dataQualityCanonicalRescoreDoneV99": True,
 }
 
 
@@ -109,6 +112,7 @@ def test_the_instance_local_keys_are_exactly_these():
 
     assert INSTANCE_LOCAL_GENERAL_KEYS == {
         "archimate4DefaultsApplied",
+        "approvalDefaultsApplied230",
         "relationLifecycleSweptThrough",
         "calculationDailySweptThrough",
         "updateCheck",
