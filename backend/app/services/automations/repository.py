@@ -1,0 +1,354 @@
+"""The only module that reads and writes the Automations tables.
+
+Every function takes the caller's session first, flushes and never commits or rolls back: the
+caller owns the transaction. Rules and runs come back as plain dicts (ids as strings, timestamps as
+ISO strings) so the engine and the routes read the same keys.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import ColumnElement, delete, distinct, func, not_, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.automation_hold import AutomationHold
+from app.models.automation_rule import AutomationRule
+from app.models.automation_run import AutomationRun
+from app.models.card import Card
+from app.services.card_read_scope import CardReadScope
+
+_RULE_FIELDS = ("name", "description", "subject_type", "enabled", "definition", "template_key")
+_RULE_COLS = (
+    AutomationRule.id,
+    AutomationRule.name,
+    AutomationRule.description,
+    AutomationRule.subject_type,
+    AutomationRule.enabled,
+    AutomationRule.definition,
+    AutomationRule.template_key,
+    AutomationRule.last_run_at,
+    AutomationRule.last_outcome,
+    AutomationRule.created_at,
+    AutomationRule.updated_at,
+    AutomationRule.created_by,
+    AutomationRule.updated_by,
+)
+_RUN_COLS = (
+    AutomationRun.id,
+    AutomationRun.rule_id,
+    AutomationRule.name.label("rule_name"),
+    AutomationRun.subject_id,
+    AutomationRun.subject_name,
+    AutomationRun.trigger_kind,
+    AutomationRun.state,
+    AutomationRun.batch_id,
+    AutomationRun.execution_id,
+    AutomationRun.summary,
+    AutomationRun.error,
+    AutomationRun.started_at,
+    AutomationRun.finished_at,
+)
+_MAX_RUNS = 500
+
+
+def _uid(value: uuid.UUID | str | None) -> uuid.UUID | None:
+    return None if value is None else uuid.UUID(str(value))
+
+
+def _out(value: Any) -> Any:
+    """Ids and timestamps as the strings the routes and the engine already use."""
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return value
+
+
+def _dict(row: Any) -> dict:
+    return {key: _out(value) for key, value in row._mapping.items()}
+
+
+def _visible_subjects(scope: CardReadScope | None) -> list[ColumnElement[bool]]:
+    """Keep rows with no subject, and rows whose card the scope does not hide.
+
+    A card that no longer exists is not an unreadable one, so its rows stay.
+    """
+    clause = None if scope is None else scope.clause(Card, mode="module")
+    if clause is None:
+        return []
+    hidden = select(Card.id).where(not_(clause))
+    return [or_(AutomationRun.subject_id.is_(None), AutomationRun.subject_id.not_in(hidden))]
+
+
+# --- rules -------------------------------------------------------------------
+
+
+async def list_rules(db: AsyncSession, *, enabled: bool | None = None) -> list[dict]:
+    query = select(*_RULE_COLS).order_by(AutomationRule.name, AutomationRule.id)
+    if enabled is not None:
+        query = query.where(AutomationRule.enabled.is_(enabled))
+    return [_dict(r) for r in (await db.execute(query)).all()]
+
+
+async def get_rule(db: AsyncSession, rule_id: uuid.UUID | str) -> dict | None:
+    row = (await db.execute(select(*_RULE_COLS).where(AutomationRule.id == _uid(rule_id)))).first()
+    return _dict(row) if row else None
+
+
+async def insert_rule(db: AsyncSession, *, data: dict, user_id: uuid.UUID | str | None) -> dict:
+    rule = AutomationRule(
+        **{k: data[k] for k in _RULE_FIELDS if k in data},
+        created_by=_uid(user_id),
+        updated_by=_uid(user_id),
+    )
+    db.add(rule)
+    await db.flush()
+    return await get_rule(db, rule.id) or {}
+
+
+async def update_rule(
+    db: AsyncSession, rule_id: uuid.UUID | str, *, data: dict, user_id: uuid.UUID | str | None
+) -> dict | None:
+    values = {k: data[k] for k in _RULE_FIELDS if k in data}
+    updated = await db.execute(
+        update(AutomationRule)
+        .where(AutomationRule.id == _uid(rule_id))
+        .values(**values, updated_by=_uid(user_id))
+        .returning(AutomationRule.id)
+        .execution_options(synchronize_session=False)
+    )
+    if updated.first() is None:
+        return None
+    return await get_rule(db, rule_id)
+
+
+async def set_enabled(
+    db: AsyncSession, rule_id: uuid.UUID | str, enabled: bool, user_id: uuid.UUID | str | None
+) -> dict | None:
+    return await update_rule(db, rule_id, data={"enabled": enabled}, user_id=user_id)
+
+
+async def delete_rule(db: AsyncSession, rule_id: uuid.UUID | str) -> bool:
+    """Its runs and holds go with it, through the foreign keys' cascade."""
+    deleted = await db.execute(
+        delete(AutomationRule)
+        .where(AutomationRule.id == _uid(rule_id))
+        .returning(AutomationRule.id)
+        .execution_options(synchronize_session=False)
+    )
+    return deleted.first() is not None
+
+
+async def stamp_rule_outcome(db: AsyncSession, rule_id: uuid.UUID | str, outcome: str) -> None:
+    await db.execute(
+        update(AutomationRule)
+        .where(AutomationRule.id == _uid(rule_id))
+        .values(last_run_at=func.now(), last_outcome=outcome)
+        .execution_options(synchronize_session=False)
+    )
+
+
+# --- runs --------------------------------------------------------------------
+
+
+async def open_run(
+    db: AsyncSession,
+    *,
+    rule_id: uuid.UUID | str,
+    execution_id: uuid.UUID | str,
+    subject_id: uuid.UUID | str | None,
+    subject_name: str | None,
+    trigger_kind: str,
+) -> uuid.UUID:
+    run = AutomationRun(
+        rule_id=_uid(rule_id),
+        execution_id=_uid(execution_id),
+        subject_id=_uid(subject_id),
+        subject_name=(subject_name or "")[:500] or None,
+        trigger_kind=trigger_kind,
+        state="running",
+    )
+    db.add(run)
+    await db.flush()
+    return run.id
+
+
+async def close_run(
+    db: AsyncSession,
+    run_id: uuid.UUID | str,
+    *,
+    state: str,
+    summary: dict,
+    error: str | None,
+    batch_id: uuid.UUID | str | None,
+) -> None:
+    await db.execute(
+        update(AutomationRun)
+        .where(AutomationRun.id == _uid(run_id))
+        .values(
+            state=state,
+            summary=summary,
+            error=(error or "")[:4000] or None,
+            batch_id=_uid(batch_id),
+            finished_at=datetime.now(UTC),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def delete_run(db: AsyncSession, run_id: uuid.UUID | str) -> None:
+    """Drop a run that never executed, so the log records only what happened."""
+    await db.execute(
+        delete(AutomationRun)
+        .where(AutomationRun.id == _uid(run_id))
+        .execution_options(synchronize_session=False)
+    )
+
+
+def _runs_query(scope: CardReadScope | None):
+    return (
+        select(*_RUN_COLS)
+        .outerjoin(AutomationRule, AutomationRule.id == AutomationRun.rule_id)
+        .where(*_visible_subjects(scope))
+    )
+
+
+async def list_runs(
+    db: AsyncSession,
+    *,
+    rule_id: uuid.UUID | str | None = None,
+    subject_id: uuid.UUID | str | None = None,
+    state: str | None = None,
+    limit: int = 200,
+    scope: CardReadScope | None = None,
+) -> list[dict]:
+    query = _runs_query(scope)
+    if rule_id is not None:
+        query = query.where(AutomationRun.rule_id == _uid(rule_id))
+    if subject_id is not None:
+        query = query.where(AutomationRun.subject_id == _uid(subject_id))
+    if state is not None:
+        query = query.where(AutomationRun.state == state)
+    query = query.order_by(AutomationRun.started_at.desc(), AutomationRun.id.desc()).limit(
+        max(1, min(limit, _MAX_RUNS))
+    )
+    return [_dict(r) for r in (await db.execute(query)).all()]
+
+
+async def get_run(
+    db: AsyncSession, run_id: uuid.UUID | str, *, scope: CardReadScope | None = None
+) -> dict | None:
+    row = (await db.execute(_runs_query(scope).where(AutomationRun.id == _uid(run_id)))).first()
+    return _dict(row) if row else None
+
+
+async def run_counts(
+    db: AsyncSession, *, days: int = 30, scope: CardReadScope | None = None
+) -> dict[str, int]:
+    """Executions of the last ``days`` days; a failed one has at least one failed row."""
+    cutoff = datetime.now(UTC) - timedelta(days=days)
+    row = (
+        await db.execute(
+            select(
+                func.count(distinct(AutomationRun.execution_id)),
+                func.count(distinct(AutomationRun.execution_id)).filter(
+                    AutomationRun.state == "failed"
+                ),
+            ).where(AutomationRun.started_at > cutoff, *_visible_subjects(scope))
+        )
+    ).one()
+    return {"executions": row[0], "failed": row[1]}
+
+
+# --- holds -------------------------------------------------------------------
+
+
+async def get_hold(
+    db: AsyncSession, rule_id: uuid.UUID | str, subject_id: uuid.UUID | str
+) -> dict | None:
+    row = (
+        await db.execute(
+            select(
+                AutomationHold.fingerprint,
+                AutomationHold.episode,
+                AutomationHold.run_id,
+                AutomationHold.fired_at,
+            ).where(
+                AutomationHold.rule_id == _uid(rule_id),
+                AutomationHold.subject_id == _uid(subject_id),
+            )
+        )
+    ).first()
+    return _dict(row) if row else None
+
+
+async def record_hold(
+    db: AsyncSession,
+    rule_id: uuid.UUID | str,
+    subject_id: uuid.UUID | str,
+    *,
+    fingerprint: str,
+    episode: str,
+    run_id: uuid.UUID | str | None,
+) -> None:
+    """Hold the card for the rule. A second call inside one episode keeps the episode's token."""
+    stmt = insert(AutomationHold).values(
+        rule_id=_uid(rule_id),
+        subject_id=_uid(subject_id),
+        fingerprint=fingerprint,
+        episode=episode,
+        run_id=_uid(run_id),
+    )
+    await db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[AutomationHold.rule_id, AutomationHold.subject_id],
+            set_={
+                "fingerprint": stmt.excluded.fingerprint,
+                "run_id": stmt.excluded.run_id,
+                "fired_at": func.now(),
+            },
+        )
+    )
+
+
+async def release_hold(
+    db: AsyncSession, rule_id: uuid.UUID | str, subject_id: uuid.UUID | str
+) -> bool:
+    released = await db.execute(
+        delete(AutomationHold)
+        .where(
+            AutomationHold.rule_id == _uid(rule_id),
+            AutomationHold.subject_id == _uid(subject_id),
+        )
+        .returning(AutomationHold.rule_id)
+        .execution_options(synchronize_session=False)
+    )
+    return released.first() is not None
+
+
+async def clear_holds(db: AsyncSession, rule_id: uuid.UUID | str) -> int:
+    cleared = await db.execute(
+        delete(AutomationHold)
+        .where(AutomationHold.rule_id == _uid(rule_id))
+        .returning(AutomationHold.rule_id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(cleared.all())
+
+
+async def held_subject_ids(db: AsyncSession, rule_id: uuid.UUID | str) -> set[str]:
+    rows = await db.execute(
+        select(AutomationHold.subject_id).where(AutomationHold.rule_id == _uid(rule_id))
+    )
+    return {str(i) for i in rows.scalars()}
+
+
+async def holding_rule_ids(db: AsyncSession, subject_id: uuid.UUID | str) -> set[str]:
+    rows = await db.execute(
+        select(AutomationHold.rule_id).where(AutomationHold.subject_id == _uid(subject_id))
+    )
+    return {str(i) for i in rows.scalars()}
