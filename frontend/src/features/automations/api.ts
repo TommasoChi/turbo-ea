@@ -14,7 +14,7 @@ const BASE = "/automations";
 export const vocabularyPath = (type: string) => `${BASE}/vocabulary?type=${encodeURIComponent(type)}`;
 
 export const rulesPath = `${BASE}/rules`;
-export const listRules =() => api.get<AutomationRule[]>(`${BASE}/rules`);
+export const listRules = () => api.get<AutomationRule[]>(rulesPath);
 export const getRule = (id: string) => api.get<AutomationRule>(`${BASE}/rules/${id}`);
 export const createRule = (draft: AutomationRuleDraft) =>
   api.post<AutomationRule>(`${BASE}/rules`, draft);

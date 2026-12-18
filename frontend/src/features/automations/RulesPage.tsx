@@ -24,13 +24,13 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { useMetamodel } from "@/hooks/useMetamodel";
-import { useOptionLabel, useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
+import { useFieldLabel, useOptionLabel, useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { hasPermission } from "@/components/RequirePermission";
 import { compareByRank } from "@/lib/searchRank";
-import type { AutomationRule, AutomationVocabulary } from "@/types";
+import type { AutomationRule } from "@/types";
 import { createRule, deleteRule, clearHolds, getVocabulary, rulesPath, setEnabled, startRun } from "./api";
+import { fieldNamesFor, useSentenceNames } from "./useSentenceNames";
 import { draftFromRule } from "./ruleModel";
 import RuleCard, { type RuleMenuAction } from "./RuleCard";
 import { summarize } from "./summary";
@@ -107,9 +107,19 @@ export default function RulesPage() {
   const { user } = useAuthContext();
   const outlet = useOutletContext<{ refreshOverview: () => void } | undefined>();
   const canManage = hasPermission(user?.permissions, "automations.manage");
-  const [params] = useSearchParams();
-  const initial = params.get("status");
-  const [status, setStatus] = useState<Status>(STATUSES.includes(initial as Status) ? (initial as Status) : "all");
+  // The status lives in the URL so the On tile above, and a shared link, filter the list.
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("status");
+  const status: Status = STATUSES.includes(asked as Status) ? (asked as Status) : "all";
+  const setStatus = (next: Status) =>
+    setParams(
+      (p) => {
+        if (next === "all") p.delete("status");
+        else p.set("status", next);
+        return p;
+      },
+      { replace: true },
+    );
   const [search, setSearch] = useState("");
   const [typeKey, setTypeKey] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -117,7 +127,6 @@ export default function RulesPage() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [includeActed, setIncludeActed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [vocabularies, setVocabularies] = useState<Record<string, AutomationVocabulary>>({});
 
   const { data, loading, error, refetch } = useApiQuery<AutomationRule[]>(rulesPath);
   const rules = useMemo(() => data ?? [], [data]);
@@ -127,20 +136,14 @@ export default function RulesPage() {
   const relationLabel = useRelationLabel();
   const subtypeLabel = useSubtypeLabel();
   const roleLabel = useOptionLabel();
+  const fieldLabel = useFieldLabel();
 
-  // One vocabulary per card type the rules work on: it names the fields and options in the sentences.
-  const subjectKey = [...new Set(rules.map((r) => r.subject_type))].sort().join("|");
-  useAbortableEffect(
-    async ({ isCurrent }) => {
-      const subjects = subjectKey ? subjectKey.split("|") : [];
-      const loaded = await Promise.all(
-        subjects.map((s) => getVocabulary(s).then((v) => [s, v] as const).catch(() => null)),
-      );
-      if (!isCurrent()) return;
-      setVocabularies(Object.fromEntries(loaded.filter((e) => e !== null)));
-    },
-    [subjectKey],
-  );
+  const { vocabularies, vocabularyFailed, userNames, tagNames, cardNames } = useSentenceNames(rules);
+  // A type no longer in the metamodel reads as a neutral phrase, never as its key.
+  const typeName = (key: string) => {
+    const ty = types.find((k) => k.key === key);
+    return ty ? typeLabel(ty) : t("list.unknownType");
+  };
 
   const names = useMemo(
     () => ({
@@ -153,6 +156,7 @@ export default function RulesPage() {
     }),
     [types, relationTypes, typeLabel, subtypeLabel, relationLabel, roleLabel],
   );
+  const nameLimit = (rule: AutomationRule) => vocabularies[rule.subject_type]?.limits.name_length;
 
   const sentenceFor = (rule: AutomationRule) => {
     const vocabulary = vocabularies[rule.subject_type];
@@ -160,13 +164,16 @@ export default function RulesPage() {
       t: (key, values) => t(key, values) as string,
       vocabulary,
       ...names,
-      fieldNames: Object.fromEntries((vocabulary?.fields ?? []).map((f) => [f.path, f.label])),
-      optionNames: Object.fromEntries(
-        (vocabulary?.fields ?? []).filter((f) => f.options).map((f) => [f.path, Object.fromEntries((f.options ?? []).map((o) => [o.key, o.label]))]),
+      ...fieldNamesFor(
+        types.find((k) => k.key === rule.subject_type),
+        vocabulary,
+        names.roleNames,
+        fieldLabel,
+        (path) => t(`field.${path.replace(/\./g, "_")}`, { defaultValue: "" }),
       ),
-      tagNames: {},
-      userNames: {},
-      cardNames: {},
+      tagNames,
+      userNames,
+      cardNames,
     });
   };
 
@@ -205,9 +212,10 @@ export default function RulesPage() {
     if (action === "open") return navigate(`/admin/automations/rules/${rule.id}`);
     if (action === "duplicate") {
       try {
+        const limit = nameLimit(rule) ?? (await getVocabulary(rule.subject_type)).limits.name_length;
         const copy = await createRule({
           ...draftFromRule(rule),
-          name: t("copyName", { name: rule.name }).slice(0, 200),
+          name: t("copyName", { name: rule.name }).slice(0, limit),
           enabled: false,
         });
         navigate(`/admin/automations/rules/${copy.id}`);
@@ -293,7 +301,7 @@ export default function RulesPage() {
             <MenuItem value="">{t("list.allTypes")}</MenuItem>
             {typeOptions.map((k) => (
               <MenuItem key={k} value={k}>
-                {names.typeNames[k] ?? k}
+                {typeName(k)}
               </MenuItem>
             ))}
           </Select>
@@ -301,9 +309,14 @@ export default function RulesPage() {
       </Box>
       <Tabs value={status} onChange={(_e, v: Status) => setStatus(v)} sx={{ mb: 2 }}>
         {STATUSES.map((s) => (
-          <Tab key={s} value={s} label={`${t(`status.${s}`)} ${counts[s]}`} />
+          <Tab key={s} value={s} label={t("status.withCount", { status: t(`status.${s}`), n: counts[s] })} />
         ))}
       </Tabs>
+      {vocabularyFailed && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {t("list.vocabularyFailed")}
+        </Alert>
+      )}
       {visible.length ? (
         <Stack spacing={1.5}>
           {visible.map((rule) => (
@@ -311,7 +324,7 @@ export default function RulesPage() {
               key={rule.id}
               rule={rule}
               sentence={sentenceFor(rule)}
-              typeLabel={names.typeNames[rule.subject_type] ?? ""}
+              typeLabel={typeName(rule.subject_type)}
               busy={busy === rule.id}
               canManage={canManage}
               onToggle={onToggle}
@@ -326,6 +339,7 @@ export default function RulesPage() {
       <TurnOnDialog
         open={!!turnOn}
         onClose={() => setTurnOn(null)}
+        // Contract with the editor: `?test=1` opens the rule and starts a test run at once.
         onTest={() => turnOn && navigate(`/admin/automations/rules/${turnOn.id}?test=1`)}
         onTurnOn={() => turnOn && changeEnabled(turnOn, true)}
       />

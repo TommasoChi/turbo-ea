@@ -55,7 +55,7 @@ function lastRunText(
   if (!rule.last_run_at) return t("card.neverRun");
   const when = t("card.lastRun", { when: formatDateTime(rule.last_run_at) });
   return rule.last_outcome
-    ? `${when} · ${t(`outcome.${rule.last_outcome}`, { defaultValue: rule.last_outcome })}`
+    ? `${when} · ${t(`outcome.${rule.last_outcome}`, { defaultValue: t("outcome.unknown") })}`
     : when;
 }
 
@@ -147,7 +147,7 @@ export default function RuleCard({ rule, sentence, typeLabel, busy, canManage, o
             key={`${a.kind}-${i}`}
             size="small"
             variant="outlined"
-            label={t(`act.${a.kind}`, { defaultValue: a.kind })}
+            label={t(`act.${a.kind}`, { defaultValue: t("act.generic") })}
           />
         ))}
         {hidden > 0 && <Chip size="small" label={t("card.moreChips", { count: hidden })} />}

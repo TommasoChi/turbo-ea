@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useLocation } from "react-router";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => ({
@@ -46,11 +47,22 @@ const RULES = [
   rule({ id: "d", name: "Flaky rule", last_outcome: "failed" }),
 ];
 
-function renderPage(route = "/admin/automations") {
+const UID = "11111111-aaaa-4aaa-8aaa-111111111111";
+const TAG = "22222222-bbbb-4bbb-8bbb-222222222222";
+const CARD_OK = "33333333-cccc-4ccc-8ccc-333333333333";
+const CARD_HIDDEN = "44444444-dddd-4ddd-8ddd-444444444444";
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/;
+
+function Probe() {
+  const { pathname, search } = useLocation();
+  return <div data-testid="probe">{pathname + search}</div>;
+}
+
+function renderPage(route = "/admin/automations", ...permissions: string[]) {
   return renderWithProviders(<RulesPage />, {
     route,
-    routes: [{ path: "/admin/automations" }],
-    user: userWith("automations.view", "automations.manage"),
+    routes: [{ path: "/admin/automations" }, { path: "/admin/automations/rules/:id", element: <Probe /> }],
+    user: userWith(...(permissions.length ? permissions : ["automations.view", "automations.manage"])),
   });
 }
 
@@ -162,6 +174,119 @@ describe("RulesPage", () => {
     });
     await user.click(within(cards()[0]).getByRole("switch"));
     expect(await screen.findByText(/could not turn the rule off/i)).toBeInTheDocument();
+    expect(within(cards()[0]).getByRole("switch")).toBeChecked();
+  });
+
+  it("opens the editor with ?test=1 when Test it first is chosen", async () => {
+    const { user } = renderPage();
+    await screen.findByText("Owner check");
+    await user.click(within(cards()[1]).getByRole("switch"));
+    await user.click(await screen.findByRole("button", { name: "Test it first" }));
+    expect((await screen.findByTestId("probe")).textContent).toBe("/admin/automations/rules/b?test=1");
+  });
+
+  it("writes the status tab to the URL and reads it back", async () => {
+    const { user } = renderPage();
+    await screen.findByText("Owner check");
+    await user.click(screen.getByRole("tab", { name: "Paused 1" }));
+    expect(names()).toEqual(["Owner check"]);
+    expect(screen.getByRole("tab", { name: "Paused 1" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "All 4" }));
+    expect(names()).toHaveLength(4);
+  });
+
+  it("names people, tags and cards in a sentence and never prints an id", async () => {
+    mockApi.on("get", "/automations/rules", [
+      rule({
+        id: "x",
+        name: "Refs",
+        actions: [
+          { kind: "create_todo", assignee: { kind: "user", user_id: UID }, description_template: "Fix" },
+          { kind: "set_tags", mode: "add", tag_ids: [TAG] },
+          { kind: "set_parent", target: { kind: "card", card_id: CARD_OK } },
+          { kind: "link_relation", relation_type: "uses", target: { kind: "card", card_id: CARD_HIDDEN } },
+        ],
+      }),
+    ]);
+    mockApi.on("get", "/users", [{ id: UID, display_name: "Ada Lovelace" }]);
+    mockApi.on("get", "/tag-groups", [{ id: "g", name: "G", mode: "multi", tags: [{ id: TAG, name: "Critical" }] }]);
+    mockApi.on("get", /^\/cards\?/, { items: [{ id: CARD_OK, name: "Billing" }] });
+    renderPage();
+    const sentence = await screen.findByText(/Ada Lovelace/);
+    expect(sentence.textContent).toContain("«Critical»");
+    expect(sentence.textContent).toContain("«Billing»");
+    expect(sentence.textContent).toContain("«a card that is not available»");
+    expect(sentence.textContent).not.toMatch(UUID);
+  });
+
+  it("names an id nobody can resolve with a neutral phrase", async () => {
+    mockApi.on("get", "/automations/rules", [
+      rule({ id: "x", name: "Refs", actions: [{ kind: "create_todo", assignee: { kind: "user", user_id: UID } }] }),
+    ]);
+    mockApi.on("get", "/users", []);
+    renderPage();
+    const sentence = await screen.findByText(/«a person»/);
+    expect(sentence.textContent).not.toMatch(UUID);
+  });
+
+  it("shows a type missing from the metamodel as a neutral phrase, not its key", async () => {
+    mockApi.on("get", "/automations/rules", [rule({ id: "x", name: "Old", subject_type: "Gone" })]);
+    renderPage();
+    const card = (await screen.findAllByTestId("automation-rule-card"))[0];
+    expect(within(card).getByText("Unknown card type")).toBeInTheDocument();
+    expect(card.textContent).not.toContain("Gone");
+  });
+
+  it("says so once when a vocabulary could not be loaded", async () => {
+    mockApi.on("get", /^\/automations\/vocabulary/, () => {
+      throw new Error("down");
+    });
+    renderPage();
+    expect(await screen.findByText(/could not be loaded in full/i)).toBeInTheDocument();
+  });
+
+  it("opens the copy of a rule, cut to the name limit the vocabulary gives", async () => {
+    const long = "x".repeat(200);
+    mockApi.on("get", "/automations/rules", [rule({ id: "a", name: long })]);
+    mockApi.on("post", "/automations/rules", (_p, body) => ({ ...rule({ id: "copy" }), ...(body as object) }));
+    const { user } = renderPage();
+    await screen.findByText(long);
+    await user.click(within(cards()[0]).getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    expect((await screen.findByTestId("probe")).textContent).toBe("/admin/automations/rules/copy");
+    const sent = mockApi.calls.find((c) => c.method === "post" && c.path === "/automations/rules")?.body as {
+      name: string;
+      enabled: boolean;
+    };
+    expect(sent.name).toHaveLength(vocabularyFixture.limits.name_length);
+    expect(sent.enabled).toBe(false);
+  });
+
+  it("says one card, not '1 cards', after Let it act again", async () => {
+    const { user } = renderPage();
+    await screen.findByText("Owner check");
+    mockApi.on("delete", "/automations/rules/a/holds", { cleared: 1 });
+    await user.click(within(cards()[0]).getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Let it act again" }));
+    await user.click(await screen.findByRole("button", { name: "Let it act again" }));
+    expect(await screen.findByText("The rule will act again on 1 card.")).toBeInTheDocument();
+  });
+
+  it("leaves a viewer a read-only list: switch disabled, menu with Open only", async () => {
+    const { user } = renderPage("/admin/automations", "automations.view");
+    await screen.findByText("Owner check");
+    expect(within(cards()[0]).getByRole("switch")).toBeDisabled();
+    await user.click(within(cards()[0]).getByRole("button", { name: "More actions" }));
+    const items = await within(await screen.findByRole("menu")).findAllByRole("menuitem");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveAccessibleName("Open");
+  });
+
+  it("offers a viewer no New rule in the empty state", async () => {
+    mockApi.on("get", "/automations/rules", []);
+    renderPage("/admin/automations", "automations.view");
+    await screen.findByText(/a rule watches your cards/i);
+    expect(screen.queryByRole("link", { name: "New rule" })).not.toBeInTheDocument();
   });
 
   it("shows an error with Try again when the load fails, then the list", async () => {
