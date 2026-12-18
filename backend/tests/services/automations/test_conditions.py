@@ -83,9 +83,20 @@ class TestRead:
             conditions.current_phase({"active": "2024-01-01", "phaseOut": "2026-06-01"}, TODAY)
             == "phaseOut"
         )
-        assert conditions.current_phase({"plan": "2027-01-01"}, TODAY) is None
+        # every date in the future: the earliest set phase, as the card page shows it
+        assert conditions.current_phase({"plan": "2027-01-01"}, TODAY) == "plan"
         assert conditions.current_phase(None, TODAY) is None
-        assert conditions.current_phase({"active": "bogus"}, TODAY) is None
+        # an unreadable date is not "reached", but the phase is set: core falls back to it
+        assert conditions.current_phase({"active": "bogus"}, TODAY) == "active"
+
+    def test_current_phase_is_the_one_the_card_page_shows(self):
+        # dates out of order: the most advanced phase already reached wins, not the latest date
+        out_of_order = {"active": "2026-08-01", "phaseOut": "2026-03-01", "endOfLife": "2027-01-01"}
+        assert conditions.current_phase(out_of_order, TODAY) == "phaseOut"
+        assert (
+            conditions.current_phase({"plan": "2026-01-01", "phaseIn": "2026-01-01"}, TODAY)
+            == "phaseIn"
+        )
 
     def test_read_paths(self):
         s = subject()

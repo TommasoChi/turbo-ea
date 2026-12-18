@@ -155,33 +155,7 @@ CARD_FIELDS: dict[str, str] = {
     "tags": "tags",
 }
 
-_CARD_FIELD_LABELS = {
-    "name": "Name",
-    "description": "Description",
-    "alias": "Alias",
-    "reference": "Reference",
-    "subtype": "Subtype",
-    "parent_id": "Parent",
-    "approval_status": "Approval status",
-    "data_quality": "Data quality",
-    "created_at": "Created",
-    "updated_at": "Last updated",
-    "lifecycle.phase": "Lifecycle phase",
-    "tags": "Tags",
-}
-_APPROVAL_STATUSES = (
-    ("DRAFT", "Draft"),
-    ("APPROVED", "Approved"),
-    ("BROKEN", "Broken"),
-    ("REJECTED", "Rejected"),
-)
-_PHASE_LABELS = {
-    "plan": "Plan",
-    "phaseIn": "Phase in",
-    "active": "Active",
-    "phaseOut": "Phase out",
-    "endOfLife": "End of life",
-}
+_APPROVAL_STATUSES = ("DRAFT", "APPROVED", "BROKEN", "REJECTED")
 
 #: Card types whose end of life is tracked (not a metamodel concept, so it
 #: cannot be read off ``fields_schema``). The ``eol.*`` fields exist on
@@ -198,17 +172,8 @@ EOL_FIELDS: dict[str, str] = {
     "source": "select",
     "linked": "boolean",
 }
-_EOL_FIELD_LABELS = {
-    "status": "End-of-life status",
-    "date": "End-of-life date",
-    "support_date": "End of support date",
-    "source": "End-of-life source",
-    "linked": "Linked to a product",
-}
 EOL_STATUSES = ("eol", "approaching", "supported", "unknown")
 EOL_SOURCES = ("api", "manual", "custom")
-_EOL_STATUS_LABELS = ("End of life", "Approaching", "Supported", "Unknown")
-_EOL_SOURCE_LABELS = ("Product database", "Manual", "Custom")
 
 #: The subject key of a rule about surveys rather than cards. Conditions
 #: read these flat fields on a survey subject; rules about surveys are not
@@ -319,6 +284,7 @@ PROBLEM_CODES = frozenset(
         "card_type_unknown",
         "trigger_invalid",
         "not_available",
+        "role_permission_required",
         "cron_required",
         "cron_invalid",
         "relation_not_reaching",
@@ -390,18 +356,15 @@ class Metamodel:
     built from the database by the gateway and by tests by hand."""
 
     #: card type key -> {"subtypes": [keys], "fields": {key: field_type},
-    #: "has_hierarchy": bool}; optional "labels": {field key: label} and
-    #: "options": {field key: [{"key", "label"}]} feed the editor's vocabulary.
+    #: "has_hierarchy": bool}; an optional "options": {field key: [{"key"}]}
+    #: feeds the editor's vocabulary.
     card_types: dict[str, dict[str, Any]]
-    #: relation type key -> {"source": type key, "target": type key,
-    #: "label": str (optional)}
+    #: relation type key -> {"source": type key, "target": type key}
     relation_types: dict[str, dict[str, str]] = field(default_factory=dict)
     #: card type key -> [role keys]
     stakeholder_roles: dict[str, list[str]] = field(default_factory=dict)
     #: tag id -> tag group id
     tags: dict[str, str] = field(default_factory=dict)
-    #: role key -> label
-    role_labels: dict[str, str] = field(default_factory=dict)
 
 
 def _known(value: Any, container: Any) -> bool:
@@ -635,6 +598,20 @@ def _check_tags(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[P
 def _check_relation(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
     rt = _reaches(a["relation_type"], subject_type, mm)
     here = f"{where}.relation_type"
+    if a["kind"] == "link_relation":
+        problems = (
+            []
+            if rt
+            else [
+                _p(
+                    "relation_not_reaching",
+                    here,
+                    relation_type=a["relation_type"],
+                    subject_type=subject_type,
+                )
+            ]
+        )
+        return problems + _validate_card_ref(a["target"], f"{where}.target")
     if rt is None:
         return [
             _p(
@@ -644,8 +621,6 @@ def _check_relation(a: dict, subject_type: str, mm: Metamodel, where: str) -> li
                 subject_type=subject_type,
             )
         ]
-    if a["kind"] == "link_relation":
-        return _validate_card_ref(a["target"], f"{where}.target")
     other = rt["target"] if rt["source"] == subject_type else rt["source"]
     if a["card_type"] == other:
         return []
@@ -723,8 +698,10 @@ def _validate_action(
     kpath = f"{where}.kind"
     if not isinstance(kind, str) or (kind not in ACTION_KINDS and kind not in UNRELEASED_ACTIONS):
         return [_p("action_unknown", kpath, kind=kind)]
-    if kind not in ACTION_KINDS or kind not in available_actions:
+    if kind not in ACTION_KINDS:
         return [_p("not_available", kpath, kind=kind)]
+    if kind not in available_actions:
+        return [_p("role_permission_required", kpath, kind=kind)]
     missing = [
         _p("action_param_required", f"{where}.{param}", param=param)
         for param in ACTION_KINDS[kind]
@@ -749,7 +726,7 @@ def _validate_trigger(
     if kind not in TRIGGER_KINDS:
         allowed = [k for k in TRIGGER_KINDS if k in available_triggers]
         return [_p("trigger_invalid", "trigger.kind", allowed=allowed)]
-    if kind not in available_triggers:
+    if kind not in RELEASED_TRIGGERS or kind not in available_triggers:
         return [_p("not_available", "trigger.kind", kind=kind)]
     problems: list[Problem] = []
     if kind == "schedule":
@@ -875,10 +852,10 @@ def _normalise_group(group: dict) -> dict:
 
 def rule_assigns_roles(rule: Any) -> bool:
     """Does any action in this rule definition hand out a stakeholder role?"""
-    if not isinstance(rule, dict):
-        return False
+    actions = rule.get("actions") if isinstance(rule, dict) else None
     return any(
-        isinstance(a, dict) and a.get("kind") in ROLE_ACTIONS for a in rule.get("actions") or []
+        isinstance(a, dict) and isinstance(a.get("kind"), str) and a["kind"] in ROLE_ACTIONS
+        for a in (actions if isinstance(actions, list) else [])
     )
 
 
@@ -893,82 +870,63 @@ def action_kinds_available(*, can_grant_roles: bool) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def _field(path: str, ftype: str, label: str, group: str, options: Any = None) -> dict[str, Any]:
-    entry: dict[str, Any] = {"path": path, "type": ftype, "label": label, "group": group}
+def _field(
+    path: str, ftype: str, group: str, source: str, key: str | None = None, options: Any = None
+) -> dict[str, Any]:
+    """A field entry of identifiers only: the client finds the label from ``source`` and ``key``."""
+    entry: dict[str, Any] = {"path": path, "type": ftype, "group": group, "source": source}
+    if key is not None:
+        entry["key"] = key
     if options:
-        entry["options"] = options
+        entry["options"] = [{"key": k} for k in options]
     return entry
 
 
-def _keyed(keys: Any, labels: Any = None) -> list[dict[str, str]]:
-    labels = labels or keys
-    return [{"key": k, "label": lbl} for k, lbl in zip(keys, labels, strict=True)]
-
-
 def _card_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
-    info = mm.card_types.get(subject_type, {})
-    subtypes = info.get("subtypes") or []
-    options = {
-        "subtype": _keyed(subtypes),
-        "approval_status": [{"key": k, "label": lbl} for k, lbl in _APPROVAL_STATUSES],
-    }
+    subtypes = mm.card_types.get(subject_type, {}).get("subtypes") or []
+    options = {"subtype": subtypes, "approval_status": _APPROVAL_STATUSES}
     out = [
         _field(
             p,
             t,
-            _CARD_FIELD_LABELS[p],
             "lifecycle" if p.startswith("lifecycle") else "card",
-            options.get(p),
+            "tag" if p == "tags" else "builtin",
+            options=options.get(p),
         )
         for p, t in CARD_FIELDS.items()
     ]
-    out += [
-        _field(f"lifecycle.{ph}", "date", _PHASE_LABELS[ph], "lifecycle") for ph in LIFECYCLE_PHASES
-    ]
+    out += [_field(f"lifecycle.{ph}", "date", "lifecycle", "builtin") for ph in LIFECYCLE_PHASES]
     return out
 
 
 def _attribute_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
     info = mm.card_types.get(subject_type, {})
-    labels = info.get("labels", {})
     options = info.get("options", {})
     out = []
     for key in info.get("fields", {}):
         ftype = field_type(f"attributes.{key}", subject_type, mm)
         if ftype is not None:
-            out.append(
-                _field(
-                    f"attributes.{key}", ftype, labels.get(key, key), "attributes", options.get(key)
-                )
-            )
+            choices = [o["key"] for o in options.get(key, [])]
+            out.append(_field(f"attributes.{key}", ftype, "attributes", "attribute", key, choices))
     return out
 
 
 def _eol_fields(subject_type: str) -> list[dict[str, Any]]:
     if subject_type not in EOL_TYPES:
         return []
-    choices = {
-        "status": _keyed(EOL_STATUSES, _EOL_STATUS_LABELS),
-        "source": _keyed(EOL_SOURCES, _EOL_SOURCE_LABELS),
-    }
+    choices = {"status": EOL_STATUSES, "source": EOL_SOURCES}
     return [
-        _field(f"eol.{k}", t, _EOL_FIELD_LABELS[k], "eol", choices.get(k))
-        for k, t in EOL_FIELDS.items()
+        _field(f"eol.{k}", t, "eol", "eol", options=choices.get(k)) for k, t in EOL_FIELDS.items()
     ]
 
 
 def _link_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
     out = [
-        _field(
-            f"stakeholders.{role}",
-            "stakeholder_role",
-            mm.role_labels.get(role, role),
-            "stakeholders",
-        )
+        _field(f"stakeholders.{role}", "stakeholder_role", "stakeholders", "stakeholder", role)
         for role in mm.stakeholder_roles.get(subject_type, [])
     ]
     out += [
-        _field(f"relations.{key}", "relation", rt.get("label", key), "relations")
+        _field(f"relations.{key}", "relation", "relations", "relation", key)
         for key, rt in mm.relation_types.items()
         if subject_type in (rt.get("source"), rt.get("target"))
     ]

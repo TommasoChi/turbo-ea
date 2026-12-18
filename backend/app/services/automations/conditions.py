@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from app.services.lifecycle import current_lifecycle_phase
+
 from . import model
 
 
@@ -52,20 +54,9 @@ class Subject:
 
 
 def current_phase(lifecycle: dict[str, Any] | None, today: date) -> str | None:
-    """The phase whose start date is the latest one on or before ``today``,
-    mirroring core's ``current_lifecycle_phase`` precedence."""
-    if not lifecycle:
-        return None
-    best: tuple[date, int, str] | None = None
-    for idx, phase in enumerate(model.LIFECYCLE_PHASES):
-        raw = lifecycle.get(phase)
-        d = _to_date(raw)
-        if d is None or d > today:
-            continue
-        key = (d, idx, phase)
-        if best is None or key >= best:
-            best = key
-    return best[2] if best else None
+    """The phase the card page shows on ``today``: one definition, so a rule
+    sees the phase a person sees. Shared with the inventory, a pure function."""
+    return current_lifecycle_phase(lifecycle, today=today)
 
 
 def _to_date(raw: Any) -> date | None:

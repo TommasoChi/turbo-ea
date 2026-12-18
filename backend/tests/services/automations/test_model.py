@@ -21,23 +21,17 @@ MM = model.Metamodel(
                 "isCritical": "boolean",
                 "notes": "multiline_text",
             },
-            "labels": {"hostingType": "Hosting", "costTotalAnnual": "Annual cost"},
-            "options": {"hostingType": [{"key": "cloud", "label": "Cloud"}]},
+            "options": {"hostingType": [{"key": "cloud"}]},
             "has_hierarchy": True,
         },
         "BusinessCapability": {"subtypes": [], "fields": {}, "has_hierarchy": True},
     },
     relation_types={
-        "relAppToCapability": {
-            "source": "Application",
-            "target": "BusinessCapability",
-            "label": "supports",
-        },
+        "relAppToCapability": {"source": "Application", "target": "BusinessCapability"},
         "relOrgToApp": {"source": "Organization", "target": "Application"},
     },
     stakeholder_roles={"Application": ["owner", "architect"]},
     tags={"t-finance": "g-domains", "t-gold": "g-tier"},
-    role_labels={"owner": "Owner"},
 )
 
 AV = {
@@ -401,6 +395,11 @@ class TestValidate:
         assert one_action({**link, "target": {"kind": "moon"}}) == [
             ("card_ref_invalid", "actions[0].target")
         ]
+        # an unreachable relation does not hide a bad target
+        assert one_action({**link, "relation_type": "gone", "target": {"kind": "moon"}}) == [
+            ("relation_not_reaching", "actions[0].relation_type"),
+            ("card_ref_invalid", "actions[0].target"),
+        ]
         assert one_action({"kind": "set_parent", "target": {"kind": "parent"}}) == []
         assert one_action({"kind": "set_parent", "target": "x"}) == [
             ("card_ref_invalid", "actions[0].target")
@@ -506,14 +505,31 @@ class TestValidate:
     def test_an_action_outside_the_offered_set_is_refused(self):
         roles = {"kind": "assign_stakeholder", "role": "owner", "assignee": {"kind": "actor"}}
         offered = model.RELEASED_ACTIONS - model.ROLE_ACTIONS
+        # released, but this caller may not author it: its own code
         assert one_action(roles, available_actions=offered) == [
-            ("not_available", "actions[0].kind")
+            ("role_permission_required", "actions[0].kind")
         ]
+        # outside the release altogether stays not_available, whatever the caller offers
+        assert one_action(
+            {"kind": "notify"}, available_actions=model.RELEASED_ACTIONS | {"notify"}
+        ) == [("not_available", "actions[0].kind")]
 
     def test_maintain_trigger_is_refused_in_this_release(self):
         assert "maintain" in model.TRIGGER_KINDS
         assert "maintain" not in model.RELEASED_TRIGGERS
         assert check(rule(trigger={"kind": "maintain"})) == [("not_available", "trigger.kind")]
+
+    def test_trigger_gating_does_not_trust_the_caller(self):
+        everything = frozenset(model.TRIGGER_KINDS)
+        r = rule(trigger={"kind": "maintain"})
+        problems = model.validate_rule(
+            r, MM, available_actions=model.RELEASED_ACTIONS, available_triggers=everything
+        )
+        assert [(p.code, p.path) for p in problems] == [("not_available", "trigger.kind")]
+        narrowed = frozenset({"card.created"})
+        assert check(rule(trigger={"kind": "card.updated"}), available_triggers=narrowed) == [
+            ("not_available", "trigger.kind")
+        ]
 
     def test_the_released_sets(self):
         assert model.RELEASED_TRIGGERS == set(model.TRIGGER_KINDS) - {"maintain"}
@@ -559,6 +575,9 @@ class TestValidate:
         )
         assert model.rule_assigns_roles({"actions": [{"kind": "remove_stakeholder"}]})
         assert not model.rule_assigns_roles({"actions": [{"kind": "set_field"}, "x"]})
+        assert not model.rule_assigns_roles({"actions": [{"kind": ["assign_stakeholder"]}]})
+        assert not model.rule_assigns_roles({"actions": 5})
+        assert not model.rule_assigns_roles({"actions": "assign_stakeholder"})
         assert not model.rule_assigns_roles({"actions": []})
         assert not model.rule_assigns_roles({})
         assert not model.rule_assigns_roles(None)
@@ -687,39 +706,61 @@ class TestVocabulary:
 
     def test_fields_of_a_type(self):
         fields = self.fields()
-        assert fields["name"] == {"path": "name", "type": "text", "label": "Name", "group": "card"}
+        assert fields["name"] == {
+            "path": "name",
+            "type": "text",
+            "group": "card",
+            "source": "builtin",
+        }
         assert fields["lifecycle.phase"]["group"] == "lifecycle"
-        assert fields["lifecycle.plan"]["type"] == "date"
-        assert fields["tags"]["type"] == "tags"
+        assert fields["lifecycle.plan"] == {
+            "path": "lifecycle.plan",
+            "type": "date",
+            "group": "lifecycle",
+            "source": "builtin",
+        }
+        assert fields["tags"]["type"] == "tags" and fields["tags"]["source"] == "tag"
         assert fields["attributes.costTotalAnnual"] == {
             "path": "attributes.costTotalAnnual",
             "type": "number",
-            "label": "Annual cost",
             "group": "attributes",
+            "source": "attribute",
+            "key": "costTotalAnnual",
         }
-        assert fields["attributes.hostingType"]["options"] == [{"key": "cloud", "label": "Cloud"}]
-        assert fields["attributes.notes"]["label"] == "notes"
-        assert fields["stakeholders.owner"]["label"] == "Owner"
-        assert fields["stakeholders.architect"]["label"] == "architect"
+        assert fields["attributes.hostingType"]["options"] == [{"key": "cloud"}]
+        assert fields["stakeholders.owner"] == {
+            "path": "stakeholders.owner",
+            "type": "stakeholder_role",
+            "group": "stakeholders",
+            "source": "stakeholder",
+            "key": "owner",
+        }
         assert fields["relations.relAppToCapability"] == {
             "path": "relations.relAppToCapability",
             "type": "relation",
-            "label": "supports",
             "group": "relations",
+            "source": "relation",
+            "key": "relAppToCapability",
         }
         assert "relations.relOrgToApp" in fields
         assert fields["subtype"]["options"] == [
-            {"key": "businessApplication", "label": "businessApplication"},
-            {"key": "microservice", "label": "microservice"},
+            {"key": "businessApplication"},
+            {"key": "microservice"},
         ]
-        assert [o["key"] for o in fields["approval_status"]["options"]] == [
-            "DRAFT",
-            "APPROVED",
-            "BROKEN",
-            "REJECTED",
+        assert fields["approval_status"]["options"] == [
+            {"key": k} for k in ("DRAFT", "APPROVED", "BROKEN", "REJECTED")
         ]
-        assert fields["eol.status"]["group"] == "eol"
-        assert [o["key"] for o in fields["eol.status"]["options"]] == list(model.EOL_STATUSES)
+        assert fields["eol.status"]["group"] == "eol" and fields["eol.status"]["source"] == "eol"
+        assert fields["eol.status"]["options"] == [{"key": k} for k in model.EOL_STATUSES]
+
+    def test_the_vocabulary_returns_identifiers_never_display_text(self):
+        sources = {"builtin", "attribute", "relation", "stakeholder", "tag", "eol"}
+        for subject in MM.card_types:
+            for f in self.vocab(subject)["fields"]:
+                assert "label" not in f, f["path"]
+                assert f["source"] in sources, f["path"]
+                assert ("key" in f) == (f["source"] in {"attribute", "relation", "stakeholder"})
+                assert all(set(o) == {"key"} for o in f.get("options", [])), f["path"]
 
     def test_a_type_without_an_end_of_life_has_no_eol_fields(self):
         paths = set(self.fields("BusinessCapability"))
