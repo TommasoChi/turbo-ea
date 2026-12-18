@@ -1,6 +1,15 @@
-import type { AutomationJob, AutomationScanResult } from "@/types";
+import type { AutomationJob, AutomationJobStarted, AutomationScanResult } from "@/types";
 import type { SummaryLabels } from "./summary";
 import { vocabularyFixture } from "./vocabularyFixture";
+
+/** The 202 that starts a job: its id and kind, nothing more. */
+export const startedFixture = (over: Partial<AutomationJobStarted> = {}): AutomationJobStarted => ({
+  job_id: "j1",
+  rule_id: "r1",
+  kind: "simulate",
+  state: "running",
+  ...over,
+});
 
 /** A job as the server answers it, for the tests of the dialogs that follow one. */
 export const jobFixture = (over: Partial<AutomationJob> = {}): AutomationJob => ({

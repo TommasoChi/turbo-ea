@@ -53,19 +53,29 @@ function wordsFor(t: T, labels: SummaryLabels, formatDate: (iso: string) => stri
   };
 }
 
-/** What one action would do, or why it could not; a code the UI has no words for reads as a refusal. */
-export function actionText(
+/** Why an action could not be done; a code the UI has no words for reads as a refusal. */
+export function failureText(t: T, action: AutomationActionOutcome): string {
+  const max = action.params.max as number | undefined;
+  return t("testRun.couldNot", { reason: t(`failure.${action.code}`, { max, defaultValue: t("failure.unknown") }) });
+}
+
+/** Sentences that name a card: written with a `<card/>` slot, and in a plain variant when the reader cannot see it. */
+const CARD_CODES = ["parent_set", "parent_unchanged", "relation_linked", "related_card_created"];
+/** Sentences that name a risk or decision by its reference, when the result carries one. */
+const REFERENCE_CODES = ["risk_exists", "risk_raised", "risk_updated", "decision_exists", "decision_filed"];
+
+/** The sentence a successful action reads as: its key (the sentence may hold a `<card/>` slot) and the words it needs. */
+export function actionSentence(
   t: T,
   labels: SummaryLabels,
   formatDate: (iso: string) => string,
   action: AutomationActionOutcome,
-): string {
-  if (action.status === "failed") {
-    const max = action.params.max as number | undefined;
-    return t("testRun.couldNot", { reason: t(`failure.${action.code}`, { max, defaultValue: t("failure.unknown") }) });
-  }
-  return t(`action.${action.code}`, wordsFor(t, labels, formatDate, action.params));
+) {
+  const base = `action.${action.code}`;
+  const values = wordsFor(t, labels, formatDate, action.params);
+  const card = action.refs[0] ?? null;
+  let key = base;
+  if (CARD_CODES.includes(action.code) && !card) key = `${base}_hidden`;
+  if (REFERENCE_CODES.includes(action.code) && text(action.params, "reference")) key = `${base}_ref`;
+  return { key, values: { ...values, reference: text(action.params, "reference") }, card };
 }
-
-/** A risk or decision reference, when the result carries one. */
-export const referenceOf = (action: AutomationActionOutcome) => text(action.params, "reference");

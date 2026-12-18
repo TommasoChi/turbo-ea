@@ -9,6 +9,7 @@ import Typography from "@mui/material/Typography";
 import type { AutomationProblem } from "@/types";
 import { focusField } from "./focusField";
 import Glyph from "./Glyph";
+import { problemText } from "./problemWords";
 
 interface Props {
   /** The rule read as a sentence, built from the draft and the metamodel's own names. */
@@ -47,7 +48,7 @@ export default function PlainWordsPanel({ sentence, problems, onFocusPath = focu
                   <ListItemIcon sx={{ minWidth: 28, mt: 0.5, color: "warning.dark" }}>
                     <Glyph icon="warning" size={18} />
                   </ListItemIcon>
-                  <ListItemText primary={t(`problems.${p.code}`, { max: p.params?.max as number | undefined, defaultValue: t("problems.unknown") })} />
+                  <ListItemText primary={problemText(t, p)} />
                 </ListItemButton>
               ))}
             </List>

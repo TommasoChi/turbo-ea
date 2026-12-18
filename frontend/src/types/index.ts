@@ -5224,6 +5224,14 @@ export interface AutomationScanResult {
   truncated: boolean;
 }
 
+/** The 202 that starts a test run or Run now: which job to follow, nothing more. */
+export interface AutomationJobStarted {
+  job_id: string;
+  rule_id: string;
+  kind: string;
+  state: "running" | "done" | "failed";
+}
+
 /** A test run or Run now, as `GET /automations/jobs/{id}` answers it. `kind` is a code (`simulate` is a test run). */
 export interface AutomationJob {
   job_id: string;

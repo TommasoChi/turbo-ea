@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link as RouterLink } from "react-router";
 import { useTranslation } from "react-i18next";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
@@ -27,11 +26,11 @@ export default function RunNowDialog({ ruleId, ruleName, onClose }: Props) {
   const asked = state.phase !== "idle";
 
   return (
-    <Dialog open onClose={onClose} maxWidth="xs" fullWidth disableRestoreFocus>
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>{t("automations:run.title")}</DialogTitle>
       <DialogContent>
         {asked ? (
-          <JobPanel state={state} mode="run" onFollow={follow} />
+          <JobPanel state={state} ruleId={ruleId} onFollow={follow} />
         ) : (
           <>
             <DialogContentText>{t("automations:run.body", { name: ruleName })}</DialogContentText>
@@ -43,11 +42,6 @@ export default function RunNowDialog({ ruleId, ruleName, onClose }: Props) {
         )}
       </DialogContent>
       <DialogActions>
-        {state.phase === "started" && (
-          <Button component={RouterLink} to={`/admin/automations/activity?rule=${ruleId}`}>
-            {t("automations:run.activity")}
-          </Button>
-        )}
         <Button onClick={onClose}>{t(asked ? "common:actions.close" : "common:actions.cancel")}</Button>
         {!asked && (
           <Button variant="contained" onClick={() => void begin()}>

@@ -4,7 +4,8 @@
  * server sends; nothing on screen is a code, an id or a key.
  */
 import { Link as RouterLink } from "react-router";
-import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { Trans, useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -17,17 +18,16 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import type { AutomationActionOutcome, AutomationProblem, AutomationReport, AutomationScanResult } from "@/types";
 import type { SummaryLabels } from "./summary";
 import { useJob } from "./useJob";
-import { actionText, countsSentence, referenceOf, type JobMode } from "./jobWords";
+import { actionSentence, countsSentence, failureText, type JobMode } from "./jobWords";
+import { problemText, withoutRepeats } from "./problemWords";
 import type { StartState } from "./useStartedJob";
 
 function ProblemList({ problems }: { problems: AutomationProblem[] }) {
   const { t } = useTranslation("automations");
   return (
     <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-      {problems.map((p) => (
-        <li key={`${p.code}:${p.path}`}>
-          {t(`problems.${p.code}`, { max: p.params?.max as number | undefined, defaultValue: t("problems.unknown") })}
-        </li>
+      {withoutRepeats(problems).map((p) => (
+        <li key={`${p.code}:${p.path}`}>{problemText(t, p)}</li>
       ))}
     </Box>
   );
@@ -51,17 +51,25 @@ interface LineProps {
 function ActionLine({ action, labels }: LineProps) {
   const { t } = useTranslation(["automations", "common"]);
   const { formatDate } = useDateFormat();
-  const reference = referenceOf(action);
+  if (action.status === "failed") {
+    return (
+      <Typography variant="body2" color="error">
+        {failureText(t, action)}
+      </Typography>
+    );
+  }
+  const { key, values, card } = actionSentence(t, labels, formatDate, action);
   return (
-    <Typography variant="body2" color={action.status === "failed" ? "error" : "text.primary"}>
-      {actionText(t, labels, formatDate, action)}{" "}
-      {action.refs.map((r, i) => (
-        <span key={`${r.id}:${r.name}`}>
-          {i > 0 && ", "}
-          <CardLink id={r.id} name={r.name} />
-        </span>
-      ))}
-      {reference && ` (${reference})`}
+    <Typography variant="body2">
+      <Trans
+        t={t}
+        i18nKey={key}
+        ns="automations"
+        values={values}
+        count={values.count || undefined}
+        defaults={t("action.unknown")}
+        components={{ card: <CardLink id={card?.id || null} name={card?.name ?? ""} /> }}
+      />
     </Typography>
   );
 }
@@ -105,9 +113,6 @@ function Finished({ result, mode, labels }: { result: AutomationScanResult; mode
   const note = result.note ? `result.note.${result.note}` : "";
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-      <Typography variant="h6" component="p">
-        {countsSentence(t, result, mode)}
-      </Typography>
       {mode === "test" && (
         <Typography variant="body2" color="text.secondary">
           {t("testRun.checked", { count: result.scanned, matched: result.matched })}
@@ -132,39 +137,108 @@ function Finished({ result, mode, labels }: { result: AutomationScanResult; mode
   );
 }
 
-/** A job being followed: progress while it runs, the result when it is done. */
-function FollowedJob({ jobId, mode, labels }: { jobId: string; mode: JobMode; labels?: SummaryLabels }) {
-  const { t } = useTranslation("automations");
-  const { job, lost, failed } = useJob(jobId);
-  if (lost) return <Alert severity="info">{t("job.lost")}</Alert>;
-  if (failed) return <Alert severity="error">{t("job.pollFailed")}</Alert>;
-  if (job?.state === "failed") return <Alert severity="error">{t("job.failedRun")}</Alert>;
-  if (job?.state === "done" && job.result) return <Finished result={job.result} mode={mode} labels={labels} />;
+interface FollowedProps {
+  jobId: string;
+  /** The kind the server named when the job was started or found; the job's own answer replaces it. */
+  kind: string;
+  followed: boolean;
+  ruleId?: string;
+  labels?: SummaryLabels;
+}
+
+type T = TFunction<["automations", "common"]>;
+type Followed = ReturnType<typeof useJob>;
+
+/** The live line: how far a running job is, or the headline of a finished one. */
+function statusOf(t: T, { job }: Followed, mode: JobMode, running: boolean): string {
+  if (job?.state === "done" && job.result) return countsSentence(t, job.result, mode);
+  if (!running) return "";
   const { scanned = 0, total = 0 } = job?.progress ?? {};
+  return total > 0 ? t("job.progress", { scanned, count: total }) : t("job.looking");
+}
+
+/** Why a job cannot be shown: lost, its progress unreadable (it can be asked again), or failed. */
+function JobTrouble({ followed, mode }: { followed: Followed; mode: JobMode }) {
+  const { t } = useTranslation("automations");
+  const { job, lost, failed, retry } = followed;
   return (
-    <Box>
-      <LinearProgress
-        variant={total > 0 ? "determinate" : "indeterminate"}
-        value={total > 0 ? Math.round((scanned / total) * 100) : undefined}
-        aria-label={t("job.progressLabel")}
-      />
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        {total > 0 ? t("job.progress", { scanned, count: total }) : t("job.looking")}
-      </Typography>
+    <>
+      {lost && <Alert severity="info">{t(mode === "test" ? "job.lostTest" : "job.lostRun")}</Alert>}
+      {failed && (
+        <Alert severity="error" action={<Button color="inherit" onClick={retry}>{t("job.tryAgain")}</Button>}>
+          {t("job.pollFailed")}
+        </Alert>
+      )}
+      {job?.state === "failed" && <Alert severity="error">{t("job.failedRun")}</Alert>}
+    </>
+  );
+}
+
+/** The bar while a job runs, and the live line announcing how far it is or what it did. */
+function JobStatus({ tracked, mode, running }: { tracked: Followed; mode: JobMode; running: boolean }) {
+  const { t } = useTranslation(["automations", "common"]);
+  const { scanned = 0, total = 0 } = tracked.job?.progress ?? {};
+  const status = statusOf(t, tracked, mode, running);
+  const finished = tracked.job?.state === "done";
+  return (
+    <>
+      {running && (
+        <LinearProgress
+          variant={total > 0 ? "determinate" : "indeterminate"}
+          value={total > 0 ? Math.round((scanned / total) * 100) : undefined}
+          aria-label={t("job.progressLabel")}
+        />
+      )}
+      <Box role="status" aria-live="polite">
+        {status && (
+          <Typography variant={finished ? "h6" : "body2"} component="p" color={finished ? "text.primary" : "text.secondary"}>
+            {status}
+          </Typography>
+        )}
+      </Box>
+    </>
+  );
+}
+
+/**
+ * A job being followed: progress while it runs, the result when it is done. What it is worded as (a test run
+ * or a real run) is the job's own kind, never the dialog's.
+ */
+function FollowedJob({ jobId, kind, followed, ruleId, labels }: FollowedProps) {
+  const { t } = useTranslation("automations");
+  const tracked = useJob(jobId);
+  const { job, lost, failed } = tracked;
+  const mode: JobMode = (job?.kind ?? kind) === "simulate" ? "test" : "run";
+  const result = job?.state === "done" ? job.result : null;
+  const running = !lost && !failed && !result && job?.state !== "failed";
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+      {followed && <Alert severity="info">{t("job.followed")}</Alert>}
+      <JobStatus tracked={tracked} mode={mode} running={running} />
+      <JobTrouble followed={tracked} mode={mode} />
+      {result && <Finished result={result} mode={mode} labels={labels} />}
+      {mode === "run" && ruleId && (
+        <Box>
+          <Button component={RouterLink} to={`/admin/automations/activity?rule=${ruleId}`} size="small">
+            {t("run.activity")}
+          </Button>
+        </Box>
+      )}
     </Box>
   );
 }
 
 interface Props {
   state: StartState;
-  mode: JobMode;
-  /** Names for the card-by-card list of a test run; a Run now has no such list. */
+  /** Names for the card-by-card list of a test run; a real run has no such list. */
   labels?: SummaryLabels;
-  onFollow: (jobId: string) => void;
+  /** The rule being run: a real run links to what it did in Activity. */
+  ruleId?: string;
+  onFollow: (jobId: string, kind: string) => void;
 }
 
 /** The body of a test run or Run now dialog, for whatever the request to start it answered. */
-export default function JobPanel({ state, mode, labels, onFollow }: Props) {
+export default function JobPanel({ state, labels, ruleId, onFollow }: Props) {
   const { t } = useTranslation("automations");
   switch (state.phase) {
     case "idle":
@@ -177,10 +251,10 @@ export default function JobPanel({ state, mode, labels, onFollow }: Props) {
         </Box>
       );
     case "started":
-      return <FollowedJob jobId={state.jobId} mode={mode} labels={labels} />;
+      return <FollowedJob jobId={state.jobId} kind={state.kind} followed={state.followed} ruleId={ruleId} labels={labels} />;
     case "busy":
       return (
-        <Alert severity="info" action={<Button color="inherit" onClick={() => onFollow(state.jobId)}>{t("job.follow")}</Button>}>
+        <Alert severity="info" action={<Button color="inherit" onClick={() => onFollow(state.jobId, state.kind)}>{t("job.follow")}</Button>}>
           {t(state.kind === "simulate" ? "job.busy.simulate" : state.kind === "run" ? "job.busy.run" : "job.busy.other")}
         </Alert>
       );

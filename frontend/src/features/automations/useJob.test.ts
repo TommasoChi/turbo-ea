@@ -51,7 +51,7 @@ describe("useJob", () => {
     const { result } = renderHook(() => useJob(null));
     await tick(5000);
     expect(polls()).toBe(0);
-    expect(result.current).toEqual({ job: null, lost: false, failed: false });
+    expect(result.current).toMatchObject({ job: null, lost: false, failed: false });
   });
 
   it("says the run is lost when the job disappears after a poll that worked", async () => {

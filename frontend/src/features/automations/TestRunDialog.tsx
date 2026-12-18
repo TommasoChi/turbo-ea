@@ -38,13 +38,13 @@ export default function TestRunDialog({ draft, ruleId, useDraft, labels, onClose
   }, [begin]);
 
   return (
-    <Dialog open onClose={onClose} maxWidth="sm" fullWidth disableRestoreFocus>
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{t("automations:testRun.title")}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {t("automations:testRun.intro")}
         </Typography>
-        <JobPanel state={state} mode="test" labels={labels} onFollow={follow} />
+        <JobPanel state={state} labels={labels} ruleId={ruleId} onFollow={follow} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t("common:actions.close")}</Button>

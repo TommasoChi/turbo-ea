@@ -1,6 +1,7 @@
 import { api, ApiError } from "@/api/client";
 import type {
   AutomationJob,
+  AutomationJobStarted,
   AutomationProblem,
   AutomationOverview,
   AutomationRule,
@@ -34,12 +35,12 @@ export const updateRule = (id: string, draft: AutomationRuleDraft) =>
 export const deleteRule = (id: string) => api.delete<void>(rulePath(id));
 export const setEnabled = (id: string, enabled: boolean) =>
   api.post<AutomationRule>(`${BASE}/rules/${id}/enabled`, { enabled });
-export const startTestRun = (id: string) => api.post<AutomationJob>(`${BASE}/rules/${id}/test-run`);
+export const startTestRun = (id: string) => api.post<AutomationJobStarted>(`${BASE}/rules/${id}/test-run`);
 /** `ruleId` goes with a draft that belongs to a saved rule, so the hidden card references in it still resolve. */
 export const startDraftTestRun = (draft: AutomationRuleDraft, ruleId?: string) =>
-  api.post<AutomationJob>(`${BASE}/rules/test-run`, ruleId ? { ...draft, rule_id: ruleId } : draft);
+  api.post<AutomationJobStarted>(`${BASE}/rules/test-run`, ruleId ? { ...draft, rule_id: ruleId } : draft);
 export const startRun = (id: string, again = false) =>
-  api.post<AutomationJob>(`${BASE}/rules/${id}/run`, { again });
+  api.post<AutomationJobStarted>(`${BASE}/rules/${id}/run`, { again });
 export const clearHolds = (id: string) => api.delete<{ cleared: number }>(`${BASE}/rules/${id}/holds`);
 export const getJob = (id: string, signal?: AbortSignal) =>
   signal ? api.get<AutomationJob>(`${BASE}/jobs/${id}`, { signal }) : api.get<AutomationJob>(`${BASE}/jobs/${id}`);

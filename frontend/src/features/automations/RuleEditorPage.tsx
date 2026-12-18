@@ -31,6 +31,7 @@ import ConditionBuilder from "./ConditionBuilder";
 import { focusField } from "./focusField";
 import Glyph from "./Glyph";
 import PlainWordsPanel from "./PlainWordsPanel";
+import { withoutRepeats } from "./problemWords";
 import TestRunDialog from "./TestRunDialog";
 import { clientProblems, draftFromRule, emptyDraft, isUnder, toPayload } from "./ruleModel";
 import { summarize, type SummaryLabels } from "./summary";
@@ -41,16 +42,6 @@ const BASE = "/admin/automations";
 
 /** The parts of the rule that sit under More options. */
 const FOLDED = ["description", "options"];
-
-function withoutRepeats(list: AutomationProblem[]) {
-  const seen = new Set<string>();
-  return list.filter((p) => {
-    const key = `${p.code}:${p.path}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
 
 type Notice = { severity: "success" | "error"; text: string };
 

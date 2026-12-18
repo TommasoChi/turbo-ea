@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
-import type { AutomationJob, AutomationProblem } from "@/types";
+import type { AutomationJobStarted, AutomationProblem } from "@/types";
 import { problemsOf } from "./api";
 
 export type StartState =
   | { phase: "idle" }
   | { phase: "starting" }
-  | { phase: "started"; jobId: string }
+  /** `kind` is the job's own (`simulate` is a test run); `followed`: it was already going, this dialog did not start it. */
+  | { phase: "started"; jobId: string; kind: string; followed: boolean }
   /** The rule already has a job: `kind` is its code (`simulate` is a test run). */
   | { phase: "busy"; jobId: string; kind: string }
   | { phase: "refused"; problems: AutomationProblem[] }
@@ -31,7 +32,7 @@ function stateOf(e: unknown): StartState {
  * Starts a job when `begin` is called and keeps the answer: the job to poll, or why none was started. A
  * start is a mutation, so it is never aborted, and an answer that lands after the dialog went is dropped.
  */
-export function useStartedJob(request: () => Promise<AutomationJob>) {
+export function useStartedJob(request: () => Promise<AutomationJobStarted>) {
   const [state, setState] = useState<StartState>({ phase: "idle" });
   const latest = useRef(0);
   const mounted = useRef(true);
@@ -49,13 +50,14 @@ export function useStartedJob(request: () => Promise<AutomationJob>) {
     setState({ phase: "starting" });
     let next: StartState;
     try {
-      next = { phase: "started", jobId: (await requestRef.current()).job_id };
+      const job = await requestRef.current();
+      next = { phase: "started", jobId: job.job_id, kind: job.kind, followed: false };
     } catch (e) {
       next = stateOf(e);
     }
     if (mounted.current && mine === latest.current) setState(next);
   }, []);
 
-  const follow = useCallback((jobId: string) => setState({ phase: "started", jobId }), []);
+  const follow = useCallback((jobId: string, kind: string) => setState({ phase: "started", jobId, kind, followed: true }), []);
   return { state, begin, follow };
 }

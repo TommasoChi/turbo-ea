@@ -20,6 +20,7 @@ const PROBLEM_CODES = [
   "relation_card_type_mismatch", "relation_not_reaching", "risk_category_invalid", "risk_impact_invalid",
   "risk_probability_invalid", "role_permission_required", "role_unknown", "rule_not_object", "tag_mode_invalid",
   "template_too_long", "too_many_actions", "too_many_members", "trigger_invalid",
+  "value_too_deep",
 ];
 
 const table = en as Record<string, string>;

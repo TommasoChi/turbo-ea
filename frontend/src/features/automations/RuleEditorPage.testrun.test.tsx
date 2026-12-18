@@ -13,7 +13,7 @@ vi.mock("@/hooks/useMetamodel", () => ({
 import { mockApi } from "@/test/apiMock";
 import { renderWithProviders, userWith } from "@/test/render";
 import type { AutomationRule } from "@/types";
-import { jobFixture, resultFixture } from "./jobFixtures";
+import { jobFixture, resultFixture, startedFixture } from "./jobFixtures";
 import { vocabularyFixture } from "./vocabularyFixture";
 import RuleEditorPage from "./RuleEditorPage";
 
@@ -35,7 +35,7 @@ const RULE: AutomationRule = {
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };
-const STARTED = { job_id: "j1", rule_id: "r1", kind: "simulate", state: "running" };
+const STARTED = startedFixture();
 
 function Where() {
   const { pathname, search } = useLocation();
@@ -121,6 +121,14 @@ describe("RuleEditorPage test run", () => {
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("Application without an owner");
+  });
+
+  it("opens nothing and starts nothing for a reader who follows a ?test=1 link, and still drops the parameter", async () => {
+    renderEditor("/admin/automations/rules/r1?test=1", "automations.view");
+    await screen.findByRole("textbox", { name: "Rule name" });
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/admin/automations/rules/r1"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
   });
 
   it("offers no Test run to a reader", async () => {

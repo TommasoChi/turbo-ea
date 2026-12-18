@@ -17,6 +17,7 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import { STATUS_COLORS } from "@/theme/tokens";
 import type { AutomationRule } from "@/types";
 import Glyph from "./Glyph";
+import { problemText } from "./problemWords";
 
 export type RuleMenuAction = "open" | "run" | "duplicate" | "again" | "delete";
 
@@ -69,7 +70,7 @@ function AttentionLine({ rule }: { rule: AutomationRule }) {
       <Glyph icon="warning" size={18} />
       {problem
         ? t("card.problem", {
-            problem: t(`problems.${problem.code}`, { max: problem.params?.max as number | undefined, defaultValue: t("problems.unknown") }),
+            problem: problemText(t, problem),
           })
         : t("card.failedRun")}
     </Typography>

@@ -20,6 +20,7 @@ import { ActionForm, type FormEnv } from "./actionForms";
 import { ACTION_ICONS, CATEGORIES, defaultAction, ROLE_ACTIONS } from "./actionModel";
 import { focusField } from "./focusField";
 import Glyph from "./Glyph";
+import { problemText } from "./problemWords";
 import { isUnder } from "./ruleModel";
 import { summarizeAction, type SummaryLabels } from "./summary";
 
@@ -89,7 +90,7 @@ function Problems({ problems }: { problems: AutomationProblem[] }) {
       {problems.map((p) => (
         <li key={`${p.code}:${p.path}`}>
           <Typography variant="body2" component="span">
-            {t(`problems.${p.code}`, { max: p.params?.max as number | undefined, defaultValue: t("problems.unknown") })}
+            {problemText(t, p)}
           </Typography>
         </li>
       ))}
