@@ -1068,3 +1068,13 @@ class TestAuditCodes:
         assert not {
             c for c in codes if c.startswith(("attributes.", "stakeholders.", "relations."))
         }
+
+
+class TestFallbackUserProblem:
+    def test_it_is_a_problem_code_and_the_body_the_settings_route_answers_with(self):
+        assert "fallback_user_invalid" in model.PROBLEM_CODES
+        assert model.fallback_user_problem().as_dict() == {
+            "code": "fallback_user_invalid",
+            "path": "fallback_user_id",
+            "params": {},
+        }

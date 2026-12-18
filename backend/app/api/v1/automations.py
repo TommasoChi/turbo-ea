@@ -500,7 +500,11 @@ async def get_settings(
     return _settings_out(await automation_settings.load())
 
 
-@router.put("/settings", response_model=SettingsOut, responses=REFUSED)
+@router.put(
+    "/settings",
+    response_model=SettingsOut,
+    responses={422: {"model": ProblemsDetail, "description": "A setting has a problem"}},
+)
 @limiter.limit("30/minute")
 async def put_settings(
     request: Request,
@@ -518,7 +522,7 @@ async def put_settings(
             db=db,
         )
     except ValueError:
-        raise _refused([model.Problem("fallback_user_invalid", "fallback_user_id")]) from None
+        raise _refused([model.fallback_user_problem()]) from None
     changes: dict[str, dict[str, Any]] = {}
     if before.fallback_user_id != after.fallback_user_id:
         names = await _user_names(db, before.fallback_user_id, after.fallback_user_id)

@@ -283,6 +283,7 @@ _NUMBER_OPS = ("eq", "ne", "gt", "gte", "lt", "lte")
 #: Every code a :class:`Problem` can carry; the client has one sentence per code.
 PROBLEM_CODES = frozenset(
     {
+        "fallback_user_invalid",
         "rule_not_object",
         "name_required",
         "name_too_long",
@@ -361,6 +362,11 @@ def _p(code: str, path: str, **params: Any) -> Problem:
 def unknown_card_ref(path: str) -> Problem:
     """A hidden-card token that stands for no card the saved rule names."""
     return _p("card_ref_unknown", path)
+
+
+def fallback_user_problem() -> Problem:
+    """The settings refuse a fallback person who is unknown or not active."""
+    return _p("fallback_user_invalid", "fallback_user_id")
 
 
 @dataclass(frozen=True)

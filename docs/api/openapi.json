@@ -34926,7 +34926,7 @@
                 }
               }
             },
-            "description": "The rule has problems"
+            "description": "A setting has a problem"
           }
         },
         "summary": "Put Settings",
