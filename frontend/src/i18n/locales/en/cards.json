@@ -461,7 +461,7 @@
   "liveUpdate.subject.api": "An integration",
   "liveUpdate.subject.mcp": "An AI assistant",
   "liveUpdate.subject.ext": "An installed extension",
-  "liveUpdate.subject.system": "A background job",
+  "liveUpdate.subject.backgroundJob": "A background job",
   "liveUpdate.subject.automation": "Automation",
   "compliance.cardTab.title": "Compliance findings",
   "compliance.cardTab.empty": "No compliance findings recorded for this card. Run a scan from GRC → Compliance to generate findings.",

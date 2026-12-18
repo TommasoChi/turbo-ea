@@ -591,7 +591,7 @@ export default function CardDetailContent({
               api: t("liveUpdate.subject.api"),
               mcp: t("liveUpdate.subject.mcp"),
               ext: t("liveUpdate.subject.ext"),
-              system: t("liveUpdate.subject.system"),
+              system: t("liveUpdate.subject.backgroundJob"),
               automation: t("liveUpdate.subject.automation"),
             })
           : null;

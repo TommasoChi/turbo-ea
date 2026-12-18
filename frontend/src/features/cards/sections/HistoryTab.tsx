@@ -239,6 +239,7 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
           : [];
         // A send, or a change written by applying an answer: name the survey.
         const survey = eventSurvey(e.event_type, e.data);
+        const rule = e.data ? ruleName(e.data) : "";
 
         return (
           <Box key={e.id} sx={{ display: "flex", gap: 1.5, mb: 2 }}>
@@ -257,8 +258,8 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
                 <Typography variant="body2" fontWeight={600}>{meta.label}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {e.data?.origin === "automation"
-                    ? ruleName(e.data)
-                      ? t("history.byAutomation", { rule: ruleName(e.data) })
+                    ? rule
+                      ? t("history.byAutomation", { rule })
                       : t("history.byAutomationUnnamed")
                     : t("history.by", { user: e.user_display_name || t("common:labels.system") })}
                 </Typography>
