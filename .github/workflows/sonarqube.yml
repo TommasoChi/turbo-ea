@@ -1,17 +1,15 @@
 # SonarQube Cloud: code quality for the Python and React code on `main`.
 #
-# What it is for: the things CI does not measure. Duplication, complexity of
-# functions, flow-based bug rules and how they move over time. Style, types,
-# dead code, coverage and mutation stay with CI (ruff, mypy, eslint, biome,
-# knip, the coverage floors), and their reports are deliberately not imported:
-# see sonar-project.properties.
+# It measures what CI does not: duplication, complexity, flow-based bug rules
+# and their history. Style, types, dead code, coverage and mutation stay with CI
+# (ruff, mypy, eslint, biome, knip, the coverage floors); their reports are
+# deliberately not imported (sonar-project.properties).
 #
-# Informational. It runs after the merge, nothing waits on its quality gate and
+# Informational: it runs after the merge, nothing waits on its quality gate and
 # it is not a required check. Pull requests are not analysed.
 #
-# The analysis needs the SONAR_TOKEN repository secret. Without it the job
-# passes with a notice, so the workflow stays green until the project exists on
-# SonarQube Cloud (.github/SECURITY_PIPELINE.md, "Adding a new scanner").
+# Without the SONAR_TOKEN secret the job passes with a notice
+# (.github/SECURITY_PIPELINE.md, "Adding a new scanner", rule 2).
 name: SonarQube Cloud
 
 on:
