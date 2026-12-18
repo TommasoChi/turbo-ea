@@ -11,9 +11,9 @@ import { describe, expect, it, vi } from "vitest";
 import LdvLineStyleSelect from "./LdvLineStyleSelect";
 
 describe("LdvLineStyleSelect", () => {
-  it("explains that native relationships retain their own line patterns", () => {
+  it("explains that mapped relationships retain their own line patterns", () => {
     render(<LdvLineStyleSelect value="dashed" onChange={vi.fn()} archimate />);
-    expect(screen.getByText(/Native ArchiMate relationships keep their own line patterns/)).toBeInTheDocument();
+    expect(screen.getByText(/ArchiMate relationships keep their own line patterns/)).toBeInTheDocument();
   });
   it("offers every style and marks the current one", () => {
     render(<LdvLineStyleSelect value="dashed" onChange={vi.fn()} />);

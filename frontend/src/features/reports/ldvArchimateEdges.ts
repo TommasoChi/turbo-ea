@@ -5,10 +5,23 @@ import {
   type AccessType,
   isRelationshipAllowed,
 } from "@/features/archimate/taxonomy/relationships";
-import type { DiagramNotation, RelationType } from "@/types";
+import {
+  archimateLinePatternKey,
+  archimateTargetEnds,
+  relationshipEnds,
+  type ArchimateMarker,
+} from "@/features/archimate/drawio4/catalogue";
+import { ARCHIMATE_LINE_DASHES } from "@/lib/archimateNodeShapes";
+import { relationArchimate, type ArchimateRelationTypeInput } from "@/features/diagrams/notation";
+import type { LdvNotation, RelationType } from "@/types";
 import { HIERARCHY_EDGE_TYPE, type LdvEdgeData } from "./layeredDependencyLayout";
 
-export interface LdvArchimateEdge extends ConnectionStyle {
+type Marker = ConnectionStyle["sourceMarker"] | ArchimateMarker;
+export interface LdvArchimateEdge {
+  sourceMarker: Marker;
+  targetMarker: Marker;
+  dashArray: string | null;
+  reversed: boolean;
   verb: string;
   accessType?: AccessType;
 }
@@ -17,19 +30,32 @@ function fallback(e: Edge, data: LdvEdgeData, reason: string): Edge {
   return { ...e, data: { ...data, archimateReason: reason } };
 }
 
+function crudFlags(d: LdvEdgeData) {
+  return { create: d.crudCreate, read: d.crudRead, update: d.crudUpdate, delete: d.crudDelete };
+}
+
+function drawioEdge(e: Edge, d: LdvEdgeData, rt: ArchimateRelationTypeInput): Edge {
+  const mapping = relationArchimate([rt], d.relType, crudFlags(d));
+  if (!mapping) return fallback(e, d, "unmapped_relationship");
+  const opts = { ...mapping, flow: d.flowDirection };
+  const ends = relationshipEnds(mapping.relationship, opts)!;
+  return mappedEdge(e, d, {
+    sourceMarker: ends.atStart,
+    targetMarker: ends.atEnd,
+    dashArray: ARCHIMATE_LINE_DASHES[archimateLinePatternKey(ends.line)],
+    reversed: archimateTargetEnds(mapping.relationship, opts) === "start",
+    verb: d.relLabel,
+    accessType: mapping.accessType,
+  });
+}
+
 function nativeEdge(
   e: Edge,
   d: LdvEdgeData,
-  rt: RelationType | undefined,
+  rt: RelationType,
   elements: ReadonlyMap<string, string>,
 ): Edge {
-  if (!rt) return fallback(e, d, "unmapped_relationship");
-  const resolved = resolveRelation(rt, {
-    create: d.crudCreate,
-    read: d.crudRead,
-    update: d.crudUpdate,
-    delete: d.crudDelete,
-  });
+  const resolved = resolveRelation(rt, crudFlags(d));
   if (!resolved) return fallback(e, d, "unmapped_relationship");
   const [nativeSource, nativeTarget] = orientedEnds(resolved, e.source, e.target);
   const source = elements.get(nativeSource);
@@ -40,13 +66,17 @@ function nativeEdge(
   const style = connectionStyle(resolved.relationship, {
     accessType: resolved.access ?? undefined,
   });
-  const archimate: LdvArchimateEdge = {
+  return mappedEdge(e, d, {
     ...style,
+    reversed: resolved.reversed,
     sourceMarker: resolved.reversed ? style.targetMarker : style.sourceMarker,
     targetMarker: resolved.reversed ? style.sourceMarker : style.targetMarker,
     verb: d.relLabel,
     ...(resolved.access ? { accessType: resolved.access } : {}),
-  };
+  });
+}
+
+function mappedEdge(e: Edge, d: LdvEdgeData, archimate: LdvArchimateEdge): Edge {
   const plain = { ...e };
   delete plain.markerStart;
   delete plain.markerEnd;
@@ -56,14 +86,18 @@ function nativeEdge(
 export function decorateArchimateEdges(
   edges: Edge[],
   relationTypes: readonly RelationType[],
-  opts: { notation: DiagramNotation; elements: ReadonlyMap<string, string> },
+  opts: { notation: LdvNotation; elements: ReadonlyMap<string, string> },
 ): Edge[] {
-  if (opts.notation !== "archimate") return edges;
+  if (opts.notation === "standard") return edges;
   const types = new Map(relationTypes.map((rt) => [rt.key, rt]));
   return edges.map((e) => {
     const d = e.data as LdvEdgeData | undefined;
     if (!d || d.relType === HIERARCHY_EDGE_TYPE || d.count !== undefined) return e;
-    return nativeEdge(e, d, types.get(d.relType ?? ""), opts.elements);
+    const type = types.get(d.relType ?? "");
+    if (!type) return fallback(e, d, "unmapped_relationship");
+    return opts.notation === "archimate-4.0"
+      ? drawioEdge(e, d, type)
+      : nativeEdge(e, d, type, opts.elements);
   });
 }
 export function ldvEdgeTitle(data: LdvEdgeData | undefined): string | undefined {

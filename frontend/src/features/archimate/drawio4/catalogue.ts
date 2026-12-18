@@ -353,6 +353,8 @@ export interface ArchimateEndsOptions {
   incoming?: boolean;
   /** The relation's `flowDirection`, when its type declares one and it is set. */
   flow?: ArchimateFlowDirection;
+  /** Resolved per record. Generic Access keeps the Draw.io palette default. */
+  accessType?: "Access" | "Read" | "Write" | "ReadWrite";
 }
 
 /** Where a relationship's ArchiMate TARGET marker goes on a drawn line. */
@@ -403,7 +405,12 @@ export function relationshipEnds(
 ): ArchimateLineEnds | null {
   if (!isArchimateRelationship(relationship)) return null;
   const def = ARCHIMATE_RELATIONSHIPS[relationship];
-  const ends = archimateTargetEnds(relationship, opts);
+  const target = archimateTargetEnds(relationship, opts);
+  if (relationship === "access" && opts.accessType === "ReadWrite")
+    return { atStart: def.target, atEnd: def.target, line: def.line };
+  const ends = relationship === "access" && opts.accessType === "Read"
+    ? target === "start" ? "end" : "start"
+    : target;
   if (ends === "both") return { atStart: def.target, atEnd: def.target, line: def.line };
   return ends === "end"
     ? { atStart: def.source, atEnd: def.target, line: def.line }

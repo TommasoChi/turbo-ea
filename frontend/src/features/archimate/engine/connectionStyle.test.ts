@@ -23,8 +23,8 @@ describe("connectionStyle", () => {
 
   it.each([
     ["Access", style("2 3", null, null)],
-    ["Read", style("2 3", null, "arrow-open")],
-    ["Write", style("2 3", "arrow-open", null)],
+    ["Read", style("2 3", "arrow-open", null)],
+    ["Write", style("2 3", null, "arrow-open")],
     ["ReadWrite", style("2 3", "arrow-open", "arrow-open")],
   ] as const)("Access / %s", (accessType, expected) => {
     expect(connectionStyle("Access", { accessType })).toEqual(expected);

@@ -545,7 +545,7 @@ export default function DependencyReport() {
   const { nodes: rawNodes, summaryEdges, recordEdges, refresh: refreshGraph, loading, archimate } = useLdvGraph(
     user?.id, view === "chart" && chartMode === "c4" && !!center,
   );
-  const rawEdges = archimate && view === "chart" && chartMode === "c4" && center ? recordEdges : summaryEdges;
+  const rawEdges = view === "chart" && chartMode === "c4" && center ? recordEdges : summaryEdges;
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [hovered, setHovered] = useState<string | null>(null);
   const [hoveredConn, setHoveredConn] = useState<{
@@ -1146,7 +1146,7 @@ export default function DependencyReport() {
   }, [hovered, layout]);
 
   // Legend: types present on the displayed graph
-  const summarizeLdv = !!archimate && archimate.effectiveNotation !== "archimate";
+  const summarizeLdv = archimate.effectiveNotation === "standard";
   const ldvEdges = useMemo(() => summarizeLdv ? summarizeLdvRelations(ldvData.edges, summaryEdges) : ldvData.edges,
     [summarizeLdv, ldvData.edges, summaryEdges]);
   const usedTypes = useMemo(() => [...new Set(nodes.map((n) => n.type))], [nodes]);
@@ -1543,13 +1543,14 @@ export default function DependencyReport() {
           <Box sx={{ height: 600 }}>
             <LayeredDependencyView
               archimate={archimate}
-              nativeCreation={archimate ? {
+              nativeCreation={archimate.nativeEnabled ? {
                 context: { host: "report", effective_date: isoOf(new Date(timelineFilterDate)), preview_planned: previewPlanned, persist_retired: persistRetired,
                   timeline_span: span ? { start: isoOf(new Date(span.from)), end: isoOf(new Date(span.to)) } : null },
                 onRefresh: refreshGraph,
               } : undefined}
               nodes={ldvData.nodes}
               edges={ldvEdges}
+              layoutEdges={ldvData.edges}
               types={types}
               onNodeClick={setSidePanelCardId}
               onNodeShiftClick={navigateToLdv}

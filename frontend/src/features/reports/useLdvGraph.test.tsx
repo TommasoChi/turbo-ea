@@ -5,21 +5,24 @@ import { api } from "@/api/client";
 import { buildLdvFlow, relationValueSuffix, type GNode, type LdvEdgeData } from "./layeredDependencyLayout";
 import { decorateArchimateEdges, ldvEdgeTitle } from "./ldvArchimateEdges";
 import { CARD_TYPES } from "@/test/fixtures/metamodel";
-import type { User, RelationType, DiagramNotation } from "@/types";
+import type { User, RelationType } from "@/types";
+import type { LdvNotation } from "@/types";
 import { useLdvGraph } from "./useLdvGraph";
 
 const authState = vi.hoisted(() => ({ user: { id: "viewer", role: "admin", permissions: { "*": true } } as User }));
 vi.mock("@/hooks/AuthContext", () => ({ useAuthContext: () => ({ user: authState.user }) }));
 
 const flags = vi.hoisted(() => ({ enabled: true, ready: true, error: false }));
+const meta = vi.hoisted(() => ({ loading: false, error: false, invalidateCache: vi.fn(async () => {}) }));
+vi.mock("@/hooks/useMetamodel", () => ({ useMetamodel: () => meta }));
 vi.mock("@/hooks/useArchimateEnabled", () => ({
   useArchimateEnabled: () => ({ archimateEnabled: flags.enabled, archimateLoaded: flags.ready }),
 }));
 vi.mock("@/hooks/useArchimateLdvScopes", () => ({
-  useArchimateLdvScopes: () => ({ scopes: [], loading: false, error: flags.error, retry: vi.fn() }),
+  useArchimateLdvScopes: (enabled: boolean) => ({ scopes: [], loading: false, error: enabled && flags.error, retry: vi.fn() }),
 }));
 vi.mock("./ldvDisplaySettings", () => ({
-  useLdvNotation: () => useState<DiagramNotation>("standard"),
+  useLdvNotation: () => useState<LdvNotation>("standard"),
 }));
 vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof import("@/api/client")>()),
@@ -40,6 +43,7 @@ const summary = {
 
 beforeEach(() => {
   authState.user = { id: "viewer", role: "admin", permissions: { "*": true } } as User;
+  meta.error = false;
   Object.assign(flags, { enabled: true, ready: true, error: false });
   vi.mocked(api.get)
     .mockReset()
@@ -53,7 +57,7 @@ it("reuses the initial graph across notation changes and restores the summary on
     "/reports/dependencies?include_relation_records=true",
     expect.anything(),
   );
-  act(() => result.current.archimate?.onNotationChange("archimate"));
+  act(() => result.current.archimate?.onNotationChange("archimate-3.2"));
   expect(result.current.edges).toEqual(
     summary.records.map((record) => ({ ...record, label: "Uses" })),
   );
@@ -61,13 +65,13 @@ it("reuses the initial graph across notation changes and restores the summary on
   rerender();
   expect(result.current.edges).toEqual([summary]);
   expect(result.current.archimate?.error).toBe(true);
-  expect(result.current.archimate?.notation).toBe("archimate");
+  expect(result.current.archimate?.notation).toBe("archimate-3.2");
   act(() => result.current.archimate?.onNotationChange("standard"));
   expect(result.current.archimate?.notation).toBe("standard");
   expect(api.get).toHaveBeenCalledTimes(1);
 });
 
-it("waits for the module flag and requests the ordinary graph when disabled", async () => {
+it("waits for the module flag and keeps 4.0 records and suppresses native choices when disabled", async () => {
   flags.ready = false;
   const { result, rerender } = renderHook(() => useLdvGraph("viewer", true));
   expect(api.get).not.toHaveBeenCalled();
@@ -75,8 +79,13 @@ it("waits for the module flag and requests the ordinary graph when disabled", as
   flags.ready = true;
   rerender();
   await waitFor(() => expect(result.current.edges).toEqual([summary]));
-  expect(api.get).toHaveBeenCalledWith("/reports/dependencies", expect.anything());
-  expect(result.current.archimate).toBeUndefined();
+  expect(api.get).toHaveBeenCalledWith("/reports/dependencies?include_relation_records=true", expect.anything());
+  expect(result.current.archimate.nativeEnabled).toBe(false);
+  act(() => result.current.archimate.onNotationChange("archimate-3.2"));
+  expect(result.current.archimate.effectiveNotation).toBe("standard");
+  act(() => result.current.archimate.onNotationChange("archimate-4.0"));
+  expect(result.current.edges.map(row => row.id)).toEqual(["old", "current"]);
+  expect(api.get).toHaveBeenCalledTimes(1);
 });
 
 it("clears the previous reader's graph when the signed-in account changes", async () => {
@@ -115,7 +124,7 @@ it("never tags a pending previous reader response as the next reader during a su
 it.each([true, false])("keeps opposite rows' descriptions and presentation attributes with native mapping %s", async (native) => {
   const { result } = renderHook(() => useLdvGraph("viewer", true));
   await waitFor(() => expect(result.current.edges).toEqual([summary]));
-  act(() => result.current.archimate?.onNotationChange("archimate"));
+  act(() => result.current.archimate?.onNotationChange("archimate-3.2"));
   const nodes: GNode[] = [
     { id: "a", type: "Application", name: "A" },
     { id: "b", type: "Application", name: "B" },
@@ -126,7 +135,7 @@ it.each([true, false])("keeps opposite rows' descriptions and presentation attri
   const relTypes = new Map([[rt.key, rt]]);
   const flow = buildLdvFlow(nodes, result.current.edges, CARD_TYPES,
     (edge) => relationValueSuffix(edge, relTypes, (option) => option.label ?? option.key));
-  const edges = decorateArchimateEdges(flow.edges, [rt], { notation: "archimate", elements: native
+  const edges = decorateArchimateEdges(flow.edges, [rt], { notation: "archimate-3.2", elements: native
     ? new Map([["a", "ApplicationComponent"], ["b", "ApplicationComponent"]]) : new Map() });
   expect(edges).toHaveLength(2);
   for (const [index, edge] of edges.entries()) {
@@ -174,4 +183,20 @@ it("discards a pending graph from before a same-account role downgrade", async (
   await act(async () => finishViewer({ nodes: [], edges: [] }));
   expect(result.current.nodes).toEqual([]);
   expect(result.current.loading).toBe(false);
+});
+
+it("falls back on 4.0 discovery failure, retries and restores the preference on the same graph", async () => {
+  meta.error = true;
+  const { result, rerender } = renderHook(() => useLdvGraph("viewer", true));
+  await waitFor(() => expect(result.current.edges).toEqual([summary]));
+  act(() => result.current.archimate.onNotationChange("archimate-4.0"));
+  expect(result.current.archimate).toMatchObject({ error: true, notation: "archimate-4.0", effectiveNotation: "standard" });
+  expect(result.current.edges).toEqual([summary]);
+  await act(async () => result.current.archimate.onRetry());
+  expect(meta.invalidateCache).toHaveBeenCalledTimes(1);
+  meta.error = false;
+  rerender();
+  expect(result.current.archimate.effectiveNotation).toBe("archimate-4.0");
+  expect(result.current.edges).toHaveLength(2);
+  expect(api.get).toHaveBeenCalledTimes(1);
 });

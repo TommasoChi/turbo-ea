@@ -14,6 +14,10 @@ import type { ElementType } from "../taxonomy/elements";
 import type ArchimateElementFactory from "./ArchimateElementFactory";
 import type ArchimateModeling from "./ArchimateModeling";
 import { attr as svgAttr } from "tiny-svg";
+import { MODEL } from "@/test/archimateModel";
+import { readExchange } from "../exchange/readExchange";
+import { writeExchange } from "../exchange/writeExchange";
+import { importView } from "./viewIO";
 import { wrapText } from "./ArchimateRenderer";
 
 beforeAll(installSvgStubs);
@@ -450,8 +454,8 @@ describe("ArchimateRenderer: connections", () => {
     const { modeling, a, b, gfx } = twoElements();
     const conn = modeling.connect(a, b, { relationship: "Access" }) as Connection;
     const p = gfx(conn).querySelector("path.archimate-line")!;
-    expect(css(p, "marker-start")).toContain("arrow-open");
-    expect(css(p, "marker-end")).toBeFalsy();
+    expect(css(p, "marker-start")).toBeFalsy();
+    expect(css(p, "marker-end")).toContain("arrow-open");
     expect(conn.businessObject).not.toHaveProperty("accessType");
     const plain = modeling.connect(a, b, { relationship: "Access", accessType: "Access" }) as Connection;
     const q = gfx(plain).querySelector("path.archimate-line")!;
@@ -459,8 +463,37 @@ describe("ArchimateRenderer: connections", () => {
     expect(css(q, "marker-end")).toBeFalsy();
     const read = modeling.connect(a, b, { relationship: "Access", accessType: "Read" }) as Connection;
     const r = gfx(read).querySelector("path.archimate-line")!;
-    expect(css(r, "marker-start")).toBeFalsy();
-    expect(css(r, "marker-end")).toContain("arrow-open");
+    expect(css(r, "marker-start")).toContain("arrow-open");
+    expect(css(r, "marker-end")).toBeFalsy();
+  });
+
+  it.each([
+    ["Read", true, false],
+    ["Write", false, true],
+    ["ReadWrite", true, true],
+    ["Access", false, false],
+    [undefined, false, true],
+  ] as const)("reopens Access %s without rewriting Exchange data", (accessType, start, end) => {
+    const saved = structuredClone(MODEL);
+    saved.relationships[1].accessType = accessType;
+    const xml = writeExchange(saved);
+    const model = readExchange(xml);
+    const { diagram, factory, canvas, registry, gfx } = setup();
+    importView({
+      elementFactory: factory, canvas, elementRegistry: registry,
+      connectionDocking: diagram.get("connectionDocking"),
+    }, model, model.views[0]);
+    const connection = registry.get("id-c1") as Connection;
+    const line = gfx(connection).querySelector("path.archimate-line");
+    expect([connection.source.id, connection.target.id]).toEqual(["id-n1", "id-n2"]);
+    expect(css(line, "stroke-dasharray")).toBe("2 3");
+    expect([css(line, "marker-start"), css(line, "marker-end")]).toEqual([
+      start ? expect.stringContaining("arrow-open") : undefined,
+      end ? expect.stringContaining("arrow-open") : undefined,
+    ]);
+    if (!accessType) expect(xml).not.toContain("accessType=");
+    expect(writeExchange(model)).toBe(xml);
+    diagram.destroy();
   });
 
   it("uses the access type of an Access connection", () => {

@@ -33,11 +33,10 @@ export default function LayeredDependencySection({ cardId }: Props) {
     !!user?.permissions?.["*"] || !!user?.permissions?.["diagrams.manage"];
 
   const { nodes, summaryEdges, recordEdges, refresh: refreshGraph, loading, error, archimate } = useLdvGraph(user?.id, true);
-  const allEdges = archimate ? recordEdges : summaryEdges;
   const [snapshotDate] = useState(todayLifecycleMs);
   const edges = useMemo(
-    () => allEdges.filter((edge) => isRelationInEffect(edge.lifecycle, snapshotDate)),
-    [allEdges, snapshotDate],
+    () => recordEdges.filter((edge) => isRelationInEffect(edge.lifecycle, snapshotDate)),
+    [recordEdges, snapshotDate],
   );
 
   // Current center for navigation (starts as the card itself)
@@ -234,7 +233,7 @@ export default function LayeredDependencySection({ cardId }: Props) {
     t,
   ]);
 
-  const summarizeLdv = !!archimate && archimate.effectiveNotation !== "archimate";
+  const summarizeLdv = archimate.effectiveNotation === "standard";
   const ldvEdges = useMemo(() => summarizeLdv ? summarizeLdvRelations(ldvVisible.edges, summaryEdges) : ldvVisible.edges,
     [summarizeLdv, ldvVisible.edges, summaryEdges]);
   const hasData = ldvVisible.nodes.length > 0;
@@ -273,9 +272,10 @@ export default function LayeredDependencySection({ cardId }: Props) {
             <LayeredDependencyView
               archimate={archimate}
               asOfMs={snapshotDate}
-              nativeCreation={archimate ? { context: { host: "card", effective_date: isoOf(new Date(snapshotDate)), preview_planned: false, persist_retired: false, timeline_span: null }, onRefresh: refreshGraph } : undefined}
+              nativeCreation={archimate.nativeEnabled ? { context: { host: "card", effective_date: isoOf(new Date(snapshotDate)), preview_planned: false, persist_retired: false, timeline_span: null }, onRefresh: refreshGraph } : undefined}
               nodes={ldvVisible.nodes}
               edges={ldvEdges}
+              layoutEdges={ldvVisible.edges}
               types={types}
               onNodeClick={handleNodeClick}
               onNodeShiftClick={navigateTo}

@@ -1076,7 +1076,7 @@ describe("DependencyReport graph fetch", () => {
     renderReport();
     await pickerShown();
     expect(mockApi.api.get).toHaveBeenCalledTimes(1);
-    expect(mockApi.api.get).toHaveBeenCalledWith("/reports/dependencies", {
+    expect(mockApi.api.get).toHaveBeenCalledWith("/reports/dependencies?include_relation_records=true", {
       signal: expect.any(AbortSignal),
     });
   });

@@ -4936,6 +4936,7 @@ export type LiveListKey = "relations" | "hierarchy" | "successors";
  * or a local edit of the list.
  */
 export type ReportLiveList = (key: LiveListKey, signature: string, trigger?: number) => void;
+export type LdvNotation = "standard" | "archimate-3.2" | "archimate-4.0";
 export type DiagramNotation = "standard" | "archimate";
 export interface ArchimateLdvHostContext {
   host: "report" | "card";

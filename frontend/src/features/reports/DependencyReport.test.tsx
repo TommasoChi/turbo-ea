@@ -1,3 +1,5 @@
+import { checkCrudRows, crudGraph } from "@/test/ldvCrud";
+import type { GNode, GEdge } from "@/features/reports/layeredDependencyLayout";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -65,7 +67,7 @@ vi.mock("@/components/TimelineSlider", () => ({
 // Props are captured so the spotlight data path can be asserted at the
 // boundary — whether the pulse reaches the canvas is a CSS question, whether
 // it is handed over is this report's job.
-type LdvProps = { archimate?: { onNotationChange: (notation: "archimate" | "standard") => void }; edges?: { id?: string }[]; pulseCards?: Record<string, "live" | "retire">; nodes?: { id: string }[] };
+type LdvProps = { archimate?: { onNotationChange: (notation: "archimate-3.2" | "archimate-4.0" | "standard") => void }; edges?: GEdge[]; layoutEdges?: GEdge[]; pulseCards?: Record<string, "live" | "retire">; nodes?: GNode[] };
 const ldvProps: LdvProps[] = [];
 vi.mock("./LayeredDependencyView", () => ({
   default: (props: LdvProps) => {
@@ -1244,19 +1246,36 @@ describe("DependencyReport time travel — a relation's own dates", () => {
   });
 });
 
-it("shows both live relation IDs in ArchiMate and the representative again in Standard", async () => {
+it.each(["archimate-3.2", "archimate-4.0"] as const)("filters each source row before the Standard summary and keeps opposite IDs in %s", async (notation) => {
   moduleFlag.enabled = true;
   const edge = GRAPH.edges[1];
   const graph = { nodes: GRAPH.nodes, edges: [{ ...edge, records: [
     { ...edge, id: "outgoing" },
+    { ...edge, id: "hidden", lifecycle: { active: "2999-01-01" } },
     { source: edge.target, target: edge.source, type: edge.type, id: "incoming" },
   ] }] };
   vi.mocked(api.get).mockImplementation(async path => path.startsWith("/reports/") ? graph : []);
   renderReport("/reports/dependencies?center=portal");
   await screen.findByTestId("ldv");
-  act(() => ldvProps.at(-1)!.archimate!.onNotationChange("archimate"));
+  act(() => ldvProps.at(-1)!.archimate!.onNotationChange(notation));
   await waitFor(() => expect(ldvProps.at(-1)?.edges?.map(e => e.id)).toEqual(["outgoing", "incoming"]));
   act(() => ldvProps.at(-1)!.archimate!.onNotationChange("standard"));
   expect(ldvProps.at(-1)?.edges).toHaveLength(1);
   expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/reports/"))).toHaveLength(1);
+});
+
+it.each(["archimate-3.2", "archimate-4.0"] as const)("passes each incoming CRUD record to the %s renderer", async notation => {
+  moduleFlag.enabled = true;
+  const graph = crudGraph("crm", "portal");
+  vi.mocked(api.get).mockImplementation(async path => path.startsWith("/reports/") ? graph : []);
+  renderReport("/reports/dependencies?center=portal");
+  await screen.findByTestId("ldv");
+  const getView = () => ldvProps.at(-1)!;
+  const rows = getView().layoutEdges;
+  expect(getView().edges).toHaveLength(1);
+  expect(rows).toHaveLength(16);
+  act(() => getView().archimate!.onNotationChange(notation));
+  await waitFor(() => expect(getView().edges).toHaveLength(16));
+  expect(getView().layoutEdges).toBe(rows);
+  checkCrudRows(notation, getView().nodes!, getView().edges!, "crm", "portal");
 });

@@ -1,22 +1,36 @@
-import { useCallback, useEffect, useState } from "react";
-import type { DiagramNotation } from "@/types";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import type { LdvNotation } from "@/types";
 
-function readNotation(userId: string | undefined): DiagramNotation {
+const notationListeners = new Set<(id: string) => void>();
+const unsavedNotation = new Map<string, LdvNotation>();
+
+function readNotation(userId: string | undefined): LdvNotation {
   if (!userId) return "standard";
   try {
-    return localStorage.getItem(`tea.ldv.notation.v1:${userId}`) === "archimate" ? "archimate" : "standard";
+    const value = unsavedNotation.get(userId) ?? localStorage.getItem(`tea.ldv.notation.v1:${userId}`);
+    if (value === "archimate") return "archimate-3.2";
+    return value === "archimate-3.2" || value === "archimate-4.0" ? value : "standard";
   } catch {
     return "standard";
   }
 }
 
-export function useLdvNotation(userId: string | undefined): [DiagramNotation, (next: DiagramNotation) => void] {
-  const [stored, setStored] = useState(() => ({ userId, notation: readNotation(userId) }));
-  const notation = stored.userId === userId ? stored.notation : readNotation(userId);
-  const update = useCallback((next: DiagramNotation) => {
-    setStored({ userId, notation: next });
+export function useLdvNotation(userId: string | undefined): [LdvNotation, (next: LdvNotation) => void] {
+  const subscribeViewer = useCallback((notify: () => void) => {
+    const listener = (id: string) => { if (id === userId) notify(); };
+    notationListeners.add(listener);
+    return () => { notationListeners.delete(listener); };
+  }, [userId]);
+  const notation = useSyncExternalStore(subscribeViewer, () => readNotation(userId), () => "standard" as const);
+  const update = useCallback((next: LdvNotation) => {
     if (!userId) return;
-    try { localStorage.setItem(`tea.ldv.notation.v1:${userId}`, next); } catch { /* storage unavailable */ }
+    try {
+      localStorage.setItem(`tea.ldv.notation.v1:${userId}`, next);
+      unsavedNotation.delete(userId);
+    } catch {
+      unsavedNotation.set(userId, next);
+    }
+    for (const listener of notationListeners) listener(userId);
   }, [userId]);
   return [notation, update];
 }
@@ -122,7 +136,10 @@ function read(): LdvDisplaySettings {
   let value: LdvDisplaySettings;
   try {
     const raw = localStorage.getItem(KEY);
-    value = raw ? { ...LDV_DEFAULT_SETTINGS, ...JSON.parse(raw) } : LDV_DEFAULT_SETTINGS;
+    const saved = raw ? JSON.parse(raw) : {};
+    // Upstream stored notation globally. Only the signed-in viewer can choose it.
+    if (saved && typeof saved === "object") delete saved.notation;
+    value = raw ? { ...LDV_DEFAULT_SETTINGS, ...saved } : LDV_DEFAULT_SETTINGS;
   } catch {
     value = LDV_DEFAULT_SETTINGS;
   }

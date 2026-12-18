@@ -107,6 +107,8 @@ export interface GRelationRecord {
 export interface GEdge {
   id?: string;
   records?: GRelationRecord[];
+  /** Standard paints this filtered row on its existing route. */
+  representativeId?: string;
   crudCreate?: boolean;
   crudRead?: boolean;
   crudUpdate?: boolean;
@@ -366,6 +368,7 @@ export interface LdvGroupData {
 export interface LdvEdgeData {
   archimate?: import("./ldvArchimateEdges").LdvArchimateEdge;
   archimateReason?: string | null;
+  archimateTitle?: string;
   crudCreate?: boolean;
   crudRead?: boolean;
   crudUpdate?: boolean;

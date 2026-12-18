@@ -34,12 +34,14 @@ function _fetchOnce(): Promise<Snapshot> {
 export function useMetamodel() {
   const [types, setTypes] = useState<CardType[]>(_cache?.types || []);
   const [relationTypes, setRelationTypes] = useState<RelationType[]>(_cache?.relationTypes || []);
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(!_cache);
 
   useEffect(() => {
     let cancelled = false;
     const sub: Subscriber = (snap) => {
       if (cancelled) return;
+      setError(false);
       setTypes(snap.types);
       setRelationTypes(snap.relationTypes);
     };
@@ -49,8 +51,8 @@ export function useMetamodel() {
     // another consumer's fetch lands first, and the state seeded empty at
     // render would otherwise never be filled.
     _fetchOnce()
-      .then(sub)
-      .finally(() => setLoading(false));
+      .then(sub, () => { if (!cancelled) setError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => {
       cancelled = true;
       _subscribers.delete(sub);
@@ -64,7 +66,7 @@ export function useMetamodel() {
       (r) => r.source_type_key === typeKey || r.target_type_key === typeKey,
     );
 
-  return { types, relationTypes, loading, getType, getRelationsForType, invalidateCache };
+  return { types, relationTypes, loading, error, getType, getRelationsForType, invalidateCache };
 }
 
 /**
