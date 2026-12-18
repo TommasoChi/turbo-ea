@@ -34,6 +34,10 @@ export function isGroup(
   return Array.isArray((m as AutomationConditionGroup).members);
 }
 
+/** Is `path` the part of the rule named by `prefix`, or inside it (`actions[1]` holds `actions[1].field`, not `actions[10]`)? */
+export const isUnder = (path: string, prefix: string) =>
+  path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`);
+
 const cardOptions = (): AutomationOptions => ({ once_per_subject: true, reconcile: true });
 
 export function emptyDraft(subjectType = ""): AutomationRuleDraft {
@@ -212,6 +216,8 @@ function checkAction(
   for (const p of spec?.required ?? []) {
     if (blank(a[p])) add("action_param_required", `actions[${i}].${p}`, { param: p });
   }
+  // The server wants an explicit true, not just a value (a missing one is already reported above).
+  if (a.kind === "archive_card" && !blank(a.confirm) && a.confirm !== true) add("archive_confirm_required", `actions[${i}].confirm`);
   for (const [k, v] of Object.entries(a)) {
     if (/template$/.test(k) && typeof v === "string" && v.length > limits.template_length) {
       add("template_too_long", `actions[${i}].${k}`, { max: limits.template_length });

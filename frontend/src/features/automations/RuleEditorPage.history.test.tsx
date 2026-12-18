@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +63,11 @@ describe("RuleEditorPage with the real history", () => {
       created_at: "2026-01-01T00:00:00Z",
       updated_at: "2026-01-01T00:00:00Z",
     });
+    let landed = 0;
+    const onPopState = () => {
+      landed += 1;
+    };
+    window.addEventListener("popstate", onPopState);
     const user = userEvent.setup();
     render(
       <AuthProvider user={userWith("automations.view", "automations.manage")} refreshUser={async () => {}}>
@@ -79,9 +84,11 @@ describe("RuleEditorPage with the real history", () => {
     await user.click(screen.getByRole("option", { name: "Application" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    await vi.waitFor(() => expect(window.location.pathname).toBe("/admin/automations/rules/r9"));
-    await new Promise((r) => setTimeout(r, 150));
-    expect(window.location.pathname).toBe("/admin/automations/rules/r9");
+    // Wait for the Back itself, not for time: once it has landed, a page that had already moved on would be
+    // back on /new, so the page being on its own URL afterwards proves it waited for the Back.
+    await waitFor(() => expect(landed).toBeGreaterThan(0));
+    await waitFor(() => expect(window.location.pathname).toBe("/admin/automations/rules/r9"));
     expect(await screen.findByRole("heading", { level: 1, name: "Edit rule" })).toBeInTheDocument();
+    window.removeEventListener("popstate", onPopState);
   });
 });

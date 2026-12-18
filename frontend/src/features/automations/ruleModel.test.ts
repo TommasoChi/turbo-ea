@@ -197,6 +197,13 @@ describe("clientProblems", () => {
       ["action_param_required", "actions[2].value"],
     ]);
   });
+  it("asks for the explicit confirmation of an archive action, as the server does", () => {
+    const archive = (confirm: unknown) =>
+      codes(valid({ actions: [{ kind: "archive_card", confirm, cascade_children: false }] }));
+    expect(archive(false)).toEqual([["archive_confirm_required", "actions[0].confirm"]]);
+    expect(archive("true")).toEqual([["archive_confirm_required", "actions[0].confirm"]]);
+    expect(archive(true)).toEqual([]);
+  });
   it("limits the number of actions and the template length", () => {
     const many = valid({ actions: Array.from({ length: 26 }, () => ({ kind: "stop" })) });
     expect(codes(many)).toEqual([["too_many_actions", "actions"]]);

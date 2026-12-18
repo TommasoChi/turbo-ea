@@ -26,13 +26,14 @@ import { useAuthContext } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
-import type { AutomationProblem, AutomationRule, AutomationRuleDraft, AutomationVocabulary, TagGroup } from "@/types";
+import type { AutomationAction, AutomationProblem, AutomationRule, AutomationRuleDraft, AutomationVocabulary, TagGroup } from "@/types";
+import ActionsEditor from "./ActionsEditor";
 import { createRule, rulePath, setEnabled, updateRule } from "./api";
 import ConditionBuilder from "./ConditionBuilder";
 import { focusField } from "./focusField";
 import Glyph from "./Glyph";
 import PlainWordsPanel from "./PlainWordsPanel";
-import { clientProblems, draftFromRule, emptyDraft, toPayload } from "./ruleModel";
+import { clientProblems, draftFromRule, emptyDraft, isUnder, toPayload } from "./ruleModel";
 import { summarize, type SummaryLabels } from "./summary";
 import { useSentenceLabels, useSentenceNames } from "./useSentenceNames";
 import WhenStep from "./WhenStep";
@@ -48,7 +49,6 @@ function problemsOf(err: unknown): AutomationProblem[] {
   return Array.isArray(list) ? list.filter(isProblem) : [];
 }
 
-const isUnder = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`);
 /** The parts of the rule that sit under More options. */
 const FOLDED = ["description", "options"];
 
@@ -240,27 +240,53 @@ interface IfProps {
   onChange: (draft: AutomationRuleDraft) => void;
 }
 
-/** The conditions, or why they cannot be edited yet: no card type chosen, the choices still loading, or failed. */
-function IfStep({ draft, vocabulary, failed, labels, tagGroups, disabled, onChange }: IfProps) {
+/** What stands in for a step's editor until it can be edited: the choices still loading, or no card type chosen (or the choices failed). */
+function Waiting({ draft, failed }: { draft: AutomationRuleDraft; failed: boolean }) {
   const { t } = useTranslation(["automations", "common"]);
-  if (vocabulary) {
-    return (
-      <ConditionBuilder
-        group={draft.conditions}
-        vocabulary={vocabulary}
-        names={labels}
-        tagGroups={tagGroups}
-        triggerKind={draft.trigger.kind}
-        disabled={disabled}
-        onChange={(conditions) => onChange({ ...draft, conditions })}
-      />
-    );
-  }
   if (draft.subject_type && !failed) return <CircularProgress size={22} aria-label={t("common:labels.loading")} />;
   return (
     <Typography variant="body2" color="text.secondary">
       {t("steps.chooseType")}
     </Typography>
+  );
+}
+
+/** The conditions, or why they cannot be edited yet. */
+function IfStep({ draft, vocabulary, failed, labels, tagGroups, disabled, onChange }: IfProps) {
+  if (!vocabulary) return <Waiting draft={draft} failed={failed} />;
+  return (
+    <ConditionBuilder
+      group={draft.conditions}
+      vocabulary={vocabulary}
+      names={labels}
+      tagGroups={tagGroups}
+      triggerKind={draft.trigger.kind}
+      disabled={disabled}
+      onChange={(conditions) => onChange({ ...draft, conditions })}
+    />
+  );
+}
+
+interface ThenProps extends Omit<IfProps, "onChange"> {
+  problems: AutomationProblem[];
+  onChange: (actions: AutomationAction[], touched: string[]) => void;
+}
+
+/** The actions, or why they cannot be edited yet. */
+function ThenStep({ draft, vocabulary, failed, labels, tagGroups, problems, disabled, onChange }: ThenProps) {
+  if (!vocabulary) return <Waiting draft={draft} failed={failed} />;
+  return (
+    <ActionsEditor
+      actions={draft.actions}
+      onChange={onChange}
+      vocabulary={vocabulary}
+      labels={labels}
+      subjectType={draft.subject_type}
+      triggerKind={draft.trigger.kind}
+      tagGroups={tagGroups}
+      problems={problems}
+      disabled={disabled}
+    />
   );
 }
 
@@ -307,6 +333,11 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   const edit = (next: AutomationRuleDraft, ...touched: string[]) => {
     setDraft(next);
     setServerProblems((list) => list.filter((p) => !touched.some((prefix) => isUnder(p.path, prefix))));
+  };
+  /** A change of the actions: the list-level problems no longer hold, nor those under the parts it touched. */
+  const editActions = (actions: AutomationAction[], touched: string[]) => {
+    setDraft({ ...draft, actions });
+    setServerProblems((list) => list.filter((p) => p.path !== "actions" && !touched.some((prefix) => isUnder(p.path, prefix))));
   };
   const { busy, notice, clearNotice, save, toggle } = useRuleActions({
     id,
@@ -400,17 +431,16 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
             <IfStep draft={draft} vocabulary={vocabulary} failed={vocabularyFailed} labels={labels} tagGroups={tagGroups ?? []} disabled={!canManage} onChange={(d) => edit(d, "conditions")} />
           </Step>
           <Step n={3} title={t("steps.then")} help={t("steps.thenHelp")} path="actions">
-            {draft.actions.length ? (
-              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                {draft.actions.map((a, i) => (
-                  <Chip key={`${a.kind}-${i}`} variant="outlined" label={t(`act.${a.kind}`, { defaultValue: t("act.generic") })} />
-                ))}
-              </Box>
-            ) : (
-              <Typography variant="body2" color="text.secondary">
-                {t("steps.noActions")}
-              </Typography>
-            )}
+            <ThenStep
+              draft={draft}
+              vocabulary={vocabulary}
+              failed={vocabularyFailed}
+              labels={labels}
+              tagGroups={tagGroups ?? []}
+              problems={problems}
+              disabled={!canManage}
+              onChange={editActions}
+            />
           </Step>
         </Box>
         <Box sx={{ position: { lg: "sticky" }, top: { lg: 16 } }}>

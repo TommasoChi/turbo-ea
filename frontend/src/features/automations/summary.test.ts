@@ -3,7 +3,7 @@ import common from "@/i18n/locales/en/common.json";
 import en from "@/i18n/locales/en/automations.json";
 import type { AutomationRuleDraft, AutomationVocabulary } from "@/types";
 import { emptyDraft } from "./ruleModel";
-import { summarize as summarizeIn, type SummaryLabels } from "./summary";
+import { summarize as summarizeIn, summarizeAction, type SummaryLabels } from "./summary";
 import { vocabularyFixture } from "./vocabularyFixture";
 
 const summarize = (d: AutomationRuleDraft, l: SummaryLabels, locale = "en") => summarizeIn(d, l, locale);
@@ -392,5 +392,16 @@ describe("summarize", () => {
     expect(on("1")).toContain("date to …");
     expect(on("2026-02-30")).toContain("date to …");
     expect(on("12/18/2026")).toContain("date to …");
+  });
+});
+
+describe("summarizeAction", () => {
+  it("words one action exactly as the whole sentence words it", () => {
+    const action = { kind: "assign_stakeholder", role: "owner", assignee: { kind: "user", user_id: "u1" } };
+    expect(summarizeAction(action, labels(), "en")).toBe("make «Ada Lovelace» the Owner");
+    expect(summarize(draft({ actions: [action] }), labels())).toContain(summarizeAction(action, labels(), "en"));
+  });
+  it("words a kind it does not know as something done, never by its kind", () => {
+    expect(summarizeAction({ kind: "webhook" }, labels(), "en")).toBe("do something");
   });
 });

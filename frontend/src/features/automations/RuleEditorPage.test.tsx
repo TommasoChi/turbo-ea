@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Link, useLocation } from "react-router";
 
@@ -373,6 +373,82 @@ describe("RuleEditorPage", () => {
     renderEditor();
     await nameBox();
     expect(screen.getByRole("button", { name: "Test run" })).toBeDisabled();
+  });
+
+  describe("the Then step", () => {
+    const archive = { kind: "archive_card", confirm: false, cascade_children: false };
+
+    it("adds, fills in and reorders actions, and saves only the parameters of each", async () => {
+      mockApi.on("put", "/automations/rules/r1", (_p, body) => ({ ...RULE, ...(body as object) }));
+      const { user } = renderEditor();
+      await user.click(await screen.findByRole("button", { name: "Add action" }));
+      await user.click(screen.getByRole("menuitem", { name: "Archive the card" }));
+      await user.click(screen.getByRole("checkbox", { name: "I confirm that this rule may archive cards" }));
+      await user.click(screen.getByRole("button", { name: "Move action 2 up" }));
+      expect(
+        await screen.findByText("When a card of type Application is updated, in every case, then archive the card; stop here."),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await screen.findByText("The rule was saved.");
+      const sent = mockApi.callsOf("put", "/automations/rules/r1")[0].body as { actions: object[] };
+      // Exactly what the server knows: no id or any other client-side key travels with an action.
+      expect(sent.actions).toEqual([{ kind: "archive_card", confirm: true, cascade_children: false }, { kind: "stop" }]);
+    });
+
+    it("puts each server problem on its own action, and goes to its field from the list", async () => {
+      mockApi.on("get", "/automations/rules/r1", {
+        ...RULE,
+        actions: [archive, archive],
+        problems: [
+          { code: "archive_confirm_required", path: "actions[0].confirm", params: {} },
+          { code: "archive_confirm_required", path: "actions[1].confirm", params: {} },
+        ],
+      });
+      const { user } = renderEditor();
+      const second = await screen.findByRole("listitem", { name: "Action 2: Archive the card" });
+      expect(within(second).getByText("Confirm that the rule may archive cards.")).toBeInTheDocument();
+      await user.click(screen.getAllByRole("button", { name: "Confirm that the rule may archive cards." })[1]);
+      expect(within(second).getByRole("checkbox", { name: "I confirm that this rule may archive cards" })).toHaveFocus();
+    });
+
+    it("clears only the problems of the action that was edited", async () => {
+      mockApi.on("get", "/automations/rules/r1", {
+        ...RULE,
+        actions: [{ ...archive, confirm: true }, { ...archive, confirm: true }],
+        problems: [
+          { code: "action_param_required", path: "actions[0].confirm", params: {} },
+          { code: "action_phase_invalid", path: "actions[1].phase", params: {} },
+        ],
+      });
+      const { user } = renderEditor();
+      const first = await screen.findByRole("listitem", { name: "Action 1: Archive the card" });
+      expect(await screen.findByText("2 things to fix")).toBeInTheDocument();
+      await user.click(within(first).getByRole("checkbox", { name: "Archive the child cards too" }));
+      expect(await screen.findByText("1 thing to fix")).toBeInTheDocument();
+      expect(screen.queryByText("An action is missing a value it needs.")).toBeNull();
+      expect(screen.getAllByText("An action names a lifecycle phase that does not exist.").length).toBeGreaterThan(0);
+    });
+
+    it("keeps a hidden card's token as it came, names no card, and looks nothing up", async () => {
+      const target = { kind: "card", hidden: "tok1" };
+      mockApi.on("get", "/automations/rules/r1", { ...RULE, actions: [{ kind: "set_parent", target }] });
+      mockApi.on("put", "/automations/rules/r1", (_p, body) => ({ ...RULE, ...(body as object) }));
+      const { user } = renderEditor();
+      expect((await screen.findAllByText("A card you cannot see")).length).toBeGreaterThan(0);
+      await user.type(await nameBox(), "!");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await screen.findByText("The rule was saved.");
+      expect(mockApi.callsOf("put", "/automations/rules/r1")[0].body).toMatchObject({ actions: [{ kind: "set_parent", target }] });
+      expect(mockApi.calls.some((c) => c.path.startsWith("/cards"))).toBe(false);
+      expect(screen.queryByText(/tok1/)).toBeNull();
+    });
+
+    it("is read-only without the manage permission", async () => {
+      mockApi.on("get", "/automations/rules/r1", { ...RULE, actions: [archive] });
+      renderEditor(EDIT, "automations.view");
+      expect(await screen.findByRole("checkbox", { name: "I confirm that this rule may archive cards" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Add action" })).toBeNull();
+    });
   });
 
   it("changes the rule's options under More options", async () => {

@@ -265,6 +265,10 @@ const ACTION_RENDERERS: Record<string, ActionRenderer> = {
 const actionText = (a: AutomationAction, l: Ctx) =>
   (ACTION_RENDERERS[a.kind] ?? ((_a, lab) => lab.t("sum.act.generic")))(a, l);
 
+/** One action in words, as the whole sentence words it. */
+export const summarizeAction = (a: AutomationAction, labels: SummaryLabels, locale: string) =>
+  actionText(a, { ...labels, locale });
+
 const PLAIN_TRIGGERS = ["card_created", "card_updated", "card_archived", "card_restored", "todo_completed"];
 
 function scheduleText(form: ScheduleForm, type: string, l: Ctx): string {

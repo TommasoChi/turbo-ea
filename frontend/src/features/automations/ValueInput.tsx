@@ -31,6 +31,8 @@ interface Props {
   error?: boolean;
 }
 
+export type ValueInputProps = Props;
+
 const strings = (v: unknown): string[] =>
   (Array.isArray(v) ? v : v ? [v] : []).filter((x): x is string => typeof x === "string");
 
@@ -121,7 +123,7 @@ function ListInput({ value, onChange, disabled, error }: Pick<Props, "value" | "
 }
 
 /** One person, chosen with the shared user picker; it keeps the last one picked. */
-function UserInput({ value, onChange, disabled }: Pick<Props, "value" | "onChange" | "disabled">) {
+export function UserInput({ value, onChange, disabled }: Pick<Props, "value" | "onChange" | "disabled">) {
   const { t } = useTranslation("automations");
   const [picked, setPicked] = useState<UserOption | null>(null);
   const id = typeof value === "string" ? value : "";
