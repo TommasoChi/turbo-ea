@@ -41,13 +41,23 @@ def actor_of(user) -> TodoActor:
 
 class TestAutomationOrigin:
     def test_derive_origin_automation(self):
-        assert todo_service.derive_origin(Todo(description="x", external_source="automation")) == (
+        source = todo_service.AUTOMATION_SOURCE
+        assert todo_service.derive_origin(Todo(description="x", external_source=source)) == (
             "automation"
         )
         assert todo_service.derive_origin(Todo(description="x", external_source="foo")) == (
             "extension"
         )
         assert "automation" in todo_service.TODO_ORIGINS
+
+    def test_extension_key_automation_is_still_an_extension(self):
+        todo = Todo(description="x", external_source="automation")
+        assert todo_service.derive_origin(todo) == "extension"
+
+    def test_automation_source_is_not_a_valid_extension_key(self):
+        from app.services.extensions.bundle import KEY_PATTERN
+
+        assert KEY_PATTERN.match(todo_service.AUTOMATION_SOURCE) is None
 
     async def test_create_todo_defers_notification(self, db, env):
         deferred: list[dict] = []

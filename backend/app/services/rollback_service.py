@@ -335,7 +335,7 @@ def _plan_todo_created(event: Event, data: dict) -> dict[str, Any]:
         return _unsupported(
             event,
             f"{event.event_type} is not reversed: the next occurrence of a recurring "
-            "todo is opened by Turbo EA, not by the extension.",
+            "todo is opened by Turbo EA, not by this batch.",
         )
     todo_id = data.get("todo_id") or data.get("id")
     if not todo_id:

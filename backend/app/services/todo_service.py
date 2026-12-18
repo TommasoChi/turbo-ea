@@ -70,6 +70,9 @@ class TodoConflictError(TodoError):
     status_code = 409
 
 
+# The colon keeps this out of KEY_PATTERN, so no extension key can equal it.
+AUTOMATION_SOURCE = "core:automations"
+
 TODO_ORIGINS = ("ppm", "risk", "adr", "soaw", "bpm", "extension", "automation", "manual")
 
 
@@ -104,7 +107,7 @@ def derive_origin(todo: Todo) -> str:
             return "soaw"
         if "tab=process-flow" in todo.link:
             return "bpm"
-    if todo.external_source == "automation" and todo.created_by is None:
+    if todo.external_source == AUTOMATION_SOURCE and todo.created_by is None:
         return "automation"
     if todo.external_source and todo.created_by is None:
         return "extension"
@@ -217,7 +220,7 @@ async def create_todo(
     event. Flushes, never commits. With ``deferred_notifications`` the
     assignment notice is appended to that list (the shape
     ``card_write_service.update_card`` uses) for the caller to deliver after
-    its commit."""
+    its commit, passing its actor to ``deliver_notification_batch``."""
     recurring = recurrence_unit != "none"
     # First occurrence always opens immediately — the user just created the
     # todo intending to act on it. Lead-time gating only applies to the

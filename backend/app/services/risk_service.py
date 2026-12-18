@@ -33,7 +33,8 @@ logger = logging.getLogger("turboea.risk_service")
 #: ``risks.source_type`` values. ``manual`` is a person in the register,
 #: ``compliance`` a promoted scanner finding, ``extension`` a row filed by an
 #: installed extension through the SDK risks bridge (whose ``source_ref`` is
-#: prefixed with the extension key so two extensions can never collide).
+#: prefixed with the extension key so two extensions can never collide),
+#: ``automation`` a risk an automation rule raised.
 SOURCE_VALUES = ("manual", "compliance", "extension", "automation")
 
 PROBABILITY_VALUES = ("very_high", "high", "medium", "low")
@@ -207,7 +208,8 @@ async def sync_owner_todo(
     """Mirror the PPM task pattern: keep a single ``is_system`` Todo on
     the current owner and fire a notification when the owner changes.
     ``deferred_notifications`` collects the notice for the caller to deliver
-    after its commit (shape of ``card_write_service.update_card``).
+    after its commit (shape of ``card_write_service.update_card``), passing
+    ``actor_id`` to ``deliver_notification_batch``.
 
     * Owner assigned (new or changed) → create/update a Todo + notify.
     * Owner cleared → delete the existing system Todo. No notification.
@@ -307,7 +309,10 @@ async def create_risk(
     and fans the ``risk.added`` event out to every linked card. Flushes,
     never commits — the caller owns the transaction. ``actor_id`` is the
     person performing the write, or ``None`` for an extension (then
-    ``created_by`` stays NULL and the events carry no user).
+    ``created_by`` stays NULL and the events carry no user). With
+    ``deferred_notifications`` the ``risk_assigned`` notice goes into that
+    list instead of being created here; the caller delivers it after its
+    commit, passing ``actor_id`` to ``deliver_notification_batch``.
     """
     risk = Risk(
         id=uuid.uuid4(),

@@ -445,7 +445,7 @@ def test_todos_that_are_not_the_extensions_to_take_back():
         unsupported(
             "todo.created",
             "todo.created is not reversed: the next occurrence of a recurring todo is "
-            "opened by Turbo EA, not by the extension.",
+            "opened by Turbo EA, not by this batch.",
         )
     )
     assert plan("todo.created", {"ext": "jira"}) == unsupported(
