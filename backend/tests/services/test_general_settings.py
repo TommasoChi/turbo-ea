@@ -1,6 +1,7 @@
 import asyncio
 
 from sqlalchemy import delete, null, select, update
+from sqlalchemy import event as sa_event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.app_settings import AppSettings
@@ -70,3 +71,39 @@ async def test_concurrent_writers_do_not_lose_keys(test_engine):
         async with AsyncSession(test_engine) as cleanup:
             await cleanup.execute(delete(AppSettings))
             await cleanup.commit()
+
+
+async def test_falsy_values_are_values(db):
+    falsy = {"a": 0, "b": False, "c": "", "d": [], "e": {}}
+    await set_keys(db, falsy)
+    assert await _blob(db) == falsy
+    assert await get_keys(db, list(falsy)) == falsy
+
+
+def _record_sql(db):
+    statements: list[str] = []
+    bind = db.sync_session.get_bind()
+
+    def _record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    sa_event.listen(bind, "before_cursor_execute", _record)
+    return statements, lambda: sa_event.remove(bind, "before_cursor_execute", _record)
+
+
+async def test_get_keys_with_no_names_runs_no_query(db):
+    statements, stop = _record_sql(db)
+    try:
+        assert await get_keys(db, []) == {}
+    finally:
+        stop()
+    assert statements == []
+
+
+async def test_set_keys_with_no_values_runs_no_statement(db):
+    statements, stop = _record_sql(db)
+    try:
+        await set_keys(db, {})
+    finally:
+        stop()
+    assert statements == []

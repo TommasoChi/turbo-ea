@@ -20,6 +20,8 @@ from app.models.app_settings import AppSettings
 
 async def get_keys(db: AsyncSession, names: Sequence[str]) -> dict[str, Any]:
     """The named top-level keys that are set; a missing key is absent."""
+    if not names:
+        return {}
     columns = [AppSettings.general_settings[name] for name in names]
     row = (await db.execute(select(*columns).where(AppSettings.id == "default"))).one_or_none()
     if row is None:
@@ -30,6 +32,8 @@ async def get_keys(db: AsyncSession, names: Sequence[str]) -> dict[str, Any]:
 async def set_keys(db: AsyncSession, values: Mapping[str, Any]) -> None:
     """Set the keys of ``values``; a ``None`` value removes its key. Flushes
     only: the caller owns the commit."""
+    if not values:
+        return
     removed = [key for key, value in values.items() if value is None]
     kept = {key: value for key, value in values.items() if value is not None}
     await db.execute(
