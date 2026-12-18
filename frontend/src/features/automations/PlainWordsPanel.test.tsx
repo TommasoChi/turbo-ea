@@ -12,10 +12,10 @@ const problem = (code: string, path: string, params: Record<string, unknown> = {
 
 const scrollIntoView = vi.fn();
 
-function renderPanel(problems: AutomationProblem[]) {
+function renderPanel(problems: AutomationProblem[], fieldNames?: Record<string, string>) {
   render(
     <>
-      <PlainWordsPanel sentence="When a card is created, in every case, then stop here." problems={problems} />
+      <PlainWordsPanel sentence="When a card is created, in every case, then stop here." problems={problems} fieldNames={fieldNames} />
       <div data-problem-path="name">
         <input aria-label="Rule name" />
       </div>
@@ -34,6 +34,13 @@ describe("PlainWordsPanel", () => {
   beforeEach(() => {
     scrollIntoView.mockClear();
     Element.prototype.scrollIntoView = scrollIntoView;
+  });
+
+  it("names the field a problem is about by its label, or a plain word when it has none", () => {
+    const wrong = problem("action_value_invalid", "actions[0].value", { field: "criticality" });
+    renderPanel([wrong, problem("action_value_invalid", "actions[1].value", { field: "other" })], { "attributes.criticality": "Criticality" });
+    expect(screen.getByText("The value set for Criticality must be a single value, not a list or a group.")).toBeInTheDocument();
+    expect(screen.getByText("The value set for a field must be a single value, not a list or a group.")).toBeInTheDocument();
   });
 
   it("shows the sentence", () => {

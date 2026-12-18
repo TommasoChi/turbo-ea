@@ -1,30 +1,20 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { beforeAll, expect } from "vitest";
 
 import en from "@/i18n/locales/en/automations.json";
+import { describeSourceScan, itSourceScan } from "@/test/sourceScan";
+import { CARD_CODES, REFERENCE_CODES } from "./jobWords";
 
-/**
- * Copied from the backend. To regenerate, from `backend/app/services/automations/`:
- *   success codes: grep -ohE 'ActionResult\("[a-z_]+", "[a-z_]+"' actions.py | sed -E 's/.*, "//; s/"//' | sort -u
- *   failure codes: grep -ohE '(ActionError|Refused)\("[a-z_]+"' actions.py gateway.py | sed -E 's/.*\("//; s/"//' | sort -u
- * (plus `unexpected_error`, which the engine reports), and paste the lists below. A success code the UI has no
- * sentence for reads as "Act on the card"; a failure code with none reads as "the action was refused".
- */
-const SUCCESS_CODES = [
-  "card_archived", "decision_exists", "decision_filed", "description_set", "description_unchanged",
-  "field_already_empty", "field_cleared", "field_set", "field_unchanged", "lifecycle_set", "lifecycle_unchanged",
-  "name_set", "name_unchanged", "nobody_to_assign", "parent_set", "parent_unchanged", "related_card_created",
-  "relation_linked", "risk_exists", "risk_not_found", "risk_raised", "risk_updated", "stakeholder_assigned",
-  "stakeholder_removed", "stopped", "subtype_set", "subtype_unchanged", "tags_set", "todos_created",
-];
+/** The backend's automations package, read as text: a code added there with no sentence here fails this file. */
+// vitest runs from `frontend/`, beside `backend/`.
+const BACKEND = path.resolve(process.cwd(), "../backend/app/services/automations");
+const read = (name: string) => fs.readFileSync(path.join(BACKEND, name), "utf8");
 
-const FAILURE_CODES = [
-  "action_not_available", "already_archived", "archive_not_confirmed", "archived", "card_is_its_own_parent",
-  "card_ref_unresolved", "date_missing", "description_empty", "field_not_writable", "has_children",
-  "inactive_user", "invalid_date", "invalid_lifecycle", "invalid_relation_endpoints", "name_empty", "not_automation_risk",
-  "not_found", "template_too_long", "title_empty", "unexpected_error", "unknown_relation_type", "value_not_a_number",
-];
+const strings = (source: string, pattern: RegExp) => [...source.matchAll(pattern)].map((m) => m[1]);
+const unique = (list: string[]) => [...new Set(list)].sort();
 
-/** Failure codes read through the generic sentence on purpose: a bare validation answer or an HTTP status. */
+/** Failure codes read through the generic sentence on purpose: a bare validation answer; `http_<n>` is built, never written out. */
 const GENERIC_FAILURES = ["invalid", "invalid_id"];
 
 const table = en as Record<string, string>;
@@ -34,32 +24,62 @@ const codeOf = (key: string, prefix: string) =>
     .slice(prefix.length)
     .replace(/_(one|other)$/, "")
     .replace(/_(hidden|ref)$/, "");
-
 const has = (prefix: string, code: string) =>
   Object.keys(table).some((k) => k.startsWith(prefix) && codeOf(k, prefix) === code);
 
-describe("action codes", () => {
-  it("has a sentence for every code an action can succeed with", () => {
-    expect(SUCCESS_CODES.filter((c) => !has("action.", c))).toEqual([]);
+let SUCCESS: string[] = [];
+let FAILURE: string[] = [];
+let PROBLEMS: string[] = [];
+
+describeSourceScan("backend codes and their English sentences", () => {
+  beforeAll(() => {
+    const actions = read("actions.py");
+    SUCCESS = unique(strings(actions, /ActionResult\(\s*"[a-z_]+",\s*"([a-z_]+)"/g));
+    FAILURE = unique(
+      [
+        ...strings(actions, /ActionError\(\s*"([a-z_]+)"/g),
+        ...strings(read("gateway.py"), /Refused\(\s*"([a-z_]+)"/g),
+        ...strings(read("engine.py"), /_failed\(\s*\w+,\s*"([a-z_]+)"/g),
+      ].filter((c) => !GENERIC_FAILURES.includes(c)),
+    );
+    const block = /PROBLEM_CODES\s*=\s*frozenset\(\s*\{([\s\S]*?)\}\s*\)/.exec(read("model.py"));
+    PROBLEMS = unique(strings(block?.[1] ?? "", /"([a-z_]+)"/g));
   });
 
-  it("has a sentence for every code an action can fail with", () => {
-    expect(FAILURE_CODES.filter((c) => !has("failure.", c))).toEqual([]);
+  itSourceScan("finds the codes it checks, so a changed backend layout cannot empty the guard", () => {
+    expect(SUCCESS.length).toBeGreaterThan(25);
+    expect(FAILURE.length).toBeGreaterThan(15);
+    expect(PROBLEMS.length).toBeGreaterThan(45);
   });
 
-  it("has no sentence for a code the backend no longer sends", () => {
-    const stale = (prefix: string, codes: string[], keep: string[]) =>
+  itSourceScan("has a sentence for every code an action can succeed with", () => {
+    expect(SUCCESS.filter((c) => !has("action.", c))).toEqual([]);
+  });
+
+  itSourceScan("has a sentence for every code an action can fail with", () => {
+    expect(FAILURE.filter((c) => !has("failure.", c))).toEqual([]);
+  });
+
+  itSourceScan("has a sentence for every problem a rule can have", () => {
+    expect(PROBLEMS.filter((c) => !table[`problems.${c}`])).toEqual([]);
+  });
+
+  itSourceScan("has no sentence for a code the backend no longer sends", () => {
+    const stale = (prefix: string, codes: string[]) =>
       Object.keys(table)
         .filter((k) => k.startsWith(prefix))
         .map((k) => codeOf(k, prefix))
-        .filter((c) => !keep.includes(c) && !codes.includes(c));
-    expect(stale("action.", SUCCESS_CODES, ["unknown"])).toEqual([]);
-    expect(stale("failure.", FAILURE_CODES, ["unknown"])).toEqual([]);
+        .filter((c) => c !== "unknown" && !codes.includes(c));
+    expect(stale("action.", SUCCESS)).toEqual([]);
+    expect(stale("failure.", FAILURE)).toEqual([]);
+    expect(Object.keys(table).filter((k) => k.startsWith("problems.") && k !== "problems.unknown" && !PROBLEMS.includes(k.slice(9)))).toEqual([]);
   });
 
-  it("keeps the generic failures out of the list, and the lists sorted and free of repeats", () => {
-    expect(FAILURE_CODES.filter((c) => GENERIC_FAILURES.includes(c))).toEqual([]);
-    expect(SUCCESS_CODES).toEqual([...new Set(SUCCESS_CODES)].sort());
-    expect(FAILURE_CODES).toEqual([...new Set(FAILURE_CODES)].sort());
+  itSourceScan("has both sentences for a code worded one way with a card or reference and another without", () => {
+    const missing = [
+      ...CARD_CODES.flatMap((c) => [`action.${c}`, `action.${c}_hidden`]),
+      ...REFERENCE_CODES.flatMap((c) => [`action.${c}`, `action.${c}_ref`]),
+    ].filter((k) => !table[k]);
+    expect(missing).toEqual([]);
   });
 });

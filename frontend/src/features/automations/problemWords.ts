@@ -1,9 +1,22 @@
 import type { TFunction } from "i18next";
 import type { AutomationProblem } from "@/types";
 
-/** The one sentence for a problem the server reported; a code the UI has no words for reads as a generic one. */
-export function problemText(t: TFunction<"automations">, p: AutomationProblem): string {
-  return t(`problems.${p.code}`, { max: p.params?.max as number | undefined, defaultValue: t("problems.unknown") });
+type Names = Record<string, string>;
+
+/** A field in words: its label when the metamodel gives one, else a neutral phrase, never the raw key. */
+export const fieldWord = (fieldNames: Names | undefined, key: unknown, unnamed: string) =>
+  fieldNames?.[`attributes.${typeof key === "string" ? key : ""}`] ?? unnamed;
+
+/**
+ * The one sentence for a problem the server reported; a code the UI has no words for reads as a generic one.
+ * `fieldNames` names the field a problem is about; a place without them says "a field".
+ */
+export function problemText(t: TFunction<"automations">, p: AutomationProblem, fieldNames?: Names): string {
+  return t(`problems.${p.code}`, {
+    max: p.params?.max as number | undefined,
+    field: fieldWord(fieldNames, p.params?.field, t("sum.unknownField")),
+    defaultValue: t("problems.unknown"),
+  });
 }
 
 /** The list without a problem reported twice for the same place. */

@@ -275,6 +275,8 @@
   "problems.card_ref_card_required": "Choose the card an action points at.",
   "problems.card_ref_invalid": "An action points at a card in a way that is not allowed.",
   "problems.card_ref_relation_required": "Choose the relation that leads to the card.",
+  "problems.card_ref_unknown": "An action points at a card this rule does not hold.",
+  "problems.action_value_invalid": "The value set for {{field}} must be a single value, not a list or a group.",
   "problems.card_type_unknown": "The card type of this rule does not exist.",
   "problems.change_needs_update_trigger": "A condition on a change only works when the rule starts when a card is updated.",
   "problems.condition_not_object": "A condition is not written correctly.",
@@ -631,6 +633,7 @@
   "failure.inactive_user": "the person is deactivated",
   "failure.invalid_date": "the date is not valid",
   "failure.not_automation_risk": "a rule may only update a risk it raised",
+  "failure.value_invalid": "the value for {{field}} must be a single value",
   "failure.has_children": "the card has child cards; let the rule archive them too, or leave it",
   "failure.invalid_relation_endpoints": "that relation does not connect these two kinds of card"
 }

@@ -461,7 +461,7 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
           </Step>
         </Box>
         <Box sx={{ position: { lg: "sticky" }, top: { lg: 16 } }}>
-          <PlainWordsPanel sentence={summarize(draft, labels, i18n.language)} problems={problems} onFocusPath={focusPath} />
+          <PlainWordsPanel sentence={summarize(draft, labels, i18n.language)} problems={problems} fieldNames={labels.fieldNames} onFocusPath={focusPath} />
         </Box>
       </Box>
 

@@ -22,12 +22,12 @@ import { actionSentence, countsSentence, failureText, type JobMode } from "./job
 import { problemText, withoutRepeats } from "./problemWords";
 import type { StartState } from "./useStartedJob";
 
-function ProblemList({ problems }: { problems: AutomationProblem[] }) {
+function ProblemList({ problems, fieldNames }: { problems: AutomationProblem[]; fieldNames?: Record<string, string> }) {
   const { t } = useTranslation("automations");
   return (
     <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
       {withoutRepeats(problems).map((p) => (
-        <li key={`${p.code}:${p.path}`}>{problemText(t, p)}</li>
+        <li key={`${p.code}:${p.path}`}>{problemText(t, p, fieldNames)}</li>
       ))}
     </Box>
   );
@@ -54,7 +54,7 @@ function ActionLine({ action, labels }: LineProps) {
   if (action.status === "failed") {
     return (
       <Typography variant="body2" color="error">
-        {failureText(t, action)}
+        {failureText(t, labels, action)}
       </Typography>
     );
   }
@@ -66,7 +66,8 @@ function ActionLine({ action, labels }: LineProps) {
         i18nKey={key}
         ns="automations"
         values={values}
-        count={values.count || undefined}
+        shouldUnescape
+        tOptions={{ interpolation: { escapeValue: true } }}
         defaults={t("action.unknown")}
         components={{ card: <CardLink id={card?.id || null} name={card?.name ?? ""} /> }}
       />
@@ -264,7 +265,7 @@ export default function JobPanel({ state, labels, ruleId, onFollow }: Props) {
           <Typography variant="body2" sx={{ mb: 0.5 }}>
             {t("job.refused")}
           </Typography>
-          <ProblemList problems={state.problems} />
+          <ProblemList problems={state.problems} fieldNames={labels?.fieldNames} />
         </Alert>
       );
     case "paused":

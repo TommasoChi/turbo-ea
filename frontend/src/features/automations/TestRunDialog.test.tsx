@@ -309,6 +309,44 @@ describe("TestRunDialog", () => {
     });
   });
 
+  it("shows a label an admin defined as plain text, never as markup, and still links the card", async () => {
+    mockApi.on("get", "/automations/jobs/j1", () =>
+      done(
+        oneCard(
+          action({
+            kind: "link_relation",
+            code: "relation_linked",
+            refs: [{ id: "c9", name: "Ledger", type: "ITComponent" }],
+            params: { relation_type: "feeds" },
+          }),
+        ),
+      ),
+    );
+    const labels = { ...labelsFixture, relationNames: { ...labelsFixture.relationNames, feeds: "feeds <b> & <strong>core</strong>" } };
+    renderWithProviders(<TestRunDialog draft={DRAFT} ruleId="r1" useDraft={false} labels={labels} onClose={() => {}} />, {
+      route: "/admin/automations/rules/r1",
+    });
+    const link = await screen.findByRole("link", { name: "Ledger" });
+    expect(link.parentElement?.textContent).toBe("Add the relation feeds <b> & <strong>core</strong> to Ledger");
+    expect(link.parentElement?.querySelector("strong, b")).toBeNull();
+  });
+
+  it("names the field of a value that is not a single value, in the failure and in the refused rule", async () => {
+    mockApi.on("get", "/automations/jobs/j1", () =>
+      done(oneCard(action({ kind: "set_field", status: "failed", code: "value_invalid", params: { field: "criticality" } }))),
+    );
+    renderDialog();
+    expect(await screen.findByText("Could not do it: the value for Criticality must be a single value")).toBeInTheDocument();
+  });
+
+  it("names the field of a rule problem about its value", async () => {
+    mockApi.fail("post", "/automations/rules/r1/test-run", 422, {
+      problems: [{ code: "action_value_invalid", path: "actions[0].value", params: { field: "criticality" } }],
+    });
+    renderDialog();
+    expect(await screen.findByText("The value set for Criticality must be a single value, not a list or a group.")).toBeInTheDocument();
+  });
+
   it("offers to follow the run already going when the rule is busy", async () => {
     mockApi.fail("post", "/automations/rules/r1/test-run", 409, { error: "job_busy", job_id: "j9", job_kind: "simulate" });
     mockApi.on("get", "/automations/jobs/j9", () => done(resultFixture({ counters: { todos_created: 1 } })));

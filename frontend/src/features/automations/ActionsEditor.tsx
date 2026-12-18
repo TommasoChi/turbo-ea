@@ -83,14 +83,14 @@ function Controls({ index, count, locked, onMove, onRemove }: Pick<CardProps, "i
 }
 
 /** Every problem of an action, in words, each one kept. */
-function Problems({ problems }: { problems: AutomationProblem[] }) {
+function Problems({ problems, fieldNames }: { problems: AutomationProblem[]; fieldNames: Record<string, string> }) {
   const { t } = useTranslation("automations");
   return (
     <Box component="ul" sx={{ m: 0, mb: 1, pl: 2.5, color: "error.main" }}>
       {problems.map((p) => (
         <li key={`${p.code}:${p.path}`}>
           <Typography variant="body2" component="span">
-            {problemText(t, p)}
+            {problemText(t, p, fieldNames)}
           </Typography>
         </li>
       ))}
@@ -120,7 +120,7 @@ function ActionCard({ action, index, count, problems, authorable, canGrant, disa
         </Typography>
         {!disabled && <Controls index={index} count={count} locked={!authorable} onMove={onMove} onRemove={onRemove} />}
       </Box>
-      {problems.length > 0 && <Problems problems={problems} />}
+      {problems.length > 0 && <Problems problems={problems} fieldNames={labels.fieldNames} />}
       {authorable ? (
         children
       ) : (

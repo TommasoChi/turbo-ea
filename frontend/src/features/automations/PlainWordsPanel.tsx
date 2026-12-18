@@ -16,12 +16,14 @@ interface Props {
   sentence: string;
   /** What the client found and what the server last said, worded here and listed once. */
   problems: AutomationProblem[];
+  /** Field labels, to name the field a problem is about. */
+  fieldNames?: Record<string, string>;
   /** The page takes the click when it must prepare the field first (open a folded section); else the field is focused here. */
   onFocusPath?: (path: string) => void;
 }
 
 /** The anchor of the editor: the rule in plain words, then what is still to fix, each item taking you to its field. */
-export default function PlainWordsPanel({ sentence, problems, onFocusPath = focusField }: Props) {
+export default function PlainWordsPanel({ sentence, problems, fieldNames, onFocusPath = focusField }: Props) {
   const { t } = useTranslation("automations");
   return (
     <Card
@@ -48,7 +50,7 @@ export default function PlainWordsPanel({ sentence, problems, onFocusPath = focu
                   <ListItemIcon sx={{ minWidth: 28, mt: 0.5, color: "warning.dark" }}>
                     <Glyph icon="warning" size={18} />
                   </ListItemIcon>
-                  <ListItemText primary={problemText(t, p)} />
+                  <ListItemText primary={problemText(t, p, fieldNames)} />
                 </ListItemButton>
               ))}
             </List>

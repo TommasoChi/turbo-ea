@@ -1,6 +1,7 @@
 /** The sentences of a test run and of Run now, worded from the codes and counters a job's result holds. */
 import type { TFunction } from "i18next";
 import type { AutomationActionOutcome, AutomationScanResult } from "@/types";
+import { fieldWord } from "./problemWords";
 import type { SummaryLabels } from "./summary";
 
 type T = TFunction<["automations", "common"]>;
@@ -44,7 +45,7 @@ function wordsFor(t: T, labels: SummaryLabels, formatDate: (iso: string) => stri
   const date = text(p, "date");
   return {
     count: typeof p.count === "number" ? p.count : 0,
-    field: labels.fieldNames[`attributes.${text(p, "field")}`] ?? t("sum.unknownField"),
+    field: fieldWord(labels.fieldNames, p.field, t("sum.unknownField")),
     phase: t(`common:lifecycle.${text(p, "phase")}`, { defaultValue: t("value.phase") }),
     date: date ? formatDate(date) : "",
     subtype: labels.subtypeNames[text(p, "subtype")] ?? t("value.unnamedOption"),
@@ -54,15 +55,16 @@ function wordsFor(t: T, labels: SummaryLabels, formatDate: (iso: string) => stri
 }
 
 /** Why an action could not be done; a code the UI has no words for reads as a refusal. */
-export function failureText(t: T, action: AutomationActionOutcome): string {
+export function failureText(t: T, labels: SummaryLabels, action: AutomationActionOutcome): string {
   const max = action.params.max as number | undefined;
-  return t("testRun.couldNot", { reason: t(`failure.${action.code}`, { max, defaultValue: t("failure.unknown") }) });
+  const field = fieldWord(labels.fieldNames, action.params.field, t("sum.unknownField"));
+  return t("testRun.couldNot", { reason: t(`failure.${action.code}`, { max, field, defaultValue: t("failure.unknown") }) });
 }
 
 /** Sentences that name a card: written with a `<card/>` slot, and in a plain variant when the reader cannot see it. */
-const CARD_CODES = ["parent_set", "parent_unchanged", "relation_linked", "related_card_created"];
+export const CARD_CODES = ["parent_set", "parent_unchanged", "relation_linked", "related_card_created"];
 /** Sentences that name a risk or decision by its reference, when the result carries one. */
-const REFERENCE_CODES = ["risk_exists", "risk_raised", "risk_updated", "decision_exists", "decision_filed"];
+export const REFERENCE_CODES = ["risk_exists", "risk_raised", "risk_updated", "decision_exists", "decision_filed"];
 
 /** The sentence a successful action reads as: its key (the sentence may hold a `<card/>` slot) and the words it needs. */
 export function actionSentence(
