@@ -1734,6 +1734,19 @@ def test_an_unknown_trigger_kind_is_left_out_on_its_side_only():
     ]
 
 
+def test_an_unreleased_trigger_kind_is_left_out_like_an_unknown_one():
+    from app.services.automations import model
+
+    unreleased = next(iter(set(model.TRIGGER_KINDS) - model.RELEASED_TRIGGERS))
+    items = ac.automation_rule_items(
+        _rule(trigger={"kind": "card.created"}),
+        _rule(trigger={"kind": unreleased}),
+        _RULE_LABELS,
+        model.audit_codes(),
+    )
+    assert items == [{"kind": "automation.trigger_changed", "old_kind": "card.created"}]
+
+
 def _nest(*members, mode="any"):
     return {"mode": mode, "members": list(members)}
 

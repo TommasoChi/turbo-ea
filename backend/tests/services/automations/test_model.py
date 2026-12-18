@@ -1069,6 +1069,13 @@ class TestAuditCodes:
             c for c in codes if c.startswith(("attributes.", "stakeholders.", "relations."))
         }
 
+    def test_an_unreleased_trigger_kind_is_not_a_code_and_every_released_one_is(self):
+        unreleased = set(model.TRIGGER_KINDS) - model.RELEASED_TRIGGERS
+        assert unreleased
+        codes = model.audit_codes()
+        assert not unreleased & codes
+        assert model.RELEASED_TRIGGERS <= codes
+
 
 class TestFallbackUserProblem:
     def test_it_is_a_problem_code_and_the_body_the_settings_route_answers_with(self):

@@ -1117,11 +1117,12 @@ def _link_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
 
 
 def audit_codes() -> frozenset[str]:
-    """Every code the system itself names, whatever the subject type: trigger kinds, action kinds
-    and the built-in condition paths. The admin log passes on these and no other text."""
+    """Every code the system itself names, whatever the subject type: released trigger kinds,
+    action kinds and the built-in condition paths. The admin log passes on these and no other
+    text."""
     return frozenset(
         {
-            *TRIGGER_KINDS,
+            *RELEASED_TRIGGERS,
             *ACTION_KINDS,
             *CARD_FIELDS,
             *(f"lifecycle.{ph}" for ph in LIFECYCLE_PHASES),
