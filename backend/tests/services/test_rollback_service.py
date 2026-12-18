@@ -709,6 +709,62 @@ class TestExtensionTodoRollback:
         assert op["status"] == "skipped" and op["reason"] == "todo_is_system"
 
 
+class TestAutomationTodoRollback:
+    """A to-do an automation rule created (``data["origin"] == "automation"``)
+    is the batch's to take back, under the same conditions as an extension's."""
+
+    async def _todo(self, db, batch, *, origin, status="open", is_system=False):
+        from app.services.event_bus import event_bus
+
+        todo = Todo(description="Review", status=status, is_system=is_system)
+        db.add(todo)
+        await db.flush()
+        with _InBatch(batch):
+            await event_bus.publish(
+                "todo.created",
+                {"todo_id": str(todo.id), "description": "Review", "origin": origin},
+                db=db,
+            )
+        return todo
+
+    async def test_rollback_deletes_open_automation_todo(self, db, actor):
+        batch = await _open_batch(db, actor)
+        todo = await self._todo(db, batch, origin="automation")
+        todo_id = todo.id
+        plan = await plan_rollback(db, batch)
+        assert plan["unsupported_events"] == []
+        (op,) = plan["operations"]
+        assert op["op"] == "delete_todo" and op["todo_id"] == str(todo_id)
+        await execute_rollback(db, batch, actor.id)
+        assert (
+            await db.execute(select(Todo).where(Todo.id == todo_id))
+        ).scalar_one_or_none() is None
+
+    async def test_rollback_keeps_completed_automation_todo(self, db, actor):
+        batch = await _open_batch(db, actor)
+        todo = await self._todo(db, batch, origin="automation", status="done")
+        todo_id = todo.id
+        result = await execute_rollback(db, batch, actor.id)
+        (op,) = _ops(result, "delete_todo")
+        assert op["status"] == "skipped" and op["reason"] == "already_completed"
+        assert (await db.execute(select(Todo).where(Todo.id == todo_id))).scalar_one()
+
+    async def test_rollback_keeps_system_automation_todo(self, db, actor):
+        batch = await _open_batch(db, actor)
+        await self._todo(db, batch, origin="automation", is_system=True)
+        result = await execute_rollback(db, batch, actor.id)
+        (op,) = _ops(result, "delete_todo")
+        assert op["status"] == "skipped" and op["reason"] == "todo_is_system"
+
+    async def test_rollback_keeps_person_todo(self, db, actor):
+        batch = await _open_batch(db, actor)
+        todo = await self._todo(db, batch, origin="web")
+        plan = await plan_rollback(db, batch)
+        assert plan["operations"] == []
+        assert [e["event_type"] for e in plan["unsupported_events"]] == ["todo.created"]
+        assert (await db.execute(select(Todo).where(Todo.id == todo.id))).scalar_one()
+
+
 class TestConflicts:
     async def test_a_later_batch_touching_the_same_risk_conflicts(self, db, actor):
         card = await create_card(db, name="App")

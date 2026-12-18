@@ -425,9 +425,10 @@ def _impersonator_id(raw: str) -> uuid.UUID | None:
 
 
 def resolve_origin(origin: str | None, in_request: bool) -> str:
-    """The origin to stamp: the request's ``X-Turbo-EA-Origin`` (or an
-    extension's ``ext``) when set, else ``api`` for a request that sent none
-    and ``system`` for work outside any request (a background job)."""
+    """The origin to stamp: the request's ``X-Turbo-EA-Origin`` (an
+    extension's ``ext``, or ``automation`` for an automation rule) when set,
+    else ``api`` for a request that sent none and ``system`` for work outside
+    any request (a background job)."""
     if origin:
         return origin
     return "api" if in_request else "system"

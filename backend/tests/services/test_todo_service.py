@@ -39,6 +39,36 @@ def actor_of(user) -> TodoActor:
     return TodoActor(user_id=user.id, display_name=user.display_name)
 
 
+class TestAutomationOrigin:
+    def test_derive_origin_automation(self):
+        assert todo_service.derive_origin(Todo(description="x", external_source="automation")) == (
+            "automation"
+        )
+        assert todo_service.derive_origin(Todo(description="x", external_source="foo")) == (
+            "extension"
+        )
+        assert "automation" in todo_service.TODO_ORIGINS
+
+    async def test_create_todo_defers_notification(self, db, env):
+        deferred: list[dict] = []
+        todo = await todo_service.create_todo(
+            db,
+            actor_of(env["user"]),
+            description="Later",
+            assigned_to=env["other"].id,
+            deferred_notifications=deferred,
+        )
+        sent = (await db.execute(select(Notification))).scalars().all()
+        assert sent == []
+        assert len(deferred) == 1
+        (item,) = deferred
+        assert item["notif_type"] == "todo_assigned"
+        assert item["user_id"] == env["other"].id
+        assert item["link"] == "/todos"
+        assert item["data"]["todo_id"] == str(todo.id)
+        assert {"title", "message", "card_id"} <= item.keys()
+
+
 class TestCreate:
     async def test_create_basic(self, db, env):
         todo = await todo_service.create_todo(

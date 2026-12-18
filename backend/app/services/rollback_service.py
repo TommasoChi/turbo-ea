@@ -325,11 +325,11 @@ def _plan_survey_sent(event: Event, data: dict) -> dict[str, Any]:
 
 
 def _plan_todo_created(event: Event, data: dict) -> dict[str, Any]:
-    """Only a todo an extension wrote is the batch's to take back: a rule
-    that misfired on fifty cards left fifty requests nobody asked for. A
+    """Only a todo an extension or an automation rule wrote is the batch's to
+    take back: a rule that misfired on fifty cards left fifty requests nobody asked for. A
     human's todo, and the next occurrence core's own recurrence opened, keep
     the standing decline below."""
-    if not data.get("ext"):
+    if not data.get("ext") and data.get("origin") != "automation":
         return _unsupported(event, f"{event.event_type} is not reversed: {_DECLINED['todo.']}")
     if data.get("rolled_forward"):
         return _unsupported(

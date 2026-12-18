@@ -23331,7 +23331,8 @@
             "enum": [
               "manual",
               "compliance",
-              "extension"
+              "extension",
+              "automation"
             ],
             "title": "Source Type",
             "type": "string"

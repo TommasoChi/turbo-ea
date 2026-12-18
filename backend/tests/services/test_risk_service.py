@@ -130,3 +130,59 @@ def test_vocabularies_are_frozen_in_expected_order():
         "accepted",
         "closed",
     )
+
+
+# ---------------------------------------------------------------------------
+# deferred notifications and the automation source
+# ---------------------------------------------------------------------------
+
+
+async def test_sync_owner_todo_defers_notification(db):
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.models.risk import Risk
+    from app.services.risk_service import sync_owner_todo
+    from tests.conftest import create_user
+
+    owner = await create_user(db, email="own@test.com")
+    risk = Risk(title="R", reference="R-900", owner_id=owner.id, initial_level="high")
+    db.add(risk)
+    await db.flush()
+    deferred: list[dict] = []
+    await sync_owner_todo(
+        db, risk, actor_id=None, previous_owner=None, deferred_notifications=deferred
+    )
+    assert (await db.execute(select(Notification))).scalars().all() == []
+    (item,) = deferred
+    assert item["notif_type"] == "risk_assigned"
+    assert item["user_id"] == owner.id
+    assert item["data"]["risk_id"] == str(risk.id)
+    assert {"title", "message", "link", "card_id"} <= item.keys()
+
+
+async def test_create_risk_defers_notification(db):
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.services.risk_service import create_risk
+    from tests.conftest import create_user
+
+    owner = await create_user(db, email="own2@test.com")
+    deferred: list[dict] = []
+    await create_risk(
+        db, title="R", owner_id=owner.id, actor_id=None, deferred_notifications=deferred
+    )
+    assert (await db.execute(select(Notification))).scalars().all() == []
+    assert [d["notif_type"] for d in deferred] == ["risk_assigned"]
+
+
+async def test_create_risk_accepts_automation_source(db):
+    from app.schemas.risk import RiskOut
+    from app.services.risk_service import SOURCE_VALUES, create_risk, risk_to_dict
+
+    assert "automation" in SOURCE_VALUES
+    risk = await create_risk(db, title="R", source_type="automation", actor_id=None)
+    out = await risk_to_dict(db, risk)
+    assert out["source_type"] == "automation"
+    assert RiskOut(**out).source_type == "automation"

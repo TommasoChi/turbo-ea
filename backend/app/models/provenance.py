@@ -4,8 +4,8 @@
 write forwards the user's own token, so the person alone cannot tell a record
 an AI agent wrote from one typed in the web UI. ``created_via`` /
 ``updated_via`` carry the *channel* beside it: ``web``, ``mcp``, ``api``,
-``ext`` (an extension bridge) or ``system`` (work outside any request — a
-background job, the seeders, a startup task).
+``ext`` (an extension bridge), ``automation`` (an automation rule) or ``system``
+(work outside any request — a background job, the seeders, a startup task).
 
 The value comes from the same request contextvars the audit log stamps
 (``request_origin`` from ``X-Turbo-EA-Origin``, ``request_endpoint`` set by the
