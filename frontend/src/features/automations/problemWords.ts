@@ -15,7 +15,9 @@ export const fieldWord = (fieldNames: Names | undefined, key: unknown, unnamed: 
  */
 export function problemText(t: TFunction<"automations">, p: AutomationProblem, fieldNames?: Names): string {
   const noType = p.code === "card_type_unknown" && !p.params?.subject_type;
-  return t(noType ? "when.cardTypeMissing" : `problems.${p.code}`, {
+  // Only a group's own path (`conditions`, `conditions.members[i]`...) is a group too large; any other place is a list too long.
+  const list = p.code === "too_many_members" && !/^conditions(\.members\[\d+\])*$/.test(p.path);
+  return t(noType ? "when.cardTypeMissing" : list ? "value.tooMany" : `problems.${p.code}`, {
     max: p.params?.max as number | undefined,
     field: fieldWord(fieldNames, p.params?.field, t("sum.unknownField")),
     defaultValue: t("problems.unknown"),

@@ -90,6 +90,15 @@ describe("RuleEditorPage test run", () => {
     expect(call.body).toMatchObject({ name: "Application without an owner!", rule_id: "r1" });
   });
 
+  it("words a cost field the caller may not see when the draft's test run is refused", async () => {
+    mockApi.fail("post", "/automations/rules/test-run", 422, { problems: [{ code: "cost_view_required", path: "actions[0]", params: {} }] });
+    const { user } = renderEditor("/admin/automations/rules/r1");
+    await user.type(await screen.findByRole("textbox", { name: "Rule name" }), "!");
+    await user.click(await testButton());
+    const dialog = await screen.findByRole("dialog", { name: "Test run" });
+    expect(await within(dialog).findByText(/not allowed to see costs/)).toBeInTheDocument();
+  });
+
   it("tests a rule that was never saved without a rule id", async () => {
     const { user } = renderEditor("/admin/automations/rules/new");
     await user.click(await testButton());

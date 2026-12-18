@@ -168,6 +168,29 @@ describe("RuleEditorPage", () => {
     expect(screen.getByText("1 thing to fix")).toBeInTheDocument();
   });
 
+  it("shows a refused save that belongs to no part of the rule, with the refused notice", async () => {
+    mockApi.fail("put", "/automations/rules/r1", 422, { problems: [{ code: "read_scope_restricted", path: "", params: {} }] });
+    const { user } = renderEditor();
+    await user.type(await nameBox(), "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const item = await screen.findByRole("button", { name: /Some cards are hidden from you/ });
+    expect(screen.getByText("The rule was not saved: 1 thing to fix.")).toBeInTheDocument();
+    await user.click(item);
+    expect(screen.getByRole("heading", { name: /Application without an owner|Edit/ })).toBeInTheDocument();
+  });
+
+  it("words a cost field a condition uses that the caller may not see", async () => {
+    const row = { field: "name", op: "is", value: "x" };
+    mockApi.on("get", "/automations/rules/r1", { ...RULE, conditions: { mode: "all", members: [row] } });
+    mockApi.fail("put", "/automations/rules/r1", 422, { problems: [{ code: "cost_view_required", path: "conditions.members[0]", params: {} }] });
+    const { user } = renderEditor();
+    await user.type(await nameBox(), "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const item = await screen.findByRole("button", { name: /not allowed to see costs/ });
+    expect(screen.getByText("The rule was not saved: 1 thing to fix.")).toBeInTheDocument();
+    await user.click(item);
+  });
+
   it("is read-only without the manage permission", async () => {
     const hidden = { field: "name", op: "is", value: "x" };
     mockApi.on("get", "/automations/rules/r1", { ...RULE, conditions: { mode: "all", members: [hidden] } });

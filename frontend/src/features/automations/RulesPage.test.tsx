@@ -219,6 +219,19 @@ describe("RulesPage", () => {
     expect(await screen.findByText("Could not turn the rule off: Add at least one action.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["read_scope_restricted", "", /Some cards are hidden from you/],
+    ["cost_view_required", "actions[0]", /not allowed to see costs/],
+  ])("words a turn-on refused with %s and leaves the switch off", async (code, path, words) => {
+    const { user } = renderPage();
+    await screen.findByText("Owner check");
+    mockApi.fail("post", "/automations/rules/b/enabled", 422, { problems: [{ code, path, params: {} }] });
+    await user.click(within(cards()[1]).getByRole("switch"));
+    await user.click(await screen.findByRole("button", { name: "Turn on now" }));
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    await waitFor(() => expect(within(cards()[1]).getByRole("switch")).not.toBeChecked());
+  });
+
   it("opens the editor with ?test=1 when Test it first is chosen", async () => {
     const { user } = renderPage();
     await screen.findByText("Owner check");

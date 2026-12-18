@@ -138,6 +138,15 @@ describe("RunNowDialog", () => {
     expect(await screen.findByText(/not allowed to set up an action that assigns or removes stakeholder roles/)).toBeInTheDocument();
   });
 
+  it("words a cost field the caller may not change when Run now is refused", async () => {
+    mockApi.fail("post", "/automations/rules/r1/run", 422, {
+      problems: [{ code: "cost_edit_required", path: "actions[0]", params: {} }],
+    });
+    const { user } = renderDialog();
+    await user.click(screen.getByRole("button", { name: "Run now" }));
+    expect(await screen.findByText(/not allowed to change costs/)).toBeInTheDocument();
+  });
+
   it("asks to turn a paused rule on first", async () => {
     mockApi.fail("post", "/automations/rules/r1/run", 409, { error: "rule_paused" });
     const { user } = renderDialog();

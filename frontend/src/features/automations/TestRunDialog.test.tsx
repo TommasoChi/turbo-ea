@@ -437,6 +437,15 @@ describe("TestRunDialog", () => {
     spy.mockRestore();
   });
 
+  it("words a cost field the caller may not see when the test run is refused", async () => {
+    mockApi.fail("post", "/automations/rules/r1/test-run", 422, {
+      problems: [{ code: "cost_view_required", path: "actions[0]", params: {} }],
+    });
+    renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/not allowed to see costs/)).toBeInTheDocument();
+  });
+
   it("says a failed job failed", async () => {
     mockApi.on("get", "/automations/jobs/j1", () => jobFixture({ state: "failed", error: "scan_failed" }));
     renderDialog();
