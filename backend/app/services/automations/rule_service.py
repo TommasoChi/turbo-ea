@@ -77,6 +77,13 @@ def require_role_grant(rule: dict, *, can_grant_roles: bool) -> None:
         raise RuleInvalid(problems)
 
 
+def require_full_read_scope(scope: CardReadScope) -> None:
+    """Refuse (``read_scope_restricted``) a caller who cannot read every card: a rule's unattended
+    runs read every card of its type, so such a caller may neither save a rule nor switch one on."""
+    if not scope.is_unrestricted(mode="module"):
+        raise RuleInvalid([model.read_scope_restricted_problem()])
+
+
 async def _raw_ref_problems(
     db: AsyncSession, scope: CardReadScope, definition: dict
 ) -> list[model.Problem]:
@@ -129,10 +136,12 @@ async def save(
 ) -> tuple[dict, dict | None]:
     """Create (``rule_id`` None) or replace a rule; returns ``(saved row, the row it replaced)``.
 
-    A rule that hands out roles needs ``can_grant_roles``; a rule of the wrong shape or size is
-    never stored; a card must be one the caller can read, or the token of one the rule holds; a rule
-    with other problems is saved only while it stays off.
+    A caller whose read scope misses a card cannot save; a rule that hands out roles needs
+    ``can_grant_roles``; a rule of the wrong shape or size is never stored; a card must be one the
+    caller can read, or the token of one the rule holds; a rule with other problems is saved only
+    while it stays off.
     """
+    require_full_read_scope(scope)
     require_role_grant(payload, can_grant_roles=can_grant_roles)
     stored = None
     if rule_id is not None:
@@ -159,13 +168,16 @@ async def set_enabled(
     *,
     user_id: uuid.UUID,
     can_grant_roles: bool,
+    scope: CardReadScope,
 ) -> dict:
-    """Switch a rule on (re-validated) or off. Switching a role-granting rule on needs the grant."""
+    """Switch a rule on (re-validated) or off. Switching on needs a read scope over every card,
+    and the grant when the rule hands out roles."""
     stored = await repository.get_rule(db, rule_id)
     if stored is None:
         raise RuleNotFound
     rule = as_rule(stored)
     if enabled:
+        require_full_read_scope(scope)
         require_role_grant(rule, can_grant_roles=can_grant_roles)
         problems, _ = await check(rule, can_grant_roles=can_grant_roles)
         if problems:

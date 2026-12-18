@@ -1085,3 +1085,7 @@ class TestFallbackUserProblem:
             "path": "fallback_user_id",
             "params": {},
         }
+
+
+def test_read_scope_restricted_is_a_known_problem_code():
+    assert "read_scope_restricted" in model.PROBLEM_CODES

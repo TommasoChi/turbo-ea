@@ -291,6 +291,7 @@ PROBLEM_CODES = frozenset(
         "trigger_invalid",
         "not_available",
         "role_permission_required",
+        "read_scope_restricted",
         "cron_required",
         "cron_invalid",
         "relation_not_reaching",
@@ -362,6 +363,11 @@ def _p(code: str, path: str, **params: Any) -> Problem:
 def unknown_card_ref(path: str) -> Problem:
     """A hidden-card token that stands for no card the saved rule names."""
     return _p("card_ref_unknown", path)
+
+
+def read_scope_restricted_problem() -> Problem:
+    """The caller's read scope does not cover every card, so they may not save or enable a rule."""
+    return _p("read_scope_restricted", "")
 
 
 def fallback_user_problem() -> Problem:

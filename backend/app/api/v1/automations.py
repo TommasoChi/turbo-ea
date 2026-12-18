@@ -275,6 +275,7 @@ async def set_rule_enabled(
             body.enabled,
             user_id=user.id,
             can_grant_roles=await _can_grant_roles(db, user),
+            scope=scope,
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None

@@ -8,8 +8,11 @@ import pytest
 from sqlalchemy import select
 
 from app.models.audit_log import AuditLogEntry
+from app.models.card_type import CardType
 from app.services.automations import repository as repo
+from app.services.automations import scan_jobs
 from app.services.automations.model import MAX_NAME_LENGTH
+from app.services.permission_service import PermissionService
 from tests.api.automations_support import (  # noqa: F401 - fixtures
     automation_rule_sessions,
     automation_world,
@@ -38,6 +41,12 @@ async def make_rule(client, world, who="admin", **changes) -> dict:
     resp = await client.post(f"{URL}/rules", json=rule_body(**changes), headers=world.headers[who])
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+async def draft(client, headers, body, rule_id=None):
+    """A test run of ``body``: the path a caller who cannot read every card has left for a rule."""
+    extra = {"rule_id": str(rule_id)} if rule_id else {}
+    return await client.post(f"{URL}/rules/test-run", json={**body, **extra}, headers=headers)
 
 
 async def audit_actions(db) -> list[str]:
@@ -457,7 +466,9 @@ async def test_a_reader_without_access_sees_a_token_and_never_the_id(client, wor
     assert again["actions"][0]["target"]["hidden"] == token
 
 
-async def test_sending_the_token_back_keeps_the_stored_id(client, world, db):
+async def test_a_draft_sending_the_token_back_is_accepted_and_keeps_the_stored_id(
+    client, world, db
+):
     secret = await create_card(db, card_type="Secret", name="Vault")
     rule = await hidden_ref_rule(client, world, secret)
     await hide_secret_from(db, "manager")
@@ -468,11 +479,11 @@ async def test_sending_the_token_back_keeps_the_stored_id(client, world, db):
         conditions=detail["conditions"],
         actions=detail["actions"],
     )
-    resp = await client.put(f"{URL}/rules/{rule['id']}", json=body, headers=headers)
-    assert resp.status_code == 200, resp.text
+    resp = await draft(client, headers, body, rule["id"])
+    assert resp.status_code == 202, resp.text
     assert str(secret.id) not in resp.text
+    await scan_jobs.wait(resp.json()["job_id"])
     stored = await repo.get_rule(db, rule["id"])
-    assert stored["name"] == "Edited by someone who cannot see the card"
     assert stored["definition"]["actions"][0]["target"] == {
         "kind": "card",
         "card_id": str(secret.id),
@@ -833,10 +844,10 @@ async def test_a_raw_id_of_a_hidden_card_is_refused_like_an_unknown_one(client, 
     secret = await create_card(db, card_type="Secret", name="Vault")
     rule = await hidden_ref_rule(client, world, secret)  # the rule already stores that id
     await hide_secret_from(db, "manager")
-    headers, url = world.headers["manager"], f"{URL}/rules/{rule['id']}"
-    hidden = await client.put(url, json=rule_body(actions=link_to(str(secret.id))), headers=headers)
-    unknown = await client.put(
-        url, json=rule_body(actions=link_to(str(uuid.uuid4()))), headers=headers
+    headers = world.headers["manager"]
+    hidden = await draft(client, headers, rule_body(actions=link_to(str(secret.id))), rule["id"])
+    unknown = await draft(
+        client, headers, rule_body(actions=link_to(str(uuid.uuid4()))), rule["id"]
     )
     assert hidden.status_code == unknown.status_code == 422
     assert hidden.text == unknown.text  # nothing tells a hidden card from a missing one
@@ -854,24 +865,18 @@ async def test_a_raw_hidden_id_in_a_condition_is_refused(client, world, db):
             "members": [{"field": "parent_id", "op": "is", "value": str(secret.id)}],
         }
     )
-    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["manager"])
+    resp = await draft(client, world.headers["manager"], body)
     assert resp.status_code == 422
     assert resp.json()["detail"]["problems"] == [
         {"code": "card_ref_unknown", "path": "conditions.members[0].value", "params": {}}
     ]
-    assert await repo.list_rules(db) == []
 
 
 async def test_a_new_rule_with_a_raw_hidden_id_is_refused(client, world, db):
     secret = await create_card(db, card_type="Secret", name="Vault")
     await hide_secret_from(db, "manager")
-    resp = await client.post(
-        f"{URL}/rules",
-        json=rule_body(actions=link_to(str(secret.id))),
-        headers=world.headers["manager"],
-    )
+    resp = await draft(client, world.headers["manager"], rule_body(actions=link_to(str(secret.id))))
     assert resp.status_code == 422 and resp.json() == CARD_REF_UNKNOWN
-    assert await repo.list_rules(db) == []
 
 
 async def test_a_kept_token_cannot_confirm_a_guessed_id(client, world, db):
@@ -882,7 +887,7 @@ async def test_a_kept_token_cannot_confirm_a_guessed_id(client, world, db):
     detail = (await client.get(url, headers=headers)).json()
     guess = link_to(str(secret.id))[0]
     body = rule_body(conditions=detail["conditions"], actions=[*detail["actions"], guess])
-    resp = await client.put(url, json=body, headers=headers)
+    resp = await draft(client, headers, body, rule["id"])
     assert resp.status_code == 422
     assert resp.json()["detail"]["problems"] == [
         {"code": "card_ref_unknown", "path": "actions[1].target", "params": {}}
@@ -1126,8 +1131,8 @@ async def test_a_token_moved_from_a_condition_to_an_action_is_refused(client, wo
     detail = (await client.get(url, headers=headers)).json()
     token = detail["conditions"]["members"][0]["value"].removeprefix("hidden:")
     action = {**moved, "target": {"kind": "card", "hidden": token}}
-    resp = await client.put(
-        url, json=rule_body(conditions=detail["conditions"], actions=[action]), headers=headers
+    resp = await draft(
+        client, headers, rule_body(conditions=detail["conditions"], actions=[action]), rule["id"]
     )
     assert resp.status_code == 422 and resp.json() == CARD_REF_UNKNOWN
     stored = await repo.get_rule(db, rule["id"])
@@ -1135,7 +1140,7 @@ async def test_a_token_moved_from_a_condition_to_an_action_is_refused(client, wo
     assert stored["definition"]["actions"] == rule_body()["actions"]
 
 
-async def test_reordering_actions_that_hold_tokens_keeps_them(client, world, db):
+async def test_a_draft_reordering_actions_that_hold_tokens_is_accepted(client, world, db):
     secret = await create_card(db, card_type="Secret", name="Vault")
     held = [
         {"kind": "set_parent", "target": {"kind": "card", "card_id": str(secret.id)}},
@@ -1147,13 +1152,13 @@ async def test_reordering_actions_that_hold_tokens_keeps_them(client, world, db)
     detail = (await client.get(url, headers=headers)).json()
     assert detail["actions"][0]["target"]["hidden"] != detail["actions"][1]["target"]["hidden"]
     swapped = list(reversed(detail["actions"]))
-    resp = await client.put(
-        url, json=rule_body(conditions=detail["conditions"], actions=swapped), headers=headers
+    resp = await draft(
+        client, headers, rule_body(conditions=detail["conditions"], actions=swapped), rule["id"]
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 202, resp.text
+    await scan_jobs.wait(resp.json()["job_id"])
     stored = await repo.get_rule(db, rule["id"])
-    assert [a["target"]["card_id"] for a in stored["definition"]["actions"]] == [str(secret.id)] * 2
-    assert [a["kind"] for a in stored["definition"]["actions"]] == ["link_relation", "set_parent"]
+    assert [a["kind"] for a in stored["definition"]["actions"]] == ["set_parent", "link_relation"]
 
 
 async def test_a_draft_of_a_saved_rule_refuses_a_token_moved_to_another_role(client, world, db):
@@ -1243,12 +1248,11 @@ async def test_a_raw_hidden_id_in_a_change_condition_is_refused(client, world, d
             "members": [{"field": "change.parent_id", "op": "changed_to", "value": str(secret.id)}],
         },
     )
-    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["manager"])
+    resp = await draft(client, world.headers["manager"], body)
     assert resp.status_code == 422
     assert resp.json()["detail"]["problems"] == [
         {"code": "card_ref_unknown", "path": "conditions.members[0].value", "params": {}}
     ]
-    assert await repo.list_rules(db) == []
 
 
 # --- settings write is one transaction and only logs a change ----------------------------
@@ -1296,3 +1300,86 @@ def test_the_spec_documents_the_problem_and_busy_bodies():
     assert paused["properties"]["detail"]["$ref"].endswith("/RulePausedBody")
     for path in ("/rules/test-run", "/rules/{rule_id}/test-run"):
         assert schema(path, "post", "409") == "JobBusyDetail", path
+
+
+# --- a caller whose read scope does not cover every card ----------------------------
+
+SCOPE_REFUSED = {
+    "detail": {"problems": [{"code": "read_scope_restricted", "path": "", "params": {}}]}
+}
+
+
+async def hide_web_applications_from(db, role_key: str) -> None:
+    ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+    ct.role_permissions = {role_key: {"inventory.view": {"value": False, "subtypes": ["web"]}}}
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+
+
+async def test_a_restricted_caller_cannot_save_a_rule(client, world, db):
+    stored = await make_rule(client, world, "admin", name="Kept")
+    await hide_secret_from(db, "manager")
+    created = await client.post(
+        f"{URL}/rules", json=rule_body(name="New"), headers=world.headers["manager"]
+    )
+    assert created.status_code == 422 and created.json() == SCOPE_REFUSED
+    assert [r["name"] for r in await repo.list_rules(db)] == ["Kept"]
+
+    changed = await client.put(
+        f"{URL}/rules/{stored['id']}",
+        json=rule_body(name="Changed", actions=[]),
+        headers=world.headers["manager"],
+    )
+    assert changed.status_code == 422 and changed.json() == SCOPE_REFUSED
+    assert (await repo.get_rule(db, uuid.UUID(stored["id"])))["name"] == "Kept"
+
+
+async def test_a_restricted_caller_cannot_switch_a_rule_on(client, world, db):
+    rule = await make_rule(client, world, "admin")
+    await hide_secret_from(db, "manager")
+    resp = await client.post(
+        f"{URL}/rules/{rule['id']}/enabled",
+        json={"enabled": True},
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 422 and resp.json() == SCOPE_REFUSED
+    assert (await repo.get_rule(db, uuid.UUID(rule["id"])))["enabled"] is False
+
+
+async def test_a_restricted_caller_may_still_switch_off_delete_and_test_run(client, world, db):
+    rule = await make_rule(client, world, "admin", enabled=True)
+    await hide_secret_from(db, "manager")
+    headers = world.headers["manager"]
+    off = await client.post(
+        f"{URL}/rules/{rule['id']}/enabled", json={"enabled": False}, headers=headers
+    )
+    assert off.status_code == 200 and off.json()["enabled"] is False
+    draft = await client.post(f"{URL}/rules/test-run", json=rule_body(), headers=headers)
+    assert draft.json() != SCOPE_REFUSED
+    gone = await client.delete(f"{URL}/rules/{rule['id']}", headers=headers)
+    assert gone.status_code == 204
+
+
+async def test_a_subtype_deny_restricts_the_caller_too(client, world, db):
+    await hide_web_applications_from(db, "manager")
+    resp = await client.post(f"{URL}/rules", json=rule_body(), headers=world.headers["manager"])
+    assert resp.status_code == 422 and resp.json() == SCOPE_REFUSED
+
+
+async def test_a_restricted_caller_is_refused_before_the_rules_own_problems(client, world, db):
+    await hide_secret_from(db, "manager")
+    resp = await client.post(
+        f"{URL}/rules", json=rule_body(actions=[], enabled=True), headers=world.headers["manager"]
+    )
+    assert resp.status_code == 422 and resp.json() == SCOPE_REFUSED
+
+
+async def test_the_same_role_without_the_deny_saves_and_switches_on(client, world, db):
+    made = await client.post(f"{URL}/rules", json=rule_body(), headers=world.headers["manager"])
+    assert made.status_code == 201
+    on = await client.post(
+        f"{URL}/rules/{made.json()['id']}/enabled",
+        json={"enabled": True},
+        headers=world.headers["manager"],
+    )
+    assert on.status_code == 200 and on.json()["enabled"] is True
