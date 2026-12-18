@@ -369,12 +369,6 @@ describe("RuleEditorPage", () => {
     expect(screen.getByRole("button", { name: "Turn on" })).toBeDisabled();
   });
 
-  it("offers a Test run it does not run yet", async () => {
-    renderEditor();
-    await nameBox();
-    expect(screen.getByRole("button", { name: "Test run" })).toBeDisabled();
-  });
-
   describe("the Then step", () => {
     const archive = { kind: "archive_card", confirm: false, cascade_children: false };
 

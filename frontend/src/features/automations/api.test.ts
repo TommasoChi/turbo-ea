@@ -47,6 +47,19 @@ describe("automations api", () => {
     expect(api.post).toHaveBeenCalledWith("/automations/rules/r1/run", { again: false });
   });
 
+  it("a draft test run names the saved rule only when there is one", async () => {
+    await a.startDraftTestRun(draft, "r1");
+    expect(api.post).toHaveBeenLastCalledWith("/automations/rules/test-run", { name: "n", rule_id: "r1" });
+    await a.startDraftTestRun(draft);
+    expect(api.post).toHaveBeenLastCalledWith("/automations/rules/test-run", draft);
+  });
+
+  it("getJob hands the abort signal to the request", async () => {
+    const signal = new AbortController().signal;
+    await a.getJob("j1", signal);
+    expect(api.get).toHaveBeenCalledWith("/automations/jobs/j1", { signal });
+  });
+
   it("listRuns sends only the filters given", async () => {
     await a.listRuns({ rule_id: "r1", state: "failed", limit: 50 });
     expect(api.get).toHaveBeenCalledWith("/automations/runs?rule_id=r1&state=failed&limit=50");

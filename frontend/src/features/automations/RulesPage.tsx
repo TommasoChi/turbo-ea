@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Checkbox from "@mui/material/Checkbox";
 import CircularProgress from "@mui/material/CircularProgress";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
@@ -12,7 +11,6 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import FormControl from "@mui/material/FormControl";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
@@ -27,10 +25,11 @@ import { useApiQuery } from "@/hooks/useApiQuery";
 import { hasPermission } from "@/components/RequirePermission";
 import { compareByRank } from "@/lib/searchRank";
 import type { AutomationRule } from "@/types";
-import { createRule, deleteRule, clearHolds, getVocabulary, rulesPath, setEnabled, startRun } from "./api";
+import { createRule, deleteRule, clearHolds, getVocabulary, rulesPath, setEnabled } from "./api";
 import { useSentenceLabels, useSentenceNames } from "./useSentenceNames";
 import { draftFromRule } from "./ruleModel";
 import RuleCard, { type RuleMenuAction } from "./RuleCard";
+import RunNowDialog from "./RunNowDialog";
 import { summarize } from "./summary";
 import TurnOnDialog from "./TurnOnDialog";
 import Glyph from "./Glyph";
@@ -46,7 +45,7 @@ const MATCHES: Record<Status, (r: AutomationRule) => boolean> = {
   attention: needsAttention,
 };
 
-type Pending = { kind: "delete" | "again" | "run"; rule: AutomationRule };
+type Pending = { kind: "delete" | "again"; rule: AutomationRule };
 type Notice = { severity: "success" | "error"; text: string };
 
 /** The rules a status tab, a card type and the search box leave, best match first while searching. */
@@ -67,26 +66,18 @@ function filterRules(
 
 interface PendingDialogProps {
   pending: Pending | null;
-  includeActed: boolean;
-  onIncludeActed: (v: boolean) => void;
   onClose: () => void;
   onConfirm: () => void;
 }
 
-/** The confirmation for Delete, Let it act again and Run now. */
-function PendingDialog({ pending, includeActed, onIncludeActed, onClose, onConfirm }: PendingDialogProps) {
+/** The confirmation for Delete and Let it act again. */
+function PendingDialog({ pending, onClose, onConfirm }: PendingDialogProps) {
   const { t } = useTranslation(["automations", "common"]);
   return (
     <Dialog open={!!pending} onClose={onClose} maxWidth="xs" fullWidth disableRestoreFocus>
       <DialogTitle>{pending && t(`${pending.kind}.title`)}</DialogTitle>
       <DialogContent>
         <DialogContentText>{pending && t(`${pending.kind}.body`, { name: pending.rule.name })}</DialogContentText>
-        {pending?.kind === "run" && (
-          <FormControlLabel
-            control={<Checkbox checked={includeActed} onChange={(e) => onIncludeActed(e.target.checked)} />}
-            label={t("run.include")}
-          />
-        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t("common:actions.cancel")}</Button>
@@ -123,7 +114,7 @@ export default function RulesPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [turnOn, setTurnOn] = useState<AutomationRule | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [includeActed, setIncludeActed] = useState(false);
+  const [running, setRunning] = useState<AutomationRule | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const { data, loading, error, refetch } = useApiQuery<AutomationRule[]>(rulesPath);
@@ -187,7 +178,7 @@ export default function RulesPage() {
       }
       return;
     }
-    setIncludeActed(false);
+    if (action === "run") return setRunning(rule);
     setPending({ kind: action, rule });
   };
 
@@ -200,15 +191,12 @@ export default function RulesPage() {
         await deleteRule(rule.id);
         setNotice({ severity: "success", text: t("notice.deleted") });
         reload();
-      } else if (kind === "again") {
+      } else {
         const { cleared } = await clearHolds(rule.id);
         setNotice({ severity: "success", text: t("notice.cleared", { count: cleared }) });
-      } else {
-        await startRun(rule.id, includeActed);
-        setNotice({ severity: "success", text: t("notice.runStarted") });
       }
     } catch (e) {
-      fail({ delete: "notice.deleteFailed", again: "notice.clearFailed", run: "notice.runFailed" }[kind], e);
+      fail({ delete: "notice.deleteFailed", again: "notice.clearFailed" }[kind], e);
     }
   };
 
@@ -308,11 +296,19 @@ export default function RulesPage() {
       />
       <PendingDialog
         pending={pending}
-        includeActed={includeActed}
-        onIncludeActed={setIncludeActed}
         onClose={() => setPending(null)}
         onConfirm={confirmPending}
       />
+      {running && (
+        <RunNowDialog
+          ruleId={running.id}
+          ruleName={running.name}
+          onClose={() => {
+            setRunning(null);
+            reload();
+          }}
+        />
+      )}
       {notice && (
         <Snackbar open autoHideDuration={6000} onClose={() => setNotice(null)}>
           <Alert severity={notice.severity} onClose={() => setNotice(null)}>

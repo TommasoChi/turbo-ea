@@ -1,0 +1,71 @@
+/** The sentences of a test run and of Run now, worded from the codes and counters a job's result holds. */
+import type { TFunction } from "i18next";
+import type { AutomationActionOutcome, AutomationScanResult } from "@/types";
+import type { SummaryLabels } from "./summary";
+
+type T = TFunction<["automations", "common"]>;
+export type JobMode = "test" | "run";
+
+/** The counters a finished scan carries, in the order they are worded. */
+const COUNTERS = [
+  "cards_updated",
+  "cards_created",
+  "relations_created",
+  "cards_archived",
+  "stakeholders_assigned",
+  "stakeholders_removed",
+  "todos_created",
+  "risks_created",
+  "risks_updated",
+  "decisions_created",
+];
+
+/** "a", "a and b", "a, b and c": the sentence's own joiners, so a translator owns the punctuation. */
+function join(t: T, parts: string[]): string {
+  if (parts.length < 2) return parts[0] ?? "";
+  const head = parts.slice(1, -1).reduce((acc, x) => t("sum.list", { a: acc, b: x }), parts[0]);
+  return t("sum.and", { a: head, b: parts[parts.length - 1] });
+}
+
+/** "It would update 3 cards and raise 2 risks." (a test run), "It updated 3 cards." (Run now), or that nothing changed. */
+export function countsSentence(t: T, result: AutomationScanResult, mode: JobMode): string {
+  const tense = mode === "test" ? "would" : "did";
+  const parts = COUNTERS.filter((k) => (result.counters[k] ?? 0) > 0).map((k) =>
+    t(`counts.${tense}.${k}`, { count: result.counters[k] }),
+  );
+  if (!parts.length) return t(mode === "test" ? "testRun.nothing" : "runResult.nothing");
+  return t(mode === "test" ? "testRun.would" : "runResult.did", { list: join(t, parts) });
+}
+
+const text = (params: Record<string, unknown>, key: string) => (typeof params[key] === "string" ? (params[key] as string) : "");
+
+/** The names an action's sentence needs, from the identifiers in its parameters; one that cannot be named reads as a neutral phrase. */
+function wordsFor(t: T, labels: SummaryLabels, formatDate: (iso: string) => string, p: Record<string, unknown>) {
+  const date = text(p, "date");
+  return {
+    count: typeof p.count === "number" ? p.count : 0,
+    field: labels.fieldNames[`attributes.${text(p, "field")}`] ?? t("sum.unknownField"),
+    phase: t(`common:lifecycle.${text(p, "phase")}`, { defaultValue: t("value.phase") }),
+    date: date ? formatDate(date) : "",
+    subtype: labels.subtypeNames[text(p, "subtype")] ?? t("value.unnamedOption"),
+    role: labels.roleNames[text(p, "role")] ?? t("names.role"),
+    relation: labels.relationNames[text(p, "relation_type")] ?? t("names.relation"),
+  };
+}
+
+/** What one action would do, or why it could not; a code the UI has no words for reads as a refusal. */
+export function actionText(
+  t: T,
+  labels: SummaryLabels,
+  formatDate: (iso: string) => string,
+  action: AutomationActionOutcome,
+): string {
+  if (action.status === "failed") {
+    const max = action.params.max as number | undefined;
+    return t("testRun.couldNot", { reason: t(`failure.${action.code}`, { max, defaultValue: t("failure.unknown") }) });
+  }
+  return t(`action.${action.code}`, wordsFor(t, labels, formatDate, action.params));
+}
+
+/** A risk or decision reference, when the result carries one. */
+export const referenceOf = (action: AutomationActionOutcome) => text(action.params, "reference");

@@ -5187,12 +5187,56 @@ export interface AutomationRun {
   summary: Record<string, unknown>;
 }
 
-export interface AutomationJob {
+/** A card a result names; the server leaves out the ones the reader may not see. `id` is empty for a card a test run would create. */
+export interface AutomationResultCard {
   id: string;
+  name: string;
+  type: string;
+}
+
+/** What one action did, or would do: a code the UI words, never shows. */
+export interface AutomationActionOutcome {
+  kind: string;
+  status: "would" | "done" | "failed";
+  code: string;
+  refs: AutomationResultCard[];
+  params: Record<string, unknown>;
+}
+
+/** One card the rule matched. */
+export interface AutomationReport {
+  subject_id: string | null;
+  subject_name: string | null;
+  fired: boolean;
+  skipped_reason: string | null;
+  actions: AutomationActionOutcome[];
+}
+
+/** What a finished scan holds: counters by name, a few reports and an optional note code. */
+export interface AutomationScanResult {
+  scanned: number;
+  matched: number;
+  fired: number;
+  failed: number;
+  counters: Record<string, number>;
+  reports: AutomationReport[];
+  note: string | null;
+  truncated: boolean;
+}
+
+/** A test run or Run now, as `GET /automations/jobs/{id}` answers it. `kind` is a code (`simulate` is a test run). */
+export interface AutomationJob {
+  job_id: string;
+  rule_id: string;
   kind: string;
   state: "running" | "done" | "failed";
-  result: Record<string, unknown> | null;
-  error: AutomationProblem | null;
+  /** `{scanned, total, matched, fired}` while it runs; empty until the first card. */
+  progress: { scanned?: number; total?: number; matched?: number; fired?: number };
+  result: AutomationScanResult | null;
+  /** A code, set when `state` is `failed`. */
+  error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
 }
 
 export interface AutomationOverview {

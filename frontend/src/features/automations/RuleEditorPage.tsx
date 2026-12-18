@@ -3,7 +3,6 @@
  * steps (When, If, Then) with the rule read back in words beside them.
  *
  * Contract with the Rules list: `?test=1` on the URL means "open the rule and start a test run at once".
- * The Test run button is rendered here and held back until a run can be started from the page.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router";
@@ -20,7 +19,6 @@ import Snackbar from "@mui/material/Snackbar";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { ApiError } from "@/api/client";
 import { hasPermission } from "@/components/RequirePermission";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
@@ -28,26 +26,18 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import type { AutomationAction, AutomationProblem, AutomationRule, AutomationRuleDraft, AutomationVocabulary, TagGroup } from "@/types";
 import ActionsEditor from "./ActionsEditor";
-import { createRule, rulePath, setEnabled, updateRule } from "./api";
+import { createRule, problemsOf, rulePath, setEnabled, updateRule } from "./api";
 import ConditionBuilder from "./ConditionBuilder";
 import { focusField } from "./focusField";
 import Glyph from "./Glyph";
 import PlainWordsPanel from "./PlainWordsPanel";
+import TestRunDialog from "./TestRunDialog";
 import { clientProblems, draftFromRule, emptyDraft, isUnder, toPayload } from "./ruleModel";
 import { summarize, type SummaryLabels } from "./summary";
 import { useSentenceLabels, useSentenceNames } from "./useSentenceNames";
 import WhenStep from "./WhenStep";
 
 const BASE = "/admin/automations";
-
-const isProblem = (p: unknown): p is AutomationProblem =>
-  !!p && typeof p === "object" && typeof (p as AutomationProblem).code === "string" && typeof (p as AutomationProblem).path === "string";
-
-/** The problems a refused save carries (`{"detail": {"problems": [...]}}`); none for any other failure. */
-function problemsOf(err: unknown): AutomationProblem[] {
-  const list = err instanceof ApiError ? (err.detail as { problems?: unknown } | null)?.problems : null;
-  return Array.isArray(list) ? list.filter(isProblem) : [];
-}
 
 /** The parts of the rule that sit under More options. */
 const FOLDED = ["description", "options"];
@@ -147,13 +137,15 @@ interface HeaderProps {
   canManage: boolean;
   canToggle: boolean;
   canSave: boolean;
+  canTest: boolean;
   onName: (name: string) => void;
   onToggle: () => void;
+  onTest: () => void;
   onSave: () => void;
 }
 
 /** The page title and state, the buttons that act on the whole rule, and the name below as the anchor of the page. */
-function EditorHeader({ isNew, draft, canManage, canToggle, canSave, onName, onToggle, onSave }: HeaderProps) {
+function EditorHeader({ isNew, draft, canManage, canToggle, canSave, canTest, onName, onToggle, onTest, onSave }: HeaderProps) {
   const { t } = useTranslation(["automations", "common"]);
   return (
     <>
@@ -173,7 +165,7 @@ function EditorHeader({ isNew, draft, canManage, canToggle, canSave, onName, onT
             <Button variant="outlined" disabled={!canToggle} onClick={onToggle} startIcon={<Glyph icon={draft.enabled ? "pause" : "play_arrow"} />}>
               {t(draft.enabled ? "editor.pause" : "editor.turnOn")}
             </Button>
-            <Button variant="outlined" disabled startIcon={<Glyph icon="science" />}>
+            <Button variant="outlined" disabled={!canTest} onClick={onTest} startIcon={<Glyph icon="science" />}>
               {t("editor.testRun")}
             </Button>
             <Button variant="contained" disabled={!canSave} onClick={onSave} startIcon={<Glyph icon="save" />}>
@@ -290,6 +282,37 @@ function ThenStep({ draft, vocabulary, failed, labels, tagGroups, problems, disa
   );
 }
 
+/** Whether the test run is open. The Rules list sends `?test=1`: open it once, then drop the parameter so a reload does not reopen it. */
+function useTestRunOpen(canManage: boolean) {
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const [testing, setTesting] = useState(false);
+  const wanted = new URLSearchParams(search).get("test") === "1";
+  useEffect(() => {
+    if (!wanted) return;
+    if (canManage) setTesting(true);
+    const rest = new URLSearchParams(search);
+    rest.delete("test");
+    navigate({ pathname, search: rest.toString() }, { replace: true });
+  }, [wanted, canManage, navigate, pathname, search]);
+  return [testing, setTesting] as const;
+}
+
+interface TestRunProps {
+  open: boolean;
+  draft: AutomationRuleDraft;
+  ruleId: string | undefined;
+  dirty: boolean;
+  labels: SummaryLabels;
+  onClose: () => void;
+}
+
+/** The test run of the rule as it is on the page: of the stored rule when nothing was edited, of the draft otherwise. */
+function TestRun({ open, draft, ruleId, dirty, labels, onClose }: TestRunProps) {
+  if (!open) return null;
+  return <TestRunDialog draft={draft} ruleId={ruleId} useDraft={dirty || !ruleId} labels={labels} onClose={onClose} />;
+}
+
 function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   const { t, i18n } = useTranslation(["automations", "common"]);
   const navigate = useNavigate();
@@ -305,6 +328,7 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   const [savedId, setSavedId] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(false);
   const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  const [testing, setTesting] = useTestRunOpen(canManage);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   const whenSettled = useUnsavedChangesGuard(dirty, t("editor.leaveConfirm"));
@@ -397,8 +421,10 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
         canManage={canManage}
         canToggle={!!id && !dirty && !busy}
         canSave={dirty && !busy}
+        canTest={!busy}
         onName={(name) => edit({ ...draft, name }, "name")}
         onToggle={toggle}
+        onTest={() => setTesting(true)}
         onSave={save}
       />
       <MoreOptions draft={draft} disabled={!canManage} open={showMore} onToggle={() => setShowMore((v) => !v)} onChange={(d) => edit(d, ...FOLDED)} />
@@ -447,6 +473,8 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
           <PlainWordsPanel sentence={summarize(draft, labels, i18n.language)} problems={problems} onFocusPath={focusPath} />
         </Box>
       </Box>
+
+      <TestRun open={testing} draft={draft} ruleId={id} dirty={dirty} labels={labels} onClose={() => setTesting(false)} />
 
       {notice && (
         <Snackbar open autoHideDuration={6000} onClose={clearNotice}>

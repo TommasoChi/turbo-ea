@@ -1,6 +1,7 @@
-import { api } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 import type {
   AutomationJob,
+  AutomationProblem,
   AutomationOverview,
   AutomationRule,
   AutomationRuleDraft,
@@ -10,6 +11,15 @@ import type {
 } from "@/types";
 
 const BASE = "/automations";
+
+const isProblem = (p: unknown): p is AutomationProblem =>
+  !!p && typeof p === "object" && typeof (p as AutomationProblem).code === "string" && typeof (p as AutomationProblem).path === "string";
+
+/** The problems a refused request carries (`{"detail": {"problems": [...]}}`); none for any other failure. */
+export function problemsOf(err: unknown): AutomationProblem[] {
+  const list = err instanceof ApiError ? (err.detail as { problems?: unknown } | null)?.problems : null;
+  return Array.isArray(list) ? list.filter(isProblem) : [];
+}
 
 export const vocabularyPath = (type: string) => `${BASE}/vocabulary?type=${encodeURIComponent(type)}`;
 
@@ -25,12 +35,14 @@ export const deleteRule = (id: string) => api.delete<void>(rulePath(id));
 export const setEnabled = (id: string, enabled: boolean) =>
   api.post<AutomationRule>(`${BASE}/rules/${id}/enabled`, { enabled });
 export const startTestRun = (id: string) => api.post<AutomationJob>(`${BASE}/rules/${id}/test-run`);
-export const startDraftTestRun = (draft: AutomationRuleDraft) =>
-  api.post<AutomationJob>(`${BASE}/rules/test-run`, draft);
+/** `ruleId` goes with a draft that belongs to a saved rule, so the hidden card references in it still resolve. */
+export const startDraftTestRun = (draft: AutomationRuleDraft, ruleId?: string) =>
+  api.post<AutomationJob>(`${BASE}/rules/test-run`, ruleId ? { ...draft, rule_id: ruleId } : draft);
 export const startRun = (id: string, again = false) =>
   api.post<AutomationJob>(`${BASE}/rules/${id}/run`, { again });
 export const clearHolds = (id: string) => api.delete<{ cleared: number }>(`${BASE}/rules/${id}/holds`);
-export const getJob = (id: string) => api.get<AutomationJob>(`${BASE}/jobs/${id}`);
+export const getJob = (id: string, signal?: AbortSignal) =>
+  signal ? api.get<AutomationJob>(`${BASE}/jobs/${id}`, { signal }) : api.get<AutomationJob>(`${BASE}/jobs/${id}`);
 
 export interface RunFilters {
   rule_id?: string;

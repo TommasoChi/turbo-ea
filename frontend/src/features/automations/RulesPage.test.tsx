@@ -156,6 +156,35 @@ describe("RulesPage", () => {
     await waitFor(() => expect(mockApi.calls.some((c) => c.path === "/automations/rules/a/holds")).toBe(true));
   });
 
+  it("runs a rule now from its menu, follows the run and links to its Activity", async () => {
+    mockApi.on("post", "/automations/rules/a/run", { job_id: "j1", rule_id: "a", kind: "run", state: "running" });
+    mockApi.on("get", "/automations/jobs/j1", {
+      job_id: "j1",
+      rule_id: "a",
+      kind: "run",
+      state: "done",
+      progress: {},
+      result: { scanned: 9, matched: 2, fired: 2, failed: 0, counters: { cards_updated: 2 }, reports: [], note: null, truncated: false },
+      error: null,
+      started_at: null,
+      finished_at: null,
+    });
+    const { user } = renderPage();
+    await screen.findByText("Owner check");
+    await user.click(within(cards()[0]).getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Run now" }));
+    const dialog = await screen.findByRole("dialog", { name: "Run this rule now?" });
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Include cards it already acted on" }));
+    await user.click(within(dialog).getByRole("button", { name: "Run now" }));
+    expect(await within(dialog).findByText("It updated 2 cards.")).toBeInTheDocument();
+    expect(mockApi.callsOf("post", "/automations/rules/a/run")[0].body).toEqual({ again: true });
+    expect(within(dialog).getByRole("link", { name: "See what it did in Activity" })).toHaveAttribute(
+      "href",
+      "/admin/automations/activity?rule=a",
+    );
+  });
+
   it("offers Test it first when a paused rule is switched on", async () => {
     const { user } = renderPage();
     await screen.findByText("Owner check");
