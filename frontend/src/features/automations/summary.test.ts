@@ -26,7 +26,15 @@ const labels = (over: Partial<SummaryLabels> = {}): SummaryLabels => ({
   t: makeT(),
   vocabulary: vocabularyFixture,
   typeNames: { Application: "Application" },
-  fieldNames: { name: "Name", data_quality: "Data quality", "attributes.criticality": "Business criticality" },
+  fieldNames: {
+    name: "Name",
+    data_quality: "Data quality",
+    "attributes.criticality": "Business criticality",
+    "attributes.active": "Active",
+    "attributes.launched": "Launch date",
+    "relations.uses": "uses",
+    parent_id: "Parent",
+  },
   optionNames: { "attributes.criticality": { high: "Mission critical" } },
   roleNames: { owner: "Owner" },
   relationNames: { uses: "uses" },
@@ -198,12 +206,23 @@ describe("summarize", () => {
     expect(s).toContain("make «…» the …");
     expect(s).toContain("set the parent to «…»");
   });
-  it("skips an empty nested group: it adds nothing to the sentence", () => {
+  it("skips an empty nested group under an all parent: it adds nothing", () => {
     const row = { field: "name", op: "is", value: "a" };
     const d = draft({ conditions: { mode: "all", members: [row, { mode: "any", members: [] }] } });
     expect(summarize(d, labels())).toContain("if Name is «a», then");
     const only = draft({ conditions: { mode: "all", members: [{ mode: "any", members: [] }] } });
     expect(summarize(only, labels())).toContain("in every case");
+  });
+  it("reads an any group holding an empty group as always true, because it matches every card", () => {
+    const row = { field: "name", op: "is", value: "a" };
+    const d = draft({ conditions: { mode: "any", members: [row, { mode: "all", members: [] }] } });
+    const s = summarize(d, labels());
+    expect(s).toContain("in every case");
+    expect(s).not.toContain("Name is");
+    const deep = draft({
+      conditions: { mode: "all", members: [row, { mode: "any", members: [row, { mode: "all", members: [] }] }] },
+    });
+    expect(summarize(deep, labels())).toContain("if Name is «a», then");
   });
   it("renders a count operator as a bare number, never as days", () => {
     const s = summarize(conds({ field: "data_quality", op: "count_gte", value: 3 }), labels());
@@ -221,28 +240,53 @@ describe("summarize", () => {
     expect(s).not.toContain("NaN");
     expect(s).toContain("is within the next …");
   });
-  it("shows a condition value as the missing text while the vocabulary is absent: never an id", () => {
+  it("states no field, operator or value reading while the vocabulary is absent", () => {
     const id = "33333333-cccc-4ccc-8ccc-333333333333";
+    const rowsAbsent = conds(
+      { field: "parent_id", op: "is", value: id },
+      { field: "name", op: "is_empty", value: null },
+      { field: "data_quality", op: "more_than_days_ago", value: 3 },
+    );
     for (const vocabulary of [null, undefined]) {
-      const s = summarize(conds({ field: "parent_id", op: "is", value: id }), labels({ vocabulary }));
+      const s = summarize(rowsAbsent, labels({ vocabulary }));
       expect(s).not.toContain(id);
-      expect(s).toContain("is …");
+      expect(s).not.toContain("is empty");
+      expect(s).not.toContain("Name");
+      expect(s).not.toContain("ago");
+      expect(s).toContain("if … and … and …, then");
     }
   });
-  it("renders set_field values by the field's kind: no option key, card id or user id", () => {
+  it("renders set_field and clear_field by the server's bare attribute key: names, never option keys", () => {
     const vocabulary: AutomationVocabulary = {
       ...vocabularyFixture,
       fields: [...vocabularyFixture.fields, { path: "parent_id", type: "card", group: "card", source: "builtin" }],
     };
     const set = (field: string, value: unknown) =>
       summarize(draft({ actions: [{ kind: "set_field", field, value }] }), labels({ vocabulary, cardNames: { c1: "Billing" } }));
-    const unknownOption = set("attributes.criticality", "secret-key");
+    expect(set("criticality", "high")).toContain("set Business criticality to «Mission critical»");
+    const unknownOption = set("criticality", "secret-key");
     expect(unknownOption).not.toContain("secret-key");
     expect(unknownOption).toContain("to «…»");
-    expect(set("attributes.criticality", "high")).toContain("to «Mission critical»");
-    expect(set("parent_id", "uuid-of-card")).not.toContain("uuid-");
-    expect(set("parent_id", "c1")).toContain("to «Billing»");
-    expect(set("name", "Hello")).toContain("to «Hello»");
+    expect(set("criticality", "high")).not.toContain("a field");
+    const cleared = summarize(draft({ actions: [{ kind: "clear_field", field: "criticality" }] }), labels());
+    expect(cleared).toContain("clear Business criticality");
+  });
+  it("renders set_field boolean and date attributes in the user's words and locale", () => {
+    const set = (field: string, value: unknown, locale = "en") =>
+      summarize(draft({ actions: [{ kind: "set_field", field, value }] }), labels(), locale);
+    expect(set("active", true)).toContain("set Active to «Yes»");
+    expect(set("active", false)).toContain("set Active to «No»");
+    expect(set("launched", "2026-12-18")).toContain("set Launch date to «Dec 18, 2026»");
+    expect(set("launched", "2026-12-18", "de")).toContain("«18.12.2026»");
+    expect(set("launched", "2026-02-30")).toContain("to «…»");
+  });
+  it("words a relation row as a sentence about the relation", () => {
+    const row = (op: string, value: unknown = null) =>
+      summarize(conds({ field: "relations.uses", op, value }), labels());
+    expect(row("has_any")).toContain("if the card has at least one «uses» relation, then");
+    expect(row("has_none")).toContain("the card has no «uses» relation");
+    expect(row("count_gte", 3)).toContain("the card has at least 3 «uses» relations");
+    expect(row("count_gte", 1)).toContain("the card has at least 1 «uses» relation,");
   });
   it("describes a schedule the form can show in words, in the locale's own formats", () => {
     const at = (cron: string, locale = "en") =>
@@ -268,5 +312,8 @@ describe("summarize", () => {
     expect(on("2026-12-18")).toContain("Dec 18, 2026");
     expect(on("2026-12-18", "de")).toContain("18.12.2026");
     expect(on("not a date")).toContain("date to …");
+    expect(on("1")).toContain("date to …");
+    expect(on("2026-02-30")).toContain("date to …");
+    expect(on("12/18/2026")).toContain("date to …");
   });
 });

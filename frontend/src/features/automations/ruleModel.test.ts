@@ -194,10 +194,10 @@ describe("clientProblems", () => {
   });
   it("refuses an int operator's value that is not a whole number from 0", () => {
     const row = (value: unknown) => rows({ field: "data_quality", op: "within_next_days", value });
-    for (const bad of ["abc", -1, 1.5, "2.5", NaN]) {
+    for (const bad of ["abc", -1, 1.5, "2.5", NaN, "7", "  ", true]) {
       expect(codes(row(bad))).toEqual([["condition_value_required", "conditions.members[0].value"]]);
     }
-    for (const ok of [0, 3, "7"]) expect(codes(row(ok))).toEqual([]);
+    for (const ok of [0, 3]) expect(codes(row(ok))).toEqual([]);
   });
   it("only checks what needs no vocabulary while it has not loaded", () => {
     const d = rows({ field: "name", op: "is", value: "x" });

@@ -11,6 +11,7 @@ import type {
   AutomationRuleDraft,
   AutomationVocabulary,
 } from "@/types";
+import { parseIsoDate, toIsoDate } from "@/lib/dates";
 import { isGroup, valueKind } from "./ruleModel";
 import { fromCron, type ScheduleForm } from "./schedule";
 
@@ -71,8 +72,8 @@ const VALUE_RENDERERS: Record<string, ValueRenderer> = {
     return l.t("sum.range", { from: String(from), to: String(to) });
   },
   int: (row, l) => {
-    const n = Number(row.value);
-    if (!Number.isInteger(n) || n < 0) return missing(l);
+    const n = row.value;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return missing(l);
     return l.vocabulary?.count_value_ops.includes(row.op) ? String(n) : l.t("sum.days", { count: n });
   },
   options: (row, l) => quotedNames(l, row.value, optionNames(row, l)),
@@ -81,6 +82,7 @@ const VALUE_RENDERERS: Record<string, ValueRenderer> = {
   tags: (row, l) => quotedNames(l, row.value, l.tagNames),
   user: (row, l) => quotedNames(l, row.value, l.userNames),
   cards: (row, l) => quotedNames(l, row.value, l.cardNames),
+  date: (row, l) => quote(l, dateOnly(row.value, l)),
 };
 const KIND_ALIASES: Record<string, string> = { option: "options", phase: "phases", card: "cards" };
 
@@ -99,10 +101,25 @@ function valueText(row: AutomationConditionRow, l: Ctx): string {
   return render ? render(row, l) : quote(l, v);
 }
 
+/** Whole-sentence patterns for a relation row: its verb label cannot be a subject on its own. */
+function relationRowText(row: AutomationConditionRow, l: Ctx): string | null {
+  const field = l.vocabulary?.fields.find((f) => f.path === row.field.replace(/^change\./, ""));
+  if (field?.source !== "relation" || !l.vocabulary?.operators.relation?.includes(row.op)) return null;
+  const name = quote(l, fieldName(row.field, l));
+  const n = row.value;
+  if (kindOf(row, l) !== "int") return tOr(l, `sum.relationRow.${row.op}`, { field: name });
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return null;
+  return tOr(l, `sum.relationRow.${row.op}`, { field: name, count: n });
+}
+
 function rowText(row: AutomationConditionRow, l: Ctx): string {
+  // Without the vocabulary neither the field nor the operator can be read back: say so, never guess.
+  if (!l.vocabulary) return missing(l);
   const value = valueText(row, l);
   const field = fieldName(row.field, l);
   if (!row.op) return l.t("sum.rowNoValue", { field, op: missing(l) });
+  const relation = relationRowText(row, l);
+  if (relation) return relation;
   // A day or count operator's phrase takes its value inside ("was more than {{value}} ago").
   if (kindOf(row, l) === "int") {
     return l.t("sum.rowNoValue", { field, op: tOr(l, `operator.${row.op}`, { value }) });
@@ -111,7 +128,15 @@ function rowText(row: AutomationConditionRow, l: Ctx): string {
   return value ? l.t("sum.row", { field, op, value }) : l.t("sum.rowNoValue", { field, op });
 }
 
+/** An empty group matches every card, so one that cannot fail says nothing and one that always matches ends the condition. */
+function alwaysTrue(g: AutomationConditionGroup): boolean {
+  if (!g.members.length) return true;
+  const subgroups = g.members.map((m) => isGroup(m) && alwaysTrue(m));
+  return g.mode === "any" ? subgroups.some(Boolean) : subgroups.every(Boolean);
+}
+
 function groupText(group: AutomationConditionGroup, l: Ctx): string {
+  if (alwaysTrue(group)) return "";
   const parts = group.members
     .map((m) => {
       if (!isGroup(m)) return rowText(m, l);
@@ -152,29 +177,44 @@ function intl(locale: string, options: Intl.DateTimeFormatOptions, date: Date): 
   }
 }
 
+/** A `YYYY-MM-DD` that is a real calendar day, in the locale; anything else reads as the missing text. */
+function dateOnly(value: unknown, l: Ctx): string {
+  const v = typeof value === "string" ? value : "";
+  const d = parseIsoDate(v);
+  // A day that rolled over (30 February) does not read back as itself.
+  if (!d || toIsoDate(d) !== v) return missing(l);
+  return intl(l.locale, { dateStyle: "medium" }, d);
+}
+
 function dateText(spec: unknown, l: Ctx): string {
   const s = spec as { kind?: string; days?: number; date?: string } | null | undefined;
   if (!s) return missing(l);
   if (s.kind === "today") return l.t("sum.date.today");
   if (s.kind === "today_plus") return l.t("sum.date.today_plus", { count: Number(s.days ?? 0) });
-  const d = s.date ? new Date(s.date) : null;
-  if (!d || Number.isNaN(d.getTime())) return missing(l);
-  return intl(l.locale, { dateStyle: "medium", timeZone: "UTC" }, d);
+  return dateOnly(s.date, l);
 }
 
 /** A set_field value reads like a condition's: an option, card or user shows its name, never its key or id. */
-function fieldValueText(a: AutomationAction, l: Ctx): string {
-  if (a.value === "" || a.value == null) return missing(l);
-  return valueText({ field: String(a.field), op: "is", value: a.value }, l) || quote(l, a.value);
+function fieldValueText(path: string, value: unknown, l: Ctx): string {
+  if (value === "" || value == null) return missing(l);
+  const type = l.vocabulary?.fields.find((f) => f.path === path)?.type;
+  if (type === "boolean") return typeof value === "boolean" ? quote(l, tOr(l, `common:labels.${value ? "yes" : "no"}`)) : missing(l);
+  return valueText({ field: path, op: "is", value }, l) || quote(l, value);
 }
+
+/** The server stores the action's field as a bare attribute key; the vocabulary and the names use the path. */
+const attributePath = (a: AutomationAction) => `attributes.${String(a.field)}`;
 
 type ActionRenderer = (a: AutomationAction, l: Ctx) => string;
 const text = (l: Ctx, v: unknown) => (v ? quote(l, v) : missing(l));
 
 const ACTION_RENDERERS: Record<string, ActionRenderer> = {
   set_field: (a, l) =>
-    l.t("sum.act.set_field", { field: fieldName(String(a.field), l), value: fieldValueText(a, l) }),
-  clear_field: (a, l) => l.t("sum.act.clear_field", { field: fieldName(String(a.field), l) }),
+    l.t("sum.act.set_field", {
+      field: fieldName(attributePath(a), l),
+      value: fieldValueText(attributePath(a), a.value, l),
+    }),
+  clear_field: (a, l) => l.t("sum.act.clear_field", { field: fieldName(attributePath(a), l) }),
   set_lifecycle_date: (a, l) =>
     l.t("sum.act.set_lifecycle_date", {
       phase: tOr(l, `common:lifecycle.${String(a.phase)}`),
