@@ -3,6 +3,7 @@
  * are not mirrored here: they come from the vocabulary the server returns.
  */
 import type {
+  AutomationAction,
   AutomationConditionGroup,
   AutomationConditionRow,
   AutomationOptions,
@@ -111,37 +112,112 @@ export type ValueKind =
   | "date"
   | "text";
 
-/** Which value control a row needs. */
-export function valueKind(
-  vocab: AutomationVocabulary,
-  path: string,
-  op: string,
-): ValueKind {
-  const resolved = resolveField(vocab, path);
-  if (!resolved || !op || vocab.no_value_ops.includes(op)) return "none";
+const LIST_KINDS: Record<string, ValueKind> = {
+  tags: "tags",
+  select: "options",
+  multiselect: "options",
+  phase: "phases",
+  card: "cards",
+};
+const SINGLE_KINDS: Record<string, ValueKind> = {
+  phase: "phase",
+  multiselect: "option",
+  card: "card",
+  number: "number",
+  date: "date",
+  boolean: "none",
+};
+
+/** The control an operator alone decides, or null when the field's type decides. */
+function opKind(vocab: AutomationVocabulary, op: string): ValueKind | null {
+  if (vocab.no_value_ops.includes(op)) return "none";
   if (vocab.int_value_ops.includes(op)) return "int";
-  if (op === "between") return "between";
-  if (op === "has_user" || op === "not_has_user") return "user";
+  if (vocab.range_value_ops.includes(op)) return "between";
+  if (vocab.user_value_ops.includes(op)) return "user";
+  return null;
+}
+
+/** Which value control a row needs. */
+export function valueKind(vocab: AutomationVocabulary, path: string, op: string): ValueKind {
+  const resolved = resolveField(vocab, path);
+  if (!resolved || !op) return "none";
+  const byOp = opKind(vocab, op);
+  if (byOp) return byOp;
   const { type, field } = resolved;
-  if (vocab.list_value_ops.includes(op)) {
-    if (type === "tags") return "tags";
-    if (type === "select" || type === "multiselect") return "options";
-    if (type === "phase") return "phases";
-    if (type === "card") return "cards";
-    return "list";
-  }
-  if (op === "entered_phase" || op === "left_phase" || type === "phase") return "phase";
+  if (vocab.list_value_ops.includes(op)) return LIST_KINDS[type] ?? "list";
+  if (vocab.phase_value_ops.includes(op)) return "phase";
   if (type === "select") return field.options?.length ? "option" : "text";
-  if (type === "multiselect") return "option";
-  if (type === "card") return "card";
-  if (type === "number") return "number";
-  if (type === "date") return "date";
-  if (type === "boolean") return "none";
-  return "text";
+  return SINGLE_KINDS[type] ?? "text";
 }
 
 const blank = (v: unknown) =>
   v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+
+const isNumber = (x: unknown) => x !== "" && x !== null && !Number.isNaN(Number(x));
+
+type Add = (code: string, path: string, params?: Record<string, unknown>) => void;
+type Limits = AutomationVocabulary["limits"];
+
+function checkRow(
+  row: AutomationConditionRow,
+  path: string,
+  vocab: AutomationVocabulary,
+  add: Add,
+): void {
+  const resolved = resolveField(vocab, row.field);
+  if (!resolved) return add("condition_field_unknown", `${path}.field`);
+  if (!resolved.operators.includes(row.op)) return add("condition_operator_invalid", `${path}.op`);
+  const kind = valueKind(vocab, row.field, row.op);
+  if (kind === "none") return;
+  const v = row.value;
+  const badRange = kind === "between" && !(Array.isArray(v) && v.length === 2 && v.every(isNumber));
+  if (blank(v) || badRange) add("condition_value_required", `${path}.value`);
+}
+
+function checkGroup(
+  group: AutomationConditionGroup,
+  path: string,
+  level: number,
+  ctx: { vocab: AutomationVocabulary | null | undefined; limits: Limits; add: Add },
+): void {
+  const { vocab, limits, add } = ctx;
+  if (group.members.length > limits.max_members) add("too_many_members", path, { max: limits.max_members });
+  group.members.forEach((m, i) => {
+    const here = `${path}.members[${i}]`;
+    if (!isGroup(m)) return vocab ? checkRow(m, here, vocab, add) : undefined;
+    if (level + 1 >= limits.max_depth) add("group_too_deep", here, { max: limits.max_depth });
+    else checkGroup(m, here, level + 1, ctx);
+  });
+}
+
+function checkAction(
+  a: AutomationAction,
+  i: number,
+  vocab: AutomationVocabulary | null | undefined,
+  limits: Limits,
+  add: Add,
+): void {
+  const spec = vocab?.actions.find((x) => x.kind === a.kind);
+  for (const p of spec?.required ?? []) {
+    if (blank(a[p])) add("action_param_required", `actions[${i}].${p}`, { param: p });
+  }
+  for (const [k, v] of Object.entries(a)) {
+    if (/template$/.test(k) && typeof v === "string" && v.length > limits.template_length) {
+      add("template_too_long", `actions[${i}].${k}`, { max: limits.template_length });
+    }
+  }
+}
+
+function checkActions(
+  actions: AutomationRuleDraft["actions"],
+  vocab: AutomationVocabulary | null | undefined,
+  limits: Limits,
+  add: Add,
+): void {
+  if (!actions.length) add("actions_required", "actions");
+  else if (actions.length > limits.max_actions) add("too_many_actions", "actions", { max: limits.max_actions });
+  actions.forEach((a, i) => checkAction(a, i, vocab, limits, add));
+}
 
 /**
  * What can be checked while typing: required values, the value's shape for the
@@ -153,51 +229,16 @@ export function clientProblems(
 ): AutomationProblem[] {
   const limits = vocab?.limits ?? DEFAULT_LIMITS;
   const out: AutomationProblem[] = [];
-  const add = (code: string, path: string, params: Record<string, unknown> = {}) =>
-    out.push({ code, path, params });
+  const add: Add = (code, path, params = {}) => out.push({ code, path, params });
 
-  if (!draft.name.trim()) add("name_required", "name");
-  else if (draft.name.length > limits.name_length) add("name_too_long", "name", { max: limits.name_length });
+  // The payload sends the trimmed name, so the limit counts that.
+  const name = draft.name.trim();
+  if (!name) add("name_required", "name");
+  else if (name.length > limits.name_length) add("name_too_long", "name", { max: limits.name_length });
   if (draft.trigger.kind === "schedule" && !String(draft.trigger.cron ?? "").trim()) {
     add("cron_required", "trigger.cron");
   }
-
-  const walk = (group: AutomationConditionGroup, path: string, level: number) => {
-    if (group.members.length > limits.max_members) add("too_many_members", path, { max: limits.max_members });
-    group.members.forEach((m, i) => {
-      const here = `${path}.members[${i}]`;
-      if (isGroup(m)) {
-        if (level + 1 >= limits.max_depth) add("group_too_deep", here, { max: limits.max_depth });
-        else walk(m, here, level + 1);
-        return;
-      }
-      if (!vocab) return;
-      const resolved = resolveField(vocab, m.field);
-      if (!resolved) return add("condition_field_unknown", `${here}.field`);
-      if (!resolved.operators.includes(m.op)) return add("condition_operator_invalid", `${here}.op`);
-      const kind = valueKind(vocab, m.field, m.op);
-      if (kind === "none") return;
-      const v = m.value;
-      const badBetween =
-        kind === "between" &&
-        !(Array.isArray(v) && v.length === 2 && v.every((x) => x !== "" && x !== null && !Number.isNaN(Number(x))));
-      if (blank(v) || badBetween) add("condition_value_required", `${here}.value`);
-    });
-  };
-  walk(draft.conditions, "conditions", 0);
-
-  if (!draft.actions.length) add("actions_required", "actions");
-  else if (draft.actions.length > limits.max_actions) add("too_many_actions", "actions", { max: limits.max_actions });
-  draft.actions.forEach((a, i) => {
-    const spec = vocab?.actions.find((x) => x.kind === a.kind);
-    for (const p of spec?.required ?? []) {
-      if (blank(a[p])) add("action_param_required", `actions[${i}].${p}`, { param: p });
-    }
-    for (const [k, v] of Object.entries(a)) {
-      if (/template$/.test(k) && typeof v === "string" && v.length > limits.template_length) {
-        add("template_too_long", `actions[${i}].${k}`, { max: limits.template_length });
-      }
-    }
-  });
+  checkGroup(draft.conditions, "conditions", 0, { vocab, limits, add });
+  checkActions(draft.actions, vocab, limits, add);
   return out;
 }

@@ -1,16 +1,27 @@
 import { describe, it, expect } from "vitest";
+import common from "@/i18n/locales/en/common.json";
 import en from "@/i18n/locales/en/automations.json";
 import type { AutomationRuleDraft } from "@/types";
 import { emptyDraft } from "./ruleModel";
 import { summarize, type SummaryLabels } from "./summary";
 import { vocabularyFixture } from "./vocabularyFixture";
 
-const table = en as Record<string, string>;
-const t = (key: string, values: Record<string, string | number> = {}) =>
-  (table[key] ?? `?${key}`).replace(/\{\{(\w+)\}\}/g, (_m, k: string) => String(values[k] ?? `{{${k}}}`));
+type Table = Record<string, string>;
+const tables: Record<string, Table> = { automations: en as Table, common: common as Table };
+
+/** A bound `t` over the English tables: namespaces, `count` plurals and `defaultValue`, like i18next. */
+const makeT =
+  (overrides: Table = {}) =>
+  (key: string, values: Record<string, string | number> = {}) => {
+    const [ns, k] = key.includes(":") ? key.split(":") : ["automations", key];
+    const table = { ...tables[ns], ...(ns === "automations" ? overrides : {}) };
+    const plural = values.count === undefined ? undefined : table[`${k}_${values.count === 1 ? "one" : "other"}`];
+    const raw = plural ?? table[k] ?? (values.defaultValue as string | undefined) ?? `?${key}`;
+    return raw.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(values[name] ?? `{{${name}}}`));
+  };
 
 const labels = (over: Partial<SummaryLabels> = {}): SummaryLabels => ({
-  t,
+  t: makeT(),
   vocabulary: vocabularyFixture,
   typeNames: { Application: "Application" },
   fieldNames: { name: "Name", data_quality: "Data quality", "attributes.criticality": "Business criticality" },
@@ -104,11 +115,87 @@ describe("summarize", () => {
       actions: [{ kind: "set_lifecycle_date", phase: "endOfLife", date: { kind: "today_plus", days: 30 } }],
     });
     const s = summarize(d, labels());
-    expect(s).toContain("«Active», «End of life»");
+    expect(s).toContain("«Active», «End of Life»");
     expect(s).toContain("10 – 20");
-    expect(s).toContain("set the End of life date to 30 days from today");
+    expect(s).toContain("set the End of Life date to 30 days from today");
   });
-  it("falls back to a neutral phrase for an action it does not know", () => {
-    expect(summarize(draft({ actions: [{ kind: "teleport" }] }), labels())).toContain("do teleport");
+  it("falls back to a neutral phrase that does not echo an unknown action kind", () => {
+    const s = summarize(draft({ actions: [{ kind: "teleport" }] }), labels());
+    expect(s).toContain("then do something");
+    expect(s).not.toContain("teleport");
+  });
+  it("lets a translation move every part: order, quotes, separators", () => {
+    const t = makeT({
+      "sum.sentence": "{{then}} | {{when}} | {{condition}}",
+      "sum.row": "{{value}} <- {{op}} <- {{field}}",
+      "sum.quote": "“{{v}}”",
+      "sum.range": "{{to}}..{{from}}",
+      "sum.group": "[{{inner}}]",
+      "sum.or": "{{b}} ou {{a}}",
+      "sum.actions": "{{a}} / {{b}}",
+    });
+    const d = draft({
+      conditions: {
+        mode: "any",
+        members: [
+          { field: "name", op: "is", value: "a" },
+          { mode: "all", members: [{ field: "data_quality", op: "between", value: [10, 20] }] },
+        ],
+      },
+      actions: [{ kind: "stop" }, { kind: "archive_card" }],
+    });
+    expect(summarize(d, labels({ t }))).toBe(
+      "then stop here / archive the card | When a card of type Application is updated | " +
+        "if [20..10 <- is between <- Data quality] ou “a” <- is <- Name",
+    );
+  });
+  it("says 1 day, not 1 days, and passes the count to the translation", () => {
+    const seen: unknown[] = [];
+    const base = makeT();
+    const t = (key: string, values?: Record<string, string | number>) => {
+      if (key.startsWith("sum.days") || key.startsWith("sum.date.today_plus")) seen.push(values?.count);
+      return base(key, values);
+    };
+    const days = (n: number) =>
+      summarize(conds({ field: "data_quality", op: "within_next_days", value: n }), labels({ t }));
+    expect(days(1)).toContain("1 day,");
+    expect(days(2)).toContain("2 days,");
+    const when = (n: number) =>
+      summarize(
+        draft({ actions: [{ kind: "set_lifecycle_date", phase: "active", date: { kind: "today_plus", days: n } }] }),
+        labels({ t }),
+      );
+    expect(when(1)).toContain("1 day from today");
+    expect(when(0)).toContain("0 days from today");
+    expect(seen).toEqual([1, 2, 1, 0]);
+  });
+  it("shows the missing text, never an id or a key, for what it cannot name", () => {
+    const d = draft({
+      conditions: {
+        mode: "all",
+        members: [
+          { field: "attributes.criticality", op: "is", value: "secret-option" },
+          { field: "name", op: "is_nonsense", value: null },
+        ],
+      },
+      actions: [
+        { kind: "assign_stakeholder", role: "ghost-role", assignee: { kind: "user", user_id: "uuid-of-user" } },
+        { kind: "set_parent", target: { kind: "card", card_id: "uuid-of-hidden-card" } },
+        { kind: "set_tags", tag_ids: ["uuid-of-tag"], mode: "add" },
+        { kind: "set_tags", tag_ids: ["x"], mode: "weird" },
+        { kind: "set_lifecycle_date", phase: "teleport", date: { kind: "today" } },
+        { kind: "set_parent", target: { kind: "nonsense" } },
+      ],
+    });
+    const s = summarize(d, labels({ userNames: {}, cardNames: {}, optionNames: {} }));
+    for (const leak of ["secret-option", "is_nonsense", "ghost-role", "uuid-", "weird", "teleport", "nonsense"]) {
+      expect(s).not.toContain(leak);
+    }
+    expect(s).toContain("make «…» the …");
+    expect(s).toContain("set the parent to «…»");
+  });
+  it("copes with an empty nested group", () => {
+    const d = draft({ conditions: { mode: "all", members: [{ mode: "any", members: [] }] } });
+    expect(summarize(d, labels())).toContain("if ()");
   });
 });

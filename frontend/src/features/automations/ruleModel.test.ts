@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { AutomationRule, AutomationRuleDraft } from "@/types";
-import { clearForTypeChange, clientProblems, draftFromRule, emptyDraft, toPayload } from "./ruleModel";
+import { clearForTypeChange, clientProblems, draftFromRule, emptyDraft, toPayload, valueKind } from "./ruleModel";
 import { vocabularyFixture as vocab } from "./vocabularyFixture";
 
 const valid = (over: Partial<AutomationRuleDraft> = {}): AutomationRuleDraft => ({
@@ -100,8 +100,9 @@ describe("clientProblems", () => {
       ["actions_required", "actions"],
     ]);
   });
-  it("limits the name length", () => {
+  it("limits the name length, counting the trimmed name the payload sends", () => {
     expect(codes(valid({ name: "x".repeat(201) }))).toEqual([["name_too_long", "name"]]);
+    expect(codes(valid({ name: `  ${"x".repeat(200)}  ` }))).toEqual([]);
   });
   it("asks for a schedule on a schedule trigger", () => {
     expect(codes(valid({ trigger: { kind: "schedule", cron: " " } }))).toEqual([
@@ -165,6 +166,23 @@ describe("clientProblems", () => {
     expect(codes(many)).toEqual([["too_many_actions", "actions"]]);
     const long = valid({ actions: [{ kind: "create_todo", description_template: "x".repeat(4001) }] });
     expect(codes(long)).toEqual([["template_too_long", "actions[0].description_template"]]);
+  });
+  it("reads which operators take a range, a user or a phase from the vocabulary", () => {
+    const custom = {
+      ...vocab,
+      range_value_ops: ["gt"],
+      user_value_ops: ["is_empty_x"],
+      phase_value_ops: ["is"],
+    };
+    const gt = rows({ field: "data_quality", op: "gt", value: 5 });
+    expect(clientProblems(gt, custom).map((p) => p.code)).toEqual(["condition_value_required"]);
+    expect(codes(gt)).toEqual([]);
+    expect(valueKind(vocab, "stakeholders.owner", "has_user")).toBe("user");
+    expect(valueKind(custom, "stakeholders.owner", "has_user")).toBe("text");
+    expect(valueKind(vocab, "lifecycle.phase", "is")).toBe("phase");
+    expect(valueKind(vocab, "name", "is")).toBe("text");
+    expect(valueKind(vocab, "attributes.criticality", "is")).toBe("option");
+    expect(valueKind(vocab, "attributes.criticality", "is_one_of")).toBe("options");
   });
   it("only checks what needs no vocabulary while it has not loaded", () => {
     const d = rows({ field: "name", op: "is", value: "x" });

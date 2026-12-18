@@ -32,6 +32,9 @@ export const vocabularyFixture: AutomationVocabulary = {
   no_value_ops: ["is_empty", "has_anyone", "changed"],
   list_value_ops: ["is_one_of"],
   int_value_ops: ["within_next_days"],
+  range_value_ops: ["between"],
+  user_value_ops: ["has_user", "not_has_user"],
+  phase_value_ops: ["entered_phase", "left_phase"],
   actions: [
     { kind: "set_field", category: "cards", params: ["field", "value"], required: ["field"] },
     {
