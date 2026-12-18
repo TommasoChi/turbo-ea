@@ -129,10 +129,12 @@ test("test run, turn on, Run now, Activity, History and Rollback remove the to-d
       await gotoApp(page, `${RULES}/activity?rule=${ruleId}`);
       const row = page.getByRole("row").filter({ hasText: cardName });
       await row.getByRole("button", { name: t("automations:activity.auditLink") }).click();
-      await page.getByRole("button", { name: t("admin:auditLog.batch.rollback"), exact: true }).click();
+      // The buttons carry an icon ligature ("undo Roll back"), so the name is matched by its end.
+      const rollback = new RegExp(`${esc(t("admin:auditLog.batch.rollback"))}$`);
+      await page.getByRole("button", { name: rollback }).click();
       const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("button", { name: t("admin:auditLog.rollback.rollback"), exact: true })).toBeEnabled();
-      await dialog.getByRole("button", { name: t("admin:auditLog.rollback.rollback"), exact: true }).click();
+      await expect(dialog.getByRole("button", { name: rollback })).toBeEnabled();
+      await dialog.getByRole("button", { name: rollback }).click();
       const done = t("admin:auditLog.rollback.committed", { count: 1 }).split(".")[0];
       await expect(dialog.getByText(new RegExp(esc(done)))).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath("automations-rollback-desktop.png") });
