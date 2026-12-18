@@ -125,7 +125,7 @@ function ListInput({ value, onChange, disabled, error }: Pick<Props, "value" | "
 }
 
 /** One person, chosen with the shared user picker; it keeps the last one picked. */
-export function UserInput({ value, onChange, disabled }: Pick<Props, "value" | "onChange" | "disabled">) {
+export function UserInput({ value, onChange, disabled, label }: Pick<Props, "value" | "onChange" | "disabled"> & { label?: string }) {
   const { t } = useTranslation("automations");
   const [picked, setPicked] = useState<UserOption | null>(null);
   const id = typeof value === "string" ? value : "";
@@ -139,7 +139,7 @@ export function UserInput({ value, onChange, disabled }: Pick<Props, "value" | "
   );
   return (
     <UserMultiSelect
-      label={t("value.person")}
+      label={label ?? t("value.person")}
       value={picked && picked.id === id ? [picked] : []}
       disabled={disabled}
       onChange={(next) => {

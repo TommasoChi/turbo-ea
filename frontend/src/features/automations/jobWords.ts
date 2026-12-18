@@ -61,6 +61,18 @@ export function failureText(t: T, labels: SummaryLabels, action: AutomationActio
   return t("testRun.couldNot", { reason: t(`failure.${action.code}`, { max, field, defaultValue: t("failure.unknown") }) });
 }
 
+/** An action as one plain line, for a cell that cannot hold a link: a card is named, never linked. */
+export function actionPlainText(
+  t: T,
+  labels: SummaryLabels,
+  formatDate: (iso: string) => string,
+  action: AutomationActionOutcome,
+): string {
+  if (action.status === "failed") return failureText(t, labels, action);
+  const { key, values, card } = actionSentence(t, labels, formatDate, action);
+  return t(key, { ...values, defaultValue: t("action.unknown") }).replace("<card/>", card?.name ?? "");
+}
+
 /** Sentences that name a card: written with a `<card/>` slot, and in a plain variant when the reader cannot see it. */
 export const CARD_CODES = ["parent_set", "parent_unchanged", "relation_linked", "related_card_created"];
 /** Sentences that name a risk or decision by its reference, when the result carries one. */

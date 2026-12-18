@@ -5,20 +5,19 @@
  */
 import { Link as RouterLink } from "react-router";
 import type { TFunction } from "i18next";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Divider from "@mui/material/Divider";
 import LinearProgress from "@mui/material/LinearProgress";
-import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
-import { useDateFormat } from "@/hooks/useDateFormat";
-import type { AutomationActionOutcome, AutomationProblem, AutomationReport, AutomationScanResult } from "@/types";
+import type { AutomationProblem, AutomationReport, AutomationScanResult } from "@/types";
+import ActionLine, { CardLink } from "./ActionLine";
 import type { SummaryLabels } from "./summary";
 import { useJob } from "./useJob";
-import { actionSentence, countsSentence, failureText, type JobMode } from "./jobWords";
+import { countsSentence, type JobMode } from "./jobWords";
 import { problemText, withoutRepeats } from "./problemWords";
 import type { StartState } from "./useStartedJob";
 
@@ -30,48 +29,6 @@ function ProblemList({ problems, fieldNames }: { problems: AutomationProblem[]; 
         <li key={`${p.code}:${p.path}`}>{problemText(t, p, fieldNames)}</li>
       ))}
     </Box>
-  );
-}
-
-function CardLink({ id, name }: { id: string | null; name: string }) {
-  if (!id) return <>{name}</>;
-  return (
-    <Link component={RouterLink} to={`/cards/${id}`} underline="hover">
-      {name}
-    </Link>
-  );
-}
-
-interface LineProps {
-  action: AutomationActionOutcome;
-  labels: SummaryLabels;
-}
-
-/** One action of a card: what it would do, or why it could not. */
-function ActionLine({ action, labels }: LineProps) {
-  const { t } = useTranslation(["automations", "common"]);
-  const { formatDate } = useDateFormat();
-  if (action.status === "failed") {
-    return (
-      <Typography variant="body2" color="error">
-        {failureText(t, labels, action)}
-      </Typography>
-    );
-  }
-  const { key, values, card } = actionSentence(t, labels, formatDate, action);
-  return (
-    <Typography variant="body2">
-      <Trans
-        t={t}
-        i18nKey={key}
-        ns="automations"
-        values={values}
-        shouldUnescape
-        tOptions={{ interpolation: { escapeValue: true } }}
-        defaults={t("action.unknown")}
-        components={{ card: <CardLink id={card?.id || null} name={card?.name ?? ""} /> }}
-      />
-    </Typography>
   );
 }
 

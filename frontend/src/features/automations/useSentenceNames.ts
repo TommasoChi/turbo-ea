@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "@/api/client";
 import { fetchCardsByIdsLenient } from "@/api/cardsByIds";
@@ -166,36 +166,40 @@ export function useSentenceLabels() {
   );
   const typeName = (key: string) => typeNames[key] ?? t("list.unknownType");
 
-  const labelsFor = (
-    subject: string,
-    vocabulary: AutomationVocabulary | undefined,
-    refs: Pick<SummaryLabels, "tagNames" | "userNames" | "cardNames">,
-  ): SummaryLabels => {
-    const type = types.find((k) => k.key === subject);
-    const verb = (r: (typeof relationTypes)[number]) =>
-      relationLabel(r, r.target_type_key === subject && r.source_type_key !== subject);
-    const roleNames = Object.fromEntries((type?.stakeholder_roles ?? []).map((r) => [r.key, optionLabel(r)]));
-    const relationNames = Object.fromEntries(relationTypes.map((r) => [r.key, verb(r)]));
-    const bound = (key: string, values?: Record<string, string | number>) => t(key, values) as string;
-    return {
-      t: bound,
-      vocabulary,
-      typeNames,
-      roleNames,
-      subtypeNames: Object.fromEntries((type?.subtypes ?? []).map((s) => [s.key, subtypeLabel(s)])),
-      relationNames,
-      ...fieldNamesFor({
-        type,
-        vocabulary,
-        roleNames,
-        relationNames,
-        label: { field: fieldLabel, option: optionLabel, subtype: subtypeLabel },
+  // Stable between renders, so a grid that words its cells with it is not rebuilt on every one.
+  const labelsFor = useCallback(
+    (
+      subject: string,
+      vocabulary: AutomationVocabulary | undefined,
+      refs: Pick<SummaryLabels, "tagNames" | "userNames" | "cardNames">,
+    ): SummaryLabels => {
+      const type = types.find((k) => k.key === subject);
+      const verb = (r: (typeof relationTypes)[number]) =>
+        relationLabel(r, r.target_type_key === subject && r.source_type_key !== subject);
+      const roleNames = Object.fromEntries((type?.stakeholder_roles ?? []).map((r) => [r.key, optionLabel(r)]));
+      const relationNames = Object.fromEntries(relationTypes.map((r) => [r.key, verb(r)]));
+      const bound = (key: string, values?: Record<string, string | number>) => t(key, values) as string;
+      return {
         t: bound,
-        exists: (key) => i18n.exists(key, { ns: "automations" }),
-      }),
-      ...refs,
-    };
-  };
+        vocabulary,
+        typeNames,
+        roleNames,
+        subtypeNames: Object.fromEntries((type?.subtypes ?? []).map((s) => [s.key, subtypeLabel(s)])),
+        relationNames,
+        ...fieldNamesFor({
+          type,
+          vocabulary,
+          roleNames,
+          relationNames,
+          label: { field: fieldLabel, option: optionLabel, subtype: subtypeLabel },
+          t: bound,
+          exists: (key) => i18n.exists(key, { ns: "automations" }),
+        }),
+        ...refs,
+      };
+    },
+    [types, relationTypes, typeNames, relationLabel, subtypeLabel, optionLabel, fieldLabel, t, i18n],
+  );
 
   return { typeNames, typeName, labelsFor };
 }

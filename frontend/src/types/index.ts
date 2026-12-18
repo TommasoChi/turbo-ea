@@ -5175,16 +5175,24 @@ export interface AutomationRule extends AutomationRuleDraft {
   updated_at: string;
 }
 
+/** One row of the run log. `state` and `trigger_kind` are codes; `error` is the code of the action that failed. */
 export interface AutomationRun {
   id: string;
   rule_id: string;
   rule_name: string | null;
   subject_id: string | null;
+  subject_type: string | null;
   subject_name: string | null;
+  trigger_kind: string;
   state: string;
+  /** The Audit Log batch the run wrote into; absent when it wrote nothing. */
+  batch_id: string | null;
+  execution_id: string;
+  /** References to cards the reader may not see are already removed. */
+  summary: { actions?: AutomationActionOutcome[]; counters?: Record<string, number> };
+  error: string | null;
   started_at: string;
   finished_at: string | null;
-  summary: Record<string, unknown>;
 }
 
 /** A card a result names; the server leaves out the ones the reader may not see. `id` is empty for a card a test run would create. */

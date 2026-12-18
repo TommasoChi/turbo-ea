@@ -16,10 +16,14 @@ const BASE = "/automations";
 const isProblem = (p: unknown): p is AutomationProblem =>
   !!p && typeof p === "object" && typeof (p as AutomationProblem).code === "string" && typeof (p as AutomationProblem).path === "string";
 
-/** The problems a refused request carries (`{"detail": {"problems": [...]}}`); none for any other failure. */
+/**
+ * The problems a refused request carries (`{"detail": {"problems": [...]}}`), or the single code of a
+ * refusal that names no place (`{"detail": {"code": "..."}}`); none for any other failure.
+ */
 export function problemsOf(err: unknown): AutomationProblem[] {
-  const list = err instanceof ApiError ? (err.detail as { problems?: unknown } | null)?.problems : null;
-  return Array.isArray(list) ? list.filter(isProblem) : [];
+  const detail = err instanceof ApiError ? (err.detail as { problems?: unknown; code?: unknown } | null) : null;
+  if (Array.isArray(detail?.problems)) return detail.problems.filter(isProblem);
+  return typeof detail?.code === "string" ? [{ code: detail.code, path: "", params: {} }] : [];
 }
 
 export const vocabularyPath = (type: string) => `${BASE}/vocabulary?type=${encodeURIComponent(type)}`;
@@ -58,8 +62,20 @@ export function listRuns(filters: RunFilters = {}) {
   return api.get<AutomationRun[]>(`${BASE}/runs${q ? `?${q}` : ""}`);
 }
 export const getRun = (id: string) => api.get<AutomationRun>(`${BASE}/runs/${id}`);
+/** How many runs the log asks for: the server's own default, newest first; it has no offset. */
+export const RUNS_PAGE = 200;
+/** The runs the log asks for, narrowed by the filters in the address. */
+export const runsPath = (f: { rule?: string; state?: string; card?: string }) => {
+  const qs = new URLSearchParams({ limit: String(RUNS_PAGE) });
+  if (f.rule) qs.set("rule_id", f.rule);
+  if (f.state) qs.set("state", f.state);
+  if (f.card) qs.set("subject_id", f.card);
+  return `${BASE}/runs?${qs}`;
+};
+export const batchPath = (id: string) => `/mutation-batches/${id}`;
 
 export const getOverview = () => api.get<AutomationOverview>(`${BASE}/overview`);
 export const getVocabulary = (type: string) => api.get<AutomationVocabulary>(vocabularyPath(type));
-export const getSettings = () => api.get<AutomationSettings>(`${BASE}/settings`);
-export const saveSettings = (s: AutomationSettings) => api.put<AutomationSettings>(`${BASE}/settings`, s);
+export const settingsPath = `${BASE}/settings`;
+export const getSettings = () => api.get<AutomationSettings>(settingsPath);
+export const saveSettings = (s: AutomationSettings) => api.put<AutomationSettings>(settingsPath, s);

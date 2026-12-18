@@ -1,0 +1,51 @@
+/** The words of the run log: what started a run, how it ended and what it did, from the codes a run row holds. */
+import type { TFunction } from "i18next";
+import { STATUS_COLORS } from "@/theme/tokens";
+import type { AutomationActionOutcome, AutomationRun } from "@/types";
+import { actionPlainText } from "./jobWords";
+import type { SummaryLabels } from "./summary";
+
+type T = TFunction<["automations", "common"]>;
+
+/** Trigger kinds a run holds that the rule editor has no word for: a person's own request and the nightly pass. */
+const OWN_WORDS = ["reconcile", "run_now", "test_run"];
+
+/** What started a run; a kind nobody knows reads as a neutral phrase. */
+export const triggerWord = (t: T, kind: string): string =>
+  OWN_WORDS.includes(kind)
+    ? t(`startedBy.${kind}`)
+    : t(`trigger.${kind.replace(".", "_")}`, { defaultValue: t("trigger.generic") });
+
+/** The states a run can be filtered by. */
+export const RUN_STATES = ["running", "done", "failed"] as const;
+
+/** How a run ended; a state nobody knows reads as an unknown result. */
+export const outcomeWord = (t: T, state: string): string => t(`outcome.${state}`, { defaultValue: t("outcome.unknown") });
+
+export const OUTCOME_COLORS: Record<string, string> = {
+  running: STATUS_COLORS.info,
+  done: STATUS_COLORS.success,
+  failed: STATUS_COLORS.error,
+};
+
+/** A run that failed without an action saying so (its error code is all there is), worded like one that has. */
+export function unrecordedFailure(run: AutomationRun): AutomationActionOutcome | null {
+  const recorded = (run.summary?.actions ?? []).some((a) => a.status === "failed");
+  return run.error && !recorded ? { kind: "", status: "failed", code: run.error, refs: [], params: {} } : null;
+}
+
+/** "a", "a; b", "a; b; c": the sentence's own joiner, so a translator owns the punctuation. */
+const join = (t: T, lines: string[]) => lines.reduce((a, b) => t("sum.actions", { a, b }));
+
+/** What a run did, in one line for the grid. */
+export function runSummary(
+  t: T,
+  labels: SummaryLabels,
+  formatDate: (iso: string) => string,
+  run: AutomationRun,
+): string {
+  const actions = [...(run.summary?.actions ?? []), unrecordedFailure(run)].filter(
+    (a): a is AutomationActionOutcome => !!a,
+  );
+  return actions.length ? join(t, actions.map((a) => actionPlainText(t, labels, formatDate, a))) : "";
+}

@@ -1,4 +1,4 @@
-import type { AutomationJob, AutomationJobStarted, AutomationScanResult } from "@/types";
+import type { AutomationJob, AutomationJobStarted, AutomationRun, AutomationScanResult } from "@/types";
 import type { SummaryLabels } from "./summary";
 import { vocabularyFixture } from "./vocabularyFixture";
 
@@ -34,6 +34,25 @@ export const resultFixture = (over: Partial<AutomationScanResult> = {}): Automat
   reports: [],
   note: null,
   truncated: false,
+  ...over,
+});
+
+/** A run as `GET /automations/runs` answers it, for the Activity tests. */
+export const runFixture = (over: Partial<AutomationRun> = {}): AutomationRun => ({
+  id: "run1",
+  rule_id: "r1",
+  rule_name: "Owner check",
+  subject_id: "c1",
+  subject_type: "Application",
+  subject_name: "CRM",
+  trigger_kind: "card.updated",
+  state: "done",
+  batch_id: null,
+  execution_id: "e1",
+  summary: { actions: [], counters: {} },
+  error: null,
+  started_at: "2026-12-01T10:00:00Z",
+  finished_at: "2026-12-01T10:00:01Z",
   ...over,
 });
 
