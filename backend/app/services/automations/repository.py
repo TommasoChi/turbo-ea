@@ -96,21 +96,22 @@ def _visible_subjects(scope: CardReadScope | None) -> list[ColumnElement[bool]]:
 
     A card that was deleted answers by the type the run recorded, the way event feeds do.
     """
-    card = aliased(Card)
-    card_ok = None if scope is None else scope.clause(card, mode="module")
-    if scope is None or card_ok is None:
+    if scope is None:
         return []
+    card = aliased(Card)
+    card_ok = scope.clause(card, mode="module")
     deleted_ok = scope.ref_clause(
         AutomationRun.subject_type, cast(AutomationRun.subject_id, String), mode="module"
     )
-    if deleted_ok is None:  # unrestricted, like card_ok
+    if card_ok is None or deleted_ok is None:  # unrestricted
         return []
     exists_card = exists().where(card.id == AutomationRun.subject_id)
     return [
         or_(
             AutomationRun.subject_id.is_(None),
             AutomationRun.subject_id.in_(select(card.id).where(card_ok)),
-            and_(not_(exists_card), deleted_ok),
+            # A NULL recorded type would pass ref_clause (it means "names no card"): fail closed.
+            and_(not_(exists_card), AutomationRun.subject_type.is_not(None), deleted_ok),
         )
     ]
 
@@ -200,6 +201,8 @@ async def open_run(
     subject_name: str | None,
     trigger_kind: str,
 ) -> uuid.UUID:
+    if subject_id is not None and subject_type is None:
+        raise ValueError("subject_type is required with a subject_id")
     run = AutomationRun(
         rule_id=_uid(rule_id),
         execution_id=_uid(execution_id),

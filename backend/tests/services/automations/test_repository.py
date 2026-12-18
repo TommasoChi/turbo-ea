@@ -6,6 +6,7 @@ import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import select, update
 
 from app.models.automation_hold import AutomationHold
@@ -276,6 +277,51 @@ async def test_runs_of_a_deleted_card_follow_the_type_it_had(db):
     assert (await repo.get_run(db, gone_open, scope=scope))["id"] == str(gone_open)
     assert await repo.run_counts(db, scope=scope) == {"executions": 1, "failed": 0}
     assert await repo.run_counts(db) == {"executions": 2, "failed": 0}
+
+
+async def test_a_deleted_card_with_no_recorded_type_is_hidden(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    row = AutomationRun(
+        rule_id=uuid.UUID(rule["id"]),
+        execution_id=uuid.uuid4(),
+        subject_id=uuid.uuid4(),
+        subject_type=None,
+        subject_name="Former name",
+        trigger_kind="card_created",
+        state="done",
+    )
+    db.add(row)
+    await db.flush()
+    scope = _hiding("Secret")
+    assert await repo.list_runs(db, scope=scope) == []
+    assert await repo.get_run(db, row.id, scope=scope) is None
+    assert await repo.run_counts(db, scope=scope) == {"executions": 0, "failed": 0}
+    assert len(await repo.list_runs(db)) == 1
+
+
+async def test_open_run_refuses_a_subject_without_a_type(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    with pytest.raises(ValueError, match="subject_type"):
+        await repo.open_run(
+            db,
+            rule_id=rule["id"],
+            execution_id=uuid.uuid4(),
+            subject_id=uuid.uuid4(),
+            subject_type=None,
+            subject_name="n",
+            trigger_kind="card_created",
+        )
+
+
+async def test_an_existing_card_is_judged_by_its_own_type_not_the_recorded_one(db):
+    await create_card_type(db, key="Secret")
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    card = await create_card(db, card_type="Secret")
+    run_id = await _run(db, rule["id"], subject_id=card.id, subject_type="Application")
+    scope = _hiding("Secret")
+    assert await repo.list_runs(db, scope=scope) == []
+    assert await repo.get_run(db, run_id, scope=scope) is None
+    assert await repo.run_counts(db, scope=scope) == {"executions": 0, "failed": 0}
 
 
 async def test_a_card_read_through_a_stakeholder_grant_keeps_its_runs(db):
