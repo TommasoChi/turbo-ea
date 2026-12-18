@@ -17,10 +17,12 @@ cards, relations, stakeholders, to-dos, risks and decisions.
 * The fire key holds a card id, and a to-do, a risk or a decision is shown to
   people who may not read that card. Only ``episodes.short_ref(key)`` is stored.
 
-``dry_run`` on a card, relation or tag write validates and rolls back, with no
-event. The writes that publish an event of their own (stakeholder, to-do, risk,
-decision) return a preview without touching the database: nothing could keep
-their event from reaching live subscribers.
+``dry_run`` runs the real path's checks and rolls back: a dry run is refused wherever
+the real run is, with the same ``Refused.code``, and writes, publishes and notifies nothing.
+Card, relation, tag and decision writes run their service in a savepoint that is rolled
+back (the decision with ``publish=False``, as its event would reach live subscribers). The
+stakeholder, to-do and risk writes publish an event of their own, so they run only the
+read-only checks and return a preview: ``id`` and ``reference`` are empty.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -350,22 +352,22 @@ async def card_types() -> list[dict]:
             .scalars()
             .all()
         )
-        out = []
-        for ct in rows:
-            roles = await stakeholder_service.roles_for_type(db, ct.key)
-            out.append(
-                {
-                    "key": ct.key,
-                    "label": ct.label,
-                    "category": ct.category,
-                    "has_hierarchy": ct.has_hierarchy,
-                    "built_in": ct.built_in,
-                    "subtypes": list(ct.subtypes or []),
-                    "fields_schema": list(ct.fields_schema or []),
-                    "stakeholder_roles": [{"key": r["key"], "label": r["label"]} for r in roles],
-                }
-            )
-        return out
+        roles = await stakeholder_service.roles_by_type(db)
+        return [
+            {
+                "key": ct.key,
+                "label": ct.label,
+                "category": ct.category,
+                "has_hierarchy": ct.has_hierarchy,
+                "built_in": ct.built_in,
+                "subtypes": list(ct.subtypes or []),
+                "fields_schema": list(ct.fields_schema or []),
+                "stakeholder_roles": [
+                    {"key": r["key"], "label": r["label"]} for r in roles.get(ct.key, [])
+                ],
+            }
+            for ct in rows
+        ]
 
 
 async def relation_types() -> list[dict]:
@@ -780,9 +782,11 @@ async def _write[T](
     return result
 
 
-async def _locked_card(db: AsyncSession, card_id: uuid.UUID, *, lock: bool = False) -> Card:
+async def _card(db: AsyncSession, card_id: uuid.UUID, *, for_update: bool = False) -> Card:
+    """The card row, locked only when the caller merges into it; the shared write
+    services take their own locks."""
     q = select(Card).where(Card.id == card_id)
-    card = (await db.execute(q.with_for_update() if lock else q)).scalar_one_or_none()
+    card = (await db.execute(q.with_for_update() if for_update else q)).scalar_one_or_none()
     if card is None:
         raise Refused("not_found", f"Card {card_id} not found")
     return card
@@ -841,7 +845,7 @@ async def update_card(card_id: str, patch: dict[str, Any], *, dry_run: bool) -> 
         updates["parent_id"] = None
 
     async def op(db: AsyncSession, pending: list[dict]) -> CardData:
-        card = await _locked_card(db, cid, lock=True)
+        card = await _card(db, cid, for_update=True)
         if "attributes" in updates:
             incoming = updates["attributes"] or {}
             if not isinstance(incoming, dict):
@@ -871,7 +875,7 @@ async def archive_card(card_id: str, *, cascade_children: bool, dry_run: bool) -
     cid = _required_uuid(card_id, "card id")
 
     async def op(db: AsyncSession, pending: list[dict]) -> None:
-        card = await _locked_card(db, cid)
+        card = await _card(db, cid)
         _check_card_type(card.type)
         if card.status == "ARCHIVED":
             raise Refused("already_archived", f"Card {card_id} is already archived")
@@ -928,8 +932,21 @@ async def upsert_relation(
         raise Refused("invalid_lifecycle", str(e)) from e
 
     async def op(db: AsyncSession, pending: list[dict]) -> RelationData:
-        await _locked_card(db, src)
-        await _locked_card(db, tgt)
+        a = await _card(db, src)
+        b = await _card(db, tgt)
+        rt = (
+            await db.execute(select(RelationType).where(RelationType.key == type))
+        ).scalar_one_or_none()
+        if rt is None:
+            raise Refused("unknown_relation_type", f"Unknown relation type {type!r}")
+        if {a.type, b.type} != {rt.source_type_key, rt.target_type_key} and not (
+            a.type == b.type == rt.source_type_key == rt.target_type_key
+        ):
+            raise Refused(
+                "invalid_relation_endpoints",
+                f"{type} links {rt.source_type_key} to {rt.target_type_key}, "
+                f"not {a.type} to {b.type}",
+            )
         rel, reused, changed = await card_write_service.upsert_relation(
             db,
             _actor(),
@@ -958,7 +975,7 @@ async def set_card_tags(
     wanted = [_required_uuid(t, "tag id") for t in tag_ids]
 
     async def op(db: AsyncSession, pending: list[dict]) -> list[str]:
-        card = await _locked_card(db, cid)
+        card = await _card(db, cid)
         _check_card_type(card.type)
         if card.status == "ARCHIVED":
             raise Refused("archived", f"Card {card_id} is archived")
@@ -988,10 +1005,23 @@ async def assign_stakeholder(
     role_key = str(role or "").strip()
     if not role_key:
         raise Refused("invalid", "A stakeholder assignment needs a role")
-    if dry_run:
-        return StakeholderData(str(cid), str(uid), role_key)
 
     async def op(db: AsyncSession, pending: list[dict]) -> StakeholderData:
+        card = await _card(db, cid)
+        _check_card_type(card.type)
+        if card.status == "ARCHIVED":
+            raise Refused("archived", f"Card {card_id} is archived")
+        await _active_user(db, user_id, "user id")
+        labels = stakeholder_service.role_labels(
+            await stakeholder_service.roles_for_type(db, card.type)
+        )
+        if role_key not in labels:
+            raise Refused(
+                "invalid",
+                f"Invalid role {role_key!r} for {card.type} (one of: {', '.join(sorted(labels))})",
+            )
+        if dry_run:
+            return StakeholderData(str(cid), str(uid), role_key)
         row, created = await stakeholder_service.assign_stakeholder(
             db,
             card_id=cid,
@@ -1004,22 +1034,27 @@ async def assign_stakeholder(
             _wrote()
         return StakeholderData(str(row.card_id), str(row.user_id), row.role)
 
-    return await _write(op)
+    return await _write(op, dry_run=dry_run)
 
 
-async def remove_stakeholder(
-    card_id: str, user_id: str, role: str, *, dry_run: bool = False
-) -> bool:
+async def remove_stakeholder(card_id: str, user_id: str, role: str, *, dry_run: bool) -> bool:
     """True when a holder was (or, in a dry run, would be) removed. Refused with
     ``required_stakeholder_last_holder`` for the last holder of a required role."""
     cid = _required_uuid(card_id, "card id")
     uid = _required_uuid(user_id, "user id")
     role_key = str(role or "").strip()
-    if dry_run:
-        async with async_session() as db:
-            return await stakeholder_service.find_assignment(db, cid, uid, role_key) is not None
+    if not role_key:
+        raise Refused("invalid", "A stakeholder removal needs a role")
 
     async def op(db: AsyncSession, pending: list[dict]) -> bool:
+        if dry_run:
+            card = (await db.execute(select(Card).where(Card.id == cid))).scalar_one_or_none()
+            if card is not None:
+                _check_card_type(card.type)
+            if await stakeholder_service.find_assignment(db, cid, uid, role_key) is None:
+                return False
+            await stakeholder_service.require_required_holders(db, cid, [(role_key, uid)])
+            return True
         removed = await stakeholder_service.remove_stakeholder(
             db,
             card_id=cid,
@@ -1032,7 +1067,7 @@ async def remove_stakeholder(
             _wrote()
         return removed
 
-    return await _write(op)
+    return await _write(op, dry_run=dry_run)
 
 
 # ── To-dos, risks, decisions ─────────────────────────────────────────────
@@ -1050,18 +1085,32 @@ async def create_todo(
 ) -> TodoData:
     ref = episodes.short_ref(fire_key)
     card = _required_uuid(card_id, "card id") if card_id else None
-    if dry_run:
-        return TodoData("", card_id, description, "open", assigned_to, due_date, link, ref)
+    due = _date(due_date)
 
     async def op(db: AsyncSession, pending: list[dict]) -> TodoData:
+        assignee = await _active_user(db, assigned_to, "assignee id") if assigned_to else None
+        if card is not None:
+            await _active_cards(db, [str(card)])
+        checked_link = todo_service.validated_link(link)
+        if dry_run:
+            return TodoData(
+                "",
+                card_id,
+                description,
+                "open",
+                assigned_to,
+                due.isoformat() if due else None,
+                checked_link,
+                ref,
+            )
         todo = await todo_service.create_todo(
             db,
             _todo_actor(),
             description=description,
             card_id=card,
-            assigned_to=assigned_to,
-            due_date=due_date,
-            link=link,
+            assigned_to=assignee,
+            due_date=due,
+            link=checked_link,
             external_ref=ref,
             external_source=todo_service.AUTOMATION_SOURCE,
             deferred_notifications=pending,
@@ -1070,7 +1119,7 @@ async def create_todo(
         _wrote()
         return _todo_data(todo)
 
-    return await _write(op)
+    return await _write(op, dry_run=dry_run)
 
 
 async def _active_cards(db: AsyncSession, card_ids: Sequence[str]) -> list[uuid.UUID]:
@@ -1090,8 +1139,8 @@ async def _active_cards(db: AsyncSession, card_ids: Sequence[str]) -> list[uuid.
     return parsed
 
 
-async def _active_user(db: AsyncSession, user_id: str) -> uuid.UUID:
-    uid = _required_uuid(user_id, "owner id")
+async def _active_user(db: AsyncSession, user_id: str, what: str = "owner id") -> uuid.UUID:
+    uid = _required_uuid(user_id, what)
     row = (await db.execute(select(User.is_active).where(User.id == uid))).scalar_one_or_none()
     if row is None:
         raise Refused("not_found", f"User {user_id} not found")
@@ -1141,27 +1190,27 @@ async def create_risk(
     _choice(impact, risk_service.IMPACT_VALUES, "impact")
     target = _date(target_resolution_date)
     ref = episodes.short_ref(fire_key)
-    if dry_run:
-        return RiskData(
-            "",
-            "",
-            clean_title,
-            description or "",
-            category,
-            "identified",
-            "automation",
-            ref,
-            probability,
-            impact,
-            risk_service.derive_level(probability, impact) or "medium",
-            owner_id,
-            target_resolution_date,
-            tuple(card_ids),
-        )
 
     async def op(db: AsyncSession, pending: list[dict]) -> RiskData:
         linked = await _active_cards(db, card_ids)
         owner = await _active_user(db, owner_id) if owner_id else None
+        if dry_run:
+            return RiskData(
+                "",
+                "",
+                clean_title,
+                description or "",
+                category,
+                "identified",
+                "automation",
+                ref,
+                probability,
+                impact,
+                risk_service.derive_level(probability, impact) or "medium",
+                str(owner) if owner else None,
+                target.isoformat() if target else None,
+                tuple(str(c) for c in linked),
+            )
         risk = await risk_service.create_risk(
             db,
             title=clean_title,
@@ -1181,7 +1230,43 @@ async def create_risk(
         _wrote()
         return _risk_data(risk, linked)
 
-    return await _write(op)
+    return await _write(op, dry_run=dry_run)
+
+
+def _apply_risk_edits(
+    risk: Risk,
+    title: str | None,
+    description: str | None,
+    owner: uuid.UUID | None,
+    target: date | None,
+) -> None:
+    if title is not None:
+        risk.title = title
+    if description is not None:
+        risk.description = str(description)
+    if owner is not None:
+        risk.owner_id = owner
+    if target is not None:
+        risk.target_resolution_date = target
+
+
+def _risk_preview(
+    risk: Risk,
+    linked: Sequence[uuid.UUID],
+    title: str | None,
+    description: str | None,
+    owner: uuid.UUID | None,
+    target: date | None,
+) -> RiskData:
+    """The risk as it would read after the edit, without touching the row."""
+    current = _risk_data(risk, linked)
+    return replace(
+        current,
+        title=title if title is not None else current.title,
+        description=str(description) if description is not None else current.description,
+        owner_id=str(owner) if owner else current.owner_id,
+        target_resolution_date=target.isoformat() if target else current.target_resolution_date,
+    )
 
 
 async def update_risk(
@@ -1193,14 +1278,12 @@ async def update_risk(
     target_resolution_date: str | None = None,
     add_card_ids: Sequence[str] = (),
     dry_run: bool,
-) -> RiskData | None:
-    """Keep a risk a rule raised current. Never a status. ``None`` is "leave it".
-    A dry run returns ``None``."""
+) -> RiskData:
+    """Keep a risk a rule raised current. Never a status; ``None`` leaves a field.
+    A dry run returns the risk as it would then read and writes nothing."""
     rid = _required_uuid(risk_id, "risk id")
     clean_title = _clean_title(title, "risk") if title is not None else None
     target = _date(target_resolution_date)
-    if dry_run:
-        return None
 
     async def op(db: AsyncSession, pending: list[dict]) -> RiskData:
         risk = (await db.execute(select(Risk).where(Risk.id == rid))).scalar_one_or_none()
@@ -1208,20 +1291,19 @@ async def update_risk(
             raise Refused("not_found", f"Risk {risk_id} not found")
         if risk.source_type != "automation":
             raise Refused("not_automation_risk", "A rule may only update a risk it raised")
+        owner = await _active_user(db, owner_id) if owner_id is not None else None
+        wanted = await _active_cards(db, add_card_ids)
+        existing = await risk_service.linked_card_ids(db, risk.id)
+        new_links = [c for c in wanted if c not in existing]
+        if dry_run:
+            return _risk_preview(
+                risk, [*existing, *new_links], clean_title, description, owner, target
+            )
         previous_owner = risk.owner_id
-        if clean_title is not None:
-            risk.title = clean_title
-        if description is not None:
-            risk.description = str(description)
-        if owner_id is not None:
-            risk.owner_id = await _active_user(db, owner_id)
-        if target is not None:
-            risk.target_resolution_date = target
+        before = risk_service.risk_snapshot(risk)
+        _apply_risk_edits(risk, clean_title, description, owner, target)
         await db.flush()
-        if add_card_ids:
-            wanted = await _active_cards(db, add_card_ids)
-            existing = set(await risk_service.linked_card_ids(db, risk.id))
-            await risk_service.link_cards(db, risk.id, [c for c in wanted if c not in existing])
+        await risk_service.link_cards(db, risk.id, new_links)
         await risk_service.sync_owner_todo(
             db,
             risk,
@@ -1229,11 +1311,25 @@ async def update_risk(
             previous_owner=previous_owner,
             deferred_notifications=pending,
         )
+        linked = await risk_service.linked_card_ids(db, risk.id)
+        changes = risk_service.risk_changes(before, risk)
+        if new_links:
+            await risk_service.publish_risk_event(db, risk, "risk.added", new_links, actor_id=None)
+        if changes:
+            await risk_service.publish_risk_event(
+                db,
+                risk,
+                "risk.updated",
+                [c for c in linked if c not in new_links],
+                actor_id=None,
+                extra={"fields": sorted(changes), "changes": changes},
+            )
+        if changes or new_links:
+            _wrote()
         await db.refresh(risk)
-        _wrote()
-        return _risk_data(risk, await risk_service.linked_card_ids(db, risk.id))
+        return _risk_data(risk, linked)
 
-    return await _write(op)
+    return await _write(op, dry_run=dry_run)
 
 
 async def create_decision(
@@ -1247,14 +1343,9 @@ async def create_decision(
     """File a DRAFT decision; signing it stays with people."""
     clean_title = _clean_title(title, "decision")
     state = _active_batch.get()
-    attributes = {
-        "automation": {
-            "rule_id": state.rule_id if state else "",
-            "ref": episodes.short_ref(fire_key),
-        }
-    }
-    if dry_run:
-        return DecisionData("", "", clean_title, "draft", 1, tuple(linked_card_ids), attributes)
+    if state is None:
+        raise RuntimeError("An automation decision needs an open batch to name its rule")
+    attributes = {"automation": {"rule_id": state.rule_id, "ref": episodes.short_ref(fire_key)}}
 
     async def op(db: AsyncSession, pending: list[dict]) -> DecisionData:
         cards = await _active_cards(db, linked_card_ids)
@@ -1265,9 +1356,13 @@ async def create_decision(
             attributes=attributes,
             linked_card_ids=cards,
             created_by=None,
+            publish=not dry_run,
         )
         await db.refresh(adr)
+        data = _decision_data(adr, cards)
+        if dry_run:
+            return replace(data, id="", reference_number="")
         _wrote()
-        return _decision_data(adr, cards)
+        return data
 
-    return await _write(op)
+    return await _write(op, dry_run=dry_run)
