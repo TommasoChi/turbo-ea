@@ -12,8 +12,8 @@
 
 ## Global Constraints
 
-- Use the existing `sync/upstream-main` worktree only. The main checkout stays on main. The approved specification records the analysis baseline `a14600ebe`. The fork baseline is `634061750` (2.246.2), integrated into the sync branch by `89b228ebc`. It includes #177 (`ad00dcb55`, semver), #176 (`9f0b43b04`, Vite), #179 (`fc9a269c2`, mypy 2.5 fixes) and #178 (`634061750`, nginx). Pin upstream 2.244.2 at `44ad51e20` and common ancestor `aa91cb150`. No additional upstream commits by implication.
-- The fresh simulation against both the fork and integrated sync branch found 204 conflicting paths among 878 incoming paths (203 added, 675 modified). Conflicts comprise 87 docs, 75 frontend, 27 backend, nine rules, two MCP, one screenshot registry and three root files. The two dependency manifests still conflict. Preserve #176 and #177 in T01 and #178 in T28. Retain the #179 type fixes when merging backend changes, including changes Git merges automatically. Recheck all four PRs in T30.
+- Use the existing `sync/upstream-main` worktree only. The main checkout stays on main. The approved specification records the analysis baseline `a14600ebe`. The fork baseline is `e93c13b2c` (2.247.0), integrated into the sync branch by `a1202fc38`. It includes #177 (`ad00dcb55`, semver), #176 (`9f0b43b04`, Vite), #179 (`fc9a269c2`, mypy 2.5 fixes), #178 (`634061750`, nginx) and #180 (`e93c13b2c`, fork cleanup). Pin upstream 2.244.2 at `44ad51e20` and common ancestor `aa91cb150`. No additional upstream commits by implication.
+- The fresh simulation against both the fork and integrated sync branch found 206 conflicting paths among 878 incoming paths (203 added, 675 modified). Conflicts comprise 87 docs, 75 frontend, 27 backend, nine rules, two MCP, one screenshot registry, one GitHub issue configuration and four root files. The two dependency manifests still conflict. Preserve #176 and #177 in T01 and #178 in T28. Retain the #179 type fixes when merging backend changes, including changes Git merges automatically. Apply the #180 defaults throughout the sync, especially in T27–T29. Recheck all five PRs in T30.
 - Follow [AGENTS.md](../../../AGENTS.md), [workflow recording](../../../.workflow/README.md), [architecture](../../../dev/ARCHITECTURE.md), [UI guidelines](../../../frontend/UI_GUIDELINES.md), [catalogue](../../../frontend/system-design.md) and [MCP guidelines](../../../dev/MCP_GUIDELINES.md). Main session owns integration, scripts, Git, packaging and monitoring. Assign backend and its API tests to backend-dev, server and its tests to mcp-dev, UI and Vitest to frontend-dev, browser cases to e2e-tester. Record actual agent starts, reported skills, checks, corrections, waits and stops. A task spanning layers has a separate handoff at each boundary. No parallel test suites.
 - Preserve the fork when behaviours conflict. Author English source strings and English docs, run /translate for all ten languages. Obtain approval on exact lines before protected edits, including incoming changes that would otherwise merge cleanly. Already approved content stays intact. A plan approval does not authorize publishing, purchases, deployment, production data access or editing an unapproved protected file.
 - Work only on synthetic data and checkout-specific isolated stacks. No shared or protected instance, live extension installation, external geocoder or live purchase. No VAPT run in this planning session. No local mutation runs. A database exercise uses a disposable test database and a verified rehearsal backup. Rollback before reopening uses the matching code and database. Preserve later writes through corrective reconciliation.
@@ -35,14 +35,14 @@
 The upstream changes overlap the fork in shared routers, models, manifests, tests and translations. The file groups below give primary ownership. Consume only the relevant hunks from a shared file, carry its existing tests forward and keep each interim commit runnable. The same file can appear in several tasks.
 
 - [ ] Update `frontend/src/types/index.ts` with each using task. Add mapping types in T04, the dependency mode union in T05, approval policy in T07, PPM fields in T09 and per-card actions in T11. Reuse the fork's existing `DiagramNotation` (`standard` or `archimate`) in T05 and T06. Keep it separate from the three personal display modes. Add dashboard kinds only when each widget works. Likewise land the needed backend model registrations, test fixtures and English keys with their first consumers. The register assigns shared files once, without delaying these prerequisites.
-- [ ] Before T01 verify a clean worktree on the sync branch with all four fork PRs and the integration commit in its history. Fetch refs, record the exact starting HEAD as `before` in the local run notes. Do not follow a moved upstream ref. If main moved, integrate its changes on this branch, recompute counts, migration IDs and review affected decisions first.
+- [ ] Before T01 verify a clean worktree on the sync branch with all five fork PRs and the integration commit in its history. Fetch refs, record the exact starting HEAD as `before` in the local run notes. Do not follow a moved upstream ref. If main moved, integrate its changes on this branch, recompute counts, migration IDs and review affected decisions first.
 - [ ] Run the following in Git Bash from the worktree root. With these baselines the simulation exits 1 because it reports conflicts. Any other error stops integration. Keep the resulting tree ID for the reviewer, including when the plan commit changes it. Reproduce it from the pinned parents if Git collects the temporary tree.
 
 ```bash
 before=$(git rev-parse HEAD)
 incoming=$(git rev-parse 44ad51e20)
 base=$(git merge-base "$before" "$incoming")
-for ref in ad00dcb55 9f0b43b04 fc9a269c2 634061750 89b228ebc; do
+for ref in ad00dcb55 9f0b43b04 fc9a269c2 634061750 e93c13b2c a1202fc38; do
   git merge-base --is-ancestor "$ref" "$before" || exit 1
 done
 git diff --name-status "$base" "$incoming"
@@ -97,9 +97,9 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 | T26 | Duplicate SoAW with separate content and history | 8 | 1 |
 | T27 | Preserve marketplace entitlements | 10 | 0 |
 | T28 | Package deployable assets with safe defaults | 11 | 2 |
-| T29 | Reconcile upstream history and fork guidance | 384 | 125 |
+| T29 | Reconcile upstream history and fork guidance | 384 | 127 |
 | T30 | Verify the full integration candidate and prepare one PR | 0 | 0 |
-| **Total** | **Pinned upstream range** | **878** | **204** |
+| **Total** | **Pinned upstream range** | **878** | **206** |
 
 ### T01 · Preserve the fork dependency corrections
 
@@ -122,7 +122,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 - [ ] Add pdfjs-dist ^6.5.438, topojson-client ^3.1.0, world-atlas ^2.0.2 and dev @types/topojson-client ^3.1.5.
 - [ ] Keep vite ^7.3.8, resolved 7.3.8.
 - [ ] Start from the fork lock and update it with npm install --package-lock-only --ignore-scripts in frontend.
-- [ ] Compare all existing semver paths to `634061750` before `npm ci`.
+- [ ] Compare all existing semver paths to `e93c13b2c` before `npm ci`.
 - [ ] Reject unrelated changes, do not take the upstream lock wholesale.
 - [ ] Run these checks and the related cases in the additional paths.
 
@@ -167,7 +167,7 @@ Read the [feature map](../../../.claude/rules/feature-map.md#3-where-to-look) an
 
 **Migration acceptance · four checks**
 
-Use separate disposable PostgreSQL schemas with synthetic data. Run through the current Alembic head (226 at T02, then the integrated head in T30). Use the pre-sync models at `9bf36cd4c` (224) and `634061750` (225) as fixture references. Keep the legacy schema definitions self-contained in the test fixtures so CI needs no Git history. Verify the starting revision and actual tables, columns and constraints before each upgrade. Revision 001 assumes existing tables. Never build a legacy fixture by stamping a newer schema with an older revision.
+Use separate disposable PostgreSQL schemas with synthetic data. Run through the current Alembic head (226 at T02, then the integrated head in T30). Use the pre-sync models at `9bf36cd4c` (224) and `e93c13b2c` (225) as fixture references. Keep the legacy schema definitions self-contained in the test fixtures so CI needs no Git history. Verify the starting revision and actual tables, columns and constraints before each upgrade. Revision 001 assumes existing tables. Never build a legacy fixture by stamping a newer schema with an older revision.
 
 Update all three cases in `backend/tests/services/test_archimate_version_migration.py`, including the revision cycle and nested-profile export. Run any standalone 225 downgrade only on an isolated 225 schema. Replace the restart test's manual downgrade and stamp. Use reflected SQLAlchemy tables for legacy inserts and snapshots, then the current models after upgrade. Keep revisions through 225 unchanged.
 
@@ -1176,7 +1176,8 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
     `expect([claimRetryCount,installCount,licenseAfterCancel]).toEqual([0,0,initialLicense])`
 
 - [ ] Run the focused checks first and record the baseline.
-- [ ] Cover trial, directly issued term, expired, grace, automatic renewal, cancellation at term, perpetual, service-only and pending claims.
+- [ ] Preserve #180 in `backend/app/config.py`. Keep `EXTENSION_STORE_URL` and `DEFAULT_LANGUAGE_CATALOGUE_URL` empty by default. Verify no remote Store checks, announcements or community catalogue requests with empty URLs. Keep installed extensions, local languages and explicit overrides working. Leave the consulting notice out of Extensions Admin.
+- [ ] Exercise the following Store scenarios only with a mocked endpoint set in the test fixture. Cover trial, directly issued term, expired, grace, automatic renewal, cancellation at term, perpetual, service-only and pending claims.
 - [ ] Show lost entitlements before retry.
 - [ ] Cancel preserves licence.
 - [ ] A successful claim alone resumes pending installation.
@@ -1213,6 +1214,7 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 - [ ] Test absent, false, true and MCP off.
 - [ ] Limit 768M in Compose and 768Mi in Helm with 128Mi request.
 - [ ] Preserve overrides, external PostgreSQL, one replica and promotion of only the verified image digest.
+- [ ] Keep #180 fork references in chart metadata, image names, deployment instructions and Cosign identity. Preserve the fork user agents for the extension Store and MCP logo fetcher.
 - [ ] Use synthetic values and render only, never deploy.
 - [ ] Run these checks and the related cases in the additional paths.
 
@@ -1269,7 +1271,7 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 - Inspect and adapt in AREA · `VERSION`, `CHANGELOG.md`, `docs/api/openapi.json`, `scripts/screenshots/pages.ts`
 - Targeted tests · `backend/tests/services/test_permission_keys_guard.py`, `backend/tests/services/test_mutation_pragmas_guard.py`, `backend/tests/services/test_api_conventions_guard.py`, `backend/tests/services/test_release_workflow_guards.py`
 
-**Interfaces** · Run the final sequence below on T29. Version 2.247.0 if 2.246.2 remains the fork base. Keep existing release entries, trace incoming PRs and bump only VERSION once for this feature release.
+**Interfaces** · Run the final sequence below on T29. Target 2.248.0 from the 2.247.0 fork baseline. Recheck the version before the bump if main advances. Keep existing release entries, trace incoming PRs and bump only VERSION once for this feature release.
 
 - [ ] Check `test_release_candidate` in the matching listed suite or acceptance record. Expected assertion
 
@@ -1300,14 +1302,25 @@ Update all three cases in `backend/tests/services/test_archimate_version_migrati
 - [ ] Under the protected-file procedure, correct the `users` row in `dev/ARCHITECTURE.md` (currently line 232). Name the column `users.role` and its target `roles.key`. Migration 022 attempts to add `fk_users_role_key`, while `backend/app/models/user.py` maps the column as a string without declaring that foreign key. Document the distinction without assuming the constraint exists on every installation. This documentation task changes neither the schema nor the ORM.
 - [ ] Inspect changes to both assistant files, each affected rule, architecture, existing learnings and contributor instructions before merging. Obtain exact protected-line approvals before applying proposed changes. Preserve existing approval evidence for the two previously agreed rule passages. Keep the project's templates and omit upstream-only community intake changes (#1496, #1498). Do not introduce contradictory guidance from upstream notes. Keep the reviewer, role, hook and worktree configuration of the fork.
 - [ ] From a clean, reviewed task HEAD run `git merge --no-ff --no-commit "$incoming"` on the sync branch. Resolve each outstanding file explicitly. Review automatic additions too. Exclude original incoming migrations 186–189 and their obsolete test paths, keeping their adapted replacements and AREA's historical migrations. Resolve the incoming Python module collision in favour of T02's package and T04's separate rendering catalogue. Review shared manifests and lockfile against T01. Preserve first-parent changes in every ported slice, including settings and translations. Check each conflict in the index. Do not retain conflict-marker blobs from the simulation.
+- [ ] Resolve the two additional #180 conflicts explicitly. Keep the fork contribution process in `CONTRIBUTING.md` and private security reporting to `TommasoChi/turbo-ea` in `.github/ISSUE_TEMPLATE/config.yml`. Retain upstream attribution in the fork README. Keep the fork rules, translated manual notes and screenshot instructions consistent with the fork defaults in T27 and T28.
+- [ ] Compare the staged merge with the deletions from `git diff --name-only --diff-filter=D 634061750 e93c13b2c`. Keep all 153 paths absent. Inspect new files under removed directories too. Exclude `marketing-site/`, `business case/`, `.devcontainer/`, the Devcontainer Check job, `docs/extensions/` and its commercial screenshots, funding and integration-tester templates. Resolve any modify/delete conflict there by retaining the deletion. Keep `MARKETING_PAGES` empty and omit the published upstream manual URL, external discussion links and demo instructions.
+- [ ] Preserve the fork release API and fallback links in `update_check.py`, the menu link to `TommasoChi/turbo-ea/blob/main/docs/index.md` and the fork OpenAPI download. Keep the Sponsor button, dialog, hook, admin toggle, `/api/v1/settings/sponsor-button-enabled` route and `sponsor_button_enabled` bootstrap field removed. Preserve `securityLog.settings.sponsor-button-enabled` in the locales for historical audit entries.
 - [ ] Run `git ls-files -u` (empty), `git diff --cached --check` (clean) and `git diff --cached --stat`. Compare each final path with the three inputs. Keep the fork base VERSION until the one product bump in T30. Retain the fork changelog and trace upstream features without importing upstream numbering. Re-run changed tests, then commit the merge through the main session. Confirm two parents with `git show -s --format=%P HEAD`, then `git merge-base --is-ancestor "$incoming" HEAD`. A squash of the entire sync would discard ancestry. Preserve the merge when the owner later integrates the PR.
-- [ ] Compare `git diff "$before" HEAD` for regression coverage and `git diff "$auto_tree" HEAD` for the sync code review, where `auto_tree` is the first line of the original simulation. This second comparison includes fork resolutions and later fixes. Keep the original baseline even if the final merge has fewer unmerged files. Confirm the lockfile versions and all current SDK exports again. Verify `git diff 634061750 HEAD -- backend/alembic/versions` contains only the new revisions.
+- [ ] Compare `git diff "$before" HEAD` for regression coverage and `git diff "$auto_tree" HEAD` for the sync code review, where `auto_tree` is the first line of the original simulation. This second comparison includes fork resolutions and later fixes. Keep the original baseline even if the final merge has fewer unmerged files. Confirm the lockfile versions and all current SDK exports again. Verify `git diff e93c13b2c HEAD -- backend/alembic/versions` contains only the new revisions.
 
 ### Details for T30 · acceptance and handoff
 
 - [ ] Recheck main, integration drift, agents and skill links. Follow project rules for changed routes, English canonical files, i18n and manual screenshots. Run `python scripts/dump_openapi.py` and verify a second generation has no further diff. Inspect the 94 built-in tools independently of extension registrations. Exercise the installed MCP SDK with synthetic caller contexts, schemas, refusal cases, offsets and confirmations, with no external model call. Document transport or extension checks that could not be exercised.
 - [ ] Run /translate first. Have docs-keeper run `./scripts/docs/docker-docs.sh capture` for affected images and `./scripts/docs/docker-docs.sh all` for the manual before the final test pass. Keep `100_value_chain`, `99c_diagram_version_history` and `13d_dependencies_archimate` with 4.0 selected, plus separate native 3.2 coverage. Verify ten locales, screenshots, anchors, notices, README, architecture and table guidance.
-- [ ] Compare the final frontend dependency overrides and lockfile against `634061750` for #176 and #177. Repeat the T28 image matrix test for #178 and check the backend files changed by #179 against `git show fc9a269c2`, including dashboard queries, dashboard services and workspace imports.
+- [ ] Compare the final frontend dependency overrides and lockfile against `e93c13b2c` for #176 and #177. Repeat the T28 image matrix test for #178 and check the backend files changed by #179 against `git show fc9a269c2`, including dashboard queries, dashboard services and workspace imports.
+- [ ] Verify #180 again on the final tree. Check every deleted path against the tracked file list, review new paths under the excluded directories and confirm the T27–T29 defaults and links. Verify the Sponsor control and API are absent from the UI, bootstrap and generated OpenAPI while historical audit labels still render. Use mocked network responses for the fork release check and configured catalogues. Run these focused suites sequentially.
+
+```bash
+./scripts/test.sh --serial tests/services/test_update_check.py tests/services/test_extension_store_check.py tests/api/test_custom_locales_catalogue.py tests/api/test_settings.py tests/services/test_ci_workflow_verdicts.py
+(cd frontend && npm run test:run -- src/api/bootstrap.test.ts src/layouts/AppLayout.branches.test.tsx src/features/admin/SettingsAdmin.test.tsx src/features/admin/ExtensionsAdmin.test.tsx)
+(cd mcp-server && python -m pytest tests/test_logo_fetch_rules.py)
+```
+
 - [ ] Run affected test paths from each task plus affected guards, one suite at a time. Include backend `python -m mypy app/` with the CI dev dependencies. In mcp-server run `ruff format --check .`, `ruff check .`, `vulture` and the selected pytest files. In frontend use `npm run lint`, `npm run lint:biome`, `npm run knip`, `npm run build` and the selected Vitest files. Investigate local hook warnings even if CI is green. No disabled guards, broad test skips or local full suite.
 - [ ] Verify the PPM risk total, Build cost legend selection and report menus using the real renderer. Include both light and dark themes with 4.5:1 normal text and 3:1 large text and meaningful graphics in T15. Run the following isolated browser cases only. Include previous, proposed, successful and error states from the [four new views](../specs/2026-12-15-upstream-sync-design-assets/area-controls.html) and the linked ArchiMate references. Verify 1600 × 1000 and 390 × 844, both themes, RTL, focus, clipping, redaction, changes of account and failed requests. For unchanged upstream interfaces show actual screenshots without adding mockups. Obtain explicit owner acceptance of the rendered result or an explicit waiver before simplification.
 ```bash
