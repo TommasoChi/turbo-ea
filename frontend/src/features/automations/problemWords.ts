@@ -1,5 +1,7 @@
 import type { TFunction } from "i18next";
+import { apiErrorMessage } from "@/api/client";
 import type { AutomationProblem } from "@/types";
+import { problemsOf } from "./api";
 
 type Names = Record<string, string>;
 
@@ -17,6 +19,15 @@ export function problemText(t: TFunction<"automations">, p: AutomationProblem, f
     field: fieldWord(fieldNames, p.params?.field, t("sum.unknownField")),
     defaultValue: t("problems.unknown"),
   });
+}
+
+/**
+ * Why a request failed, for a notice: the words of each refused problem, else the server's message,
+ * else `generic`. A refusal's own status line ("Unprocessable Entity") never reaches the reader.
+ */
+export function failureReason(t: TFunction<"automations">, e: unknown, generic: string): string {
+  const refused = withoutRepeats(problemsOf(e));
+  return refused.length ? refused.map((p) => problemText(t, p)).join(" ") : apiErrorMessage(e, generic);
 }
 
 /** The list without a problem reported twice for the same place. */

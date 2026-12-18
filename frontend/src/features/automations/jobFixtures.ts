@@ -37,12 +37,16 @@ export const resultFixture = (over: Partial<AutomationScanResult> = {}): Automat
   ...over,
 });
 
+/** Real-looking ids: the Activity filters accept only UUIDs, as the server does. */
+export const RULE_ID = "11111111-1111-4111-8111-111111111111";
+export const CARD_ID = "33333333-3333-4333-8333-333333333333";
+
 /** A run as `GET /automations/runs` answers it, for the Activity tests. */
 export const runFixture = (over: Partial<AutomationRun> = {}): AutomationRun => ({
   id: "run1",
-  rule_id: "r1",
+  rule_id: RULE_ID,
   rule_name: "Owner check",
-  subject_id: "c1",
+  subject_id: CARD_ID,
   subject_type: "Application",
   subject_name: "CRM",
   trigger_kind: "card.updated",

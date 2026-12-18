@@ -89,7 +89,12 @@ export default function UserMultiSelect({
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (!open || _cache) return;
+    if (!open) return;
+    // Another picker may have filled the cache after this one mounted.
+    if (_cache) {
+      setOptions(_cache);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     fetchUserOptions()

@@ -1,16 +1,11 @@
 /** The columns of the run log. Each one shows words, never a code, and its filter and sort read the same words. */
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import type { ColDef, ICellRendererParams } from "ag-grid-community";
 import type { TFunction } from "i18next";
 import Button from "@mui/material/Button";
-import IconButton from "@mui/material/IconButton";
-import Menu from "@mui/material/Menu";
-import MenuItem from "@mui/material/MenuItem";
-import MaterialSymbol from "@/components/MaterialSymbol";
 import { OptionChip } from "@/components/OptionChip";
 import type { AutomationRun } from "@/types";
 import { CardLink } from "./ActionLine";
+import ActivityRowMenu from "./ActivityRowMenu";
 import { OUTCOME_COLORS, outcomeWord, runSummary, triggerWord } from "./runWords";
 import type { SummaryLabels } from "./summary";
 
@@ -28,28 +23,6 @@ export interface ColumnContext {
   onCard: (run: AutomationRun) => void;
   onRule: (run: AutomationRun) => void;
   onAudit: (batchId: string) => void;
-}
-
-/** The row's actions, always visible as a button so they do not depend on a click on the row. */
-function RowMenu({ run, c }: { run: AutomationRun; c: ColumnContext }) {
-  const { t } = useTranslation("automations");
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const pick = (action: (run: AutomationRun) => void) => () => {
-    setAnchor(null);
-    action(run);
-  };
-  return (
-    <>
-      <IconButton size="small" aria-label={t("activity.rowMenu")} aria-haspopup="menu" onClick={(e) => setAnchor(e.currentTarget)}>
-        <MaterialSymbol icon="more_vert" size={20} />
-      </IconButton>
-      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-        <MenuItem onClick={pick(c.onDetails)}>{t("activity.menu.details")}</MenuItem>
-        {run.subject_id && <MenuItem onClick={pick(c.onCard)}>{t("activity.menu.card")}</MenuItem>}
-        <MenuItem onClick={pick(c.onRule)}>{t("activity.menu.rule")}</MenuItem>
-      </Menu>
-    </>
-  );
 }
 
 const started = ({ t, formatDateTime }: ColumnContext): Def => ({
@@ -129,20 +102,15 @@ const menu = (c: ColumnContext): Def => ({
   sortable: false,
   filter: false,
   resizable: false,
-  cellRenderer: ({ data }: Cell) => (data ? <RowMenu run={data} c={c} /> : null),
+  cellRenderer: ({ data }: Cell) => (data ? <ActivityRowMenu run={data} onDetails={c.onDetails} onCard={c.onCard} onRule={c.onRule} /> : null),
 });
 
-/** Every column the reader may see: the Audit Log link only for a holder of `admin.events`. */
-export const buildColumns = (c: ColumnContext): Def[] => [
-  started(c),
-  rule(c),
-  card(c),
-  trigger(c),
-  state(c),
-  summary(c),
-  ...(c.canAudit ? [audit(c)] : []),
-  menu(c),
-];
+/** The columns in grid order; the ids the saved freeze and order are checked against are its keys. */
+const BUILDERS = { started, rule, card, trigger, state, summary, audit, menu };
+export const columnIds = (): string[] => Object.keys(BUILDERS);
 
-/** The columns the grid knows, for the saved freeze and order to be checked against. */
-export const COLUMN_IDS = ["started", "rule", "card", "trigger", "state", "summary", "audit", "menu"];
+/** Every column the reader may see: the Audit Log link only for a holder of `admin.events`. */
+export const buildColumns = (c: ColumnContext): Def[] =>
+  Object.entries(BUILDERS)
+    .filter(([id]) => id !== "audit" || c.canAudit)
+    .map(([, build]) => build(c));

@@ -20,11 +20,12 @@ import { useAuthContext } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useIsRtl } from "@/hooks/useIsRtl";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useThemeMode } from "@/hooks/useThemeMode";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
 import type { AutomationConditionGroup, AutomationRule, AutomationRun } from "@/types";
 import ActivityFilters, { type FilterKey, type RunFilterValues } from "./ActivityFilters";
-import { buildColumns, COLUMN_IDS } from "./activityColumns";
+import { buildColumns, columnIds } from "./activityColumns";
 import { batchPath, RUNS_PAGE, rulesPath, runsPath } from "./api";
 import RunDetailDialog from "./RunDetailDialog";
 import { RUN_STATES } from "./runWords";
@@ -39,7 +40,7 @@ interface Prefs {
 }
 
 const known = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((id): id is string => typeof id === "string" && COLUMN_IDS.includes(id)) : [];
+  Array.isArray(v) ? v.filter((id): id is string => typeof id === "string" && columnIds().includes(id)) : [];
 
 function loadPrefs(): Prefs {
   try {
@@ -50,15 +51,30 @@ function loadPrefs(): Prefs {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const idOrNothing = (v: string | null) => (v && UUID.test(v) ? v : "");
+
 /** The filters live in the address, so a reload, the back button and a shared link keep them. */
 function useRunFilters() {
   const [params, setParams] = useSearchParams();
   const asked = params.get("state") ?? "";
   const values: RunFilterValues = {
-    rule: params.get("rule") ?? "",
+    rule: idOrNothing(params.get("rule")),
     state: (RUN_STATES as readonly string[]).includes(asked) ? asked : "",
-    card: params.get("card") ?? "",
+    card: idOrNothing(params.get("card")),
   };
+  // The server refuses an id that is not a UUID, so one in the address is taken out of it.
+  const stray = ["rule", "card"].filter((k) => params.has(k) && !values[k as FilterKey]).join(",");
+  useEffect(() => {
+    if (!stray) return;
+    setParams(
+      (p) => {
+        for (const k of stray.split(",")) p.delete(k);
+        return p;
+      },
+      { replace: true },
+    );
+  }, [stray, setParams]);
   const set = (key: FilterKey, value: string) =>
     setParams(
       (p) => {
@@ -168,6 +184,28 @@ function RunsBody({ query, runs, filtered, columns }: BodyProps) {
   return <RunsGrid runs={runs} loading={query.loading} columns={columns} />;
 }
 
+/** The Audit Log batch of a run; only the last one asked for is shown, whatever order the answers come back in. */
+function useAuditBatch() {
+  const { t } = useTranslation("automations");
+  const [batch, setBatch] = useState<AuditBatch | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const latest = useLatestRequest();
+  const openBatch = useCallback(
+    (id: string) =>
+      latest.run(async ({ signal, isCurrent }) => {
+        try {
+          const found = await api.get<AuditBatch>(batchPath(id), { signal });
+          if (isCurrent()) setBatch(found);
+        } catch {
+          // An aborted request is a superseded one, so it is not current either.
+          if (isCurrent()) setNotice(t("activity.auditGone"));
+        }
+      }),
+    [t, latest],
+  );
+  return { batch, setBatch, notice, setNotice, openBatch };
+}
+
 /** The run log: what every rule did to which card, newest first, filtered by rule, outcome and card in the address. */
 export default function ActivityPage() {
   const { t } = useTranslation(["automations", "common"]);
@@ -179,7 +217,6 @@ export default function ActivityPage() {
   const runsQuery = useApiQuery<AutomationRun[]>(runsPath(values));
   const rulesQuery = useApiQuery<AutomationRule[]>(rulesPath);
   const runs = useMemo(() => runsQuery.data ?? [], [runsQuery.data]);
-  const rules = useMemo(() => rulesQuery.data ?? [], [rulesQuery.data]);
 
   const { labelsFor } = useSentenceLabels();
   const { vocabularies } = useSentenceNames(
@@ -191,25 +228,26 @@ export default function ActivityPage() {
       [runs],
     ),
   );
+  // One set of labels per card type, built once for all the runs of that type.
+  const labelsByType = useMemo(
+    () =>
+      new Map(
+        [...new Set(runs.map((r) => r.subject_type ?? ""))].map((type) => [
+          type,
+          labelsFor(type, vocabularies[type], { tagNames: {}, userNames: {}, cardNames: {} }),
+        ]),
+      ),
+    [runs, labelsFor, vocabularies],
+  );
   const labelsOf = useCallback(
     (run: AutomationRun) =>
-      labelsFor(run.subject_type ?? "", vocabularies[run.subject_type ?? ""], { tagNames: {}, userNames: {}, cardNames: {} }),
-    [labelsFor, vocabularies],
+      labelsByType.get(run.subject_type ?? "") ??
+      labelsFor("", undefined, { tagNames: {}, userNames: {}, cardNames: {} }),
+    [labelsByType, labelsFor],
   );
 
   const [detail, setDetail] = useState<AutomationRun | null>(null);
-  const [batch, setBatch] = useState<AuditBatch | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const openBatch = useCallback(
-    async (id: string) => {
-      try {
-        setBatch(await api.get<AuditBatch>(batchPath(id)));
-      } catch {
-        setNotice(t("activity.auditGone"));
-      }
-    },
-    [t],
-  );
+  const { batch, setBatch, notice, setNotice, openBatch } = useAuditBatch();
 
   const columns = useMemo(
     () =>
@@ -231,7 +269,8 @@ export default function ActivityPage() {
     <Box>
       <ActivityFilters
         values={values}
-        rules={rules}
+        rules={rulesQuery.data}
+        rulesFailed={!!rulesQuery.error}
         cardName={runs.find((r) => r.subject_id === values.card)?.subject_name ?? undefined}
         onChange={set}
       />

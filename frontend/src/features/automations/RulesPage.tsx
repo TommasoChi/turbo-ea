@@ -26,6 +26,7 @@ import { hasPermission } from "@/components/RequirePermission";
 import { compareByRank } from "@/lib/searchRank";
 import type { AutomationRule } from "@/types";
 import { createRule, deleteRule, clearHolds, getVocabulary, rulesPath, setEnabled } from "./api";
+import { failureReason } from "./problemWords";
 import { useSentenceLabels, useSentenceNames } from "./useSentenceNames";
 import { draftFromRule } from "./ruleModel";
 import RuleCard, { type RuleMenuAction } from "./RuleCard";
@@ -143,7 +144,7 @@ export default function RulesPage() {
   const fail = (key: string, e: unknown) =>
     setNotice({
       severity: "error",
-      text: t(key, { error: e instanceof Error ? e.message : t("common:errors.generic") }),
+      text: t(key, { error: failureReason(t, e, t("common:errors.generic")) }),
     });
 
   const changeEnabled = async (rule: AutomationRule, enabled: boolean) => {

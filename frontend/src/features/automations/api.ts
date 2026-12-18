@@ -16,14 +16,10 @@ const BASE = "/automations";
 const isProblem = (p: unknown): p is AutomationProblem =>
   !!p && typeof p === "object" && typeof (p as AutomationProblem).code === "string" && typeof (p as AutomationProblem).path === "string";
 
-/**
- * The problems a refused request carries (`{"detail": {"problems": [...]}}`), or the single code of a
- * refusal that names no place (`{"detail": {"code": "..."}}`); none for any other failure.
- */
+/** The problems a refused request carries (`{"detail": {"problems": [...]}}`); none for any other failure. */
 export function problemsOf(err: unknown): AutomationProblem[] {
-  const detail = err instanceof ApiError ? (err.detail as { problems?: unknown; code?: unknown } | null) : null;
-  if (Array.isArray(detail?.problems)) return detail.problems.filter(isProblem);
-  return typeof detail?.code === "string" ? [{ code: detail.code, path: "", params: {} }] : [];
+  const detail = err instanceof ApiError ? (err.detail as { problems?: unknown } | null) : null;
+  return Array.isArray(detail?.problems) ? detail.problems.filter(isProblem) : [];
 }
 
 export const vocabularyPath = (type: string) => `${BASE}/vocabulary?type=${encodeURIComponent(type)}`;

@@ -7,7 +7,7 @@ vi.mock("@/hooks/useDateFormat", () => ({
 import { renderWithProviders } from "@/test/render";
 import type { AutomationActionOutcome } from "@/types";
 
-import { labelsFixture, runFixture } from "./jobFixtures";
+import { CARD_ID, labelsFixture, runFixture } from "./jobFixtures";
 import RunDetailDialog from "./RunDetailDialog";
 
 const action = (over: Partial<AutomationActionOutcome>): AutomationActionOutcome => ({
@@ -64,7 +64,7 @@ describe("RunDetailDialog", () => {
     renderDialog(runFixture({ trigger_kind: "run_now" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Owner check")).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "CRM" })).toHaveAttribute("href", "/cards/c1");
+    expect(within(dialog).getByRole("link", { name: "CRM" })).toHaveAttribute("href", `/cards/${CARD_ID}`);
     expect(within(dialog).getByText("Run now")).toBeInTheDocument();
     expect(within(dialog).getByText("at 2026-12-01T10:00:00Z")).toBeInTheDocument();
     expect(within(dialog).getByText("This run recorded no action.")).toBeInTheDocument();

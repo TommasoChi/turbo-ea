@@ -209,6 +209,16 @@ describe("RulesPage", () => {
     expect(within(cards()[0]).getByRole("switch")).toBeChecked();
   });
 
+  it("words a refusal that carries problems instead of printing the server's status line", async () => {
+    const { user } = renderPage();
+    await screen.findByText("Owner check");
+    mockApi.fail("post", "/automations/rules/a/enabled", 422, {
+      problems: [{ code: "actions_required", path: "actions", params: {} }],
+    });
+    await user.click(within(cards()[0]).getByRole("switch"));
+    expect(await screen.findByText("Could not turn the rule off: Add at least one action.")).toBeInTheDocument();
+  });
+
   it("opens the editor with ?test=1 when Test it first is chosen", async () => {
     const { user } = renderPage();
     await screen.findByText("Owner check");

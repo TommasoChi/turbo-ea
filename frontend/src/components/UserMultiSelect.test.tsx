@@ -152,6 +152,15 @@ describe("UserMultiSelect", () => {
     expect(screen.queryByText("John Roe")).not.toBeInTheDocument();
   });
 
+  it("lists the users another picker cached after this one mounted", async () => {
+    vi.mocked(api.get).mockResolvedValue(USERS);
+    render(<Harness />);
+    await fetchUserOptions();
+    await userEvent.click(screen.getByLabelText("People"));
+    expect(await screen.findByText("Jane Doe")).toBeInTheDocument();
+    expect(vi.mocked(api.get)).toHaveBeenCalledTimes(1);
+  });
+
   it("shares one request across pickers via the module cache", async () => {
     vi.mocked(api.get).mockResolvedValue(USERS);
 

@@ -1,4 +1,5 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -19,10 +20,11 @@ import { renderWithProviders, userWith, wrapWithProviders } from "@/test/render"
 import type { AutomationRule, AutomationRun } from "@/types";
 
 import ActivityPage from "./ActivityPage";
-import { runFixture } from "./jobFixtures";
+import { CARD_ID, RULE_ID, runFixture } from "./jobFixtures";
 import { vocabularyFixture } from "./vocabularyFixture";
 
-const RULE = { id: "r1", name: "Owner check", subject_type: "Application" } as AutomationRule;
+const BATCH_B2 = "22222222-2222-4222-8222-222222222222";
+const RULE = { id: RULE_ID, name: "Owner check", subject_type: "Application" } as AutomationRule;
 const ARCHIVE = { kind: "archive_card", status: "done", code: "card_archived", refs: [], params: {} };
 const RUNS: AutomationRun[] = [
   runFixture({
@@ -41,16 +43,24 @@ const RUNS: AutomationRun[] = [
 let runsReply: () => AutomationRun[];
 const runPaths = () => mockApi.callsOf("get", /^\/automations\/runs/).map((c) => c.path);
 
+const Where = () => <div data-testid="where">{useLocation().search}</div>;
+
 function renderPage(route = "/admin/automations/activity", permissions: string[] = ["automations.view"]) {
-  return renderWithProviders(<ActivityPage />, {
+  return renderWithProviders(
+    <>
+      <ActivityPage />
+      <Where />
+    </>,
+    {
     route,
-    user: userWith(...permissions),
-    routes: [
-      { path: "/admin/automations/activity" },
-      { path: "/admin/automations/rules/:id", element: <div>Rule editor</div> },
-      { path: "/cards/:id", element: <div>Card page</div> },
-    ],
-  });
+      user: userWith(...permissions),
+      routes: [
+        { path: "/admin/automations/activity" },
+        { path: "/admin/automations/rules/:id", element: <div>Rule editor</div> },
+        { path: "/cards/:id", element: <div>Card page</div> },
+      ],
+    },
+  );
 }
 
 const rowOf = (id: string) => (gridStub.rows() as AutomationRun[]).find((r) => r.id === id)!;
@@ -92,27 +102,113 @@ describe("ActivityPage", () => {
     renderPage();
     await screen.findByTestId("ag-grid");
     cell("card", rowOf("run1"));
-    expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute("href", "/cards/c1");
+    expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute("href", `/cards/${CARD_ID}`);
     cleanup();
-    expect(cell("card", rowOf("run2")).container).toHaveTextContent("");
+    const empty = cell("card", rowOf("run2"));
+    expect(empty.queryByRole("link")).toBeNull();
+    expect(empty.container.firstElementChild).toBeEmptyDOMElement();
   });
 
   it("asks for the filters in the address, shows each as a chip and drops one for good when it is removed", async () => {
-    const { user } = renderPage("/admin/automations/activity?rule=r1&state=failed&card=c1");
+    const { user } = renderPage(`/admin/automations/activity?rule=${RULE_ID}&state=failed&card=${CARD_ID}`);
     const chip = await screen.findByRole("button", { name: "Outcome: Failed" });
-    expect(screen.getByRole("button", { name: "Rule: Owner check" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Card: CRM" })).toBeInTheDocument();
-    expect(runPaths().at(-1)).toBe("/automations/runs?limit=200&rule_id=r1&state=failed&subject_id=c1");
+    expect(await screen.findByRole("button", { name: "Rule: Owner check" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Card: CRM" })).toBeInTheDocument();
+    expect(runPaths().at(-1)).toBe(`/automations/runs?limit=200&rule_id=${RULE_ID}&state=failed&subject_id=${CARD_ID}`);
     chip.focus();
     await user.keyboard("{Delete}");
     await waitFor(() => expect(screen.queryByRole("button", { name: "Outcome: Failed" })).not.toBeInTheDocument());
-    await waitFor(() => expect(runPaths().at(-1)).toBe("/automations/runs?limit=200&rule_id=r1&subject_id=c1"));
+    await waitFor(() => expect(runPaths().at(-1)).toBe(`/automations/runs?limit=200&rule_id=${RULE_ID}&subject_id=${CARD_ID}`));
+  });
+
+  it("picks a rule and an outcome from the lists, and takes each off with its All entry", async () => {
+    const { user } = renderPage();
+    await screen.findByTestId("ag-grid");
+    await user.click(screen.getByRole("combobox", { name: "Rule" }));
+    await user.click(await screen.findByRole("option", { name: "Owner check" }));
+    await user.click(screen.getByRole("combobox", { name: "Outcome" }));
+    await user.click(await screen.findByRole("option", { name: "Failed" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent(`?rule=${RULE_ID}&state=failed`),
+    );
+    await waitFor(() => expect(runPaths().at(-1)).toBe(`/automations/runs?limit=200&rule_id=${RULE_ID}&state=failed`));
+    expect(await screen.findByRole("button", { name: "Rule: Owner check" })).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Outcome" }));
+    await user.click(await screen.findByRole("option", { name: "All outcomes" }));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(`?rule=${RULE_ID}`));
+    expect(screen.getByTestId("where")).not.toHaveTextContent("state");
+    await waitFor(() => expect(runPaths().at(-1)).toBe(`/automations/runs?limit=200&rule_id=${RULE_ID}`));
+    await user.click(screen.getByRole("combobox", { name: "Rule" }));
+    await user.click(await screen.findByRole("option", { name: "All rules" }));
+    await waitFor(() => expect(screen.getByTestId("where")).toBeEmptyDOMElement());
+    await waitFor(() => expect(runPaths().at(-1)).toBe("/automations/runs?limit=200"));
   });
 
   it("ignores an outcome it does not know", async () => {
     renderPage("/admin/automations/activity?state=bogus");
     await screen.findByTestId("ag-grid");
     expect(runPaths().at(-1)).toBe("/automations/runs?limit=200");
+  });
+
+  it("drops a rule or card in the address that is not an id, from the address and the request", async () => {
+    renderPage("/admin/automations/activity?rule=nope&card=x&state=failed");
+    await screen.findByTestId("ag-grid");
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\?state=failed$/));
+    expect(runPaths().every((p) => !p.includes("nope") && !p.includes("subject_id"))).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Rule:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Card:/ })).not.toBeInTheDocument();
+  });
+
+  it("does not call a chosen rule gone while the rules are still loading, and says when they failed", async () => {
+    const unknown = "44444444-4444-4444-8444-444444444444";
+    let release: (v: AutomationRule[]) => void = () => {};
+    mockApi.on("get", "/automations/rules", () => new Promise<AutomationRule[]>((r) => (release = r)));
+    renderPage(`/admin/automations/activity?rule=${unknown}`);
+    const pending = await screen.findByRole("button", { name: "Rule: the chosen rule" });
+    expect(pending).toBeInTheDocument();
+    release([RULE]);
+    expect(await screen.findByRole("button", { name: "Rule: a rule that no longer exists" })).toBeInTheDocument();
+    cleanup();
+    mockApi.fail("get", "/automations/rules", 500);
+    renderPage(`/admin/automations/activity?rule=${unknown}`);
+    expect(await screen.findByText("The rules could not be loaded.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rule: the chosen rule" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Rule" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("shows only the last Audit Log batch asked for when two answers arrive out of order", async () => {
+    runsReply = () => [RUNS[0], runFixture({ id: "run3", batch_id: BATCH_B2 })];
+    const late: Record<string, (v: unknown) => void> = {};
+    mockApi.on("get", "/mutation-batches/b1", () => new Promise((r) => (late.b1 = r)));
+    mockApi.on("get", `/mutation-batches/${BATCH_B2}`, () => new Promise((r) => (late.b2 = r)));
+    const { user } = renderPage("/admin/automations/activity", ["automations.view", "admin.events"]);
+    await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-row-count", "2"));
+    cell("audit", rowOf("run1"));
+    cell("audit", rowOf("run3"));
+    const [first, second] = screen.getAllByRole("button", { name: "Audit Log" });
+    await user.click(first);
+    await user.click(second);
+    await waitFor(() => expect(late.b1 && late.b2).toBeTruthy());
+    late.b2({ id: BATCH_B2 });
+    expect(await screen.findByText(`Batch drawer ${BATCH_B2}`)).toBeInTheDocument();
+    late.b1({ id: "b1" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("Batch drawer b1")).not.toBeInTheDocument();
+    expect(screen.getByText(`Batch drawer ${BATCH_B2}`)).toBeInTheDocument();
+  });
+
+  it("keeps a frozen column from a previous visit and ignores one it does not know", async () => {
+    localStorage.setItem("turboea.automations.activity.prefs", JSON.stringify({ frozen: ["rule", "bogus"], order: [] }));
+    renderPage();
+    await screen.findByTestId("ag-grid");
+    expect(gridStub.colDef("rule").pinned).toBe("left");
+    expect(gridStub.colDefs().filter((c: { pinned?: string }) => c.pinned)).toHaveLength(1);
+  });
+
+  it("still shows the grid when the saved column choices are unreadable", async () => {
+    localStorage.setItem("turboea.automations.activity.prefs", "{not json");
+    renderPage();
+    expect(await screen.findByTestId("ag-grid")).toBeInTheDocument();
   });
 
   it("opens the details of a run from its menu with the keyboard", async () => {

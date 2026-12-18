@@ -16,6 +16,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Collapse from "@mui/material/Collapse";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Snackbar from "@mui/material/Snackbar";
+import { apiErrorMessage } from "@/api/client";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
@@ -60,7 +61,6 @@ function useRuleActions({ id, draft, onSaved, onToggled, onRefused, initialNotic
   const { t } = useTranslation(["automations", "common"]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(initialNotice);
-  const errorText = (e: unknown) => (e instanceof Error ? e.message : t("common:errors.generic"));
 
   const run = async (
     request: () => Promise<AutomationRule>,
@@ -75,7 +75,7 @@ function useRuleActions({ id, draft, onSaved, onToggled, onRefused, initialNotic
       const refused = problemsOf(e);
       if (refused.length) onRefused(refused);
       // The list beside the steps says what was refused; the notice only points at it.
-      setNotice({ severity: "error", text: refused.length ? t(keys.refused, { count: refused.length }) : t(keys.fail, { error: errorText(e) }) });
+      setNotice({ severity: "error", text: refused.length ? t(keys.refused, { count: refused.length }) : t(keys.fail, { error: apiErrorMessage(e, t("common:errors.generic")) }) });
     } finally {
       setBusy(false);
     }

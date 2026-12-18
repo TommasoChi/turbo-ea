@@ -54,22 +54,53 @@ describe("SettingsPage", () => {
     expect(mockApi.callsOf("put")[0].body).toEqual({ fallback_user_id: "u1", max_cards_per_scan: 5000 });
   });
 
-  it("puts a refusal in words at the fallback person", async () => {
-    mockApi.fail("put", PATH, 422, { code: "fallback_user_invalid" });
+  it.each([
+    ["99", false],
+    ["100", true],
+    ["20000", true],
+    ["20001", false],
+  ])("takes %s as a limit: %s", async (typed, accepted) => {
+    const { user } = renderWithProviders(<SettingsPage />);
+    const field = await limit();
+    await user.clear(field);
+    await user.type(field, typed);
+    const save = screen.getByRole("button", { name: "Save" });
+    if (accepted) expect(save).toBeEnabled();
+    else expect(save).toBeDisabled();
+    expect(screen.queryByText("Enter a whole number from 100 to 20,000.") === null).toBe(accepted);
+  });
+
+  it("marks an empty limit as invalid and tells why to a screen reader", async () => {
+    const { user } = renderWithProviders(<SettingsPage />);
+    const field = await limit();
+    expect(field).toHaveAccessibleDescription(/at most this many cards/i);
+    expect(field).not.toHaveAttribute("aria-invalid", "true");
+    await user.clear(field);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription("Enter a whole number from 100 to 20,000.");
+  });
+
+  it("puts a refusal in words at the fallback person, and takes it away once another is chosen", async () => {
+    mockApi.fail("put", PATH, 422, { problems: [{ code: "fallback_user_invalid", path: "fallback_user_id", params: {} }] });
     const { user } = renderWithProviders(<SettingsPage />);
     await limit();
     await screen.findByText("Ada Lovelace");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("This person cannot be the fallback. Choose someone who is active.")).toBeInTheDocument();
+    const words = "This person cannot be the fallback. Choose someone who is active.";
+    expect(await screen.findByText(words)).toBeInTheDocument();
     expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
+    await user.type(screen.getByRole("combobox"), "Alan");
+    await user.click(await screen.findByRole("option", { name: /Alan Turing/ }));
+    await waitFor(() => expect(screen.queryByText(words)).not.toBeInTheDocument());
+    expect(screen.getByText(/used when a rule must hand something to a person/i)).toBeInTheDocument();
   });
 
-  it("words a problem list the same way", async () => {
-    mockApi.fail("put", PATH, 422, { problems: [{ code: "fallback_user_invalid", path: "fallback_user_id", params: {} }] });
+  it("shows another refused problem in a list, in words", async () => {
+    mockApi.fail("put", PATH, 422, { problems: [{ code: "actions_required", path: "actions", params: {} }] });
     const { user } = renderWithProviders(<SettingsPage />);
     await limit();
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText(/cannot be the fallback/)).toBeInTheDocument();
+    expect(await screen.findByText("Add at least one action.")).toBeInTheDocument();
   });
 
   it("says the settings could not be loaded", async () => {
@@ -84,5 +115,4 @@ describe("SettingsPage", () => {
     await limit();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByText(/Could not save the settings/)).toBeInTheDocument());
-  });
-});
+  });});
