@@ -1,5 +1,6 @@
 {{- if .Values.mcp.enabled }}
 {{- $component := "mcp" -}}
+{{- $fileContent := .Values.mcp.fileContent | default dict -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -72,6 +73,12 @@ spec:
             - name: MCP_LOGO_FETCH_HOSTS
               value: {{ . | quote }}
             {{- end }}
+            - name: MCP_FILE_CONTENT_ENABLED
+              value: {{ dig "enabled" false $fileContent | quote }}
+            - name: MCP_MAX_FILE_CHARS_PER_CALL
+              value: {{ dig "maxCharsPerCall" 50000 $fileContent | int64 | quote }}
+            - name: MCP_MAX_FILE_IMAGE_BYTES
+              value: {{ dig "maxImageBytes" 3145728 $fileContent | int64 | quote }}
             {{- with .Values.mcp.oauthAllowedRedirectUris }}
             - name: MCP_OAUTH_ALLOWED_REDIRECT_URIS
               value: {{ . | quote }}
