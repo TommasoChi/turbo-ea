@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import select
@@ -532,3 +533,48 @@ async def test_a_template_reads_the_actor_by_name_without_the_email(db, world):
     await db.refresh(card)
     assert result.code == "description_set"
     assert card.description == "Ada|"
+
+
+async def _contract_card(db, **attributes):
+    from tests.conftest import create_card_type
+
+    await create_card_type(
+        db,
+        key="Contract",
+        label="Contract",
+        fields_schema=[
+            {
+                "section": "General",
+                "fields": [{"key": "goLive", "type": "date", "label": "Go live"}],
+            }
+        ],
+    )
+    subjects.invalidate_snapshot()
+    return await create_card(db, card_type="Contract", attributes=attributes)
+
+
+async def test_set_field_with_a_fixed_date_without_a_day_fails_and_writes_nothing(db, world):
+    card = await _contract_card(db, goLive="2030-01-01")
+    ctx = await _ctx(card)
+    action = {"kind": "set_field", "field": "goLive", "value": {"kind": "fixed", "date": ""}}
+    assert (await _refusal(action, ctx)).code == "date_missing"
+    await db.refresh(card)
+    assert card.attributes["goLive"] == "2030-01-01"
+    assert ctx.counters == {}
+
+
+async def test_set_field_with_an_explicit_null_still_empties_a_date_field(db, world):
+    card = await _contract_card(db, goLive="2030-01-01")
+    result = await _run({"kind": "set_field", "field": "goLive", "value": None}, await _ctx(card))
+    await db.refresh(card)
+    assert "goLive" not in card.attributes
+    assert result.code == "field_set"
+
+
+async def test_set_field_with_a_relative_date_still_sets_it(db, world):
+    card = await _contract_card(db)
+    ctx = await _ctx(card)
+    action = {"kind": "set_field", "field": "goLive", "value": {"kind": "today_plus", "days": 3}}
+    await _run(action, ctx)
+    await db.refresh(card)
+    assert card.attributes["goLive"] == (ctx.subject.today + timedelta(days=3)).isoformat()

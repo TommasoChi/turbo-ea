@@ -870,3 +870,50 @@ class TestVocabulary:
 @pytest.mark.parametrize("trigger", sorted(model.RELEASED_TRIGGERS - {"schedule"}))
 def test_every_released_trigger_validates(trigger):
     assert check(rule(trigger={"kind": trigger}, conditions={"mode": "all", "members": []})) == []
+
+
+class TestADateWithoutADay:
+    """A fixed date with no day is a missing parameter, not a filled one."""
+
+    NO_DAY = {"kind": "fixed", "date": ""}
+
+    def test_set_lifecycle_date(self):
+        action = {"kind": "set_lifecycle_date", "phase": "active", "date": self.NO_DAY}
+        assert one_action(action) == [("action_param_required", "actions[0].date")]
+        assert one_action({**action, "date": {"kind": "fixed"}}) == [
+            ("action_param_required", "actions[0].date")
+        ]
+
+    def test_a_todo_due_date(self):
+        todo = {"kind": "create_todo", "description_template": "x", "assignee": {"kind": "actor"}}
+        assert one_action({**todo, "due": self.NO_DAY}) == [
+            ("action_param_required", "actions[0].due")
+        ]
+
+    def test_a_risk_target(self):
+        risk = {
+            "kind": "create_risk",
+            "title_template": "x",
+            "category": "financial",
+            "probability": "high",
+            "impact": "high",
+        }
+        assert one_action({**risk, "target": self.NO_DAY}) == [
+            ("action_param_required", "actions[0].target")
+        ]
+        assert one_action({"kind": "update_risk", "target": self.NO_DAY}) == [
+            ("action_param_required", "actions[0].target")
+        ]
+
+    def test_a_date_spec_in_set_field(self):
+        action = {"kind": "set_field", "field": "goLive", "value": self.NO_DAY}
+        assert one_action(action) == [("action_param_required", "actions[0].value")]
+
+    def test_a_full_fixed_date_and_the_relative_kinds_are_valid(self):
+        base = {"kind": "set_lifecycle_date", "phase": "active"}
+        assert one_action({**base, "date": {"kind": "fixed", "date": "2026-01-01"}}) == []
+        assert one_action({**base, "date": {"kind": "today"}}) == []
+        assert one_action({**base, "date": {"kind": "today_plus", "days": 7}}) == []
+        field = {"kind": "set_field", "field": "goLive"}
+        assert one_action({**field, "value": {"kind": "today"}}) == []
+        assert one_action({**field, "value": "2026-01-01"}) == []

@@ -385,6 +385,25 @@ def _blank(value: Any) -> bool:
     return value is None or value == "" or value == []
 
 
+#: Action parameters that hold a date spec (``set_field.value`` only when it is one).
+_DATE_PARAMS = frozenset(
+    {
+        ("set_lifecycle_date", "date"),
+        ("create_todo", "due"),
+        ("create_risk", "target"),
+        ("update_risk", "target"),
+    }
+)
+
+
+def _fixed_date_without_a_day(kind: str, param: str, value: Any) -> bool:
+    """A ``fixed`` date spec that names no day is a missing parameter, not a filled one."""
+    if not isinstance(value, dict):
+        return False
+    spec_kind = value.get("kind", "fixed" if (kind, param) in _DATE_PARAMS else None)
+    return spec_kind == "fixed" and _blank(value.get("date"))
+
+
 # ---------------------------------------------------------------------------
 # Field typing
 # ---------------------------------------------------------------------------
@@ -713,8 +732,9 @@ def _validate_action(
         return [_p("role_permission_required", kpath, kind=kind)]
     missing = [
         _p("action_param_required", f"{where}.{param}", param=param)
-        for param in ACTION_KINDS[kind]
-        if _blank(action.get(param))
+        for param in (*ACTION_KINDS[kind], *_OPTIONAL_PARAMS.get(kind, ()))
+        if (param in ACTION_KINDS[kind] and _blank(action.get(param)))
+        or _fixed_date_without_a_day(kind, param, action.get(param))
     ]
     long_templates = [
         _p("template_too_long", f"{where}.{key}", max=MAX_TEMPLATE_LENGTH)

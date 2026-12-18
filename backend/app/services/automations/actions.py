@@ -243,8 +243,12 @@ def coerce_value(ctx: RunContext, field_key: str, value: Any) -> Any:
             return value
         return str(value).strip().lower() in ("true", "yes", "1", "on")
     if ftype == "date":
+        if value is None or value == "":
+            return None  # the author asked to empty the field
         d = relative_date(value, ctx.subject.today)
-        return d.isoformat() if d else None
+        if d is None:
+            raise ActionError("date_missing", {"field": field_key})
+        return d.isoformat()
     return value
 
 
