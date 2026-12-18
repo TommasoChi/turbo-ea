@@ -35,7 +35,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -55,6 +55,7 @@ from app.schemas.mutation_batch import (
     MutationBatchOpen,
     MutationBatchOut,
 )
+from app.services.archimate.reauthorization import reauthenticate_native
 from app.services.card_read_scope import (
     CardReadScope,
     event_read_filters,
@@ -78,6 +79,7 @@ from app.services.mutation_batch_service import (
     resolve_confirm_token,
 )
 from app.services.permission_service import PermissionService
+from app.services.report_activity import ActivityRead, filter_diagram_events
 from app.services.rollback_service import execute_rollback, plan_ops, plan_rollback
 
 router = APIRouter(prefix="/mutation-batches", tags=["mutation-batches"])
@@ -389,6 +391,7 @@ async def get_batch_meta(
 @router.get("/{batch_id}/events", response_model=MutationBatchHistory)
 async def get_batch_history(
     batch_id: uuid.UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> MutationBatchHistory:
@@ -413,7 +416,26 @@ async def get_batch_history(
         .order_by(Event.created_at.asc())
     )
     events = list((await db.execute(q)).scalars().all())
-    payloads = await scrub_event_payloads(db, scope, [e.data for e in events])
+    activity = ActivityRead(scope)
+
+    async def reauthenticate() -> None:
+        nonlocal user
+        user = await reauthenticate_native(db, request, user)
+        if batch.actor_user_id != user.id and not await PermissionService.has_app_permission(
+            db, user, "admin.events", fresh=True
+        ):
+            raise HTTPException(403, "Insufficient permissions")
+
+    events = await filter_diagram_events(
+        db,
+        user,
+        events,
+        activity,
+        before_native_parse=db.commit,
+        after_native_parse=reauthenticate,
+        refresh_filters=_batch_event_read_filters,
+    )
+    payloads = await scrub_event_payloads(db, activity.scope, [activity.payload(e) for e in events])
     payloads = await redact_cost_events(db, user, events, payloads)
 
     return MutationBatchHistory(

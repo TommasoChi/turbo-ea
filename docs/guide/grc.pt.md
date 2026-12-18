@@ -85,7 +85,7 @@ A grade de ADR espelha o layout da grade de Inventário:
 | **Decidida em** / **Em vigor desde** / **Válida até** | As [datas](#decision-dates) da decisão |
 | **Decisores** | As pessoas que tomaram a decisão |
 
-Cada coluna possui um **filtro de cabeçalho** — filtros de texto nas colunas de texto, filtros de data nas colunas de data — cada um com seu próprio botão **Redefinir**. Assim que algum filtro de coluna está ativo, um botão **Limpar filtros de coluna** aparece na barra de ferramentas da grade para limpá-los todos de uma vez. Largura, ordem e ordenação das colunas e os filtros ativos são lembrados por navegador.
+Cada coluna possui um **filtro de cabeçalho** — filtros de texto nas colunas de texto, filtros de data nas colunas de data — cada um com seu próprio botão **Redefinir**. Assim que algum filtro de coluna está ativo, um botão **Limpar filtros de coluna** aparece na barra de ferramentas da grade para limpá-los todos de uma vez. Largura, ordem e ordenação das colunas e os filtros ativos são lembrados por navegador. Uma coluna mantém a largura que lhe der (arraste o limite direito de um cabeçalho ou faça duplo clique nele para ajustar ao conteúdo) quando ordena, filtra ou muda de colunas, **Redefinir** → **Repor larguras** no separador **Colunas** da barra lateral devolve todas as colunas à largura predefinida, e uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor.
 
 #### Barra lateral de filtros
 
@@ -263,7 +263,7 @@ Uma decisão alterada por outra continua em vigor, e a sua página lista as deci
 
 #### Ficheiros {: #decision-files }
 
-A secção **Ficheiros** anexa documentos a uma decisão — uma ata assinada, uma análise de suporte. Os ficheiros aceitam os mesmos formatos que os [anexos dos cards](card-details.md#resources-tab), até 20 MB cada, e só podem ser carregados enquanto o carregamento de ficheiros estiver ativado (eliminar um é sempre possível). Só podem ser adicionados e eliminados num rascunho guardado: assim que a decisão é enviada para revisão, ficam bloqueados com ela. Uma revisão transporta os ficheiros da sua decisão.
+A secção **Ficheiros** anexa documentos a uma decisão — uma ata assinada, uma análise de suporte. Os ficheiros aceitam os mesmos formatos que os [anexos dos cards](card-details.md#resources-tab), até 20 MB cada, e só podem ser carregados enquanto o carregamento de ficheiros estiver ativado (eliminar um é sempre possível). Só podem ser adicionados e eliminados num rascunho guardado: assim que a decisão é enviada para revisão, ficam bloqueados com ela. Uma revisão transporta os ficheiros da sua decisão. Clique no nome de um ficheiro ou no seu ícone de olho para [pré-visualizar](card-details.md#file-preview) uma imagem, um PDF, um ficheiro de texto ou uma folha de cálculo sem o transferir; isto também funciona na pré-visualização da decisão e numa decisão assinada.
 
 #### Diagramas {: #decision-diagrams }
 

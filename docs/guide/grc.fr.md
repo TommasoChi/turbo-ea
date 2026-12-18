@@ -85,7 +85,7 @@ La grille ADR reprend la disposition de la grille Inventaire :
 | **Décidée le** / **En vigueur à partir du** / **Valable jusqu'au** | Les [dates](#decision-dates) de la décision |
 | **Décideurs** | Les personnes qui ont pris la décision |
 
-Chaque colonne dispose d'un **filtre d'en-tête** — filtres textuels sur les colonnes de texte, filtres de date sur les colonnes de date — chacun avec son propre bouton **Réinitialiser**. Dès qu'un filtre de colonne est actif, un bouton **Effacer les filtres de colonne** apparaît dans la barre d'outils de la grille pour tous les effacer d'un coup. La largeur, l'ordre et le tri des colonnes ainsi que les filtres actifs sont mémorisés par navigateur.
+Chaque colonne dispose d'un **filtre d'en-tête** — filtres textuels sur les colonnes de texte, filtres de date sur les colonnes de date — chacun avec son propre bouton **Réinitialiser**. Dès qu'un filtre de colonne est actif, un bouton **Effacer les filtres de colonne** apparaît dans la barre d'outils de la grille pour tous les effacer d'un coup. La largeur, l'ordre et le tri des colonnes ainsi que les filtres actifs sont mémorisés par navigateur. Une colonne conserve la largeur que vous lui donnez (faites glisser le bord droit d'un en-tête, ou double-cliquez dessus pour l'ajuster au contenu) lorsque vous triez, filtrez ou changez de colonnes, **Réinitialiser** → **Réinitialiser les largeurs** dans l'onglet **Colonnes** de la barre latérale ramène chaque colonne à sa largeur par défaut, et une cellule dont le texte est tronqué l'affiche en entier au survol.
 
 #### Barre latérale de filtres
 
@@ -263,7 +263,7 @@ Une décision modifiée par une autre reste en vigueur, et sa page liste les dé
 
 #### Fichiers {: #decision-files }
 
-La section **Fichiers** joint des documents à une décision — un procès-verbal signé, une analyse à l'appui. Les fichiers acceptent les mêmes formats que les [pièces jointes des fiches](card-details.md#onglet-ressources), jusqu'à 20 Mo chacun, et ne peuvent être téléversés que tant que le téléversement de fichiers est activé (la suppression reste toujours possible). Ils ne peuvent être ajoutés et supprimés que sur un brouillon enregistré : une fois la décision envoyée pour revue, ils sont verrouillés avec elle. Une révision reprend les fichiers de sa décision.
+La section **Fichiers** joint des documents à une décision — un procès-verbal signé, une analyse à l'appui. Les fichiers acceptent les mêmes formats que les [pièces jointes des fiches](card-details.md#onglet-ressources), jusqu'à 20 Mo chacun, et ne peuvent être téléversés que tant que le téléversement de fichiers est activé (la suppression reste toujours possible). Ils ne peuvent être ajoutés et supprimés que sur un brouillon enregistré : une fois la décision envoyée pour revue, ils sont verrouillés avec elle. Une révision reprend les fichiers de sa décision. Cliquez sur le nom d’un fichier ou sur son icône en forme d’œil pour afficher un [aperçu](card-details.md#file-preview) d’une image, d’un PDF, d’un fichier texte ou d’un tableur sans le télécharger ; cela fonctionne aussi dans l’aperçu de la décision et sur une décision signée.
 
 #### Diagrammes {: #decision-diagrams }
 

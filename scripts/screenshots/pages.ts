@@ -850,6 +850,46 @@ export const DOC_PAGES: PageDef[] = [
       ru: "13c_zavisimosti_agregirovannye",
     },
   },
+  {
+    id: "13d_dependencies_archimate",
+    route: "/reports/dependencies",
+    waitFor: "[value='c4']",
+    // Same path into the Layered Dependency View as 13b, then switch the
+    // notation to ArchiMate 4.0 so the shot shows the mapped cards as ArchiMate
+    // elements and the mapped lines as ArchiMate relationships.
+    actions: [
+      { type: "click", selector: "[value='c4']" },
+      { type: "wait", ms: 800 },
+      { type: "type", selector: "input[role='combobox']", text: "SAP S/4HANA" },
+      { type: "wait", ms: 700 },
+      { type: "click", selector: "[role='option']" },
+      { type: "wait", ms: 2500 },
+      // View options → Notation → ArchiMate. The notation buttons carry text,
+      // not an aria-label, so the ArchiMate one is reached by its value, which
+      // no other control in the popover uses.
+      {
+        type: "click",
+        selector: ariaSelector("button", ...i18nLabels("reports:dependency.viewSettings")),
+      },
+      { type: "wait", ms: 400 },
+      { type: "click", selector: ".MuiPopover-root button[value='archimate-4.0']" },
+      { type: "wait", ms: 400 },
+      // Close the popover so it does not sit over the diagram. There is no
+      // key-press action, so click its backdrop.
+      { type: "click", selector: ".MuiPopover-root .MuiBackdrop-root" },
+      { type: "wait", ms: 1500 },
+    ],
+    filenames: {
+      en: "13d_dependencies_archimate",
+      de: "13d_abhaengigkeiten_archimate",
+      fr: "13d_dependances_archimate",
+      es: "13d_dependencias_archimate",
+      it: "13d_dipendenze_archimate",
+      pt: "13d_dependencias_archimate",
+      zh: "13d_dependencies_archimate",
+      ru: "13d_zavisimosti_archimate",
+    },
+  },
 
   // ── BPM ────────────────────────────────────────────────────────────────
   {
@@ -3351,6 +3391,33 @@ export const DOC_PAGES: PageDef[] = [
       pt: "99b_diagrama_visualizacao_legenda",
       zh: "99b_diagram_viewer_legend",
       ru: "99b_diagramma_prosmotr_legenda",
+    },
+  },
+  {
+    id: "99c_diagram_version_history",
+    // The version history opened from view mode. The demo diagram has versions
+    // only once it has been saved: 99b saves it just before this entry, which
+    // leaves the canvas as it was before version history and that save.
+    route: "/diagrams/{{diagramId:landscape}}",
+    waitFor: "iframe",
+    actions: [
+      { type: "wait", ms: 2500 },
+      {
+        type: "click",
+        selector: ariaSelector("button", ...i18nLabels("diagrams:versions.openTooltip")),
+      },
+      { type: "waitFor", selector: "[data-testid^='diagram-version-']", timeout: 10000 },
+      { type: "wait", ms: 800 },
+    ],
+    filenames: {
+      en: "99c_diagram_version_history",
+      de: "99c_diagramm_versionsverlauf",
+      fr: "99c_diagramme_historique_versions",
+      es: "99c_diagrama_historial_versiones",
+      it: "99c_diagramma_cronologia_versioni",
+      pt: "99c_diagrama_historico_versoes",
+      zh: "99c_diagram_version_history",
+      ru: "99c_diagramma_istoriya_versiy",
     },
   },
   {

@@ -110,7 +110,7 @@ Sotto i grafici e i radar, un elenco mostra le iniziative del report con il loro
 **Tabella** elenca le iniziative del report, una per riga, con **Nome**, **ID** e ogni campo del tipo di card Iniziativa, nell'ordine della pagina della card. I campi di costo compaiono solo se puoi vedere i costi. La tabella scorre in orizzontale. La vista è salvata con il report, e **Reimposta** riporta a Grafici.
 
 !!! tip
-    Il piano di un progetto (pacchetti di lavoro, milestone, attività e dipendenze), i report di stato, i rischi e i commenti alle attività possono anche essere letti e mantenuti da un assistente IA tramite il [server MCP](../admin/mcp.md#available-capabilities), con gli stessi permessi `ppm.view` / `ppm.manage`. Ogni modifica viene prima mostrata in anteprima; pacchetti di lavoro, attività, report e rischi si eliminano solo qui.
+    Il piano di un progetto (pacchetti di lavoro, milestone, attività e dipendenze, con i loro riferimenti esterni), i report di stato, i rischi e i commenti alle attività possono anche essere letti e mantenuti da un assistente IA tramite il [server MCP](../admin/mcp.md#available-capabilities), con gli stessi permessi `ppm.view` / `ppm.manage`. Ogni modifica viene prima mostrata in anteprima; pacchetti di lavoro, attività, report e rischi si eliminano solo qui.
 
 ## Dashboard del Portafoglio
 
@@ -306,6 +306,7 @@ Anche **Probabilità** e **Impatto** sono disponibili come colonne separate; son
 - **Filtrare una colonna** — usate i filtri nelle intestazioni, come nelle altre griglie.
 - **Bloccare una colonna** — cliccate sulla puntina nella sua intestazione per tenerla sul bordo sinistro mentre scorrete lateralmente; cliccatela di nuovo per sbloccarla.
 - **Riordinare le colonne** — trascinate l'intestazione di una colonna.
+- **Ridimensionare una colonna** — trascinate il bordo destro di un'intestazione, oppure fateci doppio clic per adattarla al contenuto; **Ripristina** → **Reimposta larghezze** nella scheda **Colonne** riporta ogni colonna alla larghezza predefinita. Una cella il cui testo è troncato lo mostra per intero al passaggio del mouse; le colonne **Rischio**, **Responsabile** e **Mitigazione** vanno invece a capo.
 - **Menu della cella** — cliccate con il tasto destro su una cella (pressione prolungata su un dispositivo touch) per lo stesso menu della cella delle altre griglie.
 
 #### Pannello dei filtri
@@ -331,7 +332,7 @@ La barra degli strumenti mostra quanti rischi sono elencati e offre:
 - **Importa** — carica rischi da un `.xlsx` (vedi sotto).
 - **Aggiungi rischio** — apre la finestra di dialogo per registrare un nuovo rischio.
 
-L'ordinamento, le colonne bloccate, l'ordine delle colonne, le colonne visibili, la larghezza del pannello e il raggruppamento vengono ricordati nel vostro browser.
+L'ordinamento, le colonne bloccate, l'ordine delle colonne, le larghezze delle colonne, le colonne visibili, la larghezza del pannello e il raggruppamento vengono ricordati nel vostro browser.
 
 #### Esportare i rischi in Excel
 
@@ -378,10 +379,19 @@ Le attività possono essere filtrate e raggruppate per elemento della Struttura 
 - Date di inizio e di scadenza
 - Tag per la categorizzazione
 - Commenti per la discussione
+- Un **riferimento esterno** (vedi sotto)
+
+#### Riferimento esterno {: #external-reference }
+
+Spesso i team tengono qui la struttura del progetto e l'esecuzione dettagliata in un altro strumento — Jira, Microsoft Planner, Azure DevOps o simili. Un'attività o un pacchetto di lavoro può puntare all'elemento che lo traccia là: nella sua finestra di dialogo compila **Link esterno** con l'indirizzo web dell'elemento (deve iniziare con `http://` o `https://`) e, facoltativamente, **Nome visualizzato** con un'etichetta breve come `PROJ-123`. Un nome visualizzato richiede un link; per rimuovere il riferimento, svuota entrambi i campi (svuotare solo il link cancella anche il nome). Finché il link è valido, il pulsante alla fine del campo lo apre in una nuova scheda.
+
+Il riferimento è mostrato come un link che si apre in una nuova scheda: sulla card di un'attività nella bacheca e nella colonna **Riferimento** del [diagramma di Gantt](#gantt-tab) — il nome visualizzato se presente, altrimenti un'icona di link (passaci sopra per vedere l'indirizzo). Il clic apre l'elemento senza aprire l'attività.
+
+È solo un link: Turbo EA non si connette all'altro strumento, non legge né aggiorna l'elemento e non vi crea nulla. Non fa parte del [report dell'iniziativa](#initiative-report) stampato e non è pubblicato su un portale web. È cosa diversa dall'estensione [Jira Todo Sync](../extensions/jira-todos.md), che rispecchia le attività da svolgere su Jira.
 
 I filtri di visualizzazione (modalità vista, filtro WBS, interruttore raggruppamento) vengono mantenuti nell'URL tra gli aggiornamenti della pagina.
 
-### Scheda Gantt
+### Scheda Gantt {: #gantt-tab }
 
 ![Diagramma di Gantt PML](../assets/img/it/46_ppm_gantt.png)
 
@@ -395,7 +405,8 @@ Il diagramma di Gantt visualizza la tempistica del progetto con:
 
 Interagisci con il diagramma di Gantt:
 
-- **Fai clic sull'intestazione di una colonna** (Titolo, %, Responsabile, Data di inizio o Data di fine) per ordinare l'elenco in base ad essa: crescente al primo clic, decrescente al secondo e di nuovo all'ordine pianificato al terzo. Una freccia accanto all'intestazione indica l'ordinamento attivo. Gli elementi sono ordinati tra i propri fratelli, così un pacchetto di lavoro o un'attività annidati restano sotto il loro genitore. Gli elementi senza responsabile o senza una data propria vanno in fondo in entrambe le direzioni, e la riga **+** resta in fondo. La scelta viene memorizzata nel browser. Su un telefono, dove sono mostrati solo Titolo e %, si possono ordinare solo queste due colonne
+- **Fai clic sull'intestazione di una colonna** (Titolo, %, Responsabile, Data di inizio, Data di fine o Riferimento) per ordinare l'elenco in base ad essa: crescente al primo clic, decrescente al secondo e di nuovo all'ordine pianificato al terzo. Una freccia accanto all'intestazione mostra l'ordinamento attivo. Gli elementi sono ordinati tra i loro fratelli, quindi un pacchetto di lavoro o un'attività annidati restano sotto il loro genitore. Gli elementi senza responsabile, senza una data propria o senza riferimento esterno vanno in fondo in entrambi i versi, e la riga **+** resta in basso. Riferimento si ordina in base a ciò che la colonna mostra: il nome visualizzato o, se manca, l'indirizzo. La scelta viene memorizzata nel browser. Su un telefono, dove sono mostrati solo Titolo e %, si possono ordinare solo queste due
+- **Fai clic su un link nella colonna Riferimento** per aprire il [riferimento esterno](#external-reference) del pacchetto di lavoro o dell'attività in una nuova scheda. Il clic non apre la finestra di dialogo dell'elemento né avvia un trascinamento. La colonna non è mostrata su un telefono
 - **Trascina una riga dell'elenco delle attività** per riordinarla: rilasciala sopra o sotto un'altra riga per collocarla lì, oppure su un pacchetto di lavoro per spostarla al suo interno, in fondo. Se la rilasci subito sotto un pacchetto di lavoro aperto, diventa il primo elemento di quel pacchetto; se la rilasci su un'attività, va subito dopo quell'attività. I pacchetti di lavoro restano sempre sopra le attività che condividono il loro genitore, quindi un'attività rilasciata accanto a un pacchetto di lavoro va in cima alle attività di quel genitore. Una milestone non può contenere altri elementi. Finché l'elenco è ordinato per l'intestazione di una colonna, rimuovi prima l'ordinamento.
 - **Selettore della scala** — Scegli tra Giorno, Settimana, Mese, Trimestre e Anno; la scelta viene memorizzata nel browser
 - **Pulsanti di zoom +/−** — Naviga di un livello alla volta lungo le stesse cinque scale
@@ -437,6 +448,7 @@ La WBS fornisce una scomposizione gerarchica dell'ambito del progetto:
 - **Pacchetti di lavoro** — Raggruppamenti logici di attività con date di inizio/fine e monitoraggio del completamento
 - **Milestone** — Eventi significativi o punti di completamento
 - **Gerarchia** — Relazioni genitore-figlio tra elementi WBS
+- **Riferimento esterno** — Un link facoltativo all'elemento che traccia il pacchetto di lavoro in un altro strumento come Jira o Planner, con un nome visualizzato facoltativo; impostato nella finestra di dialogo del pacchetto di lavoro e mostrato nella colonna Riferimento del Gantt. Solo un link, mai sincronizzato; vedi [Riferimento esterno](#external-reference)
 - **Auto-completamento** — Il completamento viene calcolato automaticamente dalle attività nel sottoalbero di un pacchetto di lavoro: ogni attività conta come 0% (Da fare, Bloccato), 50% (In corso) o 100% (Completato), ponderata per la sua durata in giorni (un giorno quando manca una data), e poi cumulato ricorsivamente fino agli elementi padre. Un pacchetto di lavoro senza alcuna attività al di sotto conserva il valore inserito a mano. La media dei pacchetti di lavoro di primo livello è il progresso complessivo dell'iniziativa — il numero nella scheda Panoramica e la variabile `ppm.completion` che un [campo calcolato](../admin/calculations.md#ppm-data-on-initiative-cards) può mostrare sulla card e in un portale
 
 ## Integrazione con i dettagli della card

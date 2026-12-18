@@ -304,6 +304,54 @@ describe("RelationTypesPanel — ArchiMate mapping (archimate_type/archimate_acc
     },
   );
 
+  it("creates a reversed 4.0 relationship without changing the native direction", async () => {
+    const user = userEvent.setup();
+    renderPanel({ scopeTypeKey: "Organization" });
+    await user.click(screen.getByRole("button", { name: /new relation/i }));
+    const form = within(await screen.findByRole("dialog"));
+    await user.click(form.getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: /Application/ }));
+    await user.type(form.getByRole("textbox", { name: /^Label/ }), "runs");
+    await user.click(form.getByRole("button", { name: "4.0" }));
+    await user.click(form.getByRole("combobox", { name: "ArchiMate relationship" }));
+    await user.click(await screen.findByRole("option", { name: "Serving" }));
+    await user.click(form.getByRole("checkbox", { name: /Runs from the target/ }));
+    await user.click(form.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledOnce());
+    const [path, body] = vi.mocked(api.post).mock.calls[0];
+    expect(path).toBe("/metamodel/relation-types");
+    expect(body).toMatchObject({ archimate_relationship: "serving", archimate_inverse: true });
+    expect(body).not.toHaveProperty("archimate_type");
+    expect(body).not.toHaveProperty("archimate_reversed");
+  });
+
+  it("clears the 4.0 relationship and its inversion without clearing the 3.2 mapping", async () => {
+    const user = userEvent.setup();
+    const draw = {
+      archimate_relationship: "serving",
+      archimate_inverse: true,
+      archimate_access_mode: null,
+    };
+    renderPanel({ relationTypes: [{ ...Object(ORG_TO_APP_REVERSED), ...draw }] });
+    await user.click(within(rowFor("already reversed")).getByRole("button", { name: /^edit$/i }));
+    const form = within(await screen.findByRole("dialog"));
+    await user.click(form.getByRole("button", { name: "4.0" }));
+    expect(form.getByRole("checkbox", { name: /Runs from the target/ })).toBeChecked();
+    await user.click(form.getByRole("combobox", { name: "ArchiMate relationship" }));
+    await user.click(await screen.findByRole("option", { name: "Not mapped" }));
+    await user.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relOrgToAppReversed", {
+        archimate_relationship: null,
+        archimate_inverse: false,
+        expected_mappings: { "4.0": { relation: draw } },
+        expected_fields: {},
+      }),
+    );
+  });
+
   it("requires admin.metamodel for relationship edits", async () => {
     auth.allowed = false;
     renderPanel();

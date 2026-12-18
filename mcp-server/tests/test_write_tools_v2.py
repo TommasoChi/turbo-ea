@@ -764,6 +764,44 @@ class TestApprovalActions:
         assert raised.value is error
 
     @pytest.mark.asyncio
+    async def test_gate_code_on_status_patch_is_not_an_approval_refusal(self, fake_token):
+        post, _, _, _ = _route_writes_through_batch()
+        error = _approval_http_error(400, {"code": "approval_blocked_policy"})
+        update = AsyncMock(side_effect=error)
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", update),
+            pytest.raises(httpx.HTTPStatusError) as raised,
+        ):
+            await server.transition_card_lifecycle(card_id="c1", target="ACTIVE", dry_run=False)
+        update.assert_awaited_once_with("/cards/c1", json={"status": "ACTIVE"})
+        assert raised.value is error
+
+    @pytest.mark.asyncio
+    async def test_non_http_approval_error_closes_the_batch_and_propagates(self, fake_token):
+        post, _, get, calls = _route_writes_through_batch(
+            get_responses={"/cards/c1": {"approval_actions": ["approve"]}}
+        )
+        error = RuntimeError("approval failed")
+
+        async def failing(path, json=None):
+            if path == "/cards/c1/approval-status?action=approve":
+                raise error
+            return await post(path, json)
+
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=failing)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get)),
+            pytest.raises(RuntimeError) as raised,
+        ):
+            await server.transition_card_lifecycle(card_id="c1", target="approve", dry_run=False)
+        assert raised.value is error
+        assert calls["post"][-1] == (
+            "/mutation-batches/B-001/commit",
+            {"summary": {"status": "errored", "error": "approval failed"}},
+        )
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("status", [401, 404])
     async def test_readiness_auth_or_visibility_refusal_is_not_a_preview(self, fake_token, status):
         post, _, _, calls = _route_writes_through_batch()
@@ -891,6 +929,17 @@ class TestCreateCardsBulkApproval:
         assert out == {**response, "batch_id": "B-001"}
         assert calls["post"][1] == ("/cards/bulk-create", {"cards": rows, "dry_run": dry_run})
         assert calls["post"][-1][1]["summary"]["approval_downgraded"] == 3
+
+    @pytest.mark.asyncio
+    async def test_older_backend_defaults_approval_downgraded_to_zero_in_summary(self, fake_token):
+        post, _, _, calls = _route_writes_through_batch(
+            write_responses={"/cards/bulk-create": {"created": 1, "failed": 0}}
+        )
+        with patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)):
+            await server.create_cards_bulk(
+                cards=[{"row_index": 0, "type": "Application", "name": "CRM"}], dry_run=False
+            )
+        assert calls["post"][-1][1]["summary"]["approval_downgraded"] == 0
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("dry_run", [True, False])

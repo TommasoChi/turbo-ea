@@ -39,6 +39,7 @@ Klicken Sie auf **+ Neuer Typ**, um einen benutzerdefinierten Kartentyp zu erste
 | **Symbol** | Google Material Symbol-Symbolname |
 | **Farbe** | Markenfarbe für den Typ (verwendet in Inventar, Berichten und Diagrammen) |
 | **Kategorie** | Die Architekturebene, unter der der Typ gruppiert wird — wählen Sie eine vorhandene Kategorie oder geben Sie einen neuen Namen ein, um eine zu erstellen (siehe [Kategorien](#kategorien-architekturebenen)) |
+| **ArchiMate-Element** | Optional: das ArchiMate-Element, als das Karten dieses Typs in ArchiMate-Diagrammen gezeichnet werden (siehe [ArchiMate®-Zuordnung](#archimate-mapping)) |
 | **Hat Hierarchie** | Ob Karten dieses Typs Eltern-/Kind-Beziehungen haben können |
 
 ### Einen Typ bearbeiten
@@ -47,7 +48,7 @@ Klicken Sie auf einen beliebigen Typ, um die **Typ-Detail-Schublade** zu öffnen
 
 #### Typfarbe { #type-color }
 
-Jeder Kartentyp — auch die vordefinierten — hat eine anpassbare Farbe, die im Inventar, in Berichten, Abhängigkeitsansichten und Diagrammen verwendet wird. So können Sie Turbo EA an die visuellen Konventionen Ihrer Organisation anpassen (z. B. TOGAF/ArchiMate-Paletten: Geschäftselemente in Gelb/Orange, Anwendungen in Blau).
+Jeder Kartentyp — auch die vordefinierten — hat eine anpassbare Farbe, die im Inventar, in Berichten, Abhängigkeitsansichten und Diagrammen verwendet wird. So können Sie Turbo EA an die visuellen Konventionen Ihrer Organisation anpassen. Um alle zugeordneten Kartentypen in einem Schritt nach ihrer ArchiMate®-Ebene einzufärben, verwenden Sie **ArchiMate-Farben anwenden** (siehe [ArchiMate-Farben](#archimate-colours)).
 
 - Wählen Sie eine Farbe über das Farbfeld im Drawer. Ein Hinweis erscheint, wenn die gewählte Farbe einen sehr geringen Kontrast zu hellen oder dunklen Hintergründen hat.
 - Vordefinierte Typen zeigen neben dem Farbfeld eine **Zurücksetzen**-Schaltfläche, sobald die Farbe vom Turbo-EA-Standard abweicht — Sie können also jederzeit zur Standardpalette zurückkehren.
@@ -123,11 +124,29 @@ Der Bereich zeigt die fünf **integrierten Faktoren** **Beschreibung**, **Lebens
 
 Der Faktor **Stakeholder-Rollen** erhält sein Gewicht, wenn jede erforderliche Rolle eine direkt zugewiesene Person mit aktivem, nicht abgelaufenem Konto hat. Die Kartenübersicht nennt fehlende Rollen; sie beeinflussen nur das Gewicht dieses Faktors. Ohne erforderliche Rollen genügt eine Zuweisung zu einer Rolle, die **Für die Datenqualität zählt**.
 
-Ein Balken zur **Wertzusammensetzung** oben im Bereich zeigt den Anteil jedes Faktors am maximal möglichen Wert, sodass Sie auf einen Blick sehen, welche Faktoren dominieren. Im Karten-Layout der Registerkarte **Allgemein** zeigt jedes Feld – sowie die integrierten Abschnitte Beschreibung, Lebenszyklus und Beziehungen – ein kleines Abzeichen mit seiner aktuellen Stufennummer, sodass Sie die Gewichtung sehen, ohne die Registerkarte zu verlassen.
+Ein Balken zur **Wertzusammensetzung** unterhalb der [Genehmigungsanforderungen](#approval-requirements) zeigt den Anteil jedes Faktors am maximal möglichen Wert, sodass Sie auf einen Blick sehen, welche Faktoren dominieren. Im Karten-Layout der Registerkarte **Allgemein** zeigt jedes Feld – sowie die integrierten Abschnitte Beschreibung, Lebenszyklus und Beziehungen – ein kleines Abzeichen mit seiner aktuellen Stufennummer, sodass Sie die Gewichtung sehen, ohne die Registerkarte zu verlassen.
 
 Benutzer sehen das Ergebnis Faktor für Faktor direkt auf der Karte: Fährt man mit der Maus über den Datenqualitätsring, werden die Slots aufgelistet, die den Wert am stärksten erhöhen würden; ein Klick öffnet die vollständige Aufschlüsselung (siehe [Kartendetails](../guide/card-details.md#kartenkopf)).
 
 Das Ändern einer Wichtigkeit bewertet sofort jede vorhandene Karte dieses Typs neu. Neue Felder sind standardmäßig *Normal* und zählen somit zur Bewertung, sobald Sie sie hinzufügen.
+
+#### Genehmigungsanforderungen { #approval-requirements }
+
+Eine Karte kann immer erst genehmigt werden, wenn ihre **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** vorhanden sind. Zwei weitere Regeln lassen sich je Kartentyp einschalten, im Block **Genehmigungsanforderungen** oben auf dem Tab **Datenqualität** des Kartentyp-Editors. Beide sind **standardmäßig ausgeschaltet**. Jede Änderung wird sofort gespeichert – ein Schalter, sobald Sie ihn umlegen, der Mindestscore, sobald Sie das Feld verlassen oder die Eingabetaste drücken –, sodass es keine Schaltfläche **Speichern** zu drücken gibt.
+
+- **Pflichtfelder müssen ausgefüllt sein** — eine Karte kann nicht genehmigt werden, solange eines ihrer Pflichtfelder leer ist. Pflicht bedeutet die Einstellung **Pflichtfeld** des Feldes (siehe [Felder](#felder)); für den Subtyp der Karte ausgeblendete Felder, Ja/Nein-Felder und schreibgeschützte Felder zählen nie. Ein leeres Pflichtfeld setzt den Datenqualitätsscore der Karte bereits auf **0**, sodass sie auch jedes der unten beschriebenen Minima verfehlt.
+- **Mindest-Datenqualität** — eine Karte kann nicht genehmigt werden, solange ihr Score unter dem in **Mindestscore** festgelegten Prozentsatz (1–100) liegt; das Feld erscheint, sobald der Schalter eingeschaltet ist. Verglichen wird der Score so, wie Benutzer ihn auf der Karte sehen, auf ganze Prozent gerundet: Bei einem Minimum von 70 besteht eine Karte mit 70 %, eine mit 69 % nicht.
+
+Die Regeln gelten **nur im Moment der Genehmigung einer Karte**:
+
+- Bereits genehmigte Karten bleiben genehmigt. Das Einschalten einer Regel, das Anheben des Minimums oder ein später sinkender Score widerruft keine Genehmigung. Das Bearbeiten einer genehmigten Karte setzt sie wie bisher auf **Ungültig**, und sie muss die Regeln dann erfüllen, um erneut genehmigt zu werden.
+- **Ablehnen** und **Auf Entwurf zurücksetzen** werden nie blockiert.
+- Dieselbe Prüfung gilt überall, wo eine Karte genehmigt werden kann: die Aktion **Genehmigen** auf der Karte, das Genehmigen mehrerer Karten per [Massenbearbeitung](../guide/inventory.md#mass-edit), das Erstellen von Karten in großer Zahl über die API und der [MCP-Server](mcp.md). Fehlt etwas, sehen Benutzer die Aktion **Genehmigen** deaktiviert, mit einer Liste dessen, was fehlt; jeder Eintrag führt dorthin, wo er ergänzt wird (siehe [Genehmigungsworkflow](../guide/card-details.md#genehmigungsworkflow)).
+
+**Wahl zwischen den beiden Regeln.** Verwenden Sie **Pflichtfelder** für die wenigen Angaben, die bekannt sein müssen, bevor jemand freigibt — ein Verantwortlicher, eine Geschäftskritikalität, eine Hosting-Art. Verwenden Sie einen **Mindestscore**, wenn es darauf ankommt, dass die Karte insgesamt vollständig ist, ohne auf einem einzelnen Feld zu bestehen. Beide lassen sich kombinieren. Ein Minimum ist nur sinnvoll, wenn jede Karte des Typs es erreichen kann: Ein Faktor, der für manche Karten nicht zutrifft, sollte nicht gegen sie zählen. Geben Sie ihm die Gewichtung *Ignorieren* (siehe [Datenqualitätsbewertung](#datenqualitatsbewertung)), blenden Sie das Feld für die Subtypen aus, zu denen es nicht passt, oder markieren Sie eine Pflichtbeziehung für einen Subtyp als nicht erforderlich (siehe [Subtypen](#subtypen-unter-vorlagen)).
+
+!!! warning "Machen Sie kein Feld zum Pflichtfeld, das niemand von Hand ausfüllen kann"
+    Ein Feld, das nicht schreibgeschützt ist, aber nur von einer installierten Erweiterung oder vom PPM-Modul gesetzt wird, kann auf der Karte nicht ausgefüllt werden. Ist ein solches Feld als **Pflichtfeld** markiert, während **Pflichtfelder müssen ausgefüllt sein** eingeschaltet ist, können Karten, deren Feld noch leer ist, erst genehmigt werden, wenn die Erweiterung oder PPM es füllt. Lassen Sie solche Felder optional.
 
 #### Subtypen (Unter-Vorlagen)
 
@@ -303,7 +322,7 @@ Klicken Sie auf **+ Neuer Beziehungstyp**, um eine Beziehung zu erstellen, oder 
 
 Jede Beziehungszeile trägt außerdem die Schalter **Sichtbar** und **Pflichtfeld** für *jedes* ihrer beiden Enden, benannt nach dem Kartentyp, für den sie gelten: Sichtbar entscheidet, ob die Beziehung auf der Kartendetailseite dieses Typs erscheint, Pflichtfeld, ob sie ausgefüllt werden muss. Ein Beziehungstyp, dessen beide Enden derselbe Kartentyp sind, erhält je Richtung ein eigenes Schalterpaar, sodass die eingehende Seite getrennt von der ausgehenden konfiguriert werden kann.
 
-Aktivieren Sie **Lebenszyklus verfolgen** in der Zeile des Beziehungstyps in der Liste oder in seinem Erstellen- oder Bearbeiten-Dialog – auch bei eingebauten Typen –, um Beziehungen dieses Typs einen eigenen Lebenszyklus zu geben – die fünf Phasen des Karten-Lebenszyklus –, sodass eine Beziehung unabhängig von den beiden verbundenen Karten geplant, aktiv oder beendet sein kann. Auf der Kartendetailseite setzt oder löscht eine Uhr an jeder Beziehung dieses Typs ihre Daten. So bilden Sie zum Beispiel dieselbe Anwendung ab, die mehrere Organisationen ab unterschiedlichen Zeitpunkten nutzen: eine Beziehung pro Organisation, jede mit eigenem Zeitraum. Eine geplante oder beendete Beziehung zählt in Berichten, Flags, berechneten Feldern und dem Datenqualitäts-Score nicht mehr mit, bleibt aber auf der Karte aufgeführt (siehe [Wann eine Beziehung gilt](../guide/card-details.md#when-a-relation-applies)). Der Schalter steht in jeder Zeile der Beziehungsliste – im Tab **Beziehungen** und im eigenen Beziehungen-Tab eines Kartentyps – nach den Schaltern Sichtbar und Pflichtfeld, sodass Sie sehen, welche Typen ihn verfolgen, und ihn ändern können, ohne den Dialog zu öffnen. Es ist eine einzige Einstellung für den ganzen Beziehungstyp: Beide Zeilen eines Typs, dessen beide Enden derselbe Kartentyp sind, zeigen und ändern denselben Wert. Der Schalter entscheidet nur, ob der Lebenszyklus auf der Karte bearbeitet werden kann: Daten, die eine Beziehung bereits trägt – aus einem Import, der API oder einer Erweiterung –, werden unabhängig davon angezeigt und gezählt, und das Ausschalten löscht keine Daten. Ein Kartenpaar hat pro Beziehungstyp eine Beziehung, daher hat jede Beziehung genau einen Zeitraum. Das Ändern des Schalters wird im Sicherheits- und Admin-Protokoll aufgezeichnet.
+Aktivieren Sie **Lebenszyklus verfolgen** in der Zeile des Beziehungstyps in der Liste oder in seinem Erstellen- oder Bearbeiten-Dialog – auch bei eingebauten Typen –, um Beziehungen dieses Typs einen eigenen Lebenszyklus zu geben – die fünf Phasen des Karten-Lebenszyklus –, sodass eine Beziehung unabhängig von den beiden verbundenen Karten geplant, aktiv oder beendet sein kann. Auf der Kartendetailseite setzt oder löscht eine Uhr an jeder Beziehung dieses Typs ihre Daten. So bilden Sie zum Beispiel dieselbe Anwendung ab, die mehrere Organisationen ab unterschiedlichen Zeitpunkten nutzen: eine Beziehung pro Organisation, jede mit eigenem Zeitraum. Eine geplante oder beendete Beziehung zählt in Berichten, Flags und berechneten Feldern nicht mehr mit, bleibt aber auf der Karte aufgeführt; eine geplante Beziehung erfüllt weiterhin eine Pflichtbeziehung (und zählt daher im Datenqualitäts-Score), eine beendete erst, wenn die Karte selbst ihr End of Life erreicht hat (siehe [Wann eine Beziehung gilt](../guide/card-details.md#when-a-relation-applies)). Der Schalter steht in jeder Zeile der Beziehungsliste – im Tab **Beziehungen** und im eigenen Beziehungen-Tab eines Kartentyps – nach den Schaltern Sichtbar und Pflichtfeld, sodass Sie sehen, welche Typen ihn verfolgen, und ihn ändern können, ohne den Dialog zu öffnen. Es ist eine einzige Einstellung für den ganzen Beziehungstyp: Beide Zeilen eines Typs, dessen beide Enden derselbe Kartentyp sind, zeigen und ändern denselben Wert. Der Schalter entscheidet nur, ob der Lebenszyklus auf der Karte bearbeitet werden kann: Daten, die eine Beziehung bereits trägt – aus einem Import, der API oder einer Erweiterung –, werden unabhängig davon angezeigt und gezählt, und das Ausschalten löscht keine Daten. Ein Kartenpaar hat pro Beziehungstyp eine Beziehung, daher hat jede Beziehung genau einen Zeitraum. Das Ändern des Schalters wird im Sicherheits- und Admin-Protokoll aufgezeichnet.
 
 ![Beziehungsliste mit dem Schalter „Lebenszyklus verfolgen“ an einem Beziehungstyp](../assets/img/de/104_admin_beziehung_lebenszyklus_verfolgen.png)
 
@@ -411,6 +430,65 @@ Frühere Versionen führten die Lizenztypen in einer flachen Liste, und ein gesc
 ## Berechnungen
 
 Berechnete Felder verwenden vom Administrator definierte Formeln, um Werte automatisch zu berechnen, wenn Karten gespeichert werden. Siehe [Berechnungen](calculations.md) für die vollständige Anleitung.
+
+## ArchiMate®-Zuordnung {: #archimate-mapping }
+
+Turbo EA kann Diagramme in [ArchiMate-Notation](../guide/diagrams.md#archimate-notation) zeichnen, und die Abhängigkeitsansicht lässt sich auf dem Bildschirm in [ArchiMate-Notation](../guide/reports.md#archimate-notation) anzeigen. Wie eine Karte oder eine Beziehung dort dargestellt wird, bestimmt die **Zuordnung**, die Sie im Metamodell pflegen: Jeder Kartentyp (und, wenn Sie möchten, jeder Untertyp) nennt das ArchiMate-4-Element, als das er gezeichnet wird, und jeder Beziehungstyp nennt die ArchiMate-Beziehung, als die er gezeichnet wird. Die vordefinierten Typen sind bereits zugeordnet; jeder Wert lässt sich ändern oder leeren, und benutzerdefinierte Typen lassen sich auf dieselbe Weise zuordnen. Ein Typ ohne Zuordnung behält in einem ArchiMate-Diagramm die Standardform bzw. den Standardpfeil von Turbo EA.
+
+### Kartentypen und Untertypen
+
+Das Element eines Kartentyps wird im Kartentyp selbst an drei Stellen festgelegt, überall mit derselben Auswahl **ArchiMate-Element**. Die Liste ist nach ArchiMate-Ebenen gruppiert (Motivation, Strategie, Geschäft, Anwendung, Technologie, Implementierung und Migration, Allgemein) und lässt sich nach Namen durchsuchen; neben jedem Element zeigt eine kleine Zeichnung, wie es in einem ArchiMate-Diagramm in der Farbe seiner Ebene aussieht. Leeren Sie das Feld, um den Typ nicht zuzuordnen.
+
+**Beim Erstellen des Typs.** Der Dialog **Kartentyp erstellen**, den **+ Neuer Typ** öffnet, hat direkt unter der Farbe ein Feld **ArchiMate-Element**. Es ist optional: Lassen Sie es leer und legen Sie es später fest.
+**Im Typ-Drawer.** Öffnen Sie einen Kartentyp: Das Feld **ArchiMate-Element** steht unter **Typ-Eigenschaften**, direkt unter **Farbe** und über **Unterstützt Hierarchie (Über-/Untergeordnet)** und wird mit dem Rest des Typs gespeichert.
+**Pro Untertyp.** Ein Untertyp kann als anderes Element gezeichnet werden als sein Kartentyp — eine IT-Komponente vom Untertyp *Hardware* als Gerät, eine vom Untertyp *SaaS* als Technologieservice. Wenn Sie im Drawer mit **Untertyp hinzufügen** einen Untertyp anlegen, können Sie in einem Feld **ArchiMate-Element** unter Schlüssel und Bezeichnung sofort eines wählen. Klicken Sie bei einem vorhandenen Untertyp auf seinen Chip, um den Dialog **Untertyp-Vorlage** zu öffnen, und wählen Sie das Element im Feld **ArchiMate-Element** oben. Bleibt das Feld leer (es zeigt *Wie der Kartentyp*), wird der Untertyp als Element des Kartentyps gezeichnet.
+
+Stammt ein Wert aus einem importierten Arbeitsbereich und ist dieser Turbo-EA-Version unbekannt, zeigt das Feld ihn unter **Nicht in dieser ArchiMate-Version** an; er wird als nicht zugeordnet behandelt, bis Sie ein anderes Element wählen.
+
+### Beziehungstypen
+
+Die Dialoge zum Erstellen und Bearbeiten eines Beziehungstyps enthalten eine Auswahl **ArchiMate-Beziehung** (wählen Sie **Nicht zugeordnet**, um sie zu leeren) und einen Schalter **Verläuft vom Ziel zur Quelle**.
+
+Eine ArchiMate-Beziehung hat ihre eigene Richtung, und sie entspricht nicht immer der Richtung, in der das Verb Ihrer Beziehung gelesen wird. Der Schalter legt fest, wie beides zusammenpasst: Ausgeschaltet verläuft die ArchiMate-Beziehung vom Quell-Kartentyp der Beziehung zu ihrem Ziel; eingeschaltet verläuft sie vom Ziel zur Quelle. Der Satz unter dem Schalter beschreibt das Ergebnis in Ihren eigenen Worten, sodass Sie es vor dem Speichern prüfen können.
+
+Beispiel: Die vordefinierte Beziehung **Organisation *nutzt* Anwendung** ist **Bedienung** zugeordnet, mit eingeschaltetem Schalter: In ArchiMate bedient die Anwendung die Organisation, daher wird die Linie als *Anwendung bedient Organisation* gezeichnet — die Pfeilspitze der Bedienung zeigt auf die Organisation. **Anwendung *unterstützt* Geschäftsfähigkeit**, zugeordnet zu **Realisierung** mit ausgeschaltetem Schalter, wird als *Anwendung realisiert Geschäftsfähigkeit* gezeichnet.
+
+Der Schalter hat nur Bedeutung, sobald eine Beziehung gewählt ist; wird die Beziehung geleert, wird auch er zurückgesetzt.
+
+### Die Standardzuordnung
+
+Die vordefinierten Kartentypen sind wie folgt zugeordnet. Ein nicht aufgeführter Untertyp wird als Element seines Kartentyps gezeichnet.
+
+| Kartentyp | ArchiMate-Element | Untertypen mit eigenem Element |
+|-----------|-------------------|--------------------------------|
+| Ziel | Ziel | – |
+| Plattform | Gruppierung | – |
+| Initiative | Arbeitspaket | – |
+| Organisation | Geschäftsakteur | Region → Standort |
+| Geschäftsfähigkeit | Fähigkeit | – |
+| Geschäftskontext | Geschäftsfunktion | Prozess → Geschäftsprozess; Wertstrom und Customer Journey → Wertstrom; Geschäftsprodukt → Produkt; ESG-Fähigkeit → Fähigkeit |
+| Geschäftsprozess | Geschäftsprozess | – |
+| Anwendung | Anwendungskomponente | – |
+| Schnittstelle | Anwendungsschnittstelle | – |
+| Datenobjekt | Datenobjekt | – |
+| IT-Komponente | Knoten | Software → Systemsoftware; Hardware → Gerät; SaaS, PaaS und Service → Technologieservice; KI-Modell → Artefakt |
+| Tech-Kategorie | Gruppierung | – |
+| Anbieter | Geschäftsakteur | – |
+
+Auch die vordefinierten Beziehungstypen sind zugeordnet — zu Realisierung, Bedienung, Zugriff, Zuordnung, Aggregation, Fluss, Auslösung, Einfluss oder Assoziation, jeweils mit gesetzter Richtung —, ebenso die Lineage-Beziehungstypen (Vorgänger / Nachfolger), die als Auslösung vom Vorgänger zum Nachfolger gezeichnet werden. Öffnen Sie einen beliebigen Beziehungstyp, um seine Zuordnung zu sehen oder zu ändern. Änderungen an der Zuordnung werden im Protokoll Sicherheit & Administration festgehalten.
+
+### ArchiMate-Farben {: #archimate-colours }
+
+Zwei Aktionen im Menü **Weitere Aktionen** (die Schaltfläche **⋮** am Ende der Leiste des Tabs **Kartentypen**, nach **+ Neuer Typ**) ändern die Farben von Kartentypen in einem Schritt:
+
+- **ArchiMate-Farben anwenden** gibt jedem Kartentyp, der einem ArchiMate-Element zugeordnet ist, die Farbe der Ebene dieses Elements — Geschäftstypen eine Farbe, Anwendungstypen eine andere usw. Kartentypen ohne Element behalten ihre Farbe. Aktivieren Sie **Typen derselben Ebene abstufen**, um stattdessen jedem Typ einer Ebene seine eigene hellere oder dunklere Abstufung der Ebenenfarbe zu geben, sodass sich z. B. Organisation und Geschäftsprozess weiterhin unterscheiden lassen.
+- **Standardfarben wiederherstellen** setzt jeden vordefinierten Kartentyp auf die Farbe zurück, mit der er ausgeliefert wurde. Benutzerdefinierte Kartentypen behalten ihre Farbe; setzen Sie einen bei Bedarf von Hand in seinem Drawer zurück.
+
+Jede Aktion öffnet zuerst einen Dialog, der jeden Kartentyp auflistet, der sich ändern würde, mit aktueller und neuer Farbe nebeneinander, und tut nichts, bis Sie auf **Auf N Typen anwenden** (bzw. **N Typen wiederherstellen**) klicken. Hat bereits jeder Typ die Farbe, sagt der Dialog, dass nichts zu ändern ist. Ausgeblendete Kartentypen sind eingeschlossen.
+
+Diese Aktionen ändern die **Kartentypfarben selbst**, die neuen Farben erscheinen also überall dort, wo eine Typfarbe verwendet wird — im Inventar, in Berichten, in der Layered Dependency View und in Diagrammen in Standardnotation — und zwar für alle Benutzer. Die Ebenenfarben sind getrennte, dunklere Töne derselben Farbtöne wie die hellen Füllungen, die ArchiMate-Diagramme verwenden, damit Symbole und Text auf einer weißen Seite lesbar bleiben; Diagramme in ArchiMate-Notation verwenden immer die eigenen Ebenenfüllungen der ArchiMate-4-Bibliothek (die Farben, die die ArchiMate-4-Bibliothek von DrawIO jeder Ebene gibt), unabhängig von den Kartentypfarben. Jede Farbänderung wird im Protokoll Sicherheit & Administration festgehalten, und ein einzelner vordefinierter Typ lässt sich weiterhin mit der Zurücksetzen-Schaltfläche neben seinem Farbfeld zurücksetzen.
+
+ArchiMate® ist eine eingetragene Marke von The Open Group.
 
 ## Tags
 

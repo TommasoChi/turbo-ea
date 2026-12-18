@@ -120,7 +120,7 @@ async def _diagram_rows(
     return list(await db.scalars(query.execution_options(populate_existing=True)))
 
 
-async def _filter_diagrams(
+async def filter_diagram_events(
     db: AsyncSession,
     user: User,
     events: list[Event],
@@ -128,6 +128,10 @@ async def _filter_diagrams(
     *,
     before_native_parse: Callable[[], Awaitable[None]],
     after_native_parse: Callable[[], Awaitable[None]],
+    refresh_filters: Callable[
+        [AsyncSession, User, CardReadScope], Awaitable[Sequence[ColumnElement[bool]]]
+    ]
+    | None = None,
 ) -> list[Event]:
     diagram_events = [e for e in events if e.event_type.startswith("diagram.")]
     if not diagram_events:
@@ -152,14 +156,13 @@ async def _filter_diagrams(
         activity.scope = await CardReadScope.load(
             db, user, fresh=True, include_subtype_denials=True
         )
+        filters = (
+            await refresh_filters(db, user, activity.scope)
+            if refresh_filters
+            else (*event_read_filters(activity.scope), *await document_event_read_filters(db, user))
+        )
         eligible = set(
-            await db.scalars(
-                select(Event.id).where(
-                    Event.id.in_([e.id for e in events]),
-                    *event_read_filters(activity.scope),
-                    *await document_event_read_filters(db, user),
-                )
-            )
+            await db.scalars(select(Event.id).where(Event.id.in_([e.id for e in events]), *filters))
         )
         events = [e for e in events if e.id in eligible]
         drawio = await _diagram_rows(db, drawio_ids, kind="drawio")
@@ -216,7 +219,7 @@ async def read_report_activity(
         if not batch:
             break
         cursor = batch[-1].created_at, batch[-1].id
-        activity.events = await _filter_diagrams(
+        activity.events = await filter_diagram_events(
             db,
             user,
             [*activity.events, *batch],

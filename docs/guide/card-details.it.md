@@ -78,6 +78,19 @@ Le card possono attraversare un ciclo di approvazione:
 
 Quando una card approvata viene modificata, il suo stato cambia automaticamente in **Broken** per indicare che necessita una nuova revisione. L'archiviazione della card padre ha lo stesso effetto sulle card figlie approvate che vengono spostate nella gerarchia. Tutte le persone con un ruolo di stakeholder sulla card vengono avvisate — tranne chi ha effettuato la modifica — e il cambiamento viene registrato nella scheda **Cronologia** della card. Un'azione che interrompe più card, come una modifica di massa, invia a ciascuno un unico riepilogo anziché una notifica per card.
 
+#### Cosa può bloccare l'approvazione { #what-can-block-approval }
+
+Una card può essere approvata solo quando è sufficientemente completa per il suo tipo di card:
+
+- Le **relazioni obbligatorie** e i **gruppi di tag obbligatori** devono essere sempre presenti. Una relazione pianificata soddisfa una relazione obbligatoria; una terminata solo su una scheda che ha essa stessa raggiunto il suo End of Life (vedi [Quando si applica una relazione](#when-a-relation-applies)).
+- Se l'amministratore le ha attivate per il tipo di card (vedi [Requisiti di approvazione](../admin/metamodel.md#approval-requirements)), ogni **campo obbligatorio** deve essere compilato e il **punteggio di qualità dei dati** deve raggiungere una percentuale minima.
+
+Quando manca qualcosa, l'azione **Approva** nel menu dello stato di approvazione è disattivata e il menu elenca ciò che manca: una relazione, un gruppo di tag, un campo obbligatorio, oppure di quanto il punteggio è sotto il minimo. Ogni voce vi porta dove si compila — il campo in modalità di modifica, la finestra **Aggiungi relazione**, l'editor dei tag o il dettaglio della qualità dei dati. Quando tutto è a posto, **Approva** torna disponibile. **Rifiuta** e **Ripristina a bozza** non sono mai bloccati.
+
+Quando il tipo di card ha un punteggio minimo e la card è al di sotto, il [dettaglio della qualità dei dati](#intestazione-della-card) mostra una riga in più che indica cosa richiede l'approvazione e quanti punti mancano ancora (ad esempio *L'approvazione richiede 70% (mancano 12 punti)*).
+
+Questi requisiti vengono verificati solo al momento dell'approvazione. Una card approvata resta approvata se il suo punteggio in seguito scende o se l'amministratore rende i requisiti più severi. Modificare una card approvata la porta comunque a **Interrotto**, come descritto sopra, e la card deve allora soddisfare i requisiti per essere approvata di nuovo.
+
 ## Scheda Dettaglio (Principale)
 
 La scheda dettaglio è organizzata in **sezioni** che possono essere riordinate e configurate da un amministratore per ogni tipo di card (vedi [Editor layout card](../admin/metamodel.md#card-layout-editor)).
@@ -216,7 +229,7 @@ Una relazione può avere un proprio **ciclo di vita**: le stesse cinque fasi di 
 - **Fino al** — una relazione in vigore la cui data **End of Life** è ancora futura mostra *Fino al …* con quella data.
 - **Terminata** — quando arriva la data **End of Life**, la relazione è terminata. Le relazioni terminate restano registrate ma sono messe da parte: ogni gruppo offre **Mostra terminate (N)** per elencarle, con un chip *Terminata il …*.
 
-Contano solo le relazioni **in vigore oggi**. Una relazione pianificata o terminata non conta nei report, nel flag di orfana, nelle dashboard, nei campi calcolati né nel punteggio di qualità dei dati, e una relazione obbligatoria che ha solo relazioni pianificate o terminate viene comunque segnalata come mancante — il gruppo lo indica. Anche il conteggio accanto al titolo della sezione conta le relazioni in vigore. Nulla viene ricalcolato a mano: quando arriva la data di inizio o di fine di una relazione, le schede ai due estremi vengono aggiornate durante la notte.
+Report, flag di orfana, dashboard, campi calcolati e il conteggio accanto al titolo della sezione contano solo le relazioni **in vigore oggi**. Fa eccezione la relazione obbligatoria: è soddisfatta da una relazione in vigore **o pianificata**, quindi una relazione pianificata non blocca l'approvazione e conta nel punteggio di qualità dei dati per quella relazione obbligatoria. Su una scheda che ha essa stessa raggiunto il suo End of Life, anche una relazione terminata soddisfa la relazione obbligatoria: la sua storia è il registro completo. Su una scheda ancora in uso, una relazione obbligatoria le cui relazioni sono tutte terminate viene segnalata come mancante — il gruppo lo indica. Nulla viene ricalcolato a mano: quando arriva la data di inizio o di fine di una relazione, le schede ai due estremi vengono aggiornate durante la notte, così come una scheda la cui data di End of Life arriva.
 
 Le date di una relazione sono mostrate da qualunque fonte provengano — importazione LeanIX, trasferimento di workspace, API, assistente IA o estensione — anche se il tipo di relazione non offre l'orologio. Una coppia di schede ha una relazione per tipo di relazione, quindi una relazione ha un solo periodo: un'organizzazione che smette di usare un'applicazione e la adotta di nuovo più tardi non può essere rappresentata come due periodi sulla stessa relazione. Le modifiche alle date di una relazione compaiono nella scheda **Cronologia** di entrambe le schede, sotto la relazione a cui appartengono. Per vedere le relazioni con date di una card su un asse temporale, aprite la sua sezione **Ciclo di vita** (vedi [Sezione Ciclo di vita](#lifecycle-section)) oppure il [Report Ciclo di vita](reports.md#lifecycle-report), che elenca sotto ogni card le sue relazioni con date.
 
@@ -237,6 +250,17 @@ La scheda **Risorse** consolida tutti i materiali di supporto per una card:
 - **Allegati file** — Caricate e gestite file (documenti, fogli di calcolo, presentazioni, file OpenDocument e Office legacy, immagini, archivi, messaggi Outlook ed e-mail, CSV, Markdown, JSON e XML — fino a 20 MB). Durante il caricamento, selezionate una **categoria documento** tra: Architettura, Sicurezza, Conformità, Operazioni, Note di riunione, Design o Altro. La categoria viene visualizzata come chip accanto a ogni file. Usate l'icona di sostituzione accanto a un file per caricare una nuova versione al suo posto — la voce viene quindi datata e attribuita come un nuovo caricamento, e la versione precedente resta solo nella scheda Cronologia della card — e l'icona a matita per rinominarlo o cambiarne la categoria; l'estensione deve restare la stessa.
 - **Link ai documenti** — Riferimenti a documenti basati su URL. Quando aggiungete un link, selezionate un **tipo di link** tra: Documentazione, Sicurezza, Conformità, Architettura, Operazioni, Supporto o Altro. Il tipo di link viene visualizzato come chip accanto a ogni link e l'icona cambia in base al tipo selezionato. Usate l'icona a matita accanto a un link per modificarne nome, URL o tipo di link; l'URL deve iniziare con `http://`, `https://` o `mailto:` e ogni modifica viene registrata nella scheda Cronologia della card.
 - **Diagrammi** — Collegate [diagrammi](diagrams.it.md) esistenti a questa card. I diagrammi collegati vengono visualizzati come anteprime in miniatura che potete cliccare per aprire nell'editor di diagrammi. Usate il pulsante **Collega diagramma** per cercare e allegare un diagramma esistente, oppure cliccate sull'icona di scollegamento per rimuovere l'associazione. Sono elencati anche i [diagrammi ArchiMate](archimate.it.md) che referenziano la card tramite uno dei loro elementi, contrassegnati **ArchiMate**, che si aprono nell'Architecture Studio; i loro collegamenti derivano dal modello, quindi qui non si possono collegare né scollegare, e vedi solo quelli sui livelli che puoi visualizzare.
+
+#### Anteprima dei file {: #file-preview }
+
+Cliccate sul nome di un file, o sull'icona a forma di occhio accanto, per vederlo senza scaricarlo. L'anteprima si apre in una finestra di dialogo con un pulsante **Scarica**:
+
+- **Immagini** — PNG, JPEG, GIF, WebP e SVG.
+- **PDF** — tutte le pagine in un'unica vista scorrevole, con ingrandimento, riduzione e **Adatta alla larghezza**. I PDF protetti da password non possono essere visualizzati in anteprima.
+- **Testo** — TXT, Markdown, JSON e XML, mostrati così come sono scritti (il Markdown non viene interpretato; il JSON viene re-indentato). Di un file lungo viene mostrato solo il primo megabyte.
+- **Fogli di calcolo** — CSV, XLSX, XLS e ODS come griglia di sola lettura, una scheda per foglio, limitata alle prime 1.000 righe e 100 colonne di ciascun foglio.
+
+Ogni altro formato — Word, PowerPoint, testo OpenDocument, archivi, messaggi e-mail — non ha l'icona a forma di occhio, e cliccando sul suo nome viene scaricato. Un'anteprima richiede lo stesso permesso di un download, e il file non lascia mai Turbo EA: viene disegnato nel vostro browser.
 
 ### Sezione EOL
 

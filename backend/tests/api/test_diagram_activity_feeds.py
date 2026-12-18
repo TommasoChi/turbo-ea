@@ -13,6 +13,7 @@ from app.models.card_type import CardType
 from app.models.diagram import Diagram
 from app.models.enterprise_object import EnterpriseObject
 from app.models.event import Event
+from app.models.mutation_batch import MutationBatch
 from app.services.permission_service import PermissionService
 from tests.api.test_diagrams_archimate_kind import linked_xml
 from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
@@ -62,6 +63,58 @@ async def diagram_event(db, env, *, kind="drawio", card=None, viewpoint=None, da
     db.add(event)
     await db.flush()
     return row, event
+
+
+async def test_batch_history_rechecks_other_actor_access_after_parse(client, db, env, monkeypatch):
+    from app.api.v1 import mutation_batches
+    from app.services.archimate.reauthorization import reauthenticate_native
+
+    role, reader, visible, _ = env
+    role.permissions = {**role.permissions, "admin.events": True}
+    batch = MutationBatch(tool_name="save_diagrams")
+    db.add(batch)
+    await db.flush()
+    PermissionService._role_cache.clear()
+    _, event = await diagram_event(db, env, kind="archimate", card=visible)
+    event.batch_id = batch.id
+    await db.flush()
+
+    async def revoke(session, request, user):
+        assert not session.in_transaction()
+        current = await reauthenticate_native(session, request, user)
+        role.permissions = {**role.permissions, "admin.events": False}
+        await session.flush()
+        return current
+
+    monkeypatch.setattr(mutation_batches, "reauthenticate_native", revoke, raising=False)
+    response = await client.get(
+        f"/api/v1/mutation-batches/{batch.id}/events", headers=auth_headers(reader)
+    )
+    assert response.status_code == 403
+
+
+async def test_batch_history_requires_current_diagram_access(client, db, env):
+    role, user, visible, hidden = env
+    role.permissions = {**role.permissions, "diagrams.view": False}
+    batch = MutationBatch(tool_name="save_diagrams", actor_user_id=user.id)
+    db.add(batch)
+    await db.flush()
+    PermissionService._role_cache.clear()
+    _, drawing = await diagram_event(db, env)
+    _, filtered = await diagram_event(db, env, kind="archimate", card=hidden)
+    native, allowed = await diagram_event(db, env, kind="archimate", card=visible)
+    allowed.data = {"id": str(native.id), "name": "Previous title", "card_ids": [str(hidden.id)]}
+    for event in (drawing, filtered, allowed):
+        event.batch_id = batch.id
+    await db.flush()
+
+    response = await client.get(
+        f"/api/v1/mutation-batches/{batch.id}/events", headers=auth_headers(user)
+    )
+    assert response.status_code == 200, response.text
+    rows = response.json()["events"]
+    assert [row["id"] for row in rows] == [str(allowed.id)]
+    assert rows[0]["data"] == {"id": str(native.id), "name": native.name}
 
 
 @pytest.mark.parametrize(("url", "key", "limit"), FEEDS)

@@ -75,6 +75,19 @@ Kort kan gå gennem en godkendelses­cyklus:
 
 Når et godkendt kort redigeres, ændres dets status automatisk til **Broken** for at angive, at det kræver gen-gennemgang. Arkivering af et korts overordnede kort har samme virkning på de godkendte underordnede kort, det flytter i hierarkiet. Alle med en interessentrolle på kortet får besked — bortset fra den, der foretog ændringen — og skiftet registreres på kortets fane **Historik**. Én handling, der bryder flere kort, for eksempel en masseredigering, sender hver person én samlet besked i stedet for én pr. kort.
 
+#### Hvad der kan blokere godkendelse { #what-can-block-approval }
+
+Et kort kan kun godkendes, når det er komplet nok for sin korttype:
+
+- **Obligatoriske relationer** og **obligatoriske tag-grupper** skal altid være på plads. En planlagt relation opfylder en obligatorisk relation, en afsluttet gør det kun på et kort, der selv har nået End of Life (se [Hvornår en relation gælder](#when-a-relation-applies)).
+- Hvor din administrator har slået dem til for korttypen (se [Godkendelseskrav](../admin/metamodel.md#approval-requirements)), skal hvert **påkrævet felt** være udfyldt, og **datakvalitetsscoren** skal nå en minimumsprocent.
+
+Når noget mangler, er handlingen **Godkend** i menuen for godkendelsesstatus deaktiveret, og menuen viser, hvad der mangler: en relation, en tag-gruppe, et påkrævet felt, eller hvor langt scoren ligger under minimummet. Hvert punkt fører dig derhen, hvor det udfyldes — feltet i redigeringstilstand, dialogen **Tilføj relation**, tag-editoren eller datakvalitetsoversigten. Når alt er på plads, er **Godkend** tilgængelig igen. **Afvis** og **Nulstil til kladde** blokeres aldrig.
+
+Når korttypen har en minimumsscore, og kortet ligger under den, viser [datakvalitetsoversigten](#kortets-sidehoved) en ekstra linje, der angiver, hvad godkendelsen kræver, og hvor mange point der stadig mangler (for eksempel *Godkendelse kræver 70 % (12 point mangler)*).
+
+Disse krav kontrolleres kun i det øjeblik, kortet godkendes. Et godkendt kort forbliver godkendt, hvis dets score senere falder, eller administratoren skærper kravene. Redigering af et godkendt kort ændrer det stadig til **Brudt**, som beskrevet ovenfor, og det skal derefter opfylde kravene for at blive godkendt igen.
+
 ## Detalje-fane (hoved)
 
 Detalje-fanen er organiseret i **sektioner**, der kan omarrangeres og konfigureres af en administrator pr. korttype (se [Kortlayout-editor](../admin/metamodel.md#card-layout-editor)).
@@ -209,7 +222,7 @@ En relation kan have sin egen **livscyklus** — de samme fem faser som et kort 
 - **Til** — en gældende relation, hvis **End of Life**-dato stadig ligger forude, viser *Til …* med den dato.
 - **Afsluttet** — når **End of Life**-datoen indtræffer, er relationen afsluttet. Afsluttede relationer forbliver registreret, men er skjult væk: hver gruppe tilbyder **Vis afsluttede (N)** for at vise dem, med en chip *Afsluttet …*.
 
-Kun relationer, der **gælder i dag**, tæller. En planlagt eller afsluttet relation tæller ikke i rapporter, flaget for forældreløs, dashboards, beregnede felter eller datakvalitetsscoren, og en obligatorisk relation, der kun har planlagte eller afsluttede relationer, markeres stadig som manglende — gruppen siger det. Tallet ved siden af sektionens titel tæller også kun gældende relationer. Intet genberegnes i hånden: når en relations start- eller slutdato indtræffer, opdateres kortene i begge ender i løbet af natten.
+Rapporter, flaget for forældreløs, dashboards, beregnede felter og tallet ved siden af sektionens titel tæller kun relationer, der **gælder i dag**. En obligatorisk relation er undtagelsen: den opfyldes af en relation, der gælder **eller er planlagt**, så en planlagt relation blokerer ikke godkendelse og tæller med i datakvalitetsscoren for den obligatoriske relation. På et kort, der selv har nået End of Life, opfylder en afsluttet relation også den obligatoriske relation: dens historik er den fulde registrering. På et kort, der stadig er i brug, markeres en obligatorisk relation, hvis relationer alle er afsluttet, som manglende — gruppen siger det. Intet genberegnes i hånden: når en relations start- eller slutdato indtræffer, opdateres kortene i begge ender i løbet af natten, og det samme gør et kort, hvis egen End of Life-dato indtræffer.
 
 Datoer på en relation vises, uanset hvor de kommer fra — en LeanIX-import, en arbejdsområdeoverførsel, API'et, en AI-assistent eller en udvidelse — selv om relationstypen ikke tilbyder uret. Et kortpar har én relation pr. relationstype, så en relation har kun én periode: en organisation, der holder op med at bruge en applikation og tager den i brug igen senere, kan ikke vises som to perioder på samme relation. Ændringer af en relations datoer vises under fanen **Historik** på begge kort, under den relation, de hører til. For at se et korts daterede relationer på en tidsakse skal du åbne dets sektion **Livscyklus** (se [Livscyklus-sektion](#lifecycle-section)) eller [Livscyklusrapport](reports.md#lifecycle-report), som viser hvert korts daterede relationer under det.
 
@@ -234,6 +247,17 @@ Anvend tags fra de konfigurerede [tag-grupper](../admin/tags.md). Afhængigt af 
 - **Filvedhæftninger** — Upload og administrer filer (dokumenter, regneark, præsentationer, OpenDocument- og ældre Office-filer, billeder, arkiver, Outlook- og e-mailbeskeder, CSV, Markdown, JSON og XML — op til 20 MB). Når du uploader, skal du vælge en **dokumentkategori** fra: Architecture, Security, Compliance, Operations, Meeting Notes, Design eller Other. Kategorien vises som en chip ved siden af hver fil. Brug erstat-ikonet ved siden af en fil til at uploade en ny version i dens sted — posten dateres og tilskrives derefter som en ny upload, og den tidligere version findes kun under kortets fane Historik — og blyantikonet til at omdøbe den eller ændre dens kategori; filtypen skal forblive den samme.
 - **Dokumentlinks** — URL-baserede dokumentreferencer. Når du tilføjer et link, skal du vælge en **linktype** fra: Documentation, Security, Compliance, Architecture, Operations, Support eller Other. Linktypen vises som en chip ved siden af hvert link, og ikonet skifter baseret på den valgte type. Brug blyantikonet ved siden af et link til at ændre dets navn, URL eller linktype; URL'en skal begynde med `http://`, `https://` eller `mailto:`, og hver ændring registreres under kortets fane Historik.
 - **Diagrams** — Link eksisterende [diagrammer](diagrams.md) til dette kort. Linkede diagrammer vises som miniature-forhåndsvisninger, som du kan klikke på for at åbne i diagramredaktøren. Brug knappen **Link Diagram** til at søge efter og vedhæfte et eksisterende diagram, eller klik på afkoblingsikonet for at fjerne tilknytningen. [ArchiMate-diagrammer](archimate.da.md), der refererer til kortet via et af deres elementer, vises også, markeret **ArchiMate**, og åbnes i Architecture Studio; deres links kommer fra modellen, så de kan ikke linkes eller fjernes her, og du ser kun dem på lag, du må se.
+
+#### Forhåndsvisning af filer {: #file-preview }
+
+Klik på en fils navn eller på øje-ikonet ved siden af for at se filen uden at downloade den. Forhåndsvisningen åbnes i en dialog med en knap **Download**:
+
+- **Billeder** — PNG, JPEG, GIF, WebP og SVG.
+- **PDF** — alle sider i én rullende visning med zoom ind, zoom ud og **Tilpas til bredde**. Adgangskodebeskyttede PDF-filer kan ikke forhåndsvises.
+- **Tekst** — TXT, Markdown, JSON og XML, vist som skrevet (Markdown gengives ikke; JSON indrykkes påny). Kun det første megabyte af en lang fil vises.
+- **Regneark** — CSV, XLSX, XLS og ODS som et skrivebeskyttet gitter, én fane pr. ark, begrænset til de første 1.000 rækker og 100 kolonner i hvert ark.
+
+Alle andre formater — Word, PowerPoint, OpenDocument-tekst, arkiver, e-mails — har intet øje-ikon, og et klik på deres navn downloader dem. En forhåndsvisning kræver samme tilladelse som en download, og filen forlader aldrig Turbo EA: den tegnes i din browser.
 
 ### EOL-sektion
 

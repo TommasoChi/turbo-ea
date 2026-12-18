@@ -102,12 +102,6 @@ vi.mock("./DeleteTypeDialog", () => ({
     ) : null,
 }));
 
-vi.mock("./DataQualityPanel", () => ({
-  default: ({ cardType }: { cardType: CardType }) => (
-    <div data-testid="dq-panel" data-type={cardType.key} />
-  ),
-}));
-
 // The stub by default; `realRolePanel.on` swaps in the real panel (with the
 // ref the drawer hands it) for the tests of the header Save committing a role
 // being edited, which is wiring between the two components.
@@ -544,6 +538,34 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     expect(lastPatchBody().expected_fields).toEqual({ subtypes: mappedType.subtypes });
   });
 
+  it("discards the inline subtype and its 4.0 shape when the user cancels", async () => {
+    const { user } = renderDrawer("Application", [mappedType]);
+    const openRow = async () => {
+      await user.click(await screen.findByRole("button", { name: /Add Subtype$/ }));
+      return within(screen.getByRole("group", { name: /Add Subtype$/ }));
+    };
+    const first = await openRow();
+    const label = ta("metamodel.typeDrawer.label");
+    const key = ta("metamodel.typeDrawer.key");
+    const element = ta("metamodel.archimate.element");
+    await user.type(first.getByRole("textbox", { name: label }), "SaaS");
+    await user.type(first.getByRole("textbox", { name: key }), "saas");
+    await user.click(first.getByRole("button", { name: "4.0" }));
+    const picker = first.getByRole("combobox", { name: element });
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: "Device" }));
+    expect(picker).toHaveValue("Device");
+    await user.click(first.getByRole("button", { name: "close" }));
+
+    const next = await openRow();
+    expect(next.getByRole("textbox", { name: label })).toHaveValue("");
+    expect(next.getByRole("textbox", { name: key })).toHaveValue("");
+    expect(next.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(next.getByRole("button", { name: "4.0" }));
+    expect(next.getByRole("combobox", { name: element })).toHaveValue("");
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
   it("uses a guarded subtype list and clears only the selected override", async () => {
     const subtypes = [
       { key: "Hardware", label: "Hardware", archimate_element: "device" },
@@ -749,8 +771,10 @@ describe("TypeDetailDrawer — header prefill", () => {
 /* ------------------------------------------------------------------------- */
 
 describe("TypeDetailDrawer — save", () => {
-  it("PATCHes every header edit and refreshes", async () => {
-    const { user, onRefresh } = renderDrawer("Application", [APP_WITH_EN]);
+  it("PATCHes header edits without overwriting approval requirements and refreshes", async () => {
+    const { user, onRefresh } = renderDrawer("Application", [
+      { ...APP_WITH_EN, approval_requires_fields: true, approval_min_data_quality: 55 },
+    ]);
     await screen.findByRole("dialog");
 
     const labelField = screen.getByRole("textbox", { name: LABEL_FIELD });
@@ -786,6 +810,8 @@ describe("TypeDetailDrawer — save", () => {
     });
     expect(calls[0].body).not.toHaveProperty("description");
     expect(calls[0].body).not.toHaveProperty("reference_config");
+    expect(calls[0].body).not.toHaveProperty("approval_requires_fields");
+    expect(calls[0].body).not.toHaveProperty("approval_min_data_quality");
     // The locale's translation moves with the label; other locales survive.
     const body = calls[0].body as { translations: Record<string, Record<string, string>> };
     expect(body.translations.label).toEqual({ en: "Software", de: "Anwendung" });
@@ -896,8 +922,15 @@ describe("TypeDetailDrawer — subtypes", () => {
     const addButton = screen.getByRole("button", { name: tc("actions.add") });
     expect(addButton).toBeDisabled();
 
-    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "saas");
-    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "SaaS");
+    const label = screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") });
+    const key = screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") });
+    expect(label).toHaveAttribute("aria-invalid", "true");
+    expect(key).toHaveAttribute("aria-invalid", "false");
+    await user.type(label, "SaaS");
+    expect(label).toHaveAttribute("aria-invalid", "false");
+    expect(key).toHaveAttribute("aria-invalid", "true");
+    await user.type(key, "saas");
+    expect(key).toHaveAttribute("aria-invalid", "false");
     expect(addButton).toBeEnabled();
     await user.click(addButton);
 
@@ -1515,8 +1548,15 @@ describe("TypeDetailDrawer — card IDs", () => {
 
 describe("TypeDetailDrawer — tabs", () => {
   it("switches between the five panels and scopes each to the type", async () => {
-    const { user, onRefresh } = renderDrawer();
+    const { user, onRefresh } = renderDrawer("Application", [
+      ...CARD_TYPES.filter((type) => type.key !== "Application"),
+      { ...APPLICATION_TYPE, approval_requires_fields: true, approval_min_data_quality: 55 },
+    ]);
     await screen.findByRole("dialog");
+    const required = ta("metamodel.typeDrawer.approval.requiresFields");
+    const minimum = ta("metamodel.typeDrawer.approval.minQualityValue");
+    expect(screen.queryByLabelText(required)).not.toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton", { name: minimum })).not.toBeInTheDocument();
     expect(screen.getByTestId("card-layout-editor")).toHaveAttribute("data-type", "Application");
 
     await user.click(screen.getByRole("tab", { name: ta("metamodel.typeDrawer.relations") }));
@@ -1532,7 +1572,8 @@ describe("TypeDetailDrawer — tabs", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("tab", { name: ta("metamodel.dataQuality.title") }));
-    expect(screen.getByTestId("dq-panel")).toHaveAttribute("data-type", "Application");
+    expect(await screen.findByLabelText(required)).toBeChecked();
+    expect(screen.getByRole("spinbutton", { name: minimum })).toHaveValue(55);
 
     await user.click(screen.getByRole("tab", { name: ta("metamodel.typeDrawer.tabMain") }));
     expect(screen.getByTestId("card-layout-editor")).toBeInTheDocument();

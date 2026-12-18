@@ -2286,7 +2286,7 @@
   "metamodel.dataQuality.composition": "Score composition",
   "metamodel.dataQuality.badgeTooltip": "Data quality: {{tier}} ({{value}})",
   "settings.tabs.workspaceTransfer": "Workspace transfer",
-  "workspaceTransfer.intro": "Transfer inventory, metamodel, workspace configuration, and public or shared reports and views between instances.",
+  "workspaceTransfer.intro": "Transfer inventory, metamodel, workspace configuration and public or shared reports and views between instances. Sign-in, email and AI connections, passwords and keys stay on each instance.",
   "workspaceTransfer.export.title": "Export workspace",
   "workspaceTransfer.export.help": "Download a .zip bundle. Card and diagram favorites, private reports and inventory views are omitted. Public and shared reports and inventory views become private copies for their mapped owners. Recipients, edit permissions, default views and OData publication stay local. Credentials and SSO, email, AI provider, MCP and self-registration settings stay local too. For complete recovery, use a database and backend_data backup.",
   "workspaceTransfer.export.includeArchived": "Include archived cards",

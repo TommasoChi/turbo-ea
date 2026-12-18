@@ -74,6 +74,30 @@ Cards can go through an approval cycle:
 
 When an approved card is edited, its status automatically changes to **Broken** to indicate it needs re-review. Archiving a card's parent has the same effect on any approved children it moves in the hierarchy. Everyone with a stakeholder role on the card is notified — except whoever made the change — and the flip is recorded on the card's **History** tab. One action that breaks several cards, such as a mass edit, sends each person a single summary rather than one notification per card.
 
+**Who can approve?** An administrator or an effective Responsible with the approval grant can approve a card they can read. A Responsible on an Organization can only approve it. Rejecting or resetting that Organization requires an administrator. Other default approvers depend on the card.
+
+| Card | Additional approver |
+| --- | --- |
+| Application or IT Component | The assigned Technical Application Owner or Technical Component Owner, respectively |
+| Initiative | The project manager assigned directly to that initiative |
+| Business Process, or Business Context of subtype Process or Value Stream | BPM Admin |
+| Business Context of subtype Customer Journey or Business Product (Service) | The assigned Business Owner |
+
+The approval menu shows the actions available to you. Meeting every requirement does not grant approval rights.
+
+#### What can block approval
+
+A card can only be approved once it is complete enough for its card type:
+
+- **Mandatory relations** and **mandatory tag groups** must always be in place. A planned relation meets a mandatory relation; an ended one does only on a card that has itself reached its End of Life (see [When a relation applies](#when-a-relation-applies)).
+- Where your administrator has switched them on for the card type (see [Approval requirements](../admin/metamodel.md#approval-requirements)), every **required field** must be filled, and the **data quality score** must reach a minimum percentage.
+
+When something is missing, the **Approve** action in the approval status menu is disabled and the menu lists what is missing: a relation, a tag group, a required field, or how far the score is below the minimum. Each entry takes you to where it is filled — the field in edit mode, the **Add relation** dialog, the tag editor, or the data quality breakdown. Once the requirements are met, authorized approvers can select **Approve**. **Reject** and **Reset to Draft** skip the completeness checks. Each action still requires permission.
+
+When the card type has a minimum score and the card is below it, the [data quality breakdown](#card-header) shows one extra line saying what the approval needs and how many points are still missing (for example *Approval needs 70% (12 points to go)*).
+
+These requirements are checked only at the moment of approving. An approved card stays approved if its score later drops or its administrator tightens the requirements. Editing an approved card still changes it to **Broken**, as described above, and it must then meet the requirements to be approved again.
+
 ## Detail Tab (Main)
 
 The detail tab is organized into **sections** that can be reordered and configured by an administrator per card type (see [Card Layout Editor](../admin/metamodel.md#card-layout-editor)).
@@ -200,7 +224,7 @@ A relation can carry its own **lifecycle** — the same five phases a card has (
 - **Until** — a relation in effect whose **End of Life** date is still ahead shows *Until …* with that date.
 - **Ended** — once the **End of Life** date arrives, the relation has ended. Ended relations stay recorded but are tucked away: each group offers **Show ended (N)** to list them, with an *Ended …* chip.
 
-Only relations **in effect today** count. A planned or ended relation does not count in reports, the orphaned flag, dashboards, calculated fields or the data-quality score, and a mandatory relation that has only planned or ended relations is still flagged as missing — the group says so. The count beside the section title counts relations in effect too. Nothing is recalculated by hand: when a relation's start or end date arrives, the cards at both ends are refreshed overnight.
+Reports, the orphaned flag, dashboards, calculated fields and the count beside the section title count only relations **in effect today**. A mandatory relation is the exception: it is met by a relation that is in effect **or planned**, so a planned relation does not block approval and counts toward the data-quality score for that mandatory relation. On a card that has itself reached its End of Life, an ended relation meets the mandatory relation too: its history is the complete record. On a card still in use, a mandatory relation whose relations have all ended is flagged as missing — the group says so. Nothing is recalculated by hand: when a relation's start or end date arrives, the cards at both ends are refreshed overnight, and so is a card whose own End of Life date arrives.
 
 Dates on a relation are shown wherever they come from — a LeanIX import, a workspace transfer, the API, an AI assistant or an extension — even when the relation type does not offer the clock. A pair of cards has one relation per relation type, so a relation has a single period: an organisation that stops using an application and adopts it again later cannot be shown as two periods on the same relation. Changes to a relation's dates appear in the **History** tab of both cards, under the relation they belong to. To see a card's dated relations on a time axis, open its **Lifecycle** section (see [Lifecycle Section](#lifecycle-section)), or the [Lifecycle Report](reports.md#lifecycle-report), which lists each card's dated relations beneath it.
 
@@ -211,6 +235,8 @@ Dates on a relation are shown wherever they come from — a LeanIX import, a wor
 ### Dependencies Section
 
 A [Layered Dependency View](reports.md) of the card and everything one hop away, grouped into the four architecture layers. Shift-click a card to re-centre on it and walk the landscape without leaving the page.
+
+Choose Standard, Studio 3.2 when enabled, or Draw.io 4.0 in [View options](reports.md#archimate-notation). You can create one diagram from the current view. Studio requires the detailed view.
 
 The **open in new tab** icon in the view's toolbar opens the full [Dependencies report](reports.md) in a new tab, centred on whatever the view is centred on at that moment — so a card you navigated to, not necessarily the one you started from. Use it when you need what the report adds around the same picture: time travel, the transition marks, the table view, and saving the view as a report.
 
@@ -225,6 +251,17 @@ The **Resources** tab consolidates all supporting materials for a card:
 - **File Attachments** — Upload and manage files (documents, spreadsheets, presentations, OpenDocument and legacy Office files, images, archives, Outlook and e-mail messages, CSV, Markdown, JSON and XML — up to 20 MB). When uploading, select a **document category** from: Architecture, Security, Compliance, Operations, Meeting Notes, Design, or Other. The category appears as a chip next to each file. Use the replace icon next to a file to upload a new version in its place — the entry is then dated and attributed as a fresh upload, and the previous version remains only in the card's History tab — and the pencil icon to rename it or change its category; the extension must stay the same.
 - **Document Links** — URL-based document references. When adding a link, select a **link type** from: Documentation, Security, Compliance, Architecture, Operations, Support, or Other. The link type appears as a chip next to each link, and the icon changes based on the selected type. Use the pencil icon next to a link to change its name, URL or link type; the URL must start with `http://`, `https://` or `mailto:`, and every change is recorded in the card's History tab.
 - **Diagrams** — Link existing [diagrams](diagrams.md) to this card. Linked diagrams appear as thumbnail previews that you can click to open in the diagram editor. Use the **Link Diagram** button to search for and attach an existing diagram, or click the unlink icon to remove the association. [ArchiMate diagrams](archimate.md) that reference the card through one of their elements are listed too, marked **ArchiMate**, and open in the Architecture Studio; their links come from the model, so they cannot be linked or unlinked here, and you only see the ones on layers you may view.
+
+#### Previewing files {: #file-preview }
+
+Click a file's name, or the eye icon next to it, to look at the file without downloading it. The preview opens in a dialog with a **Download** button:
+
+- **Pictures** — PNG, JPEG, GIF, WebP and SVG.
+- **PDF** — every page in one scrolling view, with zoom in, zoom out and **Fit to width**. Password-protected PDFs cannot be previewed.
+- **Text** — TXT, Markdown, JSON and XML, shown as written (Markdown is not rendered; JSON is re-indented). Only the first megabyte of a long file is shown.
+- **Spreadsheets** — CSV, XLSX, XLS and ODS as a read-only grid, one tab per sheet, limited to the first 1,000 rows and 100 columns of each sheet.
+
+Every other format — Word, PowerPoint, OpenDocument text, archives, e-mail messages — has no eye icon, and clicking its name downloads it. A preview needs the same permission as a download, and the file never leaves Turbo EA: it is drawn in your browser.
 
 ### EOL Section
 

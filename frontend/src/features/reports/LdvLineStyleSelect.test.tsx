@@ -11,10 +11,23 @@ import { describe, expect, it, vi } from "vitest";
 import LdvLineStyleSelect from "./LdvLineStyleSelect";
 
 describe("LdvLineStyleSelect", () => {
-  it("explains that mapped relationships retain their own line patterns", () => {
-    render(<LdvLineStyleSelect value="dashed" onChange={vi.fn()} archimate />);
-    expect(screen.getByText(/ArchiMate relationships keep their own line patterns/)).toBeInTheDocument();
+  it("limits the hint to unmapped lines only while ArchiMate notation is active", () => {
+    const standard = /How connection lines are drawn when idle/;
+    const mapped = /ArchiMate relationships keep their own line patterns/;
+    const props = { value: "dashed", onChange: vi.fn() } as const;
+    const { rerender } = render(<LdvLineStyleSelect {...props} />);
+    expect(screen.getByText(standard)).toBeInTheDocument();
+    expect(screen.queryByText(mapped)).not.toBeInTheDocument();
+
+    rerender(<LdvLineStyleSelect {...props} archimate />);
+    expect(screen.getByText(mapped)).toBeInTheDocument();
+    expect(screen.queryByText(standard)).not.toBeInTheDocument();
+
+    rerender(<LdvLineStyleSelect {...props} archimate={false} />);
+    expect(screen.getByText(standard)).toBeInTheDocument();
+    expect(screen.queryByText(mapped)).not.toBeInTheDocument();
   });
+
   it("offers every style and marks the current one", () => {
     render(<LdvLineStyleSelect value="dashed" onChange={vi.fn()} />);
     for (const label of ["Solid", "Dotted", "Dashed", "Long dash"]) {

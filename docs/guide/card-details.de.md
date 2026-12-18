@@ -80,6 +80,19 @@ Karten können einen Genehmigungszyklus durchlaufen:
 
 Wenn eine genehmigte Karte bearbeitet wird, ändert sich ihr Status automatisch auf **Ungültig**, um anzuzeigen, dass eine erneute Überprüfung erforderlich ist. Das Archivieren einer übergeordneten Karte hat dieselbe Wirkung auf alle genehmigten untergeordneten Karten, die dabei in der Hierarchie verschoben werden. Alle Personen mit einer Stakeholder-Rolle auf der Karte werden benachrichtigt — mit Ausnahme derjenigen, die die Änderung vorgenommen hat — und der Wechsel wird auf dem Tab **Verlauf** der Karte festgehalten. Eine Aktion, die mehrere Karten betrifft, etwa eine Massenbearbeitung, sendet jeder Person eine einzige Zusammenfassung statt einer Benachrichtigung pro Karte.
 
+#### Was die Genehmigung blockieren kann { #what-can-block-approval }
+
+Eine Karte kann erst genehmigt werden, wenn sie für ihren Kartentyp vollständig genug ist:
+
+- **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** müssen immer vorhanden sein. Eine geplante Beziehung erfüllt eine Pflichtbeziehung, eine beendete nur bei einer Karte, die selbst ihr End of Life erreicht hat (siehe [Wann eine Beziehung gilt](#when-a-relation-applies)).
+- Wo Ihr Administrator sie für den Kartentyp eingeschaltet hat (siehe [Genehmigungsanforderungen](../admin/metamodel.md#approval-requirements)), muss jedes **Pflichtfeld** ausgefüllt sein und der **Datenqualitätsscore** einen Mindestprozentsatz erreichen.
+
+Fehlt etwas, ist die Aktion **Genehmigen** im Menü des Genehmigungsstatus deaktiviert, und das Menü listet auf, was fehlt: eine Beziehung, eine Tag-Gruppe, ein Pflichtfeld oder wie weit der Score unter dem Minimum liegt. Jeder Eintrag führt Sie dorthin, wo er ergänzt wird — zum Feld im Bearbeitungsmodus, zum Dialog **Beziehung hinzufügen**, zum Tag-Editor oder zur Aufschlüsselung der Datenqualität. Sobald alles vorhanden ist, ist **Genehmigen** wieder verfügbar. **Ablehnen** und **Auf Entwurf zurücksetzen** werden nie blockiert.
+
+Hat der Kartentyp einen Mindestscore und liegt die Karte darunter, zeigt die [Aufschlüsselung der Datenqualität](#kartenkopf) eine zusätzliche Zeile, die angibt, was die Genehmigung erfordert und wie viele Punkte noch fehlen (zum Beispiel *Genehmigung erfordert 70% (noch 12 Punkte)*).
+
+Diese Anforderungen werden nur im Moment der Genehmigung geprüft. Eine genehmigte Karte bleibt genehmigt, wenn ihr Score später sinkt oder ihr Administrator die Anforderungen verschärft. Das Bearbeiten einer genehmigten Karte setzt sie weiterhin auf **Ungültig**, wie oben beschrieben, und sie muss die Anforderungen dann erfüllen, um erneut genehmigt zu werden.
+
 ## Detail-Tab (Hauptansicht)
 
 Der Detail-Tab ist in **Abschnitte** gegliedert, die pro Kartentyp von einem Administrator neu angeordnet und konfiguriert werden können (siehe [Karten-Layout-Editor](../admin/metamodel.md#card-layout-editor)).
@@ -218,7 +231,7 @@ Eine Beziehung kann einen eigenen **Lebenszyklus** tragen – dieselben fünf Ph
 - **Bis** – eine geltende Beziehung, deren **End-of-Life**-Datum noch in der Zukunft liegt, zeigt *Bis …* mit diesem Datum.
 - **Beendet** – sobald das **End-of-Life**-Datum erreicht ist, ist die Beziehung beendet. Beendete Beziehungen bleiben erfasst, werden aber eingeklappt: Jede Gruppe bietet **Beendete anzeigen (N)**, um sie aufzulisten, mit einem Chip *Beendet …*.
 
-Nur Beziehungen, die **heute gelten**, zählen. Eine geplante oder beendete Beziehung zählt nicht in Berichten, im Flag „verwaist“, in Dashboards, berechneten Feldern oder im Datenqualitäts-Score, und eine erforderliche Beziehung, die nur geplante oder beendete Beziehungen hat, wird weiterhin als fehlend markiert – die Gruppe weist darauf hin. Auch die Zahl neben dem Abschnittstitel zählt nur geltende Beziehungen. Nichts wird von Hand neu berechnet: Wenn das Start- oder Enddatum einer Beziehung eintritt, werden die Karten an beiden Enden über Nacht aktualisiert.
+Berichte, das Flag „verwaist“, Dashboards, berechnete Felder und die Zahl neben dem Abschnittstitel zählen nur Beziehungen, die **heute gelten**. Eine Ausnahme ist die erforderliche Beziehung: Sie wird durch eine Beziehung erfüllt, die gilt **oder geplant ist**, sodass eine geplante Beziehung die Genehmigung nicht blockiert und für diese erforderliche Beziehung zum Datenqualitäts-Score beiträgt. Bei einer Karte, die selbst ihr End of Life erreicht hat, erfüllt auch eine beendete Beziehung die erforderliche Beziehung: Ihre Historie ist der vollständige Nachweis. Bei einer Karte, die noch in Gebrauch ist, wird eine erforderliche Beziehung, deren Beziehungen alle beendet sind, als fehlend markiert – die Gruppe weist darauf hin. Nichts wird von Hand neu berechnet: Wenn das Start- oder Enddatum einer Beziehung eintritt, werden die Karten an beiden Enden über Nacht aktualisiert, ebenso eine Karte, deren eigenes End-of-Life-Datum eintritt.
 
 Daten an einer Beziehung werden angezeigt, woher auch immer sie stammen – LeanIX-Import, Arbeitsbereichs-Transfer, API, KI-Assistent oder Erweiterung –, auch wenn der Beziehungstyp die Uhr nicht anbietet. Ein Kartenpaar hat pro Beziehungstyp eine Beziehung, daher hat eine Beziehung nur einen Zeitraum: Eine Organisation, die eine Anwendung abschaltet und später wieder einführt, lässt sich nicht als zwei Zeiträume an derselben Beziehung darstellen. Änderungen an den Daten einer Beziehung erscheinen im Tab **Verlauf** beider Karten, unter der Beziehung, zu der sie gehören. Um die datierten Beziehungen einer Karte auf einer Zeitachse zu sehen, öffnen Sie ihren Abschnitt **Lebenszyklus** (siehe [Lebenszyklusabschnitt](#lifecycle-section)) oder den [Lebenszyklus-Bericht](reports.md#lifecycle-report), der die datierten Beziehungen jeder Karte darunter auflistet.
 
@@ -243,6 +256,17 @@ Die **Ressourcen**-Registerkarte bündelt alle unterstützenden Materialien eine
 - **Dateianhänge** — Dateien hochladen und verwalten (Dokumente, Tabellen, Präsentationen, OpenDocument- und ältere Office-Dateien, Bilder, Archive, Outlook- und E-Mail-Nachrichten, CSV, Markdown, JSON und XML – bis zu 20 MB). Beim Hochladen wählen Sie eine **Dokumentenkategorie** aus: Architektur, Sicherheit, Compliance, Betrieb, Besprechungsnotizen, Design oder Sonstiges. Die Kategorie wird als Chip neben jeder Datei angezeigt. Über das Austauschsymbol neben einer Datei laden Sie an ihrer Stelle eine neue Version hoch – der Eintrag wird dann wie ein neuer Upload datiert und zugeordnet, und die vorherige Version bleibt nur im Verlauf-Tab der Karte erhalten –, über das Stiftsymbol benennen Sie sie um oder ändern ihre Kategorie; die Dateierweiterung muss dabei gleich bleiben.
 - **Dokumentenlinks** — URL-basierte Dokumentenverweise. Beim Hinzufügen eines Links wählen Sie einen **Linktyp** aus: Dokumentation, Sicherheit, Compliance, Architektur, Betrieb, Support oder Sonstiges. Der Linktyp wird als Chip neben jedem Link angezeigt, und das Symbol ändert sich je nach ausgewähltem Typ. Über das Stiftsymbol neben einem Link ändern Sie dessen Namen, URL oder Linktyp; die URL muss mit `http://`, `https://` oder `mailto:` beginnen, und jede Änderung wird im Verlauf-Tab der Karte festgehalten.
 - **Diagramme** — Verknüpfen Sie bestehende [Diagramme](diagrams.de.md) mit dieser Karte. Verknüpfte Diagramme werden als Miniaturvorschauen angezeigt, die Sie anklicken können, um sie im Diagramm-Editor zu öffnen. Verwenden Sie die Schaltfläche **Diagramm verknüpfen**, um ein vorhandenes Diagramm zu suchen und anzuhängen, oder klicken Sie auf das Entknüpfungssymbol, um die Zuordnung zu entfernen. [ArchiMate-Diagramme](archimate.de.md), die die Karte über eines ihrer Elemente referenzieren, werden ebenfalls aufgeführt, mit der Markierung **ArchiMate**, und öffnen sich im Architecture Studio; ihre Verknüpfungen stammen aus dem Modell und können hier weder verknüpft noch entknüpft werden, und Sie sehen nur die auf Ebenen, die Sie ansehen dürfen.
+
+#### Dateien in der Vorschau ansehen {: #file-preview }
+
+Klicken Sie auf den Namen einer Datei oder auf das Augen-Symbol daneben, um die Datei anzusehen, ohne sie herunterzuladen. Die Vorschau öffnet sich in einem Dialog mit einer Schaltfläche **Herunterladen**:
+
+- **Bilder** — PNG, JPEG, GIF, WebP und SVG.
+- **PDF** — alle Seiten in einer scrollbaren Ansicht, mit Vergrößern, Verkleinern und **An Breite anpassen**. Passwortgeschützte PDFs lassen sich nicht in der Vorschau ansehen.
+- **Text** — TXT, Markdown, JSON und XML, wie geschrieben angezeigt (Markdown wird nicht gerendert; JSON wird neu eingerückt). Von einer langen Datei wird nur das erste Megabyte angezeigt.
+- **Tabellen** — CSV, XLSX, XLS und ODS als schreibgeschütztes Raster, ein Tab pro Blatt, begrenzt auf die ersten 1.000 Zeilen und 100 Spalten jedes Blatts.
+
+Jedes andere Format — Word, PowerPoint, OpenDocument-Text, Archive, E-Mail-Nachrichten — hat kein Augen-Symbol; ein Klick auf den Namen lädt es herunter. Für eine Vorschau ist dieselbe Berechtigung nötig wie für einen Download, und die Datei verlässt Turbo EA nie: Sie wird in Ihrem Browser dargestellt.
 
 ### EOL-Abschnitt
 

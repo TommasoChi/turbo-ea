@@ -123,7 +123,7 @@
   "lifecycle.maintained.refused": "These lifecycle dates are set automatically by the {{name}} extension and cannot be changed by hand: {{phases}}.",
   "lifecycle.maintained.allLocked": "Every lifecycle date of this card is set automatically by the {{name}} extension.",
   "lifecycle.relations.title": "Relation lifecycles",
-  "lifecycle.relations.help": "This card's relations that have their own dates, on one time axis with the card's own lifecycle. A planned or ended relation does not count in reports, flags, calculated fields or the data quality score until it is in effect.",
+  "lifecycle.relations.help": "See the dates of this card's relations alongside its lifecycle. Current reports, flags and formulas count active relations. For approvals and Data Quality, a planned or active relation meets a mandatory requirement. An ended relation counts only once this card reaches its own End of Life.",
   "lifecycle.relations.thisCard": "This card",
   "lifecycle.relations.noOwnDates": "No dates",
   "lifecycle.relations.today": "Today",

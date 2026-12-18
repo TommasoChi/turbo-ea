@@ -28,7 +28,7 @@ replay-protected), `X-Ops-Signature` (base64 Ed25519 signature).
 | GET | `/api/v1/ops/info` | Version, user/card counts, database health |
 | POST | `/api/v1/ops/rescue-access` | Create a **time-boxed** operator admin account |
 | DELETE | `/api/v1/ops/rescue-access` | Revoke a rescue account immediately |
-| GET | `/api/v1/ops/export` | Stream the secret-stripped workspace export bundle |
+| GET | `/api/v1/ops/export` | Stream the workspace export bundle (no secrets, no connection settings) |
 
 ## Rescue access — transparency guarantees
 
