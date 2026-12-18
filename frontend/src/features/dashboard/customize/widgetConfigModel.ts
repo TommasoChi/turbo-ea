@@ -37,9 +37,11 @@ import {
 } from "../widgets/leaderboardConfig";
 import {
   CHART_KINDS,
+  hasSecondDimension,
   PERCENT_SERIES,
   TWO_DIMENSION_KINDS,
   VALUE_LABEL_KINDS,
+  isKpiHistory,
   isPercentMeasure,
   readChartConfig,
 } from "../widgets/chartConfig";
@@ -241,12 +243,12 @@ export function dimensionOptions(type: CardType | undefined, relationTypes: Rela
 }
 
 /**
- * The dimensions a chart kind can group by. A heatmap or stacked columns
+ * The dimensions a chart kind can group by. A chart with a second grouping
  * never takes `card`: the backend does not fold a grid, so one row per card
  * would be unbounded (and `card` is never a second grouping).
  */
 export function chartDimensionOptions(dimensions: string[], chart: DashboardChartKind): string[] {
-  return TWO_DIMENSION_KINDS.includes(chart) ? dimensions.filter((d) => d !== CARD_DIMENSION) : dimensions;
+  return hasSecondDimension(chart) ? dimensions.filter((d) => d !== CARD_DIMENSION) : dimensions;
 }
 
 /** What the second grouping of a heatmap or stacked columns can be: anything but the first, or `card`. */
@@ -341,10 +343,14 @@ export function availableChartKinds(hasRelationTypes: boolean): DashboardChartKi
   return CHART_KINDS.filter((k) => k !== "sankey" || hasRelationTypes);
 }
 
+export function isSourceExcludedKind(chart: DashboardChartKind): boolean {
+  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey";
+}
+
 /** The chart kinds a module series can be drawn as: one number on a gauge, rows on the rest. */
 export function sourceChartKinds(series: string): DashboardChartKind[] {
   if (seriesShape(series) === "single") return ["gauge"];
-  return CHART_KINDS.filter((k) => k !== "gauge" && k !== "sankey" && !TWO_DIMENSION_KINDS.includes(k));
+  return CHART_KINDS.filter((k) => k !== "gauge" && !isSourceExcludedKind(k));
 }
 
 // ── Draft ────────────────────────────────────────────────────────────────
@@ -468,8 +474,8 @@ const SANKEY_KEYS = ["relation_type", "group_by", "group_by_2", "approval_status
 /**
  * The query a draft saves, cleaned for its kind: empty values dropped, the
  * default `metric=count` left out, flags canonical, and whatever the chart
- * kind cannot use removed (a gauge has no grouping, only a heatmap or stacked
- * columns a second one, a sankey only its relation, sides and filters — a
+ * kind cannot use removed (a gauge has no grouping, only a grid or radar
+ * can use a second one, a sankey only its relation, sides and filters — a
  * side left on the default `type` is not stored).
  */
 export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: DashboardChartKind): DashboardQuery {
@@ -498,7 +504,7 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
     return out.relation_type ? out : {};
   } else {
     delete q.relation_type;
-    if (!TWO_DIMENSION_KINDS.includes(chart)) delete q.group_by_2;
+    if (!hasSecondDimension(chart)) delete q.group_by_2;
   }
   return q;
 }
@@ -710,6 +716,25 @@ function leaderboardProblem(draft: ConfigDraft): string | null {
   return null;
 }
 
+export function needsGrouping(chart: DashboardChartKind, series: unknown): boolean {
+  return chart !== "gauge" && !isKpiHistory({ chart, series });
+}
+
+const SECOND_DIMENSION_PROBLEM: Partial<Record<DashboardChartKind, string>> = {
+  stacked_column: "stackedColumnNeedsTwoDimensions",
+  stacked_bar: "stackedBarNeedsTwoDimensions",
+};
+
+function dimensionProblem(chart: DashboardChartKind, query: DashboardQuery, series: unknown): string | null {
+  if (chart === "sankey") return query.relation_type ? null : "relationTypeRequired";
+  if (!needsGrouping(chart, series)) return null;
+  if (!query.group_by) return "dimensionRequired";
+  if (TWO_DIMENSION_KINDS.includes(chart) && !query.group_by_2) {
+    return SECOND_DIMENSION_PROBLEM[chart] ?? "secondDimensionRequired";
+  }
+  return query.group_by_2 === query.group_by ? "sameDimension" : null;
+}
+
 /** The i18n key (under `dashboard.config.problem.`) of the first rule a draft breaks, or null. */
 export function draftProblem(
   kind: ConfigKind,
@@ -729,7 +754,7 @@ export function draftProblem(
   if (kind === "source") {
     const series = typeof widget?.config?.series === "string" ? widget.config.series : "";
     if (widget?.type === "chart") {
-      if (TWO_DIMENSION_KINDS.includes(draft.chart) || draft.chart === "sankey") return "sourceChartKind";
+      if (isSourceExcludedKind(draft.chart)) return "sourceChartKind";
       if (!sourceChartKinds(series).includes(draft.chart)) return "seriesShapeMismatch";
       if (draft.chart === "gauge") return gaugeProblem(draft, gaugeIsPercent(kind, draft, ctx, widget));
     }
@@ -744,17 +769,8 @@ export function draftProblem(
     if (meta) return meta;
   }
   if (kind === "chart") {
-    if (draft.chart === "sankey") {
-      if (!q.relation_type) return "relationTypeRequired";
-    } else if (draft.chart !== "gauge") {
-      if (!q.group_by) return "dimensionRequired";
-      if (TWO_DIMENSION_KINDS.includes(draft.chart)) {
-        if (!q.group_by_2) {
-          return draft.chart === "heatmap" ? "secondDimensionRequired" : "stackedColumnNeedsTwoDimensions";
-        }
-        if (q.group_by_2 === q.group_by) return "sameDimension";
-      }
-    }
+    const problem = dimensionProblem(draft.chart, q, widget?.config?.series);
+    if (problem) return problem;
     if (draft.chart === "gauge") return gaugeProblem(draft, gaugeIsPercent(kind, draft, ctx));
     if (!positiveMax(draft.max)) return "maxPositive";
   }
@@ -784,6 +800,15 @@ function applyGauge(config: Record<string, unknown>, draft: ConfigDraft, percent
 function applyShowValues(config: Record<string, unknown>, draft: ConfigDraft): void {
   if (draft.showValues && VALUE_LABEL_KINDS.has(draft.chart)) config.show_values = true;
   else delete config.show_values;
+}
+
+function keepsPresetTitle(base: Record<string, unknown>, chart: DashboardChartKind, query: DashboardQuery): boolean {
+  const original = readChartConfig(base);
+  return (
+    typeof base.title_key === "string" &&
+    original.chart === chart &&
+    JSON.stringify(cleanQuery(original.query, "chart", original.chart)) === JSON.stringify(query)
+  );
 }
 
 /** The widget a valid draft saves (`ctx` tells a percentage field's gauge from a target gauge). */
@@ -842,20 +867,13 @@ export function widgetFromDraft(
     }
     case "chart": {
       const query = cleanQuery(draftQuery(draft), "chart", draft.chart);
-      config = { query, chart: draft.chart, drill: draft.drill };
+      config = { query, chart: draft.chart, drill: draft.chart !== "radar" && draft.drill };
       if (draft.max.trim() !== "") config.max = Number(draft.max);
       applyGauge(config, draft, gaugeIsPercent(kind, draft, ctx));
       applyShowValues(config, draft);
       // A built-in chart names itself by an i18n key; keep it only while the
       // chart still shows what that name says.
-      const original = readChartConfig(base);
-      if (
-        typeof base.title_key === "string" &&
-        original.chart === draft.chart &&
-        JSON.stringify(cleanQuery(original.query, "chart", original.chart)) === JSON.stringify(query)
-      ) {
-        config.title_key = base.title_key;
-      }
+      if (keepsPresetTitle(base, draft.chart, query)) config.title_key = base.title_key;
       if (typeof base.series === "string") config.series = base.series;
       break;
     }

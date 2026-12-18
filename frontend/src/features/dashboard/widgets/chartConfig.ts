@@ -30,13 +30,22 @@ export const CHART_KINDS: DashboardChartKind[] = [
   "treemap",
   "sankey",
   "stacked_column",
+  "stacked_bar",
+  "area",
+  "radar",
 ];
 
 /** Kinds that give every category its own hue — capped at the palette. */
 export const PART_TO_WHOLE: DashboardChartKind[] = ["pie", "donut", "treemap"];
 
 /** Kinds that read two dimensions (`group_by` + `group_by_2`). */
-export const TWO_DIMENSION_KINDS: DashboardChartKind[] = ["heatmap", "stacked_column"];
+export const TWO_DIMENSION_KINDS: DashboardChartKind[] = ["heatmap", "stacked_column", "stacked_bar"];
+export const OPTIONAL_SECOND_DIMENSION_KINDS: DashboardChartKind[] = ["radar"];
+export const TREND_KINDS: DashboardChartKind[] = ["line", "area"];
+
+export function hasSecondDimension(kind: DashboardChartKind): boolean {
+  return TWO_DIMENSION_KINDS.includes(kind) || OPTIONAL_SECOND_DIMENSION_KINDS.includes(kind);
+}
 
 /**
  * Kinds that can print each mark's figure on the chart (`show_values`). Pie
@@ -49,6 +58,7 @@ export const VALUE_LABEL_KINDS: ReadonlySet<DashboardChartKind> = new Set<Dashbo
   "bar",
   "column",
   "stacked_column",
+  "stacked_bar",
   "treemap",
   "heatmap",
 ]);
@@ -83,8 +93,8 @@ export function readThresholds(value: unknown): [number, number] | undefined {
   return [warn, good];
 }
 
-/** The module series that is a rate on a 0–100 scale (the mean regulation score). */
-export const PERCENT_SERIES: ReadonlySet<string> = new Set(["score_avg"]);
+/** Regulation scores and their mean are percentages. */
+export const PERCENT_SERIES: ReadonlySet<string> = new Set(["score_avg", "scores"]);
 
 /**
  * Whether a chart measures a rate on a fixed 0–100 scale — a share, the
@@ -126,6 +136,10 @@ export function readChartConfig(config: Record<string, unknown> | undefined): Ch
   };
 }
 
+export function isKpiHistory(config: { chart: DashboardChartKind; series?: unknown }): boolean {
+  return TREND_KINDS.includes(config.chart) && config.series === "kpi_history";
+}
+
 /** Whether the chart groups by a dimension whose keys are card ids. */
 export function usesCardKeys(config: ChartConfig): boolean {
   return isCardKeyed(config.query.group_by) || isCardKeyed(config.query.group_by_2);
@@ -140,7 +154,7 @@ export function chartTop(config: ChartConfig): number {
 /** The endpoint a chart config reads, or null for a source chart (the shared payload). */
 export function chartPath(config: ChartConfig): string | null {
   if (config.source) return null;
-  if (config.chart === "line" && config.series === "kpi_history") {
+  if (isKpiHistory(config)) {
     return withQuery("/dashboards/kpi-history", config.query, "days=90");
   }
   // `top` is a parameter of the endpoint, never part of the stored query.
@@ -162,7 +176,7 @@ export interface NormalizedChartResult {
 
 export function normalizeChartResult(raw: unknown, config: ChartConfig): NormalizedChartResult | null {
   if (!raw || typeof raw !== "object") return null;
-  if (config.chart === "line" && config.series === "kpi_history") {
+  if (isKpiHistory(config)) {
     const points = Array.isArray(raw) ? raw : (raw as DashboardKpiHistory).points ?? [];
     const rows = (points as { date: string; value: number }[]).map((p) => ({ key: p.date, value: p.value }));
     return {

@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.dashboard import DashboardCreate, DashboardUpdate, DashboardWidgetIn
+from app.services import dashboard_service as svc
 from app.services.dashboard_service import (
     DashboardError,
     allowed_roles_problem,
@@ -33,7 +34,7 @@ from app.services.dashboard_service import (
     widget_config_problem,
     widget_items,
 )
-from tests.conftest import create_role
+from tests.conftest import create_card_type, create_role
 
 
 def _dash(**kw):
@@ -153,7 +154,7 @@ class TestWidgetConfig:
             ("kpi", {"query": {}, "good_direction": "left"}, "invalid_good_direction"),
             ("kpi", {"query": {}, "format": "money"}, "invalid_format"),
             ("chart", {"query": QUERY, "chart": "bar", "drill": True, "max": 10}, None),
-            ("chart", {"query": QUERY, "chart": "radar"}, "unknown_chart"),
+            ("chart", {"query": QUERY, "chart": "radar"}, None),
             ("chart", {"chart": "bar"}, "chart_needs_query_or_source"),
             ("chart", {"query": None, "chart": "bar"}, "query_required"),
             (
@@ -201,7 +202,7 @@ class TestWidgetConfig:
             (
                 "chart",
                 {"source": "risks_metrics", "series": "by_level", "chart": "radar"},
-                "unknown_chart",
+                None,
             ),
             (
                 "chart",
@@ -660,3 +661,174 @@ class TestAudit:
         snap = audit_snapshot(_dash(widgets=[{"id": "a", "layout": {"x": 0}}]))
         moved = audit_snapshot(_dash(widgets=[{"id": "a", "layout": {"x": 6}}]))
         assert audit_changes_for(snap, moved, {}) == ({}, [])
+
+
+class TestResolvableWidgets:
+    TIME = {
+        "id": "time",
+        "type": "chart",
+        "config": {
+            "query": {"card_type": "Application", "group_by": "field:timeModel"},
+            "chart": "donut",
+        },
+    }
+    RADAR = {
+        "id": "radar",
+        "type": "chart",
+        "config": {
+            "query": {"group_by": "type", "metric": "avg", "metric_field": "@data_quality"},
+            "chart": "radar",
+        },
+    }
+    TODOS = {"id": "todos", "type": "my_todos", "config": {}}
+    NO_CONFIG = {"id": "bare", "type": "my_todos"}
+    SOURCE = {
+        "id": "risks",
+        "type": "chart",
+        "config": {"source": "risks_metrics", "series": "by_level", "chart": "bar"},
+    }
+    SCHEMA = [
+        {
+            "section": "Assessment",
+            "fields": [{"key": "timeModel", "type": "single_select", "options": []}],
+        }
+    ]
+
+    @property
+    def widgets(self):
+        return [self.TODOS, self.TIME, self.RADAR, self.NO_CONFIG, self.SOURCE]
+
+    async def test_keeps_every_widget_that_resolves_in_order(self, db):
+        await create_card_type(db, key="Application", fields_schema=self.SCHEMA)
+        assert await svc.resolvable_widgets(db, self.widgets) == self.widgets
+
+    async def test_drops_a_query_naming_a_missing_type(self, db):
+        kept = await svc.resolvable_widgets(db, self.widgets)
+        assert [w["id"] for w in kept] == ["todos", "radar", "bare", "risks"]
+
+    async def test_drops_a_query_naming_a_hidden_type(self, db):
+        await create_card_type(db, key="Application", fields_schema=self.SCHEMA, is_hidden=True)
+        kept = await svc.resolvable_widgets(db, self.widgets)
+        assert [w["id"] for w in kept] == ["todos", "radar", "bare", "risks"]
+
+    async def test_drops_a_query_naming_a_missing_field(self, db):
+        await create_card_type(db, key="Application")
+        kept = await svc.resolvable_widgets(db, self.widgets)
+        assert [w["id"] for w in kept] == ["todos", "radar", "bare", "risks"]
+
+    async def test_drops_a_query_that_is_no_query(self, db):
+        bad = {"id": "bad", "type": "kpi", "config": {"query": {"bogus": 1}}}
+        broken = {"id": "broken", "type": "kpi", "config": {"query": {"group_by": "name"}}}
+        assert await svc.resolvable_widgets(db, [bad, broken, self.TODOS]) == [self.TODOS]
+
+    async def test_returns_copies(self, db):
+        kept = await svc.resolvable_widgets(db, [self.TODOS])
+        kept[0]["id"] = "changed"
+        assert self.TODOS["id"] == "todos"
+
+    async def test_query_resolves(self, db):
+        assert await svc.query_resolves(db, self.RADAR["config"]["query"]) is True
+        assert await svc.query_resolves(db, self.TIME["config"]["query"]) is False
+        assert await svc.query_resolves(db, {"bogus": 1}) is False
+
+
+@pytest.mark.parametrize(
+    ("chart", "query"),
+    [
+        ("radar", {"group_by": "type"}),
+        ("radar", {"group_by": "type", "group_by_2": "approval_status"}),
+        ("area", {"group_by": "type"}),
+    ],
+)
+def test_new_keyed_charts_accept_query_results(chart, query):
+    assert widget_config_problem("chart", {"chart": chart, "query": query}) is None
+
+
+@pytest.mark.parametrize("chart", ["radar", "area"])
+def test_new_keyed_charts_reject_ungrouped_totals(chart):
+    assert (
+        widget_config_problem("chart", {"chart": chart, "query": {}}) == f"{chart}_needs_dimension"
+    )
+
+
+def test_area_rejects_secondary_dimension():
+    assert (
+        widget_config_problem(
+            "chart",
+            {"chart": "area", "query": {"group_by": "type", "group_by_2": "approval_status"}},
+        )
+        == "area_needs_one_dimension"
+    )
+
+
+@pytest.mark.parametrize("query", [{}, {"group_by": "type"}])
+def test_area_kpi_history_accepts_ungrouped_or_grouped_queries(query):
+    assert (
+        widget_config_problem("chart", {"chart": "area", "query": query, "series": "kpi_history"})
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "chart",
+    [
+        "bar",
+        "column",
+        "stacked_column",
+        "line",
+        "pie",
+        "donut",
+        "gauge",
+        "heatmap",
+        "treemap",
+        "sankey",
+    ],
+)
+def test_new_dimension_validation_preserves_existing_kinds(chart):
+    query = (
+        {"relation_type": "saved_relation"}
+        if chart == "sankey"
+        else {"group_by": "type", "group_by_2": "approval_status"}
+    )
+    assert widget_config_problem("chart", {"chart": chart, "query": query}) is None
+
+
+@pytest.mark.parametrize("chart", ["radar", "area"])
+def test_new_keyed_charts_accept_module_series(chart):
+    assert (
+        widget_config_problem(
+            "chart", {"chart": chart, "source": "risks_metrics", "series": "by_level"}
+        )
+        is None
+    )
+
+
+def test_horizontal_stack_needs_two_dimensions():
+    assert (
+        widget_config_problem("chart", {"chart": "stacked_bar", "query": {"group_by": "type"}})
+        == "stacked_bar_needs_two_dimensions"
+    )
+    assert (
+        widget_config_problem(
+            "chart",
+            {
+                "chart": "stacked_bar",
+                "query": {"group_by": "type", "group_by_2": "approval_status"},
+            },
+        )
+        is None
+    )
+    assert (
+        widget_config_problem(
+            "chart", {"chart": "stacked_bar", "source": "risks_metrics", "series": "by_level"}
+        )
+        == "source_chart_kind"
+    )
+
+
+@pytest.mark.parametrize("chart", ["bubble", "calendar", "map"])
+def test_future_chart_kinds_are_not_exposed(chart):
+    assert (
+        widget_config_problem("chart", {"chart": chart, "query": {"group_by": "type"}})
+        == "unknown_chart"
+    )

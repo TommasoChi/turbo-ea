@@ -6,7 +6,7 @@
  * Mark rules (dataviz): thin bars with 4px rounded data ends, 2px lines, a 2px
  * surface gap between adjacent fills, recessive axes and grid, no number on
  * every mark unless the widget asks for it (`showValues`, on bars, columns,
- * stacked columns, treemaps and heatmaps; pie / donut slices always keep
+ * stacked columns and bars, treemaps and heatmaps; pie / donut slices always keep
  * their value label, as the homepage always had), a legend wherever colour
  * carries identity across several categories, a hover tooltip on every form.
  */
@@ -86,7 +86,7 @@ export interface BuildContext extends ChartChromeContext {
   seriesColor?: string;
   /** Gauge maximum — the target of a count or sum; ignored on a `%` gauge. */
   max?: number;
-  /** The measure's unit: `%` puts a gauge on a fixed 0–100 scale. */
+  /** The measure's unit: `%` puts a gauge or radar on a fixed 0–100 scale. */
   unit?: string;
   /** A gauge's band edges `[warn, good]`, ascending within the scale;
    *  default 50 / 80 on a `%` gauge, none on a target gauge. */
@@ -111,7 +111,7 @@ export interface BuildContext extends ChartChromeContext {
 
 const isKeyRow = (r: DashboardQueryRow): r is DashboardKeyRow => "key" in r;
 const isFlowRow = (r: DashboardQueryRow): r is DashboardFlowRow => "source" in r && "target" in r;
-const isCellRow = (r: DashboardQueryRow): r is DashboardCellRow => "x" in r && "y" in r;
+export const isCellRow = (r: DashboardQueryRow): r is DashboardCellRow => "x" in r && "y" in r;
 
 function fixedOrder(rows: DashboardKeyRow[], order: readonly string[], fillMissing: boolean): DashboardKeyRow[] {
   const byKey = new Map(rows.map((r) => [r.key, r]));
@@ -348,8 +348,15 @@ function buildColumn(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreO
   };
 }
 
-/** One series over time; markers only while they stay sparse. */
-function buildLine(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOption {
+/** The opacity of a filled area under a line or inside a radar polygon. */
+export const AREA_OPACITY = 0.12;
+
+/**
+ * One series over time; markers only while they stay sparse. As an area
+ * chart the line keeps its weight and gets a faint fill under it in its own
+ * hue (the KPI sparkline's treatment).
+ */
+function buildLine(rows: DashboardQueryRow[], ctx: BuildContext, area = false): EChartsCoreOption {
   const data = keyRows(rows);
   const color = seriesColor(ctx);
   return {
@@ -382,6 +389,7 @@ function buildLine(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOpt
         cursor: ctx.cursor ?? "default",
         lineStyle: { width: 2, color },
         itemStyle: { color, borderColor: ctx.theme.surface, borderWidth: 2 },
+        ...(area && { areaStyle: { color, opacity: AREA_OPACITY } }),
         data: data.map((r) => ({ value: r.value, key: r.key })),
       },
     ],
@@ -740,23 +748,19 @@ function buildSankey(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreO
   };
 }
 
-/**
- * Two dimensions as stacked columns: one column per first-dimension key (in
- * row order), one stacked series per second-dimension key, coloured by the
- * second dimension, with a legend — colour carries the series' identity.
- */
-function buildStackedColumn(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOption {
+function buildStacked(rows: DashboardQueryRow[], ctx: BuildContext, horizontal: boolean): EChartsCoreOption {
   const cells = rows.filter(isCellRow);
   const xs = uniqueInOrder(cells.map((c) => c.x));
   const ys = uniqueInOrder(cells.map((c) => c.y));
   const labelY = ctx.labels2 ?? ctx.labels;
   const colorY = ctx.colors2 ?? ctx.colors;
   const value = new Map(cells.map((c) => [`${c.x}\u0000${c.y}`, c.value]));
+  const roundedEnd = horizontal ? (ctx.isRtl ? [4, 0, 0, 4] : [0, 4, 4, 0]) : [4, 4, 0, 0];
   const series = ys.map((y, yi) => ({
     type: "bar",
     name: labelY(y),
     stack: "total",
-    barMaxWidth: COLUMN_MAX_WIDTH,
+    barMaxWidth: horizontal ? BAR_MAX_THICKNESS : COLUMN_MAX_WIDTH,
     barCategoryGap: "30%",
     cursor: ctx.cursor ?? "default",
     emphasis: { focus: "series" },
@@ -775,32 +779,186 @@ function buildStackedColumn(rows: DashboardQueryRow[], ctx: BuildContext): EChar
       color: colorY(y, yi),
       borderColor: ctx.theme.surface,
       borderWidth: 1,
-      // Only the top segment of a stack gets the rounded data end.
-      borderRadius: yi === ys.length - 1 ? [4, 4, 0, 0] : 0,
+      borderRadius: yi === ys.length - 1 ? roundedEnd : 0,
     },
     data: xs.map((x) => ({ value: value.get(`${x}\u0000${y}`) ?? 0, key: x, key2: y })),
   }));
+  const category = {
+    type: "category",
+    data: xs.map((x) => ctx.labels(x)),
+    axisTick: { show: false },
+    axisLine: { lineStyle: { color: ctx.theme.divider } },
+    axisLabel: axisLabel(ctx, horizontal
+      ? { width: 150, overflow: "truncate" }
+      : { interval: 0, hideOverlap: true, width: 96, overflow: "truncate" }),
+  };
+  const measure = {
+    type: "value",
+    minInterval: 1,
+    axisLabel: axisLabel(ctx),
+    splitLine: splitLine(ctx),
+  };
   return {
     ...base(ctx),
-    grid: grid(ctx, 16, 40),
+    grid: grid(ctx, horizontal ? 8 : 16, 40),
     tooltip: tooltip(ctx, { trigger: "axis", axisPointer: { type: "shadow", shadowStyle: { color: ctx.theme.hover } } }),
     legend: legend(ctx, series.map((s) => s.name)),
-    xAxis: {
-      type: "category",
-      inverse: ctx.isRtl,
-      data: xs.map((x) => ctx.labels(x)),
-      axisTick: { show: false },
-      axisLine: { lineStyle: { color: ctx.theme.divider } },
-      axisLabel: axisLabel(ctx, { interval: 0, hideOverlap: true, width: 96, overflow: "truncate" }),
-    },
-    yAxis: {
-      type: "value",
-      position: ctx.isRtl ? "right" : "left",
-      minInterval: 1,
-      axisLabel: axisLabel(ctx),
-      splitLine: splitLine(ctx),
-    },
+    xAxis: { ...(horizontal ? measure : category), inverse: ctx.isRtl },
+    yAxis: { ...(horizontal ? { ...category, inverse: true } : measure), position: ctx.isRtl ? "right" : "left" },
     series,
+  };
+}
+
+/**
+ * A name cut to `width` px at the 12 px estimate, with an ellipsis when it is
+ * longer. ECharts does not truncate a radar's or an axis's name itself, and a
+ * name past the canvas edge is clipped by the widget. Pure.
+ */
+export function truncateName(name: string, width: number): string {
+  const chars = Math.max(Math.floor(width / LABEL_CHAR_WIDTH), 1);
+  return name.length <= chars ? name : `${name.slice(0, chars - 1)}…`;
+}
+
+/** Fewest axes a radar draws: with two, a polygon is a line. */
+export const RADAR_MIN_AXES = 3;
+/** Most polygons a radar overlays before they stop reading apart. */
+export const RADAR_MAX_SERIES = 6;
+/** Widest an axis name is drawn before it is ellipsised, in px. */
+export const RADAR_NAME_WIDTH = 96;
+
+/** The axes of a radar: the key rows' keys, or the x keys of a grid. */
+export function radarAxes(rows: DashboardQueryRow[]): string[] {
+  const keys = keyRows(rows).map((r) => r.key);
+  if (keys.length > 0) return keys;
+  return uniqueInOrder(rows.filter(isCellRow).map((c) => c.x));
+}
+
+/**
+ * The polygons of a radar: one over the key rows (`key: null`), or one per
+ * second-dimension key of a grid — the `RADAR_MAX_SERIES` largest by total,
+ * largest first, ties in row order — each with a value per axis. A grid cell
+ * the answer does not carry is `null`, not 0: no cards is not "0% quality".
+ */
+export function radarSeries(
+  rows: DashboardQueryRow[],
+  axes: string[],
+): { key: string | null; values: (number | null)[] }[] {
+  const keyed = keyRows(rows);
+  if (keyed.length > 0) return [{ key: null, values: keyed.map((r) => r.value) }];
+  const cells = rows.filter(isCellRow);
+  const value = new Map(cells.map((c) => [`${c.x}\u0000${c.y}`, c.value]));
+  const totals = new Map<string, number>();
+  for (const c of cells) totals.set(c.y, (totals.get(c.y) ?? 0) + c.value);
+  const ys = uniqueInOrder(cells.map((c) => c.y));
+  return ys
+    .map((y, i) => ({ y, i }))
+    .sort((a, b) => (totals.get(b.y) ?? 0) - (totals.get(a.y) ?? 0) || a.i - b.i)
+    .slice(0, RADAR_MAX_SERIES)
+    .map(({ y }) => ({ key: y, values: axes.map((x) => value.get(`${x}\u0000${y}`) ?? null) }));
+}
+
+/**
+ * The kind a chart is drawn as: a radar with one or two axes — a line, not a
+ * polygon — is drawn as bars (stacked bars for a grid), so a reader who
+ * cannot regroup the chart still sees its values. Everything else, a radar
+ * with no axes included, is drawn as itself. Pure.
+ */
+export function drawnKind(kind: DashboardChartKind, rows: DashboardQueryRow[]): DashboardChartKind {
+  if (kind !== "radar") return kind;
+  const axes = radarAxes(rows).length;
+  if (axes === 0 || axes >= RADAR_MIN_AXES) return kind;
+  return keyRows(rows).length > 0 ? "bar" : "stacked_bar";
+}
+
+/**
+ * A radar's shared scale: 0–100 for a `%` measure; else from 0 (or a nice
+ * floor below the smallest negative value — ECharts does not clamp, and a
+ * value under the axis minimum is drawn through the centre onto the opposite
+ * side) to a nice ceiling over the largest. Missing values do not count. Pure.
+ */
+export function radarScale(values: (number | null)[], unit?: string): { min: number; max: number } {
+  if (unit === "%") return { min: 0, max: 100 };
+  const known = values.filter((v): v is number => v !== null && Number.isFinite(v));
+  const low = known.reduce((m, v) => Math.min(m, v), 0);
+  const high = known.reduce((m, v) => Math.max(m, v), 0);
+  return { min: low < 0 ? -niceMax(-low) : 0, max: high > 0 ? niceMax(high) : low < 0 ? 0 : 1 };
+}
+
+/** How a radar tooltip writes a value the answer does not carry. */
+export const RADAR_MISSING = "\u2013";
+
+/**
+ * A profile over several categories: one axis per category, all on one
+ * shared scale (0–100 for a `%` measure, else a nice ceiling over every
+ * value), read clockwise from the top — counter-clockwise in RTL, so the
+ * axes run the reading way. One dimension draws one polygon in the series
+ * hue; two draw one per second-dimension key in its colour, with a legend.
+ */
+function buildRadar(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOption {
+  const axes = radarAxes(rows);
+  const polygons = radarSeries(rows, axes);
+  const grouped = polygons.some((p) => p.key !== null);
+  const labelY = ctx.labels2 ?? ctx.labels;
+  const colorY = ctx.colors2 ?? ctx.colors;
+  const scale = radarScale(polygons.flatMap((p) => p.values), ctx.unit);
+  const valueOf = fmt(ctx);
+  const data = polygons.map((p, i) => {
+    const color = p.key === null ? seriesColor(ctx) : colorY(p.key, i);
+    return {
+      // ECharts needs a number on every axis: a missing value is drawn at 0,
+      // and the tooltip says it is missing.
+      value: p.values.map((v) => v ?? 0),
+      name: p.key === null ? (ctx.seriesName ?? "") : labelY(p.key),
+      key: p.key,
+      lineStyle: { width: 2, color },
+      itemStyle: { color, borderColor: ctx.theme.surface, borderWidth: 1 },
+      areaStyle: { color, opacity: AREA_OPACITY },
+    };
+  });
+  return {
+    ...base(ctx),
+    tooltip: tooltip(ctx, {
+      trigger: "item",
+      formatter: (p: { name?: string; dataIndex?: number }) => {
+        const values = polygons[p.dataIndex ?? 0]?.values ?? [];
+        const lines = axes.map((a, i) => {
+          const v = values[i];
+          return `${escapeHtml(ctx.labels(a))}: ${v === null || v === undefined ? RADAR_MISSING : valueOf(v)}`;
+        });
+        return [escapeHtml(p.name ?? ""), ...lines].filter(Boolean).join("<br/>");
+      },
+    }),
+    ...(grouped && { legend: legend(ctx, data.map((d) => d.name)) }),
+    radar: {
+      indicator: axes.map((a) => ({ name: ctx.labels(a), min: scale.min, max: scale.max })),
+      center: ["50%", grouped ? "45%" : "50%"],
+      radius: "50%",
+      startAngle: 90,
+      clockwise: !ctx.isRtl,
+      splitNumber: 4,
+      shape: "polygon",
+      axisName: {
+        color: ctx.theme.textSecondary,
+        fontSize: 12,
+        formatter: (name?: string) => truncateName(name ?? "", RADAR_NAME_WIDTH),
+      },
+      axisNameGap: 8,
+      axisLine: { lineStyle: { color: ctx.theme.divider } },
+      splitLine: { lineStyle: { color: ctx.theme.divider, type: "dashed" } },
+      splitArea: { show: false },
+    },
+    series: [
+      {
+        type: "radar",
+        name: ctx.seriesName,
+        symbol: "circle",
+        symbolSize: 6,
+        // A radar click does not say which axis was hit: it never drills.
+        cursor: "default",
+        emphasis: { focus: "self" },
+        data,
+      },
+    ],
   };
 }
 
@@ -828,7 +986,7 @@ export function buildSparkline(
         smooth: false,
         silent: true,
         lineStyle: { width: 2, color },
-        areaStyle: { color, opacity: 0.12 },
+        areaStyle: { color, opacity: AREA_OPACITY },
         data: points.map((p) => p.value),
       },
     ],
@@ -856,7 +1014,8 @@ export function buildOption(
     case "column":
       return buildColumn(rows, ctx);
     case "line":
-      return buildLine(rows, ctx);
+    case "area":
+      return buildLine(rows, ctx, kind === "area");
     case "pie":
       return buildPie(rows, ctx, false);
     case "donut":
@@ -870,16 +1029,21 @@ export function buildOption(
     case "sankey":
       return buildSankey(rows, ctx);
     case "stacked_column":
-      return buildStackedColumn(rows, ctx);
+    case "stacked_bar":
+      return buildStacked(rows, ctx, kind === "stacked_bar");
+    case "radar":
+      return buildRadar(rows, ctx);
   }
 }
 
-/** True when the rows give the chart nothing to draw. */
+/** True when the rows give the chart something to draw. */
 export function hasDrawableRows(kind: DashboardChartKind, rows: DashboardQueryRow[]): boolean {
   if (kind === "gauge") return true;
   if (kind === "sankey") return rows.some((r) => isFlowRow(r) && r.value > 0);
   if (kind === "heatmap") return rows.some(isCellRow);
+  if (kind === "radar") return radarAxes(rows).length >= RADAR_MIN_AXES;
   if (kind === "stacked_column") return rows.some((r) => isCellRow(r) && r.value > 0);
+  if (kind === "stacked_bar") return rows.some((r) => isCellRow(r) && Number.isFinite(r.value));
   if (kind === "pie" || kind === "donut" || kind === "treemap") {
     return rows.some((r) => isKeyRow(r) && r.value > 0);
   }

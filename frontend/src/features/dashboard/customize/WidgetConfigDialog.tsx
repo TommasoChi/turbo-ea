@@ -23,6 +23,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { hasPermission } from "@/components/RequirePermission";
 import { useOptionalAuthUser } from "@/hooks/AuthContext";
+import { hasSecondDimension } from "../widgets/chartConfig";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useReadableCardTypes } from "@/hooks/useReadableCardTypes";
 import type { DashboardQuery, DashboardWidget } from "@/types";
@@ -54,6 +55,7 @@ import {
   gaugeMeasureOptions,
   keepsFlag,
   measureOptions,
+  needsGrouping,
   readableRelationTypes,
   relationPresenceOptions,
   sankeySideOptions,
@@ -216,8 +218,8 @@ function ConfigForm({
                 cardTypes={cardTypes}
                 dimensions={dimensions}
                 measures={measures}
-                grouping={isChart && !isGauge}
-                secondGrouping={draft.chart === "heatmap" || draft.chart === "stacked_column"}
+                grouping={isChart && needsGrouping(draft.chart, widget.config?.series)}
+                secondGrouping={hasSecondDimension(draft.chart)}
               />
             )}
 

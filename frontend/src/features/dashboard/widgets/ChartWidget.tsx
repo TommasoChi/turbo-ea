@@ -23,10 +23,12 @@ import { useComplianceRegulations } from "@/hooks/useComplianceRegulations";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { fiscalYearLabel } from "@/lib/fiscalYear";
-import type { DashboardCellRow, DashboardKeyRow, DashboardQuery, DashboardQueryRow } from "@/types";
+import type { DashboardKeyRow, DashboardQuery, DashboardQueryRow } from "@/types";
 import EChart, { type EChartClickParams } from "@/components/charts/EChart";
 import {
   buildOption,
+  drawnKind,
+  isCellRow,
   defaultValueFormatter,
   foldGrid,
   foldModeOf,
@@ -42,6 +44,8 @@ import { drillUrl } from "../dashboardQuery";
 import { queryErrorMessage } from "../queryProblems";
 import {
   PART_TO_WHOLE,
+  PERCENT_SERIES,
+  hasSecondDimension,
   chartPath,
   isPercentMeasure,
   normalizeChartResult,
@@ -75,28 +79,34 @@ function useResolverDeps(cardLabels?: Record<string, string>): ResolverDeps {
   );
 }
 
+// A part-to-whole chart without colours of its own folds past the palette.
+function categoryLimit(chart: ChartConfig["chart"], max: number | undefined, colorByCategory: boolean, paletteSize: number) {
+  return max ?? (PART_TO_WHOLE.includes(chart) && !colorByCategory ? paletteSize : undefined);
+}
+
 const percentFormatter = (v: number) => `${defaultValueFormatter(v)}%`;
 
 /**
  * What a gauge reads against: a rate on 0–100 in `%`, or a count / sum
  * against its target ("of N"), with its bands and reading direction. Empty
- * for every other kind.
+ * for other kinds except percentage radars.
  */
-function useGaugeContext(config: ChartConfig) {
+function useScaleContext(config: ChartConfig) {
   const { t } = useTranslation("common");
   const { types } = useMetamodel();
   return useMemo(() => {
-    if (config.chart !== "gauge") return {};
+    if (config.chart !== "gauge" && config.chart !== "radar") return {};
     const percent = isPercentMeasure(config, types);
+    const rate = percent ? { unit: "%", valueFormatter: percentFormatter } : {};
+    if (config.chart === "radar") return rate;
     return {
-      unit: percent ? "%" : undefined,
+      ...rate,
       thresholds: config.thresholds,
       goodDirection: config.goodDirection,
       targetLabel:
         !percent && config.max !== undefined
           ? t("dashboard.config.ofTarget", { target: defaultValueFormatter(config.max) })
           : undefined,
-      valueFormatter: percent ? percentFormatter : undefined,
     };
   }, [config, types, t]);
 }
@@ -184,32 +194,27 @@ function QueryChart({ widget, config }: ChartProps) {
     if (!result) return [];
     if (config.chart === "gauge") return [{ key: "total", value: result.total }];
     if (isSankey || config.chart === "heatmap") return result.rows;
-    if (config.chart === "stacked_column") {
-      return foldGrid(
-        result.rows.filter((r): r is DashboardCellRow => "x" in r && "y" in r),
-        config.max,
-        foldModeOf(query.metric),
-      );
+    if (hasSecondDimension(config.chart) && result.rows.some(isCellRow)) {
+      return foldGrid(result.rows.filter(isCellRow), config.max, foldModeOf(query.metric));
     }
     const keyed = result.rows.filter((r): r is DashboardKeyRow => "key" in r);
-    // A part-to-whole chart without colours of its own folds past the palette.
-    const max =
-      config.max ??
-      (PART_TO_WHOLE.includes(config.chart) && !dim.colorByCategory ? theme.categorical.length : undefined);
+    const max = categoryLimit(config.chart, config.max, dim.colorByCategory, theme.categorical.length);
     return orderRows(result.dimension, keyed, max, foldModeOf(query.metric));
   }, [result, config.chart, config.max, isSankey, dim.colorByCategory, theme.categorical.length, query.metric]);
 
   const metric = query.metric ?? "count";
-  const drillable = config.drill && !["gauge", "heatmap"].includes(config.chart);
-  const gauge = useGaugeContext(config);
+  // Even when drawn as bars, a radar has no drill target.
+  const drillable = config.drill && !["gauge", "heatmap", "radar"].includes(config.chart);
+  const scale = useScaleContext(config);
 
+  const kind = useMemo(() => drawnKind(config.chart, rows), [config.chart, rows]);
   const option = useMemo(
     () =>
-      buildOption(config.chart, rows, {
+      buildOption(kind, rows, {
         labels: dim.label,
         labels2: dim2.label,
         colors: dim.color,
-        colors2: isSankey || config.chart === "stacked_column" ? dim2.color : undefined,
+        colors2: dim2.color,
         colorByCategory: dim.colorByCategory,
         theme,
         isRtl: theme.isRtl,
@@ -218,9 +223,9 @@ function QueryChart({ widget, config }: ChartProps) {
         valueFormatter: metric === "share" ? percentFormatter : undefined,
         cursor: drillable ? "pointer" : "default",
         showValues: config.showValues,
-        ...gauge,
+        ...scale,
       }),
-    [config.chart, config.max, config.showValues, rows, dim, dim2, isSankey, theme, metric, t, drillable, gauge],
+    [kind, config.max, config.showValues, rows, dim, dim2, theme, metric, t, drillable, scale],
   );
 
   const handleClick = useCallback(
@@ -269,7 +274,7 @@ function QueryChart({ widget, config }: ChartProps) {
       title={title}
       loading={loading && !raw}
       error={error && !raw ? queryErrorMessage(error, t) : null}
-      drawable={hasDrawableRows(config.chart, rows)}
+      drawable={hasDrawableRows(kind, rows)}
       emptyText={result?.dimension === "type" ? t("dashboard.noCardsYet") : t("emptyStates.noData")}
       caption={caption}
     />
@@ -300,7 +305,7 @@ function SourceChart({
   const series = config.series ?? "";
   const { data, loading, error } = useDashboardSource(source);
   const deps = useResolverDeps();
-  const gauge = useGaugeContext(config);
+  const scale = useScaleContext(config);
   const resolver = useMemo(
     () => sourceSeriesResolver(source, series, { ...deps, regulationLabel }),
     [source, series, deps, regulationLabel],
@@ -310,15 +315,14 @@ function SourceChart({
     const extracted = extractSeries(source, series, data);
     if (!extracted) return [];
     if (extracted.shape === "single") return [{ key: series, value: extracted.value }];
-    const max =
-      config.max ??
-      (PART_TO_WHOLE.includes(config.chart) && !resolver.colorByCategory ? theme.categorical.length : undefined);
-    return foldRows(extracted.rows, max);
+    const max = categoryLimit(config.chart, config.max, resolver.colorByCategory, theme.categorical.length);
+    return foldRows(extracted.rows, max, PERCENT_SERIES.has(series) ? "drop" : "sum");
   }, [source, series, data, config.max, config.chart, resolver.colorByCategory, theme.categorical.length]);
 
+  const kind = useMemo(() => drawnKind(config.chart, rows), [config.chart, rows]);
   const option = useMemo(
     () =>
-      buildOption(config.chart, rows, {
+      buildOption(kind, rows, {
         labels: resolver.label,
         colors: resolver.color,
         colorByCategory: resolver.colorByCategory,
@@ -327,9 +331,9 @@ function SourceChart({
         max: config.max,
         seriesName: t(seriesLabelKey(source, series)),
         showValues: config.showValues,
-        ...gauge,
+        ...scale,
       }),
-    [config.chart, config.max, config.showValues, rows, resolver, theme, t, source, series, gauge],
+    [kind, config.max, config.showValues, rows, resolver, theme, t, source, series, scale],
   );
 
   return (
@@ -338,7 +342,7 @@ function SourceChart({
       title={title}
       loading={loading && !data}
       error={error && !data ? queryErrorMessage(error, t) : null}
-      drawable={hasDrawableRows(config.chart, rows)}
+      drawable={hasDrawableRows(kind, rows)}
       emptyText={t("emptyStates.noData")}
     />
   );

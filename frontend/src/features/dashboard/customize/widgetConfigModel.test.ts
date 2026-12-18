@@ -30,6 +30,7 @@ import {
   sankeySideOptions,
   secondaryApplies,
   sourceChartKinds,
+  isSourceExcludedKind,
   splitFlags,
   availableChartKinds,
   cleanQuery,
@@ -203,7 +204,7 @@ describe("metamodel helpers", () => {
   it("drops sankey when there is no relation type to draw", () => {
     expect(availableChartKinds(true)).toContain("sankey");
     expect(availableChartKinds(false)).not.toContain("sankey");
-    expect(availableChartKinds(false)).toHaveLength(9);
+    expect(availableChartKinds(false)).toHaveLength(12);
     expect(availableChartKinds(false)).toContain("stacked_column");
   });
 });
@@ -1190,5 +1191,97 @@ describe("KPI presentation", () => {
       secondary: "base_count",
     });
     expect(draftFromWidget(widget("kpi", { query: {}, secondary: "odd" }))).toMatchObject({ sparkline: false, secondary: "" });
+  });
+});
+
+describe("radar, stacked bars and area", () => {
+  it("keeps module series off the kinds that read two dimensions or a relation", () => {
+    const keyed = sourceChartKinds("by_level");
+    for (const kind of ["stacked_bar", "stacked_column", "heatmap", "sankey"] as const) {
+      expect(keyed).not.toContain(kind);
+      expect(isSourceExcludedKind(kind)).toBe(true);
+    }
+    for (const kind of ["radar", "area", "bar", "donut"] as const) {
+      expect(keyed).toContain(kind);
+      expect(isSourceExcludedKind(kind)).toBe(false);
+    }
+    expect(isSourceExcludedKind("heatmap")).toBe(true);
+    expect(isSourceExcludedKind("sankey")).toBe(true);
+    const chart = widget("chart", { source: "risks_metrics", series: "by_level", chart: "donut" });
+    for (const kind of ["stacked_bar", "stacked_column", "heatmap", "sankey"] as const) {
+      expect(draftProblem("source", draft({ chart: kind }), ctx, chart), kind).toBe("sourceChartKind");
+    }
+    expect(draftProblem("source", draft({ chart: "radar" }), ctx, chart)).toBeNull();
+    expect(draftProblem("source", draft({ chart: "area" }), ctx, chart)).toBeNull();
+  });
+
+  it("never groups a radar or stacked bars by card", () => {
+    const dims = dimensionOptions(APPLICATION_TYPE, RELATION_TYPES);
+    expect(dims).toContain("card");
+    expect(chartDimensionOptions(dims, "radar")).not.toContain("card");
+    expect(chartDimensionOptions(dims, "stacked_bar")).not.toContain("card");
+    expect(chartDimensionOptions(dims, "radar")).toHaveLength(dims.length - 1);
+    expect(chartDimensionOptions(dims, "area")).toEqual(dims);
+  });
+
+  it("cleans each kind's query", () => {
+    const q = { card_type: "Application", group_by: "type", group_by_2: "lifecycle_phase", relation_type: "r", metric: "count" as const };
+    expect(cleanQuery(q, "chart", "radar")).toEqual({ card_type: "Application", group_by: "type", group_by_2: "lifecycle_phase" });
+    expect(cleanQuery(q, "chart", "stacked_bar")).toEqual({ card_type: "Application", group_by: "type", group_by_2: "lifecycle_phase" });
+    expect(cleanQuery(q, "chart", "area")).toEqual({ card_type: "Application", group_by: "type" });
+  });
+
+  it("asks stacked bars for their second grouping and lets a radar go without one", () => {
+    expect(draftProblem("chart", draft({ chart: "stacked_bar", query: { group_by: "type" } }), ctx)).toBe(
+      "stackedBarNeedsTwoDimensions",
+    );
+    expect(draftProblem("chart", draft({ chart: "stacked_bar", query: { group_by: "type", group_by_2: "lifecycle_phase" } }), ctx)).toBeNull();
+    expect(draftProblem("chart", draft({ chart: "stacked_column", query: { group_by: "type" } }), ctx)).toBe(
+      "stackedColumnNeedsTwoDimensions",
+    );
+    expect(draftProblem("chart", draft({ chart: "heatmap", query: { group_by: "type" } }), ctx)).toBe("secondDimensionRequired");
+    expect(draftProblem("chart", draft({ chart: "radar", query: { group_by: "type" } }), ctx)).toBeNull();
+    expect(draftProblem("chart", draft({ chart: "radar", query: {} }), ctx)).toBe("dimensionRequired");
+    expect(draftProblem("chart", draft({ chart: "radar", query: { group_by: "type", group_by_2: "type" } }), ctx)).toBe("sameDimension");
+    expect(draftProblem("chart", draft({ chart: "radar", query: { group_by: "type", group_by_2: "lifecycle_phase" } }), ctx)).toBeNull();
+    expect(draftProblem("chart", draft({ chart: "area", query: { group_by: "created_month" } }), ctx)).toBeNull();
+  });
+
+  it("requires a grouping except on a trend with KPI history", () => {
+    const ordinary = widget("chart", { chart: "area", query: {} });
+    const history = widget("chart", { chart: "area", query: {}, series: "kpi_history" });
+    expect(draftProblem("chart", draftFromWidget(ordinary), ctx, ordinary)).toBe("dimensionRequired");
+    expect(draftProblem("chart", draftFromWidget(history), ctx, history)).toBeNull();
+    expect(draftProblem("chart", draft({ chart: "radar", query: {} }), ctx, history)).toBe("dimensionRequired");
+  });
+
+  it("offers every new kind", () => {
+    for (const kind of ["radar", "stacked_bar", "area"] as const) {
+      expect(availableChartKinds(true)).toContain(kind);
+    }
+  });
+});
+
+describe("dashboard upgrade", () => {
+  it.each([
+    "bar", "column", "line", "pie", "donut", "gauge", "heatmap", "treemap", "sankey", "stacked_column",
+    "radar", "area", "stacked_bar",
+  ])("reopens and saves %s with the same layout, settings and query", (chart) => {
+    const query = chart === "gauge" ? { card_type: "Application" }
+      : chart === "sankey" ? { relation_type: "uses" }
+      : ["heatmap", "stacked_column", "stacked_bar", "radar"].includes(chart)
+        ? { group_by: "type", group_by_2: "lifecycle_phase" }
+        : { group_by: "type" };
+    const saved = widget("chart", {
+      query, chart, drill: false, max: 8,
+      ...(chart === "gauge" && { good_direction: "up" }),
+      title_key: "dashboard.cardsByType",
+    });
+    const serialized = JSON.stringify(saved);
+    const reopened = JSON.parse(serialized);
+    const draft = draftFromWidget(reopened);
+    expect(draft.chart).toBe(chart);
+    expect(JSON.stringify(widgetFromDraft(reopened, "chart", draft))).toBe(serialized);
+    expect(JSON.stringify(reopened)).toBe(serialized);
   });
 });

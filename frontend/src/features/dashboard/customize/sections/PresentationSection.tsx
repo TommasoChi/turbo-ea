@@ -178,7 +178,7 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
           slotProps={{ htmlInput: { min: 1, "data-testid": "config-max" } }}
         />
       )}
-      {!isGauge && draft.chart !== "heatmap" && (
+      {!isGauge && draft.chart !== "heatmap" && draft.chart !== "radar" && (
         <FormControlLabel
           control={<Switch checked={draft.drill} onChange={(e) => set("drill", e.target.checked)} />}
           label={t("dashboard.config.drill")}

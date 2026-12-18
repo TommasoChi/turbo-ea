@@ -208,7 +208,7 @@ describe("WidgetConfigDialog — chart", () => {
     withMetamodel(CARD_TYPES, []);
     const { user } = renderDialog(NEW_CHART);
     const kinds = await options(user, tc("dashboard.config.chartKind"));
-    expect(kinds).toHaveLength(9);
+    expect(kinds).toHaveLength(12);
     expect(kinds).not.toContain(tc("dashboard.query.chart.sankey"));
   });
 
@@ -670,4 +670,61 @@ describe("WidgetConfigDialog — inventory views", () => {
 it("renders nothing without a widget", () => {
   renderWithProviders(<WidgetConfigDialog open widget={null} mode="edit" onClose={() => {}} onSave={() => {}} />);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+describe("WidgetConfigDialog — radar, stacked bars and area", () => {
+  it.each(["stacked_bar", "radar"])("drops the second dimension when switching from %s to area", async (chart) => {
+    const query = { group_by: "type", group_by_2: "lifecycle_phase" };
+    const { user, onSave } = renderDialog(widget("chart", { chart, query }), { mode: "edit" });
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.area"));
+    expect(screen.queryByTestId("config-dimension-2")).toBeNull();
+    expect(problem()).toBeNull();
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config).toEqual({ chart: "area", query: { group_by: "type" }, drill: false });
+  });
+
+  it("reopens a KPI history area with its own time axis and no grouping", async () => {
+    const config = { query: { card_type: "Application" }, chart: "area", series: "kpi_history", drill: false };
+    const { user, onSave } = renderDialog(widget("chart", config), { mode: "edit" });
+    expect(problem()).toBeNull();
+    expect(screen.queryByTestId("config-dimension")).toBeNull();
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config).toEqual(config);
+  });
+
+
+  it("draws a radar with or without a second grouping", async () => {
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.radar"));
+    // One grouping is enough: the second is optional, and offers None.
+    expect(problem()).toBeNull();
+    expect(screen.getByText(tc("dashboard.config.radarSecondHelp"))).toBeInTheDocument();
+    const seconds = await options(user, tc("dashboard.config.secondDimension"));
+    expect(seconds[0]).toBe(tc("dashboard.config.optionNone"));
+    expect(seconds).not.toContain(tc("dashboard.query.dimension.type"));
+    expect(await options(user, tc("dashboard.config.dimension"))).not.toContain(tc("dashboard.query.dimension.card"));
+    await choose(user, tc("dashboard.config.secondDimension"), tc("dashboard.query.dimension.lifecycle_phase"));
+    expect(problem()).toBeNull();
+    // Click-through is not offered on a radar.
+    expect(screen.queryByLabelText(tc("dashboard.config.drill"))).not.toBeInTheDocument();
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config.query).toEqual({ group_by: "type", group_by_2: "lifecycle_phase" });
+    expect(onSave.mock.calls[0][0].config.chart).toBe("radar");
+    expect(onSave.mock.calls[0][0].config.drill).toBe(false);
+  });
+
+  it("needs a second grouping for stacked bars", async () => {
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.stacked_bar"));
+    expect(problem()).toBe(tc("dashboard.config.problem.stackedBarNeedsTwoDimensions"));
+    expect(saveButton()).toBeDisabled();
+    await choose(user, tc("dashboard.config.secondDimension"), tc("dashboard.query.dimension.approval_status"));
+    expect(problem()).toBeNull();
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config).toEqual({
+      query: { group_by: "type", group_by_2: "approval_status" },
+      chart: "stacked_bar",
+      drill: true,
+    });
+  });
 });

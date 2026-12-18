@@ -22,6 +22,12 @@ describe("queryProblems", () => {
     expect(problemOfError(new Error("Value error, inventory_views_filter"))).toBe("inventoryViewsConfig");
     expect(problemOfError(new Error("Value error, inventory_views_unknown_key"))).toBe("inventoryViewsConfig");
     expect(problemOfError(new Error("Value error, inventory_views_query_only"))).toBe("inventoryViewsConfig");
+    expect(problemOfError(new Error("Value error, area_needs_one_dimension"))).toBe("areaNeedsOneDimension");
+    expect(problemOfError(new Error("Value error, area_needs_dimension"))).toBe("dimensionRequired");
+    expect(problemOfError(new Error("Value error, radar_needs_dimension"))).toBe("dimensionRequired");
+    expect(problemOfError(new Error("Value error, stacked_bar_needs_two_dimensions"))).toBe(
+      "stackedBarNeedsTwoDimensions",
+    );
     // A code is matched whole, never inside a longer word.
     expect(problemOfError(new Error("my_unknown_flags"))).toBeNull();
     expect(problemOfError(null)).toBeNull();

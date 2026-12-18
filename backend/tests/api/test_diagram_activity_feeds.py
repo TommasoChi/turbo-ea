@@ -1,0 +1,342 @@
+"""Report activity never discloses a diagram the reader cannot fully open."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import event as sa_event
+from sqlalchemy import select
+
+from app.models.archimate_viewpoint import ArchimateViewpoint, ArchimateViewpointObject
+from app.models.card_type import CardType
+from app.models.diagram import Diagram
+from app.models.enterprise_object import EnterpriseObject
+from app.models.event import Event
+from app.services.permission_service import PermissionService
+from tests.api.test_diagrams_archimate_kind import linked_xml
+from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
+
+FEEDS = [
+    ("/api/v1/reports/dashboard", "recent_events", 20),
+    ("/api/v1/reports/admin-dashboard", "recent_activity", 50),
+]
+
+
+@pytest.fixture
+async def env(db):
+    role = await create_role(
+        db,
+        key="reader",
+        permissions={
+            "reports.ea_dashboard": True,
+            "admin.users": True,
+            "diagrams.view": True,
+            "archimatediagrams.business.view": True,
+        },
+    )
+    user = await create_user(db, role="reader")
+    await create_card_type(db)
+    private = await create_card_type(db, key="Private")
+    private.role_permissions = {"reader": {"inventory.view": False}}
+    visible = await create_card(db, name="Visible card")
+    hidden = await create_card(db, card_type="Private", name="Secret card")
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+    return role, user, visible, hidden
+
+
+async def diagram_event(db, env, *, kind="drawio", card=None, viewpoint=None, data=None):
+    row = Diagram(
+        name="Visible diagram",
+        kind=kind,
+        archimate_version="3.2" if kind == "archimate" else None,
+        viewpoint_key=viewpoint,
+        data={"xml": linked_xml(card.id) if card else linked_xml()}
+        if kind == "archimate"
+        else {"xml": "<mxGraphModel/>"},
+    )
+    db.add(row)
+    await db.flush()
+    event = Event(event_type="diagram.updated", data=data or {"id": str(row.id), "name": row.name})
+    db.add(event)
+    await db.flush()
+    return row, event
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+@pytest.mark.parametrize(
+    ("kind", "allowed"),
+    [("drawio", True), ("drawio", False), ("archimate", True), ("archimate", False)],
+)
+async def test_diagram_events_require_the_actual_kind_permission(
+    client, db, env, url, key, limit, kind, allowed
+):
+    role, user, visible, _ = env
+    if not allowed:
+        role.permissions = {
+            **role.permissions,
+            "diagrams.view" if kind == "drawio" else "archimatediagrams.business.view": False,
+        }
+        await db.flush()
+        PermissionService._role_cache.clear()
+    row, event = await diagram_event(db, env, kind=kind, card=visible)
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    rows = response.json()[key]
+    assert [r["id"] for r in rows] == ([str(event.id)] if allowed else [])
+    if allowed:
+        assert rows[0]["data"] == {"id": str(row.id), "name": row.name}
+    else:
+        assert row.name not in json.dumps(rows)
+        assert str(row.id) not in json.dumps(rows)
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_native_filtered_projection_does_not_disclose_original_activity(
+    client, db, env, url, key, limit
+):
+    _, user, visible, hidden = env
+    row, _ = await diagram_event(db, env, kind="archimate", card=hidden)
+    db.add(Event(event_type="card.updated", card_id=visible.id, data={"name": visible.name}))
+    await db.flush()
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    rows = response.json()[key]
+    assert [r["event_type"] for r in rows] == ["card.updated"]
+    assert str(row.id) not in json.dumps(rows)
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_native_event_respects_viewpoint_layers(client, db, env, url, key, limit):
+    _, user, visible, _ = env
+    db.add(
+        EnterpriseObject(
+            key="ApplicationComponent", name="Application component", layer="application"
+        )
+    )
+    db.add(ArchimateViewpoint(key="application-only", name="Application", layer="application"))
+    await db.flush()
+    db.add(
+        ArchimateViewpointObject(
+            viewpoint_key="application-only", enterprise_object_key="ApplicationComponent"
+        )
+    )
+    await db.flush()
+    row, _ = await diagram_event(
+        db, env, kind="archimate", card=visible, viewpoint="application-only"
+    )
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    assert response.json()[key] == []
+    assert str(row.id) not in response.text
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_missing_and_malformed_diagrams_are_omitted(client, db, env, url, key, limit):
+    _, user, _, _ = env
+    for ident in [str(uuid4()), "malformed"]:
+        db.add(
+            Event(
+                event_type="diagram.updated", data={"id": ident, "name": "Private historical title"}
+            )
+        )
+    await db.flush()
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    assert response.json()[key] == []
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_visible_diagram_event_drops_historical_private_changes(
+    client, db, env, url, key, limit
+):
+    _, user, _, hidden = env
+    row, event = await diagram_event(db, env)
+    event.data = {
+        "id": str(row.id),
+        "name": row.name,
+        "removed_card_ids": [str(hidden.id)],
+        "changes": {"name": {"old": hidden.name, "new": row.name}},
+    }
+    await db.flush()
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    payload = response.json()[key]
+    assert payload[0]["data"] == {"id": str(row.id), "name": row.name}
+    assert str(hidden.id) not in json.dumps(payload)
+    assert hidden.name not in json.dumps(payload)
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_excluded_diagrams_do_not_consume_the_activity_limit(
+    client, db, env, url, key, limit
+):
+    role, user, visible, _ = env
+    role.permissions = {**role.permissions, "diagrams.view": False}
+    PermissionService._role_cache.clear()
+    now = datetime.now(UTC)
+    row, event = await diagram_event(db, env)
+    event.created_at = now
+    for index in range(limit * 2 + 1):
+        db.add(
+            Event(
+                event_type="diagram.updated",
+                data={"id": str(row.id), "name": "Denied"},
+                created_at=now + timedelta(seconds=index + 1),
+            )
+        )
+    for index in range(limit):
+        db.add(
+            Event(
+                event_type="card.updated",
+                card_id=visible.id,
+                data={"name": visible.name},
+                created_at=now - timedelta(seconds=index + 1),
+            )
+        )
+    await db.flush()
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    rows = response.json()[key]
+    assert len(rows) == limit
+    assert {r["event_type"] for r in rows} == {"card.updated"}
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_visible_diagram_restore_keeps_safe_version_metadata(
+    client, db, env, url, key, limit
+):
+    _, user, _, _ = env
+    row, event = await diagram_event(db, env)
+    event.data = {
+        "id": str(row.id),
+        "name": row.name,
+        "restored_from_version": 3,
+        "version_no": 7,
+        "xml_changed": True,
+    }
+    await db.flush()
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    assert response.json()[key][0]["data"] == event.data
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_native_parse_reauth_rechecks_all_gathered_activity_and_aggregates(
+    client, db, env, monkeypatch, url, key, limit
+):
+    import app.api.v1.reports as reports_api
+    import app.services.archimate.filtered_view as native_reads
+    from app.services.archimate.reauthorization import reauthenticate_native
+
+    _, user, visible, _ = env
+    await diagram_event(db, env, kind="archimate", card=visible)
+    db.add(Event(event_type="card.updated", card_id=visible.id, data={"name": visible.name}))
+    await db.flush()
+    calls = []
+    parse = native_reads.run_in_threadpool
+
+    async def parse_without_transaction(*args, **kwargs):
+        assert not db.in_transaction()
+        return await parse(*args, **kwargs)
+
+    monkeypatch.setattr(native_reads, "run_in_threadpool", parse_without_transaction)
+
+    async def revoke_after_parse(session, request, actor):
+        calls.append(True)
+        actor = await reauthenticate_native(session, request, actor)
+        card_type = await session.scalar(select(CardType).where(CardType.key == "Application"))
+        card_type.role_permissions = {"reader": {"inventory.view": False}}
+        await session.flush()
+        PermissionService.invalidate_type_permission_cache()
+        return actor
+
+    monkeypatch.setattr(reports_api, "reauthenticate_native", revoke_after_parse, raising=False)
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    assert calls
+    assert response.json()[key] == []
+    if key == "recent_events":
+        assert response.json()["total_cards"] == 0
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+@pytest.mark.parametrize("kind", ["drawio", "archimate"])
+async def test_diagram_event_checks_are_bulk_not_per_event(client, db, env, url, key, limit, kind):
+    _, user, visible, _ = env
+    await diagram_event(db, env, kind=kind, card=visible)
+
+    async def count():
+        PermissionService._role_cache.clear()
+        PermissionService.invalidate_type_permission_cache()
+        statements = []
+        bind = db.sync_session.get_bind()
+
+        def record(*args):
+            statements.append(args[2])
+
+        sa_event.listen(bind, "before_cursor_execute", record)
+        try:
+            response = await client.get(url, headers=auth_headers(user))
+        finally:
+            sa_event.remove(bind, "before_cursor_execute", record)
+        assert response.status_code == 200, response.text
+        return len(statements)
+
+    one = await count()
+    for _ in range(15):
+        await diagram_event(db, env, kind=kind, card=visible)
+    assert await count() == one
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_native_parse_rechecks_report_permission_without_cached_grants(
+    client, db, env, monkeypatch, url, key, limit
+):
+    import app.api.v1.reports as reports_api
+    from app.models.role import Role
+    from app.services.archimate.reauthorization import reauthenticate_native
+
+    _, user, visible, _ = env
+    await diagram_event(db, env, kind="archimate", card=visible)
+
+    async def revoke_after_parse(session, request, actor):
+        actor = await reauthenticate_native(session, request, actor)
+        role = await session.scalar(select(Role).where(Role.key == "reader"))
+        role.permissions = {**role.permissions, "reports.ea_dashboard": False, "admin.users": False}
+        await session.flush()
+        return actor
+
+    monkeypatch.setattr(reports_api, "reauthenticate_native", revoke_after_parse)
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 403, response.text
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_mixed_batch_does_not_link_drawio_deleted_during_native_parse(
+    client, db, env, monkeypatch, url, key, limit
+):
+    import app.api.v1.reports as reports_api
+    from app.services.archimate.reauthorization import reauthenticate_native
+
+    _, user, visible, _ = env
+    drawio, drawio_event = await diagram_event(db, env)
+    _, native_event = await diagram_event(db, env, kind="archimate", card=visible)
+    deleted_id = str(drawio.id)
+    deleted_event_id = str(drawio_event.id)
+    native_event_id = str(native_event.id)
+
+    async def delete_after_parse(session, request, actor):
+        actor = await reauthenticate_native(session, request, actor)
+        await session.delete(drawio)
+        await session.flush()
+        return actor
+
+    monkeypatch.setattr(reports_api, "reauthenticate_native", delete_after_parse)
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    rows = response.json()[key]
+    assert [row["id"] for row in rows] == [native_event_id]
+    assert deleted_id not in json.dumps(rows)
+    assert deleted_event_id not in json.dumps(rows)

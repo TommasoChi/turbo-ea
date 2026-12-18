@@ -17,6 +17,7 @@ import {
   HeatmapChart,
   LineChart,
   PieChart,
+  RadarChart,
   SankeyChart,
   TreemapChart,
 } from "echarts/charts";
@@ -24,6 +25,7 @@ import {
   AriaComponent,
   GridComponent,
   LegendComponent,
+  RadarComponent,
   TooltipComponent,
   VisualMapComponent,
 } from "echarts/components";
@@ -37,6 +39,7 @@ echarts.use([
   BarChart,
   LineChart,
   PieChart,
+  RadarChart,
   GaugeChart,
   HeatmapChart,
   TreemapChart,
@@ -44,6 +47,7 @@ echarts.use([
   GridComponent,
   TooltipComponent,
   LegendComponent,
+  RadarComponent,
   VisualMapComponent,
   AriaComponent,
   SVGRenderer,
@@ -89,6 +93,7 @@ function rowsFor(kind: DashboardChartKind): DashboardQueryRow[] {
     case "gauge":
       return [{ key: "total", value: 73 }];
     case "heatmap":
+    case "stacked_bar":
     case "stacked_column":
       return CATEGORIES.flatMap((x, xi) => SERIES.map((y, yi) => ({ x, y, value: 1 + ((xi * 7 + yi * 3) % 11) })));
     case "sankey":
@@ -299,11 +304,12 @@ function overflowing(
   height: number,
   isRtl: boolean,
   showValues = false,
+  rows: DashboardQueryRow[] = rowsFor(kind),
 ): string[] {
   const div = document.createElement("div");
   document.body.appendChild(div);
   chart = echarts.init(div, null, { renderer: "svg", width, height });
-  const option = buildOption(kind, rowsFor(kind), ctxFor(kind, isRtl, showValues)) as Record<string, unknown>;
+  const option = buildOption(kind, rows, ctxFor(kind, isRtl, showValues)) as Record<string, unknown>;
   chart.setOption({ ...option, animation: false });
   const boxes = textBoxes(div);
   // The guard must see the text it guards: the long names, or the gauge's reading.
@@ -388,4 +394,16 @@ describe("the guard itself", () => {
       `no whole entry in a clipped group: ${"x".repeat(40)}`,
     ]);
   });
+});
+
+describe("a radar over two dimensions keeps its text inside the canvas", () => {
+  // One polygon per second-dimension key, with a legend of their long names.
+  const grid = rowsFor("stacked_column");
+  for (const { width, height } of SIZES) {
+    for (const isRtl of [false, true]) {
+      it(`at ${width}×${height}${isRtl ? " (RTL)" : ""}`, () => {
+        expect(overflowing("radar", width, height, isRtl, false, grid)).toEqual([]);
+      });
+    }
+  }
 });

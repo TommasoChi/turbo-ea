@@ -1412,7 +1412,10 @@ export type DashboardChartKind =
   | "heatmap"
   | "treemap"
   | "sankey"
-  | "stacked_column";
+  | "stacked_column"
+  | "radar"
+  | "stacked_bar"
+  | "area";
 
 export interface DashboardKeyRow {
   key: string;

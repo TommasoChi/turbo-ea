@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { CHART_CATEGORICAL, CHART_SEQUENTIAL, STATUS_COLORS } from "@/theme/tokens";
 import type { DashboardChartKind, DashboardQueryRow } from "@/types";
 import {
+  AREA_OPACITY,
+  RADAR_MAX_SERIES,
+  RADAR_MIN_AXES,
+  RADAR_NAME_WIDTH,
+  radarAxes,
+  radarScale,
+  radarSeries,
+  RADAR_MISSING,
+  drawnKind,
+  truncateName,
   BAR_MAX_THICKNESS,
   COLUMN_MAX_WIDTH,
   DEFAULT_GAUGE_THRESHOLDS,
@@ -86,9 +96,12 @@ const ALL_KINDS: DashboardChartKind[] = [
   "treemap",
   "sankey",
   "stacked_column",
+  "stacked_bar",
+  "area",
+  "radar",
 ];
 const rowsOf = (kind: DashboardChartKind): DashboardQueryRow[] =>
-  kind === "heatmap" || kind === "stacked_column"
+  kind === "heatmap" || kind === "stacked_column" || kind === "stacked_bar"
     ? CELLS
     : kind === "sankey"
       ? [{ source: "A", target: "B", value: 2 }]
@@ -102,7 +115,7 @@ describe("show values", () => {
   });
 
   it("changes nothing on a line, pie, donut, gauge or sankey", () => {
-    for (const kind of ["line", "pie", "donut", "gauge", "sankey"] as const) {
+    for (const kind of ["line", "area", "pie", "donut", "gauge", "sankey", "radar"] as const) {
       expect(shape(opt(kind, rowsOf(kind), { showValues: true })), kind).toEqual(shape(opt(kind, rowsOf(kind))));
     }
   });
@@ -1036,5 +1049,293 @@ describe("tooltips never inject a label as markup", () => {
       expect(html).not.toContain("<img");
       expect(html).toContain("&lt;img");
     }
+  });
+});
+
+describe("stacked bars", () => {
+  const GRID: DashboardQueryRow[] = [
+    { x: "A", y: "active", value: 2 },
+    { x: "A", y: "plan", value: 1 },
+    { x: "C", y: "active", value: 4 },
+  ];
+  const stacked = (c: Partial<BuildContext> = {}) =>
+    opt("stacked_bar", GRID, { labels2: (k) => `Y:${k}`, colors2: (k) => `c2-${k}`, ...c });
+
+  it("stacks one horizontal series per second-dimension key, categories down the y axis, first at the top", () => {
+    const o = stacked();
+    expect(o.yAxis).toMatchObject({ type: "category", inverse: true, position: "left", data: ["L:A", "L:C"] });
+    expect(o.yAxis.axisLabel).toMatchObject({ width: 150, overflow: "truncate" });
+    expect(o.xAxis).toMatchObject({ type: "value", inverse: false, minInterval: 1 });
+    expect(o.series.map((x: { name: string }) => x.name)).toEqual(["Y:active", "Y:plan"]);
+    expect(o.series.every((x: { stack: string; type: string }) => x.stack === "total" && x.type === "bar")).toBe(true);
+    expect(o.series[0].barMaxWidth).toBe(BAR_MAX_THICKNESS);
+    expect(o.series[0].data.map((d: { value: number }) => d.value)).toEqual([2, 4]);
+    expect(o.series[1].data.map((d: { value: number }) => d.value)).toEqual([1, 0]);
+    expect(o.series[1].data[0]).toEqual({ value: 1, key: "A", key2: "plan" });
+    expect(o.series.map((x: { itemStyle: { color: string } }) => x.itemStyle.color)).toEqual(["c2-active", "c2-plan"]);
+    expect(o.series[0].itemStyle).toMatchObject({ borderColor: chrome.surface, borderWidth: 1, borderRadius: 0 });
+    // The last segment ends rounded, on the right.
+    expect(o.series[1].itemStyle.borderRadius).toEqual([0, 4, 4, 0]);
+    expect(o.legend.data).toEqual(["Y:active", "Y:plan"]);
+    expect(o.grid).toMatchObject({ top: 8, bottom: 40 });
+    expect(o.tooltip.trigger).toBe("axis");
+    expect(o.series[0].cursor).toBe("default");
+    expect(stacked({ cursor: "pointer" }).series[0].cursor).toBe("pointer");
+  });
+
+  it("mirrors in RTL and falls back to the first resolver", () => {
+    const o = opt("stacked_bar", GRID, { isRtl: true });
+    expect(o.xAxis.inverse).toBe(true);
+    expect(o.yAxis.position).toBe("right");
+    expect(o.yAxis.inverse).toBe(true);
+    expect(o.series[1].itemStyle.borderRadius).toEqual([4, 0, 0, 4]);
+    expect(o.series[0].name).toBe("L:active");
+    expect(o.series[0].itemStyle.color).toBe("slot0");
+  });
+
+  it("prints each segment's figure inside it, and nothing on an empty one", () => {
+    const o = stacked({ showValues: true, valueFormatter: (v) => `${v}€` });
+    expect(o.series[0].label).toMatchObject({ show: true, position: "inside", color: chrome.surface });
+    expect(o.series[0].labelLayout).toEqual({ hideOverlap: true });
+    expect(o.series[0].label.formatter({ value: 0 })).toBe("");
+    expect(o.series[0].label.formatter({})).toBe("");
+    expect(o.series[0].label.formatter({ value: 4 })).toBe("4€");
+    expect(stacked().series[0].label).toBeUndefined();
+  });
+});
+
+describe("area", () => {
+  it("is the line with a faint fill in its own hue", () => {
+    const o = opt("area", ROWS, { seriesColor: "#2a78d6" });
+    const line = opt("line", ROWS, { seriesColor: "#2a78d6" });
+    const { areaStyle, ...rest } = o.series[0];
+    expect(areaStyle).toEqual({ color: "#2a78d6", opacity: AREA_OPACITY });
+    expect(AREA_OPACITY).toBe(0.12);
+    expect(shape(rest)).toEqual(shape(line.series[0]));
+    expect(shape({ ...o, series: [] })).toEqual(shape({ ...line, series: [] }));
+  });
+
+  it("mirrors in RTL like the line", () => {
+    const o = opt("area", ROWS, { isRtl: true });
+    expect(o.xAxis.inverse).toBe(true);
+    expect(o.yAxis.position).toBe("right");
+    expect(o.series[0].areaStyle.color).toBe(chrome.categorical[0]);
+  });
+});
+
+describe("radar", () => {
+  const GRID: DashboardQueryRow[] = [
+    { x: "A", y: "P", value: 1 },
+    { x: "B", y: "P", value: 2 },
+    { x: "C", y: "P", value: 3 },
+    { x: "A", y: "Q", value: 10 },
+    { x: "C", y: "Q", value: 20 },
+  ];
+
+  it("draws one polygon over the key rows, its axes in row order on one nice scale, clockwise from the top", () => {
+    const o = opt("radar", ROWS, { seriesName: "Cards", seriesColor: "#123456" });
+    expect(o.radar.indicator).toEqual([
+      { name: "L:A", min: 0, max: 5 },
+      { name: "L:B", min: 0, max: 5 },
+      { name: "L:C", min: 0, max: 5 },
+    ]);
+    expect(o.radar).toMatchObject({
+      center: ["50%", "50%"],
+      radius: "50%",
+      startAngle: 90,
+      clockwise: true,
+      splitNumber: 4,
+      shape: "polygon",
+      axisNameGap: 8,
+      splitArea: { show: false },
+    });
+    expect(o.radar.axisLine.lineStyle.color).toBe(chrome.divider);
+    expect(o.radar.splitLine.lineStyle).toEqual({ color: chrome.divider, type: "dashed" });
+    expect(o.radar.axisName).toMatchObject({ color: chrome.textSecondary, fontSize: 12 });
+    expect(o.legend).toBeUndefined();
+    const s = o.series[0];
+    expect(s).toMatchObject({ type: "radar", name: "Cards", symbol: "circle", symbolSize: 6, cursor: "default" });
+    expect(s.data).toEqual([
+      {
+        value: [3, 0, 5],
+        name: "Cards",
+        key: null,
+        lineStyle: { width: 2, color: "#123456" },
+        itemStyle: { color: "#123456", borderColor: chrome.surface, borderWidth: 1 },
+        areaStyle: { color: "#123456", opacity: AREA_OPACITY },
+      },
+    ]);
+    // Without a series name the polygon is unnamed; without a series colour it takes the first hue.
+    expect(opt("radar").series[0].data[0]).toMatchObject({ name: "", lineStyle: { color: chrome.categorical[0] } });
+  });
+
+  it("runs counter-clockwise in RTL, so the axes read the reading way", () => {
+    expect(opt("radar", ROWS, { isRtl: true }).radar.clockwise).toBe(false);
+    expect(opt("radar", ROWS, { isRtl: true }).tooltip.extraCssText).toContain("direction: rtl");
+  });
+
+  it("puts a % measure on 0–100 and anything else on a nice ceiling over every value", () => {
+    expect(opt("radar", ROWS, { unit: "%" }).radar.indicator[0].max).toBe(100);
+    expect(opt("radar", [{ key: "a", value: 42 }, { key: "b", value: 7 }, { key: "c", value: 1 }]).radar.indicator[0].max).toBe(50);
+    expect(opt("radar", GRID).radar.indicator.map((i: { max: number }) => i.max)).toEqual([20, 20, 20]);
+    // Nothing above zero still gives a usable scale.
+    expect(opt("radar", [{ key: "a", value: 0 }, { key: "b", value: 0 }, { key: "c", value: 0 }]).radar.indicator[0].max).toBe(1);
+  });
+
+  it("draws one polygon per second-dimension key, largest total first, in its own colour, with a legend", () => {
+    const o = opt("radar", GRID, { labels2: (k) => `Y:${k}`, colors2: (k, i) => `c2-${k}-${i}` });
+    expect(o.radar.indicator.map((i: { name: string }) => i.name)).toEqual(["L:A", "L:B", "L:C"]);
+    expect(o.radar.center).toEqual(["50%", "45%"]);
+    const data = o.series[0].data;
+    expect(data.map((d: { name: string }) => d.name)).toEqual(["Y:Q", "Y:P"]);
+    expect(data.map((d: { key: string }) => d.key)).toEqual(["Q", "P"]);
+    // A missing cell is drawn at 0, but it is no value: radarSeries keeps it null.
+    expect(data[0].value).toEqual([10, 0, 20]);
+    expect(radarSeries(GRID, ["A", "B", "C"])).toEqual([
+      { key: "Q", values: [10, null, 20] },
+      { key: "P", values: [1, 2, 3] },
+    ]);
+    expect(data[1].value).toEqual([1, 2, 3]);
+    expect(data[0].lineStyle.color).toBe("c2-Q-0");
+    expect(data[1].areaStyle).toEqual({ color: "c2-P-1", opacity: AREA_OPACITY });
+    expect(o.legend.data).toEqual(["Y:Q", "Y:P"]);
+    // Without a second resolver the first one names and colours them.
+    const plain = opt("radar", GRID).series[0].data;
+    expect(plain[0].name).toBe("L:Q");
+    expect(plain[0].itemStyle.color).toBe("slot0");
+  });
+
+  it("overlays at most six polygons, the largest, ties in row order", () => {
+    const many: DashboardQueryRow[] = ["a", "b", "c"].flatMap((x) =>
+      ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"].map((y, i) => ({ x, y, value: i === 7 ? 100 : i === 0 ? 0 : 5 })),
+    );
+    expect(RADAR_MAX_SERIES).toBe(6);
+    const keys = radarSeries(many, radarAxes(many)).map((p) => p.key);
+    expect(keys).toEqual(["s8", "s2", "s3", "s4", "s5", "s6"]);
+    expect(opt("radar", many).series[0].data).toHaveLength(6);
+  });
+
+  it("escapes the names in its HTML tooltip and lists every axis", () => {
+    const o = opt("radar", ROWS, { labels: (k) => `<b>${k}</b>`, valueFormatter: (v) => `${v}%` });
+    expect(o.tooltip.trigger).toBe("item");
+    expect(o.tooltip.formatter({ name: "<i>x</i>", dataIndex: 0 })).toBe(
+      "&lt;i&gt;x&lt;/i&gt;<br/>&lt;b&gt;A&lt;/b&gt;: 3%<br/>&lt;b&gt;B&lt;/b&gt;: 0%<br/>&lt;b&gt;C&lt;/b&gt;: 5%",
+    );
+    // An unnamed polygon starts with its first axis; without an index it is the first polygon.
+    expect(o.tooltip.formatter({})).toBe("&lt;b&gt;A&lt;/b&gt;: 3%<br/>&lt;b&gt;B&lt;/b&gt;: 0%<br/>&lt;b&gt;C&lt;/b&gt;: 5%");
+    // An index past the polygons lists every axis as missing.
+    expect(o.tooltip.formatter({ dataIndex: 9 })).toBe("&lt;b&gt;A&lt;/b&gt;: –<br/>&lt;b&gt;B&lt;/b&gt;: –<br/>&lt;b&gt;C&lt;/b&gt;: –");
+  });
+
+  it("writes a grid cell the answer does not carry as an en dash, not as a formatted 0", () => {
+    const o = opt("radar", GRID, { labels2: (k) => `Y:${k}`, valueFormatter: (v) => `${v}%` });
+    expect(RADAR_MISSING).toBe("\u2013");
+    // Q, the larger polygon, has no B cell; P has all three.
+    expect(o.tooltip.formatter({ name: "Y:Q", dataIndex: 0 })).toBe("Y:Q<br/>L:A: 10%<br/>L:B: \u2013<br/>L:C: 20%");
+    expect(o.tooltip.formatter({ name: "Y:P", dataIndex: 1 })).toBe("Y:P<br/>L:A: 1%<br/>L:B: 2%<br/>L:C: 3%");
+    // A real zero is still a zero.
+    expect(opt("radar", ROWS).tooltip.formatter({ dataIndex: 0 })).toContain("L:B: 0");
+  });
+
+  it("leaves missing cells out of the scale and floors it below a negative value", () => {
+    expect(radarScale([1, null, 3])).toEqual({ min: 0, max: 5 });
+    expect(radarScale([null, null])).toEqual({ min: 0, max: 1 });
+    expect(radarScale([])).toEqual({ min: 0, max: 1 });
+    expect(radarScale([0, 0])).toEqual({ min: 0, max: 1 });
+    expect(radarScale([-30, 12, null])).toEqual({ min: -50, max: 20 });
+    expect(radarScale([-3, -7])).toEqual({ min: -10, max: 0 });
+    expect(radarScale([Number.NaN, 4])).toEqual({ min: 0, max: 5 });
+    // A rate stays on 0–100, whatever its values.
+    expect(radarScale([-30, 240], "%")).toEqual({ min: 0, max: 100 });
+    const negative = opt("radar", [{ key: "a", value: -30 }, { key: "b", value: 12 }, { key: "c", value: 4 }]);
+    expect(negative.radar.indicator.map((i: { min: number; max: number }) => [i.min, i.max])).toEqual([
+      [-50, 20],
+      [-50, 20],
+      [-50, 20],
+    ]);
+  });
+
+  it("ellipsises a long axis name to its width", () => {
+    const format = opt("radar").radar.axisName.formatter;
+    expect(RADAR_NAME_WIDTH).toBe(96);
+    expect(format("short")).toBe("short");
+    expect(format("x".repeat(30))).toBe(`${"x".repeat(13)}…`);
+    expect(format(undefined)).toBe("");
+  });
+
+  it("reads its axes from key rows, else from a grid's first dimension", () => {
+    expect(radarAxes(ROWS)).toEqual(["A", "B", "C"]);
+    expect(radarAxes(GRID)).toEqual(["A", "B", "C"]);
+    expect(radarAxes([])).toEqual([]);
+    expect(radarSeries(ROWS, ["A", "B", "C"])).toEqual([{ key: null, values: [3, 0, 5] }]);
+  });
+});
+
+describe("drawnKind", () => {
+  const keys = (n: number): DashboardQueryRow[] => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, value: i + 1 }));
+  const cells = (n: number): DashboardQueryRow[] =>
+    Array.from({ length: n }, (_, i) => ({ x: `x${i}`, y: "P", value: i + 1 }));
+
+  it("draws a radar of one or two axes as bars, stacked for a grid", () => {
+    expect(drawnKind("radar", keys(1))).toBe("bar");
+    expect(drawnKind("radar", keys(2))).toBe("bar");
+    expect(drawnKind("radar", cells(1))).toBe("stacked_bar");
+    expect(drawnKind("radar", cells(2))).toBe("stacked_bar");
+  });
+
+  it("keeps a radar of three or more axes, or of none, a radar", () => {
+    expect(drawnKind("radar", keys(3))).toBe("radar");
+    expect(drawnKind("radar", cells(3))).toBe("radar");
+    expect(drawnKind("radar", [])).toBe("radar");
+  });
+
+  it("never touches another kind", () => {
+    for (const kind of ["bar", "stacked_bar", "heatmap", "donut", "line"] as const) {
+      expect(drawnKind(kind, keys(2))).toBe(kind);
+      expect(drawnKind(kind, cells(1))).toBe(kind);
+    }
+  });
+
+  it("draws the fallback's rows: the bars are drawable where the radar was not", () => {
+    expect(hasDrawableRows("radar", keys(2))).toBe(false);
+    expect(hasDrawableRows(drawnKind("radar", keys(2)), keys(2))).toBe(true);
+    expect(hasDrawableRows(drawnKind("radar", cells(2)), cells(2))).toBe(true);
+  });
+});
+
+describe("truncateName", () => {
+  it("keeps a name that fits and cuts a longer one to the width with an ellipsis", () => {
+    // 66 px holds ten 12 px characters.
+    expect(truncateName("abcdefghij", 66)).toBe("abcdefghij");
+    expect(truncateName("abcdefghijk", 66)).toBe("abcdefghi…");
+    expect(truncateName("abcdefghijk", 72)).toBe("abcdefghi…");
+    // Never narrower than one character.
+    expect(truncateName("abc", 1)).toBe("…");
+    expect(truncateName("a", 1)).toBe("a");
+  });
+});
+
+describe("hasDrawableRows — new kinds", () => {
+  it("needs three axes for a radar and a finite cell for stacked bars", () => {
+    expect(RADAR_MIN_AXES).toBe(3);
+    expect(hasDrawableRows("radar", ROWS)).toBe(true);
+    expect(hasDrawableRows("radar", ROWS.slice(0, 2))).toBe(false);
+    expect(hasDrawableRows("radar", [])).toBe(false);
+    expect(
+      hasDrawableRows("radar", [
+        { x: "a", y: "p", value: 0 },
+        { x: "b", y: "p", value: 0 },
+        { x: "c", y: "p", value: 0 },
+      ]),
+    ).toBe(true);
+    expect(hasDrawableRows("radar", [{ x: "a", y: "p", value: 1 }, { x: "b", y: "q", value: 1 }])).toBe(false);
+    expect(hasDrawableRows("stacked_bar", [{ x: "a", y: "b", value: 0 }])).toBe(true);
+    expect(hasDrawableRows("stacked_bar", [{ x: "a", y: "b", value: -7 }])).toBe(true);
+    expect(hasDrawableRows("stacked_bar", [{ x: "a", y: "b", value: Number.NaN }])).toBe(false);
+    expect(hasDrawableRows("stacked_bar", [])).toBe(false);
+    expect(hasDrawableRows("stacked_column", [{ x: "a", y: "b", value: 0 }])).toBe(false);
+    expect(hasDrawableRows("stacked_bar", [{ x: "a", y: "b", value: 2 }])).toBe(true);
+    expect(hasDrawableRows("area", [{ key: "a", value: 0 }])).toBe(true);
+    expect(hasDrawableRows("area", [])).toBe(false);
   });
 });

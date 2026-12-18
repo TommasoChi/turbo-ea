@@ -385,7 +385,7 @@ async def reset_dashboard(
     if widgets is None:
         raise HTTPException(409, "not_built_in")
     before = svc.audit_snapshot(dashboard)
-    dashboard.widgets = widgets
+    dashboard.widgets = await svc.resolvable_widgets(db, widgets)
     # Reset means the whole default: a built-in that states its access (the
     # Admin dashboard) gets the seeded roles back too.
     spec = DEFAULT_DASHBOARDS[dashboard.key]

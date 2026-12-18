@@ -50,7 +50,12 @@ from app.services.dashboard_defaults import (
     WIDGET_TYPES,
     default_widgets,
 )
-from app.services.dashboard_query import DashboardQuery, query_problem
+from app.services.dashboard_query import (
+    DashboardQuery,
+    DashboardQueryError,
+    query_problem,
+    resolve_query,
+)
 
 MAX_WIDGETS = 60
 MAX_CONFIG_CHARS = 4000
@@ -200,6 +205,20 @@ def _show_values_problem(config: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _new_chart_dimensions_problem(config: Mapping[str, Any]) -> str | None:
+    chart = config.get("chart")
+    query = config["query"]
+    if chart == "area" and query.get("group_by_2"):
+        return "area_needs_one_dimension"
+    if (
+        chart in {"radar", "area"}
+        and not query.get("group_by")
+        and not (chart == "area" and config.get("series") == "kpi_history")
+    ):
+        return f"{chart}_needs_dimension"
+    return None
+
+
 def _chart_problem(config: Mapping[str, Any]) -> str | None:
     """A chart draws a ``query`` or a module ``source`` series — exactly one."""
     if ("query" in config) == ("source" in config):
@@ -228,11 +247,16 @@ def _chart_problem(config: Mapping[str, Any]) -> str | None:
     two_dimensions = bool(query.get("group_by") and query.get("group_by_2"))
     if chart == "heatmap" and not two_dimensions:
         return "heatmap_needs_two_dimensions"
-    if chart == "stacked_column" and not two_dimensions:
-        return "stacked_column_needs_two_dimensions"
+    if chart in {"stacked_column", "stacked_bar"} and not two_dimensions:
+        return f"{chart}_needs_two_dimensions"
     if "drill" in config and not isinstance(config["drill"], bool):
         return "invalid_drill"
-    return _max_problem(config) or _gauge_problem(config) or _show_values_problem(config)
+    return (
+        _new_chart_dimensions_problem(config)
+        or _max_problem(config)
+        or _gauge_problem(config)
+        or _show_values_problem(config)
+    )
 
 
 def _kpi_problem(config: Mapping[str, Any]) -> str | None:
@@ -442,6 +466,32 @@ async def seeded_access(db: AsyncSession, spec: Mapping[str, Any]) -> list[str]:
     return roles_holding(permission, rows)
 
 
+async def query_resolves(db: AsyncSession, raw: Any) -> bool:
+    """Whether a stored widget ``query`` still resolves against the metamodel
+    (its card type, fields and relation types exist and are not hidden)."""
+    try:
+        await resolve_query(db, DashboardQuery.model_validate(raw))
+    except (ValidationError, DashboardQueryError):
+        return False
+    return True
+
+
+async def resolvable_widgets(
+    db: AsyncSession, widgets: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """``widgets`` without the ones whose ``config.query`` no longer resolves —
+    a default naming a card type or field the install has hidden or removed
+    (the TIME model donut without Application's ``timeModel``) is left out
+    rather than seeded as a broken tile. A widget with no query is kept."""
+    kept: list[dict[str, Any]] = []
+    for widget in widgets:
+        query = (widget.get("config") or {}).get("query")
+        if isinstance(query, dict) and not await query_resolves(db, query):
+            continue
+        kept.append(dict(widget))
+    return kept
+
+
 async def seed_dashboards(db: AsyncSession) -> list[str]:
     """Insert the built-in dashboards the table lacks. Insert-only — a default
     already there keeps whatever an admin made of it — and keyed on ``key``.
@@ -466,7 +516,7 @@ async def seed_dashboards(db: AsyncSession) -> list[str]:
                 is_hidden=False,
                 sort_order=spec["sort_order"],
                 allowed_roles=await seeded_access(db, spec),
-                widgets=default_widgets(key),
+                widgets=await resolvable_widgets(db, default_widgets(key) or []),
             )
         )
         inserted.append(key)

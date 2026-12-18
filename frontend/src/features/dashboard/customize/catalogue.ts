@@ -35,7 +35,7 @@ export interface CatalogueEntry {
   single: boolean;
 }
 
-/** The homepage's four historical charts, offered ready-made. */
+/** Ready-made Overview charts that need no specific card type. */
 export const CHART_PRESETS: ChartPreset[] = [
   {
     id: "cards_by_type",
@@ -66,6 +66,14 @@ export const CHART_PRESETS: ChartPreset[] = [
       chart: "column",
       drill: true,
       title_key: "dashboard.lifecycleOverview",
+    },
+  },
+  {
+    id: "quality_by_type",
+    config: {
+      query: { group_by: "type", metric: "avg", metric_field: "@data_quality" },
+      chart: "radar",
+      title_key: "dashboard.preset.qualityByType",
     },
   },
 ];
@@ -123,6 +131,48 @@ const NO_METAMODEL: CatalogueMetamodel = { types: [], relationTypes: [] };
 const APPLICATION = "Application";
 const ORGANIZATION = "Organization";
 
+/** The Application fields the TIME and fit presets group by. */
+const TIME_MODEL = "timeModel";
+const TECHNICAL_SUITABILITY = "technicalSuitability";
+const FUNCTIONAL_SUITABILITY = "functionalSuitability";
+
+function hasSingleSelect(type: CardType | undefined, key: string): boolean {
+  return (type?.fields_schema ?? []).some((section) =>
+    (section.fields ?? []).some((field) => field.key === key && field.type === "single_select"),
+  );
+}
+
+function assessmentPresets(application: CardType | undefined): ChartPreset[] {
+  const out: ChartPreset[] = [];
+  if (hasSingleSelect(application, TIME_MODEL)) {
+    out.push({
+      id: "time_model",
+      config: {
+        query: { card_type: APPLICATION, group_by: `field:${TIME_MODEL}` },
+        chart: "donut",
+        drill: true,
+        title_key: "dashboard.preset.timeModel",
+      },
+    });
+  }
+  if (hasSingleSelect(application, TECHNICAL_SUITABILITY) && hasSingleSelect(application, FUNCTIONAL_SUITABILITY)) {
+    out.push({
+      id: "application_fit",
+      config: {
+        query: {
+          card_type: APPLICATION,
+          group_by: `field:${TECHNICAL_SUITABILITY}`,
+          group_by_2: `field:${FUNCTIONAL_SUITABILITY}`,
+        },
+        chart: "heatmap",
+        show_values: true,
+        title_key: "dashboard.preset.applicationFit",
+      },
+    });
+  }
+  return out;
+}
+
 /**
  * The relation type joining Organizations to Applications: the first one
  * running Organization → Application, else the first running the other way.
@@ -139,7 +189,7 @@ function organizationApplicationRelation(relationTypes: RelationType[]): Relatio
 }
 
 /**
- * Four charts and two gauges that answer common EA questions, each offered
+ * Charts and gauges that answer common EA questions, each offered
  * only when the metamodel has what it needs. Every one names itself by a
  * `title_key`, so it is titled in the reader's language and `isAlreadyAdded`
  * recognises it like the Overview presets. Keys only — never an id
@@ -184,6 +234,7 @@ export function presetsFor(types: CardType[], relationTypes: RelationType[]): Ch
       },
     });
   }
+  out.push(...assessmentPresets(application));
   if (orgRelation) {
     out.push({
       id: "organization_to_application",

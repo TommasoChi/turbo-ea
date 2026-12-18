@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { CardType } from "@/types";
 import {
   CHART_KINDS,
+  TWO_DIMENSION_KINDS,
+  OPTIONAL_SECOND_DIMENSION_KINDS,
+  TREND_KINDS,
+  isKpiHistory,
   VALUE_LABEL_KINDS,
   chartPath,
   chartTop,
@@ -35,7 +39,7 @@ describe("readChartConfig", () => {
       max: undefined,
       series: undefined,
     });
-    expect(readChartConfig({ chart: "radar", drill: "yes", max: -1, query: "x", series: 3 })).toEqual({
+    expect(readChartConfig({ chart: "unknown", drill: "yes", max: -1, query: "x", series: 3 })).toEqual({
       query: {},
       chart: "bar",
       drill: false,
@@ -61,6 +65,7 @@ describe("show values", () => {
       "heatmap",
       "treemap",
       "stacked_column",
+      "stacked_bar",
     ]);
   });
 });
@@ -109,6 +114,7 @@ describe("isPercentMeasure", () => {
     expect(isPercentMeasure(q({ metric: "share", approval_status: "APPROVED" }), types)).toBe(true);
     expect(isPercentMeasure(q({ metric: "avg", metric_field: "@data_quality" }), types)).toBe(true);
     expect(isPercentMeasure(q({ card_type: "Application", metric: "avg", metric_field: "coverage" }), types)).toBe(true);
+    expect(isPercentMeasure({ query: {}, source: "compliance_overview", series: "scores" }, types)).toBe(true);
     expect(isPercentMeasure({ query: {}, source: "compliance_overview", series: "score_avg" }, types)).toBe(true);
   });
 
@@ -271,5 +277,29 @@ describe("normalizeChartResult", () => {
   it("is null before data arrives", () => {
     expect(normalizeChartResult(undefined, cfg)).toBeNull();
     expect(normalizeChartResult(null, cfg)).toBeNull();
+  });
+});
+
+describe("new chart kinds", () => {
+  it("knows the three new kinds and their dimension rules", () => {
+    for (const kind of ["radar", "stacked_bar", "area"] as const) expect(CHART_KINDS).toContain(kind);
+    expect(TWO_DIMENSION_KINDS).toEqual(["heatmap", "stacked_column", "stacked_bar"]);
+    expect(OPTIONAL_SECOND_DIMENSION_KINDS).toEqual(["radar"]);
+    expect(TREND_KINDS).toEqual(["line", "area"]);
+    expect(readChartConfig({ chart: "radar" }).chart).toBe("radar");
+  });
+
+  it("draws a KPI's history as a line or an area, never as anything else", () => {
+    expect(isKpiHistory({ chart: "line", series: "kpi_history" })).toBe(true);
+    expect(isKpiHistory({ chart: "area", series: "kpi_history" })).toBe(true);
+    expect(isKpiHistory({ chart: "bar", series: "kpi_history" })).toBe(false);
+    expect(isKpiHistory({ chart: "area", series: undefined })).toBe(false);
+    const area = readChartConfig({ chart: "area", series: "kpi_history", query: { group_by: "type" } });
+    expect(chartPath(area)).toBe("/dashboards/kpi-history?group_by=type&days=90");
+    expect(normalizeChartResult({ points: [{ date: "2026-10-01", value: 3 }] }, area)).toMatchObject({
+      dimension: "date",
+      rows: [{ key: "2026-10-01", value: 3 }],
+      total: 3,
+    });
   });
 });
