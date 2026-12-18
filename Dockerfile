@@ -1,17 +1,27 @@
 ARG APP_UID=1000
 ARG APP_GID=1000
 
+# uv only turns uv.lock into the list pip installs from. It is mounted into the
+# two install steps below and never copied into an image.
+FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
+
+
 FROM python:3.12-alpine AS backend-build
 
 RUN apk add --no-cache gcc musl-dev
 
 WORKDIR /app
 
-# Every dependency comes from the lock file: one exact version each, and pip
-# refuses a download whose hash is not the one listed. Regenerate the lock
-# with the command in its first lines after changing pyproject.toml.
-COPY backend/requirements.lock ./
-RUN pip install --no-cache-dir --prefix=/install --require-hashes -r requirements.lock
+# Every dependency comes from uv.lock: one exact version each, and pip refuses
+# a download whose hash is not the one listed. `--locked` fails the build when
+# pyproject.toml changed and the lock was not regenerated (`uv lock`, from
+# backend/). Dependabot keeps the lock current.
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    uv export --locked --no-dev --no-emit-project --format requirements-txt \
+        -o /tmp/requirements.txt && \
+    pip install --no-cache-dir --prefix=/install --require-hashes -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt
 
 COPY VERSION ./VERSION
 # The changelog ships with the backend so the "what's new after an upgrade"
@@ -20,8 +30,8 @@ COPY VERSION ./VERSION
 # and re-admits this one file.
 COPY CHANGELOG.md ./CHANGELOG.md
 COPY backend/ ./
-# `pip check` fails the build when pyproject.toml asks for something the lock
-# does not carry, so a stale lock never ships an image missing a dependency.
+# `pip check` fails the build when the installed set does not satisfy
+# pyproject.toml, so an image never ships missing a dependency.
 RUN pip install --no-cache-dir --no-deps --prefix=/install . && \
     PYTHONPATH=/install/lib/python3.12/site-packages pip check
 # The English UI strings: custom languages (services/language_pack.py) diff,
@@ -1043,9 +1053,13 @@ COPY mcp-server/ ./
 # the former `--upgrade 'pip>=26.1'` step is gone. `python -m ensurepip`
 # restores pip for debugging.
 # Same self-verifying `import pip` check as the backend stage — see there.
-# Dependencies come from the lock file (exact versions, checked hashes), as in
-# the backend stage; `pip check` fails the build on a stale lock.
-RUN pip install --no-cache-dir --require-hashes -r requirements.lock && \
+# Dependencies come from uv.lock (exact versions, checked hashes), as in the
+# backend stage; `--locked` and `pip check` fail the build on a stale lock.
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    uv export --locked --no-dev --no-emit-project --format requirements-txt \
+        -o /tmp/requirements.txt && \
+    pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt && \
     pip install --no-cache-dir --no-deps . && \
     pip check && \
     { python -m pip uninstall -y pip 2>/dev/null || true; } && \

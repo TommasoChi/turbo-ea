@@ -5,9 +5,8 @@ description = "Turbo EA - Enterprise Architecture Management API"
 license = "FSL-1.1-MIT"
 requires-python = ">=3.12"
 dependencies = [
-    # After changing this list, regenerate `requirements.lock` with the command
-    # in its first lines: the images install from the lock, and their build
-    # fails on `pip check` when the two disagree.
+    # After changing this list, run `uv lock` here to regenerate `uv.lock`: the
+    # images install from the lock, and their build fails when the two disagree.
     # 0.136.3 silently added an undocumented `fastar` dependency to the
     # [standard] extra (MAL-2026-4750 — supply-chain / typosquat-shaped
     # namespace abuse). Pin away from that single release; re-evaluate
@@ -19,7 +18,7 @@ dependencies = [
     # `fastapi/telemetry/_asgi.py`) still passes the version and the provider
     # positionally, so EVERY request raises `TypeError` before it reaches a
     # route. Capped here for the same reason as the major caps below:
-    # `requirements.lock` is regenerated from this file, and CI installs from
+    # `uv.lock` is regenerated from this file, and CI installs from
     # it directly, so both take the newest version a range allows. Lift the
     # cap once a fastapi release calls the 1.46 signature, after running the
     # suite on it.
@@ -30,7 +29,7 @@ dependencies = [
     "alembic>=1.14.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.14.2",
-    # Major-version caps below. The images install from `requirements.lock`,
+    # Major-version caps below. The images install from `uv.lock`,
     # which is regenerated from this file, and CI installs from this file
     # directly — so an unbounded floor lets a breaking major into the next
     # regeneration or CI run with no code change. That is exactly how the MCP
@@ -44,7 +43,7 @@ dependencies = [
     # certifi reaches the image only through httpx, so it is floored here on
     # purpose: 2026.10.18 bundles compromised emSign roots
     # (GHSA-6q48-6c7w-9gw2, CRITICAL), and a fix in a transitive dependency
-    # reaches the image only when `requirements.lock` is regenerated; raising
+    # reaches the image only when `uv.lock` is regenerated; raising
     # the floor here is what makes the next regeneration take it. Raise the
     # floor on the next advisory of this kind.
     "certifi>=2026.10.19",

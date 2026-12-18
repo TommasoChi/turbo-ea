@@ -1,9 +1,11 @@
 # Dependabot configuration
 #
 # Strategy: security-focused
-#   - pip & npm: version updates disabled (open-pull-requests-limit: 0).
+#   - npm: version updates disabled (open-pull-requests-limit: 0).
 #     Dependabot *security* updates still create PRs automatically — that
 #     feature is controlled by the repo's Security settings, not this file.
+#   - uv (Python): version updates ENABLED (grouped, weekly) — the images
+#     install from `uv.lock`, see the entries.
 #   - docker: version updates ENABLED (grouped, weekly) — see the entry
 #     for why the security-only posture cannot work for container bases.
 #   - GitHub Actions: monthly version updates kept enabled. Pinning actions
@@ -14,18 +16,47 @@
 # found"). Only `dependencies`, `security` and `frontend` exist today.
 version: 2
 updates:
-  # Python (pip) — security updates only
-  # Version update PRs are disabled; security PRs bypass this limit.
-  - package-ecosystem: "pip"
+  # Python (uv) — VERSION updates, one grouped weekly PR per project
+  # The backend and MCP images install from `uv.lock` (exact versions, checked
+  # hashes), so a rebuild no longer picks up a newer library by itself: these
+  # PRs are the only way a fix reaches an image. Dependabot regenerates the
+  # lock within the ranges of `pyproject.toml`; a new major stays a deliberate
+  # edit of those ranges.
+  - package-ecosystem: "uv"
     directory: "/backend"
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      backend-python:
+        patterns:
+          - "*"
     commit-message:
       prefix: "chore(deps)"
     labels:
       - "dependencies"
       - "security"
-    open-pull-requests-limit: 0
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: "uv"
+    directory: "/mcp-server"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      mcp-python:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - "dependencies"
+      - "security"
+    open-pull-requests-limit: 2
 
   # npm — security updates only
   # Version update PRs are disabled; security PRs bypass this limit.
