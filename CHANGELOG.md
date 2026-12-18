@@ -5,6 +5,15 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.248.0] - 2026-12-18
+
+### Added
+
+- **Automations** (Admin > Automations): rules that act on cards by themselves. A rule says when it starts (a card is created, updated, archived or restored, a relation is added or removed, a to-do is completed, or on a schedule), which cards it concerns, and what to do: set fields, tags, the parent or a lifecycle date, link or create related cards, assign stakeholder roles, create to-dos, raise risks or draft decisions.
+- A test run shows what a rule would do without writing anything, **Run now** checks every card of the rule's type at once, and the **Activity** tab lists what each rule did, with a link to roll a run back.
+- Three permissions, held by the Admin role by default: `automations.view`, `automations.manage` and `automations.grant_roles`.
+- A card's History tab now shows when a to-do on the card is created, changed, completed, activated or deleted.
+
 ## [2.247.0] - 2026-12-17
 
 ### Changed
