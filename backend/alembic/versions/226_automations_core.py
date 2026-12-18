@@ -51,6 +51,7 @@ def upgrade() -> None:
         ),
         sa.Column("execution_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("subject_id", postgresql.UUID(as_uuid=True)),
+        sa.Column("subject_type", sa.String(100)),
         sa.Column("subject_name", sa.String(500)),
         sa.Column("trigger_kind", sa.String(40), nullable=False),
         sa.Column("state", sa.String(20), nullable=False),

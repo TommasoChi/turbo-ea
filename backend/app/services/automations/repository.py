@@ -11,9 +11,23 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, delete, distinct, func, not_, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    String,
+    and_,
+    cast,
+    delete,
+    distinct,
+    exists,
+    func,
+    not_,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.automation_hold import AutomationHold
 from app.models.automation_rule import AutomationRule
@@ -42,6 +56,7 @@ _RUN_COLS = (
     AutomationRun.rule_id,
     AutomationRule.name.label("rule_name"),
     AutomationRun.subject_id,
+    AutomationRun.subject_type,
     AutomationRun.subject_name,
     AutomationRun.trigger_kind,
     AutomationRun.state,
@@ -53,6 +68,10 @@ _RUN_COLS = (
     AutomationRun.finished_at,
 )
 _MAX_RUNS = 500
+
+
+def _clamp_limit(limit: int) -> int:
+    return max(1, min(limit, _MAX_RUNS))
 
 
 def _uid(value: uuid.UUID | str | None) -> uuid.UUID | None:
@@ -73,15 +92,27 @@ def _dict(row: Any) -> dict:
 
 
 def _visible_subjects(scope: CardReadScope | None) -> list[ColumnElement[bool]]:
-    """Keep rows with no subject, and rows whose card the scope does not hide.
+    """Keep rows with no subject and rows whose card the scope reads.
 
-    A card that no longer exists is not an unreadable one, so its rows stay.
+    A card that was deleted answers by the type the run recorded, the way event feeds do.
     """
-    clause = None if scope is None else scope.clause(Card, mode="module")
-    if clause is None:
+    card = aliased(Card)
+    card_ok = None if scope is None else scope.clause(card, mode="module")
+    if scope is None or card_ok is None:
         return []
-    hidden = select(Card.id).where(not_(clause))
-    return [or_(AutomationRun.subject_id.is_(None), AutomationRun.subject_id.not_in(hidden))]
+    deleted_ok = scope.ref_clause(
+        AutomationRun.subject_type, cast(AutomationRun.subject_id, String), mode="module"
+    )
+    if deleted_ok is None:  # unrestricted, like card_ok
+        return []
+    exists_card = exists().where(card.id == AutomationRun.subject_id)
+    return [
+        or_(
+            AutomationRun.subject_id.is_(None),
+            AutomationRun.subject_id.in_(select(card.id).where(card_ok)),
+            and_(not_(exists_card), deleted_ok),
+        )
+    ]
 
 
 # --- rules -------------------------------------------------------------------
@@ -147,7 +178,11 @@ async def stamp_rule_outcome(db: AsyncSession, rule_id: uuid.UUID | str, outcome
     await db.execute(
         update(AutomationRule)
         .where(AutomationRule.id == _uid(rule_id))
-        .values(last_run_at=func.now(), last_outcome=outcome)
+        .values(
+            last_run_at=func.now(),
+            last_outcome=outcome,
+            updated_at=AutomationRule.updated_at,  # a run is not an edit
+        )
         .execution_options(synchronize_session=False)
     )
 
@@ -161,6 +196,7 @@ async def open_run(
     rule_id: uuid.UUID | str,
     execution_id: uuid.UUID | str,
     subject_id: uuid.UUID | str | None,
+    subject_type: str | None,
     subject_name: str | None,
     trigger_kind: str,
 ) -> uuid.UUID:
@@ -168,6 +204,7 @@ async def open_run(
         rule_id=_uid(rule_id),
         execution_id=_uid(execution_id),
         subject_id=_uid(subject_id),
+        subject_type=subject_type,
         subject_name=(subject_name or "")[:500] or None,
         trigger_kind=trigger_kind,
         state="running",
@@ -234,7 +271,7 @@ async def list_runs(
     if state is not None:
         query = query.where(AutomationRun.state == state)
     query = query.order_by(AutomationRun.started_at.desc(), AutomationRun.id.desc()).limit(
-        max(1, min(limit, _MAX_RUNS))
+        _clamp_limit(limit)
     )
     return [_dict(r) for r in (await db.execute(query)).all()]
 

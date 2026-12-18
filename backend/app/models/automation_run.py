@@ -25,6 +25,8 @@ class AutomationRun(Base, UUIDMixin):
     )
     execution_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     subject_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # The card's type when the run began: tells who may see a run once the card is deleted.
+    subject_type: Mapped[str | None] = mapped_column(String(100))
     subject_name: Mapped[str | None] = mapped_column(String(500))
     trigger_kind: Mapped[str] = mapped_column(String(40), nullable=False)
     # running / done / failed

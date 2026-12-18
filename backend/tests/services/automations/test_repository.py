@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.models.automation_hold import AutomationHold
+from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
 from app.services.automations import repository as repo
 from app.services.card_read_scope import CardReadScope
@@ -35,6 +37,7 @@ RUN_KEYS = {
     "rule_id",
     "rule_name",
     "subject_id",
+    "subject_type",
     "subject_name",
     "trigger_kind",
     "state",
@@ -69,12 +72,17 @@ def _hiding(*types: str) -> CardReadScope:
     )
 
 
-async def _run(db, rule_id, *, subject_id=None, execution_id=None, state="done", at=None):
+async def _run(
+    db, rule_id, *, subject_id=None, subject_type=None, execution_id=None, state="done", at=None
+):
+    if subject_id is not None and subject_type is None:
+        subject_type = "Application"
     run_id = await repo.open_run(
         db,
         rule_id=rule_id,
         execution_id=execution_id or uuid.uuid4(),
         subject_id=subject_id,
+        subject_type=subject_type,
         subject_name="n",
         trigger_kind="card_created",
     )
@@ -143,6 +151,30 @@ async def test_stamp_rule_outcome_sets_time_and_outcome(db):
     assert got["last_outcome"] == "failed" and got["last_run_at"] is not None
 
 
+async def _age(db, rule_id):
+    past = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    await db.execute(
+        update(AutomationRule)
+        .where(AutomationRule.id == uuid.UUID(rule_id))
+        .values(updated_at=past)
+    )
+    return past.isoformat()
+
+
+async def test_stamp_rule_outcome_leaves_updated_at_alone(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    past = await _age(db, rule["id"])
+    await repo.stamp_rule_outcome(db, rule["id"], "done")
+    assert (await repo.get_rule(db, rule["id"]))["updated_at"] == past
+
+
+async def test_update_rule_moves_updated_at(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    past = await _age(db, rule["id"])
+    await repo.update_rule(db, rule["id"], data={"name": "N"}, user_id=None)
+    assert (await repo.get_rule(db, rule["id"]))["updated_at"] != past
+
+
 async def test_delete_rule_cascades_runs_and_holds(db):
     rule = await repo.insert_rule(db, data=_data(), user_id=None)
     keep = await repo.insert_rule(db, data=_data("Keep"), user_id=None)
@@ -169,6 +201,7 @@ async def test_open_and_close_run(db):
         rule_id=rule["id"],
         execution_id=execution,
         subject_id=card.id,
+        subject_type="Application",
         subject_name="x" * 600,
         trigger_kind="card_created",
     )
@@ -185,6 +218,7 @@ async def test_open_and_close_run(db):
     assert len(got["error"]) == 4000 and got["batch_id"] == str(batch)
     assert got["rule_name"] == "Rule" and got["execution_id"] == str(execution)
     assert got["subject_id"] == str(card.id) and got["finished_at"] is not None
+    assert got["subject_type"] == "Application"
 
 
 async def test_delete_run_drops_the_row(db):
@@ -207,6 +241,11 @@ async def test_list_runs_filters_orders_and_limits(db):
     assert _ids(await repo.list_runs(db, subject_id=card.id)) == [str(old)]
     assert _ids(await repo.list_runs(db, state="failed")) == [str(new)]
     assert _ids(await repo.list_runs(db, limit=1)) == [str(other)]
+    assert len(await repo.list_runs(db, limit=0)) == 1
+
+
+def test_clamp_limit_bounds_the_page():
+    assert [repo._clamp_limit(n) for n in (-5, 0, 1, 200, 500, 10_000)] == [1, 1, 1, 200, 500, 500]
 
 
 async def test_list_runs_hides_rows_of_unreadable_cards(db):
@@ -214,23 +253,41 @@ async def test_list_runs_hides_rows_of_unreadable_cards(db):
     rule = await repo.insert_rule(db, data=_data(), user_id=None)
     seen = await create_card(db, card_type="Application")
     hidden = await create_card(db, card_type="Secret")
-    gone = uuid.uuid4()  # a deleted card is not an unreadable one
     ok = await _run(db, rule["id"], subject_id=seen.id)
     no_subject = await _run(db, rule["id"])
-    deleted = await _run(db, rule["id"], subject_id=gone)
-    secret = await _run(db, rule["id"], subject_id=hidden.id)
+    secret = await _run(db, rule["id"], subject_id=hidden.id, subject_type="Secret")
     scope = _hiding("Secret")
-    assert set(_ids(await repo.list_runs(db, scope=scope))) == {
-        str(ok),
-        str(no_subject),
-        str(deleted),
-    }
+    assert set(_ids(await repo.list_runs(db, scope=scope))) == {str(ok), str(no_subject)}
     everything = await repo.list_runs(db, scope=CardReadScope.everything())
-    assert len(everything) == 4
-    assert len(await repo.list_runs(db)) == 4
+    assert len(everything) == 3
+    assert len(await repo.list_runs(db)) == 3
     assert await repo.get_run(db, secret, scope=scope) is None
     assert (await repo.get_run(db, secret))["id"] == str(secret)
     assert (await repo.get_run(db, ok, scope=scope))["id"] == str(ok)
+
+
+async def test_runs_of_a_deleted_card_follow_the_type_it_had(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    gone_secret = await _run(db, rule["id"], subject_id=uuid.uuid4(), subject_type="Secret")
+    gone_open = await _run(db, rule["id"], subject_id=uuid.uuid4(), subject_type="Application")
+    scope = _hiding("Secret")
+    assert _ids(await repo.list_runs(db, scope=scope)) == [str(gone_open)]
+    assert await repo.get_run(db, gone_secret, scope=scope) is None
+    assert (await repo.get_run(db, gone_open, scope=scope))["id"] == str(gone_open)
+    assert await repo.run_counts(db, scope=scope) == {"executions": 1, "failed": 0}
+    assert await repo.run_counts(db) == {"executions": 2, "failed": 0}
+
+
+async def test_a_card_read_through_a_stakeholder_grant_keeps_its_runs(db):
+    await create_card_type(db, key="Secret")
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    granted = await create_card(db, card_type="Secret", name="granted")
+    other = await create_card(db, card_type="Secret", name="other")
+    kept = await _run(db, rule["id"], subject_id=granted.id, subject_type="Secret")
+    await _run(db, rule["id"], subject_id=other.id, subject_type="Secret")
+    scope = replace(_hiding("Secret"), stakeholder_card_ids=frozenset({granted.id}))
+    assert _ids(await repo.list_runs(db, scope=scope)) == [str(kept)]
+    assert await repo.run_counts(db, scope=scope) == {"executions": 1, "failed": 0}
 
 
 async def test_run_counts_count_distinct_executions(db):
@@ -254,7 +311,7 @@ async def test_run_counts_ignore_unreadable_cards(db):
     hidden = await create_card(db, card_type="Secret")
     await _run(db, rule["id"], subject_id=seen.id)
     await _run(db, rule["id"])
-    await _run(db, rule["id"], subject_id=hidden.id, state="failed")
+    await _run(db, rule["id"], subject_id=hidden.id, subject_type="Secret", state="failed")
     assert await repo.run_counts(db, scope=_hiding("Secret")) == {"executions": 2, "failed": 0}
     assert await repo.run_counts(db) == {"executions": 3, "failed": 1}
 
@@ -267,7 +324,7 @@ async def test_record_hold_is_an_upsert(db):
     first = await repo.get_hold(db, rule["id"], card.id)
     assert set(first) == {"fingerprint", "episode", "run_id", "fired_at"}
     run_id = await _run(db, rule["id"], subject_id=card.id)
-    await repo.record_hold(db, rule["id"], card.id, fingerprint="f2", episode="e1", run_id=run_id)
+    await repo.record_hold(db, rule["id"], card.id, fingerprint="f2", episode="e2", run_id=run_id)
     again = await repo.get_hold(db, rule["id"], card.id)
     assert again["fingerprint"] == "f2" and again["episode"] == "e1"
     assert again["run_id"] == str(run_id)
