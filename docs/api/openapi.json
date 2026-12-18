@@ -36539,21 +36539,21 @@
             }
           },
           {
-            "description": "Keep only cards created through this channel: `web` (the web UI), `mcp` (an AI agent through the MCP server), `api` (a direct API call), `ext` (an extension) or `system` (a background job).",
+            "description": "Keep only cards created through this channel: `web` (the web UI), `mcp` (an AI agent through the MCP server), `api` (a direct API call), `ext` (an extension), `system` (a background job) or `automation` (an automation rule).",
             "in": "query",
             "name": "created_via",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "pattern": "^(mcp|web|api|ext|system)$",
+                  "pattern": "^(mcp|web|api|ext|system|automation)$",
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Keep only cards created through this channel: `web` (the web UI), `mcp` (an AI agent through the MCP server), `api` (a direct API call), `ext` (an extension) or `system` (a background job).",
+              "description": "Keep only cards created through this channel: `web` (the web UI), `mcp` (an AI agent through the MCP server), `api` (a direct API call), `ext` (an extension), `system` (a background job) or `automation` (an automation rule).",
               "title": "Created Via"
             }
           },

@@ -84,7 +84,7 @@ def test_work_outside_any_request_is_system():
 
 def test_the_value_set_matches_the_list_filter():
     # ``GET /cards?created_via=`` validates against this exact set.
-    assert ORIGIN_VALUES == ("web", "mcp", "api", "ext", "system")
+    assert ORIGIN_VALUES == ("web", "mcp", "api", "ext", "system", "automation")
 
 
 # ---------------------------------------------------------------------------
