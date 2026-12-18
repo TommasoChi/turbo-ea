@@ -6,7 +6,7 @@
  *   Drafts    — Work-in-progress flows visible to member/bpm_admin/admin/processOwner/responsible/observer.
  *   Archived  — Previously published versions (read-only list with revision + archival date).
  */
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate } from "react-router";
 import DOMPurify from "dompurify";
@@ -47,7 +47,9 @@ import CardPicker from "@/components/CardPicker";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useLinkTypeColors } from "./useLinkTypeColors";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
-import { calledProcessPath } from "./calledProcess";
+import { LINK_KIND_TYPE, calledProcessPath } from "./calledProcess";
+import type { LinkKind } from "./calledProcess";
+import { drawLinkDotsSvg, type SvgViewerLike } from "./linkDots";
 import BpmnViewer from "./BpmnViewer";
 import BpmnTemplateChooser from "./BpmnTemplateChooser";
 import ElementTypeChip from "./ElementTypeChip";
@@ -59,11 +61,17 @@ import { isEditingCell } from "./editingCell";
 import { api } from "@/api/client";
 import { failureMessage, wordFailure } from "@/lib/failureMessage";
 import { useDateFormat } from "@/hooks/useDateFormat";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { ExtensionSlot } from "@/lib/extensionHost";
 import { escapeHtml } from "@/lib/printDocument";
 // Aliased: this file already has a local STATUS_COLORS holding MUI palette
 // names, which is a different thing from the design tokens' hex values.
-import { PRINT_COLORS, STATUS_COLORS as SEMANTIC_COLORS, brand } from "@/theme";
+import {
+  BPM_LINK_DOT_OUTLINE,
+  PRINT_COLORS,
+  STATUS_COLORS as SEMANTIC_COLORS,
+  brand,
+} from "@/theme";
 import type { ProcessFlowVersion, ProcessFlowPermissions, ProcessElement } from "@/types";
 
 interface Props {
@@ -83,6 +91,17 @@ const STATUS_COLORS: Record<string, "success" | "warning" | "info" | "default" |
   withdrawn: "error",
 };
 
+/**
+ * "No elements" for a viewer: one stable list, because `BpmnViewer` keys its
+ * diagram import on `elements` and a fresh `[]` per render would re-import the
+ * diagram on every render.
+ */
+const NO_ELEMENTS: ProcessElement[] = [];
+
+/** True for a version whose links are still the draft's own (`draft-elements`). */
+const hasDraftLinks = (version: ProcessFlowVersion) =>
+  version.status === "draft" || version.status === "pending";
+
 export default function ProcessFlowTab({ processId, processName, initialSubTab }: Props) {
   const { t } = useTranslation(["bpm", "common"]);
   const theme = useTheme();
@@ -91,6 +110,19 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   const { getType } = useMetamodel();
   const linkTypeColors = useLinkTypeColors();
   const typeLabelOf = useTypeLabel();
+  const versionRequest = useLatestRequest();
+  const publishedReadGeneration = useRef(0);
+  const publishedLoadGeneration = useRef(0);
+  const draftReadGenerations = useRef<Record<string, number>>({});
+  const beginPublishedRead = useCallback(() => {
+    const generation = ++publishedReadGeneration.current;
+    return () => generation === publishedReadGeneration.current;
+  }, []);
+  const beginDraftRead = useCallback((draftId: string) => {
+    const generation = (draftReadGenerations.current[draftId] ?? 0) + 1;
+    draftReadGenerations.current[draftId] = generation;
+    return () => generation === draftReadGenerations.current[draftId];
+  }, []);
   const [subTab, setSubTab] = useState(initialSubTab ?? 0);
 
   // Permissions
@@ -122,6 +154,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   const [elements, setElements] = useState<ProcessElement[]>([]);
   // A failed elements load: shown in place of the table, never as "no table".
   const [elementsError, setElementsError] = useState("");
+  const [publishedLinksCurrent, setPublishedLinksCurrent] = useState(false);
 
   // Draft preview state
   const [expandedDraft, setExpandedDraft] = useState<string | null>(null);
@@ -135,6 +168,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   const [draftElements, setDraftElements] = useState<Record<string, ProcessElement[]>>({});
   const [draftElementsLoading, setDraftElementsLoading] = useState<Record<string, boolean>>({});
   const [draftElementsError, setDraftElementsError] = useState<Record<string, string>>({});
+  const [draftLinksCurrent, setDraftLinksCurrent] = useState<Record<string, boolean>>({});
 
   // Dialog states
   const [showTemplateChooser, setShowTemplateChooser] = useState(false);
@@ -152,43 +186,48 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   const [withdrawing, setWithdrawing] = useState(false);
   const [withdrawError, setWithdrawError] = useState("");
 
-  // Load permissions, published version, elements, and eagerly load drafts
-  const loadInitial = useCallback(async () => {
-    setLoadingPub(true);
-    setLoadError("");
-    setElementsError("");
+  const loadInitialDrafts = useCallback(async (isCurrent: () => boolean) => {
     try {
-      const [permsData, pubData, elemData] = await Promise.all([
-        api.get<ProcessFlowPermissions>(`/bpm/processes/${processId}/flow/permissions`),
-        api.get<ProcessFlowVersion | null>(`/bpm/processes/${processId}/flow/published`),
-        // A failed elements read still shows the flow; the table says it failed.
-        api.get<ProcessElement[]>(`/bpm/processes/${processId}/elements`).catch((err: unknown) => {
-          setElementsError(failureMessage(err, "common:errors.generic"));
-          return [] as ProcessElement[];
-        }),
-      ]);
-      setPerms(permsData);
-      setPublished(pubData);
-      setElements(elemData);
-
-      // Eagerly load drafts so the Published empty state can show draft availability
-      if (permsData.can_view_drafts) {
-        try {
-          const draftsData = await api.get<ProcessFlowVersion[]>(
-            `/bpm/processes/${processId}/flow/drafts`
-          );
-          setDrafts(draftsData);
-        } catch {
-          setDrafts([]);
-        }
-      }
-    } catch (err) {
-      setPublished(null);
-      setLoadError(failureMessage(err, "common:errors.generic"));
-    } finally {
-      setLoadingPub(false);
+      const rows = await api.get<ProcessFlowVersion[]>(`/bpm/processes/${processId}/flow/drafts`);
+      if (isCurrent()) setDrafts(rows);
+    } catch {
+      if (isCurrent()) setDrafts([]);
     }
   }, [processId]);
+
+  // Load permissions, published version, elements, and eagerly load drafts
+  const loadInitial = useCallback(async () => {
+    const generation = ++publishedLoadGeneration.current;
+    const isCurrentLoad = () => generation === publishedLoadGeneration.current;
+    const isCurrent = beginPublishedRead();
+    setLoadingPub(true);
+    setPublishedLinksCurrent(false);
+    setLoadError("");
+    setElementsError("");
+    await Promise.all([
+      api.get<ProcessFlowPermissions>(`/bpm/processes/${processId}/flow/permissions`),
+      api.get<ProcessFlowVersion | null>(`/bpm/processes/${processId}/flow/published`),
+      api.get<ProcessElement[]>(`/bpm/processes/${processId}/elements`).catch((err: unknown) => {
+        if (isCurrent()) setElementsError(failureMessage(err, "common:errors.generic"));
+        return [] as ProcessElement[];
+      }),
+    ]).then(async ([permsData, pubData, elemData]) => {
+      if (!isCurrentLoad()) return;
+      setPerms(permsData);
+      setPublished(pubData);
+      if (isCurrent()) {
+        setElements(elemData);
+        setPublishedLinksCurrent(true);
+      }
+      if (permsData.can_view_drafts) await loadInitialDrafts(isCurrentLoad);
+    }).catch((err: unknown) => {
+      if (!isCurrentLoad()) return;
+      setPublished(null);
+      setLoadError(failureMessage(err, "common:errors.generic"));
+    }).finally(() => {
+      if (isCurrentLoad()) setLoadingPub(false);
+    });
+  }, [processId, beginPublishedRead, loadInitialDrafts]);
 
   const loadDrafts = useCallback(async () => {
     if (!perms.can_view_drafts) return;
@@ -242,24 +281,31 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   const closeCellAfterSave = (saving: typeof editingCell) =>
     setEditingCell((current) => (current === saving ? null : current));
 
+  const refreshPublishedElements = async () => {
+    const isCurrent = beginPublishedRead();
+    setPublishedLinksCurrent(false);
+    try {
+      const rows = await api.get<ProcessElement[]>(`/bpm/processes/${processId}/elements`);
+      if (!isCurrent()) return;
+      setElements(rows);
+      setPublishedLinksCurrent(true);
+      setSnack(t("flowTab.elementUpdated"));
+    } catch {
+      if (isCurrent()) setSnack(t("flowTab.elementUpdatedRefreshFailed"));
+    }
+  };
+
   const handleElementUpdate = async (elementId: string, updates: Record<string, unknown>) => {
     const saving = editingCell;
+    const loadGeneration = publishedLoadGeneration.current;
     try {
       await api.put(`/bpm/processes/${processId}/elements/${elementId}`, updates);
-      try {
-        setElements(await api.get<ProcessElement[]>(`/bpm/processes/${processId}/elements`));
-        setSnack(t("flowTab.elementUpdated"));
-      } catch {
-        // The write landed; only the re-read failed. Keep the table on screen.
-        setSnack(t("flowTab.elementUpdatedRefreshFailed"));
-      }
+      if (loadGeneration === publishedLoadGeneration.current) await refreshPublishedElements();
     } catch {
-      setSnack(t("flowTab.elementUpdateFailed"));
+      if (loadGeneration === publishedLoadGeneration.current) setSnack(t("flowTab.elementUpdateFailed"));
     }
     closeCellAfterSave(saving);
   };
-
-  // ── Actions ──────────────────────────────────────────────────────────
 
   const handleCreateDraftFromScratch = async (bpmnXml: string) => {
     try {
@@ -367,33 +413,66 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     }
   };
 
-  const loadVersionDetail = async (versionId: string) => {
-    try {
-      const data = await api.get<ProcessFlowVersion>(
-        `/bpm/processes/${processId}/flow/versions/${versionId}`
-      );
-      setViewingVersion(data);
-      setFullScreenOpen(true);
-    } catch (err) {
-      console.error("Failed to load version:", err);
+  const ensureVersionElements = (version: ProcessFlowVersion) => {
+    if (hasDraftLinks(version) && (!draftElements[version.id] || draftElementsError[version.id])) {
+      loadDraftElements(version.id);
     }
   };
 
+  const loadVersionDetail = async (versionId: string) => {
+    setViewingVersion(null);
+    setFullScreenOpen(false);
+    await versionRequest.run(async ({ signal, isCurrent }) => {
+      try {
+        const data = await api.get<ProcessFlowVersion>(
+          `/bpm/processes/${processId}/flow/versions/${versionId}`, { signal },
+        );
+        if (!isCurrent()) return;
+        setViewingVersion(data);
+        setFullScreenOpen(true);
+        ensureVersionElements(data);
+      } catch (err) {
+        if (isCurrent()) console.error("Failed to load version:", err);
+      }
+    });
+  };
+
   const loadDraftElements = async (draftId: string) => {
+    const isCurrent = beginDraftRead(draftId);
+    setDraftLinksCurrent((prev) => ({ ...prev, [draftId]: false }));
     setDraftElementsLoading((prev) => ({ ...prev, [draftId]: true }));
     setDraftElementsError((prev) => ({ ...prev, [draftId]: "" }));
     try {
       const elems = await api.get<ProcessElement[]>(
         `/bpm/processes/${processId}/flow/versions/${draftId}/draft-elements`
       );
+      if (!isCurrent()) return;
       setDraftElements((prev) => ({ ...prev, [draftId]: elems }));
+      setDraftLinksCurrent((prev) => ({ ...prev, [draftId]: true }));
     } catch (err) {
+      if (!isCurrent()) return;
       setDraftElementsError((prev) => ({
         ...prev,
         [draftId]: err instanceof Error ? err.message : t("common:errors.generic"),
       }));
     } finally {
-      setDraftElementsLoading((prev) => ({ ...prev, [draftId]: false }));
+      if (isCurrent()) setDraftElementsLoading((prev) => ({ ...prev, [draftId]: false }));
+    }
+  };
+
+  const refreshDraftElements = async (draftId: string) => {
+    const isCurrent = beginDraftRead(draftId);
+    setDraftLinksCurrent((prev) => ({ ...prev, [draftId]: false }));
+    try {
+      const rows = await api.get<ProcessElement[]>(
+        `/bpm/processes/${processId}/flow/versions/${draftId}/draft-elements`,
+      );
+      if (!isCurrent()) return;
+      setDraftElements((prev) => ({ ...prev, [draftId]: rows }));
+      setDraftLinksCurrent((prev) => ({ ...prev, [draftId]: true }));
+      setSnack(t("flowTab.draftElementLinkUpdated"));
+    } catch {
+      if (isCurrent()) setSnack(t("flowTab.elementUpdatedRefreshFailed"));
     }
   };
 
@@ -402,20 +481,9 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     try {
       await api.put(
         `/bpm/processes/${processId}/flow/versions/${draftId}/draft-elements/${encodeURIComponent(bpmnElementId)}`,
-        updates
+        updates,
       );
-      // Reload draft elements to get resolved names
-      try {
-        const elems = await api.get<ProcessElement[]>(
-          `/bpm/processes/${processId}/flow/versions/${draftId}/draft-elements`
-        );
-        setDraftElements((prev) => ({ ...prev, [draftId]: elems }));
-        setSnack(t("flowTab.draftElementLinkUpdated"));
-      } catch {
-        // The write landed; only the re-read failed. Keep the table on screen,
-        // as the published table does.
-        setSnack(t("flowTab.elementUpdatedRefreshFailed"));
-      }
+      await refreshDraftElements(draftId);
     } catch {
       setSnack(t("flowTab.draftElementLinkFailed"));
     }
@@ -423,6 +491,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   };
 
   const toggleDraftPreview = async (draftId: string) => {
+    versionRequest.cancel();
     if (expandedDraft === draftId) {
       setExpandedDraft(null);
       return;
@@ -445,10 +514,28 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   };
 
   const openPublishedFullScreen = () => {
+    versionRequest.cancel();
     if (published) {
       setViewingVersion(published);
       setFullScreenOpen(true);
     }
+  };
+
+  /**
+   * The elements whose links the full-size view draws as dots: the live rows
+   * for the published version, the draft's own for a draft or pending one, and
+   * none for an archived or withdrawn revision, whose links were consumed at
+   * approval and are not kept per revision.
+   */
+  const fullScreenElements = (version: ProcessFlowVersion): ProcessElement[] => {
+    if (version.status === "published") {
+      return version.id === published?.id && publishedLinksCurrent && !loadingPub && !elementsError ? elements : NO_ELEMENTS;
+    }
+    if (hasDraftLinks(version) && perms.can_view_drafts && draftLinksCurrent[version.id] &&
+      !draftElementsLoading[version.id] && !draftElementsError[version.id]) {
+      return draftElements[version.id] ?? NO_ELEMENTS;
+    }
+    return NO_ELEMENTS;
   };
 
   const formatVersionDate = (iso?: string) => {
@@ -458,11 +545,41 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
 
   // ── Print / PDF ────────────────────────────────────────────────────
 
+  const drawPrintDots = (version: ProcessFlowVersion, viewer: SvgViewerLike): LinkKind[] => {
+    if (version.status !== "published") return [];
+    try {
+      return drawLinkDotsSvg(viewer, fullScreenElements(version), linkTypeColors);
+    } catch (err) {
+      console.error("Failed to draw link dots for print:", err);
+      return [];
+    }
+  };
+
+  const printLegend = (legendKinds: LinkKind[]): string => {
+    // One dot per card type drawn, named by the type's label: the colours
+    // alone say nothing on paper. Labels and colours come from the metamodel,
+    // so both are escaped like every other string on this page.
+    return legendKinds.length
+      ? `<div class="legend">${legendKinds
+          .map((kind) => {
+            const typeKey = LINK_KIND_TYPE[kind];
+            const label = typeLabelOf(getType(typeKey)) || typeKey;
+            return (
+              `<span class="legend-item"><span class="legend-dot" style="background:${escapeHtml(linkTypeColors[kind])}"></span>` +
+              `${escapeHtml(label)}</span>`
+            );
+          })
+          .join("")}</div>`
+      : "";
+
+  };
+
   const handlePrint = async (version: ProcessFlowVersion) => {
     if (!version.bpmn_xml) return;
 
     // Extract SVG from the bpmn-js viewer off-screen
     let svgContent = "";
+    let legendKinds: LinkKind[] = [];
     try {
       const NavigatedViewer = (await import("bpmn-js/lib/NavigatedViewer")).default;
       const el = document.createElement("div");
@@ -470,14 +587,17 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
       document.body.appendChild(el);
       const viewer = new NavigatedViewer({ container: el });
       await viewer.importXML(version.bpmn_xml);
+      legendKinds = drawPrintDots(version, viewer);
       const result = await (viewer as any).saveSVG();
       svgContent = result.svg;
       viewer.destroy();
       document.body.removeChild(el);
     } catch {
       // Fallback: the stored thumbnail. It is client-supplied, so it is
-      // sanitised like the thumbnails this tab renders.
+      // sanitised like the thumbnails this tab renders. It carries no dots,
+      // so no legend either, even when the dots were drawn before the throw.
       svgContent = DOMPurify.sanitize(version.svg_thumbnail || "");
+      legendKinds = [];
     }
 
     if (!svgContent) return;
@@ -490,6 +610,8 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
         ? t("flowTab.revisionApprovedBy", { revision: version.revision, name: version.approved_by_name, date: formatVersionDate(version.approved_at) })
         : t("flowTab.revisionLabel", { revision: version.revision }),
     );
+
+    const legend = printLegend(legendKinds);
 
     const printWindow = window.open("", "_blank");
     if (!printWindow) return;
@@ -514,6 +636,9 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     .watermark span { color: ${printSuccess}; font-weight: 600; font-size: 12px; }
     .diagram { width: 100%; text-align: center; }
     .diagram svg { max-width: 100%; height: auto; }
+    .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 12px; font-size: 12px; color: ${PRINT_COLORS.text}; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid ${BPM_LINK_DOT_OUTLINE}; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid ${PRINT_COLORS.rule}; display: flex; justify-content: space-between; font-size: 11px; color: ${PRINT_COLORS.muted}; }
     @media print {
       .no-print { display: none !important; }
@@ -537,6 +662,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     </div>
   </div>
   <div class="diagram">${svgContent}</div>
+  ${legend}
   <div class="footer">
     <span>${escapeHtml(t("flowTab.printedOn", { date: formatDate(new Date()) }))}</span>
     <span>${watermarkText}</span>
@@ -960,7 +1086,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
         {published.bpmn_xml && (
           <BpmnViewer
             bpmnXml={published.bpmn_xml}
-            elements={elements}
+            elements={fullScreenElements(published)}
             onElementClick={() => {}}
             height={400}
             typeColors={linkTypeColors}
@@ -1163,7 +1289,8 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
                     {draftDetails[d.id]?.bpmn_xml ? (
                       <BpmnViewer
                         bpmnXml={draftDetails[d.id].bpmn_xml!}
-                        elements={[]}
+                        elements={fullScreenElements(draftDetails[d.id])}
+                        typeColors={linkTypeColors}
                         onElementClick={() => {}}
                         height={300}
                       />
@@ -1321,7 +1448,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   const renderFullScreenDialog = () => (
     <Dialog
       open={fullScreenOpen}
-      onClose={() => { setFullScreenOpen(false); setViewingVersion(null); }}
+      onClose={() => { versionRequest.cancel(); setFullScreenOpen(false); setViewingVersion(null); }}
       fullScreen
     >
       {viewingVersion && (
@@ -1330,7 +1457,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
             <Toolbar>
               <IconButton
                 edge="start"
-                onClick={() => { setFullScreenOpen(false); setViewingVersion(null); }}
+                onClick={() => { versionRequest.cancel(); setFullScreenOpen(false); setViewingVersion(null); }}
                 aria-label="close"
               >
                 <MaterialSymbol icon="close" />
@@ -1394,7 +1521,8 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
               <Box sx={{ flex: 1, minHeight: 0 }}>
                 <BpmnViewer
                   bpmnXml={viewingVersion.bpmn_xml}
-                  elements={[]}
+                  elements={fullScreenElements(viewingVersion)}
+                  typeColors={linkTypeColors}
                   onElementClick={() => {}}
                   height="calc(100vh - 116px)"
                 />
@@ -1536,7 +1664,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     <Box>
       <Tabs
         value={shownTab}
-        onChange={(_, v) => setSubTab(v)}
+        onChange={(_, v) => { versionRequest.cancel(); setSubTab(v); }}
         sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}
       >
         <Tab label={t("common:status.published")} />

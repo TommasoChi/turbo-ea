@@ -92,6 +92,7 @@ import type {
 } from "./ProcessNavigatorContext";
 import type { ProcessElement, ProcessFlowVersion } from "@/types";
 import { readableTextColor } from "@/lib/color";
+import { useReadableColor } from "@/hooks/useReadableColor";
 import {
   BPM_AUTOMATED_STEP_TINT,
   BPM_CALLED_PROCESS_COLOR,
@@ -1463,6 +1464,9 @@ export function DrawerApps({
   const theme = useTheme();
   const { t } = useTranslation(["bpm", "common"]);
   const subtypeLabel = useCardSubtypeLabel();
+  // The configured type colour the source carries (the app reads it from the
+  // metamodel; a portal has none and gets the default palette).
+  const appColor = useNavigatorSource().typeColors?.application || CARD_TYPE_COLORS.Application;
   const apps = useMemo(
     () => Array.from(node.deepUniqueApps.values()).sort((a, b) => a.name.localeCompare(b.name)),
     [node],
@@ -1497,7 +1501,7 @@ export function DrawerApps({
             "&:hover": { bgcolor: "action.hover" },
           }}
         >
-          <MaterialSymbol icon="apps" size={18} color={CARD_TYPE_COLORS.Application} />
+          <MaterialSymbol icon="apps" size={18} color={appColor} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="body2" sx={{ fontWeight: 500, fontSize: "0.85rem" }}>
               {app.name}
@@ -1534,6 +1538,8 @@ export function DrawerData({
 }) {
   const theme = useTheme();
   const { t } = useTranslation(["bpm", "common"]);
+  const dataColor =
+    useNavigatorSource().typeColors?.data_object || CARD_TYPE_COLORS.DataObject;
   const dataObjs = useMemo(
     () => Array.from(node.deepDataObjects.values()).sort((a, b) => a.name.localeCompare(b.name)),
     [node],
@@ -1568,7 +1574,7 @@ export function DrawerData({
             "&:hover": { bgcolor: "action.hover" },
           }}
         >
-          <MaterialSymbol icon="database" size={18} color={CARD_TYPE_COLORS.DataObject} />
+          <MaterialSymbol icon="database" size={18} color={dataColor} />
           <Typography variant="body2" sx={{ fontWeight: 500, fontSize: "0.85rem" }}>
             {d.name}
           </Typography>
@@ -2028,6 +2034,7 @@ function OverlayLegend({ overlay }: { overlay: ColorOverlay }) {
  */
 export function ProcessNavigatorBody() {
   const theme = useTheme();
+  const readable = useReadableColor();
   const { t } = useTranslation(["bpm", "common"]);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -2534,7 +2541,9 @@ export function ProcessNavigatorBody() {
                         variant="subtitle2"
                         sx={{
                           fontWeight: 700,
-                          color: rowOption.color,
+                          // The band's hue written on the page: lifted in
+                          // the dark theme, where the deep ones sink.
+                          color: readable(rowOption.color),
                           textTransform: "uppercase",
                           letterSpacing: 0.5,
                           fontSize: "0.75rem",
