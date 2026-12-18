@@ -45,6 +45,7 @@
   "admin.metamodel": "Metamodel",
   "admin.usersAndRoles": "Users & Roles",
   "admin.surveys": "Surveys",
+  "admin.automations": "Automations",
   "admin.extensions": "Extensions",
   "admin.settings": "Settings",
   "userMenu.notificationSettings": "Notification Settings",

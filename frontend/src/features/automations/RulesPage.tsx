@@ -1,0 +1,348 @@
+import { useMemo, useState } from "react";
+import { Link as RouterLink, useNavigate, useOutletContext, useSearchParams } from "react-router";
+import { useTranslation } from "react-i18next";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
+import CircularProgress from "@mui/material/CircularProgress";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
+import FormControl from "@mui/material/FormControl";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import InputLabel from "@mui/material/InputLabel";
+import MenuItem from "@mui/material/MenuItem";
+import Select from "@mui/material/Select";
+import Snackbar from "@mui/material/Snackbar";
+import Stack from "@mui/material/Stack";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import { useAuthContext } from "@/hooks/AuthContext";
+import { useApiQuery } from "@/hooks/useApiQuery";
+import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { useMetamodel } from "@/hooks/useMetamodel";
+import { useOptionLabel, useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
+import { hasPermission } from "@/components/RequirePermission";
+import { compareByRank } from "@/lib/searchRank";
+import type { AutomationRule, AutomationVocabulary } from "@/types";
+import { createRule, deleteRule, clearHolds, getVocabulary, rulesPath, setEnabled, startRun } from "./api";
+import { draftFromRule } from "./ruleModel";
+import RuleCard, { type RuleMenuAction } from "./RuleCard";
+import { summarize } from "./summary";
+import TurnOnDialog from "./TurnOnDialog";
+import Glyph from "./Glyph";
+
+type Status = "all" | "on" | "paused" | "attention";
+const STATUSES: Status[] = ["all", "on", "paused", "attention"];
+
+const needsAttention = (r: AutomationRule) => r.problems.length > 0 || r.last_outcome === "failed";
+const MATCHES: Record<Status, (r: AutomationRule) => boolean> = {
+  all: () => true,
+  on: (r) => r.enabled,
+  paused: (r) => !r.enabled,
+  attention: needsAttention,
+};
+
+type Pending = { kind: "delete" | "again" | "run"; rule: AutomationRule };
+type Notice = { severity: "success" | "error"; text: string };
+
+/** The rules a status tab, a card type and the search box leave, best match first while searching. */
+function filterRules(
+  rules: AutomationRule[],
+  f: { status: Status; typeKey: string; query: string },
+  locale: string,
+): AutomationRule[] {
+  const needle = f.query.toLowerCase();
+  const out = rules.filter(
+    (r) =>
+      MATCHES[f.status](r) &&
+      (!f.typeKey || r.subject_type === f.typeKey) &&
+      (!needle || r.name.toLowerCase().includes(needle)),
+  );
+  return needle ? out.sort(compareByRank(f.query, locale)) : out;
+}
+
+interface PendingDialogProps {
+  pending: Pending | null;
+  includeActed: boolean;
+  onIncludeActed: (v: boolean) => void;
+  onClose: () => void;
+  onConfirm: () => void;
+}
+
+/** The confirmation for Delete, Let it act again and Run now. */
+function PendingDialog({ pending, includeActed, onIncludeActed, onClose, onConfirm }: PendingDialogProps) {
+  const { t } = useTranslation(["automations", "common"]);
+  return (
+    <Dialog open={!!pending} onClose={onClose} maxWidth="xs" fullWidth disableRestoreFocus>
+      <DialogTitle>{pending && t(`${pending.kind}.title`)}</DialogTitle>
+      <DialogContent>
+        <DialogContentText>{pending && t(`${pending.kind}.body`, { name: pending.rule.name })}</DialogContentText>
+        {pending?.kind === "run" && (
+          <FormControlLabel
+            control={<Checkbox checked={includeActed} onChange={(e) => onIncludeActed(e.target.checked)} />}
+            label={t("run.include")}
+          />
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{t("common:actions.cancel")}</Button>
+        <Button variant="contained" color={pending?.kind === "delete" ? "error" : "primary"} onClick={onConfirm}>
+          {pending && t(`${pending.kind}.confirm`)}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/** The Rules tab: a card per rule, filtered by status, card type and a search box. */
+export default function RulesPage() {
+  const { t, i18n } = useTranslation(["automations", "common"]);
+  const navigate = useNavigate();
+  const { user } = useAuthContext();
+  const outlet = useOutletContext<{ refreshOverview: () => void } | undefined>();
+  const canManage = hasPermission(user?.permissions, "automations.manage");
+  const [params] = useSearchParams();
+  const initial = params.get("status");
+  const [status, setStatus] = useState<Status>(STATUSES.includes(initial as Status) ? (initial as Status) : "all");
+  const [search, setSearch] = useState("");
+  const [typeKey, setTypeKey] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [turnOn, setTurnOn] = useState<AutomationRule | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [includeActed, setIncludeActed] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [vocabularies, setVocabularies] = useState<Record<string, AutomationVocabulary>>({});
+
+  const { data, loading, error, refetch } = useApiQuery<AutomationRule[]>(rulesPath);
+  const rules = useMemo(() => data ?? [], [data]);
+
+  const { types, relationTypes } = useMetamodel();
+  const typeLabel = useTypeLabel();
+  const relationLabel = useRelationLabel();
+  const subtypeLabel = useSubtypeLabel();
+  const roleLabel = useOptionLabel();
+
+  // One vocabulary per card type the rules work on: it names the fields and options in the sentences.
+  const subjectKey = [...new Set(rules.map((r) => r.subject_type))].sort().join("|");
+  useAbortableEffect(
+    async ({ isCurrent }) => {
+      const subjects = subjectKey ? subjectKey.split("|") : [];
+      const loaded = await Promise.all(
+        subjects.map((s) => getVocabulary(s).then((v) => [s, v] as const).catch(() => null)),
+      );
+      if (!isCurrent()) return;
+      setVocabularies(Object.fromEntries(loaded.filter((e) => e !== null)));
+    },
+    [subjectKey],
+  );
+
+  const names = useMemo(
+    () => ({
+      typeNames: Object.fromEntries(types.map((ty) => [ty.key, typeLabel(ty)])),
+      roleNames: Object.fromEntries(types.flatMap((ty) => ty.stakeholder_roles ?? []).map((r) => [r.key, roleLabel(r)])),
+      subtypeNames: Object.fromEntries(
+        types.flatMap((ty) => ty.subtypes ?? []).map((s) => [s.key, subtypeLabel(s)]),
+      ),
+      relationNames: Object.fromEntries(relationTypes.map((r) => [r.key, relationLabel(r)])),
+    }),
+    [types, relationTypes, typeLabel, subtypeLabel, relationLabel, roleLabel],
+  );
+
+  const sentenceFor = (rule: AutomationRule) => {
+    const vocabulary = vocabularies[rule.subject_type];
+    return summarize(draftFromRule(rule), {
+      t: (key, values) => t(key, values) as string,
+      vocabulary,
+      ...names,
+      fieldNames: Object.fromEntries((vocabulary?.fields ?? []).map((f) => [f.path, f.label])),
+      optionNames: Object.fromEntries(
+        (vocabulary?.fields ?? []).filter((f) => f.options).map((f) => [f.path, Object.fromEntries((f.options ?? []).map((o) => [o.key, o.label]))]),
+      ),
+      tagNames: {},
+      userNames: {},
+      cardNames: {},
+    });
+  };
+
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, rules.filter(MATCHES[s]).length])) as Record<Status, number>;
+  const typeOptions = [...new Set(rules.map((r) => r.subject_type))];
+  const query = search.trim();
+  const visible = filterRules(rules, { status, typeKey, query }, i18n.language);
+
+  const reload = () => {
+    refetch();
+    outlet?.refreshOverview();
+  };
+  const fail = (key: string, e: unknown) =>
+    setNotice({
+      severity: "error",
+      text: t(key, { error: e instanceof Error ? e.message : t("common:errors.generic") }),
+    });
+
+  const changeEnabled = async (rule: AutomationRule, enabled: boolean) => {
+    setTurnOn(null);
+    setBusy(rule.id);
+    try {
+      await setEnabled(rule.id, enabled);
+      setNotice({ severity: "success", text: t(enabled ? "notice.turnedOn" : "notice.turnedOff") });
+      reload();
+    } catch (e) {
+      fail(enabled ? "notice.turnOnFailed" : "notice.turnOffFailed", e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onToggle = (rule: AutomationRule) => (rule.enabled ? changeEnabled(rule, false) : setTurnOn(rule));
+
+  const onAction = async (action: RuleMenuAction, rule: AutomationRule) => {
+    if (action === "open") return navigate(`/admin/automations/rules/${rule.id}`);
+    if (action === "duplicate") {
+      try {
+        const copy = await createRule({
+          ...draftFromRule(rule),
+          name: t("copyName", { name: rule.name }).slice(0, 200),
+          enabled: false,
+        });
+        navigate(`/admin/automations/rules/${copy.id}`);
+      } catch (e) {
+        fail("notice.duplicateFailed", e);
+      }
+      return;
+    }
+    setIncludeActed(false);
+    setPending({ kind: action, rule });
+  };
+
+  const confirmPending = async () => {
+    if (!pending) return;
+    const { kind, rule } = pending;
+    setPending(null);
+    try {
+      if (kind === "delete") {
+        await deleteRule(rule.id);
+        setNotice({ severity: "success", text: t("notice.deleted") });
+        reload();
+      } else if (kind === "again") {
+        const { cleared } = await clearHolds(rule.id);
+        setNotice({ severity: "success", text: t("notice.cleared", { count: cleared }) });
+      } else {
+        await startRun(rule.id, includeActed);
+        setNotice({ severity: "success", text: t("notice.runStarted") });
+      }
+    } catch (e) {
+      fail({ delete: "notice.deleteFailed", again: "notice.clearFailed", run: "notice.runFailed" }[kind], e);
+    }
+  };
+
+  if (loading && !data) {
+    return (
+      <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+        <CircularProgress aria-label={t("common:labels.loading")} />
+      </Box>
+    );
+  }
+  if (error) {
+    return (
+      <Alert severity="error" action={<Button onClick={refetch}>{t("list.tryAgain")}</Button>}>
+        {t("list.loadFailed")}
+      </Alert>
+    );
+  }
+  if (!rules.length) {
+    return (
+      <Box sx={{ textAlign: "center", py: 6 }}>
+        <Glyph icon="smart_toy" size={48} />
+        <Typography color="text.secondary" sx={{ my: 2, maxWidth: 480, mx: "auto" }}>
+          {t("list.empty")}
+        </Typography>
+        {canManage && (
+          <Button variant="contained" component={RouterLink} to="/admin/automations/rules/new">
+            {t("newRule")}
+          </Button>
+        )}
+      </Box>
+    );
+  }
+
+  return (
+    <Box>
+      <Box sx={{ display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap", mb: 1 }}>
+        <TextField
+          size="small"
+          type="search"
+          label={t("list.search")}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          sx={{ minWidth: 260 }}
+        />
+        <FormControl size="small" sx={{ minWidth: 200 }}>
+          <InputLabel id="automation-type-filter">{t("list.cardType")}</InputLabel>
+          <Select
+            labelId="automation-type-filter"
+            label={t("list.cardType")}
+            value={typeKey}
+            onChange={(e) => setTypeKey(e.target.value)}
+          >
+            <MenuItem value="">{t("list.allTypes")}</MenuItem>
+            {typeOptions.map((k) => (
+              <MenuItem key={k} value={k}>
+                {names.typeNames[k] ?? k}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </Box>
+      <Tabs value={status} onChange={(_e, v: Status) => setStatus(v)} sx={{ mb: 2 }}>
+        {STATUSES.map((s) => (
+          <Tab key={s} value={s} label={`${t(`status.${s}`)} ${counts[s]}`} />
+        ))}
+      </Tabs>
+      {visible.length ? (
+        <Stack spacing={1.5}>
+          {visible.map((rule) => (
+            <RuleCard
+              key={rule.id}
+              rule={rule}
+              sentence={sentenceFor(rule)}
+              typeLabel={names.typeNames[rule.subject_type] ?? ""}
+              busy={busy === rule.id}
+              canManage={canManage}
+              onToggle={onToggle}
+              onAction={onAction}
+            />
+          ))}
+        </Stack>
+      ) : (
+        <Typography color="text.secondary">{t("list.noMatch")}</Typography>
+      )}
+
+      <TurnOnDialog
+        open={!!turnOn}
+        onClose={() => setTurnOn(null)}
+        onTest={() => turnOn && navigate(`/admin/automations/rules/${turnOn.id}?test=1`)}
+        onTurnOn={() => turnOn && changeEnabled(turnOn, true)}
+      />
+      <PendingDialog
+        pending={pending}
+        includeActed={includeActed}
+        onIncludeActed={setIncludeActed}
+        onClose={() => setPending(null)}
+        onConfirm={confirmPending}
+      />
+      {notice && (
+        <Snackbar open autoHideDuration={6000} onClose={() => setNotice(null)}>
+          <Alert severity={notice.severity} onClose={() => setNotice(null)}>
+            {notice.text}
+          </Alert>
+        </Snackbar>
+      )}
+    </Box>
+  );
+}
