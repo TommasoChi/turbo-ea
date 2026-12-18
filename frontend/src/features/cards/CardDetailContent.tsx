@@ -592,6 +592,7 @@ export default function CardDetailContent({
               mcp: t("liveUpdate.subject.mcp"),
               ext: t("liveUpdate.subject.ext"),
               system: t("liveUpdate.subject.system"),
+              automation: t("liveUpdate.subject.automation"),
             })
           : null;
         showLiveToast(

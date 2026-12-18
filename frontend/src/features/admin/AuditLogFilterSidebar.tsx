@@ -38,7 +38,7 @@ import ColumnOrderSection, {
 // Types
 // ──────────────────────────────────────────────────────────────────────────
 
-export type AuditOrigin = "mcp" | "web" | "api" | "ext";
+export type AuditOrigin = "mcp" | "web" | "api" | "ext" | "automation";
 export type AuditStatusKey = "committed" | "dry_run" | "open";
 
 export interface AuditLogFilters {
@@ -64,6 +64,7 @@ const ORIGINS: { id: AuditOrigin; labelKey: string }[] = [
   { id: "web", labelKey: "auditLog.origins.web" },
   { id: "api", labelKey: "auditLog.origins.api" },
   { id: "ext", labelKey: "auditLog.origins.ext" },
+  { id: "automation", labelKey: "auditLog.origins.automation" },
 ];
 
 const STATUSES: { id: AuditStatusKey; labelKey: string }[] = [

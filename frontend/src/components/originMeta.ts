@@ -3,13 +3,13 @@ import { CATEGORICAL_COLORS, STATUS_COLORS } from "@/theme/tokens";
 /**
  * The channel a record came through (`created_via` / `updated_via` on cards,
  * diagrams, risks, ADRs, SoAWs, comments and BPM flow versions, and `origin`
- * on a History event): `web`, `mcp`, `api`, `ext` or `system`. Only the
+ * on a History event): `web`, `mcp`, `api`, `ext`, `system` or `automation`. Only the
  * non-web channels are marked — a record made in the web UI, or before the
  * channel was tracked (null), shows nothing.
  *
  * Shape mirrors `features/todos/originMeta.ts`; the enumeration differs.
  */
-export type RecordOrigin = "mcp" | "api" | "ext" | "system";
+export type RecordOrigin = "mcp" | "api" | "ext" | "system" | "automation";
 
 export interface RecordOriginMeta {
   icon: string;
@@ -21,6 +21,7 @@ export const ORIGIN_META: Record<RecordOrigin, RecordOriginMeta> = {
   api: { icon: "api", color: STATUS_COLORS.info },
   ext: { icon: "extension", color: CATEGORICAL_COLORS[3] },
   system: { icon: "settings", color: STATUS_COLORS.neutral },
+  automation: { icon: "bolt", color: STATUS_COLORS.neutral },
 };
 
 /** True for the origins `OriginChip` renders — every other value (web, null,

@@ -444,6 +444,31 @@ describe("HistoryTab — event detail lines", () => {
     expect(marked.map((el) => el.getAttribute("data-origin"))).toEqual(["mcp"]);
   });
 
+  it("shows the rule name for an automation event", async () => {
+    vi.mocked(api.get).mockResolvedValue([
+      event("e11", "card.updated", {
+        origin: "automation",
+        automation: { rule_id: "r-1", rule_name: "Nightly tidy" },
+        summary: "Tidied",
+      }),
+    ]);
+    const { container } = renderTab();
+    expect(await screen.findByText("Automation: Nightly tidy")).toBeInTheDocument();
+    expect(screen.queryByText("by Ann")).not.toBeInTheDocument();
+    expect(container.querySelector('[data-origin="automation"]')).not.toBeNull();
+  });
+
+  it("falls back to Automation without a rule name", async () => {
+    vi.mocked(api.get).mockResolvedValue([
+      event("e12", "card.updated", { origin: "automation", summary: "Tidied" }),
+    ]);
+    renderTab();
+    // The writer line and the origin chip both say it.
+    expect(await screen.findAllByText("Automation")).toHaveLength(2);
+    expect(screen.queryByText(/Automation:/)).not.toBeInTheDocument();
+    expect(screen.queryByText("by Ann")).not.toBeInTheDocument();
+  });
+
   it("renders an event recorded with no payload, and marks no channel on it", async () => {
     vi.mocked(api.get).mockResolvedValue([
       { ...event("e10", "card.teleported", {}), data: null },

@@ -992,7 +992,7 @@ export interface Comment {
 
 /** Computed provenance of a todo — which module produced it. Derived
  *  server-side from existing columns (see derive_origin in todo_service). */
-export type TodoOrigin = "ppm" | "risk" | "adr" | "soaw" | "bpm" | "extension" | "manual";
+export type TodoOrigin = "ppm" | "risk" | "adr" | "soaw" | "bpm" | "extension" | "automation" | "manual";
 
 export interface Todo {
   id: string;
@@ -3801,7 +3801,7 @@ export type RiskCategory =
   | "reputational"
   | "strategic";
 
-export type RiskSourceType = "manual" | "compliance" | "extension";
+export type RiskSourceType = "manual" | "compliance" | "extension" | "automation";
 
 export type RiskLevel = "critical" | "high" | "medium" | "low";
 
@@ -4917,8 +4917,10 @@ export interface LiveChangeSubjects {
   mcp: string;
   /** An installed extension. */
   ext: string;
-  /** A background job (an automation). */
+  /** A background job. */
   system: string;
+  /** A rule of the Automations feature. */
+  automation: string;
 }
 
 /** Which list a section reports: what hangs off the card but is not in it. */

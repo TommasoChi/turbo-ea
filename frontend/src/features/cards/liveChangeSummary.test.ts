@@ -358,7 +358,8 @@ describe("liveChangeSubject", () => {
     api: "An integration",
     mcp: "An AI assistant",
     ext: "An installed extension",
-    system: "An automation",
+    system: "A background job",
+    automation: "Automation",
   };
   const moved = (patch: Partial<Card>) =>
     changed({ updated_at: "2026-11-02T08:00:00Z", ...patch });
@@ -377,7 +378,8 @@ describe("liveChangeSubject", () => {
     ["api", "An integration"],
     ["mcp", "An AI assistant"],
     ["ext", "An installed extension"],
-    ["system", "An automation"],
+    ["system", "A background job"],
+    ["automation", "Automation"],
   ])("names the channel %s when no person is known", (via, expected) => {
     expect(liveChangeSubject(base, moved({ updated_via: via, updated_by_name: null }), subjects)).toBe(
       expected,
