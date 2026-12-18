@@ -46,7 +46,7 @@ If validation fails, stop recording and report the problem. A receipt does not a
 
 ## Specification iterations for Codex and Claude
 
-Keep the same run while refining a specification. Use the current receipt and a fresh event ID for each new action. The monitor can be offline while you record. The `check` command verifies the linked worktree and Git exclusions.
+Keep the same run while refining a specification. Use the current receipt and a fresh event ID for each new action. The monitor can be offline while you record. Before viewing draft labels, labelled waits or questions on an older monitor, update AREA-Workflow, restart its server and reload the page. Older readers can report these valid CSV v1 events as an invalid journal. The `check` command verifies the linked worktree and Git exclusions.
 
 | What actually happened | What to record |
 | --- | --- |
