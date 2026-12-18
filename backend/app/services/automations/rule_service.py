@@ -7,18 +7,13 @@ A route handler calls these and shapes the answer; nothing here knows about HTTP
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
-from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.relation_type import RelationType
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
-from app.models.tag import Tag
-from app.models.user import User
 from app.services.card_read_scope import CardReadScope
 
 from . import hidden_refs, model, repository
@@ -240,70 +235,31 @@ async def present(db: AsyncSession, scope: CardReadScope, rows: list[dict]) -> l
 # --- the words of the admin log --------------------------------------------------
 
 
-def _strings(node: Any) -> Iterable[str]:
-    if isinstance(node, str):
-        yield node
-    elif isinstance(node, dict):
-        for value in node.values():
-            yield from _strings(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _strings(value)
-
-
-def _uuids(texts: Iterable[str]) -> list[uuid.UUID]:
-    found = []
-    for text in texts:
-        try:
-            found.append(uuid.UUID(text))
-        except ValueError:
-            continue
-    return found
-
-
-async def _subject_labels(db: AsyncSession, subject_type: str) -> dict[str, str]:
-    """The labels of the subject type's fields, their select options and its subtypes."""
+async def definition_labels(db: AsyncSession, subject_type: str) -> dict[str, str]:
+    """Path to label of what a condition on the subject type can name and an admin labelled (its
+    fields, stakeholder roles and relation types), for the audit item builder. Nothing else: no
+    card, person, tag or id reaches the log."""
     labels: dict[str, str] = {}
-    subject = (
-        await db.execute(
-            select(CardType.fields_schema, CardType.subtypes).where(CardType.key == subject_type)
-        )
-    ).first()
-    for section in (subject.fields_schema if subject else None) or []:
+    sections = (
+        await db.execute(select(CardType.fields_schema).where(CardType.key == subject_type))
+    ).scalar_one_or_none()
+    for section in sections or []:
         for field in section.get("fields") or []:
             if field.get("key") and field.get("label"):
-                labels[field["key"]] = labels[f"attributes.{field['key']}"] = field["label"]
-            for choice in field.get("options") or []:
-                if isinstance(choice, dict) and choice.get("key") and choice.get("label"):
-                    labels[f"option:{field.get('key')}:{choice['key']}"] = choice["label"]
-    for sub in (subject.subtypes if subject else None) or []:
-        if isinstance(sub, dict) and sub.get("key") and sub.get("label"):
-            labels[f"subtype:{sub['key']}"] = sub["label"]
-    return labels
-
-
-async def definition_labels(
-    db: AsyncSession, subject_type: str, *definitions: dict
-) -> dict[str, str]:
-    """The label of every key and id the definitions hold, for the audit item builder."""
-    labels: dict[str, str] = {}
-    labels.update(await _subject_labels(db, subject_type))
-    for key, label in (await db.execute(select(CardType.key, CardType.label))).all():
-        labels[key] = label
-    for key, label in (await db.execute(select(RelationType.key, RelationType.label))).all():
-        labels[key] = labels[f"relations.{key}"] = label
+                labels[f"attributes.{field['key']}"] = field["label"]
     roles = await db.execute(
         select(StakeholderRoleDefinition.key, StakeholderRoleDefinition.label).where(
             StakeholderRoleDefinition.card_type_key == subject_type
         )
     )
-    for key, label in roles.all():
-        labels[key] = labels[f"stakeholders.{key}"] = label
-    ids = _uuids({s for d in definitions for s in _strings(d)})
-    if ids:
-        for table, column in ((Tag, Tag.name), (User, User.display_name), (Card, Card.name)):
-            for row_id, label in (
-                await db.execute(select(table.id, column).where(table.id.in_(ids)))
-            ).all():
-                labels[str(row_id)] = label
+    labels.update({f"stakeholders.{key}": label for key, label in roles.all()})
+    relations = await db.execute(
+        select(RelationType.key, RelationType.label).where(
+            or_(
+                RelationType.source_type_key == subject_type,
+                RelationType.target_type_key == subject_type,
+            )
+        )
+    )
+    labels.update({f"relations.{key}": label for key, label in relations.all()})
     return labels

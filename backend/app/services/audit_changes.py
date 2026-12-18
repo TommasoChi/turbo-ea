@@ -26,8 +26,7 @@ renamed/moved, changed, each in input order.
 from __future__ import annotations
 
 import json
-import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 AUDIT_ITEM_KINDS: frozenset[str] = frozenset(
@@ -1037,99 +1036,12 @@ def cap_items(items: list[dict[str, Any]], limit: int = 200) -> list[dict[str, A
 
 # ── Automation rules ──────────────────────────────────────────────────────
 
-_UUID_TEXT = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 _RULE_OPTIONS = ("once_per_subject", "reconcile")
-
-
-def _say(value: Any, labels: Mapping[str, str]) -> str | None:
-    """A value as a person reads it: its label, else itself, never an id nobody labelled."""
-    if value is None or isinstance(value, bool) or not isinstance(value, (str, int, float)):
-        return None
-    text = str(value)
-    if text in labels:
-        return str(labels[text])
-    return None if _UUID_TEXT.match(text) else text
-
-
-def _leaves(value: Any, depth: int = 0) -> list[Any]:
-    """The scalars inside a rule parameter; a stored definition is at most a few levels deep."""
-    if isinstance(value, Mapping):
-        inner: list[Any] = list(value.values())
-    elif isinstance(value, list):
-        inner = value
-    else:
-        return [value]
-    return [leaf for part in inner for leaf in _leaves(part, depth + 1)] if depth < 4 else []
-
-
-def _label(value: Any, labels: Mapping[str, str], scope: str = "") -> str | None:
-    """The label of a key (looked up under ``scope`` first: ``option:<field>:`` or ``subtype:``)."""
-    if scope and isinstance(value, str) and (hit := labels.get(f"{scope}{value}")):
-        return str(hit)
-    return _say(value, labels)
-
-
-def _words(value: Any, labels: Mapping[str, str], scope: str = "") -> list[str]:
-    """Every leaf of a rule parameter as a label or as the author's own text."""
-    return [w for leaf in _leaves(value) if (w := _label(leaf, labels, scope))]
 
 
 def _code(value: Any) -> str | None:
     """A system enumeration value, passed through as the code it is."""
     return value if isinstance(value, str) else None
-
-
-def _codes(value: Any) -> list[str]:
-    return [c for leaf in _leaves(value) if (c := _code(leaf))]
-
-
-def _number(value: Any) -> int | None:
-    try:
-        return int(value) if value not in (None, "") and not isinstance(value, bool) else None
-    except (TypeError, ValueError):
-        return None
-
-
-#: Condition fields whose value is a system enumeration (a code), not something an admin named.
-_CODE_FIELDS = frozenset({"lifecycle.phase", "approval_status", "eol.status", "eol.source"})
-_CODE_OPS = frozenset({"entered_phase", "left_phase"})
-#: Action parameters that hold a system enumeration, each travelling in an arg of its own name.
-_CODE_PARAMS = frozenset({"phase", "mode", "category", "probability", "impact"})
-#: Action parameters that name something an admin defined: sent as its label.
-_LABEL_PARAMS = frozenset({"card_type", "relation_type", "role"})
-_FLAG_PARAMS = frozenset({"confirm", "cascade_children"})
-_DATE_PARAMS = frozenset({"date", "due"})
-_PERSON_PARAMS = frozenset({"assignee", "owner"})
-
-
-def _date_args(name: str, spec: Any) -> dict[str, Any]:
-    """``<name>_kind`` (today / today_plus / fixed), ``<name>_days`` and ``<name>_value`` (ISO)."""
-    if isinstance(spec, str) and spec:
-        return {f"{name}_kind": "fixed", f"{name}_value": spec[:10]}
-    if not isinstance(spec, Mapping):
-        return {}
-    kind = spec.get("kind", "fixed")
-    return {
-        f"{name}_kind": _code(kind),
-        f"{name}_days": _number(spec.get("days")) if kind == "today_plus" else None,
-        f"{name}_value": _code(spec.get("date")),
-    }
-
-
-def _ref_args(name: str, ref: Any, labels: Mapping[str, str], *, person: bool) -> dict[str, Any]:
-    """A person (``<name>_kind``, ``_user``, ``_role``) or a card (``<name>_kind``, ``_card``,
-    ``_relation``) reference: the kind is a code, the rest labels; an id nobody labelled is
-    dropped."""
-    if not isinstance(ref, Mapping):
-        return {}
-    args: dict[str, Any] = {f"{name}_kind": _code(ref.get("kind"))}
-    if person:
-        args[f"{name}_user"] = _say(ref.get("user_id"), labels)
-        args[f"{name}_role"] = _say(ref.get("role"), labels)
-    else:
-        args[f"{name}_card"] = _say(ref.get("card_id"), labels)
-        args[f"{name}_relation"] = _say(ref.get("relation_type"), labels)
-    return args
 
 
 def _same_json(a: Any, b: Any) -> bool:
@@ -1177,13 +1089,6 @@ def _condition_rows(group: Any) -> list[dict]:
     return rows
 
 
-def _trigger_parts(trigger: Any, labels: Mapping[str, str]) -> tuple[Any, str | None]:
-    """The trigger's kind (a code) and what narrows it: the cron expression or the relation type's
-    label."""
-    trigger = _as_dict(trigger)
-    return trigger.get("kind"), trigger.get("cron") or _say(trigger.get("relation_type"), labels)
-
-
 def _field_args(path: Any, labels: Mapping[str, str]) -> dict[str, Any]:
     """``field`` (the label an admin gave it) or, for a built-in field, ``field_code``."""
     text = str(path or "")
@@ -1195,157 +1100,33 @@ def _action_list(value: Any) -> list[Mapping[str, Any]]:
     return [a for a in _as_list(value) if isinstance(a, Mapping)]
 
 
-_ParamArgs = Callable[[str, Any, Mapping[str, str], Mapping[str, Any]], dict[str, Any]]
-
-
-def _arg_field(
-    param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]
-) -> dict:
-    return _field_args(value, labels)
-
-
-def _arg_value(
-    param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]
-) -> dict:
-    return {"value": _words(value, labels, f"option:{action.get('field')}:") or None}
-
-
-def _arg_code(param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]) -> dict:
-    return {param: _code(value)}
-
-
-def _arg_date(param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]) -> dict:
-    return _date_args(param, value)
-
-
-def _arg_person(
-    param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]
-) -> dict:
-    return _ref_args(param, value, labels, person=True)
-
-
-def _arg_card(param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]) -> dict:
-    return _ref_args(param, value, labels, person=False)
-
-
-def _arg_tags(param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]) -> dict:
-    return {"tags": _words(value, labels) or None}
-
-
-def _arg_subtype(
-    param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]
-) -> dict:
-    return {"subtype": _label(value, labels, "subtype:")}
-
-
-def _arg_label(
-    param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]
-) -> dict:
-    return {param: _label(value, labels)}
-
-
-def _arg_text(param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]) -> dict:
-    return {param: _code(value) or None}
-
-
-def _arg_flag(param: str, value: Any, labels: Mapping[str, str], action: Mapping[str, Any]) -> dict:
-    return {param: value if isinstance(value, bool) else None}
-
-
-_PARAM_ARGS: dict[str, _ParamArgs] = {
-    "field": _arg_field,
-    "value": _arg_value,
-    "target": _arg_card,
-    "tag_ids": _arg_tags,
-    "subtype": _arg_subtype,
-    **dict.fromkeys(_CODE_PARAMS, _arg_code),
-    **dict.fromkeys(_DATE_PARAMS, _arg_date),
-    **dict.fromkeys(_PERSON_PARAMS, _arg_person),
-    **dict.fromkeys(_LABEL_PARAMS, _arg_label),
-    **dict.fromkeys(_FLAG_PARAMS, _arg_flag),
-}
-
-
-def _action_args(action: Mapping[str, Any], labels: Mapping[str, str]) -> dict[str, Any]:
-    """What an action does, one arg per parameter: a system enumeration as a code under the
-    parameter's own name, a date as ``<name>_kind`` / ``_days`` / ``_value``, a person or card
-    reference as ``<name>_kind`` plus labels, everything an admin named as a label, the author's
-    templates as text."""
-    args: dict[str, Any] = {}
-    for param, value in action.items():
-        build = _PARAM_ARGS.get(param) or (_arg_text if param.endswith("template") else None)
-        if build:
-            args.update(build(param, value, labels, action))
-    return args
-
-
-def _value_args(row: Mapping[str, Any], labels: Mapping[str, str], prefix: str = "") -> dict:
-    """A condition's value: ``value_code`` for a system enumeration (a phase, an approval status,
-    an end-of-life status or source), else ``value`` as labels and the author's own text."""
-    path = str(row.get("field") or "").removeprefix("change.")
-    if path in _CODE_FIELDS or row.get("op") in _CODE_OPS:
-        return {f"{prefix}value_code": _codes(row.get("value"))}
-    scope = "subtype:" if path == "subtype" else f"option:{path.removeprefix('attributes.')}:"
-    return {f"{prefix}value": _words(row.get("value"), labels, scope)}
-
-
 def _condition_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[str, Any]]:
-    def one(kind: str, row: Mapping[str, Any]) -> dict[str, Any]:
-        return item(
-            kind,
-            **_field_args(row.get("field"), labels),
-            operator=_code(row.get("op")),
-            **{k: v or None for k, v in _value_args(row, labels).items()},
-            group=_code(row.get("group")),
-        )
-
     added, removed, changed = _diff(
         _condition_rows(old), _condition_rows(new), lambda row: row.get("field")
     )
-    items = [one("automation.condition_added", row) for row in added]
-    items += [one("automation.condition_removed", row) for row in removed]
-    for was, now in changed:
-        regrouped = (
-            {"old_group": _code(was.get("group")), "new_group": _code(now.get("group"))}
-            if was.get("group") != now.get("group")
-            else {}
-        )
-        items.append(
-            item(
-                "automation.condition_changed",
-                **_field_args(now.get("field"), labels),
-                old_operator=_code(was.get("op")),
-                new_operator=_code(now.get("op")),
-                **_value_args(was, labels, "old_"),
-                **_value_args(now, labels, "new_"),
-                **regrouped,
-            )
-        )
-    return items
+    return [
+        *(item("automation.condition_added", **_field_args(r.get("field"), labels)) for r in added),
+        *(
+            item("automation.condition_removed", **_field_args(r.get("field"), labels))
+            for r in removed
+        ),
+        *(
+            item("automation.condition_changed", **_field_args(now.get("field"), labels))
+            for _, now in changed
+        ),
+    ]
 
 
-def _action_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[str, Any]]:
+def _action_items(old: Any, new: Any) -> list[dict[str, Any]]:
     before, after = _action_list(old), _action_list(new)
     added, removed, changed = _diff(before, after, lambda a: a.get("kind"))
-    items = [
-        item("automation.action_added", action=_code(a.get("kind")), **_action_args(a, labels))
-        for a in added
-    ]
+    items = [item("automation.action_added", action=_code(a.get("kind"))) for a in added]
+    items += [item("automation.action_removed", action=_code(a.get("kind"))) for a in removed]
     items += [
-        item("automation.action_removed", action=_code(a.get("kind")), **_action_args(a, labels))
-        for a in removed
+        item("automation.action_changed", action=_code(now.get("kind"))) for _, now in changed
     ]
-    for was, now in changed:
-        a, b = _action_args(was, labels), _action_args(now, labels)
-        edits: dict[str, Any] = {}
-        for name in sorted({*a, *b}):
-            if a.get(name) != b.get(name):
-                edits[f"old_{name}"], edits[f"new_{name}"] = a.get(name), b.get(name)
-        items.append(item("automation.action_changed", action=_code(now.get("kind")), **edits))
     if _reordered(before, after, added, removed, changed):
-        items.append(
-            item("automation.actions_reordered", order=[_code(a.get("kind")) for a in after])
-        )
+        items.append(item("automation.actions_reordered"))
     return items
 
 
@@ -1374,27 +1155,18 @@ def _reordered(
 def automation_rule_items(
     before: Any, after: Any, labels: Mapping[str, str]
 ) -> list[dict[str, Any]]:
-    """What changed between two versions of a rule's definition (trigger, conditions, actions,
-    options), in words. ``labels`` maps the keys and ids the definition holds (field paths, roles,
-    relation types, tags, people, cards) to their labels; an id with no label is left out."""
+    """Which part of a rule's definition changed (trigger, a condition's field, an action by its
+    kind, the order of the actions, an option), never what its parameters hold. ``labels`` maps a
+    field path to the label an admin gave it."""
     old, new = _as_dict(before), _as_dict(after)
     items: list[dict[str, Any]] = []
-    (was_kind, was_detail), (now_kind, now_detail) = (
-        _trigger_parts(old.get("trigger"), labels),
-        _trigger_parts(new.get("trigger"), labels),
-    )
-    if (was_kind, was_detail) != (now_kind, now_detail):
+    was, now = _as_dict(old.get("trigger")), _as_dict(new.get("trigger"))
+    if not _same_json(was, now):
         items.append(
-            item(
-                "automation.trigger_changed",
-                old_kind=was_kind,
-                new_kind=now_kind,
-                old_detail=was_detail,
-                new_detail=now_detail,
-            )
+            item("automation.trigger_changed", old_kind=was.get("kind"), new_kind=now.get("kind"))
         )
     items += _condition_items(old.get("conditions"), new.get("conditions"), labels)
-    items += _action_items(old.get("actions"), new.get("actions"), labels)
+    items += _action_items(old.get("actions"), new.get("actions"))
     was_options, now_options = _as_dict(old.get("options")), _as_dict(new.get("options"))
     for name in _RULE_OPTIONS:
         was_flag, now_flag = bool(was_options.get(name, True)), bool(now_options.get(name, True))

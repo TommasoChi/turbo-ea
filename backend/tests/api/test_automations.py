@@ -566,7 +566,7 @@ async def test_the_update_entry_describes_what_changed_in_words(client, world, d
     assert condition["field"] == "Notes"  # the field's label, not attributes.notes
 
 
-async def test_the_update_entry_carries_codes_and_labels_in_separate_args(client, world, db):
+async def test_the_update_entry_names_the_parts_without_their_values(client, world, db):
     rule = await make_rule(client, world)
     body = rule_body(
         conditions={
@@ -592,15 +592,89 @@ async def test_the_update_entry_carries_codes_and_labels_in_separate_args(client
             select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.updated")
         )
     ).scalar_one()
-    items = {(i["kind"], i.get("field_code")): i for i in entry.details["items"]}
-    assert items[("automation.condition_added", "subtype")]["value"] == ["Web"]
-    assert items[("automation.condition_added", "lifecycle.phase")]["value_code"] == ["active"]
-    added = [i for i in entry.details["items"] if i["kind"] == "automation.action_added"]
-    by_action = {i["action"]: i for i in added}
-    assert by_action["set_lifecycle_date"]["date_kind"] == "today_plus"
-    assert by_action["set_lifecycle_date"]["date_days"] == 7
-    assert by_action["set_subtype"]["subtype"] == "Web"
-    assert not any("detail" in i for i in added)
+    assert entry.details["items"] == [
+        {"kind": "automation.condition_added", "field_code": "subtype"},
+        {"kind": "automation.condition_added", "field_code": "lifecycle.phase"},
+        {"kind": "automation.action_added", "action": "set_lifecycle_date"},
+        {"kind": "automation.action_added", "action": "set_subtype"},
+        {"kind": "automation.action_removed", "action": "set_field"},
+    ]
+
+
+async def _updated_items(db) -> list[dict]:
+    entry = (
+        await db.execute(
+            select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.updated")
+        )
+    ).scalar_one()
+    return entry.details["items"]
+
+
+async def test_a_condition_on_a_role_or_a_relation_type_is_logged_by_its_label(client, world, db):
+    rule = await make_rule(client, world)
+    members = [
+        {"field": "stakeholders.owner", "op": "has_nobody"},
+        {"field": "relations.app_to_secret", "op": "has_none"},
+    ]
+    body = rule_body(conditions={"mode": "all", "members": members})
+    resp = await client.put(f"{URL}/rules/{rule['id']}", json=body, headers=world.headers["admin"])
+    assert resp.status_code == 200, resp.text
+    assert await _updated_items(db) == [
+        {"kind": "automation.condition_added", "field": "Owner"},
+        {"kind": "automation.condition_added", "field": "uses"},
+    ]
+
+
+async def test_a_built_in_field_never_takes_the_label_of_an_attribute_with_its_key(
+    client, world, db
+):
+    from app.models.card_type import CardType
+
+    card_type = (
+        await db.execute(select(CardType).where(CardType.key == "Application"))
+    ).scalar_one()
+    card_type.fields_schema = [
+        {"section": "General", "fields": [{"key": "description", "type": "text", "label": "Blurb"}]}
+    ]
+    await db.flush()
+    rule = await make_rule(client, world)
+    members = [{"field": "description", "op": "is_empty"}]
+    body = rule_body(conditions={"mode": "all", "members": members})
+    resp = await client.put(f"{URL}/rules/{rule['id']}", json=body, headers=world.headers["admin"])
+    assert resp.status_code == 200, resp.text
+    assert await _updated_items(db) == [
+        {"kind": "automation.condition_added", "field_code": "description"}
+    ]
+
+
+async def test_the_update_entry_holds_no_card_name_person_name_or_id(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault Zeta")
+    ada = world.users["manager"]
+    actions = [
+        {
+            "kind": "link_relation",
+            "relation_type": "app_to_secret",
+            "target": {"kind": "card", "card_id": str(secret.id)},
+        },
+        *stakeholder_actions(ada.id),
+    ]
+    rule = await make_rule(client, world)
+    body = rule_body(actions=actions)
+    resp = await client.put(f"{URL}/rules/{rule['id']}", json=body, headers=world.headers["admin"])
+    assert resp.status_code == 200, resp.text
+    entry = (
+        await db.execute(
+            select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.updated")
+        )
+    ).scalar_one()
+    assert entry.details["items"] == [
+        {"kind": "automation.action_added", "action": "link_relation"},
+        {"kind": "automation.action_added", "action": "assign_stakeholder"},
+        {"kind": "automation.action_removed", "action": "set_field"},
+    ]
+    text = repr(entry.details["items"])
+    for leaked in ("Vault Zeta", ada.display_name, str(secret.id), str(ada.id)):
+        assert leaked not in text
 
 
 # --- holds of a role-granting rule -----------------------------------------------------

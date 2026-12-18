@@ -1458,14 +1458,7 @@ def test_portal_filter_items_label_each_side_with_its_own_roles():
 
 # ── Automations rules ─────────────────────────────────────────────────────
 
-_RULE_LABELS = {
-    "attributes.notes": "Notes",
-    "notes": "Notes",
-    "owner": "Owner",
-    "app_to_secret": "uses",
-    "Secret": "Secret",
-    "11111111-1111-1111-1111-111111111111": "Ada",
-}
+_RULE_LABELS = {"attributes.notes": "Notes", "notes": "Notes"}
 
 
 def _rule(trigger=None, members=None, actions=None, options=None, mode="all"):
@@ -1500,122 +1493,114 @@ def test_an_unchanged_rule_has_no_items():
     assert _rule_items({}, {}) == []
 
 
-def test_automation_trigger_changed():
+def test_automation_trigger_changed_names_the_two_kinds_only():
     items = _rule_items(
         _rule(trigger={"kind": "card.created"}),
         _rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}),
     )
     assert items == [
-        {
-            "kind": "automation.trigger_changed",
-            "old_kind": "card.created",
-            "new_kind": "schedule",
-            "new_detail": "0 3 * * *",
-        }
+        {"kind": "automation.trigger_changed", "old_kind": "card.created", "new_kind": "schedule"}
     ]
 
 
-def test_automation_trigger_names_the_relation_type_by_its_label():
+def test_a_cron_only_change_keeps_the_same_kind_on_both_sides():
     items = _rule_items(
-        _rule(trigger={"kind": "relation.created", "relation_type": "app_to_secret"}),
-        _rule(trigger={"kind": "relation.deleted", "relation_type": "app_to_secret"}),
+        _rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}),
+        _rule(trigger={"kind": "schedule", "cron": "0 4 * * *"}),
+    )
+    assert items == [
+        {"kind": "automation.trigger_changed", "old_kind": "schedule", "new_kind": "schedule"}
+    ]
+
+
+def test_a_relation_type_change_of_the_trigger_is_a_trigger_change():
+    items = _rule_items(
+        _rule(trigger={"kind": "relation.created", "relation_type": "a_to_b"}),
+        _rule(trigger={"kind": "relation.created", "relation_type": "a_to_c"}),
     )
     assert items == [
         {
             "kind": "automation.trigger_changed",
             "old_kind": "relation.created",
-            "new_kind": "relation.deleted",
-            "old_detail": "uses",
-            "new_detail": "uses",
+            "new_kind": "relation.created",
         }
     ]
 
 
-def test_automation_condition_added_and_removed():
+def test_automation_condition_added_and_removed_name_the_field_only():
     row = {"field": "attributes.notes", "op": "is", "value": "x"}
-    added = _rule_items(_rule(), _rule(members=[row]))
-    assert added == [
-        {
-            "kind": "automation.condition_added",
-            "field": "Notes",
-            "operator": "is",
-            "value": ["x"],
-            "group": "all",
-        }
+    assert _rule_items(_rule(), _rule(members=[row])) == [
+        {"kind": "automation.condition_added", "field": "Notes"}
     ]
-    removed = _rule_items(_rule(members=[row]), _rule())
-    assert [i["kind"] for i in removed] == ["automation.condition_removed"]
-    assert removed[0]["field"] == "Notes"
+    assert _rule_items(_rule(members=[row]), _rule()) == [
+        {"kind": "automation.condition_removed", "field": "Notes"}
+    ]
 
 
-def test_automation_condition_changed_pairs_the_same_field():
+def test_automation_condition_changed_pairs_the_same_field_without_values():
     before = _rule(members=[{"field": "attributes.notes", "op": "is", "value": "x"}])
     after = _rule(members=[{"field": "attributes.notes", "op": "contains", "value": "y"}])
     assert _rule_items(before, after) == [
-        {
-            "kind": "automation.condition_changed",
-            "field": "Notes",
-            "old_operator": "is",
-            "new_operator": "contains",
-            "old_value": ["x"],
-            "new_value": ["y"],
-        }
+        {"kind": "automation.condition_changed", "field": "Notes"}
     ]
 
 
-def test_a_nested_condition_reports_its_group_mode():
-    row = {"field": "name", "op": "is_empty"}
-    after = _rule(members=[{"mode": "any", "members": [row]}])
-    [added] = _rule_items(_rule(), after)
-    assert added["group"] == "any"
-    # A built-in field travels as its code, for the frontend to label.
-    assert added["field_code"] == "name" and "field" not in added
+def test_a_built_in_field_travels_as_its_code():
+    row = {"field": "lifecycle.phase", "op": "is", "value": "active"}
+    assert _rule_items(_rule(), _rule(members=[row])) == [
+        {"kind": "automation.condition_added", "field_code": "lifecycle.phase"}
+    ]
 
 
-def test_a_root_mode_change_is_reported():
+def test_a_change_prefixed_field_is_labelled_without_its_prefix():
+    row = {"field": "change.attributes.notes", "op": "changed_to", "value": "x"}
+    assert _rule_items(_rule(), _rule(members=[row])) == [
+        {"kind": "automation.condition_added", "field": "Notes"}
+    ]
+
+
+def test_a_root_mode_change_is_a_condition_change_on_that_field():
     row = {"field": "name", "op": "is_empty"}
     items = _rule_items(_rule(members=[row], mode="all"), _rule(members=[row], mode="any"))
-    assert items == [
-        {
-            "kind": "automation.condition_changed",
-            "field_code": "name",
-            "old_operator": "is_empty",
-            "new_operator": "is_empty",
-            "old_value": [],
-            "new_value": [],
-            "old_group": "all",
-            "new_group": "any",
-        }
-    ]
+    assert items == [{"kind": "automation.condition_changed", "field_code": "name"}]
 
 
-def test_automation_action_added_and_removed_use_labels():
-    action = {"kind": "set_field", "field": "notes", "value": "seen"}
-    added = _rule_items(
-        _rule(actions=[{"kind": "stop"}]), _rule(actions=[{"kind": "stop"}, action])
+def test_several_changed_conditions_on_one_field_give_one_item_each():
+    before = _rule(
+        members=[
+            {"field": "name", "op": "is", "value": "a"},
+            {"field": "name", "op": "is", "value": "b"},
+        ]
     )
-    assert added == [
-        {
-            "kind": "automation.action_added",
-            "action": "set_field",
-            "field": "Notes",
-            "value": ["seen"],
-        }
+    after = _rule(
+        members=[
+            {"field": "name", "op": "is", "value": "c"},
+            {"field": "name", "op": "is", "value": "d"},
+        ]
+    )
+    assert (
+        _rule_items(before, after)
+        == [{"kind": "automation.condition_changed", "field_code": "name"}] * 2
+    )
+
+
+def test_automation_action_added_and_removed_name_the_action_only():
+    action = {"kind": "set_field", "field": "notes", "value": "seen"}
+    stop = {"kind": "stop"}
+    assert _rule_items(_rule(actions=[stop]), _rule(actions=[stop, action])) == [
+        {"kind": "automation.action_added", "action": "set_field"}
     ]
-    removed = _rule_items(_rule(actions=[action]), _rule(actions=[{"kind": "stop"}]))
-    assert [i["kind"] for i in removed] == ["automation.action_added", "automation.action_removed"]
+    assert _rule_items(_rule(actions=[action]), _rule(actions=[stop])) == [
+        {"kind": "automation.action_added", "action": "stop"},
+        {"kind": "automation.action_removed", "action": "set_field"},
+    ]
 
 
-def test_automation_action_changed_pairs_the_same_kind():
+def test_an_action_whose_parameters_changed_is_named_by_its_kind_only():
     before = _rule(actions=[{"kind": "set_field", "field": "notes", "value": "a"}])
     after = _rule(actions=[{"kind": "set_field", "field": "notes", "value": "b"}])
     assert _rule_items(before, after) == [
-        {
-            "kind": "automation.action_changed",
-            "action": "set_field",
-            "old_value": ["a"],
-            "new_value": ["b"],
-        }
+        {"kind": "automation.action_changed", "action": "set_field"}
     ]
 
 
@@ -1634,27 +1619,6 @@ def test_automation_option_changed():
     ]
 
 
-def test_automation_rule_items_use_labels():
-    ada = "11111111-1111-1111-1111-111111111111"
-    stray = "22222222-2222-2222-2222-222222222222"
-    assign = {
-        "kind": "assign_stakeholder",
-        "role": "owner",
-        "assignee": {"kind": "user", "user_id": ada},
-    }
-    unknown = {
-        "kind": "link_relation",
-        "relation_type": "app_to_secret",
-        "target": {"kind": "card", "card_id": stray},
-    }
-    items = _rule_items(_rule(), _rule(actions=[assign, unknown]))
-    text = repr(items)
-    assert "Owner" in text and "Ada" in text and "uses" in text
-    # An id with no label is never written to the log.
-    assert ada not in text and stray not in text
-    assert "owner" not in text.replace("Owner", "")
-
-
 def test_automation_rule_items_never_raise_on_malformed_input():
     assert (
         _rule_items({"actions": "x", "conditions": 3}, {"actions": [None, 4], "trigger": []}) == []
@@ -1662,31 +1626,33 @@ def test_automation_rule_items_never_raise_on_malformed_input():
     assert ac.automation_rule_items(None, None, {}) == []
 
 
-def test_every_automation_item_value_is_flat_and_no_free_text_mixes_a_code():
-    row = {"field": "attributes.notes", "op": "is", "value": "x"}
-    action = {"kind": "set_field", "field": "notes", "value": "seen"}
-    items = _rule_items(
-        _rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}, members=[row], actions=[action]),
-        _rule(
-            trigger={"kind": "card.created"},
-            members=[{**row, "op": "contains"}],
-            actions=[{"kind": "stop"}, action],
-        ),
-    )
+def test_no_parameter_value_reaches_an_automation_item():
+    ada = "11111111-1111-1111-1111-111111111111"
+    assign = {
+        "kind": "assign_stakeholder",
+        "role": "owner",
+        "assignee": {"kind": "user", "user_id": ada},
+    }
+    link = {
+        "kind": "link_relation",
+        "relation_type": "app_to_secret",
+        "target": {"kind": "card", "card_id": "22222222-2222-2222-2222-222222222222"},
+    }
+    row = {"field": "attributes.notes", "op": "is", "value": "secret-text"}
+    items = _rule_items(_rule(), _rule(members=[row], actions=[assign, link]))
     assert items
+    text = repr(items)
+    for leaked in (ada, "22222222", "secret-text", "owner", "app_to_secret"):
+        assert leaked not in text
     for entry in items:
         assert entry["kind"] in AUDIT_ITEM_KINDS
-        for key, value in entry.items():
-            assert ac._is_flat(value), (key, value)
-        # "<code> <label>" strings are gone: a scalar is a lone code or a lone label.
-        for value in (v for k, v in entry.items() if k != "kind" and isinstance(v, str)):
-            assert " " not in value or value in ("0 3 * * *",)
+        assert all(ac._is_flat(v) for v in entry.values())
 
 
-def test_reordering_actions_is_one_item_with_the_new_order():
+def test_reordering_actions_is_one_item_without_args():
     stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
     assert _rule_items(_rule(actions=[mark, stop]), _rule(actions=[stop, mark])) == [
-        {"kind": "automation.actions_reordered", "order": ["stop", "set_field"]}
+        {"kind": "automation.actions_reordered"}
     ]
     assert _rule_items(_rule(actions=[mark, stop]), _rule(actions=[mark, stop])) == []
 
@@ -1702,13 +1668,8 @@ def test_a_list_both_reordered_and_edited_reports_both():
     before = _rule(actions=[{"kind": "set_field", "field": "notes", "value": "a"}, stop])
     after = _rule(actions=[stop, {"kind": "set_field", "field": "notes", "value": "b"}])
     assert _rule_items(before, after) == [
-        {
-            "kind": "automation.action_changed",
-            "action": "set_field",
-            "old_value": ["a"],
-            "new_value": ["b"],
-        },
-        {"kind": "automation.actions_reordered", "order": ["stop", "set_field"]},
+        {"kind": "automation.action_changed", "action": "set_field"},
+        {"kind": "automation.actions_reordered"},
     ]
 
 
@@ -1716,230 +1677,3 @@ def test_an_added_action_in_front_is_not_a_reorder():
     stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
     items = _rule_items(_rule(actions=[mark]), _rule(actions=[stop, mark]))
     assert [i["kind"] for i in items] == ["automation.action_added"]
-
-
-# One item per case: every system enumeration travels in an arg of its own, named after the
-# parameter, and ``detail`` / ``value`` hold labels and author text only.
-_TAG = "33333333-3333-3333-3333-333333333333"
-_AUDIT_LABELS = {
-    **_RULE_LABELS,
-    _TAG: "Core",
-    "tier": "Tier",
-    "attributes.tier": "Tier",
-    "option:tier:gold": "Gold",
-    "subtype:web": "Web app",
-}
-
-
-def _added(action, labels=None):
-    [only] = _rule_items(
-        _rule(), _rule(actions=[{"kind": "stop"}, action]), labels or _AUDIT_LABELS
-    )
-    return only
-
-
-@pytest.mark.parametrize(
-    ("action", "args"),
-    [
-        (
-            {"kind": "set_tags", "tag_ids": [_TAG], "mode": "replace"},
-            {"mode": "replace", "tags": ["Core"]},
-        ),
-        (
-            {
-                "kind": "set_lifecycle_date",
-                "phase": "active",
-                "date": {"kind": "today_plus", "days": 7},
-            },
-            {"phase": "active", "date_kind": "today_plus", "date_days": 7},
-        ),
-        (
-            {
-                "kind": "set_lifecycle_date",
-                "phase": "phaseOut",
-                "date": {"kind": "fixed", "date": "2027-01-31"},
-            },
-            {"phase": "phaseOut", "date_kind": "fixed", "date_value": "2027-01-31"},
-        ),
-        (
-            {"kind": "set_lifecycle_date", "phase": "plan", "date": "2027-02-01"},
-            {"phase": "plan", "date_kind": "fixed", "date_value": "2027-02-01"},
-        ),
-        (
-            {
-                "kind": "assign_stakeholder",
-                "role": "owner",
-                "assignee": {"kind": "role_holder", "role": "owner"},
-            },
-            {"role": "Owner", "assignee_kind": "role_holder", "assignee_role": "Owner"},
-        ),
-        (
-            {
-                "kind": "assign_stakeholder",
-                "role": "owner",
-                "assignee": {"kind": "user", "user_id": "11111111-1111-1111-1111-111111111111"},
-            },
-            {"role": "Owner", "assignee_kind": "user", "assignee_user": "Ada"},
-        ),
-        (
-            {
-                "kind": "link_relation",
-                "relation_type": "app_to_secret",
-                "target": {"kind": "related", "relation_type": "app_to_secret"},
-            },
-            {"relation_type": "uses", "target_kind": "related", "target_relation": "uses"},
-        ),
-        (
-            {"kind": "set_parent", "target": {"kind": "parent"}},
-            {"target_kind": "parent"},
-        ),
-        (
-            {
-                "kind": "create_risk",
-                "title_template": "Risk {{name}}",
-                "category": "security",
-                "probability": "high",
-                "impact": "low",
-                "owner": {"kind": "actor"},
-            },
-            {
-                "title_template": "Risk {{name}}",
-                "category": "security",
-                "probability": "high",
-                "impact": "low",
-                "owner_kind": "actor",
-            },
-        ),
-        (
-            {
-                "kind": "create_todo",
-                "description_template": "Review",
-                "assignee": {"kind": "parent_role_holder", "role": "owner"},
-                "due": {"kind": "today_plus", "days": 3},
-            },
-            {
-                "description_template": "Review",
-                "assignee_kind": "parent_role_holder",
-                "assignee_role": "Owner",
-                "due_kind": "today_plus",
-                "due_days": 3,
-            },
-        ),
-        (
-            {"kind": "set_name", "template": "{{name}} (old)", "mode": "prefix"},
-            {"template": "{{name}} (old)", "mode": "prefix"},
-        ),
-        (
-            {
-                "kind": "create_related_card",
-                "card_type": "Secret",
-                "name_template": "Vault of {{name}}",
-                "relation_type": "app_to_secret",
-                "subtype": "web",
-            },
-            {
-                "card_type": "Secret",
-                "name_template": "Vault of {{name}}",
-                "relation_type": "uses",
-                "subtype": "Web app",
-            },
-        ),
-        (
-            {"kind": "set_subtype", "subtype": "web"},
-            {"subtype": "Web app"},
-        ),
-        (
-            {"kind": "set_field", "field": "tier", "value": "gold"},
-            {"field": "Tier", "value": ["Gold"]},
-        ),
-        (
-            {"kind": "archive_card", "confirm": True, "cascade_children": False},
-            {"confirm": True, "cascade_children": False},
-        ),
-        (
-            {"kind": "clear_field", "field": "tier"},
-            {"field": "Tier"},
-        ),
-    ],
-    ids=[
-        "set_tags",
-        "lifecycle_today_plus",
-        "lifecycle_fixed",
-        "lifecycle_iso",
-        "assign_role_holder",
-        "assign_user",
-        "link_related",
-        "set_parent",
-        "create_risk",
-        "create_todo",
-        "set_name",
-        "create_related_card",
-        "set_subtype",
-        "set_field_option",
-        "archive",
-        "clear_field",
-    ],
-)
-def test_every_action_parameter_travels_in_an_arg_named_after_it(action, args):
-    got = _added(action)
-    assert got == {"kind": "automation.action_added", "action": action["kind"], **args}
-    assert "detail" not in got
-    for value in got.values():
-        assert ac._is_flat(value)
-
-
-@pytest.mark.parametrize(
-    ("row", "args"),
-    [
-        (
-            {"field": "lifecycle.phase", "op": "is", "value": "active"},
-            {"field_code": "lifecycle.phase", "value_code": ["active"]},
-        ),
-        (
-            {"field": "approval_status", "op": "is", "value": "APPROVED"},
-            {"field_code": "approval_status", "value_code": ["APPROVED"]},
-        ),
-        (
-            {"field": "eol.status", "op": "is_one_of", "value": ["eol", "approaching"]},
-            {"field_code": "eol.status", "value_code": ["eol", "approaching"]},
-        ),
-        (
-            {"field": "attributes.tier", "op": "is", "value": "gold"},
-            {"field": "Tier", "value": ["Gold"]},
-        ),
-        (
-            {"field": "subtype", "op": "is", "value": "web"},
-            {"field_code": "subtype", "value": ["Web app"]},
-        ),
-        (
-            {"field": "tags", "op": "has_all", "value": [_TAG]},
-            {"field_code": "tags", "value": ["Core"]},
-        ),
-    ],
-    ids=["phase", "approval", "eol", "select_option", "subtype", "tags"],
-)
-def test_a_condition_value_is_a_code_or_a_label_never_a_mix(row, args):
-    [only] = _rule_items(_rule(), _rule(members=[row]), _AUDIT_LABELS)
-    assert only == {
-        "kind": "automation.condition_added",
-        "operator": row["op"],
-        "group": "all",
-        **args,
-    }
-
-
-def test_a_changed_system_value_is_reported_as_codes():
-    before = _rule(members=[{"field": "lifecycle.phase", "op": "is", "value": "plan"}])
-    after = _rule(members=[{"field": "lifecycle.phase", "op": "is", "value": "active"}])
-    [only] = _rule_items(before, after)
-    assert only["old_value_code"] == ["plan"] and only["new_value_code"] == ["active"]
-    assert "old_value" not in only and "new_value" not in only
-
-
-def test_a_condition_on_a_change_of_a_system_field_uses_codes():
-    row = {"field": "change.lifecycle.phase", "op": "changed_to", "value": "active"}
-    [only] = _rule_items(
-        _rule(trigger={"kind": "card.updated"}),
-        _rule(trigger={"kind": "card.updated"}, members=[row]),
-    )
-    assert only["value_code"] == ["active"] and "value" not in only

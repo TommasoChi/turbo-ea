@@ -116,9 +116,7 @@ async def _record_saved(db: AsyncSession, user: User, saved: dict, before: dict 
             "old": await audit_labels.card_type_label(db, before["subject_type"]),
             "new": card_type,
         }
-    labels = await rule_service.definition_labels(
-        db, saved["subject_type"], before["definition"], saved["definition"]
-    )
+    labels = await rule_service.definition_labels(db, saved["subject_type"])
     items = changes_of.cap_items(
         changes_of.automation_rule_items(before["definition"], saved["definition"], labels)
     )
