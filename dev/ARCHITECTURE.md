@@ -279,7 +279,7 @@ All three are instance-local: none is part of a workspace transfer.
 | Table | Model | Purpose |
 |-------|-------|---------|
 | `automations_rules` | `AutomationRule` | One rule: name, description, subject_type, enabled, `definition` JSONB (`trigger`, `conditions`, `actions`, `options`), template_key, last_run_at / last_outcome, created_by / updated_by |
-| `automations_runs` | `AutomationRun` | One row per card a run touched (`execution_id` groups the rows of one run): rule, subject card id and name, trigger_kind, state (`running` / `done` / `failed`), `batch_id` of the change batch (no FK: batches are deleted after their retention), summary, error |
+| `automations_runs` | `AutomationRun` | One row per card a run touched (`execution_id` groups the rows of one run): rule, subject card id, name and `subject_type` (the card's type when the run started, so a run stays hidden from who could not read the card after the card is deleted), trigger_kind, state (`running` / `done` / `failed`), `batch_id` of the change batch (no FK: batches are deleted after their retention), summary, error |
 | `automations_holds` | `AutomationHold` | "Act once per card": one row per (rule, card) the rule already acted on, with the fingerprint and episode it acted for |
 
 ### Supporting Tables
