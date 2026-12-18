@@ -185,7 +185,7 @@ L'onglet **Paramètres** (nécessite `automations.manage`) :
 | Paramètre | Signification | Par défaut |
 |-----------|---------------|------------|
 | **Personne de repli** | Qui reçoit une tâche, un rôle ou la responsabilité d'un risque lorsque la règle ne désigne personne | Aucune |
-| **Fiches par exécution planifiée** | Le nombre maximal de fiches vérifiées par une exécution planifiée (100 à 20 000) | 2 000 |
+| **Fiches par analyse planifiée** | Une exécution planifiée lit au plus ce nombre de fiches d'un type avant de s'arrêter (100 à 20 000) | 2 000 |
 
 Les paramètres appartiennent à cette instance : un [transfert d'espace de travail](workspace-transfer.md) ne les transporte pas.
 

@@ -185,7 +185,7 @@ Fanen **Indstillinger** (kræver `automations.manage`):
 | Indstilling | Betydning | Standard |
 |-------------|-----------|----------|
 | **Reserveperson** | Hvem der modtager en opgave, en rolle eller ansvaret for en risiko, når reglen ikke peger på nogen | Ingen |
-| **Kort pr. planlagt kørsel** | Det højeste antal kort, en planlagt kørsel tjekker (100 til 20.000) | 2.000 |
+| **Kort pr. planlagt tjek** | En planlagt kørsel læser højst så mange kort af én type, før den stopper (100 til 20.000) | 2.000 |
 
 Indstillingerne hører til denne instans: en [arbejdsområdeoverførsel](workspace-transfer.md) overfører dem ikke.
 

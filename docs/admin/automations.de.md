@@ -185,7 +185,7 @@ Der Reiter **Einstellungen** (benötigt `automations.manage`):
 | Einstellung | Bedeutung | Standard |
 |-------------|-----------|----------|
 | **Ersatzperson** | Wer eine Aufgabe, eine Rolle oder die Verantwortung für ein Risiko erhält, wenn die Regel auf niemanden zeigt | Keine |
-| **Karten pro geplantem Lauf** | Die höchstens geprüfte Anzahl Karten pro geplantem Lauf (100 bis 20.000) | 2.000 |
+| **Karten pro geplanter Prüfung** | Ein geplanter Lauf liest höchstens so viele Karten eines Typs, bevor er anhält (100 bis 20.000) | 2.000 |
 
 Die Einstellungen gehören zu dieser Instanz: Eine [Arbeitsbereichsübertragung](workspace-transfer.md) überträgt sie nicht.
 

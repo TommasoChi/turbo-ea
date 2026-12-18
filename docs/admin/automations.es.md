@@ -185,7 +185,7 @@ La pestaña **Ajustes** (requiere `automations.manage`):
 | Ajuste | Significado | Por defecto |
 |--------|-------------|-------------|
 | **Persona de respaldo** | Quién recibe una tarea, un rol o la propiedad de un riesgo cuando la regla no apunta a nadie | Ninguna |
-| **Fichas por ejecución programada** | El número máximo de fichas que revisa una ejecución programada (de 100 a 20 000) | 2 000 |
+| **Fichas por análisis programado** | Una ejecución programada lee como máximo estas fichas de un tipo antes de detenerse (de 100 a 20 000) | 2 000 |
 
 Los ajustes pertenecen a esta instancia: una [transferencia de espacio de trabajo](workspace-transfer.md) no los incluye.
 

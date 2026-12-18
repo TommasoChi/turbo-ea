@@ -185,7 +185,7 @@ La scheda **Impostazioni** (richiede `automations.manage`):
 | Impostazione | Significato | Predefinito |
 |--------------|-------------|-------------|
 | **Persona di riserva** | Chi riceve un todo, un ruolo o la responsabilità di un rischio quando la regola non indica nessuno | Nessuna |
-| **Schede per esecuzione pianificata** | Il numero massimo di schede controllate da un'esecuzione pianificata (da 100 a 20.000) | 2.000 |
+| **Schede per scansione pianificata** | Un'esecuzione pianificata legge al massimo queste schede di un tipo prima di fermarsi (da 100 a 20.000) | 2.000 |
 
 Le impostazioni appartengono a questa istanza: un [trasferimento dello spazio di lavoro](workspace-transfer.md) non le porta con sé.
 

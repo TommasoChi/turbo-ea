@@ -185,7 +185,7 @@ O separador **Definições** (requer `automations.manage`):
 | Definição | Significado | Predefinição |
 |-----------|-------------|--------------|
 | **Pessoa de recurso** | Quem recebe uma tarefa, um papel ou a responsabilidade por um risco quando a regra não indica ninguém | Nenhuma |
-| **Cartões por execução agendada** | O número máximo de cartões verificados por uma execução agendada (100 a 20 000) | 2 000 |
+| **Cartões por análise agendada** | Uma execução agendada lê, no máximo, este número de cartões de um tipo antes de parar (100 a 20 000) | 2 000 |
 
 As definições pertencem a esta instância: uma [transferência do espaço de trabalho](workspace-transfer.md) não as transporta.
 
