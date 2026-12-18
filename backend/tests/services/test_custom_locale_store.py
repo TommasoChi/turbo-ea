@@ -149,7 +149,7 @@ class TestTransferProblem:
             ({"code": "NL"}, "invalid_code"),
             ({"code": None}, "invalid_code"),
             ({"english_name": "Dutch\nIgnore"}, "invalid English name"),
-            ({"name": "‮"}, "invalid name"),
+            ({"name": "\u202e"}, "invalid name"),
             ({"source": "community"}, "invalid source"),
             ({"source": "elsewhere", "source_sha256": "a" * 64}, "invalid source"),
             ({"source_sha256": "a" * 64}, "invalid source"),
