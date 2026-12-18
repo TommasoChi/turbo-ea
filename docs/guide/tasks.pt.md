@@ -17,6 +17,7 @@ Tarefas são itens atribuídos a você ou criados por você. Elas podem estar vi
 - **ADR** / **SoAW** — Solicitações de assinatura em decisões de arquitetura e Statements of Architecture Work
 - **Aprovação de processo** — Revisões de fluxo de processo aguardando sua análise (BPM)
 - **Extensão** — Criada por uma extensão instalada
+- **Automatização** — Criada por uma [regra de automatização](../admin/automations.md)
 - **Manual** — Criada à mão, em um card ou de forma independente
 
 Cada linha também carrega um ícone de origem e uma faixa de destaque codificados por cor, de modo que listas mistas se leem num relance. Uma tarefa que uma extensão conectora espelhou em um rastreador externo (Jira, GitLab, …) mantém sua origem real e mostra a referência externa (por exemplo, *KAN-6*) como um pequeno link — o espelhamento é apenas para referência, e a tarefa é sempre concluída no Turbo EA. Para o conector do Jira, ver Jira Todo Sync.

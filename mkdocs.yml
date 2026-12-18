@@ -124,6 +124,7 @@ plugins:
             API Reference: Referencia de la API
             End-of-Life (EOL): Fin de vida (EOL)
             Surveys: Encuestas
+            Automations: Automatizaciones
             Web Portals: Portales web
             ServiceNow Integration: Integración con ServiceNow
             Platform Migration: Migración de plataforma
@@ -198,6 +199,7 @@ plugins:
             API Reference: API-Referenz
             End-of-Life (EOL): End-of-Life (EOL)
             Surveys: Umfragen
+            Automations: Automatisierungen
             Web Portals: Webportale
             ServiceNow Integration: ServiceNow-Integration
             Platform Migration: Plattform-Migration
@@ -272,6 +274,7 @@ plugins:
             API Reference: Référence API
             End-of-Life (EOL): Fin de vie (EOL)
             Surveys: Enquêtes
+            Automations: Automatisations
             Web Portals: Portails web
             ServiceNow Integration: Intégration ServiceNow
             Platform Migration: Migration de plateforme
@@ -346,6 +349,7 @@ plugins:
             API Reference: Riferimento API
             End-of-Life (EOL): Fine vita (EOL)
             Surveys: Sondaggi
+            Automations: Automazioni
             Web Portals: Portali web
             ServiceNow Integration: Integrazione ServiceNow
             Platform Migration: Migrazione di piattaforma
@@ -420,6 +424,7 @@ plugins:
             API Reference: Referência da API
             End-of-Life (EOL): Fim de vida (EOL)
             Surveys: Pesquisas
+            Automations: Automatizações
             Web Portals: Portais web
             ServiceNow Integration: Integração com ServiceNow
             Platform Migration: Migração de plataforma
@@ -494,6 +499,7 @@ plugins:
             API Reference: API 参考
             End-of-Life (EOL): 生命周期结束 (EOL)
             Surveys: 调查
+            Automations: 自动化
             Web Portals: Web 门户
             ServiceNow Integration: ServiceNow 集成
             Platform Migration: 平台迁移
@@ -568,6 +574,7 @@ plugins:
             API Reference: Справочник API
             End-of-Life (EOL): Окончание жизненного цикла (EOL)
             Surveys: Опросы
+            Automations: Автоматизации
             Web Portals: Веб-порталы
             ServiceNow Integration: Интеграция с ServiceNow
             Platform Migration: Миграция платформы
@@ -642,6 +649,7 @@ plugins:
             API Reference: API-reference
             End-of-Life (EOL): Udløb (EOL)
             Surveys: Undersøgelser
+            Automations: Automatiseringer
             Web Portals: Web-portaler
             ServiceNow Integration: ServiceNow-integration
             Platform Migration: Platformsmigrering
@@ -716,6 +724,7 @@ plugins:
             API Reference: مرجع API
             End-of-Life (EOL): نهاية العمر (EOL)
             Surveys: الاستبيانات
+            Automations: الأتمتة
             Web Portals: البوابات الإلكترونية
             ServiceNow Integration: تكامل ServiceNow
             Platform Migration: ترحيل المنصة

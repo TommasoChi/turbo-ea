@@ -17,6 +17,7 @@ Opgaver er arbejdsemner tildelt dig eller oprettet af dig. De kan være knyttet 
 - **ADR** / **SoAW** — Underskriftsanmodninger på arkitekturbeslutninger og Statements of Architecture Work
 - **Procesgodkendelse** — Procesflow-revisioner, der afventer din gennemgang (BPM)
 - **Udvidelse** — Oprettet af en installeret udvidelse
+- **Automatisering** — Oprettet af en [automatiseringsregel](../admin/automations.md)
 - **Manuel** — Oprettet i hånden, på et kort eller selvstændigt
 
 Hver række bærer desuden et farvekodet oprindelsesikon og en accentstribe, så blandede lister kan aflæses med et enkelt blik. En opgave, som en konnektor-udvidelse har spejlet til et eksternt sporingssystem (Jira, GitLab, …), beholder sin reelle oprindelse og viser den eksterne reference (f.eks. *KAN-6*) som et lille link — spejlingen er kun til reference, og opgaven fuldføres altid i Turbo EA. Se Jira Todo Sync for Jira-konnektoren.

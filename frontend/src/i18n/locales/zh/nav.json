@@ -45,6 +45,7 @@
   "admin.metamodel": "元模型",
   "admin.usersAndRoles": "用户与角色",
   "admin.surveys": "调查",
+  "admin.automations": "自动化",
   "admin.extensions": "扩展",
   "admin.settings": "设置",
   "userMenu.notificationSettings": "通知设置",

@@ -124,6 +124,7 @@
   "risks.source.manual": "Manual",
   "risks.source.compliance": "Análisis de cumplimiento",
   "risks.source.extension": "Extensión",
+  "risks.source.automation": "Automatización",
   "risks.section.identification": "Identificación",
   "risks.section.assessment": "Evaluación inicial",
   "risks.section.cards": "Fichas afectadas",
