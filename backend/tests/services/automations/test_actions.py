@@ -589,3 +589,103 @@ async def test_set_field_with_a_relative_date_still_sets_it(db, world):
     await _run(action, ctx)
     await db.refresh(card)
     assert card.attributes["goLive"] == (ctx.subject.today + timedelta(days=3)).isoformat()
+
+
+# --- a text a rule writes never carries a cost value ----------------------------------
+
+COST_NUMBER = 987654
+
+
+async def _asset(db, **attributes):
+    from tests.conftest import create_card_type
+
+    await create_card_type(
+        db,
+        key="Asset",
+        label="Asset",
+        fields_schema=[
+            {
+                "section": "General",
+                "fields": [
+                    {"key": "notes", "type": "text", "label": "Notes"},
+                    {"key": "budget", "type": "cost", "label": "Budget"},
+                    {"key": COST_FIELD, "type": "cost", "label": "Annual cost"},
+                ],
+            }
+        ],
+    )
+    subjects.invalidate_snapshot()
+    return await create_card(db, card_type="Asset", attributes=attributes)
+
+
+async def _ctx_with_changes(card, changes) -> actions.RunContext:
+    data = await gateway.get_card(str(card.id))
+    subject = await subjects.build_subject(data, need=NEED, changes=changes)
+    return actions.RunContext(
+        rule=RULE,
+        subject=subject,
+        mm=await subjects.metamodel(),
+        event={},
+        dry_run=False,
+        fire_key=f"{RULE['id']}:{card.id}:episode1",
+    )
+
+
+async def _todo_text(world, ctx, template) -> str:
+    action = {
+        "kind": "create_todo",
+        "description_template": template,
+        "assignee": _user(world.user.id),
+    }
+    await _run(action, ctx)
+    return (await world.db.execute(select(Todo.description))).scalar_one()
+
+
+async def test_a_template_renders_a_normal_attribute_and_no_cost_one(db, world):
+    card = await _asset(db, notes="visible", budget=COST_NUMBER, **{COST_FIELD: COST_NUMBER})
+    template = (
+        "{{card.attributes.notes}}|{{card.attributes.budget}}|"
+        f"{{{{card.attributes.{COST_FIELD}}}}}"
+    )
+    assert await _todo_text(world, await _ctx(card), template) == "visible||"
+
+
+async def test_a_change_to_a_cost_field_keeps_its_name_and_loses_its_values(db, world):
+    card = await _asset(db, budget=COST_NUMBER)
+    changes = {"budget": {"old": 111, "new": COST_NUMBER}}
+    ctx = await _ctx_with_changes(card, changes)
+    template = (
+        "{{change.field}}|{{change.old}}|{{change.new}}|"
+        "{{changes.budget.old}}|{{changes.budget.new}}"
+    )
+    assert await _todo_text(world, ctx, template) == "budget||||"
+
+
+async def test_a_change_of_attributes_drops_the_cost_keys_from_old_and_new(db, world):
+    card = await _asset(db, notes="b", budget=COST_NUMBER)
+    changes = {
+        "attributes": {
+            "old": {"notes": "a", "budget": 111},
+            "new": {"notes": "b", "budget": COST_NUMBER, COST_FIELD: COST_NUMBER},
+        }
+    }
+    ctx = await _ctx_with_changes(card, changes)
+    template = (
+        "{{change.old.notes}}|{{change.old.budget}}|{{change.new.budget}}|"
+        f"{{{{changes.attributes.new.{COST_FIELD}}}}}|{{{{change.new.notes}}}}"
+    )
+    assert await _todo_text(world, ctx, template) == "a||||b"
+
+
+async def test_a_change_to_a_normal_field_still_renders_its_values(db, world):
+    card = await _asset(db, notes="b")
+    ctx = await _ctx_with_changes(card, {"notes": {"old": "a", "new": "b"}})
+    template = "{{change.field}} {{change.old}}>{{change.new}}"
+    assert await _todo_text(world, ctx, template) == "notes a>b"
+
+
+async def test_a_type_with_no_cost_field_is_untouched(db, world):
+    card = await create_card(db, card_type="ITComponent", attributes={"x": 5})
+    ctx = await _ctx_with_changes(card, {"x": {"old": 4, "new": 5}})
+    template = "{{card.attributes.x}}|{{change.old}}>{{change.new}}"
+    assert await _todo_text(world, ctx, template) == "5|4>5"

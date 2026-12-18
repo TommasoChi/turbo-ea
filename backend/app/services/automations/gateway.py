@@ -68,9 +68,11 @@ from app.services import (
 )
 from app.services.automations import episodes
 from app.services.bo_relationship_constants import APPLICATION_RELATION, OWNERSHIP_KEY
+from app.services.card_costs import DERIVED_KEY
 from app.services.card_flags import eol_type_keys
 from app.services.card_read_scope import CardReadScope
 from app.services.card_write_service import WriteActor
+from app.services.cost_field_filter import cost_field_keys_for_card_type
 from app.services.eol_custom_service import load_custom_cycles
 from app.services.eol_service import resolve_eol_statuses
 from app.services.event_bus import request_automation, request_batch_id, request_origin
@@ -366,6 +368,7 @@ async def card_types() -> list[dict]:
                 "built_in": ct.built_in,
                 "subtypes": list(ct.subtypes or []),
                 "fields_schema": list(ct.fields_schema or []),
+                "cost_fields": sorted(cost_field_keys_for_card_type(ct) | {DERIVED_KEY}),
                 "stakeholder_roles": [
                     {"key": r["key"], "label": r["label"]} for r in roles.get(ct.key, [])
                 ],

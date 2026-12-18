@@ -370,7 +370,8 @@ class Metamodel:
 
     #: card type key -> {"subtypes": [keys], "fields": {key: field_type},
     #: "has_hierarchy": bool}; an optional "options": {field key: [{"key"}]}
-    #: feeds the editor's vocabulary.
+    #: feeds the editor's vocabulary, an optional "cost_fields": the keys that hold a cost
+    #: (never written into a text, marked in the vocabulary).
     card_types: dict[str, dict[str, Any]]
     #: relation type key -> {"source": type key, "target": type key}
     relation_types: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -1074,12 +1075,16 @@ def _card_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
 def _attribute_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
     info = mm.card_types.get(subject_type, {})
     options = info.get("options", {})
+    cost_keys = info.get("cost_fields", ())
     out = []
     for key in info.get("fields", {}):
         ftype = field_type(f"attributes.{key}", subject_type, mm)
         if ftype is not None:
             choices = [o["key"] for o in options.get(key, [])]
-            out.append(_field(f"attributes.{key}", ftype, "attributes", "attribute", key, choices))
+            entry = _field(f"attributes.{key}", ftype, "attributes", "attribute", key, choices)
+            if key in cost_keys:
+                entry["cost"] = True
+            out.append(entry)
     return out
 
 

@@ -22,6 +22,7 @@ MM = model.Metamodel(
                 "notes": "multiline_text",
             },
             "options": {"hostingType": [{"key": "cloud"}]},
+            "cost_fields": ["costTotalAnnual"],
             "has_hierarchy": True,
         },
         "BusinessCapability": {"subtypes": [], "fields": {}, "has_hierarchy": True},
@@ -762,7 +763,9 @@ class TestVocabulary:
             "group": "attributes",
             "source": "attribute",
             "key": "costTotalAnnual",
+            "cost": True,
         }
+        assert "cost" not in fields["attributes.hostingType"]
         assert fields["attributes.hostingType"]["options"] == [{"key": "cloud"}]
         assert fields["stakeholders.owner"] == {
             "path": "stakeholders.owner",
@@ -797,6 +800,12 @@ class TestVocabulary:
                 assert f["source"] in sources, f["path"]
                 assert ("key" in f) == (f["source"] in {"attribute", "relation", "stakeholder"})
                 assert all(set(o) == {"key"} for o in f.get("options", [])), f["path"]
+
+    def test_a_cost_field_is_marked_so_the_editor_can_leave_it_out_of_the_variable_menu(self):
+        fields = self.fields()
+        assert fields["attributes.costTotalAnnual"]["cost"] is True
+        marked = {p for p, f in fields.items() if f.get("cost")}
+        assert marked == {"attributes.costTotalAnnual"}
 
     def test_a_type_without_an_end_of_life_has_no_eol_fields(self):
         paths = set(self.fields("BusinessCapability"))

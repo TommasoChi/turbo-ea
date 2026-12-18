@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 
 import pytest
@@ -83,6 +84,24 @@ async def test_a_draft_is_test_run_without_being_saved(client, world, db):
     job = await finished(client, headers, started)
     assert job["result"]["fired"] == 1
     assert await repo.list_rules(db) == []
+
+
+async def test_a_test_run_report_carries_no_cost_value(client, world, db):
+    await create_card(
+        db, card_type="Application", name="One", attributes={"costTotalAnnual": 987654}
+    )
+    todo = {
+        "kind": "create_todo",
+        "description_template": "Cost {{card.attributes.costTotalAnnual}}",
+        "assignee": {"kind": "user", "user_id": str(world.users["manager"].id)},
+    }
+    headers = world.headers["manager"]
+    started = await client.post(
+        f"{URL}/rules/test-run", json=rule_body(actions=[todo]), headers=headers
+    )
+    job = await finished(client, headers, started)
+    assert job["result"]["fired"] == 1
+    assert "987654" not in json.dumps(job)
 
 
 async def test_a_draft_with_problems_is_not_test_run(client, world):

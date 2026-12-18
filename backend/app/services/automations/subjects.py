@@ -49,6 +49,7 @@ def build_metamodel(
         types[ct["key"]] = {
             "subtypes": [s.get("key") for s in (ct.get("subtypes") or []) if s.get("key")],
             "fields": fields,
+            "cost_fields": frozenset(ct.get("cost_fields") or ()),
             "has_hierarchy": bool(ct.get("has_hierarchy")),
         }
         roles[ct["key"]] = [r["key"] for r in ct.get("stakeholder_roles") or []]
