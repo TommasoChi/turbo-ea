@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from turbo_ea_mcp import server
@@ -407,7 +408,16 @@ class TestTransitionLifecycle:
         post, _patch, _get, calls = _route_writes_through_batch(
             write_responses={"/cards/c1/approval-status": {"approval_status": "APPROVED"}}
         )
-        with patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)):
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(
+                server.TurboEAClient,
+                "get",
+                AsyncMock(
+                    return_value={"id": "c1", "approval_actions": ["approve", "reject", "reset"]}
+                ),
+            ),
+        ):
             out = await server.transition_card_lifecycle(
                 card_id="c1", target="approve", dry_run=False
             )
@@ -525,6 +535,383 @@ class TestTransitionLifecycle:
         out = await server.transition_card_lifecycle(card_id="c1", target="bogus")
         data = _parse(out)
         assert data["error"] == "invalid_target"
+
+
+def _approval_http_error(status, detail):
+    request = httpx.Request("POST", "http://backend/api/v1/cards/c1/approval-status")
+    response = httpx.Response(status, json={"detail": detail}, request=request)
+    return httpx.HTTPStatusError(f"HTTP {status}", request=request, response=response)
+
+
+_APPROVAL_BLOCKERS = {
+    "missing_relations": [],
+    "missing_tag_groups": [],
+    "missing_required_fields": [{"key": "owner", "label": "Owner"}],
+    "data_quality": {"score": 50, "minimum": 80},
+}
+
+
+class TestApprovalActions:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    @pytest.mark.parametrize(
+        "target,actions",
+        [
+            ("approve", []),  # A quality-ready Process Designer is still unauthorized.
+            ("reject", ["approve"]),  # Organization Responsible can only approve.
+            ("reset", ["approve"]),
+        ],
+    )
+    async def test_known_denial_never_posts(self, fake_token, dry_run, target, actions):
+        post, _, _, calls = _route_writes_through_batch()
+        get = AsyncMock(return_value={"id": "c1", "approval_actions": actions})
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "get", get),
+        ):
+            out = _parse(
+                await server.transition_card_lifecycle(card_id="c1", target=target, dry_run=dry_run)
+            )
+        assert out["error"] == "approval_forbidden"
+        assert out["detail"]["code"] == "approval_permission_missing"
+        assert "would_transition" not in out and "status" not in out
+        assert [c for c in calls["post"] if not c[0].startswith("/mutation-batches")] == []
+        assert [c.args[0] for c in get.await_args_list] == ["/cards/c1"]
+        assert calls["post"][-1][1]["summary"]["status"] == "refused"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    @pytest.mark.parametrize("actions", [None, "approve", [1], ["break"], [["approve"]]])
+    async def test_missing_or_invalid_actions_fail_closed(self, fake_token, dry_run, actions):
+        post, _, _, calls = _route_writes_through_batch()
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(
+                server.TurboEAClient,
+                "get",
+                AsyncMock(return_value={"id": "c1", "approval_actions": actions}),
+            ),
+        ):
+            out = _parse(
+                await server.transition_card_lifecycle(
+                    card_id="c1", target="approve", dry_run=dry_run
+                )
+            )
+        assert out["error"] == "approval_authorization_unavailable"
+        assert "would_transition" not in out
+        assert len(calls["post"]) == 2  # Batch open and close only.
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_hidden_card_404_is_not_a_preview(self, fake_token, dry_run):
+        post, _, _, calls = _route_writes_through_batch()
+        error = _approval_http_error(404, "Card not found")
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=error)),
+            pytest.raises(httpx.HTTPStatusError) as raised,
+        ):
+            await server.transition_card_lifecycle(card_id="c1", target="approve", dry_run=dry_run)
+        assert raised.value is error
+        assert len(calls["post"]) == 2
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("target", ["reject", "reset"])
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_authorized_reject_reset_do_not_need_readiness(self, fake_token, target, dry_run):
+        post, _, _, calls = _route_writes_through_batch(
+            write_responses={
+                "/cards/c1/approval-status": {
+                    "approval_status": "REJECTED" if target == "reject" else "DRAFT"
+                }
+            }
+        )
+        get = AsyncMock(return_value={"id": "c1", "approval_actions": [target]})
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "get", get),
+        ):
+            out = _parse(
+                await server.transition_card_lifecycle(card_id="c1", target=target, dry_run=dry_run)
+            )
+        assert [c.args[0] for c in get.await_args_list] == ["/cards/c1"]
+        assert "error" not in out
+        writes = [c[0] for c in calls["post"] if not c[0].startswith("/mutation-batches")]
+        assert writes == ([] if dry_run else [f"/cards/c1/approval-status?action={target}"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "readiness,checked,refused",
+        [
+            ({"can_approve": True, "code": None, "blockers": {}}, True, False),
+            (
+                {
+                    "can_approve": False,
+                    "code": "approval_blocked_policy",
+                    "blockers": _APPROVAL_BLOCKERS,
+                },
+                True,
+                True,
+            ),
+            (
+                {
+                    "can_approve": False,
+                    "code": "approval_blocked_mandatory_missing",
+                    "blockers": _APPROVAL_BLOCKERS,
+                },
+                True,
+                True,
+            ),
+            ({"can_approve": "yes"}, False, False),
+            (httpx.ConnectError("unavailable"), False, False),
+        ],
+    )
+    async def test_approve_preview_distinguishes_readiness(
+        self, fake_token, readiness, checked, refused
+    ):
+        post, _, _, calls = _route_writes_through_batch()
+        get = AsyncMock(side_effect=[{"id": "c1", "approval_actions": ["approve"]}, readiness])
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "get", get),
+        ):
+            out = _parse(await server.transition_card_lifecycle(card_id="c1", target="approve"))
+        assert out["dry_run"] is True
+        if refused:
+            assert out["error"] == "approval_refused"
+            assert out["detail"] == {"code": readiness["code"], **_APPROVAL_BLOCKERS}
+            assert "would_transition" not in out
+        else:
+            assert out["would_transition"]["gate_checked"] is checked
+        assert [c.args[0] for c in get.await_args_list] == [
+            "/cards/c1",
+            "/cards/c1/approval-readiness",
+        ]
+        assert len(calls["post"]) == 2
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "status,detail,error",
+        [
+            (400, {"code": "approval_blocked_policy", **_APPROVAL_BLOCKERS}, "approval_refused"),
+            (
+                400,
+                {"code": "approval_blocked_mandatory_missing", **_APPROVAL_BLOCKERS},
+                "approval_refused",
+            ),
+            (403, "Not enough permissions", "approval_forbidden"),
+        ],
+    )
+    async def test_commit_reports_revocation_or_readiness_refusal(
+        self, fake_token, status, detail, error
+    ):
+        post, _, _, calls = _route_writes_through_batch()
+
+        async def refusing(path, json=None):
+            if path.startswith("/mutation-batches"):
+                return await post(path, json)
+            raise _approval_http_error(status, detail)
+
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=refusing)),
+            patch.object(
+                server.TurboEAClient,
+                "get",
+                AsyncMock(return_value={"id": "c1", "approval_actions": ["approve"]}),
+            ),
+        ):
+            out = _parse(
+                await server.transition_card_lifecycle(
+                    card_id="c1", target="approve", dry_run=False
+                )
+            )
+        assert out["error"] == error
+        assert "approval_status" not in out and "status" not in out
+        if status == 400:
+            assert out["detail"] == detail
+        assert calls["post"][-1][1]["summary"]["status"] == "refused"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "status,detail",
+        [
+            (400, {"code": "invalid_action"}),
+            (400, "Invalid action"),
+            (404, "Card not found"),
+            (409, {"code": "approval_blocked_policy"}),
+            (500, {"code": "approval_blocked_policy"}),
+        ],
+    )
+    async def test_other_commit_errors_propagate(self, fake_token, status, detail):
+        post, _, _, _ = _route_writes_through_batch()
+        error = _approval_http_error(status, detail)
+
+        async def refusing(path, json=None):
+            if path.startswith("/mutation-batches"):
+                return await post(path, json)
+            raise error
+
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=refusing)),
+            patch.object(
+                server.TurboEAClient,
+                "get",
+                AsyncMock(return_value={"approval_actions": ["approve"]}),
+            ),
+            pytest.raises(httpx.HTTPStatusError) as raised,
+        ):
+            await server.transition_card_lifecycle(card_id="c1", target="approve", dry_run=False)
+        assert raised.value is error
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [401, 404])
+    async def test_readiness_auth_or_visibility_refusal_is_not_a_preview(self, fake_token, status):
+        post, _, _, calls = _route_writes_through_batch()
+        error = _approval_http_error(status, "Card not available")
+        get = AsyncMock(side_effect=[{"id": "c1", "approval_actions": ["approve"]}, error])
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "get", get),
+            pytest.raises(httpx.HTTPStatusError) as raised,
+        ):
+            await server.transition_card_lifecycle(card_id="c1", target="approve")
+        assert raised.value is error
+        assert len(calls["post"]) == 2
+
+    @pytest.mark.asyncio
+    async def test_readiness_403_is_an_authorization_refusal(self, fake_token):
+        post, _, _, calls = _route_writes_through_batch()
+        get = AsyncMock(
+            side_effect=[
+                {"id": "c1", "approval_actions": ["approve"]},
+                _approval_http_error(403, "Permission revoked"),
+            ]
+        )
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "get", get),
+        ):
+            out = _parse(await server.transition_card_lifecycle(card_id="c1", target="approve"))
+        assert out["error"] == "approval_forbidden"
+        assert "would_transition" not in out
+        assert len(calls["post"]) == 2
+
+    @pytest.mark.asyncio
+    async def test_break_is_not_a_manual_action(self, fake_token):
+        assert (
+            _parse(await server.transition_card_lifecycle(card_id="c1", target="break"))["error"]
+            == "invalid_target"
+        )
+
+
+class TestCreateCardsBulkApproval:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    @pytest.mark.parametrize("reverse", [True, False])
+    async def test_bulk_order_preserves_per_row_approval(self, fake_token, dry_run, reverse):
+        rows = [
+            {
+                "row_index": i,
+                "type": "BusinessContext",
+                "subtype": subtype,
+                "name": f"Row {i}",
+                "approval_status": status,
+            }
+            for i, (subtype, status) in enumerate(
+                [
+                    ("process", "REJECTED"),
+                    ("valueStream", "BROKEN"),
+                    ("customerJourney", "REJECTED"),
+                    ("businessProduct", "BROKEN"),
+                    ("process", "APPROVED"),
+                    ("process", "DRAFT"),
+                ]
+            )
+        ]
+        results = [
+            {
+                "row_index": i,
+                "status": "created",
+                "approval_status": status,
+                "approval_blocked": blocked,
+            }
+            for i, (status, blocked) in enumerate(
+                [
+                    ("REJECTED", None),
+                    ("BROKEN", None),
+                    (
+                        "DRAFT",
+                        {
+                            "requested": "REJECTED",
+                            "code": "approval_permission_missing",
+                            "missing_relations": [],
+                            "missing_tag_groups": [],
+                            "missing_required_fields": [],
+                            "data_quality": None,
+                        },
+                    ),
+                    (
+                        "DRAFT",
+                        {
+                            "requested": "BROKEN",
+                            "code": "approval_permission_missing",
+                            "missing_relations": [],
+                            "missing_tag_groups": [],
+                            "missing_required_fields": [],
+                            "data_quality": None,
+                        },
+                    ),
+                    (
+                        "DRAFT",
+                        {
+                            "requested": "APPROVED",
+                            "code": "approval_blocked_policy",
+                            **_APPROVAL_BLOCKERS,
+                        },
+                    ),
+                    ("DRAFT", None),
+                ]
+            )
+        ]
+        if reverse:
+            rows.reverse()
+            results.reverse()
+        response = {
+            "results": results,
+            "created": 6,
+            "failed": 0,
+            "approval_downgraded": 3,
+            "dry_run": dry_run,
+        }
+        post, _, _, calls = _route_writes_through_batch(
+            write_responses={"/cards/bulk-create": response}
+        )
+        with patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)):
+            out = _parse(await server.create_cards_bulk(cards=rows, dry_run=dry_run))
+        assert out == {**response, "batch_id": "B-001"}
+        assert calls["post"][1] == ("/cards/bulk-create", {"cards": rows, "dry_run": dry_run})
+        assert calls["post"][-1][1]["summary"]["approval_downgraded"] == 3
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_denied_creation_propagates_without_success(self, fake_token, dry_run):
+        post, _, _, calls = _route_writes_through_batch()
+        error = _approval_http_error(403, "Not enough permissions to create cards")
+
+        async def refusing(path, json=None):
+            if path.startswith("/mutation-batches"):
+                return await post(path, json)
+            raise error
+
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=refusing)),
+            pytest.raises(httpx.HTTPStatusError) as raised,
+        ):
+            await server.create_cards_bulk(
+                cards=[{"row_index": 0, "type": "Application", "name": "Denied"}], dry_run=dry_run
+            )
+        assert raised.value is error
+        assert calls["post"][-1][1]["summary"]["status"] == "errored"
 
 
 class TestRollbackTool:

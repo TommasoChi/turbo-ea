@@ -977,6 +977,10 @@ class _BatchRecorder(_Backend):
     async def get(self, path, params=None):
         if path == "/extensions/agent-tools":
             return _EXT_CATALOGUE
+        if path == "/cards/c1":
+            return {"id": "c1", "approval_actions": ["approve", "reject", "reset"]}
+        if path == "/cards/c1/approval-readiness":
+            return {"can_approve": True, "code": None, "blockers": {}}
         if path == "/cards" and "search" in (params or {}):
             # import_bpmn's lookup of the BusinessProcess card by name.
             return {"items": [{"id": "bp-1", "name": params["search"], "parent_id": None}]}

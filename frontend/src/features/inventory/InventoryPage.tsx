@@ -284,11 +284,13 @@ import {
 import { EOL_STATUS_COLORS, EOL_STATUS_LABEL_KEYS } from "@/lib/eol";
 import { eolProductLabel } from "@/lib/eolCustom";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { api, ApiError, isAbortError } from "@/api/client";
+import { api, isAbortError } from "@/api/client";
 import { sideKey } from "@/lib/relationSort";
 import { buildRelationIndex } from "./relationIndex";
 import { APPROVAL_STATUS_COLORS, STATUS_CHIP_COLORS, STATUS_COLORS } from "@/theme/tokens";
 import TagPicker from "@/components/TagPicker";
+import MassApproval from "./MassApproval";
+import { availableApprovalActions } from "@/lib/approvalBlock";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isInternalColId, isOrderableColumn } from "@/components/grid/columnOrder";
@@ -1802,6 +1804,7 @@ export default function InventoryPage() {
 
   // Mass edit state
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [unavailable, setUnavailable] = useState(new Set<string>());
   const [massEditOpen, setMassEditOpen] = useState(false);
   const [massEditField, setMassEditField] = useState("");
   const [massEditValue, setMassEditValue] = useState<unknown>("");
@@ -2425,6 +2428,7 @@ export default function InventoryPage() {
         const res = await api.get<CardListResponse>(`/cards?${params}`, { signal });
         if (!isCurrent()) return; // superseded — the newer request owns the grid
         setData(res.items);
+        setUnavailable(new Set());
         setDataQueryKey(JSON.stringify(sentQuery ?? null));
         setTotal(res.total);
         setLoadError(false);
@@ -3764,10 +3768,21 @@ export default function InventoryPage() {
     relInfo?: { relType: RelationType; otherTypeKey: string; isSource: boolean };
     group: "core" | "attribute" | "relation";
   };
+  const selectedCards = useMemo(
+    () => selectedIds.flatMap((id) => cardsById.get(id) ?? []),
+    [selectedIds, cardsById],
+  );
+  const approvalOptions = useMemo(
+    () => availableApprovalActions(selectedCards, unavailable),
+    [selectedCards, unavailable],
+  );
+  const hasApprovalAction = approvalOptions.length > 0;
+  const [approvalDone, setApprovalDone] = useState(false);
   const massEditableFields = useMemo<MassEditField[]>(() => {
-    const fields: MassEditField[] = [
-      { key: "approval_status", label: t("columns.approvalStatus"), group: "core" },
-    ];
+    const fields: MassEditField[] = [];
+    if (hasApprovalAction || approvalDone) {
+      fields.push({ key: "approval_status", label: t("columns.approvalStatus"), group: "core" });
+    }
     if (typeConfig?.subtypes && typeConfig.subtypes.length > 0) {
       fields.push({ key: "subtype", label: t("common:labels.subtype"), group: "core" });
     }
@@ -3839,7 +3854,7 @@ export default function InventoryPage() {
       }
     }
     return fields;
-  }, [typeConfig, selectedType, relationTypes, visibleTypeKeys, types, t, fieldLabel, relLabel, typeLabel, canViewCostsGlobally, canEditCostsGlobally, calculatedKeys]);
+  }, [typeConfig, selectedType, relationTypes, visibleTypeKeys, types, t, fieldLabel, relLabel, typeLabel, canViewCostsGlobally, canEditCostsGlobally, calculatedKeys, hasApprovalAction, approvalDone]);
 
   const currentMassField = massEditableFields.find((f) => f.key === massEditField);
 
@@ -3883,73 +3898,6 @@ export default function InventoryPage() {
     setMassEditBlockers([]);
     setMassEditSucceeded(0);
     try {
-      if (massEditField === "approval_status") {
-        const action =
-          massEditValue === "APPROVED"
-            ? "approve"
-            : massEditValue === "REJECTED"
-              ? "reject"
-              : "reset";
-        const results = await Promise.allSettled(
-          selectedIds.map((id) =>
-            api.post(`/cards/${id}/approval-status?action=${action}`),
-          ),
-        );
-
-        const blockers: typeof massEditBlockers = [];
-        let succeeded = 0;
-        results.forEach((r, i) => {
-          if (r.status === "fulfilled") {
-            succeeded += 1;
-            return;
-          }
-          const id = selectedIds[i];
-          const card = data.find((d) => d.id === id);
-          const name = card?.name ?? id;
-          const reason = r.reason;
-          if (reason instanceof ApiError && reason.status === 400) {
-            const detail = reason.detail as
-              | {
-                  code?: string;
-                  missing_relations?: { label: string }[];
-                  missing_tag_groups?: { name: string }[];
-                }
-              | string
-              | undefined;
-            if (detail && typeof detail === "object" && detail.code === "approval_blocked_mandatory_missing") {
-              blockers.push({
-                id,
-                name,
-                missingRelations: (detail.missing_relations ?? []).map((x) => x.label),
-                missingTagGroups: (detail.missing_tag_groups ?? []).map((x) => x.name),
-                message: null,
-              });
-              return;
-            }
-          }
-          blockers.push({
-            id,
-            name,
-            missingRelations: [],
-            missingTagGroups: [],
-            message: reason instanceof Error ? reason.message : t("massEdit.failed"),
-          });
-        });
-
-        // Always reload — successful approves committed server-side.
-        await reloadAfterWrite();
-
-        if (blockers.length === 0) {
-          setMassEditOpen(false);
-          setMassEditField("");
-          setMassEditValue("");
-          return;
-        }
-        setMassEditSucceeded(succeeded);
-        setMassEditBlockers(blockers);
-        return;
-      }
-
       if (currentMassField?.relInfo) {
         if (massEditRelTargets.length === 0) {
           setMassEditError(t("massEdit.rel.noTargetsSelected"));
@@ -5424,19 +5372,6 @@ export default function InventoryPage() {
   const renderMassEditInput = () => {
     if (!currentMassField) return null;
 
-    if (massEditField === "approval_status") {
-      return (
-        <FormControl fullWidth size="small">
-          <InputLabel>{t("massEdit.value")}</InputLabel>
-          <Select value={(massEditValue as string) || ""} label={t("massEdit.value")} onChange={(e) => setMassEditValue(e.target.value)}>
-            <MenuItem value="DRAFT">{t("common:status.draft")}</MenuItem>
-            <MenuItem value="APPROVED">{t("common:status.approved")}</MenuItem>
-            <MenuItem value="REJECTED">{t("common:status.rejected")}</MenuItem>
-          </Select>
-        </FormControl>
-      );
-    }
-
     if (massEditField === "subtype" && typeConfig?.subtypes) {
       return (
         <FormControl fullWidth size="small">
@@ -6021,6 +5956,7 @@ export default function InventoryPage() {
               sx={{ color: "primary.main", ...SELECTION_BAR_BUTTON_SX }}
               startIcon={<MaterialSymbol icon="edit" size={16} />}
               onClick={() => {
+                setApprovalDone(false);
                 setMassEditOpen(true);
                 setMassEditField("");
                 setMassEditValue("");
@@ -6244,7 +6180,12 @@ export default function InventoryPage() {
       </Snackbar>
 
       {/* Mass Edit Dialog */}
-      <Dialog open={massEditOpen} onClose={() => setMassEditOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog
+        open={massEditOpen}
+        onClose={() => { if (!massEditLoading) setMassEditOpen(false); }}
+        maxWidth={massEditField === "approval_status" ? "md" : "sm"}
+        fullWidth
+      >
         <DialogTitle>
           {t("massEdit.dialogTitle", { count: selectedIds.length })}
         </DialogTitle>
@@ -6316,9 +6257,11 @@ export default function InventoryPage() {
           <FormControl fullWidth size="small" sx={{ mt: 1, mb: 2 }}>
             <InputLabel>{t("massEdit.field")}</InputLabel>
             <Select
+              disabled={massEditLoading || approvalDone}
               value={massEditField}
               label={t("massEdit.field")}
               onChange={(e) => {
+                setMassEditBlockers([]);
                 setMassEditField(e.target.value);
                 setMassEditValue("");
                 setMassEditRelTargets([]);
@@ -6378,18 +6321,34 @@ export default function InventoryPage() {
               })()}
             </Select>
           </FormControl>
-          {massEditField && renderMassEditInput()}
+          {massEditField && massEditField !== "approval_status" && renderMassEditInput()}
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setMassEditOpen(false)}>{t("common:actions.cancel")}</Button>
-          <Button
-            variant="contained"
-            onClick={handleMassEdit}
-            disabled={!massEditField || massEditLoading}
-          >
-            {massEditLoading ? t("massEdit.applying") : t("massEdit.applyToCount", { count: selectedIds.length })}
-          </Button>
-        </DialogActions>
+        {massEditField === "approval_status" ? (
+          <MassApproval
+            cards={selectedCards}
+            actions={approvalOptions}
+            unavailable={unavailable}
+            onUnavailable={(ids) => setUnavailable((previous) => new Set([...previous, ...ids]))}
+            loading={massEditLoading}
+            onLoading={setMassEditLoading}
+            onClose={() => setMassEditOpen(false)}
+            onComplete={() => {
+              setApprovalDone(true);
+              void reloadAfterWrite();
+            }}
+          />
+        ) : (
+          <DialogActions>
+            <Button onClick={() => setMassEditOpen(false)}>{t("common:actions.cancel")}</Button>
+            <Button
+              variant="contained"
+              onClick={handleMassEdit}
+              disabled={!massEditField || massEditLoading}
+            >
+              {massEditLoading ? t("massEdit.applying") : t("massEdit.applyToCount", { count: selectedIds.length })}
+            </Button>
+          </DialogActions>
+        )}
       </Dialog>
 
       {/* Archive — single dialog when one card selected, bulk dialog otherwise */}

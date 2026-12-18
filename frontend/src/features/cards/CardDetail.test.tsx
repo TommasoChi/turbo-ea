@@ -456,7 +456,7 @@ describe("CardDetail", () => {
   it("renders approval status badge as interactive chip when user has permission", async () => {
     vi.mocked(api.get).mockImplementation((path: string) => {
       if (path.includes("/my-permissions")) return Promise.resolve(mockPerms);
-      return Promise.resolve(mockCard);
+      return Promise.resolve({ ...mockCard, approval_actions: ["approve"] });
     });
 
     renderCardDetail();

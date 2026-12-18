@@ -129,20 +129,20 @@ vi.mock("@/components/CardLogoMenu", () => ({
 vi.mock("@/components/ApprovalStatusBadge", () => ({
   default: function ApprovalBadgeStub({
     status,
-    canChange,
+    actions,
     onAction,
   }: {
     status: string;
-    canChange: boolean;
+    actions: ("approve" | "reject" | "reset")[];
     onAction?: (a: "approve" | "reject" | "reset") => unknown;
   }) {
     const [failure, setFailure] = useState("");
     return (
       <div>
         <span data-testid="approval">{status}</span>
-        {canChange &&
+        {actions &&
           onAction &&
-          (["approve", "reject", "reset"] as const).map((a) => (
+          actions.map((a) => (
             <button
               key={a}
               onClick={() => {
@@ -230,6 +230,7 @@ const PERMS = {
 };
 
 const CARD = {
+  approval_actions: ["approve", "reject", "reset"],
   id: "c1",
   name: "CRM",
   type: "Application",
@@ -965,7 +966,7 @@ describe("CardDetail — archived card", () => {
 });
 
 describe("CardDetail — approval", () => {
-  const BLOCKED = "Cannot approve — missing mandatory items";
+  const BLOCKED = "Cannot approve yet";
 
   function blockedDetail(
     relations: { key: string; label: string; side: string; other_type_key: string }[],
@@ -1009,7 +1010,7 @@ describe("CardDetail — approval", () => {
     const { user } = renderPage();
     await user.click(await screen.findByText("approval-approve"));
     expect(await screen.findByText(BLOCKED)).toBeInTheDocument();
-    expect(screen.getByText("Relation: runs on (ITComponent)")).toBeInTheDocument();
+    expect(screen.getByText("Relation: runs on (Unknown card type)")).toBeInTheDocument();
   });
 
   it("shows no list when the block names nothing", async () => {

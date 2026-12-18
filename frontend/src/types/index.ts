@@ -644,6 +644,34 @@ export interface LifecycleMaintained {
   phases: string[];
 }
 
+/** What stands between a card and its approval (#1494): the backend's one
+ *  definition, carried by `GET /cards/{id}/approval-readiness` and by the
+ *  approve endpoint's 400. Every key is always present. */
+export interface ApprovalBlockers {
+  missing_relations: {
+    key: string;
+    label: string;
+    side: "source" | "target";
+    other_type_key: string;
+  }[];
+  missing_tag_groups: { id: string; name: string }[];
+  missing_required_fields: { key: string; label: string; section: string | null }[];
+  /** Only when the displayed score is below the type's minimum. */
+  data_quality: { score: number; minimum: number } | null;
+}
+
+/** The two refusal codes of an approval (#1494). */
+export type ApprovalBlockCode = "approval_blocked_mandatory_missing" | "approval_blocked_policy";
+
+/** `GET /cards/{id}/approval-readiness`. */
+export interface ApprovalReadiness {
+  can_approve: boolean;
+  code: ApprovalBlockCode | null;
+  blockers: ApprovalBlockers;
+}
+
+export type ApprovalAction = "approve" | "reject" | "reset";
+
 export interface Card {
   id: string;
   type: string;
@@ -665,6 +693,8 @@ export interface Card {
   attributes?: Record<string, unknown>;
   status: string;
   approval_status: string;
+  /** Absent on older servers. Missing actions never authorize a transition. */
+  approval_actions?: ApprovalAction[];
   data_quality: number;
   external_id?: string;
   reference?: string | null;

@@ -1,6 +1,6 @@
 import { useOptionalAuthUser } from "@/hooks/AuthContext";
-import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import type { KeyboardEvent } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import type { KeyboardEvent, SetStateAction } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -35,9 +35,12 @@ import RestoreDialog from "@/features/cards/RestoreDialog";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { usePageSubject } from "@/hooks/usePageTitle";
 import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
-import { useTypeLabel, useSubtypeLabel, useRelationLabel } from "@/hooks/useResolveLabel";
+import { useTypeLabel, useSubtypeLabel } from "@/hooks/useResolveLabel";
 import { useAiStatus, aiSuggestEnabledFor } from "@/hooks/useAiStatus";
 import { useArchiveRetentionDays } from "@/hooks/useArchiveRetentionDays";
+import { useApiQuery } from "@/hooks/useApiQuery";
+import { approvalErrorBlock, isAccessDenied } from "@/lib/approvalBlock";
+import { useApprovalReasons } from "@/features/cards/approvalReasons";
 import { api, ApiError } from "@/api/client";
 import { CardIdPill, DataQualityPill } from "@/features/cards/sections";
 import type { DataQualityJumpTarget } from "@/features/cards/dataQualityJump";
@@ -66,6 +69,9 @@ import { CLOSED_CARD_PERMISSIONS, DEFAULT_CARD_PERMISSIONS } from "@/features/ca
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import type {
+  ApprovalAction,
+  ApprovalBlockers,
+  ApprovalReadiness,
   Card,
   CardEffectivePermissions,
   AiSuggestResponse,
@@ -88,16 +94,26 @@ export default function CardDetail() {
   const [searchParams, setSearchParams] = useSearchParams();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const { getType, relationTypes } = useMetamodel();
+  const { getType } = useMetamodel();
   const { archiveRetentionDays } = useArchiveRetentionDays();
   const typeLabel = useTypeLabel();
   const stLabel = useSubtypeLabel();
-  const relLabel = useRelationLabel();
   const resolveSubtypeLabel = useCardSubtypeLabel();
   const user = useOptionalAuthUser();
   const identity = `${user?.id ?? ""}:${user?.role ?? ""}:${user?.impersonated_role ?? ""}`;
   const organizationAdmin = (user?.impersonated_role ?? user?.role) === "admin";
-  const [card, setCard] = useState<Card | null>(null);
+  // Use the route and actor to scope requests, but compare server IDs to each
+  // other: a route may spell the same UUID with different case or hyphens.
+  const scope = useMemo(() => ({ id, identity }), [id, identity]);
+  const [loaded, setLoaded] = useState<{ scope: typeof scope; card: Card }>();
+  const card = loaded?.scope === scope ? loaded.card : null;
+  const setCard = useCallback((update: SetStateAction<Card | null>) => {
+    setLoaded((current) => {
+      if (current?.scope !== scope) return current;
+      const next = typeof update === "function" ? update(current.card) : update;
+      return next?.id === current.card.id ? { scope, card: next } : current;
+    });
+  }, [scope]);
   // The card content's live-update handle: every write of the card this page
   // makes and stores goes through `ownWrite`, so a live re-read in flight can
   // never land after it with the card as it was before.
@@ -135,11 +151,11 @@ export default function CardDetail() {
     nonce: number;
   } | null>(null);
   const jumpNonce = useRef(0);
-  // Bumped on every switch to another card: an AI request that settles after
+  // Bumped on every switch to another card: a request that settles after
   // the switch must not write that card's state over the new one. A counter,
   // not an id comparison — the route may spell the UUID differently (upper
   // case, no hyphens) from the canonical id the server returns.
-  const aiEpochRef = useRef(0);
+  const cardEpochRef = useRef(0);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
   const [actionsMenuAnchor, setActionsMenuAnchor] = useState<HTMLElement | null>(null);
@@ -219,10 +235,30 @@ export default function CardDetail() {
   // Any other failed approve / reject / reset — the badge fires the action and
   // forgets it, so a failure nobody catches here would be shown to no one.
   const [approvalError, setApprovalError] = useState("");
-  const [approvalBlock, setApprovalBlock] = useState<{
-    missing_relations: { key: string; label: string; side: "source" | "target"; other_type_key: string }[];
-    missing_tag_groups: { id: string; name: string }[];
-  } | null>(null);
+  const [approvalBlock, setApprovalBlock] = useState<ApprovalBlockers | null>(null);
+  // What blocks approval before the click (#1494): asked afresh every time
+  // the approval menu opens, and tied to the card it was asked on, because
+  // this page stays mounted when the route moves to another card. Never on an
+  // approved card: it stays approved, and the requirements apply only at the
+  // moment of approving, so listing what it lacks would read as a doubt.
+  const [readinessAsk, setReadinessAsk] = useState<{ cardId: string; nonce: number } | null>(
+    null,
+  );
+  const readinessArmed =
+    !!card &&
+    card.approval_status !== "APPROVED" &&
+    readinessAsk?.cardId === card.id &&
+    card.approval_actions?.includes("approve");
+  const readinessQuery = useApiQuery<ApprovalReadiness>(
+    readinessArmed ? `/cards/${card.id}/approval-readiness` : null,
+    { refetchKey: readinessAsk?.nonce, keepPreviousData: false },
+  );
+  // Pending checks and transient errors leave the decision to the server.
+  // A 403 or 404 withdraws every action because the card is no longer readable.
+  const readiness = readinessArmed ? readinessQuery.data : undefined;
+  const inaccessible = readinessArmed && isAccessDenied(readinessQuery.error);
+  const approvalActions = inaccessible ? undefined : card?.approval_actions;
+  const approvalReasons = useApprovalReasons(card?.type);
 
   // Gamified data quality (admin toggle): the gain (or loss) each save plays,
   // flying between the section it came from and the score, and the sticky
@@ -298,12 +334,14 @@ export default function CardDetail() {
 
   useEffect(() => {
     if (!id) return;
+    let current = true;
     setApprovalError("");
     setApprovalBlock(null);
+    setReadinessAsk(null);
     setSubtypeError("");
     setLogoError("");
     // A suggestion, its failure or its warning belonged to the previous card.
-    aiEpochRef.current += 1;
+    cardEpochRef.current += 1;
     setAiResponse(null);
     setAiError("");
     setAiLoading(false);
@@ -326,8 +364,11 @@ export default function CardDetail() {
     }
     api
       .get<Card>(`/cards/${id}`)
-      .then(setCard)
-      .catch((e) => setError(e.message));
+      .then((response) => {
+        if (!current) return;
+        setLoaded({ scope, card: response });
+      })
+      .catch((e) => { if (current) setError(e.message); });
 
     // Check whether the current user has favorited this card.
     api
@@ -335,7 +376,8 @@ export default function CardDetail() {
       .then((favs) => setIsFavorite(favs.some((f) => f.card_id === id)))
       .catch(() => setIsFavorite(false));
 
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { current = false; };
+  }, [id, scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canLoadObserveStatus = Boolean(
     id && card?.id === id &&
@@ -437,41 +479,38 @@ export default function CardDetail() {
   const canEditSubtype = hasSubtypes && perms.can_edit && !isArchived;
   const canEditLogo = !!typeConfig?.allow_card_logo && perms.can_edit && !isArchived;
 
-  const handleApprovalAction = async (action: "approve" | "reject" | "reset") => {
+  const handleApprovalAction = async (action: ApprovalAction) => {
+    if (!approvalActions?.includes(action)) return;
+    const epoch = cardEpochRef.current;
     try {
       await ownWrite(() => api.post(`/cards/${card.id}/approval-status?action=${action}`));
-      const newStatus =
-        action === "approve"
-          ? "APPROVED"
-          : action === "reject"
-            ? "REJECTED"
-            : "DRAFT";
+      if (epoch !== cardEpochRef.current) return;
+      const newStatus = { approve: "APPROVED", reject: "REJECTED", reset: "DRAFT" }[action];
       // Functional: a live re-read may have replaced the card meanwhile.
       setCard((prev) => (prev ? { ...prev, approval_status: newStatus } : prev));
       setApprovalBlock(null);
       setApprovalError("");
+      setReadinessAsk(null);
     } catch (err) {
-      if (
-        err instanceof ApiError &&
-        err.status === 400 &&
-        typeof err.detail === "object" &&
-        err.detail !== null &&
-        (err.detail as { code?: string }).code === "approval_blocked_mandatory_missing"
-      ) {
-        const detail = err.detail as {
-          missing_relations: { key: string; label: string; side: "source" | "target"; other_type_key: string }[];
-          missing_tag_groups: { id: string; name: string }[];
-        };
-        setApprovalBlock({
-          missing_relations: detail.missing_relations,
-          missing_tag_groups: detail.missing_tag_groups,
-        });
-        setApprovalError("");
-        return;
-      }
-      setApprovalError(err instanceof Error ? err.message : t("common:errors.generic"));
+      if (epoch !== cardEpochRef.current) return;
+      reportApprovalFailure(err);
     }
   };
+
+  function reportApprovalFailure(err: unknown) {
+    const blockers = approvalErrorBlock(err);
+    setApprovalBlock(blockers);
+    if (blockers) {
+      setApprovalError("");
+      return;
+    }
+    if (isAccessDenied(err)) {
+      setCard((prev) => prev ? { ...prev, approval_actions: [] } : prev);
+      setApprovalError(t(err.status === 403 ? "approval.revoked" : "approval.unavailable"));
+      return;
+    }
+    setApprovalError(err instanceof Error ? err.message : t("common:errors.generic"));
+  }
 
   // ── Inline title editing ─────────────────────────────────────
   const beginEditName = () => {
@@ -581,7 +620,7 @@ export default function CardDetail() {
   const aiEnabled = aiSuggestEnabledFor(aiStatus, card.type);
 
   const handleAiSuggest = async () => {
-    const epoch = aiEpochRef.current;
+    const epoch = cardEpochRef.current;
     setAiError("");
     setAiResponse(null);
     setAiSkippedReason("");
@@ -593,19 +632,19 @@ export default function CardDetail() {
         name: card.name,
         locale: i18n.language,
       });
-      if (aiEpochRef.current === epoch) setAiResponse(res);
+      if (cardEpochRef.current === epoch) setAiResponse(res);
     } catch (e: unknown) {
-      if (aiEpochRef.current === epoch) setAiError(e instanceof Error ? e.message : String(e));
+      if (cardEpochRef.current === epoch) setAiError(e instanceof Error ? e.message : String(e));
     } finally {
-      if (aiEpochRef.current === epoch) setAiLoading(false);
+      if (cardEpochRef.current === epoch) setAiLoading(false);
     }
   };
 
   // A rejection propagates to the panel, which shows it and stays open.
   const handleAiApply = async (payload: AiApplyPayload) => {
-    const epoch = aiEpochRef.current;
+    const epoch = cardEpochRef.current;
     const result = await ownWrite(() => applyAiSuggestion(card, payload));
-    if (aiEpochRef.current !== epoch) return;
+    if (cardEpochRef.current !== epoch) return;
     setCard(result.card);
     setAiResponse(null);
     setAiSkippedReason(result.skippedFields ? result.reason : "");
@@ -625,6 +664,18 @@ export default function CardDetail() {
   // the breakdown panel and drawer.
   const jumpTo = (target: DataQualityJumpTarget) =>
     setFocusTarget({ cardId: card.id, target, nonce: ++jumpNonce.current });
+
+  // Approve is disabled, with its reasons in the menu, only on a definite
+  // "no" from the server for this card.
+  const blockedReasons =
+    readiness && !readiness.can_approve
+      ? approvalReasons(readiness.blockers).map((r) => ({
+          key: r.key,
+          label: r.label,
+          onClick: () => (r.jump ? jumpTo(r.jump) : openBreakdown()),
+        }))
+      : undefined;
+  const shownBlock = approvalBlock ? approvalReasons(approvalBlock) : [];
 
   return (
     // The frame keeps the docked breakdown panel's width free, so the page
@@ -897,8 +948,16 @@ export default function CardDetail() {
             <LifecycleBadge lifecycle={card.lifecycle} />
             <ApprovalStatusBadge
               status={card.approval_status}
-              canChange={perms.can_approval_status}
+              key={card.id}
+              actions={approvalActions}
               onAction={handleApprovalAction}
+              onMenuOpen={() =>
+                // Stryker disable next-line ArithmeticOperator: the nonce only has to differ from the last one, so counting down re-runs the readiness query identically
+                setReadinessAsk((prev) => ({ cardId: card.id, nonce: (prev?.nonce ?? 0) + 1 }))
+              }
+              approveDisabled={!!blockedReasons}
+              blockedReasons={blockedReasons}
+              onMoreReasons={() => readiness && setApprovalBlock(readiness.blockers)}
             />
             <Tooltip title={t("detail.actions.moreActions")}>
               <IconButton
@@ -1126,6 +1185,13 @@ export default function CardDetail() {
                 </Alert>
               )}
 
+              {inaccessible && <Alert severity="error" sx={{ mb: 2 }}>{t("approval.unavailable")}</Alert>}
+              {card.type === "Organization" && approvalActions?.length === 1 && approvalActions.includes("approve") && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  {t("approval.organizationResponsible")}
+                </Alert>
+              )}
+
               {/* Approval transition failed for any other reason */}
               {approvalError && (
                 // Stryker disable next-line ObjectLiteral: spacing is presentation
@@ -1134,8 +1200,8 @@ export default function CardDetail() {
                 </Alert>
               )}
 
-              {/* Approval blocked: missing mandatory items */}
-              {approvalBlock && (approvalBlock.missing_relations.length > 0 || approvalBlock.missing_tag_groups.length > 0) && (
+              {/* Approval blocked: what the server says stands in the way */}
+              {shownBlock.length > 0 && (
                 <Alert
                   severity="warning"
                   sx={{ mb: 2 }}
@@ -1145,24 +1211,8 @@ export default function CardDetail() {
                     {t("approval.blockedTitle")}
                   </Typography>
                   <Box component="ul" sx={{ m: 0, pl: 2 }}>
-                    {approvalBlock.missing_relations.map((r) => (
-                      <li key={`rel-${r.key}-${r.side}`}>
-                        {t("approval.missingRelation", {
-                          // The backend's verb is the untranslated label; the
-                          // metamodel's type says it in the user's language.
-                          label:
-                            relLabel(
-                              relationTypes.find((rt) => rt.key === r.key),
-                              r.side === "target",
-                            ) || r.label,
-                          otherType: typeLabel(getType(r.other_type_key)) || r.other_type_key,
-                        })}
-                      </li>
-                    ))}
-                    {approvalBlock.missing_tag_groups.map((g) => (
-                      <li key={`tag-${g.id}`}>
-                        {t("approval.missingTagGroup", { name: g.name })}
-                      </li>
+                    {shownBlock.map((r) => (
+                      <li key={r.key}>{r.label}</li>
                     ))}
                   </Box>
                 </Alert>

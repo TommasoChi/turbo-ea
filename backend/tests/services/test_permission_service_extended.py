@@ -890,7 +890,8 @@ class TestEffectiveFlagsOneGrantAtATime:
         await create_role(db, key="one", label="One", permissions={app_key: True, "x.y": False})
         user = await create_user(db, email="app@test.com", role="one")
         result = await PermissionService.get_effective_card_permissions(db, user, flag_env.id)
-        assert result["effective"] == only(flag)
+        # Approval also requires a readable card.
+        assert result["effective"] == (only() if flag == "can_approval_status" else only(flag))
         assert result["app_level"] == {app_key: True, "x.y": False}
 
     @pytest.mark.parametrize("flag", list(EFFECTIVE_FLAGS))
@@ -903,7 +904,8 @@ class TestEffectiveFlagsOneGrantAtATime:
         await _assign_stakeholder(db, flag_env.id, user.id, "holder")
         result = await PermissionService.get_effective_card_permissions(db, user, flag_env.id)
         # holding a role reveals nothing but what the role grants (#1412)
-        assert result["effective"] == only(flag)
+        # Approval also requires a readable card.
+        assert result["effective"] == (only() if flag == "can_approval_status" else only(flag))
         assert result["card_level"] == {card_key: True}
         assert result["stakeholder_roles"] == ["holder"]
 

@@ -403,3 +403,37 @@ async def test_custom_approval_grant_on_a_card_readable_only_as_stakeholder(db, 
     db.add(Stakeholder(card_id=card.id, user_id=approval_env.id, role="observer"))
     await db.flush()
     assert await approval_actions(db, approval_env, card) == {"approve", "reject", "reset"}
+
+
+async def test_ppm_approval_scope(db):
+    from app.services.permission_service import approval_actions_for_cards, role_can_approve
+    from tests.conftest import create_card, create_card_type
+
+    grants = {"ppm.view": True, "inventory.approval_status": True}
+    role = await create_role(db, key="portfolio_reviewer", permissions=grants)
+    user = await create_user(db, role=role.key)
+    kind = await create_card_type(
+        db,
+        key="Initiative",
+        role_permissions={role.key: {"inventory.view": {"value": False, "subtypes": ["hidden"]}}},
+    )
+    await create_card_type(db, key="Application")
+    visible = await create_card(db, card_type="Initiative", name="A")
+    hidden = await create_card(db, card_type="Initiative", name="B", subtype="hidden")
+    other = await create_card(db, card_type="Application", name="C")
+    batch = [visible, hidden, other]
+    expected = {visible.id: {"approve", "reject", "reset"}, hidden.id: set(), other.id: set()}
+    assert await approval_actions_for_cards(db, user, batch) == expected
+    assert await approval_actions_for_cards(db, user, reversed(batch)) == expected
+    assert await role_can_approve(db, user, "Initiative", None)
+    assert not await role_can_approve(db, user, "Initiative", "hidden")
+    assert not await role_can_approve(db, user, "Application", None)
+    kind.role_permissions = {role.key: {"inventory.view": False}}
+    await db.flush()
+    assert not any((await approval_actions_for_cards(db, user, batch)).values())
+    assert not await role_can_approve(db, user, "Initiative", None)
+    kind.role_permissions = {}
+    role.permissions = {"ppm.view": True}
+    await db.flush()
+    assert not any((await approval_actions_for_cards(db, user, batch)).values())
+    assert not await role_can_approve(db, user, "Initiative", None)

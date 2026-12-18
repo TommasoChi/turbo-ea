@@ -1220,76 +1220,177 @@ describe("InventoryPage client-side filters", () => {
 // ---------------------------------------------------------------------------
 
 describe("InventoryPage mass edit — approval status", () => {
-  it("reports mandatory-field blockers per card and keeps the dialog open", async () => {
+  const full = ["approve", "reject", "reset"] as const;
+  const apps = [ERP, CRM, HR].map((c) => ({ ...c, approval_actions: [...full] }));
+
+  beforeEach(() => {
+    scriptCards(apps);
+    mockApi.on("get", /\/approval-readiness$/, { can_approve: true });
+  });
+
+  async function chooseStatus(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await chooseField(user, "Approval Status");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name }));
+  }
+
+  it.each([false, true])("counts eligible, skipped and revoked independently (reverse %s)", async (reverse) => {
+    const rows = Array.from({ length: 10 }, (_, i) => makeCard({
+      id: 'org-' + i, name: 'Unit ' + i, type: "Organization",
+      data_quality: i === 4 ? 74 : 92, approval_status: "DRAFT",
+      approval_actions: [2, 7].includes(i) ? [] : ["approve"],
+    }));
+    scriptCards(reverse ? rows.reverse() : rows);
+    mockApi.on("get", "/cards/org-4/approval-readiness", {
+      can_approve: false, code: "approval_blocked_policy",
+      blockers: { data_quality: { score: 74, minimum: 80 } },
+    });
     mockApi.on("post", /\/approval-status\?action=approve$/, {});
-    mockApi.fail("post", `/cards/${CARD_IDS.crm}/approval-status?action=approve`, 400, {
+    mockApi.fail("post", "/cards/org-0/approval-status?action=approve", 403);
+    const { user } = renderInventory();
+    await waitForRows(10);
+    const dialog = await openMassEdit(user);
+    await chooseField(user, "Approval Status");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    await user.click(screen.getByRole("option", { name: "Approved" }));
+    expect(await screen.findByText("Selected 10 · Eligible 7 · Skipped 3")).toBeInTheDocument();
+    expect(mockApi.callsOf("get", /\/approval-readiness$/)).toHaveLength(8);
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+    expect(screen.getAllByText("No permission")).toHaveLength(2);
+    expect(screen.getByText("Data quality 74%, minimum 80%")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve 7 cards" }));
+    expect(await screen.findByText("Approved 6 · Skipped 3 · Revoked 1")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Unit 0/ })).toHaveTextContent("Permission revoked");
+    expect(screen.getByRole("row", { name: /Unit 1/ })).toHaveTextContent("Approved");
+    expect(mockApi.callsOf("post").map((c) => c.path).sort()).toEqual(
+      [0, 1, 3, 5, 6, 8, 9].map((i) => '/cards/org-' + i + '/approval-status?action=approve'),
+    );
+    expect(screen.queryByRole("button", { name: /Approve .*cards/ })).toBeNull();
+  });
+
+  it("omits the field altogether without any explicit actions", async () => {
+    scriptCards([ERP]);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(1);
+    const dialog = await openMassEdit(user);
+    await user.click(within(dialog).getByRole("combobox"));
+    expect(screen.queryByRole("option", { name: "Approval Status" })).toBeNull();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+
+  it("masks unavailable cards even when previously deselected", async () => {
+    mockApi.fail("get", "/cards/" + ERP.id + "/approval-readiness", 404);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const dialog = await openMassEdit(user);
+    await chooseStatus(user, "Rejected");
+    await user.click(await screen.findByRole("checkbox", { name: ERP.name }));
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: "Approved" }));
+    await screen.findByText("Selected 2 · Eligible 2 · Skipped 0");
+    expect(screen.queryByRole("link", { name: ERP.name })).toBeNull();
+    expect(screen.getByText("No longer available")).toBeInTheDocument();
+  });
+
+  it("keeps a denied read when switching before another readiness check finishes", async () => {
+    mockApi.fail("get", "/cards/" + ERP.id + "/approval-readiness", 403);
+    let resolve!: (response: unknown) => void;
+    mockApi.on("get", "/cards/" + CRM.id + "/approval-readiness", () =>
+      new Promise((finish) => { resolve = finish; }),
+    );
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const dialog = await openMassEdit(user);
+    await chooseStatus(user, "Approved");
+    await waitFor(() => expect(mockApi.callsOf("get", /\/approval-readiness$/)).toHaveLength(3));
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: "Rejected" }));
+    await act(async () => resolve({ can_approve: true }));
+    expect(screen.queryByRole("link", { name: ERP.name })).toBeNull();
+    expect(screen.getByText("Selected 3 · Eligible 2 · Skipped 1")).toBeInTheDocument();
+  });
+
+  it("keeps denied reads out of reject and reset after an action switch", async () => {
+    mockApi.fail("get", "/cards/" + ERP.id + "/approval-readiness", 403);
+    mockApi.fail("get", "/cards/" + CRM.id + "/approval-readiness", 404);
+    mockApi.on("post", /\/approval-status/, {});
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const dialog = await openMassEdit(user);
+    await chooseStatus(user, "Approved");
+    await screen.findByText("Selected 3 · Eligible 1 · Skipped 2");
+    expect(screen.getAllByText("No longer available")).toHaveLength(2);
+    for (const name of ["Draft", "Rejected"]) {
+      await user.click(within(dialog).getAllByRole("combobox")[1]);
+      await user.click(await screen.findByRole("option", { name }));
+      await screen.findByText("Selected 3 · Eligible 1 · Skipped 2");
+      expect(screen.queryByRole("link", { name: ERP.name })).toBeNull();
+      expect(screen.queryByRole("link", { name: CRM.name })).toBeNull();
+    }
+    await apply(user);
+    expect(mockApi.callsOf("post").map((c) => c.path)).toEqual([
+      "/cards/" + HR.id + "/approval-status?action=reject",
+    ]);
+  });
+
+  it("shows a new quality refusal and a hidden card separately after confirmation", async () => {
+    mockApi.on("post", /\/approval-status\?action=approve$/, {});
+    mockApi.fail("post", "/cards/" + ERP.id + "/approval-status?action=approve", 404);
+    mockApi.fail("post", "/cards/" + CRM.id + "/approval-status?action=approve", 400, {
       code: "approval_blocked_mandatory_missing",
-      missing_relations: [{ label: "supports Business Capability" }],
-      missing_tag_groups: [{ name: "Hosting" }],
+      missing_relations: [{ key: "missing", side: "source", label: "supports Business Capability" }],
+      missing_tag_groups: [{ id: "tg", name: "Hosting" }],
+      missing_required_fields: [{ key: "unknown", label: "Custodian" }],
     });
     const { user } = renderInventory("/inventory?type=Application");
     await waitForRows(3);
     const before = cardsCalls().length;
     await openMassEdit(user);
-    await chooseField(user, "Approval Status");
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getAllByRole("combobox")[1]);
-    await user.click(await screen.findByRole("option", { name: "Approved" }));
-    await apply(user);
-
-    expect(
-      await screen.findByText("2 updated, 1 blocked. Resolve the items below and retry."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/missing relation: supports Business Capability; missing tag group: Hosting/),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "CRM Cloud" })).toHaveAttribute(
-      "href",
-      `/cards/${CARD_IDS.crm}`,
-    );
-    // Every approve ran, and the grid reloaded regardless.
+    await chooseStatus(user, "Approved");
+    await user.click(await screen.findByRole("button", { name: "Approve 3 cards" }));
+    expect(await screen.findByText("Approved 1 · Skipped 0 · Revoked 0 · Failed 2")).toBeInTheDocument();
+    expect(screen.getByText("No longer available")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: ERP.name })).toBeNull();
+    expect(screen.getByText(/supports Business Capability/)).toBeInTheDocument();
+    expect(screen.getByText(/Tag group: Hosting/)).toBeInTheDocument();
+    expect(screen.getByText(/Required field: Custodian/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "CRM Cloud" })).toHaveAttribute("href", "/cards/" + CRM.id);
     expect(mockApi.callsOf("post", /\/approval-status/)).toHaveLength(3);
-    expect(cardsCalls().length).toBeGreaterThan(before);
-
-    // Dismissing the summary clears it without closing the dialog.
-    const alert = screen.getByText(/2 updated, 1 blocked/).closest(".MuiAlert-root")!;
-    await user.click(within(alert).getByRole("button", { name: /close/i }));
-    await waitFor(() => expect(screen.queryByText(/2 updated, 1 blocked/)).toBeNull());
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await waitFor(() => expect(cardsCalls().length).toBeGreaterThan(before));
   });
 
-  it("reports any other failure by its message", async () => {
-    mockApi.on("post", /\/approval-status\?action=reject$/, {});
-    mockApi.fail("post", `/cards/${CARD_IDS.erp}/approval-status?action=reject`, 500, "boom");
+  it("skips an unavailable readiness check and honors deselection", async () => {
+    mockApi.fail("get", "/cards/" + ERP.id + "/approval-readiness", 404);
+    mockApi.fail("get", "/cards/" + CRM.id + "/approval-readiness", 500);
     const { user } = renderInventory("/inventory?type=Application");
     await waitForRows(3);
-    await openMassEdit(user, [ERP, CRM]);
-    await chooseField(user, "Approval Status");
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getAllByRole("combobox")[1]);
-    await user.click(await screen.findByRole("option", { name: "Rejected" }));
-    await apply(user);
-
-    expect(await screen.findByText(/1 updated, 1 blocked/)).toBeInTheDocument();
-    expect(
-      screen.getByText(new RegExp(`POST /cards/${CARD_IDS.erp}/approval-status\\?action=reject failed`)),
-    ).toBeInTheDocument();
+    await openMassEdit(user);
+    await chooseStatus(user, "Approved");
+    expect(await screen.findByText("Selected 3 · Eligible 1 · Skipped 2")).toBeInTheDocument();
+    expect(screen.getByText("No longer available")).toBeInTheDocument();
+    expect(screen.getByText("Could not check readiness")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: HR.name }));
+    expect(screen.getByText("Selected 2 · Eligible 0 · Skipped 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve 0 cards" })).toBeDisabled();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
   });
 
-  it("closes the dialog when every card went through", async () => {
-    mockApi.on("post", /\/approval-status\?action=reset$/, {});
+  it.each([["Draft", "reset"], ["Rejected", "reject"]])("only sends authorized %s without checking readiness", async (name, action) => {
+    scriptCards([apps[0], { ...apps[1], approval_actions: ["approve"] }]);
+    mockApi.fail("post", /\/approval-status/, 500, "boom");
     const { user } = renderInventory("/inventory?type=Application");
-    await waitForRows(3);
-    await openMassEdit(user, [ERP]);
-    await chooseField(user, "Approval Status");
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getAllByRole("combobox")[1]);
-    await user.click(await screen.findByRole("option", { name: "Draft" }));
+    await waitForRows(2);
+    await openMassEdit(user);
+    await chooseStatus(user, name);
+    expect(screen.getByText("Selected 2 · Eligible 1 · Skipped 1")).toBeInTheDocument();
     await apply(user);
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(mockApi.callsOf("post", /\/approval-status/).map((c) => c.path)).toEqual([
-      `/cards/${CARD_IDS.erp}/approval-status?action=reset`,
+    expect(await screen.findByText("Update failed")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Failed 1");
+    expect(mockApi.callsOf("get", /\/approval-readiness$/)).toHaveLength(0);
+    expect(mockApi.callsOf("post").map((c) => c.path)).toEqual([
+      "/cards/" + ERP.id + "/approval-status?action=" + action,
     ]);
   });
 });

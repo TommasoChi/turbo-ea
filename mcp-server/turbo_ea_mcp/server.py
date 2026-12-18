@@ -466,6 +466,38 @@ def _lifecycle_maintained_detail(exc: Exception) -> dict | None:
     return None
 
 
+_APPROVAL_BLOCK_CODES = frozenset({"approval_blocked_mandatory_missing", "approval_blocked_policy"})
+
+
+def _approval_refused_detail(exc: Exception) -> dict | None:
+    """Only a 400 with a known readiness code is an approval gate refusal."""
+    if not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code != 400:
+        return None
+    detail = _detail(exc)
+    if isinstance(detail, dict) and detail.get("code") in _APPROVAL_BLOCK_CODES:
+        return detail
+    return None
+
+
+async def _approval_readiness(client: TurboEAClient, card_id: str) -> dict | None:
+    """Read readiness independently from authorization; None means unchecked.
+
+    Never use a readiness result to grant an action. Auth and visibility
+    refusals still propagate, including a card hidden after the action read.
+    """
+    try:
+        data = await client.get(f"/cards/{card_id}/approval-readiness")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in {401, 403, 404}:
+            raise
+        return None
+    except httpx.RequestError:
+        return None
+    if isinstance(data, dict) and isinstance(data.get("can_approve"), bool):
+        return data
+    return None
+
+
 def _query_rejection(exc: httpx.HTTPStatusError) -> dict | None:
     """The error a 400 (or 422) from a card-query endpoint stands for, else
     None.
@@ -2113,10 +2145,25 @@ async def transition_card_lifecycle(
     - Status values: ``ACTIVE``, ``PHASING_IN``, ``PHASING_OUT``,
       ``END_OF_LIFE``, ``ARCHIVED``. Patches ``status`` directly.
 
-    When the caller lacks the necessary permission, the tool returns a
-    ``pending`` response with a deep-link to the card detail page
-    (``/cards/{id}?tab=approval``) so a human can complete the
-    transition in the UI (S8).
+    Approval actions first read the card's action-specific ``approval_actions``.
+    A disallowed action or a backend 403 returns ``error: "approval_forbidden"``
+    with ``detail.code: "approval_permission_missing"``, never a success or a
+    pending action. If the action list is unavailable, the tool refuses with
+    ``approval_authorization_unavailable``. The backend rechecks permission on
+    commit, including assignments or subtypes changed since the read.
+    Lifecycle/status writes lacking permission still return ``pending`` with a
+    deep-link to the card detail page (``/cards/{id}?tab=approval``).
+
+    Only ``approve`` requires readiness (mandatory relations and tag groups,
+    plus the card type's enabled field and data-quality requirements). Its
+    preview reads ``/cards/{id}/approval-readiness`` separately from permission.
+    A refusal returns ``error: "approval_refused"`` with the backend's ``detail``
+    and code ``approval_blocked_mandatory_missing`` or ``approval_blocked_policy``.
+    Fill the listed blockers before trying again. Reject and reset need their
+    own authorization but never readiness. There is no manual Break action.
+    ``gate_checked: false`` on an approval preview means readiness could not be
+    verified, not that it passed. A preview never approves a card; commit always
+    runs the backend's current authorization and readiness checks.
 
     A lifecycle phase an installed extension maintains on the card (the
     card's ``lifecycle_maintained``) cannot be set by hand: the tool
@@ -2124,9 +2171,9 @@ async def transition_card_lifecycle(
 
     Args:
         card_id: Card UUID.
-        target: One of the values above. Approvals require
-            ``inventory.approval_status``; lifecycle/status need
-            ``inventory.edit``.
+        target: One of the values above. Approval actions require the
+            corresponding card-level right in ``approval_actions``;
+            lifecycle/status need ``inventory.edit``.
         effective_date: ISO date the target phase starts (e.g.
             ``"2026-06-01"``). Defaults to today for lifecycle
             transitions.
@@ -2223,6 +2270,30 @@ async def transition_card_lifecycle(
     ) as batch:
         client = batch.client()
         try:
+            if family == "approval":
+                card = await client.get(f"/cards/{card_id}")
+                actions = card.get("approval_actions") if isinstance(card, dict) else None
+                error = None
+                if not isinstance(actions, list) or any(
+                    not isinstance(a, str) or a not in approval_targets for a in actions
+                ):
+                    error = "approval_authorization_unavailable"
+                elif target not in actions:
+                    error = "approval_forbidden"
+                if error:
+                    batch.summary = {"card_id": card_id, "target": target, "status": "refused"}
+                    return _fmt(
+                        {
+                            "error": error,
+                            "detail": {"code": "approval_permission_missing"}
+                            if error == "approval_forbidden"
+                            else {"code": "approval_actions_unavailable"},
+                            "card_id": card_id,
+                            "target": target,
+                            "dry_run": dry_run,
+                            **_preview_fields(batch),
+                        }
+                    )
             if dry_run:
                 preview: dict = {
                     "card_id": card_id,
@@ -2243,6 +2314,25 @@ async def transition_card_lifecycle(
                     preview["lifecycle_after"] = after
                     if note:
                         preview["lifecycle_note"] = note
+                elif target == "approve":
+                    readiness = await _approval_readiness(client, card_id)
+                    if readiness is not None and not readiness["can_approve"]:
+                        blockers = readiness.get("blockers")
+                        batch.summary = {"card_id": card_id, "target": target, "status": "refused"}
+                        return _fmt(
+                            {
+                                "error": "approval_refused",
+                                "detail": {
+                                    **(blockers if isinstance(blockers, dict) else {}),
+                                    "code": readiness.get("code"),
+                                },
+                                "card_id": card_id,
+                                "target": target,
+                                "dry_run": True,
+                                **_preview_fields(batch),
+                            }
+                        )
+                    preview["gate_checked"] = readiness is not None
                 batch.summary = {"card_id": card_id, "target": target, "status": "previewed"}
                 return _fmt(
                     {"dry_run": True, "would_transition": preview, **_preview_fields(batch)}
@@ -2280,6 +2370,26 @@ async def transition_card_lifecycle(
                         "batch_id": batch.batch_id,
                     }
                 )
+            if family == "approval":
+                refused = _approval_refused_detail(exc)
+                forbidden = (
+                    isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 403
+                )
+                if refused is not None or forbidden:
+                    batch.summary = {"card_id": card_id, "target": target, "status": "refused"}
+                    return _fmt(
+                        {
+                            "error": "approval_forbidden" if forbidden else "approval_refused",
+                            "detail": {"code": "approval_permission_missing"}
+                            if forbidden
+                            else refused,
+                            "card_id": card_id,
+                            "target": target,
+                            "dry_run": dry_run,
+                            "batch_id": batch.batch_id,
+                        }
+                    )
+                raise
             msg = str(exc)
             if "403" in msg or "Forbidden" in msg or "Not enough permissions" in msg:
                 batch.summary = {"card_id": card_id, "target": target, "status": "pending"}
@@ -6323,6 +6433,14 @@ async def create_cards_bulk(
               show in the UI — match the type's `fields_schema`.
             - `lifecycle` (dict, optional): `{phase, start_date, end_date}`.
             - `external_id`, `alias`, `approval_status` (str, optional).
+              Status defaults to DRAFT. Explicit APPROVED, REJECTED or BROKEN
+              (any case) needs approval authority for that type and subtype.
+              APPROVED also needs readiness; authorized REJECTED and BROKEN
+              are preserved even on incomplete cards. When creation is allowed
+              but status is refused, the row is created as DRAFT and reports
+              `approval_blocked` (`requested`, `code`, and any blockers).
+              Each result's `approval_status` is its resolved status. Creation
+              denied by the backend creates nothing; it is never a downgrade.
             Single-row imports work too — pass a 1-item list.
         dry_run: When True (default), validate every row and return the
             preview without persisting. The agent should show the result
@@ -6335,8 +6453,9 @@ async def create_cards_bulk(
 
     Returns: JSON with ``batch_id`` (the audit handle for this batch),
     ``results[]`` (per-row status/id/error), ``created``, ``failed``,
-    ``dry_run``, and — on dry-runs above the confirmation threshold —
-    ``confirm_token`` to echo back on commit. Use ``get_change_history``
+    ``approval_downgraded`` (rows resolved to DRAFT instead of the requested
+    non-draft status), ``dry_run``, and — on dry-runs above the confirmation
+    threshold — ``confirm_token`` to echo back on commit. Use ``get_change_history``
     to recover the full diff later from the batch id.
     """
     token = await _get_current_token()
@@ -6388,6 +6507,7 @@ async def create_cards_bulk(
                 "rows": len(cards),
                 "created": data.get("created"),
                 "failed": data.get("failed"),
+                "approval_downgraded": data.get("approval_downgraded", 0),
             }
         return _fmt(data)
 
