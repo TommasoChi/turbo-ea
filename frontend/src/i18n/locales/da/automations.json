@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}} ting skal rettes",
   "panel.ready": "Intet at rette endnu.",
   "when.cardType": "Korttype",
+  "when.cardTypeMissing": "Vælg en korttype.",
   "when.starts": "Den starter",
   "when.relation": "Relation",
   "when.anyRelation": "Enhver relation",

@@ -460,4 +460,21 @@ describe("RuleEditorPage", () => {
       options: { once_per_subject: false, reconcile: true },
     });
   });
+
+  it("asks for a card type on a new rule that has none", async () => {
+    renderEditor("/admin/automations/rules/new");
+    expect(await screen.findByRole("button", { name: "Choose a card type." })).toBeInTheDocument();
+  });
+
+  it("caps the name at what the server accepts", async () => {
+    renderEditor("/admin/automations/rules/new");
+    expect(await nameBox()).toHaveAttribute("maxlength", "200");
+  });
+
+  it("caps the description at what the server accepts", async () => {
+    const { user } = renderEditor();
+    await nameBox();
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveAttribute("maxlength", "4000");
+  });
 });

@@ -342,6 +342,7 @@
   "panel.fix_other": "Пунктов для исправления: {{count}}",
   "panel.ready": "Пока всё в порядке.",
   "when.cardType": "Тип карточки",
+  "when.cardTypeMissing": "Выберите тип карточки.",
   "when.starts": "Запускается",
   "when.relation": "Связь",
   "when.anyRelation": "Любая связь",

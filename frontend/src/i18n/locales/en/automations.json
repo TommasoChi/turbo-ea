@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}} things to fix",
   "panel.ready": "Nothing to fix so far.",
   "when.cardType": "Card type",
+  "when.cardTypeMissing": "Choose a card type.",
   "when.starts": "It starts",
   "when.relation": "Relation",
   "when.anyRelation": "Any relation",

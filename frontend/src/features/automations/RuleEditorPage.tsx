@@ -166,7 +166,7 @@ function EditorHeader({ isNew, draft, canManage, canToggle, canSave, canTest, on
         )}
       </Box>
       <Box data-problem-path="name" sx={{ mb: 1 }}>
-        <TextField fullWidth label={t("editor.name")} value={draft.name} disabled={!canManage} onChange={(e) => onName(e.target.value)} />
+        <TextField fullWidth label={t("editor.name")} slotProps={{ htmlInput: { maxLength: 200 } }} value={draft.name} disabled={!canManage} onChange={(e) => onName(e.target.value)} />
       </Box>
     </>
   );
@@ -203,7 +203,7 @@ function MoreOptions({ draft, disabled, open, onToggle, onChange }: MoreProps) {
       <Collapse in={open} id="automation-more-options" unmountOnExit>
         <Box data-problem-path="options" tabIndex={-1} sx={{ display: "flex", flexDirection: "column", gap: 1, py: 1.5, maxWidth: 640 }}>
           <Box data-problem-path="description">
-            <TextField fullWidth multiline minRows={2} label={t("editor.description")} value={draft.description} disabled={disabled} onChange={(e) => onChange({ ...draft, description: e.target.value })} />
+            <TextField fullWidth multiline minRows={2} label={t("editor.description")} slotProps={{ htmlInput: { maxLength: 4000 } }} value={draft.description} disabled={disabled} onChange={(e) => onChange({ ...draft, description: e.target.value })} />
           </Box>
           {row("once_per_subject", t("editor.oncePerCard"), t("editor.oncePerCardHelp"))}
           {row("reconcile", t("editor.nightly"), t("editor.nightlyHelp"))}

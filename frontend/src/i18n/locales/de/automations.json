@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}} Punkte zu beheben",
   "panel.ready": "Bisher nichts zu beheben.",
   "when.cardType": "Kartentyp",
+  "when.cardTypeMissing": "Wählen Sie einen Kartentyp.",
   "when.starts": "Er startet",
   "when.relation": "Beziehung",
   "when.anyRelation": "Irgendeine Beziehung",

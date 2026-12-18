@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}} points à corriger",
   "panel.ready": "Rien à corriger pour l'instant.",
   "when.cardType": "Type de fiche",
+  "when.cardTypeMissing": "Choisissez un type de fiche.",
   "when.starts": "Elle démarre",
   "when.relation": "Relation",
   "when.anyRelation": "Toute relation",

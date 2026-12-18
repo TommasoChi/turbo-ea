@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}} cosas que corregir",
   "panel.ready": "De momento no hay nada que corregir.",
   "when.cardType": "Tipo de ficha",
+  "when.cardTypeMissing": "Elija un tipo de ficha.",
   "when.starts": "Empieza",
   "when.relation": "Relación",
   "when.anyRelation": "Cualquier relación",

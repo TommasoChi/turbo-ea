@@ -14,7 +14,8 @@ export const fieldWord = (fieldNames: Names | undefined, key: unknown, unnamed: 
  * `fieldNames` names the field a problem is about; a place without them says "a field".
  */
 export function problemText(t: TFunction<"automations">, p: AutomationProblem, fieldNames?: Names): string {
-  return t(`problems.${p.code}`, {
+  const noType = p.code === "card_type_unknown" && !p.params?.subject_type;
+  return t(noType ? "when.cardTypeMissing" : `problems.${p.code}`, {
     max: p.params?.max as number | undefined,
     field: fieldWord(fieldNames, p.params?.field, t("sum.unknownField")),
     defaultValue: t("problems.unknown"),

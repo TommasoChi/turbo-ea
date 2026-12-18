@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}} itens por corrigir",
   "panel.ready": "Nada a corrigir por enquanto.",
   "when.cardType": "Tipo de cartão",
+  "when.cardTypeMissing": "Escolha um tipo de cartão.",
   "when.starts": "Começa",
   "when.relation": "Relação",
   "when.anyRelation": "Qualquer relação",

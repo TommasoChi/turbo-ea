@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}} عنصرًا يحتاج إلى تصحيح",
   "panel.ready": "لا يوجد ما يحتاج إلى تصحيح حتى الآن.",
   "when.cardType": "نوع البطاقة",
+  "when.cardTypeMissing": "اختر نوع البطاقة.",
   "when.starts": "تبدأ عند",
   "when.relation": "علاقة",
   "when.anyRelation": "أي علاقة",

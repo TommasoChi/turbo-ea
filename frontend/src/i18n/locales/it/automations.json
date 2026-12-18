@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}} cose da correggere",
   "panel.ready": "Niente da correggere per ora.",
   "when.cardType": "Tipo di scheda",
+  "when.cardTypeMissing": "Scegli un tipo di scheda.",
   "when.starts": "Parte",
   "when.relation": "Relazione",
   "when.anyRelation": "Qualsiasi relazione",

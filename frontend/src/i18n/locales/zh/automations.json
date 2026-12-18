@@ -342,6 +342,7 @@
   "panel.fix_other": "{{count}}项需要修正",
   "panel.ready": "目前没有需要修正的内容。",
   "when.cardType": "卡片类型",
+  "when.cardTypeMissing": "请选择卡片类型。",
   "when.starts": "开始于",
   "when.relation": "关系",
   "when.anyRelation": "任意关系",
