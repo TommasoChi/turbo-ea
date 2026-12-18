@@ -39,7 +39,7 @@ Today it exists as a vendor extension (`automations` 1.10.0, about 10,000 lines 
 | **B** | **Several PRs, each usable on its own (chosen)** | The owner sees and accepts one piece at a time and reviews stay readable; the feature is complete only at the last PR |
 | C | Copy the extension's code into core folders almost as it is | Fast, but keeps raw SQL, the SDK context and extension references. Ruled out by the owner |
 
-The owner chose **B with three PRs**. Within B there is one construction choice, made by the agent:
+The owner chose **B**, in four PRs (section "PR split"). Within B there is one construction choice, made by the agent:
 
 - **Keep the pure logic, rewrite the edges.** Modules that only compute (`model`, `conditions`, `templating`, `cron`, `episodes`, `batching`, `inherit`, `survey_subject`, the pure parts of `notify_digest` and `survey_reminders`) are ported with their tests and only renamed where they say "extension". The two edges are rewritten: `store.py` (raw SQL) becomes ORM models and a repository module, and every call on the SDK context becomes a call on one internal module, `gateway.py`, which calls core services directly. The engine, the actions and the lifecycle pass keep their structure and call `gateway` where they called `ctx`.
 - The alternative, rewriting the engine around core services call by call, would discard about 6,500 lines of tests that describe behaviour the owner wants to keep.
@@ -53,7 +53,7 @@ The owner chose **B with three PRs**. Within B there is one construction choice,
 5. Folder layout (section "Where the code lives").
 6. Templates are *used*, not *installed*: the button reads **Use this template**.
 7. Visual and usability improvements are left to the agent's judgement, shown to the owner with screenshots before the review chain (Visual Acceptance).
-8. Several PRs, each usable.
+8. Four PRs, each usable; lifecycle from relations is the fourth, on its own.
 9. At the end the project agents are updated too.
 
 ## What exists today (facts from the extension, read on 18 December 2026)
@@ -435,9 +435,9 @@ Each PR: tests of every kind the change needs, browser specs for its pages on th
 | 1 | `feat/automations-1` | Write a rule that reacts to card, relation and to-do events or to a schedule, test it, turn it on, run it, see what it did and roll it back | Tables `rules`, `runs`, `holds`; permissions; vocabulary and validator; conditions; templating; engine, intake, schedule, jobs, batches; card actions (11), stakeholder actions, to-do, risk, decision, stop; API; Rules, editor, Activity; Settings (fallback person, scan cap); nav; namespace; demo seed (paused rules, example runs); manual page, first version |
 | 2 | `feat/automations-2` | Notify people without flooding them, start from a template, see a card's automation runs on the card | `notify` and grouping (2 tables); notification type and detail view; Templates page with the templates that need nothing later; card header chip; grouping-window setting |
 | 3 | `feat/automations-3` | Send and chase surveys from rules, call another system, move rules between instances | `send_survey`, surveys as a subject, `remind_survey` (1 table, 1 notification type); webhook helper, allowlist, secrets; workspace transfer of rules; the remaining templates; manual complete; rule file, feature-map rows and agent rows proposed |
-| 4 (proposed) | `feat/automations-4` | Keep lifecycle dates equal to what relations say | Lifecycle from relations: `inherit`, `maintain`, `dirty` (1 table); the core lock owner; template 14 |
+| 4 | `feat/automations-4` | Keep lifecycle dates equal to what relations say | Lifecycle from relations: `inherit`, `maintain`, `dirty` (1 table); the core lock owner; template 14 |
 
-The owner agreed to three PRs. The agent proposes a fourth for lifecycle from relations: it is about a third of the backend (2,200 lines, 3,300 lines of tests), it has the hardest concurrency, and it changes a guarded core rule (who may lock lifecycle phases). **Owner decision pending**: a fourth PR, or inside PR 3.
+The owner first agreed to three PRs, then approved a fourth for lifecycle from relations (18 December 2026): it is about a third of the backend, it has the hardest concurrency, and it changes a guarded core rule (who may lock lifecycle phases).
 
 ## Tests
 
@@ -469,8 +469,6 @@ Decisions the agent took where the owner or the code left a choice. Each can be 
 15. The demo seeder and the Settings page (fallback person, scan cap) arrive in PR 1, earlier than first told to the owner, because PR 1's screenshots and person-addressed actions need them.
 16. Schedule matching reuses core's existing parser, `app/services/extensions/cron.py`, if the ported cron tests pass against it; otherwise the extension's 93-line matcher is ported into the package.
 17. Stakeholder assign and remove are extracted into `stakeholder_service` so the SDK bridge and Automations share one implementation.
-18. A fourth PR is proposed for lifecycle from relations (owner decision pending).
-
 ## Feature map coverage
 
 Automations is a new feature; its own rows are proposed for the map at the end of each PR. The spec changes these existing features: Cards & inventory (1), Card page (2), Stakeholders (5), Risk Register (24), Surveys & Todos (28), Notifications (29), Users & auth (33), Settings (34), Audit & history (35), Workspace transfer (36), Extensions (42), User manual (45), Demo data (46). One row per relation in §2a that starts or ends at one of them, then the §2b rows.
