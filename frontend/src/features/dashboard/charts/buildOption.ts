@@ -65,6 +65,8 @@ export const EOL_COVERAGE_ORDER = ["linked", "manual", "missing"] as const;
 export const STAKEHOLDER_ORDER = ["true", "false"] as const;
 
 export interface BuildContext extends ChartChromeContext {
+  monthName?: (month: number) => string;
+  weekdayName?: (day: number) => string;
   measures?: BubbleMeasures;
   /** Label of a row key (the x / category dimension). */
   labels: (key: string) => string;
@@ -1159,6 +1161,155 @@ export function buildSparkline(
   };
 }
 
+/** The first day of a calendar's week: Monday. */
+const CALENDAR_FIRST_DAY = 1;
+/** Room a calendar keeps for its weekday names, its month names and its colour scale, in px. */
+const CALENDAR_DAY_LABEL_INSET = 40;
+const CALENDAR_MONTH_LABEL_INSET = 24;
+const CALENDAR_SCALE_INSET = 40;
+/** Most room the weekday names may take, so a long locale name cannot eat the grid, in px. */
+const CALENDAR_DAY_LABEL_INSET_MAX = 80;
+/** Space between a weekday name and the first column of cells, in px. */
+const CALENDAR_DAY_LABEL_GAP = 10;
+/** Widest a month name is drawn before it is ellipsised, in px. */
+const CALENDAR_MONTH_NAME_WIDTH = 60;
+
+/** The room a calendar keeps on a side with no labels, in px. */
+const CALENDAR_EDGE_INSET = 8;
+
+/**
+ * The room a calendar keeps after its last column for a month name that
+ * starts there: the widest (ellipsised) name at the label estimate, never
+ * under `CALENDAR_EDGE_INSET`. Pure.
+ */
+function calendarMonthOverhang(names: string[]): number {
+  const widest = names.reduce((m, n) => Math.max(m, truncateName(n, CALENDAR_MONTH_NAME_WIDTH).length), 0);
+  return Math.max(Math.ceil(widest * LABEL_CHAR_WIDTH), CALENDAR_EDGE_INSET);
+}
+
+/**
+ * The room a calendar keeps beside its cells for the weekday names: the
+ * widest name at the label estimate plus the gap, never under
+ * `CALENDAR_DAY_LABEL_INSET` and never over `CALENDAR_DAY_LABEL_INSET_MAX`.
+ * A name is cut only when even the cap cannot hold it — the short weekday
+ * names of some languages (Arabic "الأربعاء") run far past English "Wed".
+ * The estimate is the 12 px one, a little generous for the 11 px labels,
+ * which errs on the side of room. Pure.
+ */
+function calendarDayLabelInset(names: string[]): number {
+  const widest = names.reduce((m, n) => Math.max(m, n.length), 0);
+  const wanted = Math.ceil(widest * LABEL_CHAR_WIDTH) + CALENDAR_DAY_LABEL_GAP;
+  return Math.min(Math.max(wanted, CALENDAR_DAY_LABEL_INSET), CALENDAR_DAY_LABEL_INSET_MAX);
+}
+
+/**
+ * One cell per day on a calendar — the contributions grid: weeks run in
+ * columns left to right (ECharts' calendar cannot be mirrored, so time runs
+ * left to right in RTL too; the weekday names move to the right, where an
+ * RTL reader starts), days of the week down each column from Monday. The
+ * range is the rows' first and last day; cells are sized from the container.
+ * A day with nothing reads as an empty cell (the divider tone, drawn by its
+ * own series under a hidden map the colour scale does not touch); every other day is on the
+ * sequential ramp from 0 to the busiest day. No value labels, no drill.
+ */
+function calendarTooltip(ctx: BuildContext) {
+  const valueOf = fmt(ctx);
+  return (p: { seriesName?: string; value?: [string, number] }) => {
+    const [key, n] = p.value ?? ["", 0];
+    const line = `${escapeHtml(ctx.labels(key))}: ${valueOf(Number(n))}`;
+    return p.seriesName ? `${escapeHtml(p.seriesName)}<br/>${line}` : line;
+  };
+}
+
+function buildCalendar(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOption {
+  const days = keyRows(rows);
+  const first = days[0]?.key ?? "";
+  const last = days[days.length - 1]?.key ?? first;
+  const top = days.reduce((m, d) => Math.max(m, d.value), 0);
+  const label = { color: ctx.theme.textSecondary, fontSize: 11 };
+  const cell = { borderColor: ctx.theme.surface, borderWidth: 2, borderRadius: 2 };
+  // The weekday column is as wide as its names need, within bounds.
+  const weekdays = ctx.weekdayName ? Array.from({ length: 7 }, (_, d) => ctx.weekdayName!(d)) : null;
+  const dayInset = calendarDayLabelInset(weekdays ?? []);
+  // Time runs left to right in both directions, so the current month's name,
+  // drawn from its first week, can run past the last column: keep its room on
+  // the right (in RTL the weekday column is there already).
+  const months = ctx.monthName ? Array.from({ length: 12 }, (_, m) => ctx.monthName!(m)) : null;
+  const monthOverhang = calendarMonthOverhang(months ?? []);
+  const heatmap = (data: DashboardKeyRow[], extra: Record<string, unknown>) => ({
+    type: "heatmap",
+    name: ctx.seriesName,
+    coordinateSystem: "calendar",
+    cursor: "default",
+    label: { show: false },
+    data: data.map((d) => [d.key, d.value]),
+    ...extra,
+  });
+  return {
+    ...base(ctx),
+    tooltip: tooltip(ctx, {
+      trigger: "item",
+      formatter: calendarTooltip(ctx),
+    }),
+    calendar: {
+      range: [first, last],
+      orient: "horizontal",
+      cellSize: ["auto", "auto"],
+      left: ctx.isRtl ? CALENDAR_EDGE_INSET : dayInset,
+      right: ctx.isRtl ? Math.max(dayInset, monthOverhang) : monthOverhang,
+      top: CALENDAR_MONTH_LABEL_INSET,
+      bottom: CALENDAR_SCALE_INSET,
+      splitLine: { show: false },
+      itemStyle: { color: "transparent", ...cell },
+      yearLabel: { show: false },
+      monthLabel: {
+        ...label,
+        nameMap: months?.map((n) => truncateName(n, CALENDAR_MONTH_NAME_WIDTH)),
+      },
+      dayLabel: {
+        ...label,
+        firstDay: CALENDAR_FIRST_DAY,
+        position: ctx.isRtl ? "end" : "start",
+        nameMap: weekdays?.map((n) => truncateName(n, dayInset - CALENDAR_DAY_LABEL_GAP)),
+      },
+    },
+    // A heatmap series needs a visual map: the busy days read on the ramp, the
+    // empty ones through a hidden map that paints them the divider tone.
+    visualMap: [
+      {
+        type: "continuous",
+        seriesIndex: 1,
+        min: 0,
+        max: Math.max(top, 1),
+        calculable: false,
+        orient: "horizontal",
+        left: "center",
+        bottom: 0,
+        itemHeight: 120,
+        itemWidth: 10,
+        inRange: { color: [...ctx.theme.sequential] },
+        textStyle: { color: ctx.theme.textSecondary },
+      },
+      {
+        type: "piecewise",
+        seriesIndex: 0,
+        show: false,
+        pieces: [{ lte: 0, color: ctx.theme.divider }],
+      },
+    ],
+    series: [
+      heatmap(
+        days.filter((d) => !(d.value > 0)),
+        { itemStyle: cell },
+      ),
+      heatmap(
+        days.filter((d) => d.value > 0),
+        { itemStyle: cell, emphasis: { itemStyle: { borderColor: ctx.theme.textPrimary, borderWidth: 1 } } },
+      ),
+    ],
+  };
+}
+
 /**
  * What `buildOption` takes: a `BuildContext` whose `colors` may be left out by
  * a chart with no category colours (one hue, `colorByCategory: false`), so a
@@ -1199,6 +1350,8 @@ export function buildOption(
       return buildStacked(rows, ctx, kind === "stacked_bar");
     case "bubble":
       return buildBubble(rows, ctx);
+    case "calendar":
+      return buildCalendar(rows, ctx);
     case "radar":
       return buildRadar(rows, ctx);
   }

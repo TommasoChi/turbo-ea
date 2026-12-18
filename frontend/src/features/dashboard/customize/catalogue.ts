@@ -37,6 +37,7 @@ export interface CatalogueEntry {
 
 /** Ready-made Overview charts that need no specific card type. */
 export const CHART_PRESETS: ChartPreset[] = [
+  { id: "update_calendar", config: { query: {}, chart: "calendar", title_key: "dashboard.preset.updateCalendar" } },
   {
     id: "cards_by_type",
     config: { query: { group_by: "type" }, chart: "bar", drill: true, title_key: "dashboard.cardsByType" },

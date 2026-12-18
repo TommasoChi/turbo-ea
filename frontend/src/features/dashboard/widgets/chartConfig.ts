@@ -36,6 +36,7 @@ export const CHART_KINDS: DashboardChartKind[] = [
   "area",
   "radar",
   "bubble",
+  "calendar",
 ];
 
 /** Kinds that give every category its own hue — capped at the palette. */
@@ -173,6 +174,9 @@ export function pointsTop(config: Pick<ChartConfig, "max">): number {
 
 /** The endpoint a chart config reads, or null for a source chart (the shared payload). */
 export function chartPath(config: ChartConfig): string | null {
+  if (config.chart === "calendar") {
+    return withQuery("/dashboards/calendar", { card_type: config.query.card_type });
+  }
   if (config.source) return null;
   if (isKpiHistory(config)) {
     return withQuery("/dashboards/kpi-history", config.query, "days=90");

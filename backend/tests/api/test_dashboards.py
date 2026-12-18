@@ -848,6 +848,11 @@ class TestKpi:
         "heatmap",
         "treemap",
         "sankey",
+        "radar",
+        "stacked_bar",
+        "area",
+        "bubble",
+        "calendar",
     ],
 )
 async def test_dashboard_upgrade_preserves_each_existing_kind(client, db, env, chart):
@@ -890,18 +895,49 @@ async def test_dashboard_upgrade_preserves_each_existing_kind(client, db, env, c
     assert reopened["allowed_roles"] == ["member"]
 
 
-@pytest.mark.parametrize("chart", ["radar", "stacked_bar", "area"])
+@pytest.mark.parametrize(
+    "chart",
+    [
+        "bar",
+        "column",
+        "stacked_column",
+        "line",
+        "pie",
+        "donut",
+        "gauge",
+        "heatmap",
+        "treemap",
+        "sankey",
+        "radar",
+        "stacked_bar",
+        "area",
+        "bubble",
+        "calendar",
+    ],
+)
 async def test_new_chart_kind_can_be_saved_edited_and_reopened(client, db, env, chart):
+    query = {"group_by": "type"}
+    if chart in {"stacked_column", "stacked_bar", "heatmap"}:
+        query["group_by_2"] = "approval_status"
+    elif chart == "sankey":
+        query = {"relation_type": "app_to_itc"}
+    elif chart == "bubble":
+        query = {
+            "card_type": "Application",
+            "group_by": "card",
+            "metric": "sum",
+            "metric_field": "users",
+        }
+    elif chart == "calendar":
+        query = {"card_type": "Application"}
     widget = {
         "id": "new-chart",
         "type": "chart",
         "layout": {"x": 0, "y": 0, "w": 6, "h": 6},
         "config": {
             "chart": chart,
-            "query": {
-                "group_by": "type",
-                **({"group_by_2": "approval_status"} if chart != "area" else {}),
-            },
+            "query": query,
+            **({"y_field": "score"} if chart == "bubble" else {}),
             "drill": False,
         },
     }

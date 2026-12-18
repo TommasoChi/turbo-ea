@@ -187,3 +187,16 @@ class DashboardPointsResponse(BaseModel):
     folded: FoldedPoints | None = None
     fiscal_year: int | None = None
     fiscal_year_start: int | None = None
+
+
+class DashboardCalendarRow(BaseModel):
+    key: str
+    value: int
+
+
+class DashboardCalendarResponse(BaseModel):
+    dimension: Literal["date"]
+    dimension_2: None = None
+    rows: list[DashboardCalendarRow]
+    total: int
+    days: int

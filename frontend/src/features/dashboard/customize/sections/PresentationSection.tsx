@@ -186,10 +186,10 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
       />
       {isGauge ? (
         <GaugeFields draft={draft} set={set} percent={percent} />
-      ) : (
+      ) : draft.chart !== "calendar" && (
         <ChartLimit draft={draft} set={set} />
       )}
-      {!isGauge && draft.chart !== "heatmap" && draft.chart !== "radar" && (
+      {!isGauge && draft.chart !== "heatmap" && draft.chart !== "radar" && draft.chart !== "calendar" && (
         <FormControlLabel
           control={<Switch checked={draft.drill} onChange={(e) => set("drill", e.target.checked)} />}
           label={isBubble ? t("dashboard.config.drillCard") : t("dashboard.config.drill")}

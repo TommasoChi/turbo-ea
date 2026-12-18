@@ -27,6 +27,7 @@ import {
   MarkAreaComponent,
   MarkLineComponent,
   RadarComponent,
+  CalendarComponent,
   TitleComponent,
   TooltipComponent,
   VisualMapComponent,
@@ -59,6 +60,7 @@ echarts.use([
   MarkAreaComponent,
   AriaComponent,
   RadarComponent,
+  CalendarComponent,
   CanvasRenderer,
 ]);
 

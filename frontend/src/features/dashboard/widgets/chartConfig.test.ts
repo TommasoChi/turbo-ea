@@ -429,3 +429,16 @@ it("keeps numeric zero axes and rejects missing and nonfinite measures", () => {
   ] }, readChartConfig({ chart: "bubble" }));
   expect(result?.rows).toEqual([{ card: "zero", x: 0, y: 0, size: null, color: null }]);
 });
+
+
+describe("calendar endpoint", () => {
+  it("requests only the optional card type with the server's 92-day default", () => {
+    expect(chartPath(readChartConfig({ chart: "calendar", query: {} }))).toBe("/dashboards/calendar");
+    expect(chartPath(readChartConfig({ chart: "calendar", query: { card_type: "IT & Apps", group_by: "type", metric: "sum", flags: "stale" } })))
+      .toBe("/dashboards/calendar?card_type=IT+%26+Apps");
+  });
+  it("preserves distinct period totals instead of adding daily counts", () => {
+    const result = normalizeChartResult({ dimension: "date", dimension_2: null, rows: [{ key: "2026-12-14", value: 1 }, { key: "2026-12-15", value: 2 }], total: 2, days: 92 }, readChartConfig({ chart: "calendar" }));
+    expect(result).toMatchObject({ dimension: "date", dimension2: null, total: 2 });
+  });
+});

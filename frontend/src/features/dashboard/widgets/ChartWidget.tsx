@@ -38,7 +38,7 @@ import {
   orderRows,
   OTHER_KEY,
 } from "../charts/buildOption";
-import { dimensionResolver, sideTypes, type ResolverDeps } from "../charts/dimensions";
+import { calendarMonthName, calendarWeekdayName, dimensionResolver, sideTypes, type ResolverDeps } from "../charts/dimensions";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
 import { useDashboardSource } from "../DashboardSources";
 import { drillUrl } from "../dashboardQuery";
@@ -59,6 +59,7 @@ import { widgetTitle, type WidgetProps } from "./widgetMeta";
 
 export default function ChartWidget({ widget }: WidgetProps) {
   const config = useMemo(() => readChartConfig(widget.config), [widget.config]);
+  if (config.chart === "calendar") return <CalendarChart key={chartPath(config)} widget={widget} config={config} />;
   if (config.source === "compliance_overview") return <ComplianceSourceChart widget={widget} config={config} />;
   if (config.source) return <SourceChart widget={widget} config={config} />;
   if (config.chart === "bubble") return <BubbleChart key={chartPath(config)} widget={widget} config={config} />;
@@ -349,6 +350,33 @@ function SourceChart({
       emptyText={t("emptyStates.noData")}
     />
   );
+}
+
+function CalendarChart({ widget, config }: ChartProps) {
+  const { t, i18n } = useTranslation("common");
+  const theme = useEChartsTheme();
+  const { data: raw, loading, error } = useApiQuery<unknown>(chartPath(config));
+  const result = useMemo(() => normalizeChartResult(raw, config), [raw, config]);
+  const deps = useResolverDeps();
+  const dates = useMemo(() => dimensionResolver("date", {}, deps), [deps]);
+  const rows = useMemo(() => orderRows("date", (result?.rows ?? []).filter((r): r is DashboardKeyRow => "key" in r)), [result]);
+  const option = useMemo(() => buildOption("calendar", rows, {
+    labels: dates.label,
+    theme,
+    isRtl: theme.isRtl,
+    monthName: (m) => calendarMonthName(i18n.language, m),
+    weekdayName: (d) => calendarWeekdayName(i18n.language, d),
+    seriesName: t("labels.cards"),
+  }), [rows, dates, theme, i18n.language, t]);
+  return <ChartBody
+    option={option}
+    title={widgetTitle(widget, t)}
+    loading={loading}
+    error={error ? queryErrorMessage(error, t) : null}
+    drawable={hasDrawableRows("calendar", rows)}
+    emptyText={t("emptyStates.noData")}
+    caption={result ? t("dashboard.chart.calendarTotal", { count: result.total }) : null}
+  />;
 }
 
 function BubbleChart({ widget, config }: ChartProps) {

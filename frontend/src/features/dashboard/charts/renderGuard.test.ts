@@ -28,6 +28,7 @@ import {
   LegendComponent,
   MarkLineComponent,
   RadarComponent,
+  CalendarComponent,
   TooltipComponent,
   VisualMapComponent,
 } from "echarts/components";
@@ -52,6 +53,7 @@ echarts.use([
   LegendComponent,
   MarkLineComponent,
   RadarComponent,
+  CalendarComponent,
   VisualMapComponent,
   AriaComponent,
   SVGRenderer,
@@ -94,6 +96,8 @@ const TARGETS = Array.from({ length: 8 }, (_, i) => longName("Target", i));
 
 function rowsFor(kind: DashboardChartKind): DashboardQueryRow[] {
   switch (kind) {
+    case "calendar":
+      return Array.from({ length: 92 }, (_, i) => ({ key: new Date(Date.UTC(2026, 8, 18 + i)).toLocaleDateString("sv-SE", { timeZone: "UTC" }), value: i % 8 }));
     case "bubble":
       // Cards coloured by a dimension: the legend carries the long names.
       return CATEGORIES.map((card, i) => ({
@@ -126,6 +130,7 @@ function ctxFor(kind: DashboardChartKind, isRtl: boolean, showValues = false): B
     theme: chrome,
     isRtl,
     showValues,
+    ...(kind === "calendar" ? { weekdayName: (d: number) => longName("Weekday", d), monthName: (m: number) => longName("Month", m) } : {}),
     ...(kind === "bubble" ? { measures: { x: longName("Measure", 1), y: longName("Measure", 2) } } : {}),
     seriesName: longName("Measure", 0),
     // A printed value can be longer than the axis' own tick label (a share
@@ -327,7 +332,7 @@ function overflowing(
   chart.setOption({ ...option, animation: false });
   const boxes = textBoxes(div);
   // The guard must see the text it guards: the long names, or the gauge's reading.
-  const drawn = kind === "gauge" ? /^73%$/ : /^(Category|Series|Source|Target) \d/;
+  const drawn = kind === "gauge" ? /^73%$/ : kind === "calendar" ? /^Weekday \d/ : /^(Category|Series|Source|Target) \d/;
   expect(boxes.some((b) => drawn.test(b.text))).toBe(true);
   return problemsOf(boxes, width, height);
 }

@@ -77,6 +77,7 @@ def test_the_chart_kinds():
         "stacked_bar",
         "area",
         "bubble",
+        "calendar",
     }
     assert TWO_DIMENSION_CHARTS == {"heatmap", "sankey", "stacked_column", "stacked_bar"}
     assert TWO_DIMENSION_CHARTS <= CHART_KINDS

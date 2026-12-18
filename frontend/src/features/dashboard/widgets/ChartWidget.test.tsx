@@ -1026,3 +1026,39 @@ describe("ChartWidget — bubble", () => {
     }
   });
 });
+
+
+describe("calendar widget", () => {
+  const answer = { dimension: "date", dimension_2: null, rows: [{ key: "2026-12-14", value: 0 }, { key: "2026-12-15", value: 2 }], total: 2, days: 92 };
+  it("draws the complete empty window and distinct total without drill-through", async () => {
+    const rows = Array.from({ length: 92 }, (_, i) => ({ key: new Date(Date.UTC(2026, 8, 18 + i)).toLocaleDateString("sv-SE", { timeZone: "UTC" }), value: 0 }));
+    mockApi.on("get", "/dashboards/calendar", { ...answer, rows, total: 0 });
+    renderChart(chart({ chart: "calendar", query: {}, drill: true }));
+    await screen.findByTestId("echart");
+    expect(series().data).toHaveLength(92);
+    expect(echart.last!.onClick).toBeUndefined();
+    expect(screen.getByTestId("chart-caption")).toHaveTextContent(tc("dashboard.chart.calendarTotal", { count: 0 }));
+  });
+  it("clears old data during a type change and ignores an earlier pending reply", async () => {
+    let resolveOld!: (value: typeof answer) => void;
+    let resolveNew!: (value: typeof answer) => void;
+    mockApi.on("get", "/dashboards/calendar", answer);
+    mockApi.on("get", "/dashboards/calendar?card_type=Application", () => new Promise<typeof answer>((resolve) => { resolveOld = resolve; }));
+    mockApi.on("get", "/dashboards/calendar?card_type=ITComponent", () => new Promise<typeof answer>((resolve) => { resolveNew = resolve; }));
+    function Harness() {
+      const [type, setType] = useState<string | undefined>();
+      return <><button type="button" onClick={() => setType("Application")}>Application</button><button type="button" onClick={() => setType("ITComponent")}>IT Component</button><ChartWidget widget={chart({ chart: "calendar", query: { card_type: type } })} /></>;
+    }
+    const { user } = renderWithProviders(<Harness />);
+    await screen.findByTestId("echart");
+    await user.click(screen.getByRole("button", { name: "Application" }));
+    expect(screen.queryByTestId("echart")).toBeNull();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "IT Component" }));
+    await act(async () => resolveNew({ ...answer, rows: [{ key: "2026-12-16", value: 3 }], total: 3 }));
+    await screen.findByTestId("echart");
+    await act(async () => resolveOld(answer));
+    expect(echart.last!.option.calendar.range).toEqual(["2026-12-16", "2026-12-16"]);
+    expect(screen.getByTestId("chart-caption")).toHaveTextContent(tc("dashboard.chart.calendarTotal", { count: 3 }));
+  });
+});

@@ -923,9 +923,27 @@ def test_horizontal_stack_needs_two_dimensions():
     )
 
 
-@pytest.mark.parametrize("chart", ["calendar", "map"])
+@pytest.mark.parametrize("chart", ["map"])
 def test_future_chart_kinds_are_not_exposed(chart):
     assert (
         widget_config_problem("chart", {"chart": chart, "query": {"group_by": "type"}})
         == "unknown_chart"
+    )
+
+
+def test_calendar_chart_config():
+    assert widget_config_problem("chart", {"chart": "calendar", "query": {}}) is None
+    assert (
+        widget_config_problem("chart", {"chart": "calendar", "query": {"card_type": "Application"}})
+        is None
+    )
+    assert (
+        widget_config_problem("chart", {"chart": "calendar", "query": {"group_by": "type"}})
+        == "calendar_takes_card_type_only"
+    )
+    assert (
+        widget_config_problem(
+            "chart", {"chart": "calendar", "source": "risks_metrics", "series": "by_level"}
+        )
+        == "source_chart_kind"
     )

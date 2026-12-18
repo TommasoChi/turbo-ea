@@ -1536,3 +1536,26 @@ describe("bubble", () => {
     expect(o.series[0].emphasis).toEqual({ focus: "series" });
   });
 });
+
+
+describe("calendar heatmap", () => {
+  it.each(["light", "dark"] as const)("shows zero days and busy days with a Monday calendar in %s mode", (mode) => {
+    const theme = { ...chrome, mode, sequential: CHART_SEQUENTIAL[mode] };
+    const o = opt("calendar", [{ key: "2026-12-14", value: 0 }, { key: "2026-12-15", value: 2 }], { theme, labels: (k) => `<${k}>` });
+    expect(o.calendar.range).toEqual(["2026-12-14", "2026-12-15"]);
+    expect(o.calendar.dayLabel.firstDay).toBe(1);
+    expect(o.visualMap[0]).toMatchObject({ min: 0, max: 2, inRange: { color: [...CHART_SEQUENTIAL[mode]] } });
+    expect(o.series[0]).toMatchObject({ cursor: "default", coordinateSystem: "calendar", data: [["2026-12-14", 0]] });
+    expect(o.series[1].data).toEqual([["2026-12-15", 2]]);
+    expect(o.tooltip.formatter({ value: ["2026-12-15", 2] })).toBe("&lt;2026-12-15&gt;: 2");
+  });
+  it("keeps the empty period drawable with a 0 to 1 scale and neutral cells", () => {
+    const rows = [{ key: "2026-12-14", value: 0 }, { key: "2026-12-15", value: 0 }];
+    const o = opt("calendar", rows);
+    expect(hasDrawableRows("calendar", rows)).toBe(true);
+    expect(o.visualMap[0]).toMatchObject({ min: 0, max: 1 });
+    expect(o.visualMap[1].pieces).toEqual([{ lte: 0, color: chrome.divider }]);
+    expect(o.series[0].data).toHaveLength(2);
+    expect(o.series[1].data).toEqual([]);
+  });
+});

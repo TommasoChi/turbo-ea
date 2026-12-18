@@ -27,6 +27,7 @@ from app.database import get_db
 from app.models.dashboard import Dashboard
 from app.models.user import User
 from app.schemas.dashboard import (
+    DashboardCalendarResponse,
     DashboardCreate,
     DashboardDuplicate,
     DashboardPointsResponse,
@@ -38,6 +39,12 @@ from app.services import audit_log
 from app.services import dashboard_kpi_service as kpis
 from app.services import dashboard_service as svc
 from app.services.card_read_scope import CardReadScope
+from app.services.dashboard_calendar import (
+    CALENDAR_DAYS,
+    DEFAULT_CALENDAR_DAYS,
+    calendar_hidden_types,
+    run_calendar,
+)
 from app.services.dashboard_defaults import (
     DEFAULT_DASHBOARDS,
     LEADERBOARD_MIN_CARDS,
@@ -221,6 +228,23 @@ async def dashboard_points(
         lambda r: r.metric_is_cost,
     )
     return await run_points(db, resolved, read_scope, user=user, top=top)
+
+
+@router.get("/calendar", response_model=DashboardCalendarResponse)
+async def dashboard_calendar(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    card_type: Annotated[str | None, Query(max_length=100)] = None,
+    days: Annotated[int, Query(ge=CALENDAR_DAYS[0], le=CALENDAR_DAYS[1])] = DEFAULT_CALENDAR_DAYS,
+):
+    """Distinct readable cards changed per UTC day, zero-filled oldest first.
+
+    Total counts distinct cards across the whole period, including archived cards.
+    """
+    hidden, read_scope = await _gate(
+        db, user, lambda: calendar_hidden_types(db, card_type), lambda _: False
+    )
+    return await run_calendar(db, read_scope, hidden_types=hidden, card_type=card_type, days=days)
 
 
 @router.get("/kpi")

@@ -358,7 +358,7 @@ export function availableChartKinds(hasRelationTypes: boolean): DashboardChartKi
 }
 
 export function isSourceExcludedKind(chart: DashboardChartKind): boolean {
-  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey" || chart === "bubble";
+  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey" || chart === "bubble" || chart === "calendar";
 }
 
 /** The chart kinds a module series can be drawn as: one number on a gauge, rows on the rest. */
@@ -497,6 +497,9 @@ const SANKEY_KEYS = ["relation_type", "group_by", "group_by_2", "approval_status
  * side left on the default `type` is not stored).
  */
 export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: DashboardChartKind): DashboardQuery {
+  if (kind === "chart" && chart === "calendar") {
+    return query.card_type ? { card_type: query.card_type } : {};
+  }
   const q: DashboardQuery = {};
   for (const [key, value] of Object.entries(query)) {
     if (!blank(value)) (q as Record<string, unknown>)[key] = value;
@@ -743,7 +746,7 @@ function leaderboardProblem(draft: ConfigDraft): string | null {
 }
 
 export function needsGrouping(chart: DashboardChartKind, series: unknown): boolean {
-  return chart !== "gauge" && !isKpiHistory({ chart, series });
+  return chart !== "gauge" && chart !== "calendar" && !isKpiHistory({ chart, series });
 }
 
 const SECOND_DIMENSION_PROBLEM: Partial<Record<DashboardChartKind, string>> = {
@@ -806,7 +809,7 @@ export function draftProblem(
     const problem = dimensionProblem(draft.chart, q, widget?.config?.series);
     if (problem) return problem;
     if (draft.chart === "gauge") return gaugeProblem(draft, gaugeIsPercent(kind, draft, ctx));
-    if (!positiveMax(draft.max)) return "maxPositive";
+    if (draft.chart !== "calendar" && !positiveMax(draft.max)) return "maxPositive";
   }
   return null;
 }
@@ -907,15 +910,15 @@ export function widgetFromDraft(
     }
     case "chart": {
       const query = cleanQuery(draftQuery(draft), "chart", draft.chart);
-      config = { query, chart: draft.chart, drill: draft.chart !== "radar" && draft.drill };
-      if (draft.max.trim() !== "") config.max = Number(draft.max);
+      config = { query, chart: draft.chart, drill: draft.chart !== "radar" && draft.chart !== "calendar" && draft.drill };
+      if (draft.chart !== "calendar" && draft.max.trim() !== "") config.max = Number(draft.max);
       applyGauge(config, draft, gaugeIsPercent(kind, draft, ctx));
       applyShowValues(config, draft);
       applyBubble(config, draft);
       // A built-in chart names itself by an i18n key; keep it only while the
       // chart still shows what that name says.
       if (keepsPresetTitle(base, draft.chart, query)) config.title_key = base.title_key;
-      if (typeof base.series === "string") config.series = base.series;
+      if (draft.chart !== "calendar" && typeof base.series === "string") config.series = base.series;
       break;
     }
   }

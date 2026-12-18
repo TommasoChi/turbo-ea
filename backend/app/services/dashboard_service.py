@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.dashboard import Dashboard
 from app.models.role import Role
 from app.services import audit_changes
+from app.services.dashboard_calendar import calendar_query_problem
 from app.services.dashboard_defaults import (
     CHART_KINDS,
     DEFAULT_DASHBOARDS,
@@ -231,6 +232,8 @@ def _chart_dimensions_problem(config: Mapping[str, Any]) -> str | None:
     query = config["query"]
     if chart == "bubble":
         return _bubble_problem(config)
+    if chart == "calendar":
+        return calendar_query_problem(DashboardQuery.model_validate(query))
     if (chart == "sankey") != bool(query.get("relation_type")):
         return "sankey_needs_relation_type"
     two_dimensions = bool(query.get("group_by") and query.get("group_by_2"))

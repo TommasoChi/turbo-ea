@@ -206,9 +206,9 @@ describe("metamodel helpers", () => {
   it("drops sankey when there is no relation type to draw", () => {
     expect(availableChartKinds(true)).toContain("sankey");
     expect(availableChartKinds(false)).not.toContain("sankey");
-    expect(availableChartKinds(false)).toHaveLength(13);
-    expect(availableChartKinds(true)).toHaveLength(14);
-    expect(availableChartKinds(true)).not.toContain("calendar");
+    expect(availableChartKinds(false)).toHaveLength(14);
+    expect(availableChartKinds(true)).toHaveLength(15);
+    expect(availableChartKinds(true)).toContain("calendar");
     expect(availableChartKinds(true)).not.toContain("map");
     expect(availableChartKinds(false)).toContain("stacked_column");
   });
@@ -1307,5 +1307,19 @@ describe("bubble configuration", () => {
     expect(w.config).toMatchObject({ chart: "bubble", query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "vendorScore" }, y_field: "@data_quality", size_field: "vendorScore" });
     expect(draftFromWidget(w)).toMatchObject({ yField: "@data_quality", sizeField: "vendorScore" });
     expect(widgetFromDraft(w, "chart", { ...bubble(), chart: "bar", query: { group_by: "type" } }).config).not.toHaveProperty("y_field");
+  });
+});
+
+
+describe("calendar configuration", () => {
+  it("cleans everything except its optional card type and forbids source series", () => {
+    expect(cleanQuery({ card_type: "Application", group_by: "type", metric: "sum", metric_field: "costTotalAnnual", flags: "stale", subtype: "hidden" }, "chart", "calendar")).toEqual({ card_type: "Application" });
+    expect(cleanQuery({}, "chart", "calendar")).toEqual({});
+    expect(sourceChartKinds("by_status")).not.toContain("calendar");
+    expect(draftProblem("chart", draft({ chart: "calendar", query: {}, max: "invalid" }))).toBeNull();
+  });
+  it("saves no drill, limit, value labels or retained history series", () => {
+    const saved = widgetFromDraft(widget("chart", { chart: "line", series: "kpi_history" }), "chart", draft({ chart: "calendar", query: { card_type: "Application" }, max: "5", drill: true, showValues: true }));
+    expect(saved.config).toEqual({ chart: "calendar", query: { card_type: "Application" }, drill: false });
   });
 });

@@ -32,6 +32,7 @@ import { useDashboardModules } from "../useDashboardModules";
 import { WIDGET_REGISTRY } from "../widgets/registry";
 import WidgetFrame from "../widgets/WidgetFrame";
 import BubbleSection from "./sections/BubbleSection";
+import CalendarSection from "./sections/CalendarSection";
 import FiltersSection from "./sections/FiltersSection";
 import LeaderboardSection from "./sections/LeaderboardSection";
 import PresentationSection from "./sections/PresentationSection";
@@ -119,6 +120,7 @@ function ConfigForm({
   const isChart = kind === "chart";
   const isSankey = isChart && draft.chart === "sankey";
   const isBubble = isChart && draft.chart === "bubble";
+  const isCalendar = isChart && draft.chart === "calendar";
   const isGauge = isChart && draft.chart === "gauge";
   const selectedType = cardTypes.find((ct) => ct.key === query.card_type);
   const dimensions = chartDimensionOptions(dimensionOptions(selectedType, relations), draft.chart);
@@ -218,7 +220,8 @@ function ConfigForm({
             {isBubble && (
               <BubbleSection {...draftProps} cardTypes={cardTypes} measures={measures} colorDimensions={dimensions} />
             )}
-            {showQuery && !isSankey && !isBubble && (
+            {isCalendar && <CalendarSection {...draftProps} cardTypes={cardTypes} />}
+            {showQuery && !isSankey && !isBubble && !isCalendar && (
               <QuerySection
                 {...draftProps}
                 cardTypes={cardTypes}
@@ -229,7 +232,7 @@ function ConfigForm({
               />
             )}
 
-            {showQuery && (
+            {showQuery && !isCalendar && (
               <FiltersSection
                 {...draftProps}
                 flagOptions={isSankey ? sankeyFlags : flagsOffered}

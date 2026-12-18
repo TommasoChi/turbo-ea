@@ -475,3 +475,12 @@ describe("presetsFor — metamodel-aware charts", () => {
     expect(isAlreadyAdded(entry, [w("chart", { title_key: "dashboard.preset.endOfLifeCalendar" })])).toBe(false);
   });
 });
+
+
+describe("calendar catalogue", () => {
+  it("offers update activity separately from the monthly EOL preset", () => {
+    expect(entry("chart:update_calendar").config).toEqual({ query: {}, chart: "calendar", title_key: "dashboard.preset.updateCalendar" });
+    const eol = presetsFor(CARD_TYPES, RELATION_TYPES).find((p) => p.id === "end_of_life_calendar");
+    expect(eol?.config).toEqual({ query: { card_type: "Application", group_by: "phase_month:endOfLife" }, chart: "column", drill: true, title_key: "dashboard.preset.endOfLifeCalendar" });
+  });
+});

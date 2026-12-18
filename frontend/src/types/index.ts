@@ -1416,7 +1416,8 @@ export type DashboardChartKind =
   | "radar"
   | "stacked_bar"
   | "area"
-  | "bubble";
+  | "bubble"
+  | "calendar";
 
 export interface DashboardKeyRow {
   key: string;

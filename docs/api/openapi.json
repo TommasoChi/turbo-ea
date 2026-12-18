@@ -8534,6 +8534,60 @@
         "title": "CustomLocaleUpdate",
         "type": "object"
       },
+      "DashboardCalendarResponse": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "dimension": {
+            "const": "date",
+            "title": "Dimension",
+            "type": "string"
+          },
+          "dimension_2": {
+            "title": "Dimension 2",
+            "type": "null"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardCalendarRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dimension",
+          "rows",
+          "total",
+          "days"
+        ],
+        "title": "DashboardCalendarResponse",
+        "type": "object"
+      },
+      "DashboardCalendarRow": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "DashboardCalendarRow",
+        "type": "object"
+      },
       "DashboardCreate": {
         "additionalProperties": false,
         "properties": {
@@ -42595,6 +42649,69 @@
           }
         },
         "summary": "Create Dashboard",
+        "tags": [
+          "dashboards"
+        ]
+      }
+    },
+    "/api/v1/dashboards/calendar": {
+      "get": {
+        "description": "Distinct readable cards changed per UTC day, zero-filled oldest first.\n\nTotal counts distinct cards across the whole period, including archived cards.",
+        "operationId": "dashboard_calendar_api_v1_dashboards_calendar_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "card_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 92,
+              "maximum": 366,
+              "minimum": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardCalendarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dashboard Calendar",
         "tags": [
           "dashboards"
         ]

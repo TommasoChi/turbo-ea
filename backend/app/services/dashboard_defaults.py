@@ -114,6 +114,7 @@ CHART_KINDS: frozenset[str] = frozenset(
         "stacked_bar",
         "area",
         "bubble",
+        "calendar",
     }
 )
 
@@ -122,8 +123,8 @@ TWO_DIMENSION_CHARTS: frozenset[str] = frozenset(
     {"heatmap", "sankey", "stacked_column", "stacked_bar"}
 )
 
-# A bubble needs per-card measures, never a module series.
-SOURCE_EXCLUDED_CHARTS: frozenset[str] = TWO_DIMENSION_CHARTS | {"bubble"}
+# Bubble and calendar charts need card data, never a module series.
+SOURCE_EXCLUDED_CHARTS: frozenset[str] = TWO_DIMENSION_CHARTS | {"bubble", "calendar"}
 
 # A ``kpi`` or ``chart`` widget may draw a series of a module report the
 # frontend already fetches (``source`` + ``series``) instead of a ``query``.

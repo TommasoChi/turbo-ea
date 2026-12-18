@@ -208,7 +208,7 @@ describe("WidgetConfigDialog — chart", () => {
     withMetamodel(CARD_TYPES, []);
     const { user } = renderDialog(NEW_CHART);
     const kinds = await options(user, tc("dashboard.config.chartKind"));
-    expect(kinds).toHaveLength(13);
+    expect(kinds).toHaveLength(14);
     expect(kinds).toContain(tc("dashboard.query.chart.bubble"));
     expect(kinds).not.toContain(tc("dashboard.query.chart.sankey"));
   });
@@ -788,5 +788,21 @@ describe("bubble measure access", () => {
     await user.click(saveButton("edit"));
     expect(onSave.mock.calls[0][0].config).toMatchObject({ y_field: "coverage", query: { metric_field: "vendorScore" } });
     expect(onSave.mock.calls[0][0].config).not.toHaveProperty("size_field");
+  });
+});
+
+
+describe("calendar editor", () => {
+  it("offers only card type after switching from a filtered grouped chart", async () => {
+    const { user, onSave } = renderDialog(widget("chart", { chart: "bar", query: { card_type: "Application", group_by: "type", flags: "stale" }, drill: true, max: 5 }));
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.calendar"));
+    expect(screen.getByText(tc("dashboard.config.calendarHelp"))).toBeInTheDocument();
+    expect(screen.queryByTestId("config-max")).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${tc("dashboard.config.filters")}`) })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: tc("dashboard.config.drill") })).toBeNull();
+    expect(screen.getAllByRole("combobox")).toHaveLength(2);
+    expect(saveButton()).toBeEnabled();
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config).toEqual({ chart: "calendar", query: { card_type: "Application" }, drill: false });
   });
 });
