@@ -20,6 +20,7 @@ import notificationsEn from "./locales/en/notifications.json";
 import archimateEn from "./locales/en/archimate.json";
 import validationEn from "./locales/en/validation.json";
 import valuechainEn from "./locales/en/valuechain.json";
+import automationsEn from "./locales/en/automations.json";
 
 // French
 import commonFr from "./locales/fr/common.json";
@@ -258,6 +259,7 @@ i18n
         validation: validationEn,
 
         valuechain: valuechainEn,
+        automations: automationsEn,
       },
       fr: {
         common: commonFr,

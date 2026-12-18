@@ -5107,3 +5107,128 @@ export interface ArchimateSyncApplyResponse {
   operations: (ArchimateSyncOperation & { relation_id: string | null; created: boolean; reused: boolean })[];
   summary: ArchimateSyncSummary;
 }
+
+// --- Automations -----------------------------------------------------------
+
+/** A validation problem or a note: a code the UI renders through i18n. */
+export interface AutomationProblem {
+  code: string;
+  path: string;
+  params: Record<string, unknown>;
+}
+
+export interface AutomationConditionRow {
+  field: string;
+  op: string;
+  value: unknown;
+}
+export interface AutomationConditionGroup {
+  mode: "all" | "any";
+  members: (AutomationConditionRow | AutomationConditionGroup)[];
+}
+export interface AutomationTrigger {
+  kind: string;
+  cron?: string;
+  relation_type?: string;
+}
+/** One action; `kind` plus the parameters the vocabulary lists for it. */
+export interface AutomationAction {
+  kind: string;
+  [param: string]: unknown;
+}
+export interface AutomationOptions {
+  once_per_subject: boolean;
+  reconcile: boolean;
+}
+
+/** What the editor holds and what is sent to the server. */
+export interface AutomationRuleDraft {
+  name: string;
+  description: string;
+  subject_type: string;
+  trigger: AutomationTrigger;
+  conditions: AutomationConditionGroup;
+  actions: AutomationAction[];
+  options: AutomationOptions;
+  enabled: boolean;
+}
+
+/** A rule as the server returns it. */
+export interface AutomationRule extends AutomationRuleDraft {
+  id: string;
+  template_key: string | null;
+  last_run_at: string | null;
+  last_outcome: string | null;
+  problems: AutomationProblem[];
+  warnings: AutomationProblem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AutomationRun {
+  id: string;
+  rule_id: string;
+  rule_name: string | null;
+  subject_id: string | null;
+  subject_name: string | null;
+  state: string;
+  started_at: string;
+  finished_at: string | null;
+  summary: Record<string, unknown>;
+}
+
+export interface AutomationJob {
+  id: string;
+  kind: string;
+  state: "running" | "done" | "failed";
+  result: Record<string, unknown> | null;
+  error: AutomationProblem | null;
+}
+
+export interface AutomationOverview {
+  rules: number;
+  enabled: number;
+  executions_30d: number;
+  failed_30d: number;
+}
+
+export interface AutomationSettings {
+  fallback_user_id: string | null;
+  max_cards_per_scan: number;
+}
+
+export interface AutomationVocabularyField {
+  path: string;
+  type: string;
+  label: string;
+  group: string;
+  options?: { key: string; label: string }[];
+}
+export interface AutomationVocabularyAction {
+  kind: string;
+  category: string;
+  params: string[];
+  required: string[];
+}
+/** The one source of the trigger, operator and action tables (the server's). */
+export interface AutomationVocabulary {
+  triggers: string[];
+  fields: AutomationVocabularyField[];
+  /** Operators per field type. */
+  operators: Record<string, string[]>;
+  /** Operators of a `change.<path>` row, per the type of the field it watches. */
+  change_operators: Record<string, string[]>;
+  no_value_ops: string[];
+  list_value_ops: string[];
+  int_value_ops: string[];
+  actions: AutomationVocabularyAction[];
+  person_refs: string[];
+  card_refs: string[];
+  limits: {
+    max_depth: number;
+    max_members: number;
+    max_actions: number;
+    name_length: number;
+    template_length: number;
+  };
+}

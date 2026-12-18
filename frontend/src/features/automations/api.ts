@@ -1,0 +1,50 @@
+import { api } from "@/api/client";
+import type {
+  AutomationJob,
+  AutomationOverview,
+  AutomationRule,
+  AutomationRuleDraft,
+  AutomationRun,
+  AutomationSettings,
+  AutomationVocabulary,
+} from "@/types";
+
+const BASE = "/automations";
+
+export const vocabularyPath = (type: string) => `${BASE}/vocabulary?type=${encodeURIComponent(type)}`;
+
+export const listRules = () => api.get<AutomationRule[]>(`${BASE}/rules`);
+export const getRule = (id: string) => api.get<AutomationRule>(`${BASE}/rules/${id}`);
+export const createRule = (draft: AutomationRuleDraft) =>
+  api.post<AutomationRule>(`${BASE}/rules`, draft);
+export const updateRule = (id: string, draft: AutomationRuleDraft) =>
+  api.put<AutomationRule>(`${BASE}/rules/${id}`, draft);
+export const deleteRule = (id: string) => api.delete<void>(`${BASE}/rules/${id}`);
+export const setEnabled = (id: string, enabled: boolean) =>
+  api.post<AutomationRule>(`${BASE}/rules/${id}/enabled`, { enabled });
+export const startTestRun = (id: string) => api.post<AutomationJob>(`${BASE}/rules/${id}/test-run`);
+export const startDraftTestRun = (draft: AutomationRuleDraft) =>
+  api.post<AutomationJob>(`${BASE}/rules/test-run`, draft);
+export const startRun = (id: string, again = false) =>
+  api.post<AutomationJob>(`${BASE}/rules/${id}/run`, { again });
+export const clearHolds = (id: string) => api.delete<{ cleared: number }>(`${BASE}/rules/${id}/holds`);
+export const getJob = (id: string) => api.get<AutomationJob>(`${BASE}/jobs/${id}`);
+
+export interface RunFilters {
+  rule_id?: string;
+  subject_id?: string;
+  state?: string;
+  limit?: number;
+}
+export function listRuns(filters: RunFilters = {}) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v !== undefined) qs.set(k, String(v));
+  const q = qs.toString();
+  return api.get<AutomationRun[]>(`${BASE}/runs${q ? `?${q}` : ""}`);
+}
+export const getRun = (id: string) => api.get<AutomationRun>(`${BASE}/runs/${id}`);
+
+export const getOverview = () => api.get<AutomationOverview>(`${BASE}/overview`);
+export const getVocabulary = (type: string) => api.get<AutomationVocabulary>(vocabularyPath(type));
+export const getSettings = () => api.get<AutomationSettings>(`${BASE}/settings`);
+export const saveSettings = (s: AutomationSettings) => api.put<AutomationSettings>(`${BASE}/settings`, s);
