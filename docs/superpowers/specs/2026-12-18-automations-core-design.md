@@ -1,6 +1,6 @@
 # Automations in core — design
 
-**Status: reviewed, awaiting the owner's approval · 18 December 2026.** Builder check done twice, each time by a fresh `spec-plan-reviewer`; the findings of both rounds are applied.
+**Status: approved by the owner · 18 December 2026.** Builder check done twice, each time by a fresh `spec-plan-reviewer`; the findings of both rounds are applied.
 
 ## What this is and why
 
