@@ -44,6 +44,8 @@ MAX_MEMBERS = 50
 MAX_ACTIONS = 25
 MAX_NAME_LENGTH = 200
 MAX_TEMPLATE_LENGTH = 4000
+#: How many levels a list or object inside a condition value or an action parameter may nest.
+MAX_VALUE_DEPTH = 3
 
 TRIGGER_KINDS = (
     "card.created",
@@ -313,6 +315,8 @@ PROBLEM_CODES = frozenset(
         "action_unknown",
         "action_param_required",
         "template_too_long",
+        "value_too_deep",
+        "action_value_invalid",
         "action_field_unknown",
         "action_phase_invalid",
         "action_subtype_unknown",
@@ -582,13 +586,28 @@ def _reaches(relation_type: Any, subject_type: str, mm: Metamodel) -> dict[str, 
     return rt if rt and subject_type in (rt.get("source"), rt.get("target")) else None
 
 
+#: Field types whose value is not a single scalar: a list of choices, a date spec.
+_STRUCTURED_FIELD_TYPES = ("multiple_select", "date")
+
+
 def _check_field(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
     fields = mm.card_types.get(subject_type, {}).get("fields", {})
-    if _known(a["field"], fields):
-        return []
-    return [
-        _p("action_field_unknown", f"{where}.field", field=a["field"], subject_type=subject_type)
-    ]
+    if not _known(a["field"], fields):
+        return [
+            _p(
+                "action_field_unknown",
+                f"{where}.field",
+                field=a["field"],
+                subject_type=subject_type,
+            )
+        ]
+    if (
+        a["kind"] == "set_field"
+        and isinstance(a.get("value"), (list, dict))
+        and fields.get(a["field"]) not in _STRUCTURED_FIELD_TYPES
+    ):
+        return [_p("action_value_invalid", f"{where}.value", field=a["field"])]
+    return []
 
 
 def _check_phase(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
@@ -886,12 +905,48 @@ def _normalise_group(group: dict) -> dict:
     return {"mode": group.get("mode", "all"), "members": members}
 
 
+def _too_deep(value: Any) -> bool:
+    """Is a list or object nested more than ``MAX_VALUE_DEPTH`` levels deep? Walks with a stack and
+    stops at the limit, so no input can exhaust the interpreter's recursion limit."""
+    stack = [(value, 0)]
+    while stack:
+        node, level = stack.pop()
+        if isinstance(node, dict):
+            children: Any = node.values()
+        elif isinstance(node, list):
+            children = node
+        else:
+            continue
+        if level >= MAX_VALUE_DEPTH:
+            return True
+        stack.extend((child, level + 1) for child in children)
+    return False
+
+
+def _deep_problems(container: Any, where: str) -> list[Problem]:
+    """A ``value_too_deep`` for each entry of an object (or the value itself) nested too deep."""
+    entries = (
+        [(f"{where}.{key}", item) for key, item in container.items()]
+        if isinstance(container, dict)
+        else [(where, container)]
+    )
+    return [
+        _p("value_too_deep", path, max=MAX_VALUE_DEPTH) for path, item in entries if _too_deep(item)
+    ]
+
+
+def _not_text(value: Any) -> bool:
+    return value is not None and not isinstance(value, str)
+
+
 def _group_shape(group: dict, depth: int, where: str) -> list[Problem]:
     """The shape and size problems of a group; it never looks below the deepest allowed level."""
     members = group.get("members", [])
     if not isinstance(members, list):
         return [_p("group_members_not_list", f"{where}.members")]
     problems: list[Problem] = []
+    if _not_text(group.get("mode")):
+        problems.append(_p("group_mode_invalid", f"{where}.mode"))
     if len(members) > MAX_MEMBERS:
         problems.append(_p("too_many_members", where, max=MAX_MEMBERS))
     for i, member in enumerate(members):
@@ -903,16 +958,46 @@ def _group_shape(group: dict, depth: int, where: str) -> list[Problem]:
                 problems.append(_p("group_too_deep", here, max=MAX_GROUP_DEPTH))
             else:
                 problems += _group_shape(member, depth + 1, here)
+        else:
+            if _not_text(member.get("field")):
+                problems.append(_p("condition_field_unknown", f"{here}.field"))
+            if _not_text(member.get("op")):
+                problems.append(_p("condition_operator_invalid", f"{here}.op"))
+            problems += _deep_problems(member.get("value"), f"{here}.value")
+    return problems
+
+
+def _trigger_shape(trigger: Any) -> list[Problem]:
+    problems = _deep_problems(trigger, "trigger")
+    if isinstance(trigger, dict):
+        if _not_text(trigger.get("kind")):
+            problems.append(_p("trigger_invalid", "trigger.kind"))
+        if _not_text(trigger.get("cron")):
+            problems.append(_p("cron_required", "trigger.cron"))
+    return problems
+
+
+def _action_shape(i: int, action: dict) -> list[Problem]:
+    problems = _deep_problems(action, f"actions[{i}]")
+    if _not_text(action.get("kind")):
+        problems.append(_p("action_unknown", f"actions[{i}].kind"))
+    problems += [
+        _p("template_too_long", f"actions[{i}].{key}", max=MAX_TEMPLATE_LENGTH)
+        for key, value in action.items()
+        if key.endswith("template") and isinstance(value, str) and len(value) > MAX_TEMPLATE_LENGTH
+    ]
     return problems
 
 
 def structure_problems(rule: Any) -> list[Problem]:
     """The problems of shape and size that make a definition unsafe to store or to walk (a member
-    that is no object, a group that is too deep, too many actions, an over-long template). They
-    need no metamodel, and a rule is refused for them whether it is on or off."""
+    that is no object, a group that is too deep, too many actions, an over-long template, a value
+    nested too deep, a code that is no text). They need no metamodel, and a rule is refused for
+    them whether it is on or off."""
     if not isinstance(rule, dict):
         return []
-    problems: list[Problem] = []
+    problems = _trigger_shape(rule.get("trigger"))
+    problems += _deep_problems(rule.get("options"), "options")
     if isinstance(rule.get("conditions"), dict):
         problems += _group_shape(rule["conditions"], 1, "conditions")
     actions = rule.get("actions")
@@ -921,13 +1006,7 @@ def structure_problems(rule: Any) -> list[Problem]:
             problems.append(_p("too_many_actions", "actions", max=MAX_ACTIONS))
         for i, action in enumerate(actions):
             if isinstance(action, dict):
-                problems += [
-                    _p("template_too_long", f"actions[{i}].{key}", max=MAX_TEMPLATE_LENGTH)
-                    for key, value in action.items()
-                    if key.endswith("template")
-                    and isinstance(value, str)
-                    and len(value) > MAX_TEMPLATE_LENGTH
-                ]
+                problems += _action_shape(i, action)
     return problems
 
 

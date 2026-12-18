@@ -82,6 +82,17 @@ async def test_set_field_refuses_a_value_that_is_not_a_number(db, world):
     assert (error.code, error.params) == ("value_not_a_number", {"field": "users"})
 
 
+@pytest.mark.parametrize("value", [["a", "b"], {"a": 1}], ids=["list", "object"])
+async def test_set_field_refuses_a_list_or_object_for_a_text_field(db, world, value):
+    card = await create_card(db, attributes={"notes": "old"})
+    error = await _refusal(
+        {"kind": "set_field", "field": "notes", "value": value}, await _ctx(card)
+    )
+    assert (error.code, error.params) == ("value_invalid", {"field": "notes"})
+    await db.refresh(card)
+    assert card.attributes["notes"] == "old"
+
+
 async def test_set_field_dry_run_changes_nothing(db, world):
     card = await create_card(db, attributes={"notes": "old"})
     cid = str(card.id)

@@ -24358,6 +24358,31 @@
         "title": "RuleOut",
         "type": "object"
       },
+      "RulePausedBody": {
+        "properties": {
+          "error": {
+            "const": "rule_paused",
+            "default": "rule_paused",
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "title": "RulePausedBody",
+        "type": "object"
+      },
+      "RulePausedDetail": {
+        "description": "The 409 Run now answers with for a rule that is off.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/RulePausedBody"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "RulePausedDetail",
+        "type": "object"
+      },
       "RunNowIn": {
         "description": "``again`` runs the rule on cards it already acted on too.",
         "properties": {
@@ -34619,7 +34644,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JobBusyDetail"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/JobBusyDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RulePausedDetail"
+                    }
+                  ],
+                  "title": "Response 409 Run Rule Now Api V1 Automations Rules  Rule Id  Run Post"
                 }
               }
             },

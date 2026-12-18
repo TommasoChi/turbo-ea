@@ -29,6 +29,7 @@ from app.schemas.automations import (
     ProblemsDetail,
     RuleIn,
     RuleOut,
+    RulePausedDetail,
     RunNowIn,
     RunOut,
     SettingsIn,
@@ -380,7 +381,7 @@ async def test_run_saved_rule(
     responses={
         **REFUSED,
         409: {
-            "model": JobBusyDetail,
+            "model": JobBusyDetail | RulePausedDetail,
             "description": (
                 "The rule is already being scanned; or it is off, answering "
                 '{"detail": {"error": "rule_paused"}}'

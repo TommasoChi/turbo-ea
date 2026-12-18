@@ -115,6 +115,16 @@ class JobBusyDetail(BaseModel):
     detail: JobBusyBody
 
 
+class RulePausedBody(BaseModel):
+    error: Literal["rule_paused"] = "rule_paused"
+
+
+class RulePausedDetail(BaseModel):
+    """The 409 Run now answers with for a rule that is off."""
+
+    detail: RulePausedBody
+
+
 class RunOut(BaseModel):
     id: str
     rule_id: str

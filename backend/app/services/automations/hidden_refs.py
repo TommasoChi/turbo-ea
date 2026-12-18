@@ -3,10 +3,13 @@
 A rule can name a card: an action's card reference (``{"kind": "card", "card_id"}``) or a card id
 used as a condition value. A reader of a definition never learns the id of a card they cannot read,
 or of one that no longer exists: it is replaced by an opaque token, a keyed hash of the rule id and
-the card id (stable for one rule, useless anywhere else, not checkable against a guessed id).
+the role it is held in and the card id (stable for one rule and role, useless anywhere else, not
+checkable against a guessed id).
 
-On a write the token is turned back into the id the rule being updated already holds; a token that
-matches nothing that rule stores is a problem (``card_ref_unknown``).
+On a write the token is turned back into the id the rule being updated already holds in that same
+role; a token that matches nothing that rule stores there is a problem (``card_ref_unknown``).
+The role is ``condition`` for a condition value and ``<action kind>.<parameter>`` for an action's
+reference, so a token moved to another place is refused like a forged one.
 """
 
 from __future__ import annotations
@@ -31,22 +34,23 @@ VALUE_PREFIX = "hidden:"
 #: Condition fields whose value is a card id.
 _CARD_FIELDS = frozenset({"parent_id", "change.parent_id"})
 
-RefFn = Callable[[dict, str], dict]
-ValueFn = Callable[[str, str], str]
+CONDITION_ROLE = "condition"
+RefFn = Callable[[dict, str, str], dict]
+ValueFn = Callable[[str, str, str], str]
 
 
-def token(rule_id: str, card_id: str) -> str:
+def token(rule_id: str, card_id: str, role: str) -> str:
     key = settings.SECRET_KEY.encode()
-    message = f"automation-card-ref:{rule_id}:{card_id}".encode()
+    message = f"automation-card-ref:{rule_id}:{role}:{card_id}".encode()
     return hmac.new(key, message, hashlib.sha256).hexdigest()[:32]
 
 
 def _rewrite_value(value: Any, path: str, fn: ValueFn) -> Any:
     if isinstance(value, str):
-        return fn(value, path)
+        return fn(value, path, CONDITION_ROLE)
     if isinstance(value, list):
         return [
-            fn(item, f"{path}[{i}]") if isinstance(item, str) else item
+            fn(item, f"{path}[{i}]", CONDITION_ROLE) if isinstance(item, str) else item
             for i, item in enumerate(value)
         ]
     return value
@@ -73,47 +77,53 @@ def _rewrite(definition: dict, on_ref: RefFn, on_value: ValueFn) -> dict:
             continue
         for key, value in action.items():
             if isinstance(value, dict) and value.get("kind") == "card":
-                action[key] = on_ref(value, f"actions[{i}].{key}")
+                action[key] = on_ref(value, f"actions[{i}].{key}", f"{action.get('kind')}.{key}")
     return out
 
 
-def raw_refs(definition: dict) -> list[tuple[str, str]]:
-    """``(card id, path)`` of every card the definition names by its id (not through a token)."""
-    found: list[tuple[str, str]] = []
+def _named(definition: dict) -> list[tuple[str, str, str]]:
+    """``(card id, path, role)`` of every card the definition names by its id (not through a
+    token); a blank id names no card."""
+    found: list[tuple[str, str, str]] = []
 
-    def on_ref(ref: dict, path: str) -> dict:
-        if ref.get("card_id") is not None:
-            found.append((str(ref["card_id"]), path))
+    def on_ref(ref: dict, path: str, role: str) -> dict:
+        if ref.get("card_id"):
+            found.append((str(ref["card_id"]), path, role))
         return ref
 
-    def on_value(value: str, path: str) -> str:
-        if not value.startswith(VALUE_PREFIX):
-            found.append((value, path))
+    def on_value(value: str, path: str, role: str) -> str:
+        if value and not value.startswith(VALUE_PREFIX):
+            found.append((value, path, role))
         return value
 
     _rewrite(definition, on_ref, on_value)
     return found
 
 
+def raw_refs(definition: dict) -> list[tuple[str, str]]:
+    """``(card id, path)`` of every card the definition names by its id (not through a token)."""
+    return [(card_id, path) for card_id, path, _ in _named(definition)]
+
+
 def card_ids(definition: dict) -> set[str]:
     """The ids of the cards the definition names."""
-    return {card_id for card_id, _ in raw_refs(definition)}
+    return {card_id for card_id, _, _ in _named(definition)}
 
 
 def mask(definition: dict, rule_id: str, visible: Iterable[str]) -> dict:
     """``definition`` with every card outside ``visible`` replaced by its token."""
     readable = set(visible)
 
-    def on_ref(ref: dict, path: str) -> dict:
+    def on_ref(ref: dict, path: str, role: str) -> dict:
         card_id = ref.get("card_id")
-        if card_id is None or str(card_id) in readable:
+        if not card_id or str(card_id) in readable:
             return ref
-        return {"kind": "card", "hidden": token(rule_id, str(card_id))}
+        return {"kind": "card", "hidden": token(rule_id, str(card_id), role)}
 
-    def on_value(value: str, path: str) -> str:
-        if value in readable or value.startswith(VALUE_PREFIX):
+    def on_value(value: str, path: str, role: str) -> str:
+        if not value or value in readable or value.startswith(VALUE_PREFIX):
             return value
-        return f"{VALUE_PREFIX}{token(rule_id, value)}"
+        return f"{VALUE_PREFIX}{token(rule_id, value, role)}"
 
     return _rewrite(definition, on_ref, on_value)
 
@@ -121,34 +131,58 @@ def mask(definition: dict, rule_id: str, visible: Iterable[str]) -> dict:
 def unmask(
     definition: dict, rule_id: str | None, stored: dict | None
 ) -> tuple[dict, list[Problem]]:
-    """``definition`` with each token turned back into the id ``stored`` holds, and a problem for
-    each token that stands for none (every token, when there is no stored rule)."""
+    """``definition`` with each token turned back into the id ``stored`` holds in the same role,
+    and a problem for each token that stands for none (every token, when there is no stored
+    rule)."""
     known = (
-        {token(rule_id, card_id): card_id for card_id in card_ids(stored)}
+        {token(rule_id, card_id, role): card_id for card_id, _, role in _named(stored)}
         if rule_id and stored
         else {}
     )
     problems: list[Problem] = []
 
-    def on_ref(ref: dict, path: str) -> dict:
+    def on_ref(ref: dict, path: str, role: str) -> dict:
         if "hidden" not in ref:
             return ref
         card_id = known.get(str(ref["hidden"]))
-        if card_id is None:
+        if card_id is None or token(rule_id or "", card_id, role) != str(ref["hidden"]):
             problems.append(unknown_card_ref(path))
             return ref
         return {"kind": "card", "card_id": card_id}
 
-    def on_value(value: str, path: str) -> str:
+    def on_value(value: str, path: str, role: str) -> str:
         if not value.startswith(VALUE_PREFIX):
             return value
-        card_id = known.get(value.removeprefix(VALUE_PREFIX))
-        if card_id is None:
+        given = value.removeprefix(VALUE_PREFIX)
+        card_id = known.get(given)
+        if card_id is None or token(rule_id or "", card_id, role) != given:
             problems.append(unknown_card_ref(path))
             return value
         return card_id
 
     return _rewrite(definition, on_ref, on_value), problems
+
+
+def canonical_id(card_id: str) -> str:
+    """A card id in its one canonical spelling; anything that is no uuid is left as it is."""
+    try:
+        return str(uuid.UUID(card_id))
+    except ValueError:
+        return card_id
+
+
+def canonicalise(definition: dict) -> dict:
+    """``definition`` with every card named by its id written in the canonical spelling, so one
+    card is one string whatever the caller typed (tokens and other text are left alone)."""
+
+    def on_ref(ref: dict, path: str, role: str) -> dict:
+        card_id = ref.get("card_id")
+        return {**ref, "card_id": canonical_id(str(card_id))} if card_id else ref
+
+    def on_value(value: str, path: str, role: str) -> str:
+        return value if not value or value.startswith(VALUE_PREFIX) else canonical_id(value)
+
+    return _rewrite(definition, on_ref, on_value)
 
 
 async def visible_ids(db: AsyncSession, scope: CardReadScope, ids: Iterable[str]) -> set[str]:

@@ -82,13 +82,6 @@ def require_role_grant(rule: dict, *, can_grant_roles: bool) -> None:
         raise RuleInvalid(problems)
 
 
-def _canonical(card_id: str) -> str:
-    try:
-        return str(uuid.UUID(card_id))
-    except ValueError:
-        return card_id
-
-
 async def _raw_ref_problems(
     db: AsyncSession, scope: CardReadScope, definition: dict
 ) -> list[model.Problem]:
@@ -98,9 +91,14 @@ async def _raw_ref_problems(
     if not refs:
         return []
     readable = {
-        _canonical(i) for i in await hidden_refs.visible_ids(db, scope, {i for i, _ in refs})
+        hidden_refs.canonical_id(i)
+        for i in await hidden_refs.visible_ids(db, scope, {i for i, _ in refs})
     }
-    return [model.unknown_card_ref(path) for i, path in refs if _canonical(i) not in readable]
+    return [
+        model.unknown_card_ref(path)
+        for i, path in refs
+        if hidden_refs.canonical_id(i) not in readable
+    ]
 
 
 async def _restore(
@@ -122,7 +120,7 @@ async def _restore(
     )
     if raw_problems or token_problems:
         raise RuleInvalid([*raw_problems, *token_problems])
-    return {**payload, **restored}
+    return {**payload, **hidden_refs.canonicalise(restored)}
 
 
 async def save(
@@ -263,16 +261,33 @@ def _uuids(texts: Iterable[str]) -> list[uuid.UUID]:
     return found
 
 
+async def _subject_labels(db: AsyncSession, subject_type: str) -> dict[str, str]:
+    """The labels of the subject type's fields, their select options and its subtypes."""
+    labels: dict[str, str] = {}
+    subject = (
+        await db.execute(
+            select(CardType.fields_schema, CardType.subtypes).where(CardType.key == subject_type)
+        )
+    ).first()
+    for section in (subject.fields_schema if subject else None) or []:
+        for field in section.get("fields") or []:
+            if field.get("key") and field.get("label"):
+                labels[field["key"]] = labels[f"attributes.{field['key']}"] = field["label"]
+            for choice in field.get("options") or []:
+                if isinstance(choice, dict) and choice.get("key") and choice.get("label"):
+                    labels[f"option:{field.get('key')}:{choice['key']}"] = choice["label"]
+    for sub in (subject.subtypes if subject else None) or []:
+        if isinstance(sub, dict) and sub.get("key") and sub.get("label"):
+            labels[f"subtype:{sub['key']}"] = sub["label"]
+    return labels
+
+
 async def definition_labels(
     db: AsyncSession, subject_type: str, *definitions: dict
 ) -> dict[str, str]:
     """The label of every key and id the definitions hold, for the audit item builder."""
     labels: dict[str, str] = {}
-    schema = await db.scalar(select(CardType.fields_schema).where(CardType.key == subject_type))
-    for section in schema or []:
-        for field in section.get("fields") or []:
-            if field.get("key") and field.get("label"):
-                labels[field["key"]] = labels[f"attributes.{field['key']}"] = field["label"]
+    labels.update(await _subject_labels(db, subject_type))
     for key, label in (await db.execute(select(CardType.key, CardType.label))).all():
         labels[key] = label
     for key, label in (await db.execute(select(RelationType.key, RelationType.label))).all():

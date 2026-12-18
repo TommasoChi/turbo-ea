@@ -386,7 +386,9 @@ async def test_a_reader_without_access_sees_a_token_and_never_the_id(client, wor
     detail = (await client.get(f"{URL}/rules/{rule['id']}", headers=headers)).json()
     token = detail["actions"][0]["target"]["hidden"]
     assert detail["actions"][0]["target"] == {"kind": "card", "hidden": token}
-    assert detail["conditions"]["members"][0]["value"] == f"hidden:{token}"
+    shown = detail["conditions"]["members"][0]["value"]
+    # one card, two roles (a condition value, a link target): two tokens
+    assert shown.startswith("hidden:") and shown != f"hidden:{token}"
     again = (await client.get(f"{URL}/rules/{rule['id']}", headers=headers)).json()
     assert again["actions"][0]["target"]["hidden"] == token
 
@@ -562,6 +564,43 @@ async def test_the_update_entry_describes_what_changed_in_words(client, world, d
     }
     condition = next(i for i in items if i["kind"] == "automation.condition_added")
     assert condition["field"] == "Notes"  # the field's label, not attributes.notes
+
+
+async def test_the_update_entry_carries_codes_and_labels_in_separate_args(client, world, db):
+    rule = await make_rule(client, world)
+    body = rule_body(
+        conditions={
+            "mode": "all",
+            "members": [
+                {"field": "subtype", "op": "is", "value": "web"},
+                {"field": "lifecycle.phase", "op": "is", "value": "active"},
+            ],
+        },
+        actions=[
+            {
+                "kind": "set_lifecycle_date",
+                "phase": "active",
+                "date": {"kind": "today_plus", "days": 7},
+            },
+            {"kind": "set_subtype", "subtype": "web"},
+        ],
+    )
+    resp = await client.put(f"{URL}/rules/{rule['id']}", json=body, headers=world.headers["admin"])
+    assert resp.status_code == 200, resp.text
+    entry = (
+        await db.execute(
+            select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.updated")
+        )
+    ).scalar_one()
+    items = {(i["kind"], i.get("field_code")): i for i in entry.details["items"]}
+    assert items[("automation.condition_added", "subtype")]["value"] == ["Web"]
+    assert items[("automation.condition_added", "lifecycle.phase")]["value_code"] == ["active"]
+    added = [i for i in entry.details["items"] if i["kind"] == "automation.action_added"]
+    by_action = {i["action"]: i for i in added}
+    assert by_action["set_lifecycle_date"]["date_kind"] == "today_plus"
+    assert by_action["set_lifecycle_date"]["date_days"] == 7
+    assert by_action["set_subtype"]["subtype"] == "Web"
+    assert not any("detail" in i for i in added)
 
 
 # --- holds of a role-granting rule -----------------------------------------------------
@@ -756,6 +795,273 @@ async def test_a_rule_over_a_cap_is_refused_even_when_paused(client, world, db, 
     assert await repo.list_rules(db) == []
 
 
+def deep(levels: int):
+    value: object = "x"
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+def deep_cases(levels: int) -> dict:
+    return {
+        "action_value": (
+            {"actions": [{"kind": "set_field", "field": "notes", "value": deep(levels)}]},
+            "actions[0].value",
+        ),
+        "condition_value": (
+            {
+                "conditions": {
+                    "mode": "all",
+                    "members": [{"field": "name", "op": "is", "value": deep(levels)}],
+                }
+            },
+            "conditions.members[0].value",
+        ),
+        "trigger": (
+            {"trigger": {"kind": "card.created", "extra": deep(levels)}},
+            "trigger.extra",
+        ),
+        "options": (
+            {"options": {"once_per_subject": True, "reconcile": deep(levels)}},
+            "options.reconcile",
+        ),
+    }
+
+
+@pytest.mark.parametrize("levels", [4, 120, 700])
+@pytest.mark.parametrize("case", sorted(deep_cases(1)))
+async def test_a_value_nested_too_deep_is_refused_and_never_stored(client, world, db, case, levels):
+    changes, path = deep_cases(levels)[case]
+    headers = world.headers["admin"]
+    problem = {"code": "value_too_deep", "path": path, "params": {"max": 3}}
+    created = await client.post(
+        f"{URL}/rules", json=rule_body(**changes, enabled=False), headers=headers
+    )
+    assert created.status_code == 422, created.text[:200]
+    assert problem in created.json()["detail"]["problems"]
+    rule = await make_rule(client, world)
+    put = await client.put(
+        f"{URL}/rules/{rule['id']}", json=rule_body(**changes, enabled=False), headers=headers
+    )
+    assert put.status_code == 422 and problem in put.json()["detail"]["problems"]
+    draft = await client.post(f"{URL}/rules/test-run", json=rule_body(**changes), headers=headers)
+    assert draft.status_code == 422 and problem in draft.json()["detail"]["problems"]
+    assert len(await repo.list_rules(db)) == 1
+    stored = await repo.get_rule(db, rule["id"])
+    assert stored["definition"]["actions"][0]["value"] == "seen"
+    assert (await client.get(f"{URL}/rules", headers=headers)).status_code == 200
+
+
+async def test_a_value_nested_three_levels_is_still_accepted(client, world):
+    resp = await client.post(
+        f"{URL}/rules",
+        json=rule_body(actions=[{"kind": "set_field", "field": "notes", "value": deep(3)}]),
+        headers=world.headers["admin"],
+    )
+    assert resp.status_code == 201, resp.text
+    assert (await client.get(f"{URL}/rules", headers=world.headers["admin"])).status_code == 200
+
+
+NOT_TEXT = [
+    ({"trigger": {"kind": {"x": 1}}}, "trigger_invalid", "trigger.kind"),
+    ({"trigger": {"kind": "schedule", "cron": {"x": 1}}}, "cron_required", "trigger.cron"),
+    (
+        {"conditions": {"mode": "all", "members": [{"field": "name", "op": {"x": 1}}]}},
+        "condition_operator_invalid",
+        "conditions.members[0].op",
+    ),
+    (
+        {"conditions": {"mode": "all", "members": [{"field": ["name"], "op": "is_empty"}]}},
+        "condition_field_unknown",
+        "conditions.members[0].field",
+    ),
+    ({"actions": [{"kind": ["x"]}]}, "action_unknown", "actions[0].kind"),
+    ({"conditions": {"mode": {"x": 1}, "members": []}}, "group_mode_invalid", "conditions.mode"),
+]
+
+
+@pytest.mark.parametrize(
+    ("changes", "code", "path"),
+    NOT_TEXT,
+    ids=["trigger_kind", "cron", "op", "field", "action_kind", "group_mode"],
+)
+async def test_a_code_that_is_not_text_is_refused_and_writes_no_entry(
+    client, world, db, changes, code, path
+):
+    headers = world.headers["admin"]
+    rule = await make_rule(client, world)
+    before = await audit_actions(db)
+    put = await client.put(
+        f"{URL}/rules/{rule['id']}", json=rule_body(**changes, enabled=False), headers=headers
+    )
+    assert put.status_code == 422, put.text[:200]
+    assert {"code": code, "path": path} in [
+        {"code": p["code"], "path": p["path"]} for p in put.json()["detail"]["problems"]
+    ]
+    assert await audit_actions(db) == before
+    stored = await repo.get_rule(db, rule["id"])
+    assert stored["definition"]["trigger"] == {"kind": "card.created"}
+
+
+# --- a token is good only in the role the stored rule holds the card in -------------------
+
+
+async def condition_only_rule(client, world, secret) -> dict:
+    return await make_rule(
+        client,
+        world,
+        conditions={
+            "mode": "all",
+            "members": [{"field": "parent_id", "op": "is", "value": str(secret.id)}],
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "moved",
+    [
+        {"kind": "set_parent", "target": {"kind": "card", "hidden": "TOKEN"}},
+        {
+            "kind": "link_relation",
+            "relation_type": "app_to_secret",
+            "target": {"kind": "card", "hidden": "TOKEN"},
+        },
+    ],
+    ids=["set_parent", "link_relation"],
+)
+async def test_a_token_moved_from_a_condition_to_an_action_is_refused(client, world, db, moved):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    rule = await condition_only_rule(client, world, secret)
+    await hide_secret_from(db, "manager")
+    headers, url = world.headers["manager"], f"{URL}/rules/{rule['id']}"
+    detail = (await client.get(url, headers=headers)).json()
+    token = detail["conditions"]["members"][0]["value"].removeprefix("hidden:")
+    action = {**moved, "target": {"kind": "card", "hidden": token}}
+    resp = await client.put(
+        url, json=rule_body(conditions=detail["conditions"], actions=[action]), headers=headers
+    )
+    assert resp.status_code == 422 and resp.json() == CARD_REF_UNKNOWN
+    stored = await repo.get_rule(db, rule["id"])
+    assert stored["definition"]["conditions"]["members"][0]["value"] == str(secret.id)
+    assert stored["definition"]["actions"] == rule_body()["actions"]
+
+
+async def test_reordering_actions_that_hold_tokens_keeps_them(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    held = [
+        {"kind": "set_parent", "target": {"kind": "card", "card_id": str(secret.id)}},
+        link_to(str(secret.id))[0],
+    ]
+    rule = await make_rule(client, world, actions=held)
+    await hide_secret_from(db, "manager")
+    headers, url = world.headers["manager"], f"{URL}/rules/{rule['id']}"
+    detail = (await client.get(url, headers=headers)).json()
+    assert detail["actions"][0]["target"]["hidden"] != detail["actions"][1]["target"]["hidden"]
+    swapped = list(reversed(detail["actions"]))
+    resp = await client.put(
+        url, json=rule_body(conditions=detail["conditions"], actions=swapped), headers=headers
+    )
+    assert resp.status_code == 200, resp.text
+    stored = await repo.get_rule(db, rule["id"])
+    assert [a["target"]["card_id"] for a in stored["definition"]["actions"]] == [str(secret.id)] * 2
+    assert [a["kind"] for a in stored["definition"]["actions"]] == ["link_relation", "set_parent"]
+
+
+async def test_a_draft_of_a_saved_rule_refuses_a_token_moved_to_another_role(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    rule = await condition_only_rule(client, world, secret)
+    await hide_secret_from(db, "manager")
+    headers = world.headers["manager"]
+    detail = (await client.get(f"{URL}/rules/{rule['id']}", headers=headers)).json()
+    token = detail["conditions"]["members"][0]["value"].removeprefix("hidden:")
+    moved = [{"kind": "set_parent", "target": {"kind": "card", "hidden": token}}]
+    resp = await client.post(
+        f"{URL}/rules/test-run",
+        json={**rule_body(conditions=detail["conditions"], actions=moved), "rule_id": rule["id"]},
+        headers=headers,
+    )
+    assert resp.status_code == 422 and resp.json() == CARD_REF_UNKNOWN
+
+
+# --- ids the caller names: blank, canonical, deleted, change.parent_id ---------------------
+
+
+async def test_a_blank_card_id_in_a_paused_rule_is_a_problem_not_a_refusal(client, world):
+    created = await client.post(
+        f"{URL}/rules",
+        json=rule_body(
+            conditions={
+                "mode": "all",
+                "members": [{"field": "parent_id", "op": "is", "value": ""}],
+            },
+            actions=[{"kind": "set_parent", "target": {"kind": "card", "card_id": ""}}],
+        ),
+        headers=world.headers["manager"],
+    )
+    assert created.status_code == 201, created.text
+    codes = {(p["code"], p["path"]) for p in created.json()["problems"]}
+    assert ("card_ref_card_required", "actions[0].target.card_id") in codes
+    assert ("condition_value_required", "conditions.members[0].value") in codes
+
+
+@pytest.mark.parametrize(
+    "spelling", [str.upper, lambda s: s.replace("-", "")], ids=["upper", "bare"]
+)
+async def test_an_accepted_card_id_is_stored_in_its_canonical_form(client, world, db, spelling):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    written = spelling(str(secret.id))
+    resp = await client.post(
+        f"{URL}/rules",
+        json=rule_body(
+            conditions={
+                "mode": "all",
+                "members": [{"field": "parent_id", "op": "is", "value": written}],
+            },
+            actions=link_to(written),
+        ),
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 201, resp.text
+    stored = await repo.get_rule(db, resp.json()["id"])
+    assert stored["definition"]["actions"][0]["target"]["card_id"] == str(secret.id)
+    assert stored["definition"]["conditions"]["members"][0]["value"] == str(secret.id)
+
+
+async def test_a_full_access_caller_round_trips_a_rule_that_names_a_deleted_card(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    rule = await hidden_ref_rule(client, world, secret)
+    secret_id = str(secret.id)
+    await db.delete(secret)
+    await db.flush()
+    headers, url = world.headers["admin"], f"{URL}/rules/{rule['id']}"
+    detail = (await client.get(url, headers=headers)).json()
+    assert "hidden" in detail["actions"][0]["target"]
+    body = rule_body(conditions=detail["conditions"], actions=detail["actions"])
+    resp = await client.put(url, json=body, headers=headers)
+    assert resp.status_code == 200, resp.text
+    stored = await repo.get_rule(db, rule["id"])
+    assert stored["definition"]["actions"][0]["target"]["card_id"] == secret_id
+    assert stored["definition"]["conditions"]["members"][0]["value"] == secret_id
+
+
+async def test_a_raw_hidden_id_in_a_change_condition_is_refused(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    await hide_secret_from(db, "manager")
+    body = rule_body(
+        trigger={"kind": "card.updated"},
+        conditions={
+            "mode": "all",
+            "members": [{"field": "change.parent_id", "op": "changed_to", "value": str(secret.id)}],
+        },
+    )
+    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["manager"])
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "card_ref_unknown", "path": "conditions.members[0].value", "params": {}}
+    ]
+    assert await repo.list_rules(db) == []
+
+
 # --- settings write is one transaction and only logs a change ----------------------------
 
 
@@ -792,5 +1098,12 @@ def test_the_spec_documents_the_problem_and_busy_bodies():
         ("delete", "/rules/{rule_id}/holds"),
     ):
         assert schema(path, method, "422") == "ProblemsDetail", (method, path)
-    for path in ("/rules/test-run", "/rules/{rule_id}/test-run", "/rules/{rule_id}/run"):
+    run = paths["/api/v1/automations/rules/{rule_id}/run"]["post"]["responses"]["409"]
+    assert run["content"]["application/json"]["schema"]["anyOf"] == [
+        {"$ref": "#/components/schemas/JobBusyDetail"},
+        {"$ref": "#/components/schemas/RulePausedDetail"},
+    ]
+    paused = app.openapi()["components"]["schemas"]["RulePausedDetail"]
+    assert paused["properties"]["detail"]["$ref"].endswith("/RulePausedBody")
+    for path in ("/rules/test-run", "/rules/{rule_id}/test-run"):
         assert schema(path, "post", "409") == "JobBusyDetail", path

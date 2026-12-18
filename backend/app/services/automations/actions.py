@@ -238,6 +238,8 @@ def coerce_value(ctx: RunContext, field_key: str, value: Any) -> Any:
             return float(value)
         except (TypeError, ValueError) as e:
             raise ActionError("value_not_a_number", {"field": field_key}) from e
+    if isinstance(value, (list, dict)) and ftype not in ("date", "multiple_select"):
+        raise ActionError("value_invalid", {"field": field_key})
     if ftype == "boolean":
         if isinstance(value, bool):
             return value

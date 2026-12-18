@@ -12,6 +12,7 @@ from app.models.audit_log import AuditLogEntry
 from app.models.automation_hold import AutomationHold
 from app.models.automation_run import AutomationRun
 from app.models.card import Card
+from app.services import audit_labels
 from app.services.automations import engine, jobs, scan_jobs
 from app.services.automations import repository as repo
 from tests.api.automations_support import (  # noqa: F401 - fixtures
@@ -562,3 +563,75 @@ async def test_run_now_while_the_rule_is_running_is_409_and_logs_one_start(
     assert len(started) == 1
     release.set()
     await scan_jobs.wait(first.json()["job_id"])
+
+
+async def test_a_run_that_cannot_be_recorded_fails_its_job_and_frees_the_slot(
+    client, world, db, monkeypatch
+):
+    rule = await make_rule(client, world, enabled=True)
+    headers, url = world.headers["admin"], f"{URL}/rules/{rule['id']}/run"
+    reserved = []
+    real_reserve, real_label = scan_jobs.reserve, audit_labels.card_type_label
+
+    def spy(*args, **kwargs):
+        reserved.append(real_reserve(*args, **kwargs))
+        return reserved[-1]
+
+    async def log_is_down(*args, **kwargs):
+        raise RuntimeError("log down")
+
+    monkeypatch.setattr(scan_jobs, "reserve", spy)
+    monkeypatch.setattr(audit_labels, "card_type_label", log_is_down)
+    try:
+        failed = await client.post(url, json={}, headers=headers)
+        assert failed.status_code == 500
+    except RuntimeError:
+        pass  # the test client re-raises what the app did not catch
+    assert len(reserved) == 1
+    job = jobs.registry.get(reserved[0].id)
+    assert job is not None and job.state == "failed" and job.error == "not_started"
+    monkeypatch.setattr(audit_labels, "card_type_label", real_label)
+    again = await client.post(url, json={}, headers=headers)
+    assert again.status_code == 202, again.text
+    await scan_jobs.wait(again.json()["job_id"])
+
+
+async def test_a_draft_of_a_saved_rule_refuses_the_raw_id_of_a_hidden_card_it_holds(
+    client, world, db
+):
+    rule, _, secret = await hidden_target_rule(client, world, db)
+    resp = await client.post(
+        f"{URL}/rules/test-run",
+        json={**rule_body(actions=link_to(str(secret.id))), "rule_id": rule["id"]},
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "card_ref_unknown", "path": "actions[0].target", "params": {}}
+    ]
+
+
+async def test_a_draft_refuses_a_token_moved_to_another_role(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    rule = await make_rule(
+        client,
+        world,
+        conditions={
+            "mode": "all",
+            "members": [{"field": "parent_id", "op": "is", "value": str(secret.id)}],
+        },
+    )
+    await hide_secret_from(db, "manager")
+    headers = world.headers["manager"]
+    detail = (await client.get(f"{URL}/rules/{rule['id']}", headers=headers)).json()
+    token = detail["conditions"]["members"][0]["value"].removeprefix("hidden:")
+    moved = [{"kind": "set_parent", "target": {"kind": "card", "hidden": token}}]
+    resp = await client.post(
+        f"{URL}/rules/test-run",
+        json={**rule_body(conditions=detail["conditions"], actions=moved), "rule_id": rule["id"]},
+        headers=headers,
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "card_ref_unknown", "path": "actions[0].target", "params": {}}
+    ]

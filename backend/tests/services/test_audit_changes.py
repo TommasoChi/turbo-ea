@@ -1595,7 +1595,12 @@ def test_automation_action_added_and_removed_use_labels():
         _rule(actions=[{"kind": "stop"}]), _rule(actions=[{"kind": "stop"}, action])
     )
     assert added == [
-        {"kind": "automation.action_added", "action": "set_field", "detail": ["Notes", "seen"]}
+        {
+            "kind": "automation.action_added",
+            "action": "set_field",
+            "field": "Notes",
+            "value": ["seen"],
+        }
     ]
     removed = _rule_items(_rule(actions=[action]), _rule(actions=[{"kind": "stop"}]))
     assert [i["kind"] for i in removed] == ["automation.action_added", "automation.action_removed"]
@@ -1608,8 +1613,8 @@ def test_automation_action_changed_pairs_the_same_kind():
         {
             "kind": "automation.action_changed",
             "action": "set_field",
-            "old_detail": ["Notes", "a"],
-            "new_detail": ["Notes", "b"],
+            "old_value": ["a"],
+            "new_value": ["b"],
         }
     ]
 
@@ -1690,3 +1695,251 @@ def test_reordering_a_changed_list_is_not_reported_as_a_reorder():
     stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
     items = _rule_items(_rule(actions=[mark, stop]), _rule(actions=[stop]))
     assert [i["kind"] for i in items] == ["automation.action_removed"]
+
+
+def test_a_list_both_reordered_and_edited_reports_both():
+    stop = {"kind": "stop"}
+    before = _rule(actions=[{"kind": "set_field", "field": "notes", "value": "a"}, stop])
+    after = _rule(actions=[stop, {"kind": "set_field", "field": "notes", "value": "b"}])
+    assert _rule_items(before, after) == [
+        {
+            "kind": "automation.action_changed",
+            "action": "set_field",
+            "old_value": ["a"],
+            "new_value": ["b"],
+        },
+        {"kind": "automation.actions_reordered", "order": ["stop", "set_field"]},
+    ]
+
+
+def test_an_added_action_in_front_is_not_a_reorder():
+    stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
+    items = _rule_items(_rule(actions=[mark]), _rule(actions=[stop, mark]))
+    assert [i["kind"] for i in items] == ["automation.action_added"]
+
+
+# One item per case: every system enumeration travels in an arg of its own, named after the
+# parameter, and ``detail`` / ``value`` hold labels and author text only.
+_TAG = "33333333-3333-3333-3333-333333333333"
+_AUDIT_LABELS = {
+    **_RULE_LABELS,
+    _TAG: "Core",
+    "tier": "Tier",
+    "attributes.tier": "Tier",
+    "option:tier:gold": "Gold",
+    "subtype:web": "Web app",
+}
+
+
+def _added(action, labels=None):
+    [only] = _rule_items(
+        _rule(), _rule(actions=[{"kind": "stop"}, action]), labels or _AUDIT_LABELS
+    )
+    return only
+
+
+@pytest.mark.parametrize(
+    ("action", "args"),
+    [
+        (
+            {"kind": "set_tags", "tag_ids": [_TAG], "mode": "replace"},
+            {"mode": "replace", "tags": ["Core"]},
+        ),
+        (
+            {
+                "kind": "set_lifecycle_date",
+                "phase": "active",
+                "date": {"kind": "today_plus", "days": 7},
+            },
+            {"phase": "active", "date_kind": "today_plus", "date_days": 7},
+        ),
+        (
+            {
+                "kind": "set_lifecycle_date",
+                "phase": "phaseOut",
+                "date": {"kind": "fixed", "date": "2027-01-31"},
+            },
+            {"phase": "phaseOut", "date_kind": "fixed", "date_value": "2027-01-31"},
+        ),
+        (
+            {"kind": "set_lifecycle_date", "phase": "plan", "date": "2027-02-01"},
+            {"phase": "plan", "date_kind": "fixed", "date_value": "2027-02-01"},
+        ),
+        (
+            {
+                "kind": "assign_stakeholder",
+                "role": "owner",
+                "assignee": {"kind": "role_holder", "role": "owner"},
+            },
+            {"role": "Owner", "assignee_kind": "role_holder", "assignee_role": "Owner"},
+        ),
+        (
+            {
+                "kind": "assign_stakeholder",
+                "role": "owner",
+                "assignee": {"kind": "user", "user_id": "11111111-1111-1111-1111-111111111111"},
+            },
+            {"role": "Owner", "assignee_kind": "user", "assignee_user": "Ada"},
+        ),
+        (
+            {
+                "kind": "link_relation",
+                "relation_type": "app_to_secret",
+                "target": {"kind": "related", "relation_type": "app_to_secret"},
+            },
+            {"relation_type": "uses", "target_kind": "related", "target_relation": "uses"},
+        ),
+        (
+            {"kind": "set_parent", "target": {"kind": "parent"}},
+            {"target_kind": "parent"},
+        ),
+        (
+            {
+                "kind": "create_risk",
+                "title_template": "Risk {{name}}",
+                "category": "security",
+                "probability": "high",
+                "impact": "low",
+                "owner": {"kind": "actor"},
+            },
+            {
+                "title_template": "Risk {{name}}",
+                "category": "security",
+                "probability": "high",
+                "impact": "low",
+                "owner_kind": "actor",
+            },
+        ),
+        (
+            {
+                "kind": "create_todo",
+                "description_template": "Review",
+                "assignee": {"kind": "parent_role_holder", "role": "owner"},
+                "due": {"kind": "today_plus", "days": 3},
+            },
+            {
+                "description_template": "Review",
+                "assignee_kind": "parent_role_holder",
+                "assignee_role": "Owner",
+                "due_kind": "today_plus",
+                "due_days": 3,
+            },
+        ),
+        (
+            {"kind": "set_name", "template": "{{name}} (old)", "mode": "prefix"},
+            {"template": "{{name}} (old)", "mode": "prefix"},
+        ),
+        (
+            {
+                "kind": "create_related_card",
+                "card_type": "Secret",
+                "name_template": "Vault of {{name}}",
+                "relation_type": "app_to_secret",
+                "subtype": "web",
+            },
+            {
+                "card_type": "Secret",
+                "name_template": "Vault of {{name}}",
+                "relation_type": "uses",
+                "subtype": "Web app",
+            },
+        ),
+        (
+            {"kind": "set_subtype", "subtype": "web"},
+            {"subtype": "Web app"},
+        ),
+        (
+            {"kind": "set_field", "field": "tier", "value": "gold"},
+            {"field": "Tier", "value": ["Gold"]},
+        ),
+        (
+            {"kind": "archive_card", "confirm": True, "cascade_children": False},
+            {"confirm": True, "cascade_children": False},
+        ),
+        (
+            {"kind": "clear_field", "field": "tier"},
+            {"field": "Tier"},
+        ),
+    ],
+    ids=[
+        "set_tags",
+        "lifecycle_today_plus",
+        "lifecycle_fixed",
+        "lifecycle_iso",
+        "assign_role_holder",
+        "assign_user",
+        "link_related",
+        "set_parent",
+        "create_risk",
+        "create_todo",
+        "set_name",
+        "create_related_card",
+        "set_subtype",
+        "set_field_option",
+        "archive",
+        "clear_field",
+    ],
+)
+def test_every_action_parameter_travels_in_an_arg_named_after_it(action, args):
+    got = _added(action)
+    assert got == {"kind": "automation.action_added", "action": action["kind"], **args}
+    assert "detail" not in got
+    for value in got.values():
+        assert ac._is_flat(value)
+
+
+@pytest.mark.parametrize(
+    ("row", "args"),
+    [
+        (
+            {"field": "lifecycle.phase", "op": "is", "value": "active"},
+            {"field_code": "lifecycle.phase", "value_code": ["active"]},
+        ),
+        (
+            {"field": "approval_status", "op": "is", "value": "APPROVED"},
+            {"field_code": "approval_status", "value_code": ["APPROVED"]},
+        ),
+        (
+            {"field": "eol.status", "op": "is_one_of", "value": ["eol", "approaching"]},
+            {"field_code": "eol.status", "value_code": ["eol", "approaching"]},
+        ),
+        (
+            {"field": "attributes.tier", "op": "is", "value": "gold"},
+            {"field": "Tier", "value": ["Gold"]},
+        ),
+        (
+            {"field": "subtype", "op": "is", "value": "web"},
+            {"field_code": "subtype", "value": ["Web app"]},
+        ),
+        (
+            {"field": "tags", "op": "has_all", "value": [_TAG]},
+            {"field_code": "tags", "value": ["Core"]},
+        ),
+    ],
+    ids=["phase", "approval", "eol", "select_option", "subtype", "tags"],
+)
+def test_a_condition_value_is_a_code_or_a_label_never_a_mix(row, args):
+    [only] = _rule_items(_rule(), _rule(members=[row]), _AUDIT_LABELS)
+    assert only == {
+        "kind": "automation.condition_added",
+        "operator": row["op"],
+        "group": "all",
+        **args,
+    }
+
+
+def test_a_changed_system_value_is_reported_as_codes():
+    before = _rule(members=[{"field": "lifecycle.phase", "op": "is", "value": "plan"}])
+    after = _rule(members=[{"field": "lifecycle.phase", "op": "is", "value": "active"}])
+    [only] = _rule_items(before, after)
+    assert only["old_value_code"] == ["plan"] and only["new_value_code"] == ["active"]
+    assert "old_value" not in only and "new_value" not in only
+
+
+def test_a_condition_on_a_change_of_a_system_field_uses_codes():
+    row = {"field": "change.lifecycle.phase", "op": "changed_to", "value": "active"}
+    [only] = _rule_items(
+        _rule(trigger={"kind": "card.updated"}),
+        _rule(trigger={"kind": "card.updated"}, members=[row]),
+    )
+    assert only["value_code"] == ["active"] and "value" not in only

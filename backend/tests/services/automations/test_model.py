@@ -964,6 +964,76 @@ def test_normalising_a_malformed_group_keeps_what_it_cannot_read_for_the_validat
     assert model.normalise_rule({"conditions": {"members": 5}})["conditions"]["members"] == 5
 
 
+def _nested(levels: int):
+    value: object = "x"
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+def test_a_value_nested_four_levels_is_too_deep_and_three_is_not():
+    action = {"kind": "set_field", "field": "notes"}
+    assert model.structure_problems({"actions": [{**action, "value": _nested(3)}]}) == []
+    problems = model.structure_problems({"actions": [{**action, "value": _nested(4)}]})
+    assert [(p.code, p.path, p.params) for p in problems] == [
+        ("value_too_deep", "actions[0].value", {"max": 3})
+    ]
+    assert model.structure_problems({"actions": [{**action, "value": {"a": {"b": {"c": [1]}}}}]})
+
+
+def test_the_depth_walk_never_recurses():
+    problems = model.structure_problems(
+        {"trigger": {"kind": "card.created", "x": _nested(5000)}, "options": _nested(5000)}
+    )
+    assert [(p.code, p.path) for p in problems] == [
+        ("value_too_deep", "trigger.x"),
+        ("value_too_deep", "options"),
+    ]
+
+
+def test_a_code_that_is_not_text_is_a_structure_problem_whatever_the_rule_state():
+    rule = {
+        "trigger": {"kind": {"x": 1}, "cron": ["0"]},
+        "conditions": {
+            "mode": ["all"],
+            "members": [{"field": {"x": 1}, "op": ["is"]}],
+        },
+        "actions": [{"kind": {"x": 1}}],
+    }
+    assert _codes(model.structure_problems(rule)) == [
+        ("trigger_invalid", "trigger.kind"),
+        ("cron_required", "trigger.cron"),
+        ("group_mode_invalid", "conditions.mode"),
+        ("condition_field_unknown", "conditions.members[0].field"),
+        ("condition_operator_invalid", "conditions.members[0].op"),
+        ("action_unknown", "actions[0].kind"),
+    ]
+    assert all(not p.params for p in model.structure_problems(rule))
+
+
+def test_a_missing_code_is_left_for_the_validator():
+    assert model.structure_problems({"trigger": {}, "actions": [{}]}) == []
+
+
+class TestSetFieldValueShape:
+    def test_a_list_or_object_is_refused_for_a_text_field(self):
+        for value in (["x"], {"a": 1}):
+            action = {"kind": "set_field", "field": "notes", "value": value}
+            assert one_action(action) == [("action_value_invalid", "actions[0].value")]
+        action = {"kind": "set_field", "field": "costTotalAnnual", "value": [1]}
+        assert one_action(action) == [("action_value_invalid", "actions[0].value")]
+
+    def test_a_list_is_fine_for_a_multiple_select_and_a_spec_for_a_date(self):
+        assert one_action({"kind": "set_field", "field": "regions", "value": ["eu"]}) == []
+        date = {"kind": "today_plus", "days": 3}
+        assert one_action({"kind": "set_field", "field": "goLive", "value": date}) == []
+
+    def test_the_problem_names_the_field(self):
+        action = {"kind": "set_field", "field": "notes", "value": ["x"]}
+        [problem] = model.validate_rule(rule(actions=[action]), MM, **AV)
+        assert problem.params == {"field": "notes"}
+
+
 def test_role_permission_problems_point_at_each_role_action():
     rule = {
         "actions": [
