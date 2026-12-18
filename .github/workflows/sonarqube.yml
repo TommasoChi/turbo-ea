@@ -3,7 +3,8 @@
 # It measures what CI does not: duplication, complexity, flow-based bug rules
 # and their history. Style, types, dead code, coverage and mutation stay with CI
 # (ruff, mypy, eslint, biome, knip, the coverage floors); their reports are
-# deliberately not imported (sonar-project.properties).
+# deliberately not imported (sonar-project.properties). Sonar's own rules still
+# overlap with theirs in places: CI stays the gate.
 #
 # Informational: it runs after the merge, nothing waits on its quality gate and
 # it is not a required check. Pull requests are not analysed.
@@ -21,7 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: sonarqube-main
+  # Per ref: a manual run from another branch must not cancel main's analysis.
+  group: sonarqube-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,6 +45,18 @@ jobs:
       - name: Skipped, no token
         if: env.SONAR_TOKEN == ''
         run: echo "::notice::SONAR_TOKEN is not set, so nothing was analysed."
+
+      # Without node_modules Sonar reads every React and MUI type as `any`, and
+      # its type-aware bug rules skip the calls that go through them.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.SONAR_TOKEN != ''
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies (types only)
+        if: env.SONAR_TOKEN != ''
+        run: npm ci --ignore-scripts --prefix frontend
 
       - name: Analyse
         if: env.SONAR_TOKEN != ''
