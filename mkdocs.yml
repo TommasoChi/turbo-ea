@@ -817,6 +817,7 @@ nav:
       - API Reference: admin/api.md
       - End-of-Life (EOL): admin/eol.md
       - Surveys: admin/surveys.md
+      - Automations: admin/automations.md
       - Web Portals: admin/web-portals.md
       - ServiceNow Integration: admin/servicenow.md
       - Platform Migration: admin/migration.md

@@ -3603,6 +3603,42 @@ export const DOC_PAGES: PageDef[] = [
     },
   },
 
+  // ── Admin Automations ───────────────────────────────────────────────────
+  // The demo rules are seeded paused (seed_demo_automations.py), so these
+  // captures never show a rule acting on the stack.
+  {
+    id: "124_admin_automations",
+    route: "/admin/automations",
+    waitFor: '[data-testid="automation-rule-card"]',
+    actions: [{ type: "wait", ms: 600 }],
+    filenames: {
+      en: "124_admin_automations",
+    },
+  },
+  {
+    id: "125_admin_automations_editor",
+    route: "/admin/automations",
+    viewport: { width: 1500, height: 1000 },
+    waitFor: '[data-testid="automation-rule-card"]',
+    actions: [
+      { type: "click", selector: '[data-testid="automation-rule-open"]', nth: 0 },
+      { type: "requireVisible", selector: '[data-testid="automation-editor"]' },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "125_admin_automations_editor",
+    },
+  },
+  {
+    id: "126_admin_automations_activity",
+    route: "/admin/automations/activity",
+    waitFor: ".ag-row",
+    actions: [{ type: "wait", ms: 600 }],
+    filenames: {
+      en: "126_admin_automations_activity",
+    },
+  },
+
 ];
 
 // ---------------------------------------------------------------------------
