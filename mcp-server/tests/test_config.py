@@ -343,3 +343,79 @@ class TestDerivedKeys:
         finally:
             monkeypatch.undo()
             importlib.reload(config)
+
+
+_FILE_VARIABLES = (
+    "MCP_FILE_CONTENT_ENABLED",
+    "MCP_MAX_FILE_CHARS_PER_CALL",
+    "MCP_MAX_FILE_IMAGE_BYTES",
+)
+
+
+def test_file_reading_is_opt_in_with_its_two_caps(monkeypatch):
+    """The file-reading tools are opt-in, return at most 50 000 characters of
+    text and pictures of at most 3 MB, unless configured otherwise."""
+    import importlib
+
+    for name in _FILE_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    try:
+        reloaded = importlib.reload(config)
+        assert reloaded.MCP_FILE_CONTENT_ENABLED is False
+        assert reloaded.MCP_MAX_FILE_CHARS_PER_CALL == 50000
+        assert reloaded.MCP_MAX_FILE_IMAGE_BYTES == 3145728
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+
+
+def test_each_file_reading_setting_reads_its_own_variable(monkeypatch):
+    import importlib
+
+    for name in _FILE_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    try:
+        monkeypatch.setenv("MCP_FILE_CONTENT_ENABLED", "false")
+        reloaded = importlib.reload(config)
+        assert reloaded.MCP_FILE_CONTENT_ENABLED is False
+        assert reloaded.MCP_MAX_FILE_CHARS_PER_CALL == 50000
+        monkeypatch.setenv("MCP_MAX_FILE_CHARS_PER_CALL", "1234")
+        reloaded = importlib.reload(config)
+        assert reloaded.MCP_MAX_FILE_CHARS_PER_CALL == 1234
+        assert reloaded.MCP_MAX_FILE_IMAGE_BYTES == 3145728
+        monkeypatch.setenv("MCP_MAX_FILE_IMAGE_BYTES", "999")
+        reloaded = importlib.reload(config)
+        assert reloaded.MCP_MAX_FILE_IMAGE_BYTES == 999
+        assert reloaded.MCP_MAX_FILE_CHARS_PER_CALL == 1234
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("0", 1), ("-5", 1), ("1", 1), ("2", 2)])
+def test_the_file_character_cap_is_at_least_one(monkeypatch, raw, expected):
+    """A cap of 0 would answer every read with an empty page whose
+    ``next_offset`` never moves on."""
+    import importlib
+
+    monkeypatch.setenv("MCP_MAX_FILE_CHARS_PER_CALL", raw)
+    try:
+        assert importlib.reload(config).MCP_MAX_FILE_CHARS_PER_CALL == expected
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+
+
+@pytest.mark.parametrize("raw,expected", [(None, False), ("false", False), ("true", True)])
+def test_file_content_requires_explicit_opt_in(monkeypatch, raw, expected):
+    import importlib
+
+    if raw is None:
+        monkeypatch.delenv("MCP_FILE_CONTENT_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("MCP_FILE_CONTENT_ENABLED", raw)
+    try:
+        assert importlib.reload(config).MCP_FILE_CONTENT_ENABLED is expected
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
