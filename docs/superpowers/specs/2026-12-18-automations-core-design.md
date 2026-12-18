@@ -99,7 +99,7 @@ Defects found while reading, fixed by the port (each gets a regression test):
 | Audit batch | tool `ext:automations`, origin `ext` | tool `automation`, origin `automation`, summary carrying the rule name |
 | Own-write marker on events | `data["ext"] = "automations"`, origin `ext` | origin `automation` (`data["origin"]`, stamped by the event bus from the `request_origin` context variable) |
 | Channel on rows (`created_via` / `updated_via`) | `ext` | `automation` (a sixth value in `ORIGIN_VALUES`) |
-| To-do provenance | `external_source = "automations"` | `external_source = "automation"`, origin `automation` |
+| To-do provenance | `external_source = "automations"` | `external_source = "core:automations"` (a value no extension key can take), origin `automation` |
 | Risk provenance | `source_type = "extension"`, `source_ref = "automations:<hash>"` | `source_type = "automation"`, `source_ref = <hash>` |
 | Decision provenance | attributes `ext.automations.rule_id` / `.fire_key` | attributes `automation = {"rule_id", "ref"}` (`ref` = the hashed fire key), written by the service only |
 | Logger | `ext.automations` | `app.services.automations` |
@@ -204,7 +204,7 @@ All calls go through `gateway.py`.
 | `archive_card` | `card_write_service.resolve_archive_delete_set` + `archive_card_set` |
 | `set_tags` | `tag_service.set_card_tags` |
 | `assign_stakeholder`, `remove_stakeholder` | the stakeholder sequence the SDK bridge uses today (locks, role check, idempotence, event, rescore, last-required-holder guard), extracted into `stakeholder_service.assign` / `remove` so the bridge and Automations share one implementation |
-| `create_todo` | `todo_service.create_todo` with `TodoActor(user_id=None, display_name=...)`, `external_source="automation"`, `external_ref=<hashed fire key>` |
+| `create_todo` | `todo_service.create_todo` with `TodoActor(user_id=None, display_name=...)`, `external_source="core:automations"`, `external_ref=<hashed fire key>` |
 | `create_risk`, `update_risk` | `risk_service.create_risk`, `link_cards`, `sync_owner_todo`, `publish_risk_event`; `source_type="automation"` |
 | `create_decision` | `adr_service.create_decision` (always a draft; a rule never signs or transitions) |
 | `notify` | `notification_service.deliver_notification_batch`, type `automation_notice` |
@@ -216,7 +216,7 @@ All calls go through `gateway.py`.
 
 Core changes that follow from the table:
 
-- **To-do origin `automation`**: added to `TODO_ORIGINS` and to `derive_origin`, whose new branch (`external_source == "automation"`) sits before the existing one that turns any to-do with an `external_source` and no creator into `extension`; its label in the To-dos page.
+- **To-do origin `automation`**: added to `TODO_ORIGINS` and to `derive_origin`, whose new branch (`external_source == "core:automations"`) sits before the existing one that turns any to-do with an `external_source` and no creator into `extension`; its label in the To-dos page.
 - **Risk source `automation`**: `SourceLiteral` (`schemas/risk.py`), `SOURCE_VALUES` and the source coercion in `risk_service.py`, the filter and the label.
 - **Stakeholder assign / remove** extracted into `stakeholder_service` (`stakeholder_service` has no such functions today; the sequence lives in the SDK bridge).
 - **Decision attribute `automation`**: `adr_service.create_decision` already accepts any attributes; the REST route keeps refusing non-`ext.*` keys from clients, so only the service can set it. It is the first decision attribute core owns. `duplicate` and `revise` copy `attributes`; they drop the `automation` key, so a copy is never mistaken for the decision a run created. `test_workspace_io_id_bearing_columns.py` allow-lists `("Adrs", "attributes")` as "an extension's own bag"; its reason is rewritten to cover the core key too (the rule id is preserved by transfer; the fire key only matters for a retry on the instance that ran it, so it is left as it is). That edits a guard's reason map: the `guard-change-approved` label.
@@ -529,6 +529,7 @@ Decisions the agent took where the owner or the code left a choice. Each can be 
 30. The fire key is stored only as a hash on to-dos, risks and decisions (plan review, 18 December 2026: the plain key would give a card's id to people who cannot read the card).
 31. The Automations settings are instance-local: their keys join `INSTANCE_LOCAL_GENERAL_KEYS`, so workspace transfer never carries them.
 32. The origin chip for `automation` uses the icon `bolt`; `smart_toy` stays the menu icon and is already the MCP origin's icon.
+33. A to-do a rule creates is marked `external_source = "core:automations"`, not `"automation"` (task review, 18 December 2026): an extension's to-dos carry its key in the same column and the extension bridge lets an extension touch the to-dos that carry its key, and `automation` is a valid extension key. A value with a colon can never be one. It is the string PR 4 uses for the lifecycle owner. The origin people see stays `automation`.
 
 Builder check (18 December 2026): two rounds, each by a fresh `spec-plan-reviewer`. Round 1: four blocking findings and sixteen corrections. Round 2, on the corrected text: five blocking findings and seven corrections, all about how existing core code behaves, none about the design. All applied above. None needed the owner beyond the PR count. The corrections of round 2 have not been re-read; the plan review checks them again against the code.
 ## Feature map coverage
