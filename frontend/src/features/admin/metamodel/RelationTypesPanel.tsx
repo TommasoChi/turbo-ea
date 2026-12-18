@@ -1,4 +1,4 @@
-import { useId, useState, useMemo } from "react";
+import { useId, useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -26,12 +26,19 @@ import KeyInput, { isValidKey } from "@/components/KeyInput";
 import { useFieldLabel, useRelationLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { LOCALE_LABELS } from "@/i18n";
 import { api } from "@/api/client";
-import type {
-  CardType as FSType,
-  RelationType as RType,
-  MetamodelTranslations,
-} from "@/types";
-import { RELATIONSHIP_TYPES, ACCESS_TYPES } from "@/features/archimate/taxonomy/relationships";
+import type { CardType as FSType, RelationType as RType, MetamodelTranslations } from "@/types";
+import { ArchimateRelationshipControls } from "@/features/archimate/drawio4/ArchimateRelationshipControls";
+import { ArchimateVersionSelect } from "@/features/archimate/ArchimateVersionSelect";
+import { usePermissions } from "@/hooks/usePermissions";
+import { useOptionalAuthUser } from "@/hooks/AuthContext";
+import type { ArchimateVersion } from "@/types";
+import {
+  guardedFields,
+  focusMapping,
+  relationDraft,
+  relationFields,
+  isConflict,
+} from "./mappingDrafts";
 import CardTypeEndpoint from "./CardTypeEndpoint";
 import RelationTypeValuesDialog from "./RelationTypeValuesDialog";
 import { cleanTranslations, deriveRelationKey } from "./helpers";
@@ -77,9 +84,11 @@ function mergeVerbTranslation(
  * counted whatever this says.
  */
 function TrackLifecycleSwitch({
+  disabled,
   checked,
   onChange,
 }: {
+  disabled: boolean;
   checked: boolean;
   onChange: (value: boolean) => void;
 }) {
@@ -89,6 +98,7 @@ function TrackLifecycleSwitch({
       <FormControlLabel
         control={
           <Switch
+            disabled={disabled}
             checked={checked}
             onChange={(e) => onChange(e.target.checked)}
             inputProps={{ "aria-describedby": "relation-track-lifecycle-hint" }}
@@ -106,6 +116,18 @@ function TrackLifecycleSwitch({
       </Typography>
     </Box>
   );
+}
+
+function relationChanges(original: RType, edit: RType) {
+  const changed: Partial<RType> = {};
+  if (edit.label !== original.label) changed.label = edit.label;
+  if (edit.reverse_label !== original.reverse_label) changed.reverse_label = edit.reverse_label;
+  if (edit.cardinality !== original.cardinality) changed.cardinality = edit.cardinality;
+  if (!!edit.lifecycle_enabled !== !!original.lifecycle_enabled)
+    changed.lifecycle_enabled = !!edit.lifecycle_enabled;
+  if (edit.translations !== original.translations)
+    changed.translations = cleanTranslations(edit.translations) ?? {};
+  return changed;
 }
 
 /** The create dialog's empty form, with `source` as the source type. */
@@ -174,6 +196,20 @@ export default function RelationTypesPanel({
   const locale = i18n.language;
   const localeSuffix = ` (${LOCALE_LABELS[locale as keyof typeof LOCALE_LABELS] || locale})`;
 
+  const { can } = usePermissions(useOptionalAuthUser());
+  const canEdit = can("admin.metamodel");
+  const [profile, setProfile] = useState<ArchimateVersion>("3.2");
+  const [mapping, setMapping] = useState(() => relationDraft());
+  const [original, setOriginal] = useState<RType>();
+  const [conflict, setConflict] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  const startMapping = (row?: RType) => {
+    setOriginal(row);
+    setProfile("3.2");
+    setConflict(false);
+    setMapping(relationDraft(row));
+  };
   const [showHiddenRels, setShowHiddenRels] = useState(false);
   const [createRelOpen, setCreateRelOpen] = useState(false);
   const [newRel, setNewRel] = useState(() => blankRelation());
@@ -199,6 +235,32 @@ export default function RelationTypesPanel({
   } | null>(null);
 
   const resolveType = (key: string) => types.find((ct) => ct.key === key);
+
+  function mappingSection(row: typeof newRel | RType) {
+    if (!canEdit) return null;
+    const source = resolveType(row.source_type_key);
+    const target = resolveType(row.target_type_key);
+    const elements = [source?.archimate_element, target?.archimate_element];
+    return (
+      <Box ref={field} sx={{ mt: 2 }}>
+        <ArchimateVersionSelect value={profile} mode="admin" busy={saving} onChange={setProfile} />
+        <ArchimateRelationshipControls
+          key={profile}
+          disabled={saving}
+          native={profile === "3.2"}
+          value={mapping[profile]}
+          onChange={(next) => setMapping({ ...mapping, [profile]: next })}
+          sourceLabel={source ? typeLabel(source) : t("metamodel.sourceType")}
+          targetLabel={target ? typeLabel(target) : t("metamodel.targetType")}
+          applicationData={
+            elements.includes("application-component") && elements.includes("data-object")
+          }
+          verb={row.translations?.label?.[locale] ?? row.label}
+          reverseVerb={row.translations?.reverse_label?.[locale] ?? row.reverse_label ?? ""}
+        />
+      </Box>
+    );
+  }
 
   const successorRelKeys = useMemo(() => successorRelationKeys(relationTypes), [relationTypes]);
 
@@ -262,6 +324,7 @@ export default function RelationTypesPanel({
 
   const openCreateRelation = () => {
     // In card-type mode the type under view is the obvious source.
+    startMapping();
     setNewRel(blankRelation(scopeTypeKey || ""));
     setRelError(null);
     setRelKeyTouched(false);
@@ -269,6 +332,8 @@ export default function RelationTypesPanel({
   };
 
   const handleCreateRelation = async () => {
+    if (!canEdit || saving) return;
+    setSaving(true);
     const finalKey = newRel.key || autoRelKey;
     const { translations: rawTrans, ...rest } = newRel;
     // The typed verbs always seed the base (English) columns — they are the
@@ -285,14 +350,18 @@ export default function RelationTypesPanel({
     try {
       await api.post("/metamodel/relation-types", {
         ...rest,
+        ...relationFields(mapping),
         key: finalKey,
         attributes_schema: [],
         built_in: false,
         translations: cleanTranslations(trans) || undefined,
       });
     } catch (e) {
+      focusMapping(e, field, setProfile);
       setRelError(e instanceof Error ? e.message : t("metamodel.relationSaveFailed"));
       return;
+    } finally {
+      setSaving(false);
     }
     onRefresh();
     // The form is reset when the dialog next opens (`openCreateRelation`).
@@ -301,22 +370,21 @@ export default function RelationTypesPanel({
   };
 
   const handleUpdateRelation = async () => {
-    if (!editRel) return;
+    if (!editRel || !original || !canEdit || saving) return;
+    setSaving(true);
+    const changed = relationChanges(original, editRel);
     try {
-      await api.patch(`/metamodel/relation-types/${editRel.key}`, {
-        label: editRel.label,
-        reverse_label: editRel.reverse_label,
-        cardinality: editRel.cardinality,
-        lifecycle_enabled: !!editRel.lifecycle_enabled,
-        // `translations` is NOT NULL in the DB — send an empty map, never null.
-        translations: cleanTranslations(editRel.translations) || {},
-        archimate_type: editRel.archimate_type || null,
-        archimate_access: editRel.archimate_type === "Access" ? editRel.archimate_access || null : null,
-        archimate_reversed: editRel.archimate_reversed === true,
+      await api.patch("/metamodel/relation-types/" + editRel.key, {
+        ...guardedFields(original, changed),
+        ...relationFields(mapping, original),
       });
     } catch (e) {
+      focusMapping(e, field, setProfile);
+      setConflict(isConflict(e));
       setRelError(e instanceof Error ? e.message : t("metamodel.relationSaveFailed"));
       return;
+    } finally {
+      setSaving(false);
     }
     onRefresh();
     setEditRelOpen(false);
@@ -486,6 +554,7 @@ export default function RelationTypesPanel({
         <Button
           variant="contained"
           startIcon={<MaterialSymbol icon="add" size={18} />}
+          disabled={!canEdit || saving}
           onClick={openCreateRelation}
         >
           {t("metamodel.newRelation")}
@@ -596,7 +665,9 @@ export default function RelationTypesPanel({
                     <Tooltip title={t("common:actions.edit")}>
                       <IconButton
                         size="small"
+                        disabled={!canEdit || saving}
                         onClick={() => {
+                          startMapping(rt);
                           setEditRel({ ...rt });
                           setRelError(null);
                           setEditRelOpen(true);
@@ -652,6 +723,7 @@ export default function RelationTypesPanel({
       <Dialog
         open={createRelOpen}
         onClose={() => {
+          if (saving) return;
           setCreateRelOpen(false);
           setRelError(null);
         }}
@@ -666,7 +738,7 @@ export default function RelationTypesPanel({
               {relError}
             </Alert>
           )}
-          <FormControl fullWidth sx={{ mt: 1, mb: 2 }}>
+          <FormControl disabled={saving} fullWidth sx={{ mt: 1, mb: 2 }}>
             <InputLabel>{t("metamodel.sourceType")}</InputLabel>
             <Select
               value={newRel.source_type_key}
@@ -695,7 +767,7 @@ export default function RelationTypesPanel({
             </Select>
           </FormControl>
 
-          <FormControl fullWidth sx={{ mb: 2 }}>
+          <FormControl disabled={saving} fullWidth sx={{ mb: 2 }}>
             <InputLabel>{t("metamodel.targetType")}</InputLabel>
             <Select
               value={newRel.target_type_key}
@@ -731,6 +803,7 @@ export default function RelationTypesPanel({
           )}
 
           <TextField
+            disabled={saving}
             fullWidth
             label={`${t("metamodel.labelVerb")}${localeSuffix}`}
             value={newRel.label}
@@ -739,6 +812,7 @@ export default function RelationTypesPanel({
             error={!newRel.label.trim()}
           />
           <TextField
+            disabled={saving}
             fullWidth
             label={`${t("metamodel.reverseLabel")}${localeSuffix}`}
             value={newRel.reverse_label}
@@ -746,6 +820,8 @@ export default function RelationTypesPanel({
             sx={{ mb: 2 }}
           />
           <KeyInput
+            locked={saving}
+            lockedReason={t("metamodel.relKeyGeneratedHint")}
             fullWidth
             label={t("metamodel.keyLabel")}
             value={newRel.key || autoRelKey}
@@ -758,7 +834,7 @@ export default function RelationTypesPanel({
             required={!!newRel.label.trim()}
             hint={t("metamodel.relKeyGeneratedHint")}
           />
-          <FormControl fullWidth>
+          <FormControl disabled={saving} fullWidth>
             <InputLabel>{t("metamodel.cardinality")}</InputLabel>
             <Select
               value={newRel.cardinality}
@@ -777,17 +853,23 @@ export default function RelationTypesPanel({
               ))}
             </Select>
           </FormControl>
+          {mappingSection(newRel)}
           <TrackLifecycleSwitch
+            disabled={saving}
             checked={newRel.lifecycle_enabled}
             onChange={(v) => setNewRel({ ...newRel, lifecycle_enabled: v })}
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setCreateRelOpen(false)}>{t("common:actions.cancel")}</Button>
+          <Button disabled={saving} onClick={() => setCreateRelOpen(false)}>
+            {t("common:actions.cancel")}
+          </Button>
           <Button
             variant="contained"
             onClick={handleCreateRelation}
             disabled={
+              !canEdit ||
+              saving ||
               !newRel.source_type_key ||
               !newRel.target_type_key ||
               !(newRel.key || autoRelKey) ||
@@ -804,6 +886,7 @@ export default function RelationTypesPanel({
       <Dialog
         open={editRelOpen}
         onClose={() => {
+          if (saving) return;
           setEditRelOpen(false);
           setRelError(null);
         }}
@@ -815,6 +898,24 @@ export default function RelationTypesPanel({
         {editRel && (
           <>
             <DialogContent>
+              {conflict && (
+                <Alert
+                  severity="warning"
+                  action={
+                    <Button
+                      disabled={saving}
+                      onClick={() => {
+                        setEditRelOpen(false);
+                        onRefresh();
+                      }}
+                    >
+                      {t("metamodel.archimate.reload")}
+                    </Button>
+                  }
+                >
+                  {t("metamodel.archimate.conflict")}
+                </Alert>
+              )}
               {relError && (
                 <Alert severity="error" sx={{ mt: 1, mb: 2 }} onClose={() => setRelError(null)}>
                   {relError}
@@ -840,6 +941,7 @@ export default function RelationTypesPanel({
                 </Typography>
               </Box>
               <TextField
+                disabled={saving}
                 fullWidth
                 label={`${t("common:labels.name")}${localeSuffix}`}
                 value={editRel.translations?.label?.[locale] ?? editRel.label}
@@ -860,6 +962,7 @@ export default function RelationTypesPanel({
                 sx={{ mb: 2 }}
               />
               <TextField
+                disabled={saving}
                 fullWidth
                 label={`${t("metamodel.reverseLabel")}${localeSuffix}`}
                 value={
@@ -879,7 +982,7 @@ export default function RelationTypesPanel({
                 }
                 sx={{ mb: 2 }}
               />
-              <FormControl fullWidth sx={{ mb: 2 }}>
+              <FormControl disabled={saving} fullWidth sx={{ mb: 2 }}>
                 <InputLabel>{t("metamodel.cardinality")}</InputLabel>
                 <Select
                   value={editRel.cardinality}
@@ -899,80 +1002,25 @@ export default function RelationTypesPanel({
                 </Select>
               </FormControl>
 
-              {/* ArchiMate mapping -- used by Relations Mapping (Architecture
-                  Studio) and the diagram generator's resolveMapping.ts. Not
-                  validated against the endpoints' actual card types here: the
-                  server (_validate_archimate) only checks it is a known
-                  ArchiMate name. */}
-              <FormControl fullWidth sx={{ mb: 2 }}>
-                <InputLabel>{t("metamodel.relationsMapping.archimateType")}</InputLabel>
-                <Select
-                  value={editRel.archimate_type ?? ""}
-                  label={t("metamodel.relationsMapping.archimateType")}
-                  onChange={(e) =>
-                    setEditRel({
-                      ...editRel,
-                      archimate_type: e.target.value || null,
-                      ...(e.target.value !== "Access" ? { archimate_access: null } : {}),
-                    })
-                  }
-                >
-                  <MenuItem value="">
-                    <em>{t("metamodel.relationsMapping.archimateNone")}</em>
-                  </MenuItem>
-                  {RELATIONSHIP_TYPES.map((rel) => (
-                    <MenuItem key={rel} value={rel}>
-                      {t(`relationships.${rel}`, { ns: "archimate" })}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-
-              {editRel.archimate_type === "Access" && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>{t("metamodel.relationsMapping.archimateAccess")}</InputLabel>
-                  <Select
-                    value={editRel.archimate_access ?? ""}
-                    label={t("metamodel.relationsMapping.archimateAccess")}
-                    onChange={(e) =>
-                      setEditRel({ ...editRel, archimate_access: e.target.value || null })
-                    }
-                  >
-                    <MenuItem value="">
-                      <em>{t("metamodel.relationsMapping.archimateNone")}</em>
-                    </MenuItem>
-                    <MenuItem value="crud">CRUD</MenuItem>
-                    {ACCESS_TYPES.map((a) => (
-                      <MenuItem key={a} value={a}>
-                        {t(`access.${a}`, { ns: "archimate" })}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {editRel.archimate_type && (
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={editRel.archimate_reversed === true}
-                      onChange={(_, v) => setEditRel({ ...editRel, archimate_reversed: v })}
-                    />
-                  }
-                  label={t("metamodel.relationsMapping.archimateReversed")}
-                />
-              )}
+              {mappingSection(editRel)}
 
               {/* Offered on built-in types too: dating a relation is about
                   the data, not the type's origin. */}
               <TrackLifecycleSwitch
+                disabled={saving}
                 checked={!!editRel.lifecycle_enabled}
                 onChange={(v) => setEditRel({ ...editRel, lifecycle_enabled: v })}
               />
             </DialogContent>
             <DialogActions>
-              <Button onClick={() => setEditRelOpen(false)}>{t("common:actions.cancel")}</Button>
-              <Button variant="contained" onClick={handleUpdateRelation}>
+              <Button disabled={saving} onClick={() => setEditRelOpen(false)}>
+                {t("common:actions.cancel")}
+              </Button>
+              <Button
+                variant="contained"
+                disabled={!canEdit || saving}
+                onClick={handleUpdateRelation}
+              >
                 {t("common:actions.save")}
               </Button>
             </DialogActions>

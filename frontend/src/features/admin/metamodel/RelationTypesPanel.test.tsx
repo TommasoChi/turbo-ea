@@ -17,6 +17,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import RelationTypesPanel from "./RelationTypesPanel";
 
+const auth = vi.hoisted(() => ({ allowed: true }));
+vi.mock("@/hooks/AuthContext", () => ({
+  useOptionalAuthUser: () => ({ permissions: { "admin.metamodel": auth.allowed } }),
+}));
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
@@ -116,6 +120,7 @@ function rowFor(verb: string): HTMLElement {
 }
 
 beforeEach(() => {
+  auth.allowed = true;
   vi.clearAllMocks();
   vi.mocked(api.patch).mockResolvedValue({} as never);
 });
@@ -256,13 +261,161 @@ describe("RelationTypesPanel — ArchiMate mapping (archimate_type/archimate_acc
     return { dialog, archimateTypeSelect };
   }
 
-  it("has no ArchiMate access-type picker or reversed switch until a relationship type is chosen", async () => {
+  it.each(["post", "patch"] as const)(
+    "locks all fields and close actions during a pending relation %s",
+    async (method) => {
+      const user = userEvent.setup();
+      let finish!: () => void;
+      vi.mocked(api[method]).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({});
+          }),
+      );
+      const create = method === "post";
+      renderPanel({ scopeTypeKey: "Organization" });
+      await user.click(
+        create
+          ? screen.getByRole("button", { name: /new relation/i })
+          : within(rowFor("uses")).getByRole("button", { name: /^edit$/i }),
+      );
+      const dialog = await screen.findByRole("dialog");
+      const form = within(dialog);
+      if (create) {
+        await user.click(form.getAllByRole("combobox")[1]);
+        await user.click(await screen.findByRole("option", { name: /Application/ }));
+        await user.type(form.getByRole("textbox", { name: /^Label/ }), "runs");
+      }
+      await user.click(form.getByRole("button", { name: "4.0" }));
+      await user.click(form.getByRole("combobox", { name: "ArchiMate relationship" }));
+      await user.click(await screen.findByRole("option", { name: "Access" }));
+      await user.click(form.getByRole("button", { name: create ? "Create" : "Save" }));
+      await waitFor(() => expect(api[method]).toHaveBeenCalledOnce());
+      for (const select of form.getAllByRole("combobox"))
+        expect(select).toHaveAttribute("aria-disabled", "true");
+      for (const input of [...form.getAllByRole("checkbox"), ...form.getAllByRole("textbox")])
+        expect(input).toBeDisabled();
+      expect(form.getByRole("button", { name: "Cancel" })).toBeDisabled();
+      expect(form.getByRole("button", { name: "3.2" })).toBeDisabled();
+      await user.keyboard("{Escape}");
+      expect(dialog).toBeVisible();
+      finish();
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    },
+  );
+
+  it("requires admin.metamodel for relationship edits", async () => {
+    auth.allowed = false;
+    renderPanel();
+    expect(within(rowFor("uses")).getByRole("button", { name: /^edit$/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /new relation/i })).toBeDisabled();
+  });
+  it("selects the field on 4.0 conflict, retaining both drafts and simulating CRUD", async () => {
+    const user = userEvent.setup();
+    const { dialog, archimateTypeSelect } = await openEditDialog(user);
+    const form = within(dialog);
+    await user.click(archimateTypeSelect);
+    await user.click(await screen.findByRole("option", { name: "Serving" }));
+    await user.click(form.getByRole("button", { name: "4.0" }));
+    await user.click(form.getByRole("combobox", { name: "ArchiMate relationship" }));
+    await user.click(await screen.findByRole("option", { name: "Access" }));
+    await user.click(form.getByRole("combobox", { name: "Access type" }));
+    await user.click(await screen.findByRole("option", { name: /CRUD/ }));
+    await user.click(form.getByRole("checkbox", { name: "U" }));
+    expect(form.getByText("Organization ↔ Application")).toBeInTheDocument();
+    await user.click(form.getByRole("button", { name: "3.2" }));
+    vi.mocked(api.patch).mockRejectedValueOnce(
+      Object.assign(new Error("mapping_changed: 4.0 relation"), {
+        status: 409,
+        detail: "mapping_changed: 4.0 relation",
+      }),
+    );
+    await user.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(form.getByRole("combobox", { name: "ArchiMate relationship" })).toHaveFocus(),
+    );
+    expect(form.getByRole("combobox", { name: "Access type" })).toHaveTextContent("CRUD");
+    expect(form.getByRole("button", { name: "Reload" })).toBeEnabled();
+    await user.click(form.getByRole("button", { name: "3.2" }));
+    expect(form.getByRole("combobox", { name: "ArchiMate relationship" })).toHaveTextContent(
+      "Serving",
+    );
+  });
+  it.each([false, true])(
+    "after leaving native Access, Flow reversal is only active when explicitly selected (%s)",
+    async (reverse) => {
+      const user = userEvent.setup();
+      const native = {
+        archimate_type: "Access",
+        archimate_reversed: true,
+        archimate_access: "Read",
+      };
+      renderPanel({ relationTypes: [{ ...Object(ORG_TO_APP), ...native }] });
+      await user.click(within(rowFor("uses")).getByRole("button", { name: /^edit$/i }));
+      const form = within(await screen.findByRole("dialog"));
+      await user.click(form.getByRole("combobox", { name: "ArchiMate relationship" }));
+      await user.click(await screen.findByRole("option", { name: "Flow" }));
+      const inverse = form.getByRole("checkbox", { name: /ArchiMate direction/ });
+      expect(inverse).toBeEnabled();
+      expect(inverse).not.toBeChecked();
+      if (reverse) await user.click(inverse);
+      expect(
+        form.getByText(reverse ? "Application → Organization" : "Organization → Application"),
+      ).toBeInTheDocument();
+      await user.click(form.getByRole("button", { name: "Save" }));
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relOrgToApp", {
+        archimate_type: "Flow",
+        ...(reverse ? { archimate_reversed: true } : {}),
+        expected_mappings: { "3.2": { relation: native } },
+        expected_fields: {},
+      });
+    },
+  );
+
+  it("keeps dormant native Access inversion out of the preview and saves two profiles together", async () => {
+    const user = userEvent.setup();
+    const native = { archimate_type: "Access", archimate_reversed: true, archimate_access: "Read" };
+    const draw = {
+      archimate_relationship: "access",
+      archimate_inverse: false,
+      archimate_access_mode: "Read",
+    };
+    renderPanel({ relationTypes: [{ ...Object(ORG_TO_APP), ...native, ...draw }] });
+    await user.click(within(rowFor("uses")).getByRole("button", { name: /^edit$/i }));
+    const form = within(await screen.findByRole("dialog"));
+    const inverse = form.getByRole("checkbox", { name: /ArchiMate direction/ });
+    expect(inverse).toBeDisabled();
+    expect(inverse).not.toBeChecked();
+    expect(form.getByText("Organization ← Application")).toBeInTheDocument();
+    await user.click(form.getByRole("combobox", { name: "Access type" }));
+    await user.click(await screen.findByRole("option", { name: /CRUD/ }));
+    expect(form.getByText(/Simulated CRUD/)).toBeInTheDocument();
+    await user.click(form.getByRole("button", { name: "4.0" }));
+    await user.click(form.getByRole("checkbox", { name: /Runs from the target/ }));
+    expect(form.getByText("Application ← Organization")).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    await user.click(form.getByRole("button", { name: /^save$/i }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        "/metamodel/relation-types/relOrgToApp",
+        expect.objectContaining({
+          archimate_access: "crud",
+          archimate_inverse: true,
+          expected_mappings: { "3.2": { relation: native }, "4.0": { relation: draw } },
+        }),
+      ),
+    );
+    expect(vi.mocked(api.patch).mock.calls[0][1]).not.toHaveProperty("archimate_reversed");
+  });
+  it("has no Access picker and disables inversion until a relationship type is chosen", async () => {
     const user = userEvent.setup();
     const { dialog } = await openEditDialog(user);
 
     expect(within(dialog).getAllByText("ArchiMate relationship").length).toBeGreaterThan(0);
     expect(within(dialog).queryByText("Access type")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText(/ArchiMate direction is reversed/)).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("checkbox", { name: /ArchiMate direction is reversed/ }),
+    ).toBeDisabled();
   });
 
   it("shows the access-type picker's label and the None option once a type is chosen", async () => {
@@ -289,7 +442,7 @@ describe("RelationTypesPanel — ArchiMate mapping (archimate_type/archimate_acc
     expect(within(dialog).getByRole("checkbox", { name: /ArchiMate direction is reversed/ })).toBeChecked();
   });
 
-  it("saving with an ArchiMate relationship type chosen sends archimate_type and archimate_reversed: false", async () => {
+  it("sends only the chosen relationship and compares its original tuple", async () => {
     const user = userEvent.setup();
     const { dialog, archimateTypeSelect } = await openEditDialog(user);
 
@@ -302,8 +455,11 @@ describe("RelationTypesPanel — ArchiMate mapping (archimate_type/archimate_acc
         "/metamodel/relation-types/relOrgToApp",
         expect.objectContaining({
           archimate_type: "Serving",
-          archimate_access: null,
-          archimate_reversed: false,
+          expected_mappings: {
+            "3.2": {
+              relation: { archimate_type: null, archimate_access: null, archimate_reversed: false },
+            },
+          },
         }),
       ),
     );
@@ -346,10 +502,15 @@ describe("RelationTypesPanel — ArchiMate mapping (archimate_type/archimate_acc
 
     await user.click(within(dialog).getByRole("button", { name: /^save$/i }));
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith(
-        "/metamodel/relation-types/relOrgToApp",
-        expect.objectContaining({ archimate_type: "Serving", archimate_access: null }),
-      ),
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relOrgToApp", {
+        archimate_type: "Serving",
+        expected_fields: {},
+        expected_mappings: {
+          "3.2": {
+            relation: { archimate_type: null, archimate_access: null, archimate_reversed: false },
+          },
+        },
+      }),
     );
   });
 
@@ -370,7 +531,7 @@ describe("RelationTypesPanel — ArchiMate mapping (archimate_type/archimate_acc
     );
   });
 
-  it("choosing None clears a previously set ArchiMate relationship type", async () => {
+  it("choosing None leaves an initially empty mapping unchanged", async () => {
     const user = userEvent.setup();
     const { dialog, archimateTypeSelect } = await openEditDialog(user);
 
@@ -381,10 +542,9 @@ describe("RelationTypesPanel — ArchiMate mapping (archimate_type/archimate_acc
     await user.click(within(dialog).getByRole("button", { name: /^save$/i }));
 
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith(
-        "/metamodel/relation-types/relOrgToApp",
-        expect.objectContaining({ archimate_type: null, archimate_reversed: false }),
-      ),
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relOrgToApp", {
+        expected_fields: {},
+      }),
     );
   });
 });

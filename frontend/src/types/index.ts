@@ -305,6 +305,7 @@ export interface SubtypeDef {
   hidden_fields?: string[];
   /** ArchiMate element type overriding the card type's own mapping. */
   archimate_type?: string | null;
+  archimate_element?: string | null;
   /**
    * Mandatory relation sides this subtype does not need (#1296), as side keys
    * (`sideKey` in `lib/relationSort.ts`: a cross-type relation type's bare
@@ -387,6 +388,7 @@ export interface CardType {
   subtypes?: SubtypeDef[];
   /** ArchiMate element type this card type maps to (null/absent = unmapped). */
   archimate_type?: string | null;
+  archimate_element?: string | null;
   /** Vocabulary for labelling a parent→child link on a hierarchical type
    *  (discussion #1100). Same shape as a `single_select`'s options, so it gets
    *  colours, translations and the `OptionChip` renderer for free. Empty (or
@@ -604,6 +606,9 @@ export interface RelationType {
   archimate_access?: string | null;
   /** True when the ArchiMate direction is target -> source. */
   archimate_reversed?: boolean;
+  archimate_relationship?: string | null;
+  archimate_inverse?: boolean;
+  archimate_access_mode?: string | null;
   /**
    * Whether card detail offers the date editor (the clock) on relations of
    * this type. It governs ONLY the editor: dates a relation of any type
@@ -4989,9 +4994,11 @@ export interface PalettePresetDialogProps {
   types: CardType[];
   layerByTypeKey: ReadonlyMap<
     string,
-    import("@/features/archimate/taxonomy/elements").ArchimateLayer
+    import("@/features/archimate/taxonomy/elements").ArchimateLayer | "common"
   >;
   skipped?: number;
+  nativeLoading?: boolean;
+  nativeError?: boolean;
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;

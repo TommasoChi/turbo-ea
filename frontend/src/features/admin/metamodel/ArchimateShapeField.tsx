@@ -11,8 +11,8 @@ import type { useArchimateShapeForm } from "@/hooks/useArchimateShapeForm";
 import type { useArchimateVersion } from "@/hooks/useArchimateVersion";
 import {
   ArchimateVersionSelect,
-  ArchimateCatalogPending,
 } from "@/features/archimate/ArchimateVersionSelect";
+import DrawioElementPicker from "@/features/archimate/drawio4/ArchimateElementPicker";
 import ArchimateElementPicker from "./ArchimateElementPicker";
 
 export default function ArchimateShapeField({
@@ -24,28 +24,35 @@ export default function ArchimateShapeField({
   disabled?: boolean;
   versionState?: ReturnType<typeof useArchimateVersion>;
 }) {
+  const { t } = useTranslation("admin");
   if (!form.visible) return null;
   return (
-    <Box sx={{ my: 2 }}>
+    <Box ref={form.field} sx={{ my: 2 }}>
       {versionState && (
         <ArchimateVersionSelect
           value={versionState.version}
           mode="admin"
           busy={disabled}
-          onChange={(next) => versionState.requestVersion(next, form.dirty, disabled, form.reset)}
+          onChange={(next) => versionState.requestVersion(next, false, disabled, () => {})}
         />
       )}
       {versionState?.confirmation}
       {versionState?.version === "4.0" ? (
-        <Box component="fieldset" disabled={disabled} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
-          <ArchimateCatalogPending
-            onReturn={() => versionState.requestVersion("3.2", form.dirty, disabled, form.reset)}
-          />
-        </Box>
+        <DrawioElementPicker
+          value={form.drawValue}
+          onChange={form.drawChange}
+          size="medium"
+          disabled={disabled}
+          label={t("metamodel.archimate.element")}
+          placeholder={form.subtype ? t("metamodel.archimate.sameAsType") : undefined}
+          helperText={t(
+            form.subtype
+              ? "metamodel.archimate.subtypeElementHelp"
+              : "metamodel.archimate.elementHelp",
+          )}
+        />
       ) : (
-        <>
-          <NativeShapeFields form={form} disabled={disabled} />
-        </>
+        <NativeShapeFields form={form} disabled={disabled} />
       )}
     </Box>
   );

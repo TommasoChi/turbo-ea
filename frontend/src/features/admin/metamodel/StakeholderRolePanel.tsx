@@ -99,21 +99,31 @@ export interface StakeholderRolePanelProps {
   onError: (msg: string) => void;
 }
 
-/**
- * What the type drawer reaches through a ref: its header Save commits a role
- * form left open on the Stakeholder roles tab before saving the type itself,
- * so a description typed there is not lost to the wrong Save button.
- */
+/** The drawer resolves one pending role at a time when the type is also dirty. */
 export interface StakeholderRolePanelHandle {
   /** An inline edit is open, or the create form is open with something typed. */
   hasPendingForm(): boolean;
+  pendingRoles(): { kind: "edit" | "create"; name: string }[];
+  discardRole(kind: "edit" | "create"): void;
+  busy: boolean;
   /**
    * Save the pending form(s) through the form's own Save path. Resolves `true`
    * when there was nothing to save or the save succeeded, `false` when the form
    * is invalid or the request failed (the form stays open with its error).
    */
-  savePendingForm(): Promise<boolean>;
+  savePendingForm(kind?: "edit" | "create"): Promise<boolean>;
 }
+
+const emptyRole = {
+  key: "",
+  label: "",
+  description: "",
+  color: brand.primary as string,
+  countsForQuality: true,
+  isPositionRole: false,
+  permissions: {} as Record<string, boolean>,
+  translations: {} as MetamodelTranslations,
+};
 
 const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderRolePanelProps>(
   function StakeholderRolePanel({ typeKey, onError }, ref) {
@@ -138,41 +148,29 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
   const requiredSavingRef = useRef(false);
   const [expandedRole, setExpandedRole] = useState<string | null>(null);
 
-  /* --- Create role form --- */
-  const [createOpen, setCreateOpen] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    key: "",
-    label: "",
-    description: "",
-    color: brand.primary as string,
-    countsForQuality: true,
-    isPositionRole: false,
-    permissions: {} as Record<string, boolean>,
-    translations: {} as MetamodelTranslations,
-  });
-  const [createSaving, setCreateSaving] = useState(false);
-  /** False until the admin edits the key by hand, after which auto-derive stops. */
-  const [createKeyTouched, setCreateKeyTouched] = useState(false);
+    /* --- Create role form --- */
+    const [createOpen, setCreateOpen] = useState(false);
+    const [createForm, setCreateForm] = useState(emptyRole);
+    const cancelCreate = () => {
+      setCreateForm(emptyRole);
+      setCreateKeyTouched(false);
+      setCreateOpen(false);
+    };
+    const [createSaving, setCreateSaving] = useState(false);
+    /** False until the admin edits the key by hand, after which auto-derive stops. */
+    const [createKeyTouched, setCreateKeyTouched] = useState(false);
 
-  /* --- Edit role form --- */
-  const [editRoleKey, setEditRoleKey] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({
-    key: "",
-    label: "",
-    description: "",
-    color: brand.primary as string,
-    countsForQuality: true,
-    isPositionRole: false,
-    permissions: {} as Record<string, boolean>,
-    translations: {} as MetamodelTranslations,
-  });
-  const [editSaving, setEditSaving] = useState(false);
-  // Mirrors the drawer-level alert next to the Save button. The drawer's
-  // alert renders above the tab bar, so a failure while editing a role far
-  // down the list scrolls out of sight and the save just looks inert.
-  const [editError, setEditError] = useState<string | null>(null);
-  /** Usage of the role being edited — `null` while still loading. */
-  const [editUsage, setEditUsage] = useState<RoleUsage | null>(null);
+    /* --- Edit role form --- */
+    const [editRoleKey, setEditRoleKey] = useState<string | null>(null);
+    const [editForm, setEditForm] = useState(emptyRole);
+    const initialEdit = useRef(emptyRole);
+    const [editSaving, setEditSaving] = useState(false);
+    // Mirrors the drawer-level alert next to the Save button. The drawer's
+    // alert renders above the tab bar, so a failure while editing a role far
+    // down the list scrolls out of sight and the save just looks inert.
+    const [editError, setEditError] = useState<string | null>(null);
+    /** Usage of the role being edited — `null` while still loading. */
+    const [editUsage, setEditUsage] = useState<RoleUsage | null>(null);
 
   /* --- Destructive-action confirmation --- */
   const [confirm, setConfirm] = useState<{
@@ -194,7 +192,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     } catch (e: unknown) {
       onErrorRef.current(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToFetchRoles"));
     }
-  }, [typeKey]);
+  }, [typeKey, t]);
 
   const fetchUsage = useCallback(
     (roleKey: string) =>
@@ -213,15 +211,17 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     } catch (e: unknown) {
       onErrorRef.current(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToFetchSchema"));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     setLoading(true);
     Promise.all([fetchRoles(), fetchPermissionsSchema()]).finally(() => setLoading(false));
   }, [fetchRoles, fetchPermissionsSchema]);
 
-  /* Reset state when typeKey changes */
+  const previousType = useRef(typeKey);
   useEffect(() => {
+    if (previousType.current === typeKey) return;
+    previousType.current = typeKey;
     setExpandedRole(null);
     setCreateOpen(false);
     setEditRoleKey(null);
@@ -275,10 +275,13 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
   };
 
   /* --- Create role --- */
-  const createFormValid = isValidRoleKey(createForm.key) && !!createForm.label;
-  const createFormDirty =
-    createOpen &&
-    [createForm.key, createForm.label, createForm.description].some((v) => v.trim() !== "");
+  const createFormValid = isValidRoleKey(createForm.key) && !!createForm.label.trim();
+  const createFormDirty = createOpen && (
+    [createForm.key,createForm.label,createForm.description].some(value=>value.trim()) ||
+    createForm.color !== emptyRole.color || !createForm.countsForQuality || createForm.isPositionRole ||
+    Object.keys(createForm.permissions).length > 0 || !!cleanTranslations(createForm.translations)
+  );
+  const editFormDirty = editRoleKey !== null && JSON.stringify(editForm) !== JSON.stringify(initialEdit.current);
 
   // Callers gate on `createFormValid`: the Create button is disabled while it
   // is false, and `savePendingForm` reports an invalid form before calling.
@@ -297,18 +300,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
         translations: cleanTranslations(createForm.translations) || undefined,
       });
       await fetchRoles();
-      setCreateForm({
-        key: "",
-        label: "",
-        description: "",
-        color: brand.primary,
-        countsForQuality: true,
-        isPositionRole: false,
-        permissions: {},
-        translations: {},
-      });
-      setCreateKeyTouched(false);
-      setCreateOpen(false);
+      cancelCreate();
       return true;
     } catch (e: unknown) {
       onError(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToCreate"));
@@ -322,7 +314,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
   const startEdit = (role: StakeholderRoleDefinitionFull) => {
     setEditRoleKey(role.key);
     setEditError(null);
-    setEditForm({
+    initialEdit.current = {
       key: role.key,
       label: role.label,
       description: role.description || "",
@@ -343,7 +335,8 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
             )
           : { ...role.permissions },
       translations: role.translations ? { ...role.translations } : {},
-    });
+    };
+    setEditForm(initialEdit.current);
     setExpandedRole(role.key);
     // The key is only re-writable while the role is unused; find out which.
     setEditUsage(null);
@@ -351,7 +344,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
   };
 
   const editFormValid =
-    !!editForm.label &&
+    !!editForm.label.trim() &&
     // Only hold the key to the current grammar when it is actually being
     // changed. A role created before keys were camelCase (via the API, an
     // import, or an older release) keeps its key, and its label, colour and
@@ -394,31 +387,48 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     }
   };
 
+  const pendingRoles: StakeholderRolePanelHandle["pendingRoles"] = () => {
+    const pending: ReturnType<StakeholderRolePanelHandle["pendingRoles"]> = [];
+    if (!canEditRoles) return pending;
+    if (editFormDirty) {
+      pending.push({ kind: "edit", name: editForm.label.trim() || initialEdit.current.label });
+    }
+    if (createFormDirty) {
+      pending.push({
+        kind: "create",
+        name: createForm.label.trim() || t("metamodel.stakeholderPanel.newRole"),
+      });
+    }
+    return pending;
+  };
+
+  const savePendingForm: StakeholderRolePanelHandle["savePendingForm"] = async (kind) => {
+    if (!canEditRoles) return true;
+    if (kind !== "create" && editRoleKey !== null && !(await submitEdit())) return false;
+    if (kind !== "edit" && createFormDirty) return submitCreate();
+    return true;
+  };
+
   useImperativeHandle(ref, () => ({
     hasPendingForm: () => canEditRoles && (editRoleKey !== null || createFormDirty),
-    savePendingForm: async () => {
-      if (!canEditRoles) return true;
-      if (editRoleKey !== null) {
-        if (!editFormValid) {
-          // The form's own Save is disabled in this state; the header Save
-          // still has to say why nothing was saved.
-          const message = t("metamodel.stakeholderPanel.failedToUpdate");
-          setEditError(message);
-          onError(message);
-          return false;
-        }
-        if (!(await handleSaveEdit())) return false;
-      }
-      if (createFormDirty) {
-        if (!createFormValid) {
-          onError(t("metamodel.stakeholderPanel.failedToCreate"));
-          return false;
-        }
-        return handleCreate();
-      }
-      return true;
-    },
+    busy: editSaving || createSaving,
+    pendingRoles,
+    discardRole: (kind) => kind === "edit" ? cancelEdit() : cancelCreate(),
+    savePendingForm,
   }));
+
+  const submitEdit = async () => {
+    if(editFormValid) return handleSaveEdit();
+    const message = t("metamodel.stakeholderPanel.failedToUpdate");
+    setEditError(message);
+    onError(message);
+    return false;
+  };
+  const submitCreate = async () => {
+    if(createFormValid) return handleCreate();
+    onError(t("metamodel.stakeholderPanel.failedToCreate"));
+    return false;
+  };
 
   const cancelEdit = () => {
     setEditRoleKey(null);
@@ -987,20 +997,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
               <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end", mt: 1 }}>
                 <Button
                   size="small"
-                  onClick={() => {
-                    setCreateOpen(false);
-                    setCreateKeyTouched(false);
-                    setCreateForm({
-                      key: "",
-                      label: "",
-                      description: "",
-                      color: brand.primary,
-                      countsForQuality: true,
-                      isPositionRole: false,
-                      permissions: {},
-                      translations: {},
-                    });
-                  }}
+                  onClick={cancelCreate}
                 >
                   {t("common:actions.cancel")}
                 </Button>

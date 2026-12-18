@@ -905,3 +905,16 @@ export const TYPE_COLOR_CONTRAST_BACKGROUNDS = {
   light: PRINT_COLORS.paper,
   dark: surface.dark.default,
 } as const;
+
+// Draw.io 32.7.10 Sidebar-ArchiMate4.js stencil colours.
+export const ARCHIMATE_LAYER_FILL = {
+  common: "#E5DFD3",
+  motivation: "#D1BADC",
+  strategy: "#EFBD5D",
+  business: "#EDD779",
+  application: "#B0D0D9",
+  technology: "#BCD9AE",
+  implementation: "#F1BBB7",
+} as const;
+
+export const ARCHIMATE_STENCIL_STROKE = "#000000";

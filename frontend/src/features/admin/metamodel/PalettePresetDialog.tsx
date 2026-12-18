@@ -13,6 +13,9 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { ArchimateVersionSelect } from "@/features/archimate/ArchimateVersionSelect";
+import { layerOf } from "@/features/archimate/drawio4/catalogue";
+import type { ArchimateVersion } from "@/types";
 import type { ArchimateLayer } from "@/features/archimate/taxonomy/elements";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import { buildArchimatePalette, buildDefaultPalette, type PaletteChange } from "@/lib/archimate";
@@ -52,7 +55,7 @@ function paletteError(error: unknown, conflict: string, generic: string): string
   return error instanceof Error ? error.message : generic;
 }
 
-function PaletteLayer({ layer }: { layer: ArchimateLayer | undefined }) {
+function PaletteLayer({ layer }: { layer: ArchimateLayer | "common" | undefined }) {
   const { t } = useTranslation("admin");
   const family = layer === "physical" ? "technology" : layer === "other" ? "common" : null;
   const label = t(`metamodel.archimate.layers.${layer}`);
@@ -237,21 +240,37 @@ export default function PalettePresetDialog({
   types,
   onClose,
   onApplied,
-  layerByTypeKey,
-  skipped = 0,
-  loading = false,
-  error = false,
+  layerByTypeKey: nativeLayers,
+  skipped: nativeSkipped,
+  loading: typesLoading = false,
+  error: typesError = false,
+  nativeLoading = false,
+  nativeError = false,
   onRetry,
 }: PalettePresetDialogProps) {
   const { t } = useTranslation(["admin", "common"]);
   const typeLabel = useTypeLabel();
+  const [version, setVersion] = useState<ArchimateVersion>("3.2");
+  const native = preset === "archimate" && version === "3.2";
+  const loading = typesLoading || (native && nativeLoading);
+  const error = typesError || (native && nativeError);
+  const layerByTypeKey = useMemo(() => {
+    if (native || preset !== "archimate") return nativeLayers;
+    const layers = new Map<string, ArchimateLayer | "common">();
+    for (const type of types) {
+      const layer = layerOf(type.archimate_element);
+      if (layer) layers.set(type.key, layer);
+    }
+    return layers;
+  }, [native, nativeLayers, preset, types]);
+  const skipped = native ? (nativeSkipped ?? 0) : types.length - layerByTypeKey.size;
   const [shade, setShade] = useState(false);
   const [running, setRunning] = useState(false);
   const runningRef = useRef(false);
   const [done, setDone] = useState(0);
   const [batch, setBatch] = useState<{
     changes: PaletteChange[];
-    layers: ReadonlyMap<string, ArchimateLayer>;
+    layers: PalettePresetDialogProps["layerByTypeKey"];
     skipped: number;
   } | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -279,6 +298,7 @@ export default function PalettePresetDialog({
     setRetrying(false);
     setDone(0);
     setShade(false);
+    setVersion("3.2");
     onClose();
   };
 
@@ -369,6 +389,9 @@ export default function PalettePresetDialog({
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {t(copy.help)}
         </Typography>
+        {isArchimate && (
+          <ArchimateVersionSelect value={version} mode="admin" busy={busy} onChange={setVersion} />
+        )}
         <PaletteSkipped visible={isArchimate} count={displayedSkipped} />
         {isArchimate && (
           <FormControlLabel

@@ -1,3 +1,4 @@
+import { focusMapping, guardedFields, isConflict } from "./mappingDrafts";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
@@ -102,6 +103,8 @@ export default function TypeDetailDrawer({
   const cardTypeKey = types.find((ct) => ct.key === typeKey) || null;
 
   /* --- Editable header state --- */
+  const [headerOriginal, setHeaderOriginal] = useState(cardTypeKey);
+  const unsavedHeader = useRef<string | null>(null);
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
@@ -136,13 +139,16 @@ export default function TypeDetailDrawer({
   const [mutating, setMutating] = useState(false);
   const mutatingRef = useRef(false);
   const mutationBusy = saving || mutating || generating;
-  // Set only while the Stakeholder roles tab is shown. The header Save commits
-  // a role form left open there first: the role's own Save sits at the bottom
-  // of its expanded form, and a description typed there was otherwise lost.
+  const [roleQueue, setRoleQueue] = useState<
+    ReturnType<StakeholderRolePanelHandle["pendingRoles"]>
+  >([]);
+  const [rolesOpened, setRolesOpened] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const panelRef = useRef<StakeholderRolePanelHandle>(null);
 
   /* --- Subtype inline add --- */
-  const [addSubOpen, setAddSubOpen] = useState(false);
+  const [addOriginal, setAddOriginal] = useState<NonNullable<FSType["subtypes"]> | null>(null);
+  const addSubOpen = addOriginal !== null;
   const [newSubKey, setNewSubKey] = useState("");
   const [newSubLabel, setNewSubLabel] = useState("");
 
@@ -154,13 +160,32 @@ export default function TypeDetailDrawer({
   const renameSettled = useRef(false);
 
   /* --- Subtype template editor --- */
-  const [editingSubtypeKey, setEditingSubtypeKey] = useState<string | null>(null);
+  const [template, setTemplate] = useState<{
+    key: string;
+    original: NonNullable<FSType["subtypes"]>;
+  } | null>(null);
+  const editingSubtypeKey = template?.key ?? null;
+  const editingSubtype = template?.original.find((sub) => sub.key === editingSubtypeKey);
   const headerVersion = useArchimateVersion("3.2");
   const newSubtypeVersion = useArchimateVersion("3.2");
   const subtypeVersion = useArchimateVersion("3.2");
-  const headerShape = useArchimateShapeForm(typeKey ?? "", null, open && !!typeKey, headerVersion.version);
-  const newSubtypeShape = useArchimateShapeForm(typeKey ?? "", "__new_subtype_draft__", open && addSubOpen, newSubtypeVersion.version);
-  const subtypeShape = useArchimateShapeForm(typeKey ?? "", editingSubtypeKey, open && !!editingSubtypeKey, subtypeVersion.version);
+  const headerShape = useArchimateShapeForm(
+    typeKey ?? "",
+    null,
+    open && !!typeKey,
+    cardTypeKey?.archimate_element,
+  );
+  const newSubtypeShape = useArchimateShapeForm(
+    typeKey ?? "",
+    "__new_subtype_draft__",
+    open && addSubOpen,
+  );
+  const subtypeShape = useArchimateShapeForm(
+    typeKey ?? "",
+    editingSubtypeKey,
+    open && !!editingSubtypeKey,
+    editingSubtype?.archimate_element,
+  );
   const requestSession = JSON.stringify([headerShape.identity, typeKey, open]);
   const requestSessionRef = useRef({ key: requestSession });
   if (requestSessionRef.current.key !== requestSession) requestSessionRef.current = { key: requestSession };
@@ -173,14 +198,19 @@ export default function TypeDetailDrawer({
   useEffect(() => {
     if (requestSessionRef.current.key !== requestSession) return;
     resetVersionsRef.current();
+    unsavedHeader.current = null;
+    setRoleQueue([]);
+    setRolesOpened(false);
+    setTab("main");
+    setConflict(false);
     setSaving(false);
     setGenerating(false);
     setMutating(false);
     mutatingRef.current = false;
-    setAddSubOpen(false);
+    setAddOriginal(null);
     setNewSubKey("");
     setNewSubLabel("");
-    setEditingSubtypeKey(null);
+    setTemplate(null);
   }, [requestSession]);
   // A failed template save shows inside the dialog, not behind the modal on
   // the drawer.
@@ -197,13 +227,6 @@ export default function TypeDetailDrawer({
 
   /* --- Drawer tab (general / relations / stakeholders / data quality) --- */
   const [tab, setTab] = useState<TabKey>("main");
-  // Reset to the main tab only when switching to a different type — not on the
-  // object-identity churn from onRefresh (which would kick the user out of the
-  // current tab on every slider change).
-  useEffect(() => {
-    if (typeKey !== null) setTab("main");
-  }, [typeKey]);
-
   /* --- Field editor --- */
   const [fieldDialogOpen, setFieldDialogOpen] = useState(false);
   const [editingSectionIdx, setEditingSectionIdx] = useState(0);
@@ -266,9 +289,10 @@ export default function TypeDetailDrawer({
 
 
 
-  /* Initialise local state from the type whenever the dialog opens or the type changes */
+  // Refreshes from other panels must not replace the original values of an edited header.
   useEffect(() => {
-    if (cardTypeKey) {
+    if (cardTypeKey && unsavedHeader.current !== requestSession) {
+      setHeaderOriginal(cardTypeKey);
       setLabel(cardTypeKey.translations?.label?.[locale] || cardTypeKey.label);
       setDescription(cardTypeKey.translations?.description?.[locale] || cardTypeKey.description || "");
       setCategory(cardTypeKey.category || "");
@@ -284,12 +308,10 @@ export default function TypeDetailDrawer({
       setIdPadding(rc.padding ?? 5);
       setEditingPrefix(false);
       setError(null);
-      setAddSubOpen(false);
-      setEditingSubtypeKey(null);
       setDeleteFieldConfirm(null);
       setDeleteSectionConfirm(null);
     }
-  }, [cardTypeKey, locale]);
+  }, [cardTypeKey, locale, requestSession]);
 
   if (!cardTypeKey) return null;
 
@@ -313,9 +335,19 @@ export default function TypeDetailDrawer({
       setMutating(false);
     };
     const shapeConflict = (e: unknown) => body.archimate_shape_choice && archimateDefaultConflict(e);
-    const shapeForm = addSubOpen ? newSubtypeShape : subtypeShape;
+    const shapeForm = editingSubtypeKey ? subtypeShape : newSubtypeShape;
     const failed = (e: unknown): false => {
       if (requestSessionRef.current !== session) return false;
+      if (body.subtypes) {
+        const version = editingSubtypeKey ? subtypeVersion : newSubtypeVersion;
+        focusMapping(
+          e,
+          shapeForm.field,
+          (next) => version.requestVersion(next, false, false, () => {}),
+          !!shapeConflict(e),
+        );
+        setConflict(isConflict(e));
+      }
       if (shapeConflict(e)) {
         shapeForm.conflict();
         return false;
@@ -324,8 +356,17 @@ export default function TypeDetailDrawer({
       return false;
     };
     try {
+      if (Array.isArray(body.subtypes)) {
+        body.expected_fields ??= { subtypes: cardTypeKey.subtypes ?? [] };
+        body.subtypes = body.subtypes.map(({ archimate_element, ...sub }) =>
+          body.expected_mappings && archimate_element !== undefined
+            ? { ...sub, archimate_element }
+            : sub,
+        );
+      }
       await api.patch(`/metamodel/types/${cardTypeKey.key}`, body);
       if (requestSessionRef.current !== session) return false;
+      if (body.subtypes) setConflict(false);
       invalidateArchimateShapeData();
       onRefresh();
       return true;
@@ -336,9 +377,78 @@ export default function TypeDetailDrawer({
     }
   };
 
+  const baseline = headerOriginal?.key === cardTypeKey.key ? headerOriginal : cardTypeKey;
+  const savedRc = baseline.reference_config || {};
+  const idConfigDirty =
+    idEnabled !== (savedRc.mode === "auto") ||
+    (idEnabled &&
+      (idPrefix !== (savedRc.prefix || "") ||
+        idStart !== (savedRc.start ?? 1) ||
+        idPadding !== (savedRc.padding ?? 5)));
+
+  const changed: Partial<FSType> = {};
+  if (label !== (baseline.translations?.label?.[locale] || baseline.label)) changed.label = label;
+  if (description !== (baseline.translations?.description?.[locale] || baseline.description || ""))
+    changed.description = description;
+  if (changed.label !== undefined || changed.description !== undefined) {
+    changed.translations = { ...baseline.translations };
+    if (changed.label !== undefined)
+      changed.translations.label = { ...baseline.translations?.label, [locale]: label };
+    if (changed.description !== undefined)
+      changed.translations.description = {
+        ...baseline.translations?.description,
+        [locale]: description,
+      };
+  }
+  if (category !== (baseline.category || "")) changed.category = category;
+  if (color !== baseline.color) changed.color = color;
+  if (icon !== baseline.icon) changed.icon = icon;
+  if (hasHierarchy !== baseline.has_hierarchy) changed.has_hierarchy = hasHierarchy;
+  if (hasSuccessors !== baseline.has_successors) changed.has_successors = hasSuccessors;
+  if (allowCardLogo !== baseline.allow_card_logo) changed.allow_card_logo = allowCardLogo;
+  if (idConfigDirty)
+    changed.reference_config = idEnabled
+      ? { mode: "auto", prefix: idPrefix, start: idStart, padding: idPadding }
+      : { mode: "off" };
+
+  const hasTypeEdits = headerShape.dirty || Object.keys(changed).length > 0;
+  unsavedHeader.current = hasTypeEdits && headerOriginal?.key === typeKey ? requestSession : null;
+
+  const finishRole = (ok: boolean) => {
+    mutatingRef.current = false;
+    setSaving(false);
+    setRoleQueue(ok ? roleQueue.slice(1) : []);
+    if (!ok || roleQueue.length === 1) setTab(ok ? "main" : "stakeholders");
+  };
+
+  const resolveRole = async (save: boolean) => {
+    const panel = panelRef.current;
+    const role = roleQueue[0];
+    if (!role || !panel || panel.busy || mutatingRef.current || !headerShape.canEdit) return;
+    const session = requestSessionRef.current;
+    mutatingRef.current = true;
+    setSaving(true);
+    setError(null);
+    if (!save) panel.discardRole(role.kind);
+    const ok = !save || (await panel.savePendingForm(role.kind));
+    if (requestSessionRef.current === session) finishRole(ok);
+  };
+
   /* --- Save header --- */
   const handleSaveHeader = async () => {
-    if (mutatingRef.current || !headerShape.canEdit || !open || headerShape.blocked) return;
+    if (
+      mutatingRef.current ||
+      !headerShape.canEdit ||
+      !open ||
+      headerShape.blocked ||
+      panelRef.current?.busy
+    )
+      return;
+    const roles = panelRef.current?.pendingRoles() ?? [];
+    if (hasTypeEdits && roles.length) {
+      setRoleQueue(roles);
+      return;
+    }
     const session = requestSessionRef.current;
     mutatingRef.current = true;
     setSaving(true);
@@ -350,31 +460,16 @@ export default function TypeDetailDrawer({
     try {
       // `false` means the role form is invalid or its save failed; its error is
       // already on screen and the form stays open, so the type is not saved.
-      const rolesSaved = await panelRef.current?.savePendingForm();
+      const rolesSaved = hasTypeEdits || (await panelRef.current?.savePendingForm());
       if (rolesSaved === false || requestSessionRef.current !== session) return;
-      const mergedTranslations = {
-        ...cardTypeKey.translations,
-        label: { ...cardTypeKey.translations?.label, [locale]: label },
-        description: { ...cardTypeKey.translations?.description, [locale]: description || "" },
-      };
-      await api.patch(`/metamodel/types/${cardTypeKey.key}`, {
-        label,
-        // Sent as-is: dropping an empty string left a cleared description
-        // unsaved, with the stored text coming back on the next refresh.
-        description,
-        category,
-        color,
-        icon,
-        has_hierarchy: hasHierarchy,
-        has_successors: hasSuccessors,
-        allow_card_logo: allowCardLogo,
-        reference_config: idEnabled
-          ? { mode: "auto", prefix: idPrefix, start: idStart, padding: idPadding }
-          : { mode: "off" },
-        translations: mergedTranslations,
-        ...(headerShape.choice ? { archimate_shape_choice: headerShape.choice } : {}),
+      await api.patch("/metamodel/types/" + cardTypeKey.key, {
+        ...guardedFields(baseline, changed),
+        ...headerShape.drawFields,
+        ...headerShape.mappingFields(),
       });
       if (requestSessionRef.current !== session) return;
+      setConflict(false);
+      setHeaderOriginal({ ...baseline, ...changed });
       invalidateArchimateShapeData();
       headerShape.reset();
       onRefresh();
@@ -382,7 +477,20 @@ export default function TypeDetailDrawer({
       setSnack(t("metamodel.typeDrawer.typeSaved"));
     } catch (e: unknown) {
       if (requestSessionRef.current !== session) return;
-      if (headerShape.choice && archimateDefaultConflict(e)) { headerShape.conflict(); return; }
+      setConflict(isConflict(e));
+      if (
+        focusMapping(
+          e,
+          headerShape.field,
+          (next) => headerVersion.requestVersion(next, false, false, () => {}),
+          !!headerShape.choice && !!archimateDefaultConflict(e),
+        )
+      )
+        setTab("main");
+      if (headerShape.choice && archimateDefaultConflict(e)) {
+        headerShape.conflict();
+        return;
+      }
       setError(
         versionError(e, t) ?? (categoryErrorCode(e)
           ? categoryErrorMessage(e, t)
@@ -396,14 +504,6 @@ export default function TypeDetailDrawer({
   };
 
   /* --- Card ID generation (explicit backfill of existing cards, #811) --- */
-  const savedRc = cardTypeKey.reference_config || {};
-  const idConfigDirty =
-    idEnabled !== (savedRc.mode === "auto") ||
-    (idEnabled &&
-      (idPrefix !== (savedRc.prefix || "") ||
-        idStart !== (savedRc.start ?? 1) ||
-        idPadding !== (savedRc.padding ?? 5)));
-
   const handleGenerate = async () => {
     if (mutatingRef.current || !headerShape.canEdit || !open) return;
     const session = requestSessionRef.current;
@@ -440,16 +540,26 @@ export default function TypeDetailDrawer({
 
   /* --- Subtypes --- */
   const handleAddSubtype = async () => {
-    if (!newSubKey || !newSubLabel || newSubtypeShape.blocked) return;
+    if (!addOriginal || !newSubKey || !newSubLabel || newSubtypeShape.blocked) return;
     const updated = [
-      ...(cardTypeKey.subtypes || []),
-      { key: newSubKey, label: newSubLabel, hidden_fields: [] },
+      ...addOriginal.map(({ archimate_element: _element, ...sub }) => sub),
+      { key: newSubKey, label: newSubLabel, hidden_fields: [], ...newSubtypeShape.drawFields },
     ];
-    if (await runTypePatch({ subtypes: updated, ...(newSubtypeShape.choice ? { archimate_shape_choice: { ...newSubtypeShape.choice, subtype_key: newSubKey } } : {}) }, setError, "metamodel.typeDrawer.failedToAddSubtype")) {
+    if (
+      await runTypePatch(
+        {
+          subtypes: updated,
+          expected_fields: { subtypes: addOriginal },
+          ...newSubtypeShape.mappingFields(newSubKey),
+        },
+        setError,
+        "metamodel.typeDrawer.failedToAddSubtype",
+      )
+    ) {
       newSubtypeShape.reset();
       setNewSubKey("");
       setNewSubLabel("");
-      setAddSubOpen(false);
+      setAddOriginal(null);
     }
   };
 
@@ -493,9 +603,6 @@ export default function TypeDetailDrawer({
   };
 
   /* --- Subtype field visibility --- */
-  const editingSubtype = editingSubtypeKey
-    ? (cardTypeKey.subtypes || []).find((s) => s.key === editingSubtypeKey) ?? null
-    : null;
   const allFields: { key: string; label: string; section: string }[] = [];
   for (const sec of cardTypeKey.fields_schema || []) {
     for (const f of sec.fields) {
@@ -532,9 +639,10 @@ export default function TypeDetailDrawer({
     setDraftHiddenFields(new Set(sub?.hidden_fields ?? []));
     setDraftOptionalRelations(new Set(sub?.optional_relations ?? []));
     setSubtypeError(null);
+    setConflict(false);
     subtypeShape.reset();
-    subtypeVersion.requestVersion(headerVersion.version, false, false, subtypeShape.reset);
-    setEditingSubtypeKey(subKey);
+    subtypeVersion.requestVersion("3.2", false, false, subtypeShape.reset);
+    setTemplate({ key: subKey, original: cardTypeKey.subtypes ?? [] });
   };
 
   const handleToggleOptionalRelation = (sideKeyValue: string) => {
@@ -556,21 +664,32 @@ export default function TypeDetailDrawer({
   };
 
   const handleSaveSubtypeTemplate = async () => {
-    if (!editingSubtypeKey || mutatingRef.current || subtypeShape.blocked) return;
-    const subtypes = (cardTypeKey.subtypes || []).map((s) => {
+    if (!template || mutatingRef.current || subtypeShape.blocked) return;
+    const subtypes = template.original.map(({ archimate_element: _element, ...s }) => {
       if (s.key !== editingSubtypeKey) return s;
       // A side ticked earlier whose relation is no longer mandatory is kept
       // as stored: it is inert until the relation is made mandatory again.
       return {
         ...s,
+        ...subtypeShape.drawFields,
         hidden_fields: [...draftHiddenFields],
         optional_relations: [...draftOptionalRelations],
       };
     });
     setSubtypeError(null);
-    if (await runTypePatch({ subtypes, ...(subtypeShape.choice ? { archimate_shape_choice: subtypeShape.choice } : {}) }, setSubtypeError, "metamodel.typeDrawer.failedToSave")) {
+    if (
+      await runTypePatch(
+        {
+          subtypes,
+          expected_fields: { subtypes: template.original },
+          ...subtypeShape.mappingFields(),
+        },
+        setSubtypeError,
+        "metamodel.typeDrawer.failedToSave",
+      )
+    ) {
       subtypeShape.reset();
-      setEditingSubtypeKey(null);
+      setTemplate(null);
     }
   };
 
@@ -825,6 +944,55 @@ export default function TypeDetailDrawer({
         {mutating && <LinearProgress aria-label={t("metamodel.typeDrawer.saving")} />}
       </Box>
 
+      <Dialog
+        open={roleQueue.length > 0}
+        onClose={() => {
+          if (!saving) setRoleQueue([]);
+        }}
+        disableRestoreFocus
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>
+          {t("metamodel.archimate.roleQuestion", { role: roleQueue[0]?.name })}
+        </DialogTitle>
+        <DialogContent>{t("metamodel.archimate.roleExplanation")}</DialogContent>
+        <DialogActions sx={{ flexWrap: "wrap" }}>
+          <Button autoFocus disabled={saving} onClick={() => setRoleQueue([])}>
+            {t("common:actions.cancel")}
+          </Button>
+          <Button disabled={saving} onClick={() => resolveRole(false)}>
+            {t("metamodel.archimate.discardRole")}
+          </Button>
+          <Button variant="contained" disabled={saving} onClick={() => resolveRole(true)}>
+            {t("metamodel.archimate.saveRole")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      {conflict && !editingSubtypeKey && (
+        <Alert
+          severity="warning"
+          action={
+            <Button
+              onClick={() => {
+                setHeaderOriginal(null);
+                headerShape.reset();
+                newSubtypeShape.reset();
+                setAddOriginal(null);
+                setNewSubKey("");
+                setNewSubLabel("");
+                invalidateArchimateShapeData();
+                setConflict(false);
+                onRefresh();
+              }}
+            >
+              {t("metamodel.archimate.reload")}
+            </Button>
+          }
+        >
+          {t("metamodel.archimate.conflict")}
+        </Alert>
+      )}
       {error && (
         <Alert severity="error" sx={{ mx: 3, mt: 1.5 }} onClose={() => setError(null)}>
           {error}
@@ -832,7 +1000,15 @@ export default function TypeDetailDrawer({
       )}
 
       <Box sx={{ borderBottom: 1, borderColor: "divider", px: { xs: 2, sm: 4 } }}>
-        <Tabs value={tab} onChange={(_, v) => setTab(v as TabKey)} variant="scrollable" scrollButtons="auto">
+        <Tabs
+          value={tab}
+          onChange={(_, v) => {
+            if (v === "stakeholders") setRolesOpened(true);
+            setTab(v as TabKey);
+          }}
+          variant="scrollable"
+          scrollButtons="auto"
+        >
           <Tab value="main" label={t("metamodel.typeDrawer.tabMain")} />
           <Tab value="relations" label={t("metamodel.typeDrawer.relations")} />
           <Tab value="stakeholders" label={t("metamodel.stakeholderPanel.title")} />
@@ -1197,13 +1373,13 @@ export default function TypeDetailDrawer({
                 <Button size="small" variant="contained" onClick={handleAddSubtype} disabled={mutationBusy || !headerShape.canEdit || newSubtypeShape.blocked || !newSubKey || !newSubLabel || !isValidKey(newSubKey)} sx={{ mt: "8px" }}>
                   {mutating ? t("metamodel.typeDrawer.saving") : t("common:actions.add")}
                 </Button>
-                <IconButton size="small" disabled={mutationBusy} onClick={() => { setAddSubOpen(false); setNewSubKey(""); setNewSubLabel(""); }} sx={{ mt: "8px" }}>
+                <IconButton size="small" disabled={mutationBusy} onClick={() => { setAddOriginal(null); setNewSubKey(""); setNewSubLabel(""); }} sx={{ mt: "8px" }}>
                   <MaterialSymbol icon="close" size={18} />
                 </IconButton>
                 <Box sx={{ flexBasis: "100%" }}><ArchimateShapeField versionState={newSubtypeVersion} form={newSubtypeShape} disabled={mutationBusy} /></Box>
               </Box>
             ) : (
-              <Button size="small" startIcon={<MaterialSymbol icon="add" size={16} />} disabled={mutationBusy} onClick={() => { if (mutatingRef.current) return; newSubtypeShape.reset(); newSubtypeVersion.requestVersion(headerVersion.version, false, false, newSubtypeShape.reset); setAddSubOpen(true); }}>
+              <Button size="small" startIcon={<MaterialSymbol icon="add" size={16} />} disabled={mutationBusy} onClick={() => { if (mutatingRef.current) return; newSubtypeShape.reset(); newSubtypeVersion.requestVersion("3.2", false, false, newSubtypeShape.reset); setAddOriginal(cardTypeKey.subtypes ?? []); }}>
                 {t("metamodel.typeDrawer.addSubtype")}
               </Button>
             )}
@@ -1241,12 +1417,15 @@ export default function TypeDetailDrawer({
         )}
 
         {/* -- Stakeholder Roles tab -- */}
-        {tab === "stakeholders" && (
-        <StakeholderRolePanel
-          ref={panelRef}
-          typeKey={cardTypeKey.key}
-          onError={(msg) => setError(msg)}
-        />
+        {rolesOpened && open && (
+          <Box hidden={tab !== "stakeholders"}>
+            <StakeholderRolePanel
+              key={requestSession}
+              ref={panelRef}
+              typeKey={cardTypeKey.key}
+              onError={(msg) => setError(msg)}
+            />
+          </Box>
         )}
 
         {/* -- Permissions tab (per-card-type RBAC, discussion #1068) -- */}
@@ -1427,7 +1606,7 @@ export default function TypeDetailDrawer({
       <Dialog
         open={!!editingSubtypeKey}
         onClose={() => {
-          if (!mutatingRef.current) setEditingSubtypeKey(null);
+          if (!mutatingRef.current) setTemplate(null);
         }}
         maxWidth="sm"
         fullWidth
@@ -1438,12 +1617,36 @@ export default function TypeDetailDrawer({
           {t("metamodel.typeDrawer.subtypeTemplate", { name: editingSubtype?.label ?? "" })}
         </DialogTitle>
         <DialogContent dividers>
+          {conflict && (
+            <Alert
+              severity="warning"
+              action={
+                <Button
+                  onClick={() => {
+                    subtypeShape.reset();
+                    invalidateArchimateShapeData();
+                    setConflict(false);
+                    setTemplate(null);
+                    onRefresh();
+                  }}
+                >
+                  {t("metamodel.archimate.reload")}
+                </Button>
+              }
+            >
+              {t("metamodel.archimate.conflict")}
+            </Alert>
+          )}
           {subtypeError && (
             <Alert severity="error" sx={{ mb: 2 }} onClose={() => setSubtypeError(null)}>
               {subtypeError}
             </Alert>
           )}
-          <ArchimateShapeField versionState={subtypeVersion} form={subtypeShape} disabled={mutationBusy} />
+          <ArchimateShapeField
+            versionState={subtypeVersion}
+            form={subtypeShape}
+            disabled={mutationBusy || !!editingSubtype?.ext}
+          />
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             {t("metamodel.typeDrawer.subtypeTemplateHelp")}
           </Typography>
@@ -1522,7 +1725,7 @@ export default function TypeDetailDrawer({
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditingSubtypeKey(null)} disabled={mutationBusy}>
+          <Button onClick={() => setTemplate(null)} disabled={mutationBusy}>
             {t("common:actions.cancel")}
           </Button>
           <Button variant="contained" onClick={handleSaveSubtypeTemplate} disabled={mutationBusy || !headerShape.canEdit || subtypeShape.blocked}>

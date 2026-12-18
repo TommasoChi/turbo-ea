@@ -11,7 +11,10 @@ import { invalidateArchimateShapeData } from "@/api/enterpriseObjects";
 // Mocks
 // ---------------------------------------------------------------------------
 
-vi.mock("@/hooks/AuthContext", () => ({ useAuthContext: () => ({ user: { id: "admin", permissions: { "*": true } } }) }));
+vi.mock("@/hooks/AuthContext", () => {
+  const user = { id: "admin", permissions: { "*": true } };
+  return { useAuthContext: () => ({ user }), useOptionalAuthUser: () => user };
+});
 vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof import("@/api/client")>()),
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -243,7 +246,7 @@ describe("MetamodelAdmin — ArchiMate element of a type", () => {
     invalidateArchimateEnabled(true);
     vi.mocked(api.get).mockImplementation(serveNativeTypeCreate);
   });
-  it("guards a dirty version switch, retains labels and saves preview metadata without a shape", async () => {
+  it("keeps two profiles and labels on create", async () => {
     const user = userEvent.setup();
     renderMetamodel();
     await user.click(screen.getByRole("button", { name: /New Type/i }));
@@ -255,18 +258,21 @@ describe("MetamodelAdmin — ArchiMate element of a type", () => {
     await user.type(dialog.getByTestId("key-input"), "widget");
     await user.type(dialog.getByRole("textbox", { name: "Name" }), "Widget");
     await user.click(await dialog.findByRole("button", { name: "4.0" }));
-    expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Keep editing" }));
-    expect(field).toHaveValue("Data Object");
-    await user.click(await dialog.findByRole("button", { name: "4.0" }));
-    await user.click(screen.getByRole("button", { name: "Discard and switch" }));
+    const element = await dialog.findByRole("combobox", { name: "ArchiMate element" });
+    await user.type(element, "data obj");
+    await user.click(await screen.findByRole("option", { name: "Data Object" }));
+    expect(api.post).not.toHaveBeenCalled();
     expect(dialog.queryByRole("combobox", { name: "ArchiMate shape" })).not.toBeInTheDocument();
     expect(await dialog.findByRole("textbox", { name: "Name" })).toHaveValue("Widget");
     await user.click(dialog.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     const body = vi.mocked(api.post).mock.calls[0][1];
     expect(body).toMatchObject({ key: "widget", label: "Widget" });
-    expect(body).not.toHaveProperty("archimate_shape_choice");
+    expect(body).toMatchObject({
+      archimate_shape_choice: { element_key: "DataObject" },
+      archimate_element: "data-object",
+    });
+    expect(body).not.toHaveProperty("expected_mappings");
   });
   it("posts the native choice with the new type in one command", async () => {
     const user = userEvent.setup();
