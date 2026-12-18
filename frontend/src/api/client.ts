@@ -148,7 +148,7 @@ export const api = {
   // does not undo it server-side, so exposing `signal` there would advertise a
   // cancellation guarantee we cannot make.
   get: <T>(path: string, opts?: GetOptions) => request<T>(path, opts),
-  getRaw: (path: string, opts?: GetOptions) => requestRaw(path, opts),
+  getRaw: (path: string, opts?: GetOptions & { cache?: "no-store" }) => requestRaw(path, opts),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "POST", body: JSON.stringify(body) }),
   patch: <T>(path: string, body?: unknown) =>
