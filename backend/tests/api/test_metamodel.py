@@ -1762,6 +1762,8 @@ class TestSuccessorRelationType:
         assert rt["is_hidden"] is False
         assert rt["built_in"] is False
         assert rt["label"] == "succeeds"
+        assert rt["archimate_relationship"] == "triggering"
+        assert rt["archimate_inverse"] is True
         # The reverse verb has to mean the opposite of the forward one — it read
         # "is preceded by" until #1091, i.e. the same thing as "succeeds".
         assert rt["reverse_label"] == "is succeeded by"
@@ -1771,6 +1773,26 @@ class TestSuccessorRelationType:
         # Spot-check two locales that were wrong, pinning this path to the seed.
         assert rt["translations"]["reverse_label"].get("fr") == "a pour successeur"
         assert rt["translations"]["label"].get("ru") == "следует за"
+
+    async def test_successor_clear_survives_unhide_and_repeat(self, client, db, metamodel_env):
+        headers = auth_headers(metamodel_env["admin"])
+        await create_card_type(db, key="Widget", label="Widget")
+        path = "/api/v1/metamodel/types/Widget"
+        relation = "/api/v1/metamodel/relation-types/relWidgetSuccessor"
+        assert (
+            await client.patch(path, json={"has_successors": True}, headers=headers)
+        ).status_code == 200
+        cleared = await client.patch(
+            relation,
+            headers=headers,
+            json={"archimate_relationship": None, "archimate_inverse": False, "is_hidden": True},
+        )
+        assert cleared.status_code == 200
+        for _ in range(2):
+            await client.patch(path, json={"has_successors": True}, headers=headers)
+            rt = (await client.get(relation, headers=headers)).json()
+            assert not rt["is_hidden"]
+            assert rt["archimate_relationship"] is None and not rt["archimate_inverse"]
 
     async def test_idempotent(self, client, db, metamodel_env):
         admin = metamodel_env["admin"]

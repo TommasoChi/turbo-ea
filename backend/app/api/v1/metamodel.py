@@ -23,6 +23,7 @@ from app.core.permissions import (
     validate_type_role_permissions,
 )
 from app.database import get_db
+from app.models.archimate_relation_mapping import ArchimateRelationMapping
 from app.models.archimate_viewpoint import (
     ArchimateViewpoint,
     ArchimateViewpointExample,
@@ -61,6 +62,8 @@ from app.schemas.archimate_version import (
 from app.schemas.lifecycle_stages import LifecycleStagesResponse, LifecycleStagesUpdate
 from app.schemas.metamodel_type import (
     MetamodelDefaultConflict,
+    MetamodelRelationCreateRequest,
+    MetamodelRelationPatchRequest,
     MetamodelTypeConflict,
     MetamodelTypeCreateRequest,
     MetamodelTypePatchRequest,
@@ -82,13 +85,14 @@ from app.services import (
     lifecycle_stages,
     principle_service,
 )
-from app.services.archimate import taxonomy
+from app.services.archimate import mapping_profiles, taxonomy
 from app.services.archimate.archi_native_import import convert_archi_native_to_exchange
 from app.services.archimate.card_type_mapping import get_card_type_mapping
-from app.services.archimate.drawio4 import initial_relation_mapping
+from app.services.archimate.drawio4 import initial_relation_mapping, load_element_mappings
 from app.services.archimate.ldv_creation import require_module
 from app.services.archimate.ldv_mapping import (
     apply_type_shape_choice,
+    check_shape_default,
     load_ldv_scopes,
     replace_ldv_default,
 )
@@ -139,6 +143,7 @@ _TYPE_AUDIT_SCALARS = (
     "has_hierarchy",
     "has_successors",
     "allow_card_logo",
+    "archimate_element",
     "sort_order",
     "is_hidden",
 )
@@ -165,6 +170,12 @@ _RELATION_TYPE_AUDIT_SCALARS = (
     "target_visible",
     "target_mandatory",
     "lifecycle_enabled",
+    "archimate_type",
+    "archimate_access",
+    "archimate_reversed",
+    "archimate_relationship",
+    "archimate_inverse",
+    "archimate_access_mode",
 )
 _RELATION_TYPE_AUDIT_JSON = (
     "source_type_key",
@@ -350,7 +361,7 @@ def _type_audit_changes(
                     before["subtypes"],
                     after["subtypes"],
                     noun="subtype",
-                    props=("color", "hidden_fields", "optional_relations"),
+                    props=("color", "hidden_fields", "optional_relations", "archimate_element"),
                 ),
                 _field_labels(after["fields_schema"], before["fields_schema"]),
             ),
@@ -693,7 +704,9 @@ async def _validated_role_permissions(
         raise HTTPException(400, str(exc)) from exc
 
 
-def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> dict:
+def _serialize_type(
+    t: CardType, elements: mapping_profiles.Elements, *, include_role_permissions: bool = True
+) -> dict:
     """Serialise a card type.
 
     ``role_permissions`` is the per-role RBAC matrix of the type — which roles
@@ -730,13 +743,22 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
         # admin "reset to default color" affordance.
         "default_color": DEFAULT_TYPE_COLORS.get(t.key),
         "archimate_type": t.archimate_type,
+        "archimate_element": elements.get((t.key, None)),
     }
+    out["subtypes"] = [
+        {**sub, "archimate_element": element}
+        if isinstance(sub, dict)
+        and isinstance(sub.get("key"), str)
+        and (element := elements.get((t.key, sub["key"])))
+        else sub
+        for sub in out["subtypes"]
+    ]
     if not include_role_permissions:
         out.pop("role_permissions", None)
     return out
 
 
-def _serialize_relation_type(r: RelationType) -> dict:
+def _serialize_relation_type(r: RelationType, mapping: ArchimateRelationMapping | None) -> dict:
     return {
         "key": r.key,
         "label": r.label,
@@ -757,6 +779,7 @@ def _serialize_relation_type(r: RelationType) -> dict:
         "archimate_type": r.archimate_type,
         "archimate_access": r.archimate_access,
         "archimate_reversed": r.archimate_reversed,
+        **mapping_profiles.relation_values(mapping),
         "lifecycle_enabled": bool(r.lifecycle_enabled),
     }
 
@@ -1066,7 +1089,10 @@ async def list_types(
         q = q.where(CardType.is_hidden == False)  # noqa: E712
     result = await db.execute(q)
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
-    return [_serialize_type(t, include_role_permissions=rbac) for t in result.scalars().all()]
+    elements = await load_element_mappings(db)
+    return [
+        _serialize_type(t, elements, include_role_permissions=rbac) for t in result.scalars().all()
+    ]
 
 
 @router.get("/types/{key}")
@@ -1078,7 +1104,9 @@ async def get_type(
     if not t:
         raise HTTPException(404, "Card type not found")
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
-    return _serialize_type(t, include_role_permissions=rbac)
+    return _serialize_type(
+        t, await load_element_mappings(db, type_key=t.key), include_role_permissions=rbac
+    )
 
 
 @router.put("/types/{key}/lifecycle-stages", response_model=LifecycleStagesResponse)
@@ -1471,7 +1499,7 @@ async def create_type(
     await PermissionService.require_permission(db, user, "admin.metamodel")
     shape_choice = request.archimate_shape_choice
     body = request.model_dump(
-        exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
+        mode="json", exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
     )
     if shape_choice is not None:
         await require_module(db)
@@ -1482,6 +1510,7 @@ async def create_type(
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Type key already exists")
 
+    element_changes = await mapping_profiles.prepare_elements(db, body)
     # Determine next sort_order
     max_order = await db.execute(select(func.max(CardType.sort_order)))
     next_order = (max_order.scalar() or 0) + 1
@@ -1534,6 +1563,8 @@ async def create_type(
     )
     db.add(t)
     await db.flush()
+    shape_audits = await apply_type_shape_choice(db, user, t, shape_choice) if shape_choice else []
+    await mapping_profiles.save_elements(db, t.key, element_changes)
     # The roles need definition rows, not just the legacy JSONB list: without
     # them they grant nothing and vanish once an admin adds a role (#1437).
     # An empty or malformed list gets the defaults the picker showed for it.
@@ -1555,15 +1586,14 @@ async def create_type(
             "fields": sum(len(s.get("fields") or []) for s in t.fields_schema or []),
         },
     )
-    if shape_choice is not None:
-        for shape_audit in await apply_type_shape_choice(db, user, t, shape_choice):
-            await audit_log.record(db, **shape_audit)
+    for shape_audit in shape_audits:
+        await audit_log.record(db, **shape_audit)
     await db.commit()
     await db.refresh(t)
     # A lookup of this key before it existed cached "no overrides"; drop it so
     # overrides created with the type apply at once, not a TTL later.
     PermissionService.invalidate_type_permission_cache(t.key)
-    return _serialize_type(t)
+    return _serialize_type(t, await load_element_mappings(db, type_key=t.key))
 
 
 def _fields_by_key(schema: list | None, field_key: str) -> list[tuple[str | None, dict]]:
@@ -1617,7 +1647,7 @@ async def update_type(
     shape_choice = request.archimate_shape_choice
     expected_color = request.expected_color
     body = request.model_dump(
-        exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
+        mode="json", exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
     )
     if shape_choice is not None:
         await require_module(db)
@@ -1631,14 +1661,12 @@ async def update_type(
         await db.execute(
             select(AppSettings.id).where(AppSettings.id == "default").with_for_update()
         )
-    query = select(CardType).where(CardType.key == key)
-    if (
-        timeline_fields_edit
-        or shape_choice is not None
-        or expected_color is not None
-        or (key == "Organization" and "role_permissions" in body)
-    ):
-        query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
+    query = (
+        select(CardType)
+        .where(CardType.key == key)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     result = await db.execute(query)
     t = result.scalar_one_or_none()
     if not t:
@@ -1651,6 +1679,15 @@ async def update_type(
             raise HTTPException(409, "type_color_changed")
         if body["color"].lower() == t.color.lower():
             body["color"] = t.color
+
+    await extension_registry.refresh_from_db(db)
+    elements = await load_element_mappings(db, type_key=key)
+    original = _serialize_type(t, elements)
+    element_changes = await mapping_profiles.prepare_elements(
+        db, body, original, shape_choice, elements
+    )
+    if shape_choice is not None:
+        await check_shape_default(db, t, shape_choice)
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
@@ -1680,12 +1717,13 @@ async def update_type(
 
     audit_fields = _TYPE_AUDIT_SCALARS + _TYPE_AUDIT_JSON
     audit_before = _audit_snapshot(t, audit_fields)
+    audit_before["archimate_element"] = original["archimate_element"]
+    audit_before["subtypes"] = original["subtypes"]
 
     # What an active extension contributed survives the save (stamps, sections,
     # fields, subtypes, the section order) — before anything else reads the
     # body, so neither the cleanup nor anything after it can see a field the
     # body tried to delete, unlock or claim.
-    await extension_registry.refresh_from_db(db)
     _guard_ext_contributions(body, t, contribution_guard.active_extension_keys())
 
     # Protect fields used by PML Timeline before any field cleanup runs.
@@ -1836,7 +1874,13 @@ async def update_type(
                 t.role_permissions, role_keys
             )
 
+    shape_audits = await apply_type_shape_choice(db, user, t, shape_choice) if shape_choice else []
+    await mapping_profiles.save_elements(db, key, element_changes)
+    elements = await load_element_mappings(db, type_key=key)
+    updated = _serialize_type(t, elements)
     audit_after = _audit_snapshot(t, audit_fields)
+    audit_after["archimate_element"] = updated["archimate_element"]
+    audit_after["subtypes"] = updated["subtypes"]
     role_labels = (
         await audit_labels.role_labels(
             db,
@@ -1868,9 +1912,8 @@ async def update_type(
             changes=changes,
             items=items,
         )
-    if shape_choice is not None:
-        for shape_audit in await apply_type_shape_choice(db, user, t, shape_choice):
-            await audit_log.record(db, **shape_audit)
+    for shape_audit in shape_audits:
+        await audit_log.record(db, **shape_audit)
     await db.commit()
     await db.refresh(t)
 
@@ -1886,7 +1929,7 @@ async def update_type(
     if new_signature != old_signature:
         await _recompute_data_quality_for_type(db, key)
 
-    return _serialize_type(t)
+    return _serialize_type(t, elements)
 
 
 async def _recompute_data_quality_for_type(db: AsyncSession, type_key: str) -> None:
@@ -2159,7 +2202,8 @@ async def list_relation_types(
             (RelationType.source_type_key == type_key) | (RelationType.target_type_key == type_key)
         )
     result = await db.execute(q)
-    return [_serialize_relation_type(r) for r in result.scalars().all()]
+    mappings = await mapping_profiles.relation_rows(db)
+    return [_serialize_relation_type(r, mappings.get(r.id)) for r in result.scalars().all()]
 
 
 @router.get("/relation-types/{key}")
@@ -2170,14 +2214,21 @@ async def get_relation_type(
     r = result.scalar_one_or_none()
     if not r:
         raise HTTPException(404, "Relation type not found")
-    return _serialize_relation_type(r)
+    return _serialize_relation_type(r, await mapping_profiles.relation_row(db, r.id))
 
 
 @router.post("/relation-types", status_code=201)
 async def create_relation_type(
-    body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    http_request: Request,
+    request: MetamodelRelationCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    request.require_profile(
+        misplaced=request._version_supplied or bool(collect_version_query(http_request))
+    )
+    body = request.validated_body()
     _validate_archimate(body, relation=True)
     existing = await db.execute(select(RelationType).where(RelationType.key == body.get("key", "")))
     if existing.scalar_one_or_none():
@@ -2220,6 +2271,8 @@ async def create_relation_type(
         lifecycle_enabled=body.get("lifecycle_enabled", False),
     )
     db.add(rt)
+    await db.flush()
+    mapping = mapping_profiles.apply_relation(db, rt, body)
     labels = await audit_labels.card_type_labels(db, (rt.source_type_key, rt.target_type_key))
     await audit_log.record(
         db,
@@ -2235,19 +2288,35 @@ async def create_relation_type(
     )
     await db.commit()
     await db.refresh(rt)
-    return _serialize_relation_type(rt)
+    return _serialize_relation_type(rt, mapping)
 
 
 @router.patch("/relation-types/{key}")
 async def update_relation_type(
-    key: str, body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    key: str,
+    http_request: Request,
+    request: MetamodelRelationPatchRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    request.require_profile(
+        misplaced=request._version_supplied or bool(collect_version_query(http_request))
+    )
+    body = request.validated_body()
     _validate_archimate(body, relation=True)
-    result = await db.execute(select(RelationType).where(RelationType.key == key))
+    result = await db.execute(
+        select(RelationType)
+        .where(RelationType.key == key)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     r = result.scalar_one_or_none()
     if not r:
         raise HTTPException(404, "Relation type not found")
+
+    mapping = await mapping_profiles.relation_row(db, r.id)
+    original = _serialize_relation_type(r, mapping)
 
     # Allow changing source/target only when no instances exist
     changing_endpoints = (
@@ -2270,7 +2339,7 @@ async def update_relation_type(
                     raise HTTPException(400, f"Type '{body[fk]}' does not exist")
 
     audit_fields = _RELATION_TYPE_AUDIT_SCALARS + _RELATION_TYPE_AUDIT_JSON
-    audit_before = _audit_snapshot(r, audit_fields)
+    audit_before = {field: copy.deepcopy(original[field]) for field in audit_fields}
 
     updatable = [
         "label",
@@ -2293,6 +2362,7 @@ async def update_relation_type(
         "lifecycle_enabled",
     ]
     _validate_lifecycle_enabled(body)
+    mapping = mapping_profiles.apply_relation(db, r, body, mapping, original)
     for field in updatable:
         if field not in body:
             continue
@@ -2312,6 +2382,7 @@ async def update_relation_type(
     _sync_english_verb_translations(r, body)
 
     audit_after = _audit_snapshot(r, audit_fields)
+    audit_after.update(mapping_profiles.relation_values(mapping))
     endpoints_moved = any(
         audit_before[f] != audit_after[f] for f in ("source_type_key", "target_type_key")
     )
@@ -2341,7 +2412,7 @@ async def update_relation_type(
         )
     await db.commit()
     await db.refresh(r)
-    return _serialize_relation_type(r)
+    return _serialize_relation_type(r, mapping)
 
 
 @router.get("/relation-types/{key}/instance-count")
@@ -2441,7 +2512,7 @@ async def restore_relation_type(
     )
     await db.commit()
     await db.refresh(r)
-    return _serialize_relation_type(r)
+    return _serialize_relation_type(r, await mapping_profiles.relation_row(db, r.id))
 
 
 # ── EA Principles ─────────────────────────────────────────────────────
@@ -3224,7 +3295,9 @@ async def add_card_mapping(
     card_type_key = body.get("card_type_key")
     if not card_type_key:
         raise HTTPException(400, "card_type_key is required")
-    type_exists = await db.execute(select(CardType.key).where(CardType.key == card_type_key))
+    type_exists = await db.execute(
+        select(CardType.key).where(CardType.key == card_type_key).with_for_update(key_share=True)
+    )
     if not type_exists.scalar_one_or_none():
         raise HTTPException(400, f"Card type '{card_type_key}' does not exist")
 
@@ -3282,6 +3355,9 @@ async def remove_card_mapping(
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
         select(EnterpriseObjectCardMapping)
+        .join(CardType)
+        .with_for_update(of=CardType, key_share=True)
+        .execution_options(populate_existing=True)
         .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
         .where(
             EnterpriseObjectCardMapping.id == uuid.UUID(mapping_id),

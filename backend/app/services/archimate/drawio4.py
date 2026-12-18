@@ -280,9 +280,11 @@ RELATION_MAPPING: dict[str, tuple[str, bool]] = {
 }
 
 
-async def load_element_mappings(db: AsyncSession) -> dict[tuple[str, str | None], str]:
+async def load_element_mappings(
+    db: AsyncSession, *, type_key: str | None = None
+) -> dict[tuple[str, str | None], str]:
     """The preferred Draw.io choice per exact scope; callers inherit only within 4.0."""
-    rows = await db.execute(
+    query = (
         select(
             EnterpriseObjectCardMapping.card_type_key,
             EnterpriseObjectCardMapping.card_subtype_key,
@@ -295,6 +297,9 @@ async def load_element_mappings(db: AsyncSession) -> dict[tuple[str, str | None]
             EnterpriseObject.is_hidden.is_(False),
         )
     )
+    if type_key is not None:
+        query = query.where(EnterpriseObjectCardMapping.card_type_key == type_key)
+    rows = await db.execute(query)
     return {(key, subtype): element for key, subtype, element in rows}
 
 

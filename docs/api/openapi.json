@@ -9326,6 +9326,65 @@
         "title": "DocumentUpdate",
         "type": "object"
       },
+      "DrawioElement": {
+        "additionalProperties": false,
+        "properties": {
+          "archimate_element": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Element"
+          }
+        },
+        "required": [
+          "archimate_element"
+        ],
+        "title": "DrawioElement",
+        "type": "object"
+      },
+      "DrawioRelation": {
+        "additionalProperties": false,
+        "properties": {
+          "archimate_access_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access Mode"
+          },
+          "archimate_inverse": {
+            "title": "Archimate Inverse",
+            "type": "boolean"
+          },
+          "archimate_relationship": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Relationship"
+          }
+        },
+        "required": [
+          "archimate_relationship",
+          "archimate_access_mode",
+          "archimate_inverse"
+        ],
+        "title": "DrawioRelation",
+        "type": "object"
+      },
       "DuplicateClusterOut": {
         "properties": {
           "analysed_at": {
@@ -11859,6 +11918,7 @@
         "title": "InstanceOut",
         "type": "object"
       },
+      "JsonValue": {},
       "LdvBounds": {
         "additionalProperties": false,
         "properties": {
@@ -13878,6 +13938,189 @@
         "title": "MetamodelDefaultConflict",
         "type": "object"
       },
+      "MetamodelRelationCreateRequest": {
+        "additionalProperties": true,
+        "properties": {
+          "archimate_access": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access"
+          },
+          "archimate_access_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Access",
+                  "Read",
+                  "Write",
+                  "ReadWrite",
+                  "crud"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access Mode"
+          },
+          "archimate_inverse": {
+            "default": false,
+            "title": "Archimate Inverse",
+            "type": "boolean"
+          },
+          "archimate_relationship": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Relationship"
+          },
+          "archimate_reversed": {
+            "default": false,
+            "title": "Archimate Reversed",
+            "type": "boolean"
+          },
+          "archimate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Type"
+          }
+        },
+        "title": "MetamodelRelationCreateRequest",
+        "type": "object"
+      },
+      "MetamodelRelationPatchRequest": {
+        "additionalProperties": true,
+        "properties": {
+          "archimate_access": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access"
+          },
+          "archimate_access_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Access",
+                  "Read",
+                  "Write",
+                  "ReadWrite",
+                  "crud"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access Mode"
+          },
+          "archimate_inverse": {
+            "default": false,
+            "title": "Archimate Inverse",
+            "type": "boolean"
+          },
+          "archimate_relationship": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Relationship"
+          },
+          "archimate_reversed": {
+            "default": false,
+            "title": "Archimate Reversed",
+            "type": "boolean"
+          },
+          "archimate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Type"
+          },
+          "expected_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Fields"
+          },
+          "expected_mappings": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NativeRelation"
+                      },
+                      {
+                        "$ref": "#/components/schemas/DrawioRelation"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "const": "relation"
+                  },
+                  "type": "object"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "3.2",
+                    "4.0"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Mappings"
+          }
+        },
+        "title": "MetamodelRelationPatchRequest",
+        "type": "object"
+      },
       "MetamodelTypeConflict": {
         "properties": {
           "detail": {
@@ -13906,8 +14149,33 @@
           ]
         },
         "properties": {
+          "archimate_element": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Element"
+          },
           "archimate_shape_choice": {
             "$ref": "#/components/schemas/ArchimateShapeChoice"
+          },
+          "subtypes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SubtypeEdit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtypes"
           }
         },
         "title": "MetamodelTypeCreateRequest",
@@ -13921,6 +14189,17 @@
           ]
         },
         "properties": {
+          "archimate_element": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Element"
+          },
           "archimate_shape_choice": {
             "$ref": "#/components/schemas/ArchimateShapeChoice"
           },
@@ -13928,6 +14207,64 @@
             "pattern": "^#[0-9A-Fa-f]{6}$",
             "title": "Expected Color",
             "type": "string"
+          },
+          "expected_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Fields"
+          },
+          "expected_mappings": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NativePreference"
+                      },
+                      {
+                        "$ref": "#/components/schemas/DrawioElement"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "3.2",
+                    "4.0"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Mappings"
+          },
+          "subtypes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SubtypeEdit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtypes"
           }
         },
         "title": "MetamodelTypePatchRequest",
@@ -15118,6 +15455,66 @@
           "committed_at"
         ],
         "title": "MutationBatchOut",
+        "type": "object"
+      },
+      "NativePreference": {
+        "additionalProperties": false,
+        "properties": {
+          "default_mapping_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Mapping Id"
+          }
+        },
+        "required": [
+          "default_mapping_id"
+        ],
+        "title": "NativePreference",
+        "type": "object"
+      },
+      "NativeRelation": {
+        "additionalProperties": false,
+        "properties": {
+          "archimate_access": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access"
+          },
+          "archimate_reversed": {
+            "title": "Archimate Reversed",
+            "type": "boolean"
+          },
+          "archimate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Type"
+          }
+        },
+        "required": [
+          "archimate_type",
+          "archimate_access",
+          "archimate_reversed"
+        ],
+        "title": "NativeRelation",
         "type": "object"
       },
       "NavbarStylePayload": {
@@ -25535,6 +25932,24 @@
           "responses"
         ],
         "title": "SubmitResponse",
+        "type": "object"
+      },
+      "SubtypeEdit": {
+        "additionalProperties": true,
+        "properties": {
+          "archimate_element": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Element"
+          }
+        },
+        "title": "SubtypeEdit",
         "type": "object"
       },
       "SurveyCreate": {
@@ -47016,9 +47431,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/MetamodelRelationCreateRequest"
               }
             }
           },
@@ -47156,9 +47569,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/MetamodelRelationPatchRequest"
               }
             }
           },
