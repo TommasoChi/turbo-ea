@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.database import async_session
 
@@ -21,6 +21,9 @@ RECONCILE_CRON = "0 3 * * *"
 _RECONCILED_TRIGGERS = ("card.created", "card.updated")
 #: rule id -> the minute it was last scanned, so a late or doubled tick never scans twice.
 _last_fired: dict[str, str] = {}
+#: The last minute a tick evaluated; a tick that ran long leaves minutes the next one makes up.
+_last_checked: datetime | None = None
+MAX_CATCH_UP = timedelta(hours=24)
 
 
 def _minute_key(at: datetime) -> str:
@@ -56,12 +59,36 @@ def seconds_until_next_minute(now_utc: datetime) -> float:
     return 60 - now_utc.second - now_utc.microsecond / 1_000_000 + 0.5
 
 
+def minutes_to_check(last: datetime | None, now_utc: datetime) -> list[datetime]:
+    """Every minute after ``last`` up to ``now_utc``'s, at most a day of them; just the
+    current minute when nothing was checked yet."""
+    now = now_utc.replace(second=0, microsecond=0)
+    start = (
+        now
+        if last is None
+        else max(last + timedelta(minutes=1), now - MAX_CATCH_UP + timedelta(minutes=1))
+    )
+    count = int((now - start) / timedelta(minutes=1)) + 1
+    return [start + timedelta(minutes=i) for i in range(max(count, 0))]
+
+
 async def tick(now_utc: datetime) -> None:
+    """Scan the rules due in every minute since the last tick, each once however many of
+    those minutes it was due in; the scans run one after another."""
+    global _last_checked
     async with async_session() as db:
         rules = await repository.list_rules(db, enabled=True)
-    key = _minute_key(now_utc)
-    for rule in due_rules(rules, now_utc, _last_fired):
-        _last_fired[str(rule["id"])] = key
+    due: dict[str, dict] = {}
+    for minute in minutes_to_check(_last_checked, now_utc):
+        for rule in due_rules(rules, minute, _last_fired):
+            _last_fired[str(rule["id"])] = _minute_key(minute)
+            due.setdefault(str(rule["id"]), rule)
+    now = now_utc.replace(second=0, microsecond=0)
+    if _last_checked is None or now > _last_checked:
+        _last_checked = now
+    for stale in set(_last_fired) - {str(r["id"]) for r in rules}:
+        del _last_fired[stale]
+    for rule in due.values():
         kind = (rule["definition"].get("trigger") or {}).get("kind")
         try:
             result = await engine.scan(

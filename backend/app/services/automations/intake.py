@@ -72,30 +72,59 @@ async def relay() -> None:
         enqueue(message)
 
 
-async def _shows_change(message: dict[str, Any]) -> bool:
-    """Does a read of the card already show what a ``card.created`` / ``card.updated``
-    announces? The event is published before the commit that carries it."""
-    event = message.get("event")
-    if event not in ("card.created", "card.updated"):
+def _read_back(stored: Any, change: Any) -> bool:
+    """Does the stored value carry what the write changed? A dict (attributes, lifecycle)
+    is judged on the keys the write moved only: the same write also recalculates others."""
+    if not isinstance(change, dict):
         return True
-    data = message.get("data") or {}
-    card_id = data.get("id") or message.get("card_id")
-    if not card_id:
-        return True
-    card = await gateway.get_card(str(card_id))
-    if card is None:
-        return False
-    changes = data.get("changes") if event == "card.updated" else None
+    new, old = change.get("new"), change.get("old")
+    if not isinstance(new, dict):
+        return bool(stored == new)
+    old = old if isinstance(old, dict) else {}
+    stored = stored if isinstance(stored, dict) else {}
     return all(
-        not isinstance(change, dict) or getattr(card, key) == change.get("new")
-        for key, change in (changes or {}).items()
-        if key in _CARD_FIELDS
+        stored.get(k) == new.get(k) for k in new.keys() | old.keys() if new.get(k) != old.get(k)
     )
+
+
+async def _shows_change(message: dict[str, Any]) -> bool:
+    """Is what the event announces there to read? The event is published before the commit
+    that carries it: a card (or the ends of a new relation, or the card of a completed
+    to-do) may not exist yet, and an update may not show. A card of a hidden type exists."""
+    event = message.get("event")
+    data = message.get("data") or {}
+    if event in ("card.created", "card.updated"):
+        card_id = data.get("id") or message.get("card_id")
+        if not card_id:
+            return True
+        card = await gateway.get_card(str(card_id))
+        if card is None:
+            return False
+        changes = data.get("changes") if event == "card.updated" else None
+        return all(
+            _read_back(getattr(card, key), change)
+            for key, change in (changes or {}).items()
+            if key in _CARD_FIELDS
+        )
+    if event in ("relation.created", "relation.updated"):
+        ids = [data[k] for k in ("source_id", "target_id") if data.get(k)]
+    elif event == "todo.completed":
+        ids = [data["card_id"]] if data.get("card_id") else []
+    else:
+        return True
+    return all([await gateway.get_card(str(i)) is not None for i in ids])
 
 
 async def _handle(message: dict[str, Any]) -> None:
     if not await _shows_change(message):
         await asyncio.sleep(RETRY_DELAY_SECONDS)
+        if not await _shows_change(message):
+            logger.info(
+                "Automation intake gave up on %s: not readable after %s s",
+                message.get("event"),
+                RETRY_DELAY_SECONDS,
+            )
+            return
     await engine.handle_event(message)
 
 

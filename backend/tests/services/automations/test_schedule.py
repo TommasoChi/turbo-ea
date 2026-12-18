@@ -28,8 +28,10 @@ def _rule(rule_id, kind, *, cron=None, reconcile=None, enabled=True):
 @pytest.fixture(autouse=True)
 def _clean_fired():
     schedule._last_fired.clear()
+    schedule._last_checked = None
     yield
     schedule._last_fired.clear()
+    schedule._last_checked = None
 
 
 def _ids(rules):
@@ -170,3 +172,51 @@ async def test_tick_ignores_a_disabled_rule(db, rules_in_db, monkeypatch):
     monkeypatch.setattr(engine, "scan", fake_scan)
     await schedule.tick(AT_NOON)
     assert calls == []
+
+
+async def test_tick_catches_up_the_minutes_a_long_tick_skipped(db, rules_in_db, monkeypatch):
+    nightly = await _insert(db, "Nightly", "card.updated")
+    daily = await _insert(db, "Daily", "schedule", cron="5 3 * * *")
+    seen: list[tuple[str, str]] = []
+
+    async def fake_scan(rule, *, trigger_kind):
+        seen.append((rule["id"], trigger_kind))
+        return engine.ScanResult(execution_id="x")
+
+    monkeypatch.setattr(engine, "scan", fake_scan)
+    await schedule.tick(AT_THREE.replace(hour=2, minute=58))
+    assert seen == []
+    await schedule.tick(AT_THREE.replace(minute=7))  # the tick in between ran long
+    assert sorted(seen) == sorted([(nightly["id"], "reconcile"), (daily["id"], "schedule")])
+
+
+async def test_tick_scans_a_rule_once_however_many_minutes_it_was_due(db, rules_in_db, monkeypatch):
+    await _insert(db, "Every minute", "schedule", cron="* * * * *")
+    calls: list[str] = []
+
+    async def fake_scan(rule, *, trigger_kind):
+        calls.append(rule["id"])
+        return engine.ScanResult(execution_id="x")
+
+    monkeypatch.setattr(engine, "scan", fake_scan)
+    await schedule.tick(AT_NOON)
+    await schedule.tick(AT_NOON.replace(minute=40))
+    assert len(calls) == 2
+
+
+async def test_tick_forgets_rules_that_are_gone(db, rules_in_db, monkeypatch):
+    schedule._last_fired["gone"] = "2026-12-18T12:00"
+    await schedule.tick(AT_NOON)
+    assert "gone" not in schedule._last_fired
+
+
+def test_minutes_to_check_start_at_the_next_one_and_are_capped_at_a_day():
+    assert schedule.minutes_to_check(None, AT_NOON.replace(second=20)) == [AT_NOON]
+    assert schedule.minutes_to_check(AT_NOON, AT_NOON.replace(second=50)) == []
+    assert schedule.minutes_to_check(AT_NOON, AT_NOON.replace(minute=32)) == [
+        AT_NOON.replace(minute=31),
+        AT_NOON.replace(minute=32),
+    ]
+    week = schedule.minutes_to_check(AT_NOON.replace(day=11), AT_NOON)
+    assert len(week) == 1440
+    assert week[-1] == AT_NOON

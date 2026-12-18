@@ -15,7 +15,7 @@ from app.services.automations import repository as repo
 from app.services.event_bus import event_bus
 from app.services.extensions.events import _deliverable
 from app.services.extensions.registry import extension_registry
-from tests.conftest import create_card
+from tests.conftest import create_card, create_card_type
 from tests.services.test_extension_events import KEY, load_registry, msg, sub
 
 
@@ -212,22 +212,156 @@ async def test_worker_survives_handler_exception(monkeypatch, caplog):
         await _stop(task)
 
 
-async def test_worker_waits_once_when_the_change_is_not_visible(db, world, handled, monkeypatch):
+def _renamed(card):
+    return {
+        "event": "card.updated",
+        "data": {"id": str(card.id), "changes": {"name": {"old": "Old", "new": "New"}}},
+    }
+
+
+async def test_worker_retries_once_when_change_not_visible(db, world, handled, monkeypatch):
     monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.3)
-    card = await create_card(db, name="Old")
+    landed = await create_card(db, name="Old")
+    never = await create_card(db, name="Old")
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue(_renamed(landed))
+        await asyncio.sleep(0.1)
+        assert handled == []  # the read does not show the rename yet: held back
+        landed.name = "New"  # the writer's commit lands during the wait
+        await db.flush()
+        await _until(lambda: len(handled) == 1)
+        await asyncio.sleep(0.4)
+        assert [m["data"]["id"] for m in handled] == [str(landed.id)]  # once, not again
+
+        intake.enqueue(_renamed(never))
+        await asyncio.sleep(0.8)  # the second read still shows "Old": given up on
+        assert len(handled) == 1
+    finally:
+        await _stop(task)
+
+
+async def test_a_read_back_ignores_what_the_write_did_not_change(db, world, handled, monkeypatch):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 5)
+    # The stored card has a calculated key the event never carried and a newer value for an
+    # attribute this write left alone.
+    card = await create_card(db, attributes={"notes": "seen", "users": 2, "calc": 9})
     task = asyncio.create_task(intake.worker())
     try:
         intake.enqueue(
             {
                 "event": "card.updated",
-                "data": {"id": str(card.id), "changes": {"name": {"old": "Old", "new": "New"}}},
+                "data": {
+                    "id": str(card.id),
+                    "changes": {
+                        "attributes": {
+                            "old": {"notes": "a", "users": 1},
+                            "new": {"notes": "seen", "users": 1},
+                        }
+                    },
+                },
             }
         )
-        await asyncio.sleep(0.1)
-        assert handled == []  # the read does not show the rename yet: held back
         await _until(lambda: len(handled) == 1)
-        await asyncio.sleep(0.4)
-        assert len(handled) == 1  # retried once, not again
+    finally:
+        await _stop(task)
+
+
+async def test_a_changed_attribute_that_is_not_read_back_is_given_up_on(
+    db, world, handled, monkeypatch
+):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.1)
+    card = await create_card(db, attributes={"notes": "old"})
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue(
+            {
+                "event": "card.updated",
+                "data": {
+                    "id": str(card.id),
+                    "changes": {"attributes": {"old": {"notes": "old"}, "new": {"notes": "fresh"}}},
+                },
+            }
+        )
+        await asyncio.sleep(0.6)
+        assert handled == []
+    finally:
+        await _stop(task)
+
+
+MISSING = "00000000-0000-0000-0000-000000000001"
+
+
+async def test_a_relation_waits_for_an_end_that_is_not_there_yet(db, world, handled, monkeypatch):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.2)
+    present = await create_card(db, name="Here")
+    late = await create_card(db, name="Late")
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue(
+            {
+                "event": "relation.created",
+                "data": {"source_id": str(present.id), "target_id": MISSING},
+            }
+        )
+        await asyncio.sleep(0.6)
+        assert handled == []  # still missing on the second read: given up on
+        intake.enqueue(
+            {
+                "event": "relation.created",
+                "data": {"source_id": str(present.id), "target_id": str(late.id)},
+            }
+        )
+        await _until(lambda: len(handled) == 1)
+    finally:
+        await _stop(task)
+
+
+async def test_a_relation_to_a_hidden_type_does_not_wait(db, world, handled, monkeypatch):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 5)
+    await create_card_type(db, key="Secret", label="Secret", is_hidden=True)
+    hidden = await create_card(db, card_type="Secret", name="Hidden")
+    present = await create_card(db, name="Here")
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue(
+            {
+                "event": "relation.created",
+                "data": {"source_id": str(present.id), "target_id": str(hidden.id)},
+            }
+        )
+        await _until(lambda: len(handled) == 1)
+    finally:
+        await _stop(task)
+
+
+async def test_a_deleted_relation_does_not_wait(db, world, handled, monkeypatch):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 5)
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue({"event": "relation.deleted", "data": {"source_id": MISSING}})
+        await _until(lambda: len(handled) == 1)
+    finally:
+        await _stop(task)
+
+
+async def test_a_completed_todo_waits_for_its_card(db, world, handled, monkeypatch):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.2)
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue({"event": "todo.completed", "data": {"card_id": MISSING}})
+        await asyncio.sleep(0.6)
+        assert handled == []
+    finally:
+        await _stop(task)
+
+
+async def test_a_completed_todo_without_a_card_is_handled_at_once(db, world, handled, monkeypatch):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 5)
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue({"event": "todo.completed", "data": {}})
+        await _until(lambda: len(handled) == 1)
     finally:
         await _stop(task)
 
@@ -248,16 +382,13 @@ async def test_worker_does_not_wait_when_the_change_is_visible(db, world, handle
         await _stop(task)
 
 
-async def test_worker_waits_for_a_created_card_that_is_missing(db, world, handled, monkeypatch):
+async def test_a_created_card_that_stays_missing_is_given_up_on(db, world, handled, monkeypatch):
     monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.2)
     task = asyncio.create_task(intake.worker())
     try:
-        intake.enqueue(
-            {"event": "card.created", "data": {"id": "00000000-0000-0000-0000-000000000001"}}
-        )
-        await asyncio.sleep(0.05)
+        intake.enqueue({"event": "card.created", "data": {"id": MISSING}})
+        await asyncio.sleep(0.6)
         assert handled == []
-        await _until(lambda: len(handled) == 1)
     finally:
         await _stop(task)
 
