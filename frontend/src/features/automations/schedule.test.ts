@@ -86,5 +86,6 @@ describe("schedule", () => {
   it("nextRun is null for an invalid expression", () => {
     expect(nextRun("nope", new Date())).toBeNull();
     expect(nextRun("61 * * * *", new Date())).toBeNull();
+    expect(nextRun("0 6 * * 1-2-3", new Date())).toBeNull();
   });
 });

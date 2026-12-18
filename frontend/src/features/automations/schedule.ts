@@ -8,7 +8,7 @@ export type ScheduleForm = {
   day: number;
 };
 
-export const MAX_FORM_DAY = 28;
+const MAX_FORM_DAY = 28;
 const QUARTER_MONTHS = "1,4,7,10";
 
 export function toCron(f: ScheduleForm): string {
@@ -77,7 +77,9 @@ function atom(token: string, names: string[] | null, offset: number): number | n
 /** The first and last value of `*`, `a` or `a-b` (a bare `a/step` runs to the maximum). */
 function bounds(m: RegExpExecArray, min: number, max: number, names: string[] | null, offset: number) {
   if (m[1] === "*") return [min, max];
-  const [a, b] = m[1].split("-");
+  const ends = m[1].split("-");
+  if (ends.length > 2) return null;
+  const [a, b] = ends;
   const start = atom(a, names, offset);
   const end = b === undefined ? (m[2] === undefined ? start : max) : atom(b, names, offset);
   return start === null || end === null ? null : [start, end];

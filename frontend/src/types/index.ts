@@ -5221,6 +5221,8 @@ export interface AutomationVocabulary {
   no_value_ops: string[];
   list_value_ops: string[];
   int_value_ops: string[];
+  /** The int operators that count things; the rest count days. */
+  count_value_ops: string[];
   range_value_ops: string[];
   user_value_ops: string[];
   phase_value_ops: string[];

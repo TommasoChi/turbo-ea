@@ -177,12 +177,20 @@ describe("clientProblems", () => {
     const gt = rows({ field: "data_quality", op: "gt", value: 5 });
     expect(clientProblems(gt, custom).map((p) => p.code)).toEqual(["condition_value_required"]);
     expect(codes(gt)).toEqual([]);
+    expect(valueKind(custom, "name", "is")).toBe("phase");
     expect(valueKind(vocab, "stakeholders.owner", "has_user")).toBe("user");
     expect(valueKind(custom, "stakeholders.owner", "has_user")).toBe("text");
     expect(valueKind(vocab, "lifecycle.phase", "is")).toBe("phase");
     expect(valueKind(vocab, "name", "is")).toBe("text");
     expect(valueKind(vocab, "attributes.criticality", "is")).toBe("option");
     expect(valueKind(vocab, "attributes.criticality", "is_one_of")).toBe("options");
+  });
+  it("refuses an int operator's value that is not a whole number from 0", () => {
+    const row = (value: unknown) => rows({ field: "data_quality", op: "within_next_days", value });
+    for (const bad of ["abc", -1, 1.5, "2.5", NaN]) {
+      expect(codes(row(bad))).toEqual([["condition_value_required", "conditions.members[0].value"]]);
+    }
+    for (const ok of [0, 3, "7"]) expect(codes(row(ok))).toEqual([]);
   });
   it("only checks what needs no vocabulary while it has not loaded", () => {
     const d = rows({ field: "name", op: "is", value: "x" });

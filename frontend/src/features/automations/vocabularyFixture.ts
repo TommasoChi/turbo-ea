@@ -20,7 +20,7 @@ export const vocabularyFixture: AutomationVocabulary = {
   ],
   operators: {
     text: ["is", "contains", "is_empty"],
-    number: ["eq", "gt", "between", "is_empty"],
+    number: ["eq", "gt", "between", "within_next_days", "is_empty"],
     phase: ["is", "is_one_of"],
     select: ["is", "is_one_of", "is_empty"],
     stakeholder_role: ["has_anyone", "has_user"],
@@ -31,7 +31,8 @@ export const vocabularyFixture: AutomationVocabulary = {
   },
   no_value_ops: ["is_empty", "has_anyone", "changed"],
   list_value_ops: ["is_one_of"],
-  int_value_ops: ["within_next_days"],
+  int_value_ops: ["within_next_days", "more_than_days_ago", "more_than_days_ahead", "count_gte"],
+  count_value_ops: ["count_gte"],
   range_value_ops: ["between"],
   user_value_ops: ["has_user", "not_has_user"],
   phase_value_ops: ["entered_phase", "left_phase"],

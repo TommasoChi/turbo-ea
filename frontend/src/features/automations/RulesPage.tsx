@@ -174,7 +174,7 @@ export default function RulesPage() {
       tagNames,
       userNames,
       cardNames,
-    });
+    }, i18n.language);
   };
 
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rules.filter(MATCHES[s]).length])) as Record<Status, number>;

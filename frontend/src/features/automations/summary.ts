@@ -12,6 +12,7 @@ import type {
   AutomationVocabulary,
 } from "@/types";
 import { isGroup, valueKind } from "./ruleModel";
+import { fromCron, type ScheduleForm } from "./schedule";
 
 type Values = Record<string, string | number>;
 /** A bound `t` of the `automations` namespace. */
@@ -34,30 +35,33 @@ export interface SummaryLabels {
   subtypeNames: Names;
 }
 
-const missing = (l: SummaryLabels) => l.t("sum.missing");
-const quote = (l: SummaryLabels, v: unknown) => l.t("sum.quote", { v: String(v) });
+/** The labels plus the locale the dates, times and weekdays are written in. */
+type Ctx = SummaryLabels & { locale: string };
+
+const missing = (l: Ctx) => l.t("sum.missing");
+const quote = (l: Ctx, v: unknown) => l.t("sum.quote", { v: String(v) });
 /** A key built from data: one the table does not hold reads as the missing text. */
-const tOr = (l: SummaryLabels, key: string, values: Values = {}) =>
+const tOr = (l: Ctx, key: string, values: Values = {}) =>
   l.t(key, { ...values, defaultValue: missing(l) });
 /** A label the maps know, else the missing text: never the key or id behind it. */
-const nameOf = (l: SummaryLabels, names: Names, key: unknown) => names[String(key)] ?? missing(l);
+const nameOf = (l: Ctx, names: Names, key: unknown) => names[String(key)] ?? missing(l);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [v]);
 
 /** Folds items with a two-slot template (`{{a}}`, `{{b}}`), so a translation owns the separator. */
-function fold(l: SummaryLabels, key: string, items: string[]): string {
+function fold(l: Ctx, key: string, items: string[]): string {
   return items.length ? items.reduce((a, b) => l.t(key, { a, b })) : "";
 }
-const quotedNames = (l: SummaryLabels, v: unknown, names: Names) =>
+const quotedNames = (l: Ctx, v: unknown, names: Names) =>
   fold(l, "sum.list", list(v).map((k) => quote(l, nameOf(l, names, k))));
 
-function fieldName(path: string, l: SummaryLabels): string {
+function fieldName(path: string, l: Ctx): string {
   const change = path.startsWith("change.");
   const name = l.fieldNames[change ? path.slice("change.".length) : path];
   if (!name) return l.t("sum.unknownField");
   return change ? l.t("sum.change", { field: name }) : name;
 }
 
-function optionNames(row: AutomationConditionRow, l: SummaryLabels): Names {
+function optionNames(row: AutomationConditionRow, l: Ctx): Names {
   const path = row.field.replace(/^change\./, "");
   const fromVocabulary = Object.fromEntries(
     (l.vocabulary?.fields.find((f) => f.path === path)?.options ?? []).map((o) => [o.key, o.label]),
@@ -65,13 +69,17 @@ function optionNames(row: AutomationConditionRow, l: SummaryLabels): Names {
   return { ...fromVocabulary, ...l.optionNames[path] };
 }
 
-type ValueRenderer = (row: AutomationConditionRow, l: SummaryLabels) => string;
+type ValueRenderer = (row: AutomationConditionRow, l: Ctx) => string;
 const VALUE_RENDERERS: Record<string, ValueRenderer> = {
   between: (row, l) => {
     const [from, to] = row.value as unknown[];
     return l.t("sum.range", { from: String(from), to: String(to) });
   },
-  int: (row, l) => l.t("sum.days", { count: Number(row.value) }),
+  int: (row, l) => {
+    const n = Number(row.value);
+    if (!Number.isInteger(n) || n < 0) return missing(l);
+    return l.vocabulary?.count_value_ops.includes(row.op) ? String(n) : l.t("sum.days", { count: n });
+  },
   options: (row, l) => quotedNames(l, row.value, optionNames(row, l)),
   phases: (row, l) =>
     fold(l, "sum.list", list(row.value).map((k) => quote(l, tOr(l, `common:lifecycle.${String(k)}`)))),
@@ -81,8 +89,12 @@ const VALUE_RENDERERS: Record<string, ValueRenderer> = {
 };
 const KIND_ALIASES: Record<string, string> = { option: "options", phase: "phases", card: "cards" };
 
-function valueText(row: AutomationConditionRow, l: SummaryLabels): string {
-  const kind = l.vocabulary ? valueKind(l.vocabulary, row.field, row.op) : "text";
+function kindOf(row: AutomationConditionRow, l: Ctx) {
+  return l.vocabulary ? valueKind(l.vocabulary, row.field, row.op) : "text";
+}
+
+function valueText(row: AutomationConditionRow, l: Ctx): string {
+  const kind = kindOf(row, l);
   if (kind === "none") return "";
   const v = row.value;
   if (v === null || v === undefined || v === "") return missing(l);
@@ -90,21 +102,32 @@ function valueText(row: AutomationConditionRow, l: SummaryLabels): string {
   return render ? render(row, l) : quote(l, v);
 }
 
-function rowText(row: AutomationConditionRow, l: SummaryLabels): string {
+function rowText(row: AutomationConditionRow, l: Ctx): string {
   const value = valueText(row, l);
   const field = fieldName(row.field, l);
-  const op = row.op ? tOr(l, `operator.${row.op}`) : missing(l);
+  if (!row.op) return l.t("sum.rowNoValue", { field, op: missing(l) });
+  // A day or count operator's phrase takes its value inside ("was more than {{value}} ago").
+  if (kindOf(row, l) === "int") {
+    return l.t("sum.rowNoValue", { field, op: tOr(l, `operator.${row.op}`, { value }) });
+  }
+  const op = tOr(l, `operator.${row.op}`);
   return value ? l.t("sum.row", { field, op, value }) : l.t("sum.rowNoValue", { field, op });
 }
 
-function groupText(group: AutomationConditionGroup, l: SummaryLabels): string {
-  const parts = group.members.map((m) => (isGroup(m) ? l.t("sum.group", { inner: groupText(m, l) }) : rowText(m, l)));
+function groupText(group: AutomationConditionGroup, l: Ctx): string {
+  const parts = group.members
+    .map((m) => {
+      if (!isGroup(m)) return rowText(m, l);
+      const inner = groupText(m, l);
+      return inner ? l.t("sum.group", { inner }) : "";
+    })
+    .filter(Boolean);
   return fold(l, group.mode === "any" ? "sum.or" : "sum.and", parts);
 }
 
 type Ref = { kind?: string; user_id?: string; role?: string; card_id?: string; relation_type?: string };
 
-function personText(ref: unknown, l: SummaryLabels): string {
+function personText(ref: unknown, l: Ctx): string {
   const r = ref as Ref | null | undefined;
   if (!r) return l.t("sum.nobody");
   if (r.kind === "user") return quote(l, nameOf(l, l.userNames, r.user_id));
@@ -113,7 +136,7 @@ function personText(ref: unknown, l: SummaryLabels): string {
   return l.t(r.kind === "parent_role_holder" ? "sum.parentRole" : "sum.role", { role });
 }
 
-function cardText(ref: unknown, l: SummaryLabels): string {
+function cardText(ref: unknown, l: Ctx): string {
   const r = ref as Ref | null | undefined;
   if (!r?.kind) return missing(l);
   if (r.kind === "card") return quote(l, nameOf(l, l.cardNames, r.card_id));
@@ -123,23 +146,37 @@ function cardText(ref: unknown, l: SummaryLabels): string {
   return tOr(l, `ref.${r.kind}`);
 }
 
-function dateText(spec: unknown, l: SummaryLabels): string {
+/** Intl in the user's locale; a locale the browser rejects falls back to English. */
+function intl(locale: string, options: Intl.DateTimeFormatOptions, date: Date): string {
+  try {
+    return new Intl.DateTimeFormat(locale, options).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en", options).format(date);
+  }
+}
+
+function dateText(spec: unknown, l: Ctx): string {
   const s = spec as { kind?: string; days?: number; date?: string } | null | undefined;
   if (!s) return missing(l);
   if (s.kind === "today") return l.t("sum.date.today");
   if (s.kind === "today_plus") return l.t("sum.date.today_plus", { count: Number(s.days ?? 0) });
-  return s.date ?? missing(l);
+  const d = s.date ? new Date(s.date) : null;
+  if (!d || Number.isNaN(d.getTime())) return missing(l);
+  return intl(l.locale, { dateStyle: "medium", timeZone: "UTC" }, d);
 }
 
-type ActionRenderer = (a: AutomationAction, l: SummaryLabels) => string;
-const text = (l: SummaryLabels, v: unknown) => (v ? quote(l, v) : missing(l));
+/** A set_field value reads like a condition's: an option, card or user shows its name, never its key or id. */
+function fieldValueText(a: AutomationAction, l: Ctx): string {
+  if (a.value === "" || a.value == null) return missing(l);
+  return valueText({ field: String(a.field), op: "is", value: a.value }, l) || quote(l, a.value);
+}
+
+type ActionRenderer = (a: AutomationAction, l: Ctx) => string;
+const text = (l: Ctx, v: unknown) => (v ? quote(l, v) : missing(l));
 
 const ACTION_RENDERERS: Record<string, ActionRenderer> = {
   set_field: (a, l) =>
-    l.t("sum.act.set_field", {
-      field: fieldName(String(a.field), l),
-      value: a.value === "" || a.value == null ? missing(l) : quote(l, a.value),
-    }),
+    l.t("sum.act.set_field", { field: fieldName(String(a.field), l), value: fieldValueText(a, l) }),
   clear_field: (a, l) => l.t("sum.act.clear_field", { field: fieldName(String(a.field), l) }),
   set_lifecycle_date: (a, l) =>
     l.t("sum.act.set_lifecycle_date", {
@@ -179,27 +216,39 @@ const ACTION_RENDERERS: Record<string, ActionRenderer> = {
   stop: (_a, l) => l.t("sum.act.stop"),
 };
 
-const actionText = (a: AutomationAction, l: SummaryLabels) =>
+const actionText = (a: AutomationAction, l: Ctx) =>
   (ACTION_RENDERERS[a.kind] ?? ((_a, lab) => lab.t("sum.act.generic")))(a, l);
 
 const PLAIN_TRIGGERS = ["card_created", "card_updated", "card_archived", "card_restored", "todo_completed"];
 
-function whenText(d: AutomationRuleDraft, l: SummaryLabels): string {
+function scheduleText(form: ScheduleForm, type: string, l: Ctx): string {
+  const at = new Date(Date.UTC(2000, 0, 1, form.hour, form.minute));
+  const time = intl(l.locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC", timeZoneName: "short" }, at);
+  // 2023-01-01 was a Sunday, so weekday 0 to 6 maps onto the first week.
+  const weekday = intl(l.locale, { weekday: "long", timeZone: "UTC" }, new Date(Date.UTC(2023, 0, 1 + form.weekday)));
+  return l.t(`sum.when.schedule_${form.every}`, { type, time, weekday, day: form.day, minute: form.minute });
+}
+
+function whenText(d: AutomationRuleDraft, l: Ctx): string {
   const type = nameOf(l, l.typeNames, d.subject_type);
   const { kind, cron, relation_type: rel } = d.trigger;
   const key = kind.replace(".", "_");
-  if (kind === "schedule") return l.t("sum.when.schedule", { type, cron: cron || missing(l) });
+  if (kind === "schedule") {
+    const form = fromCron(cron ?? "");
+    return form ? scheduleText(form, type, l) : l.t("sum.when.schedule", { type, cron: cron || missing(l) });
+  }
   if (kind === "relation.created" || kind === "relation.deleted") {
-    const relation = rel ? nameOf(l, l.relationNames, rel) : l.t("sum.anyRelation");
-    return l.t(`sum.when.${key}`, { type, relation });
+    return rel
+      ? l.t(`sum.when.${key}`, { type, relation: nameOf(l, l.relationNames, rel) })
+      : l.t(`sum.when.${key}_any`, { type });
   }
   return PLAIN_TRIGGERS.includes(key) ? l.t(`sum.when.${key}`, { type }) : l.t("sum.when.generic", { type });
 }
 
-/** "When a card of type X is updated, if …, then …." */
-export function summarize(draft: AutomationRuleDraft, labels: SummaryLabels): string {
-  const l = labels;
-  const cond = draft.conditions.members.length ? groupText(draft.conditions, l) : "";
+/** "When a card of type X is updated, if …, then …." `locale` writes the dates, times and weekdays. */
+export function summarize(draft: AutomationRuleDraft, labels: SummaryLabels, locale: string): string {
+  const l: Ctx = { ...labels, locale };
+  const cond = groupText(draft.conditions, l);
   const condition = cond ? l.t("sum.if", { conditions: cond }) : l.t("sum.always");
   const actions = draft.actions.map((a) => actionText(a, l));
   const then = actions.length ? l.t("sum.then", { actions: fold(l, "sum.actions", actions) }) : l.t("sum.noActions");

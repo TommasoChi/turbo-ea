@@ -171,7 +171,8 @@ function checkRow(
   if (kind === "none") return;
   const v = row.value;
   const badRange = kind === "between" && !(Array.isArray(v) && v.length === 2 && v.every(isNumber));
-  if (blank(v) || badRange) add("condition_value_required", `${path}.value`);
+  const badInt = kind === "int" && !(isNumber(v) && Number.isInteger(Number(v)) && Number(v) >= 0);
+  if (blank(v) || badRange || badInt) add("condition_value_required", `${path}.value`);
 }
 
 function checkGroup(

@@ -3,8 +3,10 @@ import common from "@/i18n/locales/en/common.json";
 import en from "@/i18n/locales/en/automations.json";
 import type { AutomationRuleDraft } from "@/types";
 import { emptyDraft } from "./ruleModel";
-import { summarize, type SummaryLabels } from "./summary";
+import { summarize as summarizeIn, type SummaryLabels } from "./summary";
 import { vocabularyFixture } from "./vocabularyFixture";
+
+const summarize = (d: AutomationRuleDraft, l: SummaryLabels, locale = "en") => summarizeIn(d, l, locale);
 
 type Table = Record<string, string>;
 const tables: Record<string, Table> = { automations: en as Table, common: common as Table };
@@ -84,11 +86,13 @@ describe("summarize", () => {
   });
   it("phrases a schedule and a relation trigger", () => {
     expect(summarize(draft({ trigger: { kind: "schedule", cron: "0 6 * * 1" } }), labels())).toMatch(
-      /^On schedule «0 6 \* \* 1», for every card of type Application, /,
+      /^Every Monday at 6:00 AM UTC, for every card of type Application, /,
     );
     const rel = summarize(draft({ trigger: { kind: "relation.created", relation_type: "uses" } }), labels());
     expect(rel).toMatch(/^When a relation \(uses\) is added to a card of type Application, /);
-    expect(summarize(draft({ trigger: { kind: "relation.created" } }), labels())).toContain("(any)");
+    expect(summarize(draft({ trigger: { kind: "relation.created" } }), labels())).toMatch(
+      /^When any relation is added to a card of type Application, /,
+    );
   });
   it("names people and cards through the label maps", () => {
     const d = draft({
@@ -116,7 +120,7 @@ describe("summarize", () => {
     });
     const s = summarize(d, labels());
     expect(s).toContain("«Active», «End of Life»");
-    expect(s).toContain("10 – 20");
+    expect(s).toContain("is between 10 and 20");
     expect(s).toContain("set the End of Life date to 30 days from today");
   });
   it("falls back to a neutral phrase that does not echo an unknown action kind", () => {
@@ -194,8 +198,67 @@ describe("summarize", () => {
     expect(s).toContain("make «…» the …");
     expect(s).toContain("set the parent to «…»");
   });
-  it("copes with an empty nested group", () => {
-    const d = draft({ conditions: { mode: "all", members: [{ mode: "any", members: [] }] } });
-    expect(summarize(d, labels())).toContain("if ()");
+  it("skips an empty nested group: it adds nothing to the sentence", () => {
+    const row = { field: "name", op: "is", value: "a" };
+    const d = draft({ conditions: { mode: "all", members: [row, { mode: "any", members: [] }] } });
+    expect(summarize(d, labels())).toContain("if Name is «a», then");
+    const only = draft({ conditions: { mode: "all", members: [{ mode: "any", members: [] }] } });
+    expect(summarize(only, labels())).toContain("in every case");
+  });
+  it("renders a count operator as a bare number, never as days", () => {
+    const s = summarize(conds({ field: "data_quality", op: "count_gte", value: 3 }), labels());
+    expect(s).toContain("Data quality has at least 3, ");
+    expect(s).not.toContain("day");
+  });
+  it("puts the value inside a day operator, so it reads naturally", () => {
+    const row = (op: string) => summarize(conds({ field: "data_quality", op, value: 3 }), labels());
+    expect(row("more_than_days_ago")).toContain("was more than 3 days ago");
+    expect(row("more_than_days_ahead")).toContain("is more than 3 days ahead");
+    expect(row("within_next_days")).toContain("is within the next 3 days");
+  });
+  it("shows an unreadable day count as the missing text, never NaN", () => {
+    const s = summarize(conds({ field: "data_quality", op: "within_next_days", value: "abc" }), labels());
+    expect(s).not.toContain("NaN");
+    expect(s).toContain("is within the next …");
+  });
+  it("renders set_field values by the field's kind: no option key, card id or user id", () => {
+    const vocabulary = {
+      ...vocabularyFixture,
+      fields: [...vocabularyFixture.fields, { path: "parent_id", type: "card", label: "Parent", group: "card" }],
+    };
+    const set = (field: string, value: unknown) =>
+      summarize(draft({ actions: [{ kind: "set_field", field, value }] }), labels({ vocabulary, cardNames: { c1: "Billing" } }));
+    const unknownOption = set("attributes.criticality", "secret-key");
+    expect(unknownOption).not.toContain("secret-key");
+    expect(unknownOption).toContain("to «…»");
+    expect(set("attributes.criticality", "high")).toContain("to «Mission critical»");
+    expect(set("parent_id", "uuid-of-card")).not.toContain("uuid-");
+    expect(set("parent_id", "c1")).toContain("to «Billing»");
+    expect(set("name", "Hello")).toContain("to «Hello»");
+  });
+  it("describes a schedule the form can show in words, in the locale's own formats", () => {
+    const at = (cron: string, locale = "en") =>
+      summarize(draft({ trigger: { kind: "schedule", cron } }), labels(), locale);
+    expect(at("0 6 * * *")).toMatch(/^Every day at 6:00 AM UTC, for every card of type Application/);
+    expect(at("30 6 * * 1")).toMatch(/^Every Monday at 6:30 AM UTC, /);
+    expect(at("30 6 * * 1", "de")).toContain("Montag");
+    expect(at("0 6 15 * *")).toMatch(/^On day 15 of every month at 6:00 AM UTC, /);
+    expect(at("0 6 15 1,4,7,10 *")).toMatch(/^On day 15 of every quarter at 6:00 AM UTC, /);
+    expect(at("15 * * * *")).toMatch(/^Every hour at minute 15, /);
+  });
+  it("keeps the raw expression for a schedule the form cannot show", () => {
+    const s = summarize(draft({ trigger: { kind: "schedule", cron: "*/5 * * * *" } }), labels());
+    expect(s).toMatch(/^On schedule «\*\/5 \* \* \* \*», for every card of type Application, /);
+  });
+  it("formats a fixed date for the locale and shows the missing text for an unreadable one", () => {
+    const on = (date: string, locale = "en") =>
+      summarize(
+        draft({ actions: [{ kind: "set_lifecycle_date", phase: "active", date: { kind: "date", date } }] }),
+        labels(),
+        locale,
+      );
+    expect(on("2026-12-18")).toContain("Dec 18, 2026");
+    expect(on("2026-12-18", "de")).toContain("18.12.2026");
+    expect(on("not a date")).toContain("date to …");
   });
 });
