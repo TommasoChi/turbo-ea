@@ -14,8 +14,9 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import TagPicker from "@/components/TagPicker";
 import { PHASES } from "@/lib/lifecyclePhases";
-import type { AutomationAction, AutomationVocabulary, AutomationVocabularyField, TagGroup } from "@/types";
+import type { AutomationAction, AutomationProblem, AutomationVocabulary, AutomationVocabularyField, TagGroup } from "@/types";
 import { keeping, rolePerson } from "./actionModel";
+import { isUnder } from "./ruleModel";
 import { CardRefInput, DateSpecInput, PersonRefInput, TemplateInput, type Named, type RelationOption, type Variable } from "./refs";
 import type { SummaryLabels } from "./summary";
 import ValueInput, { type ValueInputProps } from "./ValueInput";
@@ -34,6 +35,8 @@ export interface FormEnv {
   subtypesOf: (typeKey: string) => Named[];
   relations: RelationOption[];
   disabled: boolean;
+  /** The problems of the rule: a field is painted red only when one sits under its own path. */
+  problems?: AutomationProblem[];
 }
 
 type T = (key: string, values?: Record<string, string | number>) => string;
@@ -53,6 +56,12 @@ const column = { display: "flex", flexDirection: "column", gap: 1.5 } as const;
 
 const set = (k: Kit, name: string, value: unknown) => k.onChange({ ...k.action, [name]: value });
 const str = (k: Kit, name: string) => (typeof k.action[name] === "string" ? (k.action[name] as string) : "");
+
+/** A parameter the vocabulary lists as required for this kind of action. */
+const req = (k: Kit, name: string) => !!k.env.vocabulary.actions.find((a) => a.kind === k.action.kind)?.required.includes(name);
+const bad = (k: Kit, name: string) => !!k.env.problems?.some((p) => isUnder(p.path, `${k.path}.${name}`));
+/** What every labelled input of a parameter takes: its asterisk and its red. */
+const flags = (k: Kit, name: string) => ({ required: req(k, name), error: bad(k, name) });
 
 const at = (k: Kit, name: string, node: ReactNode) => (
   <Box data-problem-path={`${k.path}.${name}`} sx={{ minWidth: 0 }}>
@@ -85,20 +94,25 @@ interface SelectProps {
   /** Leaves the choice empty on offer, named. */
   empty?: string;
   minWidth?: number;
+  required?: boolean;
+  error?: boolean;
 }
 
-function Select({ label, value, options, onChange, disabled, empty, minWidth = 220 }: SelectProps) {
+function Select({ label, value, options, onChange, disabled, empty, minWidth = 220, required, error }: SelectProps) {
+  const { t } = useTranslation("automations");
   // A value the list no longer holds stays on offer so the select never shows blank.
   const shown = keeping(
     options.map((o) => o.key),
     value,
-  ).map((key) => options.find((o) => o.key === key) ?? { key, label: "…" });
+  ).map((key) => options.find((o) => o.key === key) ?? { key, label: t("names.unavailable") });
   return (
     <TextField
       select
       size="small"
       label={label}
       value={value}
+      required={required}
+      error={error}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
       slotProps={{ select: { displayEmpty: empty !== undefined } }}
@@ -116,11 +130,10 @@ function Select({ label, value, options, onChange, disabled, empty, minWidth = 2
 
 interface Opts {
   multiline?: boolean;
-  required?: boolean;
   helperText?: string;
 }
 const template = (k: Kit, name: string, label: string, opts: Opts = {}) =>
-  at(k, name, <TemplateInput value={k.action[name]} onChange={(v) => set(k, name, v)} label={label} variables={templateVariables(k.env, k.t)} disabled={k.env.disabled} {...opts} />);
+  at(k, name, <TemplateInput value={k.action[name]} onChange={(v) => set(k, name, v)} label={label} variables={templateVariables(k.env, k.t)} disabled={k.env.disabled} {...flags(k, name)} {...opts} />);
 
 const person = (k: Kit, name: string) =>
   at(
@@ -129,6 +142,8 @@ const person = (k: Kit, name: string) =>
     <PersonRefInput
       value={k.action[name]}
       onChange={(v) => set(k, name, v)}
+      path={`${k.path}.${name}`}
+      required={req(k, name)}
       offered={k.env.vocabulary.person_refs}
       triggerKind={k.env.triggerKind}
       roles={k.env.roles}
@@ -144,6 +159,8 @@ const card = (k: Kit, name: string, allowed: string[] | undefined, cardType: str
     <CardRefInput
       value={k.action[name]}
       onChange={(v) => set(k, name, v)}
+      path={`${k.path}.${name}`}
+      required={req(k, name)}
       offered={k.env.vocabulary.card_refs}
       allowed={allowed}
       triggerKind={k.env.triggerKind}
@@ -155,11 +172,11 @@ const card = (k: Kit, name: string, allowed: string[] | undefined, cardType: str
     />,
   );
 
-const date = (k: Kit, name: string, label?: string, allowNone?: boolean) =>
-  at(k, name, <DateSpecInput value={k.action[name]} onChange={(v) => set(k, name, v)} label={label} allowNone={allowNone} disabled={k.env.disabled} />);
+const date = (k: Kit, name: string, label?: string, allowNone?: boolean, held: unknown = k.action[name]) =>
+  at(k, name, <DateSpecInput value={held} onChange={(v) => set(k, name, v)} label={label} allowNone={allowNone} disabled={k.env.disabled} {...flags(k, name)} />);
 
 const choice = (k: Kit, name: string, label: string, options: Named[], more: { minWidth?: number } = {}) =>
-  at(k, name, <Select label={label} value={str(k, name)} options={options} onChange={(v) => set(k, name, v)} disabled={k.env.disabled} {...more} />);
+  at(k, name, <Select label={label} value={str(k, name)} options={options} onChange={(v) => set(k, name, v)} disabled={k.env.disabled} {...flags(k, name)} {...more} />);
 
 const MODES: Record<string, [string, string][]> = {
   set_name: [
@@ -181,7 +198,7 @@ const MODES: Record<string, [string, string][]> = {
 const mode = (k: Kit) => choice(k, "mode", k.t("actions.how"), MODES[String(k.action.kind)].map(([key, text]) => ({ key, label: k.t(text) })));
 
 const relationSelect = (k: Kit, onPick: (key: string) => void) =>
-  at(k, "relation_type", <Select label={k.t("actions.relation")} value={str(k, "relation_type")} options={k.env.relations} onChange={onPick} disabled={k.env.disabled} minWidth={260} />);
+  at(k, "relation_type", <Select label={k.t("actions.relation")} value={str(k, "relation_type")} options={k.env.relations} onChange={onPick} disabled={k.env.disabled} minWidth={260} {...flags(k, "relation_type")} />);
 
 /** An owner is optional: a switch turns the choice of person on and off. */
 function owner(k: Kit) {
@@ -211,16 +228,21 @@ const fieldSelect = (k: Kit) => {
     .filter((f) => f.source === "attribute" && f.key)
     .map((f) => ({ key: f.key as string, label: k.env.labels.fieldNames[f.path] ?? k.t("sum.unknownField") }));
   const pick = (key: string) => k.onChange({ ...k.action, field: key, ...(k.action.kind === "set_field" ? { value: "" } : {}) });
-  return at(k, "field", <Select label={k.t("actions.field")} value={str(k, "field")} options={options} onChange={pick} disabled={k.env.disabled} />);
+  return at(k, "field", <Select label={k.t("actions.field")} value={str(k, "field")} options={options} onChange={pick} disabled={k.env.disabled} {...flags(k, "field")} />);
 };
 
-const VALUE_KINDS: Record<string, ValueInputProps["kind"]> = { boolean: "boolean", number: "number", date: "date", multiselect: "options" };
+const VALUE_KINDS: Record<string, ValueInputProps["kind"]> = { boolean: "boolean", number: "number", multiselect: "options" };
 
 /** The value a field is set to: the control its type needs, a text taking the same `{{…}}` values as any other text. */
 function fieldValue(k: Kit) {
   const field = attributeOf(k);
   if (!field) return null;
   if (field.type === "text") return template(k, "value", k.t("actions.text"));
+  if (field.type === "date") {
+    // A day stored the old way, as text, reads as the fixed day it is.
+    const held = typeof k.action.value === "string" && k.action.value ? { kind: "fixed", date: k.action.value } : k.action.value;
+    return date(k, "value", k.t("value.value"), false, held);
+  }
   const kind = VALUE_KINDS[field.type] ?? (field.options?.length ? "option" : "text");
   return at(
     k,
@@ -255,18 +277,21 @@ function relatedCard(k: Kit) {
             <Select label={k.t("actions.subtype")} value={str(k, "subtype")} options={subtypes} empty={k.t("actions.noSubtype")} disabled={k.env.disabled} onChange={(key) => set(k, "subtype", key || null)} />,
           )}
       </Box>
-      {template(k, "name_template", k.t("actions.newCardName"), { required: true })}
+      {template(k, "name_template", k.t("actions.newCardName"))}
       {template(k, "description_template", k.t("actions.newCardDescription"), { multiline: true })}
     </Box>
   );
 }
 
+/** The card type at the other end changes with the relation, so a card picked for the old one no longer fits. */
+const isNamedCard = (target: unknown) => (target as { kind?: string } | undefined)?.kind === "card";
+
 function linkRelation(k: Kit) {
   const other = k.env.relations.find((r) => r.key === k.action.relation_type)?.otherType;
   return (
     <Box sx={column}>
-      {relationSelect(k, (key) => set(k, "relation_type", key))}
-      {card(k, "target", ["card", "subject", "parent", "related", "trigger_card"], other)}
+      {relationSelect(k, (key) => k.onChange({ ...k.action, relation_type: key, ...(isNamedCard(k.action.target) ? { target: { kind: "card", card_id: "" } } : {}) }))}
+      {card(k, "target", ["card", "parent", "related", "trigger_card"], other)}
     </Box>
   );
 }
@@ -311,7 +336,7 @@ const riskChoices = (k: Kit, list: keyof AutomationVocabulary["risk"], ns: strin
 
 const createRisk = (k: Kit) => (
   <Box sx={column}>
-    {template(k, "title_template", k.t("actions.riskTitle"), { required: true })}
+    {template(k, "title_template", k.t("actions.riskTitle"))}
     {template(k, "description_template", k.t("actions.riskDescription"), { multiline: true })}
     <Box sx={row}>
       {choice(k, "category", k.t("actions.category"), riskChoices(k, "categories", "category"))}
@@ -325,7 +350,9 @@ const createRisk = (k: Kit) => (
 
 const updateRisk = (k: Kit) => (
   <Box sx={column}>
-    {template(k, "source_ref_template", k.t("actions.riskRef"), { required: true, helperText: k.t("actions.riskRefHelp") })}
+    <Typography variant="body2" color="text.secondary">
+      {k.t("actions.riskUpdateHelp")}
+    </Typography>
     {template(k, "title_template", k.t("actions.riskTitle"))}
     {template(k, "description_template", k.t("actions.riskDescription"), { multiline: true })}
     {owner(k)}
@@ -344,7 +371,7 @@ const stakeholder = (k: Kit) => (
 const textAction = (k: Kit) => (
   <Box sx={column}>
     <Box sx={row}>{mode(k)}</Box>
-    {template(k, "template", k.t("actions.text"), { multiline: k.action.kind === "set_description", required: k.action.kind === "set_name" })}
+    {template(k, "template", k.t("actions.text"), { multiline: k.action.kind === "set_description" })}
   </Box>
 );
 
@@ -374,7 +401,7 @@ const FORMS: Record<string, (k: Kit) => ReactNode> = {
   remove_stakeholder: stakeholder,
   create_todo: (k) => (
     <Box sx={column}>
-      {template(k, "description_template", k.t("actions.todoText"), { required: true })}
+      {template(k, "description_template", k.t("actions.todoText"))}
       {person(k, "assignee")}
       {date(k, "due", k.t("actions.dueDate"), true)}
       {hint(k)}
@@ -384,7 +411,7 @@ const FORMS: Record<string, (k: Kit) => ReactNode> = {
   update_risk: updateRisk,
   create_decision: (k) => (
     <Box sx={column}>
-      {template(k, "title_template", k.t("actions.decisionTitle"), { required: true })}
+      {template(k, "title_template", k.t("actions.decisionTitle"))}
       {template(k, "context_template", k.t("actions.context"), { multiline: true })}
     </Box>
   ),

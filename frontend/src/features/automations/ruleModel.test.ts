@@ -197,6 +197,21 @@ describe("clientProblems", () => {
       ["action_param_required", "actions[2].value"],
     ]);
   });
+  it("reports a stored action the caller cannot author, before Save, as the server would", () => {
+    const limited = { ...vocab, actions: vocab.actions.filter((a) => a.kind !== "assign_stakeholder") };
+    const of = (kind: string) =>
+      clientProblems(valid({ actions: [{ kind, role: "owner", assignee: { kind: "actor" } }] }), limited).map((p) => [p.code, p.path]);
+    expect(of("assign_stakeholder")).toEqual([["role_permission_required", "actions[0].kind"]]);
+    expect(of("webhook")).toEqual([["not_available", "actions[0].kind"]]);
+    expect(of("stop")).toEqual([]);
+  });
+  it("asks for the date of a fixed date, as the server does", () => {
+    const todo = (due: unknown) =>
+      codes(valid({ actions: [{ kind: "create_todo", description_template: "x", assignee: { kind: "actor" }, due }] }));
+    expect(todo({ kind: "fixed", date: "" })).toEqual([["action_param_required", "actions[0].due"]]);
+    expect(todo({ kind: "fixed", date: "2027-01-01" })).toEqual([]);
+    expect(todo({ kind: "today_plus", days: 3 })).toEqual([]);
+  });
   it("asks for the explicit confirmation of an archive action, as the server does", () => {
     const archive = (confirm: unknown) =>
       codes(valid({ actions: [{ kind: "archive_card", confirm, cascade_children: false }] }));

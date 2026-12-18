@@ -13,6 +13,7 @@ import type {
   AutomationVocabulary,
   AutomationVocabularyField,
 } from "@/types";
+import { ROLE_ACTIONS } from "./actionModel";
 
 const CHANGE_PREFIX = "change.";
 const DEFAULT_LIMITS: AutomationVocabulary["limits"] = {
@@ -163,6 +164,8 @@ export function valueKind(vocab: AutomationVocabulary, path: string, op: string)
   return SINGLE_KINDS[type] ?? "text";
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
 const blank = (v: unknown) =>
   v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
 
@@ -205,6 +208,11 @@ function checkGroup(
   });
 }
 
+/** The server wants an explicit true, not just a value (a missing one is already reported as required). */
+function checkArchive(a: AutomationAction, i: number, add: Add): void {
+  if (a.kind === "archive_card" && !blank(a.confirm) && a.confirm !== true) add("archive_confirm_required", `actions[${i}].confirm`);
+}
+
 function checkAction(
   a: AutomationAction,
   i: number,
@@ -213,15 +221,20 @@ function checkAction(
   add: Add,
 ): void {
   const spec = vocab?.actions.find((x) => x.kind === a.kind);
+  // The vocabulary lists what this caller may author: a stored action outside it is refused on save.
+  if (vocab && !spec) add(ROLE_ACTIONS.includes(a.kind) ? "role_permission_required" : "not_available", `actions[${i}].kind`);
   for (const p of spec?.required ?? []) {
     if (blank(a[p])) add("action_param_required", `actions[${i}].${p}`, { param: p });
   }
-  // The server wants an explicit true, not just a value (a missing one is already reported above).
-  if (a.kind === "archive_card" && !blank(a.confirm) && a.confirm !== true) add("archive_confirm_required", `actions[${i}].confirm`);
-  for (const [k, v] of Object.entries(a)) {
-    if (/template$/.test(k) && typeof v === "string" && v.length > limits.template_length) {
-      add("template_too_long", `actions[${i}].${k}`, { max: limits.template_length });
-    }
+  checkArchive(a, i, add);
+  for (const [k, v] of Object.entries(a)) checkParam(k, v, `actions[${i}].${k}`, limits, add);
+}
+
+/** A fixed date needs its day, and a text stays within the length the server accepts. */
+function checkParam(name: string, v: unknown, path: string, limits: Limits, add: Add): void {
+  if (isRecord(v) && v.kind === "fixed" && blank(v.date)) add("action_param_required", path, { param: name });
+  if (/template$/.test(name) && typeof v === "string" && v.length > limits.template_length) {
+    add("template_too_long", path, { max: limits.template_length });
   }
 }
 

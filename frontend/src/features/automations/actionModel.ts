@@ -54,7 +54,7 @@ const DEFAULTS: Record<string, () => AutomationAction> = {
     owner: null,
     target: null,
   }),
-  update_risk: () => ({ kind: "update_risk", source_ref_template: "", title_template: "", description_template: "", owner: null, target: null }),
+  update_risk: () => ({ kind: "update_risk", title_template: "", description_template: "", owner: null, target: null }),
   create_decision: () => ({ kind: "create_decision", title_template: "", context_template: "" }),
   stop: () => ({ kind: "stop" }),
 };

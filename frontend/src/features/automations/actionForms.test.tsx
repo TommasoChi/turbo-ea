@@ -20,6 +20,7 @@ import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import type { AutomationAction } from "@/types";
 import { defaultAction } from "./actionModel";
 import { ActionForm, type FormEnv } from "./actionForms";
+import { focusField } from "./focusField";
 import { formEnv } from "./formEnvFixture";
 import { vocabularyFixture } from "./vocabularyFixture";
 
@@ -225,12 +226,95 @@ describe("action forms", () => {
     expect(out().owner).toBeNull();
   });
 
-  it("update_risk: names the risk by a reference and changes what is filled in", async () => {
+  it("update_risk: asks for no reference, says which risk it updates, and keeps a stored one as it is", async () => {
     const user = userEvent.setup();
-    render(<Harness initial={defaultAction("update_risk")} />);
-    await user.type(screen.getByRole("textbox", { name: "Reference of the risk to update" }), "r-1");
+    const { unmount } = render(<Harness initial={defaultAction("update_risk")} />);
+    expect(defaultAction("update_risk")).not.toHaveProperty("source_ref_template");
+    expect(screen.queryByRole("textbox", { name: /Reference of the risk/ })).toBeNull();
+    expect(screen.getByText("Updates the risk this rule raised for the same card.")).toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "Risk title" }), "Now late");
-    expect(out()).toMatchObject({ kind: "update_risk", source_ref_template: "r-1", title_template: "Now late" });
+    expect(out()).toMatchObject({ kind: "update_risk", title_template: "Now late" });
+    expect(out()).not.toHaveProperty("source_ref_template");
+    unmount();
+    render(<Harness initial={{ ...defaultAction("update_risk"), source_ref_template: "old" }} />);
+    await user.type(screen.getByRole("textbox", { name: "Risk title" }), "x");
+    expect(out().source_ref_template).toBe("old");
+  });
+
+  it("marks what the vocabulary requires, and paints nothing red before a problem is reported", () => {
+    render(<Harness initial={defaultAction("create_decision")} />);
+    const title = screen.getByRole("textbox", { name: "Decision title" });
+    expect(title).toBeRequired();
+    expect(title).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("textbox", { name: "Context" })).not.toBeRequired();
+  });
+
+  it("marks a required select, a person and a card as required too", () => {
+    const { unmount } = render(<Harness initial={defaultAction("set_subtype")} />);
+    expect(screen.getByRole("combobox", { name: "Subtype" })).toHaveAttribute("aria-required", "true");
+    expect(screen.getByRole("combobox", { name: "Subtype" })).not.toHaveAttribute("aria-invalid", "true");
+    unmount();
+    const todo = render(<Harness initial={defaultAction("create_todo")} />);
+    expect(screen.getByRole("combobox", { name: "Who" })).toHaveAttribute("aria-required", "true");
+    todo.unmount();
+    render(<Harness initial={defaultAction("set_parent")} />);
+    expect(screen.getByRole("combobox", { name: "Which card" })).toHaveAttribute("aria-required", "true");
+  });
+
+  it("paints a field red only when a problem sits under its own path", () => {
+    const problems = [{ code: "action_param_required", path: "actions[0].title_template", params: {} }];
+    render(<Harness initial={defaultAction("create_decision")} env={formEnv({ problems })} />);
+    expect(screen.getByRole("textbox", { name: "Decision title" })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("textbox", { name: "Context" })).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("set_field on a date attribute: today, today plus days or a fixed day, as a date spec", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ kind: "set_field", field: "", value: "" }} />);
+    await choose(user, "Field", "Launch date");
+    await choose(user, "Value", "Today plus a number of days");
+    expect(out()).toEqual({ kind: "set_field", field: "launched", value: { kind: "today_plus", days: 30 } });
+    await choose(user, "Value", "A fixed date");
+    expect(out().value).toEqual({ kind: "fixed", date: "" });
+  });
+
+  it("link_relation: changing the relation empties a named card, and a rule's own card is not on offer", async () => {
+    const user = userEvent.setup();
+    const relations = [
+      { key: "uses", label: "uses IT Component", otherType: "ITComponent" },
+      { key: "runs", label: "runs Process", otherType: "Process" },
+    ];
+    render(<Harness initial={defaultAction("link_relation")} env={formEnv({ relations })} />);
+    await choose(user, "Relation", "uses IT Component");
+    await user.click(screen.getByRole("button", { name: "pick Card" }));
+    expect(out().target).toEqual({ kind: "card", card_id: "c1" });
+    await choose(user, "Relation", "runs Process");
+    expect(out()).toEqual({ kind: "link_relation", relation_type: "runs", target: { kind: "card", card_id: "" } });
+    await user.click(screen.getByRole("combobox", { name: "Which card" }));
+    expect(screen.queryByRole("option", { name: "This card" })).toBeNull();
+  });
+
+  it("a held key the list no longer has reads as no longer available, not as dots", () => {
+    render(<Harness initial={{ kind: "set_subtype", subtype: "gone" }} />);
+    expect(screen.getByRole("combobox", { name: "Subtype" })).toHaveTextContent("No longer available");
+  });
+
+  it("anchors the person's and the card's own inputs, for a problem to focus", () => {
+    const { container, unmount } = render(
+      <Harness initial={{ kind: "assign_stakeholder", role: "owner", assignee: { kind: "user", user_id: "" } }} />,
+    );
+    const user = container.querySelector('[data-problem-path="actions[0].assignee.user_id"]') as HTMLElement;
+    expect(user.querySelector("input")).not.toBeNull();
+    focusField("actions[0].assignee.user_id");
+    expect(user.contains(document.activeElement)).toBe(true);
+    unmount();
+    const rel = render(<Harness initial={{ kind: "set_parent", target: { kind: "related", relation_type: "" } }} />);
+    focusField("actions[0].target.relation_type");
+    expect(screen.getByRole("combobox", { name: "Relation" })).toHaveFocus();
+    rel.unmount();
+    render(<Harness initial={defaultAction("set_parent")} />);
+    focusField("actions[0].target.card_id");
+    expect(screen.getByRole("button", { name: "pick Card" })).toHaveFocus();
   });
 
   it("create_decision: a title and a context", async () => {

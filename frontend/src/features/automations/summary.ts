@@ -203,9 +203,20 @@ function dateText(spec: unknown, l: Ctx): string {
   return dateOnly(s.date, l);
 }
 
+const isDateSpec = (v: unknown) => typeof v === "object" && !!(v as { kind?: string }).kind;
+
+/** A date given as a spec: a fixed day is quoted like any value, today and today plus days read as they are. */
+function dateSpecValueText(spec: unknown, l: Ctx): string {
+  const s = spec as { kind?: string; date?: string };
+  if (s.kind !== "fixed") return dateText(spec, l);
+  const day = dateOnly(s.date, l);
+  return day === missing(l) ? day : quote(l, day);
+}
+
 /** A set_field value reads like a condition's: an option, card or user shows its name, never its key or id. */
 function fieldValueText(path: string, value: unknown, l: Ctx): string {
   if (value === "" || value == null) return missing(l);
+  if (isDateSpec(value)) return dateSpecValueText(value, l);
   const type = l.vocabulary?.fields.find((f) => f.path === path)?.type;
   if (type === "boolean") return typeof value === "boolean" ? quote(l, tOr(l, `common:labels.${value ? "yes" : "no"}`)) : missing(l);
   return valueText({ field: path, op: "is", value }, l) || quote(l, value);

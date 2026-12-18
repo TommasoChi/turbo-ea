@@ -39,10 +39,13 @@ interface PersonProps {
   roles: Named[];
   hasHierarchy: boolean;
   disabled?: boolean;
+  required?: boolean;
+  /** Where the input sits in the rule: its role and user inputs are anchored under it. */
+  path?: string;
 }
 
 /** A person: a named user, the holder of a role, the person who triggered the rule, or the holder of a role on the parent. */
-export function PersonRefInput({ value, onChange, offered, triggerKind, roles, hasHierarchy, disabled }: PersonProps) {
+export function PersonRefInput({ value, onChange, offered, triggerKind, roles, hasHierarchy, disabled, required, path }: PersonProps) {
   const { t } = useTranslation("automations");
   const ref = (value ?? {}) as PersonRef;
   const kinds = personKinds(offered, triggerKind, hasHierarchy, ref.kind);
@@ -54,7 +57,7 @@ export function PersonRefInput({ value, onChange, offered, triggerKind, roles, h
   );
   return (
     <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "flex-start" }}>
-      <TextField select size="small" label={t("refs.who")} value={ref.kind ?? ""} disabled={disabled} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 240 }}>
+      <TextField select size="small" required={required} label={t("refs.who")} value={ref.kind ?? ""} disabled={disabled} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 240 }}>
         {kinds.map((k) => (
           <MenuItem key={k} value={k}>
             {t(`refs.person.${k}`)}
@@ -62,16 +65,18 @@ export function PersonRefInput({ value, onChange, offered, triggerKind, roles, h
         ))}
       </TextField>
       {(ref.kind === "role_holder" || ref.kind === "parent_role_holder") && (
-        <TextField select size="small" label={t("refs.role")} value={ref.role ?? ""} disabled={disabled} onChange={(e) => onChange({ ...ref, role: e.target.value })} sx={{ minWidth: 180 }}>
-          {roleKeys.map((k) => (
-            <MenuItem key={k} value={k}>
-              {roles.find((r) => r.key === k)?.label ?? t("names.role")}
-            </MenuItem>
-          ))}
-        </TextField>
+        <Box data-problem-path={path && `${path}.role`}>
+          <TextField select size="small" required label={t("refs.role")} value={ref.role ?? ""} disabled={disabled} onChange={(e) => onChange({ ...ref, role: e.target.value })} sx={{ minWidth: 180 }}>
+            {roleKeys.map((k) => (
+              <MenuItem key={k} value={k}>
+                {roles.find((r) => r.key === k)?.label ?? t("names.role")}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Box>
       )}
       {ref.kind === "user" && (
-        <Box sx={{ minWidth: 240 }}>
+        <Box data-problem-path={path && `${path}.user_id`} sx={{ minWidth: 240 }}>
           <UserInput value={ref.user_id ?? ""} disabled={disabled} onChange={(id) => onChange({ ...ref, user_id: String(id) })} />
         </Box>
       )}
@@ -92,10 +97,13 @@ interface CardProps {
   cardType?: string;
   cardNames: Record<string, string>;
   disabled?: boolean;
+  required?: boolean;
+  /** Where the input sits in the rule: its card and relation inputs are anchored under it. */
+  path?: string;
 }
 
 /** A named card: the shared picker, or for a card the caller cannot read a neutral chip that is never looked up and goes back as it came. */
-function NamedCard({ value, cardType, cardNames, disabled, onChange }: Pick<CardProps, "cardType" | "cardNames" | "disabled"> & { value: AutomationCardRef; onChange: CardProps["onChange"] }) {
+function NamedCard({ value, cardType, cardNames, disabled, onChange, path }: Pick<CardProps, "cardType" | "cardNames" | "disabled" | "path"> & { value: AutomationCardRef; onChange: CardProps["onChange"] }) {
   const { t } = useTranslation("automations");
   // A card picked just now is named here before the sentence's own lookup has seen it.
   const [picked, setPicked] = useState<CardOption | null>(null);
@@ -112,7 +120,7 @@ function NamedCard({ value, cardType, cardNames, disabled, onChange }: Pick<Card
   const id = value.card_id ?? "";
   const named = picked?.id === id ? picked : { id, name: cardNames[id] ?? t("names.card"), type: cardType ?? "" };
   return (
-    <Box sx={{ minWidth: 260 }}>
+    <Box data-problem-path={path && `${path}.card_id`} sx={{ minWidth: 260 }}>
       <CardPicker
         size="small"
         types={cardType}
@@ -129,7 +137,7 @@ function NamedCard({ value, cardType, cardNames, disabled, onChange }: Pick<Card
 }
 
 /** A card: a named one, this card, its parent, a related card by relation type, or the other end of the triggering relation. */
-export function CardRefInput({ value, onChange, offered, allowed, triggerKind, relations, hasHierarchy, cardType, cardNames, disabled }: CardProps) {
+export function CardRefInput({ value, onChange, offered, allowed, triggerKind, relations, hasHierarchy, cardType, cardNames, disabled, required, path }: CardProps) {
   const { t } = useTranslation("automations");
   const ref = (value ?? {}) as AutomationCardRef;
   const kinds = cardKinds(allowed ? offered.filter((k) => allowed.includes(k)) : offered, triggerKind, hasHierarchy, relations.length, ref.kind);
@@ -137,22 +145,24 @@ export function CardRefInput({ value, onChange, offered, allowed, triggerKind, r
     onChange(kind === "card" ? { kind, card_id: "" } : kind === "related" ? { kind, relation_type: "" } : { kind });
   return (
     <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "flex-start" }}>
-      <TextField select size="small" label={t("refs.whichCard")} value={ref.kind ?? ""} disabled={disabled} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 240 }}>
+      <TextField select size="small" required={required} label={t("refs.whichCard")} value={ref.kind ?? ""} disabled={disabled} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 240 }}>
         {kinds.map((k) => (
           <MenuItem key={k} value={k}>
             {t(`refs.card.${k}`)}
           </MenuItem>
         ))}
       </TextField>
-      {ref.kind === "card" && <NamedCard value={ref} cardType={cardType} cardNames={cardNames} disabled={disabled} onChange={onChange} />}
+      {ref.kind === "card" && <NamedCard path={path} value={ref} cardType={cardType} cardNames={cardNames} disabled={disabled} onChange={onChange} />}
       {ref.kind === "related" && (
-        <TextField select size="small" label={t("refs.relation")} value={ref.relation_type ?? ""} disabled={disabled} onChange={(e) => onChange({ ...ref, relation_type: e.target.value })} sx={{ minWidth: 240 }}>
-          {relations.map((r) => (
-            <MenuItem key={r.key} value={r.key}>
-              {r.label}
-            </MenuItem>
-          ))}
-        </TextField>
+        <Box data-problem-path={path && `${path}.relation_type`}>
+          <TextField select size="small" required label={t("refs.relation")} value={ref.relation_type ?? ""} disabled={disabled} onChange={(e) => onChange({ ...ref, relation_type: e.target.value })} sx={{ minWidth: 240 }}>
+            {relations.map((r) => (
+              <MenuItem key={r.key} value={r.key}>
+                {r.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Box>
       )}
     </Box>
   );
@@ -172,10 +182,12 @@ interface DateProps {
   /** A date that may be left out (a due date): adds "None". */
   allowNone?: boolean;
   disabled?: boolean;
+  required?: boolean;
+  error?: boolean;
 }
 
 /** A date given as today, today plus a number of days, or a fixed day. */
-export function DateSpecInput({ value, onChange, label, allowNone, disabled }: DateProps) {
+export function DateSpecInput({ value, onChange, label, allowNone, disabled, required, error }: DateProps) {
   const { t } = useTranslation("automations");
   const spec = value as DateSpec | null | undefined;
   const kind = spec?.kind ?? "";
@@ -190,6 +202,8 @@ export function DateSpecInput({ value, onChange, label, allowNone, disabled }: D
         select
         size="small"
         label={label ?? t("dateSpec.kind")}
+        required={required}
+        error={error}
         value={kind}
         disabled={disabled}
         onChange={(e) => setKind(e.target.value)}
@@ -233,12 +247,13 @@ interface TemplateProps {
   variables: Variable[];
   multiline?: boolean;
   required?: boolean;
+  error?: boolean;
   disabled?: boolean;
   helperText?: string;
 }
 
 /** A text with `{{value}}` placeholders; the values it can use are chips that insert themselves where the caret is. */
-export function TemplateInput({ value, onChange, label, variables, multiline, required, disabled, helperText }: TemplateProps) {
+export function TemplateInput({ value, onChange, label, variables, multiline, required, error, disabled, helperText }: TemplateProps) {
   const { t } = useTranslation("automations");
   const input = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const text = typeof value === "string" ? value : "";
@@ -259,7 +274,8 @@ export function TemplateInput({ value, onChange, label, variables, multiline, re
         multiline={multiline}
         minRows={multiline ? 2 : undefined}
         disabled={disabled}
-        error={!!required && !text.trim()}
+        required={required}
+        error={error}
         helperText={helperText}
         inputRef={input}
         onChange={(e) => onChange(e.target.value)}

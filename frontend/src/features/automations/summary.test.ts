@@ -300,6 +300,13 @@ describe("summarize", () => {
     expect(set("launched", "2026-12-18", "de")).toContain("«18.12.2026»");
     expect(set("launched", "2026-02-30")).toContain("to «…»");
   });
+  it("words a relative or fixed date value of set_field", () => {
+    const set = (value: unknown) => summarize(draft({ actions: [{ kind: "set_field", field: "launched", value }] }), labels());
+    expect(set({ kind: "today" })).toContain("set Launch date to today");
+    expect(set({ kind: "today_plus", days: 30 })).toContain("set Launch date to 30 days from today");
+    expect(set({ kind: "fixed", date: "2026-12-18" })).toContain("set Launch date to «Dec 18, 2026»");
+    expect(set({ kind: "fixed", date: "" })).toContain("set Launch date to …");
+  });
   it("words a relation row as a sentence about the relation", () => {
     const row = (op: string, value: unknown = null) =>
       summarize(conds({ field: "relations.uses", op, value }), labels());

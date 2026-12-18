@@ -3,10 +3,11 @@ import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
+const shape = vi.hoisted(() => ({ hierarchy: true }));
 vi.mock("@/hooks/useMetamodel", () => ({
   useMetamodel: () => ({
     types: [
-      { key: "Application", label: "Application", has_hierarchy: true, stakeholder_roles: [{ key: "owner", label: "Owner" }], subtypes: [{ key: "businessApplication", label: "Business application" }], fields_schema: [] },
+      { key: "Application", label: "Application", has_hierarchy: shape.hierarchy, stakeholder_roles: [{ key: "owner", label: "Owner" }], subtypes: [{ key: "businessApplication", label: "Business application" }], fields_schema: [] },
       { key: "ITComponent", label: "IT Component", has_hierarchy: false, stakeholder_roles: [], subtypes: [], fields_schema: [] },
     ],
     relationTypes: [{ key: "uses", label: "uses", source_type_key: "Application", target_type_key: "ITComponent" }],
@@ -67,6 +68,7 @@ describe("ActionsEditor", () => {
     mockApi.reset();
     mockApi.on("get", "/users", []);
     touchedLog.mockClear();
+    shape.hierarchy = true;
   });
 
   it("says there is no action yet, and offers to add one", () => {
@@ -111,6 +113,15 @@ describe("ActionsEditor", () => {
     await user.click(screen.getByRole("button", { name: "Add action" }));
     expect(screen.getAllByRole("menuitem")).toHaveLength(1);
     expect(screen.getByRole("menuitem", { name: "Stop" })).toBeInTheDocument();
+  });
+
+  it("leaves set_parent out of the menu for a card type without a hierarchy, and keeps a stored one editable", async () => {
+    shape.hierarchy = false;
+    const { user } = show(<Harness initial={[{ kind: "set_parent", target: { kind: "card", card_id: "" } }]} />);
+    expect(within(card(1, "Set the parent")).getByRole("combobox", { name: "Which card" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(15);
+    expect(screen.queryByRole("menuitem", { name: "Set the parent" })).toBeNull();
   });
 
   it("moves an action up and down, keeping each one's form", async () => {
@@ -176,7 +187,16 @@ describe("ActionsEditor", () => {
     expect(locked.getByText(/needs the permission to grant roles/)).toBeInTheDocument();
     expect(locked.getByText("make «Ada Lovelace» the Owner")).toBeInTheDocument();
     expect(locked.queryByRole("combobox")).toBeNull();
-    expect(locked.queryByRole("button", { name: "Remove action 1" })).toBeNull();
+    expect(locked.queryByRole("button", { name: /Move action/ })).toBeNull();
+  });
+
+  it("lets a locked action be removed, and put back with Undo", async () => {
+    const stored = { kind: "assign_stakeholder", role: "owner", assignee: { kind: "user", user_id: "u1" } };
+    const { user } = show(<Harness initial={[stored, { kind: "stop" }]} />);
+    await user.click(within(card(1, "Assign a person")).getByRole("button", { name: "Remove action 1" }));
+    expect(kinds()).toEqual(["stop"]);
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(kinds()).toEqual(["assign_stakeholder", "stop"]);
   });
 
   it("lets someone who may grant roles edit the same action", () => {

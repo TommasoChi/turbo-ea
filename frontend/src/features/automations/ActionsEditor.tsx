@@ -58,17 +58,22 @@ interface CardProps {
   children: ReactNode;
 }
 
-function Controls({ index, count, onMove, onRemove }: Pick<CardProps, "index" | "count" | "onMove" | "onRemove">) {
+/** An action the caller cannot author is read-only: it can be taken out of the rule, never moved or changed. */
+function Controls({ index, count, locked, onMove, onRemove }: Pick<CardProps, "index" | "count" | "onMove" | "onRemove"> & { locked: boolean }) {
   const { t } = useTranslation("automations");
   const n = index + 1;
   return (
     <>
-      <IconButton size="small" aria-label={t("actions.moveUp", { n })} disabled={index === 0} onClick={() => onMove(-1)}>
-        <Glyph icon="arrow_upward" size={18} />
-      </IconButton>
-      <IconButton size="small" aria-label={t("actions.moveDown", { n })} disabled={index === count - 1} onClick={() => onMove(1)}>
-        <Glyph icon="arrow_downward" size={18} />
-      </IconButton>
+      {!locked && (
+        <>
+          <IconButton size="small" aria-label={t("actions.moveUp", { n })} disabled={index === 0} onClick={() => onMove(-1)}>
+            <Glyph icon="arrow_upward" size={18} />
+          </IconButton>
+          <IconButton size="small" aria-label={t("actions.moveDown", { n })} disabled={index === count - 1} onClick={() => onMove(1)}>
+            <Glyph icon="arrow_downward" size={18} />
+          </IconButton>
+        </>
+      )}
       <IconButton size="small" aria-label={t("actions.remove", { n })} onClick={onRemove}>
         <Glyph icon="delete" size={18} />
       </IconButton>
@@ -112,7 +117,7 @@ function ActionCard({ action, index, count, problems, authorable, canGrant, disa
         <Typography variant="subtitle2" component="h3" sx={{ flexGrow: 1 }}>
           {name}
         </Typography>
-        {!disabled && authorable && <Controls index={index} count={count} onMove={onMove} onRemove={onRemove} />}
+        {!disabled && <Controls index={index} count={count} locked={!authorable} onMove={onMove} onRemove={onRemove} />}
       </Box>
       {problems.length > 0 && <Problems problems={problems} />}
       {authorable ? (
@@ -186,9 +191,12 @@ export default function ActionsEditor({ actions, onChange, vocabulary, labels, s
         };
       }),
     disabled: !!disabled,
+    problems,
   };
 
   const offered = vocabulary.actions.filter((a) => canGrant || !ROLE_ACTIONS.includes(a.kind));
+  // A parent needs a hierarchy; a stored action of the kind stays editable.
+  const addable = offered.filter((a) => a.kind !== "set_parent" || env.hasHierarchy);
   const authorable = (kind: string) => offered.some((a) => a.kind === kind);
   const full = actions.length >= vocabulary.limits.max_actions;
 
@@ -257,7 +265,7 @@ export default function ActionsEditor({ actions, onChange, vocabulary, labels, s
       )}
       <Menu open={!!menu} anchorEl={menu} onClose={() => setMenu(null)} slotProps={{ list: { "aria-label": t("actions.menu"), dense: true }, paper: { sx: { maxHeight: 480, minWidth: 280 } } }}>
         {CATEGORIES.flatMap((cat) => {
-          const kinds = offered.filter((a) => a.category === cat);
+          const kinds = addable.filter((a) => a.category === cat);
           return kinds.length
             ? [
                 <ListSubheader key={`h-${cat}`}>{t(`actions.category.${cat}`)}</ListSubheader>,

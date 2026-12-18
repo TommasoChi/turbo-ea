@@ -103,7 +103,7 @@ export const vocabularyFixture: AutomationVocabulary = {
       kind: "update_risk",
       category: "governance",
       params: ["source_ref_template", "title_template", "description_template", "owner", "target"],
-      required: ["source_ref_template"],
+      required: [],
     },
     {
       kind: "create_decision",
