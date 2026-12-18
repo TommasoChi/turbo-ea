@@ -101,7 +101,7 @@ Defects found while reading, fixed by the port (each gets a regression test):
 | Channel on rows (`created_via` / `updated_via`) | `ext` | `automation` (a sixth value in `ORIGIN_VALUES`) |
 | To-do provenance | `external_source = "automations"` | `external_source = "automation"`, origin `automation` |
 | Risk provenance | `source_type = "extension"`, `source_ref = "automations:<hash>"` | `source_type = "automation"`, `source_ref = <hash>` |
-| Decision provenance | attributes `ext.automations.rule_id` / `.fire_key` | attributes `automation = {"rule_id", "fire_key"}`, written by the service only |
+| Decision provenance | attributes `ext.automations.rule_id` / `.fire_key` | attributes `automation = {"rule_id", "ref"}` (`ref` = the hashed fire key), written by the service only |
 | Logger | `ext.automations` | `app.services.automations` |
 | i18n | one bundled `i18n.js` with ten locale maps | namespace `automations` (`frontend/src/i18n/locales/{locale}/automations.json`), `nav` key `admin.automations` |
 
@@ -188,7 +188,7 @@ The event bus publishes before the writer commits. The worker therefore reads th
 
 **Caps.** The extension's pacing existed to stay under limits core imposes on extensions; those limits do not apply to core code, so `pacing.py` is not ported. What remains: the per-scan card cap (setting, default 2,000, 100 to 20,000), the batch rotation at 400 writes, the bounded intake queue, one worker for events, and the lifecycle fast path's own budget (200 cards a pass, 400 a minute).
 
-**Jobs.** Run now and test runs are background jobs polled by the UI (`202` with a job id, `GET /automations/jobs/{id}`), kept in memory for 15 minutes, one running job per rule. A restart forgets jobs; the UI says "Lost track of this run" (as today). A job is started from a request and would inherit its context variables: it starts in a fresh context (`contextvars.Context()`), so the request's batch, endpoint and impersonation stamps never reach the rule's events. The cards a person-started job may touch are worked out in the request, before the job starts, with the caller's effective identity at that moment (the impersonated role, when an admin is impersonating).
+**Jobs.** Run now and test runs are background jobs polled by the UI (`202` with a job id, `GET /automations/jobs/{id}`), kept in memory for 15 minutes, one running job per rule. A restart forgets jobs; the UI says "Lost track of this run" (as today). A job is started from a request and would inherit its context variables: it starts in a fresh context (`contextvars.Context()`), so the request's batch, endpoint and impersonation stamps never reach the rule's events. The read scope of a person-started job is built in the request, before the job starts, with the caller's effective identity at that moment (the impersonated role, when an admin is impersonating); it is a frozen value that holds no session, and the job applies it to each page of cards it reads.
 
 **Single process.** The job registry, the dirty set, the intake queue and the "already scanned this minute" map live in the backend process. This matches core's existing in-process state; the manual and the rule file say so.
 
@@ -204,7 +204,7 @@ All calls go through `gateway.py`.
 | `archive_card` | `card_write_service.resolve_archive_delete_set` + `archive_card_set` |
 | `set_tags` | `tag_service.set_card_tags` |
 | `assign_stakeholder`, `remove_stakeholder` | the stakeholder sequence the SDK bridge uses today (locks, role check, idempotence, event, rescore, last-required-holder guard), extracted into `stakeholder_service.assign` / `remove` so the bridge and Automations share one implementation |
-| `create_todo` | `todo_service.create_todo` with `TodoActor(user_id=None, display_name=...)`, `external_source="automation"`, `external_ref=<fire key>` |
+| `create_todo` | `todo_service.create_todo` with `TodoActor(user_id=None, display_name=...)`, `external_source="automation"`, `external_ref=<hashed fire key>` |
 | `create_risk`, `update_risk` | `risk_service.create_risk`, `link_cards`, `sync_owner_todo`, `publish_risk_event`; `source_type="automation"` |
 | `create_decision` | `adr_service.create_decision` (always a draft; a rule never signs or transitions) |
 | `notify` | `notification_service.deliver_notification_batch`, type `automation_notice` |
@@ -221,7 +221,7 @@ Core changes that follow from the table:
 - **Stakeholder assign / remove** extracted into `stakeholder_service` (`stakeholder_service` has no such functions today; the sequence lives in the SDK bridge).
 - **Decision attribute `automation`**: `adr_service.create_decision` already accepts any attributes; the REST route keeps refusing non-`ext.*` keys from clients, so only the service can set it. It is the first decision attribute core owns. `duplicate` and `revise` copy `attributes`; they drop the `automation` key, so a copy is never mistaken for the decision a run created. `test_workspace_io_id_bearing_columns.py` allow-lists `("Adrs", "attributes")` as "an extension's own bag"; its reason is rewritten to cover the core key too (the rule id is preserved by transfer; the fire key only matters for a retry on the instance that ran it, so it is left as it is). That edits a guard's reason map: the `guard-change-approved` label.
 
-Idempotence is kept: the *fire key* (`<rule id>:<card id>:<episode>`) is the to-do's `external_ref`, the risk's `source_ref` (hashed) and the decision's `automation.fire_key`, so a retried run finds what it already created.
+Idempotence is kept: the *fire key* (`<rule id>:<card id>:<episode>`) is stored **hashed** (40 hex characters) as the to-do's `external_ref`, the risk's `source_ref` and the decision's `automation.ref`, so a retried run finds what it already created. It is never stored as it is: it contains the card's id, and to-dos and decisions are returned to people who may not read that card.
 
 ### API
 
@@ -524,8 +524,11 @@ Decisions the agent took where the owner or the code left a choice. Each can be 
 26. The Admin role is the only one that gets the three permissions by default; `automations.manage` lets its holder make rules change any card.
 27. Batches rotate at 400 writes, the extension's value.
 
-28. `create_todo` and `sync_owner_todo` gain an optional list to defer their notifications, so a rule never sends e-mail with a database session open.
-29. A Run now or test-run job starts in a clean context, and the cards it may touch are fixed in the request that started it.
+28. `create_todo`, `sync_owner_todo` and `create_risk` gain an optional list to defer their notifications, so a rule never sends e-mail with a database session open.
+29. A Run now or test-run job starts in a clean context, and the read scope that limits its cards is fixed in the request that started it.
+30. The fire key is stored only as a hash on to-dos, risks and decisions (plan review, 18 December 2026: the plain key would give a card's id to people who cannot read the card).
+31. The Automations settings are instance-local: their keys join `INSTANCE_LOCAL_GENERAL_KEYS`, so workspace transfer never carries them.
+32. The origin chip for `automation` uses the icon `bolt`; `smart_toy` stays the menu icon and is already the MCP origin's icon.
 
 Builder check (18 December 2026): two rounds, each by a fresh `spec-plan-reviewer`. Round 1: four blocking findings and sixteen corrections. Round 2, on the corrected text: five blocking findings and seven corrections, all about how existing core code behaves, none about the design. All applied above. None needed the owner beyond the PR count. The corrections of round 2 have not been re-read; the plan review checks them again against the code.
 ## Feature map coverage

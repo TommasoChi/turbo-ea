@@ -8,6 +8,8 @@
 
 **Tech Stack:** FastAPI, SQLAlchemy async ORM, Alembic, pytest; React 19, MUI 6, AG Grid, Vitest, Playwright; MkDocs.
 
+**Status:** reviewed against the spec and the code by a fresh `spec-plan-reviewer` on 18 December 2026 (6 blocking findings, 13 corrections, all applied; the applied text was not re-read). Not yet seen by the owner.
+
 **Spec:** `docs/superpowers/specs/2026-12-18-automations-core-design.md` (approved 18 December 2026). This plan covers the row "PR 1" of its "PR split". PR 2, 3 and 4 get their own plans.
 
 **Reference source (read-only, never copied into the repo as a file, never committed):** the vendor extension, called `SRC` below:
@@ -28,7 +30,8 @@
 - PR 1 offers these actions only: `set_field`, `clear_field`, `set_lifecycle_date`, `set_subtype`, `set_parent`, `set_name`, `set_description`, `set_tags`, `create_related_card`, `link_relation`, `archive_card`, `assign_stakeholder`, `remove_stakeholder`, `create_todo`, `create_risk`, `update_risk`, `create_decision`, `stop`. Triggers: the eight kinds except `maintain`. Subjects: card types only (no surveys).
 - Frontend: TypeScript, MUI 6, tokens from `theme/tokens.ts`, `MaterialSymbol` icons, `api.*` client, request hooks (`useApiQuery`, `useAbortableEffect`), `CardPicker` / `CardMultiPicker`, entity-aware label hooks, `LinkifiedText` for free text, no pinned labels. English strings only, in `frontend/src/i18n/locales/en/`; no other locale file is opened.
 - Wording (spec, "Wording"): Activity, Test run, On / Paused, Act once per card, Check again every night, Let it act again, Include cards it already acted on, Schedule with next-run preview.
-- Never lower a guard: the two guard edits this PR needs (`NOT_AN_ADMIN_ACTION`, the `Adrs.attributes` reason in `test_workspace_io_id_bearing_columns.py`) are listed in Task 26 for the owner's `guard-change-approved` label.
+- Never lower a guard: the guard edits this PR needs (`NOT_AN_ADMIN_ACTION`, `UNMAPPED_PARAMS` in the sentinel sweep, the `Adrs.attributes` reason in `test_workspace_io_id_bearing_columns.py`) are listed in Task 26 for the owner's `guard-change-approved` label.
+- The fire key (`<rule id>:<card id>:<episode>`) is never stored on a to-do, a risk or a decision: only its hash is (`episodes.short_ref`).
 - Version: `/VERSION` 2.247.0 → 2.248.0, with a `## [2.248.0] - <date>` heading in `CHANGELOG.md`.
 
 ## Review Focus
@@ -60,10 +63,9 @@ Backend, new:
 | `.../intake.py` | Bus relay and worker |
 | `.../schedule.py` | The minute tick |
 | `.../settings.py` | The feature's settings (names, defaults, clamps) |
-| `.../audit.py` | Builds audit `items` for a rule edit |
 | `backend/app/services/seed_demo_automations.py` | Demo rules and example runs |
 
-Backend, changed: `models/__init__.py`, `models/provenance.py`, `core/permissions.py`, `api/v1/router.py`, `api/v1/cards.py`, `main.py`, `services/event_bus.py`, `services/todo_service.py`, `services/risk_service.py`, `schemas/risk.py`, `services/stakeholder_service.py`, `services/extensions/data_service.py`, `services/rollback_service.py`, `services/adr_service.py`, `services/audit_log.py` (item kinds), `docs/api/openapi.json`.
+Backend, changed: `models/__init__.py`, `models/provenance.py`, `core/permissions.py`, `api/v1/router.py`, `api/v1/cards.py`, `main.py`, `services/event_bus.py`, `services/todo_service.py`, `services/risk_service.py`, `schemas/risk.py`, `services/stakeholder_service.py`, `services/extensions/data_service.py`, `services/rollback_service.py`, `services/adr_service.py`, `services/audit_changes.py` (item kinds and builder), `services/workspace_io/secrets.py`, `docs/api/openapi.json`.
 
 Frontend, new (`frontend/src/features/automations/`), each with a `*.test.ts(x)` beside it: `api.ts`, `useVocabulary.ts`, `ruleModel.ts`, `summary.ts`, `schedule.ts`, `AutomationsLayout.tsx`, `RulesPage.tsx`, `RuleCard.tsx`, `TurnOnDialog.tsx`, `RuleEditorPage.tsx`, `WhenStep.tsx`, `SchedulePicker.tsx`, `ConditionBuilder.tsx`, `ValueInput.tsx`, `refs.tsx`, `ActionsEditor.tsx`, `actionForms.tsx`, `PlainWordsPanel.tsx`, `useJob.ts`, `TestRunDialog.tsx`, `RunNowDialog.tsx`, `ActivityPage.tsx`, `RunDetailDialog.tsx`, `SettingsPage.tsx`; `frontend/src/i18n/locales/en/automations.json`.
 
@@ -84,7 +86,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Agent:** backend-dev. **Rules to read:** `db-sessions-events-audit.md`, `api-contracts.md`.
 
-**Files:** Modify `backend/app/models/provenance.py`, `backend/app/services/event_bus.py`, `backend/app/api/v1/cards.py` (the `created_via` query pattern). Test: `backend/tests/services/test_event_bus.py`, `backend/tests/api/test_cards_origin_filter.py` (new).
+**Files:** Modify `backend/app/models/provenance.py`, `backend/app/services/event_bus.py`, `backend/app/api/v1/cards.py` (the `created_via` query pattern and the filter's description text beside it). Test: `backend/tests/services/test_event_bus.py`, `backend/tests/api/test_cards_origin_filter.py` (new).
 
 **Interfaces — Produces:**
 - `provenance.ORIGIN_VALUES = ("web", "mcp", "api", "ext", "system", "automation")`
@@ -104,7 +106,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Interfaces — Produces:**
 - `async def get_keys(db: AsyncSession, names: Sequence[str]) -> dict[str, Any]` — one SELECT of the named top-level keys; a missing key is absent from the result.
-- `async def set_keys(db: AsyncSession, values: Mapping[str, Any]) -> None` — one UPDATE using JSONB `||` (the statement shape of `relation_lifecycle_sweep.py` and `ppm_timeline.py`); a value of `None` removes the key; flushes, never commits.
+- `async def set_keys(db: AsyncSession, values: Mapping[str, Any]) -> None` — one UPDATE using JSONB `||` (the statement shape of `relation_lifecycle_sweep.py` and `ppm_timeline.py`); a value of `None` removes the key; flushes, never commits. `||` alone would store a JSON `null`, so the statement is `(general_settings - <removed keys>) || <set values>`.
 
 - [ ] **Step 1: tests.** `test_set_keys_leaves_other_keys_alone` (seed the blob with `{"a": 1}`, set `{"b": 2}`, blob is `{"a": 1, "b": 2}`); `test_set_keys_none_removes`; `test_get_keys_returns_only_named`; `test_concurrent_writers_do_not_lose_keys` (two sessions each set a different key, both survive after both commit).
 - [ ] **Step 2:** run `./scripts/test.sh tests/services/test_general_settings.py` — fails, module missing.
@@ -115,15 +117,15 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Agent:** backend-dev. **Rules:** `surveys.md`, `risk-register.md`, `db-sessions-events-audit.md`.
 
-**Files:** Modify `backend/app/services/todo_service.py`, `backend/app/services/risk_service.py`, `backend/app/schemas/risk.py`, `backend/app/services/rollback_service.py`. Tests: `tests/services/test_todo_service.py`, `tests/services/test_risk_service.py`, `tests/services/test_rollback_service.py`, `tests/services/test_db_session_holding.py`. If `risks.source_type` or the to-do origin has a database CHECK or enum, add the value in migration 226 (Task 6) and say so in the report.
+**Files:** Modify `backend/app/services/todo_service.py`, `backend/app/services/risk_service.py`, `backend/app/schemas/risk.py`, `backend/app/services/rollback_service.py`. Tests: `tests/services/test_todo_service.py`, `tests/services/test_risk_service.py`, `tests/services/test_rollback_service.py`, `tests/services/test_db_session_holding.py`. Neither `risks.source_type` nor the to-do origin has a database CHECK or enum, so no migration is needed for the new values.
 
 **Interfaces — Produces:**
 - `TODO_ORIGINS` gains `"automation"`; `derive_origin` returns it when `external_source == "automation"`, tested **before** the branch that returns `"extension"`.
-- `create_todo(..., deferred_notifications: list | None = None)` and `sync_owner_todo(..., deferred_notifications: list | None = None)`: when a list is given, the notification payloads are appended to it (the shape `card_write_service.update_card` already uses) instead of calling `create_notification`; `None` keeps today's behaviour.
+- `create_todo(..., deferred_notifications: list | None = None)`, `sync_owner_todo(..., deferred_notifications: list | None = None)` and `create_risk(..., deferred_notifications: list | None = None)` (which passes it to the `sync_owner_todo` it calls and to its own `risk_assigned` notification): when a list is given, the notification payloads are appended to it (the shape `card_write_service.update_card` already uses) instead of calling `create_notification`; `None` keeps today's behaviour.
 - `SourceLiteral` and `SOURCE_VALUES` gain `"automation"`; the source coercion in `risk_service.py` accepts it.
 - `rollback_service._plan_todo_created` also plans the delete when the event's `data["origin"] == "automation"`, under the same two conditions as today (to-do still open, not `is_system`).
 
-- [ ] **Step 1: tests.** `test_derive_origin_automation` (external_source `automation`, no creator → `automation`; external_source `foo` → `extension`, unchanged). `test_create_todo_defers_notification` (list given: nothing sent, list has one payload for the assignee). `test_sync_owner_todo_defers_notification`. `test_create_risk_accepts_automation_source`. `test_rollback_deletes_open_automation_todo`, `test_rollback_keeps_completed_automation_todo`, `test_rollback_keeps_person_todo` (origin `web`: still declined). In `test_db_session_holding.py`: `test_automation_todo_notification_sent_after_commit` is added in Task 10, not here.
+- [ ] **Step 1: tests.** `test_derive_origin_automation` (external_source `automation`, no creator → `automation`; external_source `foo` → `extension`, unchanged). `test_create_todo_defers_notification` (list given: nothing sent, list has one payload for the assignee). `test_sync_owner_todo_defers_notification`. `test_create_risk_defers_notification` (list given: no `risk_assigned` sent, the list holds it). `test_create_risk_accepts_automation_source`. `test_rollback_deletes_open_automation_todo`, `test_rollback_keeps_completed_automation_todo`, `test_rollback_keeps_person_todo` (origin `web`: still declined). In `test_db_session_holding.py`: `test_automation_todo_notification_sent_after_commit` is added in Task 10, not here.
 - [ ] **Step 2:** run the three service test files — the new tests fail.
 - [ ] **Step 3:** implement.
 - [ ] **Step 4:** green; also run `tests/api/test_todos.py tests/api/test_risks.py` unchanged and green. Ruff. Commit `Let to-dos and risks carry the automation origin`.
@@ -134,12 +136,13 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Files:** Modify `backend/app/services/stakeholder_service.py`, `backend/app/services/extensions/data_service.py` (`ExtensionData.assign_stakeholder` / `remove_stakeholder` call the new functions). Test: `tests/services/test_stakeholder_service.py`.
 
-**Interfaces — Produces** (flush, never commit; raise `ValueError` subclasses the callers translate):
-- `async def assign_stakeholder(db, *, card_id: uuid.UUID, user_id: uuid.UUID, role: str, actor_id: uuid.UUID | None) -> bool` — `True` when a row was added, `False` when it already existed.
-- `async def remove_stakeholder(db, *, card_id: uuid.UUID, user_id: uuid.UUID, role: str, actor_id: uuid.UUID | None) -> bool` — `True` when a row was removed; refuses to remove the last eligible holder of a required role (the existing guard).
-- The body is the sequence the bridge runs today (locks, `roles_for_type` check, `find_assignment`, event, rescore), moved, not rewritten.
+**Interfaces — Produces** (flush, never commit; raise `StakeholderWriteError(ValueError)`, which the bridge turns into `ExtensionDataError` with the same message, as it does for `tag_service.TagWriteError`):
+- `async def assign_stakeholder(db, *, card_id: uuid.UUID, user_id: uuid.UUID, role: str, actor_id: uuid.UUID | None, check_card_type: Callable[[str], None], event_extra: dict | None = None) -> tuple[Stakeholder, bool]` — the row (existing or new) and whether it was created.
+- `async def remove_stakeholder(db, *, card_id: uuid.UUID, user_id: uuid.UUID, role: str, actor_id: uuid.UUID | None, check_card_type: Callable[[str], None], event_extra: dict | None = None) -> bool` — `True` when a row was removed; refuses to remove the last eligible holder of a required role (the existing guard).
+- `check_card_type` is called with the card's type at each point where the bridge calls `_require_organization_admin` today (before and after the locks); the bridge passes that method, the Automations gateway passes a function that refuses `Organization`. `event_extra` is merged into the event as `extra=` (the bridge passes `{"ext": key}`, the gateway nothing).
+- The body is the sequence in `ExtensionData.assign_stakeholder` / `remove_stakeholder` (`data_service.py`, the two `op` closures), moved, not rewritten; the bridge keeps id parsing, `_to_ext_stakeholder` and `_write`.
 
-- [ ] **Step 1: tests.** `test_assign_is_idempotent`, `test_assign_refuses_role_not_on_type`, `test_remove_refuses_last_required_holder`, `test_assign_publishes_event_and_rescores`.
+- [ ] **Step 1: tests.** `test_assign_is_idempotent`, `test_assign_refuses_role_not_on_type`, `test_remove_refuses_last_required_holder`, `test_assign_publishes_event_and_rescores`, `test_check_card_type_refusal_writes_nothing`, `test_event_extra_reaches_the_event`.
 - [ ] **Step 2:** run `./scripts/test.sh tests/services/test_stakeholder_service.py` — fails, functions missing.
 - [ ] **Step 3:** move the sequence; make the bridge call it.
 - [ ] **Step 4:** green; `tests/services/test_extension_card_context_bridge.py` passes **unchanged**. Ruff. Commit `Share stakeholder assign and remove between the bridge and core`.
@@ -159,7 +162,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Agent:** backend-dev. **Rules:** `workspace-transfer.md`, `settings-and-seed.md`.
 
-**Files:** Create the three model files and `backend/alembic/versions/226_automations_core.py`; modify `backend/app/models/__init__.py`, `backend/app/core/permissions.py`. Tests: `tests/services/test_alembic_226_automations_core.py` (pattern of the nearest existing `test_alembic_*`), `tests/core/test_permission_keys_guard.py` (existing).
+**Files:** Create the three model files and `backend/alembic/versions/226_automations_core.py`; modify `backend/app/models/__init__.py`, `backend/app/core/permissions.py`. Tests: `tests/services/test_alembic_226_automations_core.py` (pattern of the nearest existing `test_alembic_*`), `tests/services/test_permission_keys_guard.py` (existing).
 
 **Interfaces — Produces:**
 - `AutomationRule` (`automations_rules`): `id`, `name String(200)`, `description Text default ""`, `subject_type String(100)`, `enabled Boolean server_default false`, `definition JSONB` (`{"trigger", "conditions", "actions", "options"}`), `template_key String(100) null`, `last_run_at`, `last_outcome String(20) null`, `created_by` / `updated_by` (FK `users.id`, `SET NULL`), timestamps.
@@ -179,7 +182,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Files:** Create `conditions.py`, `templating.py`, `episodes.py`, `batching.py`, `cron.py`, `jobs.py` under `backend/app/services/automations/`, each ported from the file of the same name in `SRC/backend/turbo_ext_automations/`. Tests ported to `backend/tests/services/automations/`: `test_conditions.py`, `test_templating.py`, `test_episodes.py`, `test_batching.py`, `test_cron.py`, `test_jobs.py`, with normal imports (`from app.services.automations import conditions`) instead of the stub package in `SRC/backend/tests/conftest.py`.
 
-**Interfaces — Produces:** the public functions of each vendor module, same names and behaviour (`conditions.evaluate`, `conditions.fingerprint`, `conditions.requirements`, `templating.render`, `episodes.should_release`, `batching.needs_batch`, `batching.writes_in`, `cron.validate`, `cron.matches`, `jobs` registry with `JobBusy`). `pacing.py` is **not** ported.
+**Interfaces — Produces:** the public functions of each vendor module, same names and behaviour (for example `conditions.evaluate`, `evaluate_row`, `fingerprint`, `read_field`, `current_phase`; `episodes.short_ref`; the `jobs` registry with `JobBusy`). The names are whatever each vendor module exports: nothing is renamed, added or dropped, so the ported tests call them unchanged. `pacing.py` is **not** ported.
 
 - [ ] **Step 1:** port the six test files; no assertion is weakened.
 - [ ] **Step 2:** run `./scripts/test.sh tests/services/automations` — import errors.
@@ -197,7 +200,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 - `validate_rule(rule: dict, meta: Metamodel, *, available_actions: frozenset[str], available_triggers: frozenset[str]) -> list[Problem]` and `rule_warnings(rule, meta, others) -> list[Problem]`.
 - `RELEASED_ACTIONS: frozenset[str]` = the 18 kinds of Global Constraints; `RELEASED_TRIGGERS: frozenset[str]` = the eight kinds except `maintain`; `SURVEY_SUBJECT_RELEASED = False`. A kind outside them is refused with code `not_available`. These replace the extension's grant gating (`ACTION_GRANTS`, the `grants` argument); later PRs grow the sets.
 - `action_kinds_available(*, can_grant_roles: bool) -> list[str]`: the released kinds, minus the two stakeholder actions without `automations.grant_roles`.
-- `vocabulary(meta, subject_type, *, can_grant_roles) -> dict`: trigger kinds, the field catalogue for the type (path, type, label key or metamodel label, options), `operators` per field type, `no_value_ops`, `list_value_ops`, `int_value_ops`, action kinds with their parameter list, person-ref and card-ref kinds, risk vocabularies, limits.
+- `vocabulary(meta, subject_type, *, can_grant_roles) -> dict`: trigger kinds, the field catalogue for the type (path, type, label key or metamodel label, options), `operators` per field type, `no_value_ops`, `list_value_ops`, `int_value_ops`, action kinds with their parameter list, person-ref and card-ref kinds, risk vocabularies, limits. The vendor `model.py` has no such function: its sources are the tables the vendor frontend mirrors by hand in `SRC/frontend/src/ruleModel.js` (`CARD_FIELDS`, `OPERATORS`, `ATTRIBUTE_TYPES`, `NO_VALUE_OPS`, …), which must equal the constants of `model.py`, and the capabilities payload in `SRC/backend/turbo_ext_automations/routes.py` (around line 218). The backend becomes the one source; a test asserts every operator the validator accepts for a field type is in the vocabulary and the reverse.
 - Changes from the vendor file: option `chained` removed (a stored `chained` key is ignored and dropped on save); `EOL_SOURCES = ("api", "manual", "custom")`; a rule whose `subject_type` is `Organization` gets the warning code `organization_needs_admin`; every English sentence the validator returned becomes a code. The code list is fixed in this task and exported as `PROBLEM_CODES: frozenset[str]` (Task 16 writes one i18n key per code and a test compares the two sets).
 
 - [ ] **Step 1:** port `test_model.py`; each assertion on a sentence becomes an assertion on `(code, path)`; add `test_chained_is_dropped`, `test_eol_source_custom_is_valid`, `test_unreleased_action_is_refused` (a rule with `notify` → `not_available`), `test_maintain_trigger_is_refused_in_this_release`, `test_organization_subject_warns`, `test_every_problem_the_validator_can_return_is_in_problem_codes`.
@@ -226,17 +229,19 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Agent:** backend-dev. **Rules:** `card-read-scope.md`, `relations.md`, `db-sessions-events-audit.md`, `risk-register.md`, `surveys.md`.
 
-**Files:** Create `backend/app/services/automations/gateway.py`, `backend/app/services/automations/settings.py`, `backend/tests/services/automations/test_gateway.py`; add one test to `tests/services/test_db_session_holding.py`.
+**Files:** Create `backend/app/services/automations/gateway.py`, `backend/app/services/automations/settings.py`, `backend/tests/services/automations/test_gateway.py`; modify `backend/app/services/workspace_io/secrets.py`; add one test to `tests/services/test_db_session_holding.py`.
 
 **Interfaces — Produces.** The gateway offers what the vendor engine and actions called on the SDK context, with the same call names and the same return fields, so their port is a rename (`ctx.data.x` → `gateway.x`). Return values are frozen dataclasses defined in `gateway.py` (`CardData`, `RelationData`, `StakeholderData`, `EolData`, `TodoData`, `RiskData`, `DecisionData`, `BatchHandle`) with the fields the vendor code reads from the SDK's wire shapes; nothing is imported from `app.services.extensions`. The pattern to follow (read, do not import) is `ExtensionData._write` and `open_batch` in `services/extensions/data_service.py`.
 - Reads, each in its own short session: `card_types()`, `relation_types()`, `tag_groups()`, `get_card(card_id)`, `get_cards(ids, *, include_archived=False)`, `search_cards(card_type, *, page, page_size, scope=None)` (active cards of non-hidden types, ordered by name then id; `scope` narrows to what a person can read), `get_relations(card_id)` (in effect today, through `lifecycle_in_effect_sql`), `get_stakeholders_for(card_ids)`, `get_eol_status(card_ids)` (ids read in a session that closes before `resolve_eol_statuses` fetches), `get_card_tags(card_id)`, `get_user(user_id)`.
 - `batch(rule: dict, *, label: str) -> AsyncContextManager[BatchHandle]`: creates one mutation batch (`tool_name="automation"`, `origin="automation"`, `actor=None`, summary with `rule_id`, `rule_name`, `label`), sets `request_batch_id`, `request_origin="automation"` and `request_automation` for its body, and deletes the batch on exit when it recorded no write.
-- Writes, each in its own short session inside the batch context, `dry_run: bool` on every one (validate, then roll back, no event): `create_card`, `update_card(card_id, patch)` (reads the current `attributes` under the row lock and sends the merged dict; a `None` value deletes the key), `archive_card(card_id, *, cascade_children)`, `upsert_relation`, `set_card_tags(card_id, tag_ids, mode)`, `assign_stakeholder`, `remove_stakeholder` (Task 4), `find_todo(external_ref)`, `create_todo` (`external_source="automation"`, `external_ref=<fire key>`), `find_risk_by_source_ref`, `create_risk` (`source_type="automation"`), `update_risk` (title, description, owner, target date, added cards; never a status), `create_decision` (draft; `attributes={"automation": {"rule_id", "fire_key"}}`), `find_decision(fire_key)` (ignores rows that are a revision or a duplicate).
+- Writes, each in its own short session inside the batch context, `dry_run: bool` on every one (validate, then roll back, no event): `create_card`, `update_card(card_id, patch)` (reads the current `attributes` under the row lock and sends the merged dict; a `None` value deletes the key), `archive_card(card_id, *, cascade_children)`, `upsert_relation`, `set_card_tags(card_id, tag_ids, mode)`, `assign_stakeholder`, `remove_stakeholder` (Task 4), `find_todo(ref)`, `create_todo` (`external_source="automation"`, `external_ref=<ref>`), `find_risk_by_source_ref`, `create_risk` (`source_type="automation"`, `source_ref=<ref>`), `update_risk` (title, description, owner, target date, added cards; never a status), `create_decision` (draft; `attributes={"automation": {"rule_id", "ref"}}`), `find_decision(ref)` (ignores rows that are a revision or a duplicate).
+- `<ref>` is always `episodes.short_ref(fire_key)`, the 40-character hash the risk already used: the fire key itself (`<rule id>:<card id>:<episode>`) holds a card id, and to-dos and decisions are returned to people who may not read that card (`todos.py` returns `external_ref`, `adr.py` returns `attributes`), so it is never stored on them. The gateway takes the fire key and hashes it; no caller passes a ready-made ref.
 - Card writes use `WriteActor(user_id=None, display_name=f"Automation: {rule_name}")`. A refusal by the write path (Organization card without the Admin role, a PPM-mapped date, a locked lifecycle phase, a validation error) is raised as `gateway.Refused(code: str, message: str)`.
-- Every write passes `deferred_notifications` and calls `notification_service.deliver_notification_batch` after its session has committed and closed.
+- Every write passes `deferred_notifications` and delivers after its session has committed and closed: the collected payloads are grouped by `notif_type` (one `notification_service.deliver_notification_batch` call per type, since it takes a single type) with `require_card_read=True`, as `cards.py` and `surveys.py` do after their writes.
 - `settings.py`: `NAMES = ("fallback_user_id", "max_cards_per_scan")`, `async def load() -> AutomationSettings` and `async def save(values)` over `general_settings.get_keys` / `set_keys` with keys `automations.<name>`; `max_cards_per_scan` clamped to 100..20000, default 2000; `fallback_user_id` must be an active user.
+- Both keys are added to `INSTANCE_LOCAL_GENERAL_KEYS` in `backend/app/services/workspace_io/secrets.py`, so workspace transfer neither exports nor imports them (a user id of this instance must not reach another one).
 
-- [ ] **Step 1: tests** (database fixtures). `test_update_card_merges_attributes`, `test_update_card_none_deletes_key`, `test_writes_carry_automation_origin_and_rule` (event `data.origin` and `data.automation`, card `updated_via == "automation"`), `test_batch_groups_writes_and_has_automation_origin`, `test_empty_batch_leaves_no_row`, `test_dry_run_writes_nothing_and_publishes_nothing`, `test_organization_card_is_refused`, `test_create_todo_is_found_by_fire_key`, `test_create_risk_has_automation_source`, `test_create_decision_is_a_draft_with_the_key`, `test_search_cards_respects_scope`, `test_search_cards_skips_hidden_types`, `test_settings_clamp_and_default`, `test_fallback_user_must_be_active`. In `test_db_session_holding.py`: `test_automation_write_sends_notifications_after_its_session_closed` (card update and to-do).
+- [ ] **Step 1: tests** (database fixtures). `test_update_card_merges_attributes`, `test_update_card_none_deletes_key`, `test_writes_carry_automation_origin_and_rule` (event `data.origin` and `data.automation`, card `updated_via == "automation"`), `test_batch_groups_writes_and_has_automation_origin`, `test_empty_batch_leaves_no_row`, `test_dry_run_writes_nothing_and_publishes_nothing`, `test_organization_card_is_refused`, `test_create_todo_is_found_by_fire_key`, `test_todo_and_decision_never_store_the_card_id` (neither `external_ref` nor `attributes` contains the subject's id), `test_create_risk_has_automation_source`, `test_risk_notification_is_deferred`, `test_deferred_notifications_are_grouped_by_type_and_check_card_read`, `test_create_decision_is_a_draft_with_the_key`, `test_automation_settings_are_not_exported` (in `tests/services/` beside the workspace-transfer settings tests), `test_search_cards_respects_scope`, `test_search_cards_skips_hidden_types`, `test_settings_clamp_and_default`, `test_fallback_user_must_be_active`. In `test_db_session_holding.py`: `test_automation_write_sends_notifications_after_its_session_closed` (card update and to-do).
 - [ ] **Step 2:** run — import error.
 - [ ] **Step 3:** implement.
 - [ ] **Step 4:** green. Ruff, `python -m mypy app/`. Commit `Add the Automations gateway to core services`.
@@ -264,7 +269,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Agent:** backend-dev. **Rules:** `db-sessions-events-audit.md`.
 
-**Files:** Create `intake.py`, `schedule.py` under `backend/app/services/automations/`; modify `backend/app/main.py` (two lifespan tasks, started and cancelled like `_relation_lifecycle_sweep_loop`); tests `backend/tests/services/automations/test_intake.py`, `test_schedule.py`.
+**Files:** Create `intake.py` (new) and `schedule.py` (from `SRC/backend/turbo_ext_automations/schedule.py`, without its survey and lifecycle parts) under `backend/app/services/automations/`; modify `backend/app/main.py` (two lifespan tasks, started and cancelled like `_relation_lifecycle_sweep_loop`); tests `backend/tests/services/automations/test_intake.py`, `test_schedule.py`.
 
 **Interfaces — Produces:**
 - `intake.accepts(message: dict) -> bool`: true for events starting `card.`, `relation.` or `todo.` whose `data.origin` is not `automation`; in-memory, never raises.
@@ -274,7 +279,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 - `async def schedule.tick(now_utc) -> None`: scans each due rule inside its own `try`.
 - `main.py`: `_automations_intake_loop` and `_automations_tick_loop` (60 s).
 
-- [ ] **Step 1: tests.** `test_accepts_refuses_automation_origin`, `test_accepts_refuses_other_prefixes`, `test_relay_resubscribes_after_drop`, `test_queue_drops_oldest_at_5000`, `test_worker_retries_once_when_change_not_visible`, `test_worker_survives_handler_exception`, `test_own_write_does_not_retrigger` (end to end: a `card.updated` rule that sets a field fires once), `test_due_rules_cron_minute`, `test_due_rules_nightly_reconcile`, `test_due_rules_never_reconciles_relation_rules`, `test_tick_isolates_a_failing_rule`.
+- [ ] **Step 1: tests.** `test_accepts_refuses_automation_origin`, `test_accepts_refuses_other_prefixes`, `test_relay_resubscribes_after_drop`, `test_queue_drops_oldest_at_5000`, `test_worker_retries_once_when_change_not_visible`, `test_worker_survives_handler_exception`, `test_own_write_does_not_retrigger` (end to end: a `card.updated` rule that sets a field fires once), `test_event_written_by_an_extension_triggers_rules` (`data["ext"]` set, origin `ext`: accepted), `test_rule_written_event_reaches_extension_subscribers` (the extension relay's own-write filter in `extensions/events.py` looks only at `data["ext"]`, which a rule's event does not carry), `test_due_rules_cron_minute`, `test_due_rules_nightly_reconcile`, `test_due_rules_never_reconciles_relation_rules`, `test_tick_isolates_a_failing_rule`.
 - [ ] **Step 2:** run — import errors.
 - [ ] **Step 3:** implement.
 - [ ] **Step 4:** green; `tests/services/test_db_session_holding.py` and `tests/services/test_event_bus.py` green. Ruff, mypy. Commit `Run Automations rules on events and on schedule`.
@@ -283,7 +288,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Agent:** backend-dev. **Rules:** `api-contracts.md`, `card-read-scope.md`, `db-sessions-events-audit.md`, `vapt.md`.
 
-**Files:** Create `backend/app/schemas/automations.py`, `backend/app/api/v1/automations.py`, `backend/app/services/automations/audit.py`; modify `backend/app/api/v1/router.py`, `backend/app/services/audit_log.py` (`AUDIT_ITEM_KINDS`), `backend/tests/services/test_audit_log_guard.py` (`PURE_ADMIN_MODULES` gains `automations.py`; `NOT_AN_ADMIN_ACTION` gains the two test-run routes with the reason "a probe: writes nothing"); regenerate `docs/api/openapi.json` with `scripts/dump_openapi.py`. Tests: `backend/tests/api/test_automations.py`, `test_automations_runs.py`, `test_automations_jobs.py`, `backend/tests/services/automations/test_audit.py`.
+**Files:** Create `backend/app/schemas/automations.py`, `backend/app/api/v1/automations.py`; modify `backend/app/api/v1/router.py`, `backend/app/services/audit_changes.py` (`AUDIT_ITEM_KINDS` at its top, and the new builder), `backend/tests/services/test_audit_log_guard.py` (`PURE_ADMIN_MODULES` gains `automations.py`; `NOT_AN_ADMIN_ACTION` gains the two test-run routes with the reason "a probe: writes nothing"), `backend/tests/api/test_read_scope_sentinel_sweep.py`; regenerate `docs/api/openapi.json` with `scripts/dump_openapi.py`. Tests: `backend/tests/api/test_automations.py`, `test_automations_runs.py`, `test_automations_jobs.py`, `backend/tests/services/test_audit_changes.py` (existing, extended).
 
 **Interfaces — Produces** (all under `/api/v1/automations`, path ids typed `uuid.UUID`):
 
@@ -299,14 +304,15 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 | `POST /rules/{id}/run` (202) | manage; + grant_roles | `{again: bool = false}`; 409 when the rule is paused; scan with the caller's scope |
 | `DELETE /rules/{id}/holds` | manage | `{cleared: int}`; 404 on an unknown rule |
 | `GET /jobs/{id}` | manage | Job state and result; 404 unless the caller started it |
-| `GET /runs`, `GET /runs/{id}` | view | Filters `rule_id`, `subject_id`, `state`, `limit` ≤ 500; `CardReadScope(mode="module")`; references to cards the caller cannot read are removed from `summary` |
+| `GET /runs`, `GET /runs/{automation_run_id}` | view | Filters `rule_id`, `subject_id`, `state`, `limit` ≤ 500; `CardReadScope(mode="module")`; references to cards the caller cannot read are removed from `summary` |
 | `GET /settings`, `PUT /settings` | manage | `{fallback_user_id, max_cards_per_scan}` |
 
 - 409 when a job already runs in the slot: `{error: "job_busy", job_id, job_kind}`.
-- A job starts in a fresh `contextvars.Context`; the caller's scope is built in the request (`CardReadScope` dependency, `mode="module"`) and handed to the job. If the scope object cannot outlive the request session, the route resolves the readable ids of the rule's card type in the request and hands those instead; the report says which.
-- Audit: every mutating route calls `audit_log.record(db, action="admin.automation.<verb>", category="admin", target=("automation", id, name), ...)` with verbs `created`, `updated`, `enabled`, `disabled`, `deleted`, `run_started`, `holds_cleared`, `settings_changed`. `audit.rule_change_items(before, after, meta) -> list[dict]` builds items of the new kinds `automation.trigger_changed`, `automation.condition_added`, `automation.condition_removed`, `automation.condition_changed`, `automation.action_added`, `automation.action_removed`, `automation.action_changed`, `automation.option_changed`; every value is a label (field label, role label, type label), never a key or an id.
+- A job starts in a fresh `contextvars.Context`; the caller's scope is built in the request (`CardReadScope` dependency, `mode="module"`) and handed to the job. `CardReadScope` is a frozen dataclass that holds no session, so it outlives the request: the caller's identity and rights (the impersonated role included) are fixed when the request is made, and the job applies that scope to each page of cards it reads.
+- The run path parameter is named `automation_run_id`, the job one `job_id`, the rule one `rule_id`. In `test_read_scope_sentinel_sweep.py`: the sweep's setup seeds one rule and one run whose subject is the sentinel card and maps `rule_id` and `automation_run_id` to them, so `/runs`, `/runs/{automation_run_id}` and `/overview` are really called and must not name the sentinel (`run_id` is already in `UNMAPPED_PARAMS` for TurboLens runs, which is why the new parameter does not reuse the name); `job_id` is added to `UNMAPPED_PARAMS` with the reason "in-memory job, readable by its starter only". That one line makes a reason map grow: it is listed for the owner's label in Task 26.
+- Audit: every mutating route calls `audit_log.record(db, action="admin.automation.<verb>", category="admin", target=("automation", id, name), ...)` with verbs `created`, `updated`, `enabled`, `disabled`, `deleted`, `run_started`, `holds_cleared`, `settings_changed`. `audit_changes.automation_rule_items(before: dict, after: dict, labels: Mapping[str, str]) -> list[dict]` (a pure builder beside the others, using `item()`; the route resolves the labels from the metamodel and passes them in) builds items of the new kinds `automation.trigger_changed`, `automation.condition_added`, `automation.condition_removed`, `automation.condition_changed`, `automation.action_added`, `automation.action_removed`, `automation.action_changed`, `automation.option_changed`; every value is a label (field label, role label, type label), never a key or an id.
 
-- [ ] **Step 1: tests.** For every route: success, 403 without the permission, one rejected input. Plus: `test_stakeholder_rule_needs_grant_roles` (create, update, enable, run), `test_enable_with_problems_is_422`, `test_run_paused_rule_is_409`, `test_second_job_in_slot_is_409`, `test_job_of_another_user_is_404`, `test_runs_hide_unreadable_cards` (list, detail → 404, overview counts), `test_run_summary_drops_unreadable_references`, `test_test_run_lists_only_readable_cards`, `test_malformed_id_is_422`, `test_holds_unknown_rule_is_404`, `test_every_mutation_records_an_admin_log_entry`, `test_rule_change_items_use_labels`. The existing guards must pass: `tests/api/test_route_auth_guard.py` (or its current name), `tests/services/test_card_read_scope_guard.py`, `tests/api/test_read_scope_sentinel_sweep.py`, `tests/services/test_audit_log_guard.py`.
+- [ ] **Step 1: tests.** For every route: success, 403 without the permission, one rejected input. Plus: `test_stakeholder_rule_needs_grant_roles` (create, update, enable, run), `test_enable_with_problems_is_422`, `test_run_paused_rule_is_409`, `test_second_job_in_slot_is_409`, `test_job_of_another_user_is_404`, `test_runs_hide_unreadable_cards` (list, detail → 404, overview counts), `test_run_summary_drops_unreadable_references`, `test_test_run_lists_only_readable_cards`, `test_malformed_id_is_422`, `test_holds_unknown_rule_is_404`, `test_every_mutation_records_an_admin_log_entry`, `test_automation_rule_items_use_labels` and one test per item kind in `test_audit_changes.py`. The existing guards must pass: `tests/services/test_route_auth_guard.py`, `tests/services/test_api_conventions_guard.py`, `tests/services/test_no_raw_sql_guard.py`, `tests/services/test_permission_keys_guard.py`, `tests/services/test_card_read_scope_guard.py`, `tests/api/test_read_scope_sentinel_sweep.py`, `tests/services/test_audit_log_guard.py`.
 - [ ] **Step 2:** run the new files — 404s (router not registered).
 - [ ] **Step 3:** implement; register the router; regenerate the OpenAPI spec.
 - [ ] **Step 4:** green, guards included. Ruff, mypy. Commit `Add the Automations API`.
@@ -328,9 +334,9 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 **Agent:** frontend-dev. **Rules:** `frontend-patterns.md`, `frontend-grids.md`, `i18n-locales.md`.
 
-**Files:** Modify `frontend/src/components/originMeta.ts`, `features/inventory/InventoryFilterSidebar.tsx`, the `filterModelDisplay.ts` that lists origins and its test, `features/admin/AuditLogFilterSidebar.tsx`, `features/cards/liveChangeSummary.ts`, `features/cards/CardDetailContent.tsx`, `features/cards/sections/HistoryTab.tsx`, the to-do origin label map and the risk source label / filter (found by grepping `"extension"` beside `"manual"` in `features/`), `en/common.json`, `en/cards.json`, `en/admin.json`; their tests.
+**Files:** Modify `frontend/src/components/originMeta.ts`, `features/inventory/InventoryFilterSidebar.tsx`, the `filterModelDisplay.ts` that lists origins and its test, `features/admin/AuditLogFilterSidebar.tsx`, `features/admin/AuditLogBatchDrawer.tsx` (the colour chosen per origin), `features/cards/liveChangeSummary.ts`, `features/cards/CardDetailContent.tsx`, `features/cards/sections/HistoryTab.tsx`, the to-do origin label map and the risk source label / filter (found by grepping `"extension"` beside `"manual"` in `features/`), `en/common.json`, `en/cards.json`, `en/admin.json`; their tests.
 
-**Interfaces — Produces:** `RecordOrigin` and `AuditOrigin` include `"automation"`; `ORIGIN_META.automation = { icon: "smart_toy", labelKey: "origin.automation", color: <the token the "system" origin uses> }`; the History row of an event whose `data.origin === "automation"` shows "Automation: {{rule}}" from `data.automation.rule_name` (falls back to "Automation" when absent); the live line says "Automation" as its subject; to-do origin chip "Automation"; risk source "Automation".
+**Interfaces — Produces:** `RecordOrigin` and `AuditOrigin` include `"automation"`; `ORIGIN_META.automation` with the fields `RecordOriginMeta` has today (no label field: the label is read from `common:origin.automation`), icon `bolt` (`smart_toy` is already the MCP origin's icon, and two origins must not look alike) and the colour token the `system` origin uses; the History row of an event whose `data.origin === "automation"` shows "Automation: {{rule}}" from `data.automation.rule_name` (falls back to "Automation" when absent); the live line says "Automation" as its subject; to-do origin chip "Automation"; risk source "Automation".
 
 - [ ] **Step 1: tests.** `originMeta.test.ts`: the chip renders for `automation`. `HistoryTab.test.tsx`: `shows the rule name for an automation event`, `falls back to Automation without a rule name`. `liveChangeSummary.test.ts`: subject for `updated_via: "automation"`. `AuditLogFilterSidebar.test.tsx` and the inventory filter test: the option is offered. To-do and risk label tests.
 - [ ] **Step 2:** `cd frontend && npm run test:run -- src/components/originMeta.test.ts src/features/cards src/features/admin/AuditLogFilterSidebar.test.tsx` — new tests fail.
@@ -339,7 +345,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 
 ### Task 16: Feature shell, routes, navigation, Rules page
 
-**Agent:** frontend-dev. **Rules:** `frontend-patterns.md`, `public-access.md`, `i18n-locales.md`; `frontend/UI_GUIDELINES.md`.
+**Agent:** frontend-dev (the custom-language catalogue test is one backend test, written by backend-dev in the same task). **Rules:** `frontend-patterns.md`, `public-access.md`, `i18n-locales.md`, `custom-locales.md`; `frontend/UI_GUIDELINES.md`.
 
 **Files:** Create `features/automations/api.ts`, `AutomationsLayout.tsx`, `RulesPage.tsx`, `RuleCard.tsx`, `TurnOnDialog.tsx`, `en/automations.json`, tests beside each; modify `App.tsx`, `lib/routePermissions.ts` (+ test), `layouts/navItems.ts` (+ the two `AppLayout` tests that pin the admin order), the i18n namespace list, `types/index.ts`, `en/nav.json`.
 
@@ -351,7 +357,8 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 - `AutomationsLayout`: title, buttons (**New rule**; no template button in this PR), four tiles (Rules, On, Runs 30 days, Failed 30 days; the first two filter the list, the last two open Activity, failed pre-filtered), tabs Rules / Activity / Settings as links, `<Outlet />`.
 - `RulesPage`: card list as in the spec's sketch; status tabs All / On / Paused / Needs attention with counts (needs attention = has problems or `last_outcome === "failed"`); search on the raw input ordered with `compareByRank`; card-type filter; `RuleCard` with name, plain-words sentence (Task 17's `summary`), labelled chips (trigger, card type, actions), last run and outcome, the switch, a `⋮` menu (Open, Run now, Duplicate, Let it act again, Delete) reachable by keyboard; Delete and Let it act again ask for confirmation; turning on opens `TurnOnDialog` ("Test it first" primary, "Turn on now" secondary); empty state with one sentence and **New rule**; a load failure shows an error with **Try again**; a failed switch says what failed (not "saved").
 - One i18n key per code in the backend's `PROBLEM_CODES`, under `automations:problems.<code>`.
-- The `automations` namespace is registered wherever the UI namespaces are listed, including the list the custom-language string set is built from (`.claude/rules/custom-locales.md`), so a custom language can translate it; a test asserts the namespace is in that set.
+- Namespace registration, English only in this task: in `frontend/src/i18n/index.ts` one import (`automationsEn`) and one entry in the `en` resources block; `"automations"` added to `NAMESPACES` in `src/test/i18nKeys.ts` (the two key guards read English only). The nine other imports and resource entries, and the entry in `i18n.test.ts`'s `NAMESPACES` (a parity check over all ten locales), are added in Task 25 after `/translate` has created the nine files: until then the other locales fall back to English.
+- Custom languages need no list: their string set is every `en/*.json` (`backend/app/services/language_pack.py`), and `customLocales.ts` reads the English namespaces. A backend test asserts the catalogue a custom language is offered contains an `automations` key.
 
 - [ ] **Step 1: tests.** `RulesPage.test.tsx`: renders rules; status tab counts; search narrows on the first character and ranks; the menu opens with the keyboard; delete asks first; switch on opens the dialog; a failed load shows the error and retries; empty state. `AutomationsLayout.test.tsx`: tiles and their links; the Settings tab is hidden without `automations.manage`. `routePermissions.test.ts`: the five routes. `problemCodes.test.ts`: every code in a fixture copied from `PROBLEM_CODES` has an English key (the fixture is regenerated by a line in the test's header comment).
 - [ ] **Step 2:** run `npm run test:run -- src/features/automations src/lib/routePermissions.test.ts src/layouts` — fail.
@@ -471,16 +478,17 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 **Files:** Create `frontend/e2e/automations-rules.spec.ts`, `frontend/e2e/automations-run.spec.ts`.
 
 - [ ] **Step 1:** `automations-rules.spec.ts`: open Admin → Automations (the entry sits after Surveys); the five demo rules are listed, all paused; create a rule from scratch (Application, when updated, one condition, one to-do action), see the sentence, save, find it in the list; a rule with a missing value shows "1 thing to fix" and cannot be turned on. `automations-run.spec.ts`: open a demo rule, Test run shows counts and cards; turn it on through "Test it first"; Run now; Activity shows the rows; the card's History shows "Automation: <rule name>"; the to-do exists; Rollback of the batch in the Audit Log removes it.
-- [ ] **Step 2:** `scripts/e2e/docker-e2e.sh all automations-rules.spec.ts automations-run.spec.ts` on the isolated stack — green. A product bug goes back to `backend-dev` / `frontend-dev` with the failing step.
-- [ ] **Step 3:** Commit `Add browser specs for Automations`.
+- [ ] **Step 2:** Commit `Add browser specs for Automations`. The specs are run in Task 25 step 4, after `/translate`, the manual check and the tests of the diff, in the order `CLAUDE.md` sets.
 
 ### Task 25: Translations, manual check, tests of the diff, acceptance, security test
 
 **Agent:** calling session, with `/translate`, `docs-keeper`, `vapt`.
 
-- [ ] **Step 1:** clean tree, record `HEAD`; run `/translate`; check the changed paths against its allowlist; spot-check French (« fiche »), and that no locale file still carries English for the new keys. Commit.
+- [ ] **Step 1:** clean tree, record `HEAD`; run `/translate`; check the changed paths against its allowlist; spot-check French (« fiche »), and that no locale file still carries English for the new keys; check the nine `locales/<code>/automations.json` files exist. Commit.
+- [ ] **Step 1b:** in `frontend/src/i18n/index.ts` add the nine `automations` imports and resource entries (one per locale block, beside `valuechain`), and add `"automations"` to `NAMESPACES` in `i18n.test.ts`; run `npm run test:run -- src/i18n` — green. Commit. (`index.ts` is outside `/translate`'s allowlist, so the calling session does it; no locale file is opened.)
 - [ ] **Step 2:** `docs-keeper`: `scripts/docs/docker-docs.sh all`, then `capture --only <the three ids>`. Commit.
-- [ ] **Step 3:** tests of the diff: `./scripts/test.sh tests/services/automations tests/api/test_automations.py tests/api/test_automations_runs.py tests/api/test_automations_jobs.py` plus every test file named in Tasks 1 to 14 and the guards (`test_audit_log_guard.py`, `test_card_read_scope_guard.py`, `test_read_scope_sentinel_sweep.py`, `test_permission_keys_guard.py`, `test_workspace_io_id_bearing_columns.py`, `test_db_session_holding.py`, `test_updated_at_invariant.py`, `test_seed_demo.py`); `cd backend && python -m mypy app/`; `cd frontend && npx vitest related <changed files>`; the OpenAPI spec is current (`python scripts/dump_openapi.py` leaves no diff).
+- [ ] **Step 3:** tests of the diff: `./scripts/test.sh tests/services/automations tests/api/test_automations.py tests/api/test_automations_runs.py tests/api/test_automations_jobs.py` plus every test file named in Tasks 1 to 14 and the guards (`test_audit_log_guard.py`, `test_card_read_scope_guard.py`, `test_read_scope_sentinel_sweep.py`, `test_permission_keys_guard.py`, `test_route_auth_guard.py`, `test_api_conventions_guard.py`, `test_no_raw_sql_guard.py`, `test_alembic_timestamp_defaults.py`, `test_relation_lifecycle_guard.py`, `test_publish_before_commit.py`, `test_workspace_io_id_bearing_columns.py`, `test_db_session_holding.py`, `test_updated_at_invariant.py`, `test_seed_demo.py`, `tests/core/test_guard_ratchet.py`); `cd backend && python -m mypy app/`; `cd frontend && npx vitest related <changed files>`; the OpenAPI spec is current (`python scripts/dump_openapi.py` leaves no diff).
+- [ ] **Step 3b:** `e2e-tester` runs `scripts/e2e/docker-e2e.sh all e2e/automations-rules.spec.ts e2e/automations-run.spec.ts` on the isolated stack — green. A product bug goes back to `backend-dev` / `frontend-dev` with the failing step; a spec bug is fixed by `e2e-tester`.
 - [ ] **Step 4:** Visual Acceptance: screenshots of Rules (list, empty state, needs attention), the editor (wide and narrow, with problems), Test run, Run now, Activity, Settings, the History row, from the isolated e2e stack with demo data; present them to the owner; wait for the approval or apply the corrections and show again.
 - [ ] **Step 5:** `vapt` agent on the isolated `turboea-vapt` stack (new routes, tables and permissions); read its report to the owner; fix findings with a regression test each.
 
@@ -492,7 +500,7 @@ Other: `docs/admin/automations.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`
 - [ ] **Step 2:** propose to the owner, one file per message with the exact lines, and write only after a yes: `.claude/rules/automations.md` (new: where the code lives; the gateway is the only caller of other services; origin `automation` and the loop guard; no session across slow work; problems and results are codes; released kinds grow per PR; read scope of runs and jobs; the guard tests), the new rows of `.claude/rules/feature-map.md` (§1 feature "Automations", its §2a relations, its §3 row), the row for the rule file in `.claude/agents/backend-dev.md` and `frontend-dev.md`, and the corrected sentence in `.claude/rules/extensions-backend.md` ("core owns no native ADR attributes" → "core owns one, `automation`, set only by the service"). `AGENTS.md` stays byte-identical to `CLAUDE.md` (neither is touched).
 - [ ] **Step 3:** ask the owner whether to save learnings; write the approved ones with `trail note`; `trail check`.
 - [ ] **Step 4:** review chain in order, each by a fresh agent: `code-simplifier` → rerun the tests of the files it touched → `code-reviewer` → fixes with tests → `guidance-reviewer` → fixes → `security-reviewer` (both checklists) → fixes. Every finding of every grade is fixed.
-- [ ] **Step 5:** merge updated `origin/main` into the branch, rerun the tests of the diff, push, open the PR with the template. Test Plan: how it was verified, mutation `Pending CI`, and the two guard edits that need the owner's `guard-change-approved` label (`NOT_AN_ADMIN_ACTION` +2 entries; the `Adrs.attributes` reason text). Bind the PR and read its CI through the app's PR tools.
+- [ ] **Step 5:** merge updated `origin/main` into the branch, rerun the tests of the diff, push, open the PR with the template. Test Plan: how it was verified, mutation `Pending CI`, and the guard edits that need the owner's `guard-change-approved` label (`NOT_AN_ADMIN_ACTION` +2 entries; `UNMAPPED_PARAMS` +1 entry, `job_id`; the `Adrs.attributes` reason text), each with its reason. Bind the PR and read its CI through the app's PR tools.
 - [ ] **Step 6:** after CI, report each mutation job's score and surviving mutants to the owner in chat.
 
 ## Rule files by feature changed
@@ -512,6 +520,7 @@ From §3 of `.claude/rules/feature-map.md`, for the features PR 1 changes. The c
 | 34 | Settings | `settings-and-seed.md` |
 | 35 | Audit & history | `db-sessions-events-audit.md`, `mcp-server.md` |
 | 42 | Extensions | `extensions-backend.md`, `extensions-sdk-bridges.md`, `extensions-ui.md` |
+| 40 | Custom locales & i18n | `custom-locales.md`, `i18n-locales.md` |
 | 45 | User manual | `docs.md`, `i18n-locales.md` |
 | 46 | Demo data | `settings-and-seed.md`, `testing-ci.md`, `docs.md`, `bpm.md`, `ppm.md`, `licensing-items.md` |
 
@@ -634,6 +643,22 @@ The spec's table, with the task that delivers each row in this PR. "—" = the s
 | 45 User manual (§2b) | — | New admin page with screenshots and cross-references | 23, 25 |
 | 46 Demo data (§2b) | — | Paused demo rules and example runs | 14 |
 | 37 Platform migration (§2b) | — | Nothing | — |
+
+## Agent's calls
+
+Decided while writing and reviewing this plan; the owner checks them when reading it.
+
+1. The fire key is stored only hashed on to-dos, risks and decisions (spec updated, call 30).
+2. `create_risk` defers its notifications too (spec call 28).
+3. The Automations settings never travel with workspace transfer (spec call 31).
+4. The origin chip uses the icon `bolt` (spec call 32).
+5. A person-started job receives the caller's read scope, fixed in the request, rather than a list of card ids (spec call 29, reworded).
+6. The audit builders for rule changes live in `audit_changes.py`, as the spec says; no `automations/audit.py`.
+7. The shared stakeholder functions take the card-type check as a parameter, so the extension bridge keeps its own rule and rules are refused on Organization cards.
+8. The run path parameter is `automation_run_id`, so the read-scope sweep really calls the new routes; `job_id` is listed as unmapped (one guard line for the owner's label).
+9. The `automations` namespace is registered for English during the build and for the nine other locales after `/translate`.
+10. The browser specs are written in Task 24 and run in Task 25, after translations, manual and tests, in the order `CLAUDE.md` sets.
+11. Not changed, for the owner to decide: the vendor source stays in the session scratchpad (a reboot can clear it; four PRs need it). And a to-do whose `external_source` is `automation` shows as Automation even if an extension with that exact key wrote it; the fork's store is off, so nothing was changed.
 
 ## Not in this PR
 
