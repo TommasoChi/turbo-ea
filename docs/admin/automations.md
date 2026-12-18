@@ -36,7 +36,12 @@ Three permissions, set in **Admin > Users & Roles**:
 By default only the **Admin** role holds them.
 
 !!! warning "A rule can change any card it matches"
-    A rule acts with the system's authority, not with the authority of the person who wrote it. Whoever holds `automations.manage` can therefore write a rule that changes cards they can only read, or cannot see at all. Give this permission only to people you trust with the whole inventory. `automations.grant_roles` is separate because a stakeholder role gives the person who receives it permissions on the card.
+    A rule acts with the system's authority, not with the authority of the person who wrote it. Whoever holds `automations.manage` can therefore write a rule that changes cards they can only read. Give this permission only to people you trust with the whole inventory. `automations.grant_roles` is separate because a stakeholder role gives the person who receives it permissions on the card.
+
+Two limits apply to a person who holds `automations.manage` without seeing everything:
+
+- **Hidden cards.** If your role hides some cards from you, you can read rules, test them, turn them off and delete them, but you cannot save a rule or turn one on: a rule runs on every card of its type, including the cards you cannot see.
+- **Costs.** A condition on a cost field needs the permission to see costs. An action that writes a cost field needs the permission to change costs as well. Without them you can still read such a rule, turn it off or delete it, but you cannot save, test, turn on or run it.
 
 A rule keeps running when its author loses the permission or leaves: the permission decides who may write rules, not whether a stored rule runs.
 
@@ -123,7 +128,7 @@ Where an action needs a person, you can name a user or point at someone the card
 
 **Test run** shows what the rule *would* do, and writes nothing: first the totals (*would update 3 cards, raise 2 risks*), then card by card. You can test a rule before saving it.
 
-A test run started by you covers only the cards you can read.
+A test run started by you covers only the cards you can read. A condition on relations counts only the relations to cards you can read.
 
 ## Turning a rule on
 
@@ -135,7 +140,7 @@ From then on the rule runs by itself: when its event happens, or at its schedule
 
 **Run now** makes a rule check all cards of its type immediately. The rule must be on. Before it starts, Turbo EA says what it will do and asks whether to **include cards it already acted on**.
 
-Like a test run, a run you start covers only the cards you can read. Scheduled runs and runs started by an event cover every card.
+Like a test run, a run you start covers only the cards you can read and counts only the relations to them. Scheduled runs and runs started by an event cover every card and count every relation.
 
 ## Let it act again
 
