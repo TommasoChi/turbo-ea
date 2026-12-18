@@ -157,6 +157,9 @@ class TestPermissionMappings:
 # ---------------------------------------------------------------------------
 
 
+AUTOMATIONS_KEYS = {"automations.view", "automations.manage", "automations.grant_roles"}
+
+
 class TestRolePermissionSets:
     @pytest.mark.parametrize(
         "role_perms,role_name",
@@ -186,6 +189,10 @@ class TestRolePermissionSets:
         for key in ALL_APP_PERMISSION_KEYS:
             assert key in role_perms, f"'{key}' missing from {role_name}_PERMISSIONS"
 
+    def test_the_automations_keys_are_registered_and_admin_holds_them_by_wildcard(self):
+        assert AUTOMATIONS_KEYS <= ALL_APP_PERMISSION_KEYS
+        assert ADMIN_PERMISSIONS == {"*": True}
+
     @pytest.mark.parametrize(
         "role_perms",
         [
@@ -196,11 +203,8 @@ class TestRolePermissionSets:
         ],
         ids=["BPM_ADMIN", "MEMBER", "VIEWER", "PPM_MANAGER"],
     )
-    def test_only_admin_holds_the_automations_keys(self, role_perms):
-        keys = {"automations.view", "automations.manage", "automations.grant_roles"}
-        assert keys <= ALL_APP_PERMISSION_KEYS
-        assert not any(role_perms.get(k) for k in keys)
-        assert ADMIN_PERMISSIONS == {"*": True}
+    def test_no_other_role_holds_the_automations_keys(self, role_perms):
+        assert not any(role_perms.get(k) for k in AUTOMATIONS_KEYS)
 
     @pytest.mark.parametrize(
         "role_perms,role_name",

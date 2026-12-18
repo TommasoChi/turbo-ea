@@ -47,7 +47,9 @@ def upgraded(monkeypatch) -> tuple[dict[str, dict[str, sa.Column]], list[tuple]]
     monkeypatch.setattr(
         mig.op,
         "create_table",
-        lambda name, *cols, **kw: tables.update({name: {c.name: c for c in cols}}),
+        lambda name, *cols, **kw: tables.update(
+            {name: {c.name: c for c in cols if isinstance(c, sa.Column)}}
+        ),
     )
     monkeypatch.setattr(
         mig.op,
@@ -97,9 +99,12 @@ def test_foreign_keys_are_the_models_and_only_those(upgraded):
     }
     assert found == expected
     # Batches are deleted after 15 days, so batch_id (and the plain ids) carry no FK.
-    for (table, name), (target, ondelete) in expected.items():
-        (model_fk,) = MODELS[table].columns[name].foreign_keys
-        assert (model_fk.target_fullname, model_fk.ondelete) == (target, ondelete)
+    assert {
+        (table.name, col.name): (fk.target_fullname, fk.ondelete)
+        for table in MODELS.values()
+        for col in table.columns
+        for fk in col.foreign_keys
+    } == expected
     for table, name in (
         ("automations_runs", "batch_id"),
         ("automations_runs", "execution_id"),
@@ -139,7 +144,12 @@ def test_server_defaults(upgraded):
         ("automations_runs", "started_at"),
         ("automations_holds", "fired_at"),
     }
-    assert tables["automations_runs"]["summary"].server_default.arg == "{}"
+    for table, name in defaulted:
+        assert str(tables[table][name].server_default.arg) == str(
+            MODELS[table].columns[name].server_default.arg
+        ), (table, name)
+    assert str(tables["automations_runs"]["summary"].server_default.arg) == "{}"
+    assert str(tables["automations_rules"]["enabled"].server_default.arg) == "false"
     for table, name in defaulted & {
         ("automations_rules", "created_at"),
         ("automations_rules", "updated_at"),
