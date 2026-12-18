@@ -308,9 +308,9 @@ Every published image's manifest list digest — and every chart digest — is s
 
 ```bash
 cosign verify \
-  --certificate-identity-regexp '^https://github.com/vincentmakes/turbo-ea/' \
+  --certificate-identity-regexp '^https://github.com/TommasoChi/turbo-ea/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/vincentmakes/turbo-ea/backend:latest
+  ghcr.io/tommasochi/turbo-ea/backend:latest
 ```
 
 The certificate identity binds the signature to the GHA workflow + repo + ref that produced it, so a leaked GHCR write token can't backdate-sign a malicious image.
@@ -319,9 +319,9 @@ The Helm chart is an OCI artifact in the same registry and is verified the same 
 
 ```bash
 cosign verify \
-  --certificate-identity-regexp '^https://github.com/vincentmakes/turbo-ea/' \
+  --certificate-identity-regexp '^https://github.com/TommasoChi/turbo-ea/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea:<version>
+  ghcr.io/tommasochi/turbo-ea/charts/turbo-ea:<version>
 ```
 
 ### Signature format, and why the publish gate verifies with an *old* client
@@ -333,7 +333,7 @@ Hence the gate: after `Sign image` / `Sign chart`, both publish workflows instal
 ### `cosign verify` says "no signatures found"
 
 1. `cosign version` — anything below 2.6 cannot read the bundle format. Upgrade; that is the answer for every report so far.
-2. `cosign tree ghcr.io/vincentmakes/turbo-ea/<image>:<tag>` — lists what is attached to the digest. A `https://sigstore.dev/cosign/sign/v1` artifact "via OCI referrer" is the signature.
+2. `cosign tree ghcr.io/tommasochi/turbo-ea/<image>:<tag>` — lists what is attached to the digest. A `https://sigstore.dev/cosign/sign/v1` artifact "via OCI referrer" is the signature.
 3. Still nothing attached → open the publish run for that tag and read the `Verify signature with the documented minimum client` step; it cannot have been green. Chart `2.141.0` is the one historic case (signed after the fact via `sign_only_version`, so its identity is `…/helm-publish.yml@refs/heads/main`).
 
 ## What's deliberately *not* covered

@@ -1,37 +1,15 @@
 # Contributing to Turbo EA
 
-Thank you for your interest in Turbo EA. Before diving in, please read the note below.
+Thank you for your interest in Turbo EA.
 
----
-
-## A Note from the Maintainer
-
-Turbo EA is a solo side project. I build and maintain it in my free time, and I rely on
-paid AI tooling to keep up the pace. If you're curious about the backstory,
-[here's why I built it](https://www.turbo-ea.org/blog/why-i-built-turbo-ea). I genuinely
-appreciate every star, issue, donation, and kind word — they make it worth continuing.
-
-**PR opened without any issue or prior discussion will be closed automatically.**   
-Reviewing PRs properly takes real time and focus that I don't reliably have. 
-
-If you want to help, the best ways are:
+## How to help
 
 - **Found a bug?** [Open an issue](../../issues/new) with steps to reproduce, expected
   behavior, and actual behavior. Clear, minimal reproductions get looked at first.
-- **Have an idea or improvement in mind?** [Start a discussion](../../discussions/new)
-  in the Ideas category. This is the right place to float suggestions, get early
-  feedback, and see whether something fits the project direction before anyone writes
-  code.
 - **Security vulnerability?** Please do not open a public issue. Use a [private
-  security advisory](https://github.com/vincentmakes/turbo-ea/security/advisories/new)
+  security advisory](https://github.com/TommasoChi/turbo-ea/security/advisories/new)
   instead — see [SECURITY.md](SECURITY.md) for the full policy, supported versions,
   and what's in scope.
-- **Want to support the project financially?** Donations are genuinely appreciated and
-  help offset the cost of the AI tooling that makes this project possible. You can find
-  sponsorship options on my GitHub profile.
-
-Please be kind. This project costs me real time and money to run. Constructive, patient
-communication goes a long way.
 
 ---
 
@@ -84,8 +62,8 @@ Examples include `doc/update-bpm-screenshots`, `feat/add-csv-import-validation`,
 
 ### Before You Code
 
-- Check existing [issues](../../issues) and [discussions](../../discussions) to avoid duplicate work.
-- For larger changes, open a discussion or issue first to get feedback on the approach.
+- Check existing [issues](../../issues) to avoid duplicate work.
+- For larger changes, open an issue first to get feedback on the approach.
 - Read the shared project conventions in [AGENTS.md](AGENTS.md) for Codex or [CLAUDE.md](CLAUDE.md) for Claude Code.
 - Area-specific conventions live in path-scoped files under `.claude/rules/` (Claude Code loads each when a matching file is touched); read the one for the area you are changing.
 - Reference tables — environment variables, database schema, metamodel defaults, RBAC registry, security runtime — are in [`dev/ARCHITECTURE.md`](dev/ARCHITECTURE.md).
@@ -186,7 +164,7 @@ guide, including how to read a result and run one module, is
 
 ## Maintaining the User Manual
 
-The user manual lives in the `docs/` directory and is built with **MkDocs Material** + **mkdocs-static-i18n**. It deploys automatically to Cloudflare Pages on every push to `main`.
+The user manual lives in the `docs/` directory and is built with **MkDocs Material** + **mkdocs-static-i18n**. It is not published as a website in this fork; read it on GitHub or with `mkdocs serve`.
 
 ### Structure
 
@@ -364,8 +342,8 @@ When reviewing against this codebase, Claude Code validates:
 
 From `1.0.0` onwards, the project commits to documented backwards compatibility within a major version line. The full reference lives in the docs:
 
-- **[Compatibility policy](https://docs.turbo-ea.org/reference/compatibility/)** — what's covered (schema, REST API, permission keys, built-in metamodel), what isn't (internal Python module layout, JSONB blob shapes, frontend internals), and how the deprecation cycle works.
-- **[Releases and pre-release channel](https://docs.turbo-ea.org/reference/releases/)** — versioning rules, GHCR tag conventions, when to cut an `-rc.N`, and the maintainer release checklist.
+- **[Compatibility policy](docs/reference/compatibility.md)** — what's covered (schema, REST API, permission keys, built-in metamodel), what isn't (internal Python module layout, JSONB blob shapes, frontend internals), and how the deprecation cycle works.
+- **[Releases and pre-release channel](docs/reference/releases.md)** — versioning rules, GHCR tag conventions, when to cut an `-rc.N`, and the maintainer release checklist.
 
 Practical implications for contributors:
 

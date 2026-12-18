@@ -59,7 +59,10 @@ def test_constants():
     assert MAX_LOGO_BYTES == 1024 * 1024
     assert FETCH_TIMEOUT_S == 10.0
     assert MAX_REDIRECTS == 2
-    assert USER_AGENT == f"TurboEA-MCP/{config.APP_VERSION} (+https://turbo-ea.org; card-logo)"
+    assert (
+        USER_AGENT
+        == f"TurboEA-MCP/{config.APP_VERSION} (+https://github.com/TommasoChi/turbo-ea; card-logo)"
+    )
 
 
 def test_the_error_carries_status_message_and_remedy():

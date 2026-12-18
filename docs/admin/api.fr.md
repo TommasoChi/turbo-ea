@@ -161,7 +161,7 @@ Comme l'API est entièrement décrite par OpenAPI 3, vous pouvez générer des c
 
 ```bash
 # Télécharger le schéma (aucune instance en cours d'exécution requise)
-curl https://docs.turbo-ea.org/api/openapi.json -o turbo-ea-openapi.json
+curl https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/docs/api/openapi.json -o turbo-ea-openapi.json
 
 # Générer un client Python
 openapi-generator-cli generate \

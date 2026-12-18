@@ -1,7 +1,7 @@
 # Turbo EA on Azure Container Apps (Terraform)
 
 Terraform counterpart of [`deploy/azure-container-apps/main.bicep`](../../azure-container-apps/main.bicep).
-Guide: <https://docs.turbo-ea.org/admin/terraform/#azure-container-apps>.
+Guide: <https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/terraform.md#azure-container-apps>.
 
 One container app runs the edge nginx (ingress, 8920), the frontend (8080),
 the backend (8000) and the optional MCP server (8001) as sidecars. The app is

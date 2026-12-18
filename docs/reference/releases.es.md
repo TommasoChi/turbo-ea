@@ -89,4 +89,4 @@ Para una versión minor que requiere una RC:
 
 ## Fin de vida útil
 
-Solo la línea minor más reciente recibe correcciones de seguridad. Consulte [`SECURITY.md`](https://github.com/vincentmakes/turbo-ea/blob/main/SECURITY.md) para ver la política completa. Las líneas minor antiguas han llegado al fin de vida útil y no recibirán adaptaciones retroactivas; los operadores de versiones antiguas deben planificar las actualizaciones conforme a la política de compatibilidad.
+Solo la línea minor más reciente recibe correcciones de seguridad. Consulte [`SECURITY.md`](https://github.com/TommasoChi/turbo-ea/blob/main/SECURITY.md) para ver la política completa. Las líneas minor antiguas han llegado al fin de vida útil y no recibirán adaptaciones retroactivas; los operadores de versiones antiguas deben planificar las actualizaciones conforme a la política de compatibilidad.

@@ -38,7 +38,7 @@ Offri una lingua ai tuoi utenti con il suo interruttore. Gli utenti potranno sce
 
 </div>
 
-Altri utenti di Turbo EA condividono le loro traduzioni nella [libreria di lingue della community](https://github.com/vincentmakes/turbo-ea-translations). Sotto le tue lingue, il blocco **Lingue della community** elenca le lingue che contiene, ciascuna con il suo nome nativo e il suo codice, la quota di interfaccia che traduce e la versione di Turbo EA con cui è stato creato il suo pacchetto.
+Una libreria di lingue della community è una raccolta di pacchetti linguistici che gli utenti di Turbo EA condividono. È **disattivata per impostazione predefinita**: un amministratore dell'installazione la attiva indicando a Turbo EA una libreria (vedi [Attivare la libreria](#turning-the-library-on)). Quando è attiva, il blocco **Lingue della community**, sotto le tue lingue, elenca le lingue che contiene, ciascuna con il suo nome nativo e il suo codice, la quota di interfaccia che traduce e la versione di Turbo EA con cui è stato creato il suo pacchetto.
 
 !!! warning "Fornita dalla community, non revisionata"
     I pacchetti sono scritti da membri della community. **Il progetto Turbo EA non li rivede.** Controlli automatici garantiscono che un pacchetto non possa aggiungere markup, link o segnaposto non validi che il testo inglese non ha, ma nessuno verifica se le traduzioni siano accurate o complete. Rivedi una lingua prima di offrirla ai tuoi utenti.
@@ -58,13 +58,13 @@ Se hai aggiunto tu stesso una lingua e la libreria ha lo stesso codice, la sua r
 
 Turbo EA contatta la libreria solo quando lo chiedi: la prima volta che la sezione viene mostrata, l'elenco viene scaricato e conservato; poi viene mostrato l'elenco conservato (con la data del download) finché non fai clic su **Aggiorna**. Nulla viene controllato in background, quindi un pacchetto più recente compare come **Aggiornamento disponibile** solo dopo un aggiornamento. Se la libreria non è raggiungibile, il blocco lo segnala e continua a mostrare l'elenco dell'ultimo download riuscito.
 
-### Disattivare la libreria
+### Attivare la libreria { #turning-the-library-on }
 
-L'indirizzo della libreria è impostato dalla variabile d'ambiente `LANGUAGE_CATALOGUE_URL` (valore Helm `customLanguages.catalogueUrl`). Impostala su un valore vuoto per disattivare la funzione, ad esempio in un'installazione senza accesso a internet; il blocco indica allora che la libreria della community è disattivata. Puoi anche puntarla a una copia della libreria sul tuo server: i pacchetti vengono scaricati dai file `packs/<code>/pack.json` accanto al suo `index.json`.
+L'indirizzo della libreria è impostato dalla variabile d'ambiente `LANGUAGE_CATALOGUE_URL` (valore Helm `customLanguages.catalogueUrl`). È vuoto per impostazione predefinita; in tal caso il blocco indica che la libreria della community è disattivata. Per attivare la funzione, impostalo sull'indirizzo di un `index.json` di una libreria. I pacchetti vengono scaricati dai file `packs/<code>/pack.json` accanto a quel file, quindi puoi anche ospitare una copia della libreria sul tuo server.
 
 ### Contribuire con una lingua
 
-Hai tradotto una lingua che non è ancora nella libreria, o ne hai migliorata una? Esportala con **Esporta pacchetto lingua > Condividi (pacchetto della community)** e proponila alla libreria — vedi la sua [guida al contributo](https://github.com/vincentmakes/turbo-ea-translations/blob/main/CONTRIBUTING.md).
+Hai tradotto una lingua che non è ancora nella libreria, o ne hai migliorata una? Esportala con **Esporta pacchetto lingua > Condividi (pacchetto della community)** e proponila alla libreria che usi, seguendo la guida al contributo propria di quella libreria.
 
 ## Tre modi per tradurre
 

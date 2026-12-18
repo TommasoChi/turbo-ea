@@ -89,4 +89,4 @@ Turbo EA 遵循 [Semantic Versioning](https://semver.org/)。当前版本的唯�
 
 ## 生命周期结束
 
-只有最新的次版本系列会收到安全修复。完整政策请参阅 [`SECURITY.md`](https://github.com/vincentmakes/turbo-ea/blob/main/SECURITY.md)。较早的次版本系列已结束生命周期，不会收到向后移植的修复；使用旧版本的运维人员应按照兼容性政策规划升级。
+只有最新的次版本系列会收到安全修复。完整政策请参阅 [`SECURITY.md`](https://github.com/TommasoChi/turbo-ea/blob/main/SECURITY.md)。较早的次版本系列已结束生命周期，不会收到向后移植的修复；使用旧版本的运维人员应按照兼容性政策规划升级。

@@ -13,6 +13,7 @@ import zipfile
 import httpx
 import pytest
 
+from app.config import settings
 from app.services.extensions import changelog_source as cs
 from app.services.extensions.changelog_source import (
     CHANGELOG_NAME,
@@ -385,6 +386,7 @@ class TestNotesBetween:
 class TestResolveExtensionNotes:
     async def test_prefers_the_store_and_says_so(self, fake_http, tmp_path, monkeypatch):
         monkeypatch.setattr(cs, "EXTENSIONS_DIR", tmp_path)
+        monkeypatch.setattr(settings, "EXTENSION_STORE_URL", STORE)
         fake_http.response = _FakeResponse(_feed())
 
         result = await resolve_extension_notes(key="acme", version="1.3.0", from_version="1.2.0")
@@ -398,6 +400,7 @@ class TestResolveExtensionNotes:
         self, fake_http, tmp_path, monkeypatch
     ):
         monkeypatch.setattr(cs, "EXTENSIONS_DIR", tmp_path)
+        monkeypatch.setattr(settings, "EXTENSION_STORE_URL", STORE)
         (tmp_path / "acme").mkdir()
         (tmp_path / "acme" / CHANGELOG_NAME).write_text(CHANGELOG, encoding="utf-8")
         fake_http.raises = httpx.ConnectError("air-gapped")

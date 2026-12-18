@@ -275,18 +275,18 @@ class TestAppVersion:
 
 
 class TestExtensionStoreUrl:
-    def test_store_url_is_a_baked_in_https_constant(self):
-        """The store is part of the product — a constant, not configuration.
+    def test_store_url_is_a_baked_in_empty_constant(self):
+        """This fork ships no store: the constant is empty, "not configured".
 
         Deliberately NOT env-driven: there is no opt-in/opt-out knob, and
-        repointing it means forking (same posture as the trusted vendor
-        keys). Air-gapped installs degrade to the offline hint.
+        pointing it elsewhere means editing the constant. An empty value
+        keeps the fork from ever contacting the upstream store.
         """
         import inspect
 
         import app.config as config
 
-        assert config.settings.EXTENSION_STORE_URL.startswith("https://")
+        assert config.settings.EXTENSION_STORE_URL == ""
         assert config.settings.EXTENSION_STORE_URL == config.EXTENSION_STORE_URL
         # Guard the invariant at the source level: no env lookup for it.
         assert 'os.getenv("EXTENSION_STORE_URL"' not in inspect.getsource(config)

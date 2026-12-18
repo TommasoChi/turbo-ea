@@ -20,9 +20,6 @@ backend/venv
 # Documentation (72 MB - MkDocs source + localized screenshots)
 docs/
 
-# Marketing site (6.4 MB)
-marketing-site/
-
 # Development & CI scripts (screenshots, backups, test runner)
 scripts/
 

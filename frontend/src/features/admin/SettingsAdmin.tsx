@@ -7,7 +7,6 @@ import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import MenuItem from "@mui/material/MenuItem";
 import Button from "@mui/material/Button";
-import Link from "@mui/material/Link";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Alert from "@mui/material/Alert";
@@ -34,9 +33,7 @@ import { invalidateAppTitle, DEFAULT_APP_TITLE } from "@/hooks/useAppTitle";
 import { invalidateGrcEnabled } from "@/hooks/useGrcEnabled";
 import { invalidateArchimateEnabled } from "@/hooks/useArchimateEnabled";
 import { invalidateValueChainEnabled } from "@/hooks/useValueChainEnabled";
-import { invalidateSponsorButtonEnabled } from "@/hooks/useSponsorButtonEnabled";
 import { invalidateGamificationEnabled } from "@/hooks/useGamificationEnabled";
-import SponsorshipDialog from "@/components/SponsorshipDialog";
 import { brand } from "@/theme";
 import { invalidateFileUploadsEnabled } from "@/hooks/useFileUploadsEnabled";
 import {
@@ -173,7 +170,6 @@ interface GeneralSettingsBootstrap {
   grc_enabled: boolean;
   /** Absent on a backend that predates the ArchiMate module. */
   archimate_enabled?: boolean;
-  sponsor_button_enabled: boolean;
   /** Absent on a backend older than the gamified data quality option. */
   gamification_enabled?: boolean;
   update_check_enabled: boolean;
@@ -285,9 +281,6 @@ function GeneralTab() {
   const [archimateEnabled, setArchimateEnabled] = useState(false);
   const [savingArchimate, setSavingArchimate] = useState(false);
 
-  // Sponsor button toggle state (gates the avatar-menu button only)
-  const [sponsorButtonEnabled, setSponsorButtonEnabled] = useState(true);
-  const [savingSponsorButton, setSavingSponsorButton] = useState(false);
   // Gamified data quality (off by default)
   const [gamificationEnabled, setGamificationEnabled] = useState(false);
   const [savingGamification, setSavingGamification] = useState(false);
@@ -297,7 +290,6 @@ function GeneralTab() {
   const [savingAnnounceUpgrades, setSavingAnnounceUpgrades] = useState(false);
   const [extensionNotices, setExtensionNotices] = useState(true);
   const [savingExtensionNotices, setSavingExtensionNotices] = useState(false);
-  const [sponsorDialogOpen, setSponsorDialogOpen] = useState(false);
 
   // File uploads toggle state
   const [fileUploadsEnabled, setFileUploadsEnabled] = useState(true);
@@ -406,7 +398,6 @@ function GeneralTab() {
         setPpmEnabled(general.ppm_enabled);
         setGrcEnabled(general.grc_enabled);
         setArchimateEnabled(general.archimate_enabled ?? false);
-        setSponsorButtonEnabled(general.sponsor_button_enabled);
         setGamificationEnabled(general.gamification_enabled === true);
         setUpdateCheckEnabled(general.update_check_enabled);
         setAnnounceUpgrades(general.announce_upgrades_enabled);
@@ -657,25 +648,6 @@ function GeneralTab() {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));
     } finally {
       setSavingArchimate(false);
-    }
-  };
-
-  const handleSponsorButtonToggle = async (enabled: boolean) => {
-    setSavingSponsorButton(true);
-    setError("");
-    try {
-      await api.patch("/settings/sponsor-button-enabled", { enabled });
-      setSponsorButtonEnabled(enabled);
-      invalidateSponsorButtonEnabled(enabled);
-      setSnack(
-        enabled
-          ? t("settings.sponsorButton.enabledSuccess")
-          : t("settings.sponsorButton.disabledSuccess"),
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("common:errors.generic"));
-    } finally {
-      setSavingSponsorButton(false);
     }
   };
 
@@ -1836,65 +1808,6 @@ function GeneralTab() {
           }
         />
       </Paper>
-
-      {/* Sponsor Button Toggle */}
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Box sx={{ display: "flex", alignItems: "center", mb: 2, gap: 1 }}>
-          <MaterialSymbol icon="volunteer_activism" size={22} color={theme.palette.text.secondary} />
-          <Typography variant="h6" fontWeight={600}>
-            {t("settings.sponsorButton.title")}
-          </Typography>
-          <Chip
-            label={
-              sponsorButtonEnabled
-                ? t("settings.sponsorButton.enabled")
-                : t("settings.sponsorButton.disabled")
-            }
-            size="small"
-            color={sponsorButtonEnabled ? "success" : "default"}
-            sx={{ ml: 1 }}
-          />
-        </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          {t("settings.sponsorButton.description")}
-        </Typography>
-        <Button
-          startIcon={<MaterialSymbol icon="volunteer_activism" size={18} />}
-          onClick={() => setSponsorDialogOpen(true)}
-          sx={{
-            mb: 2,
-            background: `linear-gradient(135deg, ${brand.sponsorFrom}, ${brand.sponsorTo})`,
-            color: "common.white",
-            textTransform: "none",
-            "&:hover": {
-              background: `linear-gradient(135deg, ${brand.sponsorFrom}, ${brand.sponsorTo})`,
-              filter: "brightness(0.95)",
-            },
-          }}
-        >
-          {t("nav:userMenu.sponsorship")}
-        </Button>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          {t("settings.sponsorButton.companyLogoNote")}{" "}
-          <Link href="mailto:sponsorship@turbo-ea.org">sponsorship@turbo-ea.org</Link>
-        </Typography>
-        <FormControlLabel
-          sx={{ display: "flex" }}
-          control={
-            <Switch
-              checked={sponsorButtonEnabled}
-              onChange={(e) => handleSponsorButtonToggle(e.target.checked)}
-              disabled={savingSponsorButton}
-            />
-          }
-          label={
-            sponsorButtonEnabled
-              ? t("settings.sponsorButton.visible")
-              : t("settings.sponsorButton.hidden")
-          }
-        />
-      </Paper>
-      <SponsorshipDialog open={sponsorDialogOpen} onClose={() => setSponsorDialogOpen(false)} />
 
       {/* Gamified data quality toggle */}
       <Paper sx={{ p: 3, mb: 3 }}>

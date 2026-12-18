@@ -38,7 +38,7 @@ Proposez une langue à vos utilisateurs avec son interrupteur. Ils peuvent alors
 
 </div>
 
-D'autres utilisateurs de Turbo EA partagent leurs traductions dans la [bibliothèque de langues communautaire](https://github.com/vincentmakes/turbo-ea-translations). Sous vos propres langues, le bloc **Langues communautaires** liste les langues qu'elle contient, chacune avec son nom natif et son code, la part de l'interface qu'elle traduit et la version de Turbo EA avec laquelle son pack a été créé.
+Une bibliothèque communautaire de langues est un recueil de packs de langue que les utilisateurs de Turbo EA partagent. Elle est **désactivée par défaut** : un administrateur de l'installation l'active en indiquant à Turbo EA une bibliothèque (voir [Activer la bibliothèque](#turning-the-library-on)). Lorsqu'elle est active, le bloc **Langues communautaires**, sous vos propres langues, liste les langues qu'elle contient, chacune avec son nom natif et son code, la part de l'interface qu'elle traduit et la version de Turbo EA avec laquelle son pack a été créé.
 
 !!! warning "Fourni par la communauté, non vérifié"
     Les packs sont rédigés par des membres de la communauté. **Le projet Turbo EA ne les vérifie pas.** Des contrôles automatiques garantissent qu'un pack ne peut pas ajouter de balisage, de liens ou de paramètres substituables cassés que le texte anglais n'a pas, mais personne ne vérifie si les traductions sont exactes ou complètes. Vérifiez une langue avant de la proposer à vos utilisateurs.
@@ -58,13 +58,13 @@ Si vous avez ajouté vous-même une langue et que la bibliothèque a le même co
 
 Turbo EA ne contacte la bibliothèque que lorsque vous le demandez : la première fois que la section s'affiche, la liste est téléchargée et conservée ; ensuite, la liste conservée est affichée (avec sa date de téléchargement) jusqu'à ce que vous cliquiez sur **Actualiser**. Rien n'est vérifié en arrière-plan : un pack plus récent n'apparaît donc comme **Mise à jour disponible** qu'après une actualisation. Si la bibliothèque est injoignable, le bloc l'indique et continue d'afficher la liste du dernier téléchargement réussi.
 
-### Désactiver la bibliothèque
+### Activer la bibliothèque { #turning-the-library-on }
 
-L'adresse de la bibliothèque est définie par la variable d'environnement `LANGUAGE_CATALOGUE_URL` (valeur Helm `customLanguages.catalogueUrl`). Laissez-la vide pour désactiver la fonctionnalité, par exemple sur une installation sans accès à Internet ; le bloc indique alors que la bibliothèque communautaire est désactivée. Vous pouvez aussi la faire pointer vers une copie de la bibliothèque sur votre propre serveur : les packs sont téléchargés depuis les fichiers `packs/<code>/pack.json` situés à côté de son `index.json`.
+L'adresse de la bibliothèque est définie par la variable d'environnement `LANGUAGE_CATALOGUE_URL` (valeur Helm `customLanguages.catalogueUrl`). Elle est vide par défaut ; le bloc indique alors que la bibliothèque communautaire est désactivée. Renseignez l'adresse du fichier `index.json` d'une bibliothèque pour activer la fonctionnalité. Les packs sont téléchargés depuis les fichiers `packs/<code>/pack.json` situés à côté de ce fichier, ce qui permet aussi d'héberger une copie d'une bibliothèque sur votre propre serveur.
 
 ### Contribuer une langue
 
-Vous avez traduit une langue qui n'est pas encore dans la bibliothèque, ou en avez amélioré une ? Exportez-la avec **Exporter le pack de langue > Partager (pack communautaire)** et proposez-la à la bibliothèque — voir son [guide de contribution](https://github.com/vincentmakes/turbo-ea-translations/blob/main/CONTRIBUTING.md).
+Vous avez traduit une langue qui n'est pas encore dans la bibliothèque, ou en avez amélioré une ? Exportez-la avec **Exporter le pack de langue > Partager (pack communautaire)** et proposez-la à la bibliothèque que vous utilisez, en suivant le guide de contribution propre à celle-ci.
 
 ## Trois façons de traduire
 

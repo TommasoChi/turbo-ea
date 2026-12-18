@@ -1,7 +1,7 @@
 # Terraform modules for Turbo EA
 
 Four root modules, one per way of running Turbo EA on a cloud you already
-have. Guide: <https://docs.turbo-ea.org/admin/terraform/>.
+have. Guide: <https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/terraform.md>.
 
 | Module | Runs on | Creates | You bring |
 |---|---|---|---|

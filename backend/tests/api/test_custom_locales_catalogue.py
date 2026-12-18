@@ -142,10 +142,10 @@ class TestList:
         assert library.requested == []
         assert (await _install(client, env["admin"])).json()["detail"] == lc.DISABLED
 
-    def test_the_default_is_the_community_library(self):
+    def test_the_library_is_off_by_default_in_the_fork(self):
         from app.config import DEFAULT_LANGUAGE_CATALOGUE_URL
 
-        assert DEFAULT_LANGUAGE_CATALOGUE_URL == INDEX_URL
+        assert DEFAULT_LANGUAGE_CATALOGUE_URL == ""
 
 
 class TestInstall:

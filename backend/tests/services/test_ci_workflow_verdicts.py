@@ -37,7 +37,6 @@ NEVER_SKIPPED: dict[str, str] = {
     "openapi-spec": "regenerates and commits on main; cheap",
     "coverage-badges": "push to main only",
     "docs-build": "not in the table yet",
-    "devcontainer-check": "not in the table yet",
 }
 
 

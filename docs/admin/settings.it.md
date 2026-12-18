@@ -4,7 +4,7 @@ La pagina **Impostazioni** sotto **Admin → Impostazioni** (`/admin/settings`) 
 
 | Scheda | URL | Cosa controlla | Guida completa |
 |--------|-----|----------------|----------------|
-| **Generale** | `/admin/settings?tab=general` | Aspetto (logo, favicon, valuta, formato data, lingue abilitate, anno fiscale), invio email, **interruttori dei moduli** (BPM, PML, GRC, ArchiMate, TurboLens, Sponsor button, Modalità TurboRPG) | Questa pagina |
+| **Generale** | `/admin/settings?tab=general` | Aspetto (logo, favicon, valuta, formato data, lingue abilitate, anno fiscale), invio email, **interruttori dei moduli** (BPM, PML, GRC, ArchiMate, TurboLens, Modalità TurboRPG) | Questa pagina |
 | **Autenticazione** | `/admin/settings?tab=authentication` | Provider SSO, registrazione, politica delle password | [Autenticazione & SSO](sso.md) |
 | **IA** | `/admin/settings?tab=ai` | Provider LLM, modello, backend di ricerca web, interruttori di suggerimento IA per tipo di card | [Funzionalità IA](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Collegamento in massa dei prodotti a voci di endoflife.date | [Fine vita (EOL)](eol.md) |
@@ -262,14 +262,6 @@ Anche nei giorni di rilascio più intensi il risultato resta leggibile: per quan
 La primissima lettura riuscita del catalogo non annuncia **nessuna** nuova estensione: un'istanza che incontra lo store per la prima volta segnalerebbe altrimenti tutto il suo contenuto. Gli aggiornamenti delle estensioni già installate vengono invece segnalati subito, perché sono sempre pochi e immediatamente utilizzabili.
 
 Come il controllo delle versioni, questo è **solo informativo**: non viene scaricato né installato nulla e l'installazione resta un'azione deliberata nella pagina Estensioni. Disattivando l'interruttore la richiesta quotidiana allo store scompare del tutto. I singoli amministratori possono silenziare separatamente le righe **Nuova estensione disponibile** e **Aggiornamento estensione disponibile** nelle proprie preferenze di notifica.
-
-## Pulsante Sostieni
-
-Mostra o nascondi il pulsante **Sostieni** nel menu utente (avatar). Quando è nascosto, gli utenti non vedono più il pulsante Sostieni nel loro menu del profilo. Il pulsante Sostieni — e la finestra che spiega come sostenere Turbo EA — rimane sempre disponibile da questo pannello delle impostazioni, così gli amministratori possono comunque raggiungerlo anche quando è nascosto dal menu.
-
-Se la tua azienda sostiene Turbo EA e desidera che il suo logo venga mostrato su turbo-ea.org, scrivi a [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
-
-<div id="turborpg-qualita-dei-dati-gamificata" markdown="1">
 
 ## TurboRPG (qualità dei dati gamificata) { #turborpg-gamified-data-quality }
 

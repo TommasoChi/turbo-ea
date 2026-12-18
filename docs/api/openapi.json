@@ -24461,19 +24461,6 @@
         "title": "SourceOut",
         "type": "object"
       },
-      "SponsorButtonEnabledPayload": {
-        "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "enabled"
-        ],
-        "title": "SponsorButtonEnabledPayload",
-        "type": "object"
-      },
       "SsoCallbackRequest": {
         "properties": {
           "code": {
@@ -54452,7 +54439,7 @@
     },
     "/api/v1/reports/eol": {
       "get": {
-        "description": "End-of-Life risk & impact report.\n\nReturns every card of a type that tracks End of Life (Applications and IT\nComponents by default; see ``card_flags.type_tracks_eol``) with linked EOL data\n(from endoflife.date API) *or* manually maintained lifecycle dates,\nenriched with live cycle information and impact mapping\n(IT Component \u2192 related Applications).\n\nEach item includes a ``source`` field: ``\"api\"`` for items linked\nto endoflife.date, ``\"custom\"`` for items linked to one of the\norganisation's own custom EOL products, ``\"manual\"`` for items with only a hand-entered\n``endOfLife`` lifecycle date, and ``\"none\"`` for cards carrying neither.\n\nThose last ones (``status: \"missing\"``) are the answer to \"which of my\nhundreds of IT Components has nobody recorded an end of life for?\"\n([#1065](https://github.com/vincentmakes/turbo-ea/discussions/1065)). The\nreport used to drop them silently, which made the one question the report\nis best placed to answer the one it could not.",
+        "description": "End-of-Life risk & impact report.\n\nReturns every card of a type that tracks End of Life (Applications and IT\nComponents by default; see ``card_flags.type_tracks_eol``) with linked EOL data\n(from endoflife.date API) *or* manually maintained lifecycle dates,\nenriched with live cycle information and impact mapping\n(IT Component \u2192 related Applications).\n\nEach item includes a ``source`` field: ``\"api\"`` for items linked\nto endoflife.date, ``\"custom\"`` for items linked to one of the\norganisation's own custom EOL products, ``\"manual\"`` for items with only a hand-entered\n``endOfLife`` lifecycle date, and ``\"none\"`` for cards carrying neither.\n\nThose last ones (``status: \"missing\"``) are the answer to \"which of my\nhundreds of IT Components has nobody recorded an end of life for?\" The\nreport used to drop them silently, which made the one question the report\nis best placed to answer the one it could not.",
         "operationId": "eol_report_api_v1_reports_eol_get",
         "responses": {
           "200": {
@@ -60515,64 +60502,6 @@
           }
         },
         "summary": "Get Release Notes",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/api/v1/settings/sponsor-button-enabled": {
-      "get": {
-        "description": "Public endpoint \u2014 returns whether the Sponsor button is shown in the user menu.\n\nDefaults to True so existing installations keep showing it; administrators can\nhide it from the avatar menu via the admin UI. It always remains reachable from\nAdmin \u2192 Settings regardless of this flag.",
-        "operationId": "get_sponsor_button_enabled_api_v1_settings_sponsor_button_enabled_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Sponsor Button Enabled",
-        "tags": [
-          "settings"
-        ]
-      },
-      "patch": {
-        "description": "Admin endpoint \u2014 show or hide the Sponsor button in the user (avatar) menu.",
-        "operationId": "update_sponsor_button_enabled_api_v1_settings_sponsor_button_enabled_patch",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SponsorButtonEnabledPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Sponsor Button Enabled",
         "tags": [
           "settings"
         ]

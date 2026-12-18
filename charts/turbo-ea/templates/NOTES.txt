@@ -47,4 +47,4 @@ SECRET_KEY together with the database: losing it invalidates every session and
 every encrypted setting.
 {{- end }}
 
-Documentation: https://docs.turbo-ea.org/admin/kubernetes/
+Documentation: https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/kubernetes.md

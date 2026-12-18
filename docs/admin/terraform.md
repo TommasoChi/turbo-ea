@@ -1,6 +1,6 @@
 # Terraform
 
-Teams that manage their cloud with Terraform can deploy Turbo EA the same way. The repository ships four root modules under [`deploy/terraform/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy/terraform) — one for each managed-container service covered on the [Managed Container Services](managed-containers.md) page, plus one that installs the Helm chart from the [Kubernetes & Cloud](kubernetes.md) page on a cluster you already run. This page is about the modules; the two pages linked above stay the reference for what each platform can and cannot do.
+Teams that manage their cloud with Terraform can deploy Turbo EA the same way. The repository ships four root modules under [`deploy/terraform/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy/terraform) — one for each managed-container service covered on the [Managed Container Services](managed-containers.md) page, plus one that installs the Helm chart from the [Kubernetes & Cloud](kubernetes.md) page on a cluster you already run. This page is about the modules; the two pages linked above stay the reference for what each platform can and cannot do.
 
 ## What the modules build
 
@@ -66,7 +66,7 @@ The two `provider` blocks read a kubeconfig; replace them with your cluster's ow
 
 ## Upgrades and removal
 
-A release upgrade is a change of `image_tag` (or `chart_version`) followed by `terraform apply`; the backend runs migrations at boot, under the startup lock on platforms that overlap old and new instances. Read the [release notes](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md) first, and take a database backup as on any other install — [Operations & Upgrades](operations.md) applies.
+A release upgrade is a change of `image_tag` (or `chart_version`) followed by `terraform apply`; the backend runs migrations at boot, under the startup lock on platforms that overlap old and new instances. Read the [release notes](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md) first, and take a database backup as on any other install — [Operations & Upgrades](operations.md) applies.
 
 `terraform destroy` is refused while deletion protection is on: switch off `db_deletion_protection` (AWS, Google Cloud, and the locks on Azure), `deletion_protection` on the Cloud Run service and, on AWS, decide about the final RDS snapshot (`db_skip_final_snapshot`), apply, and destroy. A deleted Cloud SQL instance name cannot be reused for a week.
 

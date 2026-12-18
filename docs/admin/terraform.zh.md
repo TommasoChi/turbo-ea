@@ -1,6 +1,6 @@
 # Terraform
 
-使用 Terraform 管理云环境的团队可以用同样的方式部署 Turbo EA。仓库在 [`deploy/terraform/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy/terraform) 下提供四个根模块：[托管容器服务](managed-containers.md)页面涵盖的每个托管容器服务各一个，另加一个在已有集群上安装 [Kubernetes 与云](kubernetes.md)页面所述 Helm chart 的模块。本页只讲模块；每个平台能做什么、不能做什么，仍以上面两个链接页面为准。
+使用 Terraform 管理云环境的团队可以用同样的方式部署 Turbo EA。仓库在 [`deploy/terraform/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy/terraform) 下提供四个根模块：[托管容器服务](managed-containers.md)页面涵盖的每个托管容器服务各一个，另加一个在已有集群上安装 [Kubernetes 与云](kubernetes.md)页面所述 Helm chart 的模块。本页只讲模块；每个平台能做什么、不能做什么，仍以上面两个链接页面为准。
 
 ## 模块构建的内容
 
@@ -66,7 +66,7 @@ terraform apply
 
 ## 升级与删除
 
-版本升级就是修改 `image_tag`（或 `chart_version`）后执行 `terraform apply`；后端在启动时运行迁移，在新旧实例重叠的平台上受启动锁保护。请先阅读[发行说明](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md)，并像任何其他安装一样先备份数据库——[运维与升级](operations.md)同样适用。
+版本升级就是修改 `image_tag`（或 `chart_version`）后执行 `terraform apply`；后端在启动时运行迁移，在新旧实例重叠的平台上受启动锁保护。请先阅读[发行说明](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md)，并像任何其他安装一样先备份数据库——[运维与升级](operations.md)同样适用。
 
 删除保护开启时 `terraform destroy` 会被拒绝：关闭 `db_deletion_protection`（AWS、Google Cloud 以及 Azure 上的锁）、Cloud Run 服务上的 `deletion_protection`，在 AWS 上决定是否保留最终 RDS 快照（`db_skip_final_snapshot`），apply 后再 destroy。已删除的 Cloud SQL 实例名称一周内不能重用。
 

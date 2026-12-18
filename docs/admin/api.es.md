@@ -161,7 +161,7 @@ Como la API está totalmente descrita por OpenAPI 3, puede generar clientes con 
 
 ```bash
 # Descargar el esquema (no hace falta una instancia en ejecución)
-curl https://docs.turbo-ea.org/api/openapi.json -o turbo-ea-openapi.json
+curl https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/docs/api/openapi.json -o turbo-ea-openapi.json
 
 # Generar un cliente Python
 openapi-generator-cli generate \

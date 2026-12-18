@@ -1,6 +1,6 @@
 # Terraform
 
-يمكن للفرق التي تدير سحابتها عبر Terraform نشر Turbo EA بالطريقة نفسها. يوفّر المستودع أربع وحدات جذرية ضمن [`deploy/terraform/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy/terraform): وحدة لكل خدمة حاويات مُدارة تغطيها صفحة [خدمات الحاويات المُدارة](managed-containers.md)، إضافة إلى وحدة تُثبّت مخطط Helm الوارد في صفحة [Kubernetes والسحابة](kubernetes.md) على عنقود تشغّله بالفعل. تتناول هذه الصفحة الوحدات؛ وتبقى الصفحتان المرتبطتان المرجع لما تستطيعه كل منصّة وما لا تستطيعه.
+يمكن للفرق التي تدير سحابتها عبر Terraform نشر Turbo EA بالطريقة نفسها. يوفّر المستودع أربع وحدات جذرية ضمن [`deploy/terraform/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy/terraform): وحدة لكل خدمة حاويات مُدارة تغطيها صفحة [خدمات الحاويات المُدارة](managed-containers.md)، إضافة إلى وحدة تُثبّت مخطط Helm الوارد في صفحة [Kubernetes والسحابة](kubernetes.md) على عنقود تشغّله بالفعل. تتناول هذه الصفحة الوحدات؛ وتبقى الصفحتان المرتبطتان المرجع لما تستطيعه كل منصّة وما لا تستطيعه.
 
 ## ما تبنيه الوحدات
 
@@ -66,7 +66,7 @@ terraform apply
 
 ## الترقيات والإزالة
 
-ترقية الإصدار هي تغيير `image_tag` (أو `chart_version`) متبوعًا بـ `terraform apply`؛ تشغّل الخلفية الترحيلات عند بدء التشغيل، تحت قفل بدء التشغيل على المنصّات التي تتداخل فيها النسخة القديمة والجديدة. اقرأ أولًا [ملاحظات الإصدار](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md)، وخذ نسخة احتياطية من قاعدة البيانات كما في أي تثبيت آخر — تنطبق صفحة [التشغيل والترقيات](operations.md).
+ترقية الإصدار هي تغيير `image_tag` (أو `chart_version`) متبوعًا بـ `terraform apply`؛ تشغّل الخلفية الترحيلات عند بدء التشغيل، تحت قفل بدء التشغيل على المنصّات التي تتداخل فيها النسخة القديمة والجديدة. اقرأ أولًا [ملاحظات الإصدار](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md)، وخذ نسخة احتياطية من قاعدة البيانات كما في أي تثبيت آخر — تنطبق صفحة [التشغيل والترقيات](operations.md).
 
 يُرفض `terraform destroy` ما دامت الحماية من الحذف مفعّلة: عطّل `db_deletion_protection` (على AWS وGoogle Cloud والأقفال على Azure)، و`deletion_protection` على خدمة Cloud Run، وعلى AWS قرّر بشأن لقطة RDS النهائية (`db_skip_final_snapshot`)، ثم طبّق ودمّر. لا يمكن إعادة استخدام اسم نسخة Cloud SQL المحذوفة لمدة أسبوع.
 

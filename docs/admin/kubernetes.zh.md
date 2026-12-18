@@ -62,7 +62,7 @@ ingress:
 安装时固定版本——chart 版本**就是** Turbo EA 版本，因此 `--version 2.141.0` 安装的是 `2.141.0` 镜像：
 
 ```bash
-helm install turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
+helm install turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
   --version 2.141.0 \
   --namespace turbo-ea --create-namespace \
   -f values.yaml --wait
@@ -77,11 +77,11 @@ kubectl get ingress -n turbo-ea           # 等待出现地址，然后打开 pu
 
 **第一个注册的用户即为管理员**——请立即注册。没有 Ingress 时，执行 `kubectl port-forward -n turbo-ea svc/turbo-ea-nginx 8920:80` 并设置 `publicUrl: http://localhost:8920`，因为浏览器地址必须与 `publicUrl` 一致，Cookie 和 CORS 才能正常工作。
 
-每个发布的 chart 都像镜像一样用 cosign 签名：`cosign verify ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea:<version> --certificate-identity-regexp '^https://github.com/vincentmakes/turbo-ea/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`（参见[供应链](supply-chain.md)）。
+每个发布的 chart 都像镜像一样用 cosign 签名：`cosign verify ghcr.io/tommasochi/turbo-ea/charts/turbo-ea:<version> --certificate-identity-regexp '^https://github.com/TommasoChi/turbo-ea/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`（参见[供应链](supply-chain.md)）。
 
 ## 重要的取值
 
-完整且带注释的列表位于 chart 的 [`values.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/values.yaml)。运维人员通常需要设置的：
+完整且带注释的列表位于 chart 的 [`values.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/values.yaml)。运维人员通常需要设置的：
 
 | 取值 | 用途 |
 |---|---|
@@ -151,7 +151,7 @@ TLS 方面，要么在 Ingress 上使用 cert-manager 的 `tls:` 块，要么使
 ## 升级
 
 ```bash
-helm upgrade turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
+helm upgrade turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
   --version 2.142.0 -n turbo-ea -f values.yaml --wait
 ```
 
@@ -171,7 +171,7 @@ helm upgrade turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
 
 **密钥。** 把 `SECRET_KEY` 和数据库密码存入 AWS Secrets Manager，并用 External Secrets Operator（其 ServiceAccount 使用 IRSA）同步；Turbo EA 的 Pod 本身不需要 AWS 身份。
 
-从 [`examples/values-aws.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-aws.yaml) 开始：
+从 [`examples/values-aws.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-aws.yaml) 开始：
 
 ```yaml
 publicUrl: https://ea.example.com
@@ -204,7 +204,7 @@ ingress:
 
 **身份。** Entra ID 登录在 Turbo EA 内部配置（[SSO](sso.md)），而不是在集群上。密钥通过 Secrets Store CSI 驱动或使用工作负载标识的 External Secrets Operator 从 Key Vault 同步。
 
-从 [`examples/values-azure.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-azure.yaml) 开始：
+从 [`examples/values-azure.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-azure.yaml) 开始：
 
 ```yaml
 publicUrl: https://ea.example.com
@@ -237,7 +237,7 @@ ingress:
 
 **Ingress。** GKE Ingress 控制器（类 `gce`）构建全局外部 HTTPS 负载均衡器。其默认 30 秒的后端超时会每半分钟切断一次事件流，因此请通过 `nginx.service.annotations` 把带有 `timeoutSec: 86400` 和 `/api/health` 健康检查的 `BackendConfig` 附加到 nginx Service，用 NEG 注解启用容器原生负载均衡，预留全局静态 IP，并用 `ManagedCertificate` 提供 TLS。这两个自定义资源通过 `extraObjects` 随发布交付。
 
-从 [`examples/values-gcp.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-gcp.yaml) 开始：
+从 [`examples/values-gcp.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-gcp.yaml) 开始：
 
 ```yaml
 publicUrl: https://ea.example.com

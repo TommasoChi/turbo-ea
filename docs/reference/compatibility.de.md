@@ -90,6 +90,6 @@ Folgendes liegt ausdrücklich außerhalb des Geltungsbereichs und kann sich jede
 
 ## Was sich mit „1.0.0“ tatsächlich ändert
 
-Im Vergleich zur Reihe `0.x` ist `1.0.0` selbst keine Funktionsversion — ab diesem Zeitpunkt gelten lediglich die oben genannten Zusagen. Der in `1.0.0` ausgelieferte Code entspricht dem in `0.71.0` ausgelieferten Code, ergänzt um die Lieferkettenhärtung und Änderungen am Beitragsprozess aus dem [CHANGELOG-Eintrag zu `1.0.0`](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md#100---2026-05-05).
+Im Vergleich zur Reihe `0.x` ist `1.0.0` selbst keine Funktionsversion — ab diesem Zeitpunkt gelten lediglich die oben genannten Zusagen. Der in `1.0.0` ausgelieferte Code entspricht dem in `0.71.0` ausgelieferten Code, ergänzt um die Lieferkettenhärtung und Änderungen am Beitragsprozess aus dem [CHANGELOG-Eintrag zu `1.0.0`](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md#100---2026-05-05).
 
 Vorversionen von `1.0` waren nicht von dieser Richtlinie abgedeckt. Migrationen zwischen `0.x`-Versionen konnten und enthielten Schemaentfernungen, Umbenennungen und inkompatible Metamodelländerungen. Ab `1.0.0` durchlaufen solche Änderungen den Veraltungszyklus.

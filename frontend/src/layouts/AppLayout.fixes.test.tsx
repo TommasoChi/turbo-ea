@@ -25,9 +25,6 @@ vi.mock("@/hooks/useTurboLensReady", () =>
 );
 vi.mock("@/hooks/useThemeMode", () => import("@/test/hooks").then((m) => m.useThemeModeModule()));
 vi.mock("@/hooks/useEventStream", () => import("@/test/hooks").then((m) => m.useEventStreamModule()));
-vi.mock("@/hooks/useSponsorButtonEnabled", () => ({
-  useSponsorButtonEnabled: () => ({ sponsorButtonEnabled: true, loaded: true }),
-}));
 vi.mock("@/hooks/useEnabledLocales", () => ({
   useEnabledLocales: () => ({ enabledLocales: ["en", "de"] }),
 }));
@@ -46,7 +43,6 @@ vi.mock("@/components/NotificationBell", () => ({
 }));
 vi.mock("@/components/NotificationPreferencesDialog", () => stubDialog("notif"));
 vi.mock("@/components/SearchDialog", () => stubDialog("search"));
-vi.mock("@/components/SponsorshipDialog", () => stubDialog("sponsor"));
 vi.mock("@/features/admin/ImpersonateRoleDialog", () => stubDialog("impersonate"));
 vi.mock("@/components/CreateCardDialog", () => stubDialog("create"));
 

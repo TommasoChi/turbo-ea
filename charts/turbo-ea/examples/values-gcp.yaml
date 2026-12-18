@@ -3,7 +3,7 @@
 # Assumes: a VPC-native (GKE Standard or Autopilot) cluster, a Cloud SQL
 # instance with a PRIVATE IP in the same VPC (private services access), and a
 # reserved global static IP for the load balancer.
-# Guide: https://docs.turbo-ea.org/admin/kubernetes/#google-cloud-gke
+# Guide: https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/kubernetes.md#google-cloud-gke
 
 publicUrl: https://ea.example.com
 

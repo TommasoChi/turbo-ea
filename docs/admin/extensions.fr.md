@@ -6,11 +6,8 @@ Les extensions s'installent de deux manières : **en un clic depuis la Boutique 
 
 La page comporte deux onglets : **Boutique** parcourt le catalogue d'extensions de votre fournisseur avec installation en un clic, et **Installées** gère les licences et installe à partir de fichiers.
 
-**Les extensions sont conçues et signées par Turbo EA** — elles ne sont ni auto-développées ni ouvertes à des tiers. Si vous avez besoin d'une fonctionnalité adaptée à votre organisation, nous pouvons la développer et la licencier pour vous. Voir [le conseil Turbo EA](https://www.turbo-ea.org/consulting).
-
-## Guides pour chaque extension
-
-Chaque extension publiée dans la boutique dispose de son propre guide : ce qu'elle fait, comment la configurer et comment l'utiliser au quotidien. Voir [Extensions](../extensions/index.md).
+!!! note "Pas de store dans ce fork"
+    Ce fork ne configure aucun Extension Store : l'onglet **Store** l'indique, la vérification quotidienne du store ne fait rien, et les extensions s'installent depuis un fichier (voir [Installer une extension](#installing-an-extension)). Les sections suivantes sur l'onglet Boutique, les essais, les abonnements et les mises à jour du store ne s'appliquent que lorsqu'un store est configuré.
 
 ## Fonctionnement de la confiance
 
@@ -63,7 +60,7 @@ Certaines extensions payantes proposent un **essai gratuit de 30 jours** — rep
 - L'onglet « Installées » affiche les droits d'essai sous la forme **Essai jusqu'au …**.
 - Les essais se terminent d'eux-mêmes — il n'y a rien à annuler et rien n'est jamais facturé.
 
-## Installer une extension
+## Installer une extension { #installing-an-extension }
 
 1. Si ce n'est pas déjà fait, appliquez d'abord votre licence (voir ci-dessous).
 2. Ouvrez **Admin → Extensions**, cliquez sur **Installer depuis un fichier…** au-dessus du catalogue dans l'onglet Boutique ou au-dessus de la liste dans l'onglet Installées (et dans le message affiché lorsque la boutique est injoignable) et téléversez le fichier `.teax` reçu.

@@ -4,7 +4,7 @@
 
 | 标签页 | URL | 控制内容 | 完整指南 |
 |--------|-----|----------|----------|
-| **常规** | `/admin/settings?tab=general` | 外观（Logo、favicon、货币、日期格式、已启用语言、财年）、电子邮件发送、**模块开关**（BPM、PML、GRC、ArchiMate、TurboLens、赞助按钮、TurboRPG 模式） | 本页 |
+| **常规** | `/admin/settings?tab=general` | 外观（Logo、favicon、货币、日期格式、已启用语言、财年）、电子邮件发送、**模块开关**（BPM、PML、GRC、ArchiMate、TurboLens、TurboRPG 模式） | 本页 |
 | **认证** | `/admin/settings?tab=authentication` | SSO 提供商、注册、密码策略 | [认证与 SSO](sso.md) |
 | **AI** | `/admin/settings?tab=ai` | LLM 提供商、模型、网络搜索后端、按卡片类型的 AI 建议开关 | [AI 功能](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | 将产品批量链接到 endoflife.date 条目 | [生命周期结束 (EOL)](eol.md) |
@@ -262,14 +262,6 @@ Turbo EA 每天检查一次是否发布了更新版本；如果有，会在每�
 首次成功读取目录时**不会**公告任何新扩展：否则初次接触商店的实例会把目录中的全部内容都报告一遍。已安装扩展的更新则会立即报告，因为数量总是很少且可以马上处理。
 
 与版本检查一样，这**仅用于提醒** — 不会下载或安装任何内容，安装始终是「扩展」页面上的主动操作。关闭该开关后，每日向商店发出的请求会完全停止。各位管理员可以在自己的通知偏好设置中分别静音 **有新扩展可用** 与 **有扩展更新可用** 两行。
-
-## 赞助按钮
-
-在用户（头像）菜单中显示或隐藏 **赞助** 按钮。隐藏后，用户的个人菜单中将不再显示赞助按钮。赞助按钮以及说明如何支持 Turbo EA 的对话框始终可在此设置面板中使用，因此即使在菜单中隐藏，管理员仍可访问它。
-
-如果贵公司赞助 Turbo EA 并希望在 turbo-ea.org 上展示公司徽标，请联系 [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org)。
-
-<div id="turborpg" markdown="1">
 
 ## TurboRPG (游戏化数据质量) { #turborpg-gamified-data-quality }
 

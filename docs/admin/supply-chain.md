@@ -20,7 +20,7 @@ Signed images:
 
 The Helm chart, `ghcr.io/tommasochi/turbo-ea/charts/turbo-ea`, is signed the same way by `.github/workflows/helm-publish.yml` on every release tag (identity `…/helm-publish.yml@<ref>`).
 
-Every image `docker-compose.yml` pulls from GHCR is in that list. The optional Ollama container is not: since 2.155.0 `docker-compose.yml` pins upstream's own `ollama/ollama` release tag directly, and Turbo EA neither signs nor scans that image — verify it with the means upstream provides. A patched copy, `ghcr.io/vincentmakes/turbo-ea/ollama`, exists for 2.154.0 to 2.154.2 only.
+Every image `docker-compose.yml` pulls from GHCR is in that list. The optional Ollama container is not: since 2.155.0 `docker-compose.yml` pins upstream's own `ollama/ollama` release tag directly, and Turbo EA neither signs nor scans that image — verify it with the means upstream provides. A patched copy, `ghcr.io/tommasochi/turbo-ea/ollama`, exists for 2.154.0 to 2.154.2 only.
 
 The signature applies to the OCI manifest list digest, so a single signature transparently covers both `linux/amd64` and `linux/arm64`. There is no per-platform signature to chase down.
 
@@ -118,7 +118,7 @@ The same two steps re-run daily against the live `:latest` manifests, and a fixa
 
 **For operators:** the gate protects the published images, but run your own scanner against the pulled image as well — your policy may differ from ours. The published SBOM is a clean input. The same goes for the dynamic scan: it covers the stack in its default shape, not your reverse proxy, identity provider or network, so run a DAST of your own against your instance.
 
-**For contributors:** if you spot a finding that's genuinely exploitable in a Turbo EA usage path, please report it via [private security advisory](https://github.com/vincentmakes/turbo-ea/security/advisories/new) rather than commenting in a public issue. See [`SECURITY.md`](https://github.com/vincentmakes/turbo-ea/blob/main/SECURITY.md).
+**For contributors:** if you spot a finding that's genuinely exploitable in a Turbo EA usage path, please report it via [private security advisory](https://github.com/TommasoChi/turbo-ea/security/advisories/new) rather than commenting in a public issue. See [`SECURITY.md`](https://github.com/TommasoChi/turbo-ea/blob/main/SECURITY.md).
 
 ---
 

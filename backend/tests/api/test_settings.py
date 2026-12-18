@@ -234,53 +234,24 @@ class TestGrcEnabledSettings:
 
 
 # -------------------------------------------------------------------
-# GET /settings/sponsor-button-enabled + PATCH /settings/sponsor-button-enabled
+# Removed Sponsor button setting
 # -------------------------------------------------------------------
 
 
-class TestSponsorButtonEnabledSettings:
-    async def test_get_default_sponsor_button_enabled(self, client, db, settings_env):
-        """Sponsor button endpoint is public and defaults to True."""
-        resp = await client.get("/api/v1/settings/sponsor-button-enabled")
-        assert resp.status_code == 200
-        assert resp.json()["enabled"] is True
-
-    async def test_admin_can_toggle_sponsor_button(self, client, db, settings_env):
-        admin = settings_env["admin"]
-
-        resp = await client.patch(
-            "/api/v1/settings/sponsor-button-enabled",
-            json={"enabled": False},
-            headers=auth_headers(admin),
-        )
-        assert resp.status_code == 200
-        assert resp.json()["ok"] is True
-
+class TestSponsorButtonRemoved:
+    async def test_sponsor_button_routes_are_gone(self, client, db, settings_env):
         get_resp = await client.get("/api/v1/settings/sponsor-button-enabled")
-        assert get_resp.json()["enabled"] is False
-
-        # bootstrap reflects the admin edit
-        boot = await client.get("/api/v1/settings/bootstrap")
-        assert boot.json()["sponsor_button_enabled"] is False
-
-        resp2 = await client.patch(
-            "/api/v1/settings/sponsor-button-enabled",
-            json={"enabled": True},
-            headers=auth_headers(admin),
-        )
-        assert resp2.status_code == 200
-
-        get_resp2 = await client.get("/api/v1/settings/sponsor-button-enabled")
-        assert get_resp2.json()["enabled"] is True
-
-    async def test_member_cannot_toggle_sponsor_button(self, client, db, settings_env):
-        member = settings_env["member"]
-        resp = await client.patch(
+        assert get_resp.status_code == 404
+        patch_resp = await client.patch(
             "/api/v1/settings/sponsor-button-enabled",
             json={"enabled": False},
-            headers=auth_headers(member),
+            headers=auth_headers(settings_env["admin"]),
         )
-        assert resp.status_code == 403
+        assert patch_resp.status_code in (404, 405)
+
+    async def test_bootstrap_has_no_sponsor_key(self, client, db, settings_env):
+        resp = await client.get("/api/v1/settings/bootstrap")
+        assert "sponsor_button_enabled" not in resp.json()
 
 
 # -------------------------------------------------------------------
@@ -540,12 +511,14 @@ class TestUpdateCheckEnabledSettings:
         assert resp.status_code == 403
 
     async def test_manual_store_check_makes_no_request_when_notices_are_off(
-        self, client, db, settings_env
+        self, client, db, settings_env, monkeypatch
     ):
         """Off means off — the toggle governs the outbound traffic, not just
         the bell, so the on-demand path must honour it too."""
+        from app.config import settings
         from app.services.extensions import store_catalog
 
+        monkeypatch.setattr(settings, "EXTENSION_STORE_URL", "https://store.test")
         admin = settings_env["admin"]
         await client.patch(
             "/api/v1/settings/extension-notices-enabled",
@@ -573,8 +546,13 @@ class TestUpdateCheckEnabledSettings:
         assert resp.json()["disabled"] is True
         assert called is False
 
-    async def test_manual_store_check_reports_what_it_found(self, client, db, settings_env):
+    async def test_manual_store_check_reports_what_it_found(
+        self, client, db, settings_env, monkeypatch
+    ):
+        from app.config import settings
         from app.services.extensions import store_catalog
+
+        monkeypatch.setattr(settings, "EXTENSION_STORE_URL", "https://store.test")
 
         async def _catalogue(_base_url):
             return [{"key": "a", "name": "Acme", "version": "1.0.0"}], None
@@ -913,7 +891,6 @@ class TestBootstrapSettings:
         assert data["ppm_enabled"] is False
         assert data["turbolens_enabled"] is True
         assert data["grc_enabled"] is True
-        assert data["sponsor_button_enabled"] is True
         assert data["gamification_enabled"] is False
         assert data["file_uploads_enabled"] is True
         assert "en" in data["enabled_locales"]

@@ -1,6 +1,6 @@
 # Servizi di container gestiti
 
-Non tutti i team gestiscono Kubernetes, e non tutti vogliono mantenere una macchina virtuale. **Azure Container Apps**, **Google Cloud Run** e **AWS ECS Fargate** eseguono le stesse immagini di Turbo EA senza un cluster da amministrare, con il PostgreSQL gestito dello stesso cloud. Questa pagina fornisce per ciascuno un modello pronto da modificare in [`deploy/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy) e dice chiaramente cosa ogni piattaforma può e non può fare. Se avete un cluster, la pagina [Kubernetes e cloud](kubernetes.md) e il chart Helm sono la scelta migliore; su un singolo host, [Docker Compose](../getting-started/setup.md) resta la via più semplice. Tutto ciò che [Operazioni e aggiornamenti](operations.md) dice su backup, aggiornamenti e custodia di `SECRET_KEY` vale qui senza modifiche. Per ciascuna delle tre piattaforme esiste anche un modulo Terraform che crea lo stesso gruppo di container insieme al database gestito — vedi [Terraform](terraform.md).
+Non tutti i team gestiscono Kubernetes, e non tutti vogliono mantenere una macchina virtuale. **Azure Container Apps**, **Google Cloud Run** e **AWS ECS Fargate** eseguono le stesse immagini di Turbo EA senza un cluster da amministrare, con il PostgreSQL gestito dello stesso cloud. Questa pagina fornisce per ciascuno un modello pronto da modificare in [`deploy/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy) e dice chiaramente cosa ogni piattaforma può e non può fare. Se avete un cluster, la pagina [Kubernetes e cloud](kubernetes.md) e il chart Helm sono la scelta migliore; su un singolo host, [Docker Compose](../getting-started/setup.md) resta la via più semplice. Tutto ciò che [Operazioni e aggiornamenti](operations.md) dice su backup, aggiornamenti e custodia di `SECRET_KEY` vale qui senza modifiche. Per ciascuna delle tre piattaforme esiste anche un modulo Terraform che crea lo stesso gruppo di container insieme al database gestito — vedi [Terraform](terraform.md).
 
 AWS App Runner è escluso di proposito: da aprile 2026 non accetta più nuovi clienti e non ha mai supportato sidecar né volumi persistenti.
 
@@ -69,7 +69,7 @@ I moduli [Terraform](terraform.md) per le stesse piattaforme creano lo stesso en
   ```
 - Due segreti — `SECRET_KEY` (`openssl rand -base64 48`) e la password del database — passati come parametri sicuri o referenziati da Key Vault (vedere il commento nel modello).
 
-**Distribuire.** Modificate [`deploy/azure-container-apps/main.bicepparam`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam), esportate i tre segreti che legge dall'ambiente ed eseguite:
+**Distribuire.** Modificate [`deploy/azure-container-apps/main.bicepparam`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam), esportate i tre segreti che legge dall'ambiente ed eseguite:
 
 ```bash
 export TURBO_EA_SECRET_KEY="$(openssl rand -base64 48)"
@@ -113,7 +113,7 @@ az deployment group create …   # poi attivate la nuova revisione e indirizzate
     --mode=remote-repository --remote-docker-repo=https://ghcr.io
   ```
 
-**Distribuire.** Sostituite ogni segnaposto `UPPER_CASE` in [`deploy/cloud-run/service.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/cloud-run/service.yaml) — progetto, regione, rete, IP di Filestore, IP privato di Cloud SQL, URL pubblico — e applicatelo:
+**Distribuire.** Sostituite ogni segnaposto `UPPER_CASE` in [`deploy/cloud-run/service.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/cloud-run/service.yaml) — progetto, regione, rete, IP di Filestore, IP privato di Cloud SQL, URL pubblico — e applicatelo:
 
 ```bash
 gcloud run services replace deploy/cloud-run/service.yaml --region europe-west1
