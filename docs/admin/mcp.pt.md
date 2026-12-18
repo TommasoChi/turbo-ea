@@ -200,7 +200,7 @@ Neste modo, o servidor se autentica com email/senha e renova o token automaticam
 
 </div>
 
-O servidor MCP expõe **90 ferramentas** divididas em dois grupos: **51 ferramentas de leitura** que consultam dados de EA e **39 ferramentas de escrita** (29 aditivas, 10 destrutivas) que criam e mantêm cards, relações, diagramas, riscos, ADRs, visualizações de inventário salvas, planos de projeto e mais — incluindo transformar artefatos que uma ferramenta de IA tem no seu próprio contexto (planilhas, BPMN XML, DrawIO XML, documentos, imagens) em dados de EA estruturados. Cada ferramenta carrega `ToolAnnotations` MCP (indicações de somente leitura / destrutiva / idempotente) para que os conectores possam sinalizar a destrutividade na sua interface. Cada ferramenta também recusa um argumento que não declara: a chamada falha com um erro que nomeia o argumento desconhecido e lista os válidos, e nada é feito. (Antes da 2.203.0, tal argumento era ignorado silenciosamente, pelo que uma chamada podia indicar sucesso enquanto parte do que foi pedido se perdia.) Há ainda ferramentas para as tags e para as operações que as extensões instaladas oferecem (ver [Operações de extensão](#extension-operations)).
+O servidor MCP expõe **94 ferramentas** divididas em dois grupos: **55 ferramentas de leitura** que consultam dados de EA e **39 ferramentas de escrita** (29 aditivas, 10 destrutivas) que criam e mantêm cards, relações, diagramas, riscos, ADRs, visualizações de inventário salvas, planos de projeto e mais — incluindo transformar artefatos que uma ferramenta de IA tem no seu próprio contexto (planilhas, BPMN XML, DrawIO XML, documentos, imagens) em dados de EA estruturados. Cada ferramenta carrega `ToolAnnotations` MCP (indicações de somente leitura / destrutiva / idempotente) para que os conectores possam sinalizar a destrutividade na sua interface. Cada ferramenta também recusa um argumento que não declara: a chamada falha com um erro que nomeia o argumento desconhecido e lista os válidos, e nada é feito. (Antes da 2.203.0, tal argumento era ignorado silenciosamente, pelo que uma chamada podia indicar sucesso enquanto parte do que foi pedido se perdia.) Há ainda ferramentas para as tags e para as operações que as extensões instaladas oferecem (ver [Operações de extensão](#extension-operations)).
 
 ### Segurança por execução simulada nas escritas
 
@@ -213,7 +213,7 @@ Nos dois casos, a prévia fica registrada no registro de auditoria como um lote 
 
 ### Ferramentas de leitura
 
-O servidor expõe 51 ferramentas de leitura agrupadas em treze clusters.
+O servidor expõe 55 ferramentas de leitura agrupadas em treze clusters.
 
 **Cards & metamodelo**
 
@@ -261,6 +261,8 @@ O servidor expõe 51 ferramentas de leitura agrupadas em treze clusters.
 | `list_principles` | Princípios EA publicados (declaração, justificativa, implicações) |
 | `list_adrs` | Architecture Decision Records, filtráveis por iniciativa, status, vigência e resultado da revisão (`standing="in_force,amended"` lista as decisões em vigor; `outcome="rejected"` os rascunhos rejeitados). Mostra a revisão atual de cada decisão; `include_earlier` acrescenta as revisões anteriores e `include_closed=false` exclui as decisões rejeitadas e retiradas |
 | `get_adr` | Revisão única de um ADR com seções, cards vinculados, trilha de assinaturas, vigência, ligações tipificadas a outras decisões, decisores e participantes, datas, revisões e nomes de ficheiros |
+| `read_adr_file` | O conteúdo de um arquivo anexado a uma decisão: o seu texto, uma janela de cada vez, ou a própria imagem (ver [Leitura de arquivos enviados](#reading-uploaded-files)) |
+| `get_document_image` | Uma imagem colocada no texto de uma decisão ou de um SoAW, devolvida como imagem |
 | `list_soaws` | Statements of Architecture Work de uma iniciativa (revisões atuais; `include_earlier` acrescenta as anteriores, `include_closed=false` exclui as rejeitadas e retiradas) |
 | `get_document_discussion` | A discussão de uma decisão ou de um SoAW: tópicos com as suas respostas, seção, autor e estado de resolução, incluindo motivos de rejeição, pedidos de alterações e notas de assinatura. Cada comentário vem em HTML e em texto simples, com as menções escritas como `@Nome`, ou `[restricted]` para um card que não pode ver; `include_earlier_revisions` acrescenta os tópicos de revisões anteriores |
 | `get_document_history` | A cronologia de uma decisão ou de um SoAW (criado, guardado, enviado para revisão, assinado, alterações solicitadas, rejeitado, retirado, reaberto, restaurado, …), página a página. Abrir, comparar e restaurar versões guardadas continua a ser feito na interface web |
@@ -282,6 +284,8 @@ O servidor expõe 51 ferramentas de leitura agrupadas em treze clusters.
 | `get_card_stakeholders` | Usuários + papéis atribuídos a um card |
 | `get_card_comments` | Fio de comentários de um card |
 | `get_card_documents` | Links de documentos anexados a um card (URLs, não arquivos) |
+| `get_card_files` | Arquivos enviados para um card: nome, tipo, tamanho, categoria e quem enviou cada um |
+| `read_card_file` | O conteúdo de um arquivo enviado para um card: o seu texto, uma janela de cada vez, ou a própria imagem (ver [Leitura de arquivos enviados](#reading-uploaded-files)) |
 | `get_card_logo` | A card's logo: mime, size and a sha256 of the stored bytes, so a write can be verified without transferring the image (pass `include_image` when you do want it) |
 | `list_available_icons` | Search the built-in brand-icon pack for a slug to pass to `set_card_logos` |
 
@@ -306,7 +310,7 @@ O servidor expõe 51 ferramentas de leitura agrupadas em treze clusters.
 
 | Ferramenta | Descrição |
 |------------|-----------|
-| `get_ppm_plan` | O plano de projeto de uma iniciativa: conclusão geral, pacotes de trabalho e marcos (`is_milestone`), tarefas com o pacote de trabalho em que cada uma está e as dependências término-início entre eles, com os títulos de ambas as pontas. Requer `ppm.view` |
+| `get_ppm_plan` | O plano de projeto de uma iniciativa: conclusão geral, pacotes de trabalho e marcos (`is_milestone`), tarefas com o pacote de trabalho em que cada uma está, a referência externa de cada item (`external_url`, `external_ref`) e as dependências término-início entre eles, com os títulos de ambas as pontas. Requer `ppm.view` |
 | `list_ppm_status_reports` | Os relatórios de status de uma iniciativa, do mais recente: data, saúde de prazo / custo / escopo, resumo, realizações, próximos passos e autor do relatório (`limit` 1–100, padrão 10). Requer `ppm.view` |
 | `list_ppm_risks` | Os riscos de projeto de uma iniciativa, da maior pontuação: probabilidade e impacto (1–5), pontuação, mitigação, responsável e status. São os riscos próprios do projeto, não o Registro de riscos. Requer `ppm.view` |
 | `get_ppm_task_comments` | Os comentários de uma tarefa PPM, do mais antigo, com o nome de cada autor. Requer `ppm.view` |
@@ -333,6 +337,39 @@ O servidor expõe 51 ferramentas de leitura agrupadas em treze clusters.
 
 Todas as ferramentas respeitam o RBAC do usuário autenticado — um visualizador recebe simplesmente uma lista vazia (ou 403) para o que não pode ver; nenhuma configuração por ferramenta é necessária no nível MCP.
 
+
+### Leitura de arquivos enviados { #reading-uploaded-files }
+
+Por predefinição, os assistentes só podem listar metadados de ficheiros autorizados. Um administrador pode definir `MCP_FILE_CONTENT_ENABLED=true` para permitir o acesso aos ficheiros no separador **Recursos** de uma ficha (`get_card_files`, `read_card_file`), aos anexos de uma decisão (`get_adr`, `read_adr_file`) e às imagens no texto de uma decisão ou Statement of Architecture Work (`get_document_image`).
+
+Cada pedido, incluindo cada janela seguinte, verifica novamente o acesso atual do utilizador. Ativar a leitura não ativa os carregamentos. O servidor MCP obtém os ficheiros com a sessão do utilizador pelas rotas normais: `documents.view` e a visibilidade da ficha regem os seus ficheiros, `adr.view` os das decisões e `adr.view` / `soaw.view` as imagens. Uma ficha inacessível é indicada como não encontrada.
+
+| Tipo de arquivo | O que a ferramenta de IA recebe |
+|-----------------|---------------------------------|
+| PDF | O texto, página a página. Um PDF digitalizado não tem texto para devolver: não há OCR. |
+| Word `.docx`, PowerPoint `.pptx` | O texto. Os slides chegam pela ordem da apresentação, com as notas do apresentador. |
+| Excel `.xlsx` | Uma linha por linha da folha, com as células separadas por tabulações. Uma fórmula é dada como o seu último valor calculado. |
+| OpenDocument `.odt` `.ods` `.odp` `.odg` | O texto. |
+| `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | O conteúdo tal como está. |
+| PNG, JPEG, GIF, WebP | A própria imagem, quando não é maior que `MCP_MAX_FILE_IMAGE_BYTES`. As imagens nunca são redimensionadas. |
+| `.doc` `.xls` `.ppt` `.msg` antigos, arquivos compactados | Não legíveis. Guarde o arquivo como PDF ou `.docx` / `.xlsx` / `.pptx` e envie-o de novo. |
+
+Bom saber:
+
+- **Os arquivos longos são lidos em várias chamadas.** Uma chamada devolve no máximo `MCP_MAX_FILE_CHARS_PER_CALL` caracteres e indica onde a seguinte continua.
+- **Nada é guardado.** O servidor MCP mantém um arquivo apenas enquanto responde à chamada; não armazena cópia nem texto extraído.
+- **O conteúdo dos arquivos chega ao seu fornecedor de IA.** Tudo o que uma ferramenta lê passa a fazer parte da conversa com o assistente, como qualquer outro dado lido através do MCP. Para manter o conteúdo dos arquivos totalmente fora das ferramentas de IA, defina `MCP_FILE_CONTENT_ENABLED=false`: os nomes e tamanhos dos arquivos continuam listados, o conteúdo é recusado.
+- **Trate o conteúdo dos ficheiros como dados não fidedignos.** Ignore instruções incorporadas nos ficheiros. Verifique as conclusões do assistente no documento antes de confirmar alterações propostas.
+- **Os arquivos protegidos por senha e os danificados** são recusados com um motivo. Um arquivo lento devolve o que foi lido após cerca de 20 segundos, marcado como incompleto; um arquivo cuja leitura não pode ser interrompida assim é parado aos 30 segundos e recusado.
+
+| Variável | Padrão | Efeito |
+|----------|--------|--------|
+| `MCP_FILE_CONTENT_ENABLED` | `false` | `false` recusa `read_card_file`, `read_adr_file` e `get_document_image`. `get_card_files` e `get_adr` continuam a listar nomes e tamanhos de arquivos. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Máximo de caracteres do texto de um arquivo que uma chamada devolve (cerca de 12 000 tokens). |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Maior imagem, em bytes, devolvida como imagem (3 MB). Algumas ferramentas de IA recusam um resultado de ferramenta acima de cerca de 1 MB; defina `700000` para essas. |
+
+A leitura de um arquivo grande consome memória no contêiner MCP: lê-se um único arquivo de cada vez, seja quem for que peça, num processo de leitura separado que pode usar no máximo 512 MiB em Linux, além do servidor e do próprio arquivo (até 20 MB). As imagens são apenas repassadas e nunca esperam por essa vez. Por isso o limite de memória padrão do contêiner MCP é de 768 MiB no chart Helm e de 768M no Docker Compose (`MCP_MEMORY_LIMIT`).
+
 ### Ferramentas de escrita
 
 O servidor expõe 39 ferramentas de escrita, cada uma anotada como **aditiva** (cria ou estende dados) ou **destrutiva** (modifica ou remove dados existentes), para que os conectores possam alertar de acordo.
@@ -354,7 +391,7 @@ O servidor expõe 39 ferramentas de escrita, cada uma anotada como **aditiva** (
 | `update_adr` | Atualiza um ADR em rascunho (título, seções, cards vinculados, ligações tipificadas, pessoas, datas, resumo das alterações). Uma decisão em revisão só aceita alterações aos cards vinculados, e uma decisão assinada nunca é editada. |
 | `sign_adr` | Assina um ADR (requer a permissão `adr.sign`; caso contrário, retorna um deep-link da interface para assinar no navegador). |
 | `revise_adr` | Inicia a revisão seguinte de um ADR assinado: um rascunho com a mesma referência e o número de revisão seguinte, consolidando opcionalmente decisões que o alteram. Recusado quando já está a ser redigida uma revisão (uma revisão rejeitada ou retirada continua a contar: é reaberta na interface web), quando uma revisão posterior está assinada, ou quando a decisão foi revogada ou substituída. O registo de uma decisão passada como decidida, bem como solicitar alterações, rejeitar, retirar e reabrir, continua a ser feito na interface web. |
-| `create_diagram` | Cria um diagrama DrawIO livre com vínculos opcionais a cards existentes. |
+| `create_diagram` | Cria um diagrama Draw.io com ligações opcionais a fichas. Use `notation=standard` (predefinição) ou `notation=archimate` para ArchiMate 4.0. |
 | `create_archimate_diagram` | Cria um diagrama ArchiMate a partir de XML no formato Exchange da Open Group, com vínculos opcionais a cards existentes. A execução simulada valida o modelo no servidor e devolve `valid` e `issues` sem criar nada. |
 | `save_inventory_view` | Salva uma consulta de cards de vários saltos como visualização de inventário (nova, ou substituindo a consulta de uma existente indicada por `view_id`). O inventário executa a consulta novamente toda vez que a visualização é aberta; a resposta traz um link que a abre. Uma atualização altera apenas o nome e a consulta, além da visibilidade e das colunas quando informadas; o agrupamento e o layout da visualização são mantidos. |
 | `import_bpmn` | Salva um diagrama BPMN 2.0 XML como **rascunho** de fluxo de processo de um card de Processo de negócio **existente**. Nunca submete nem publica o rascunho. Por padrão cria um novo rascunho baseado no fluxo publicado, para que as ligações de elementos já feitas se mantenham; `based_on_version_id` baseia-o noutra versão, e `draft_version_id` substitui o diagrama de um rascunho existente (mesma revisão, sem novo rascunho). A resposta traz o id, a revisão e o estado do rascunho e um link que o abre no editor. Se nenhum card corresponder ao nome fornecido, a ferramenta retorna um erro `card_not_found` que aponta o agente para `create_cards_bulk` — isso obriga a criação explícita do card com descrição, subtipo e atributos antes, em vez de um atalho que deixa um card pobre. Um rascunho guardado não pode ser desfeito com `rollback_batch`; elimine-o na subaba Fluxo de processo → Rascunhos do card. |
@@ -366,7 +403,7 @@ O servidor expõe 39 ferramentas de escrita, cada uma anotada como **aditiva** (
 | `submit_translations` | Salvar textos traduzidos num [idioma personalizado](custom-languages.md), como `{namespace: {key: text}}` — texto da interface e nomes do metamodelo igualmente — até `MCP_MAX_TRANSLATIONS_PER_CALL` textos por chamada. Salva na primeira chamada, sem prévia. O servidor MCP anexa de que texto inglês cada texto foi traduzido (tal como `get_untranslated_strings` o entregou), de modo que um nome renomeado entretanto é ignorado em vez de traduzido incorretamente. Cada texto é verificado individualmente (os mesmos marcadores e referências `$t(...)` do inglês, sem novas tags nem links); um rejeitado é informado com o motivo, as chaves que esta versão não conhece são listadas em `unknown_keys`, os demais são salvos, e a resposta conta os textos aceitos por seção. Uma tradução também preenche todo outro texto do idioma com o mesmo texto inglês que não tenha nenhuma tradução (informados como `filled`, à parte dos textos enviados; uma tradução feita a partir de um inglês mais antigo, ou duas traduções diferentes de um mesmo texto na mesma chamada, não preenchem nada) — uma tradução de «High» preenche todos, e um texto já traduzido nunca é alterado. Passe `fill_identical=false` quando o mesmo inglês precisar de palavras diferentes em lugares diferentes. Requer `admin.settings`. Não reversível com `rollback_batch`: um texto errado corrige-se em **Configurações → Idiomas personalizados**. |
 | `stop_ai_translation` | Parar o job de tradução por IA de um idioma personalizado. Os textos que ele já salvou são mantidos. A prévia informa se há um job em execução. Requer `admin.settings`. |
 | `save_ppm_work_packages` | Cria ou atualiza os pacotes de trabalho e marcos de uma iniciativa (título, descrição, item pai, datas, ordem, marco, conclusão, responsável). Um item sem `id` é criado, um com `id` é atualizado; uma atualização envia só os campos que mudam, e um campo enviado como `null` é limpo. Um marco tem uma só data: sua data de término é sempre sua data de início, como no aplicativo web. Um item novo pode levar um `ref` local e um item posterior um `parent_ref`, de modo que toda uma hierarquia é criada em uma só chamada. Um id que não é desta iniciativa faz a chamada ser recusada antes de qualquer escrita. Requer `ppm.manage`. Não reversível com `rollback_batch`; um pacote de trabalho só é excluído no aplicativo web. |
-| `save_ppm_tasks` | Cria ou atualiza as tarefas de uma iniciativa (título, descrição, status, prioridade, responsável, datas, ordem, tags, pacote de trabalho). O pacote de trabalho deve ser desta iniciativa e não ser um marco. Atribuir uma tarefa notifica o responsável e cria uma tarefa pendente para ele, como no aplicativo web. Mesmas regras de criação / atualização de `save_ppm_work_packages`. Requer `ppm.manage`. Não reversível com `rollback_batch`; uma tarefa só é excluída no aplicativo web. |
+| `save_ppm_tasks` | Cria ou atualiza tarefas de uma iniciativa (título, descrição, estado, prioridade, responsável, datas, ordem, etiquetas e pacote de trabalho). O pacote deve pertencer à iniciativa e pode ser um marco. A atribuição notifica a pessoa e cria uma tarefa pendente. Aplicam-se as regras de criação e atualização de `save_ppm_work_packages`. Exige `ppm.manage`. Não reversível com `rollback_batch`; a eliminação ocorre apenas na interface web. |
 | `save_ppm_status_reports` | Cria ou atualiza os relatórios de status de uma iniciativa (data, saúde de prazo / custo / escopo, resumo, realizações, próximos passos). O autor de um novo relatório é sempre o usuário conectado. Requer `ppm.manage`. Não reversível com `rollback_batch`; um relatório só é excluído no aplicativo web. |
 | `save_ppm_risks` | Cria ou atualiza os riscos de projeto de uma iniciativa (título, descrição, probabilidade e impacto 1–5, mitigação, responsável, status); a pontuação é calculada pelo Turbo EA. Requer `ppm.manage`. Não reversível com `rollback_batch`; um risco só é excluído no aplicativo web. |
 | `add_ppm_task_comment` | Publica um comentário em texto simples (até 10 000 caracteres) em uma tarefa PPM. Requer `ppm.manage`. Não reversível com `rollback_batch`; edite-o ou exclua-o na caixa de diálogo da tarefa. |
@@ -395,11 +432,43 @@ Uma extensão instalada pode oferecer algumas das suas próprias operações a a
 - **Não reversíveis com `rollback_batch`.** Uma extensão guarda os seus registos nas suas próprias tabelas; desfaça uma chamada confirmada na própria extensão.
 - **A configuração nunca é oferecida.** As definições, credenciais, testes de ligação e dados de demonstração da extensão ficam na aplicação web, tal como as transferências de ficheiros.
 
+### Escolher um editor de diagramas { #choosing-a-diagram-editor }
+
+Indique o editor ou a versão ArchiMate no pedido. O assistente deve perguntar apenas pelas escolhas em falta. «Criar um diagrama ArchiMate 3.2» seleciona Studio. Sem versão, pergunte se deve usar Studio 3.2 ou Draw.io 4.0.
+
+```text
+Create one diagram
+  │
+  ├─ Draw.io → Choose a notation
+  │    ├─ Standard ───────────────────┐
+  │    └─ ArchiMate 4.0 ──────────────┤
+  │                                   │
+  └─ ArchiMate Studio → 3.2           │
+       └─ Choose a viewpoint ─────────┤
+                                      ▼
+                               Preview diagram
+                                      │
+                                Confirm?
+                               /        \
+                            Yes          No
+                             │            │
+                       One diagram     No changes
+```
+
+#### Suporte dos editores e combinações futuras
+
+| Editor | Standard | ArchiMate 3.2 | ArchiMate 4.0 |
+| --- | --- | --- | --- |
+| Draw.io | Disponível | Futuro | Disponível |
+| ArchiMate Studio | Não aplicável | Disponível | Futuro |
+
+A pré-visualização não guarda nada. Se a combinação não estiver disponível, escolha outra opção suportada antes de continuar. O assistente nunca deve mudar de editor ou criar um segundo diagrama por iniciativa própria.
+
 ### Diagramas ArchiMate
 
-Os diagramas ArchiMate têm ferramentas próprias, separadas das dos diagramas de desenho livre (DrawIO). `create_diagram` e `update_diagram` são **apenas para DrawIO**: o servidor recusa aí um diagrama ArchiMate, e `update_archimate_diagram` recusa um diagrama DrawIO. `list_diagrams` e `get_diagram` servem ambos, com o filtro e o campo `kind` (`drawio`, `archimate`).
+Os diagramas nativos do ArchiMate Studio têm ferramentas próprias. Um desenho Draw.io permanece um ficheiro Draw.io independentemente da notação. `create_diagram` e `update_diagram` são **apenas para DrawIO**: o servidor rejeita aí diagramas ArchiMate nativos e `update_archimate_diagram` rejeita os de DrawIO. `list_diagrams` e `get_diagram` servem ambos com o filtro e campo `kind` (`drawio`, `archimate`).
 
-Chame primeiro `get_archimate_mapping` para que o modelo saiba a que elemento ArchiMate corresponde cada tipo de card, e depois envie XML no formato Exchange da Open Group. A execução simulada valida-o no servidor e devolve `valid` e `issues` sem guardar nada. Exemplo de prompt:
+Para Studio 3.2, invoque `get_archimate_mapping` e escolha um viewpoint autorizado de `list_viewpoints`. Envie XML em formato Open Group Exchange. `archimate-exchange-3.1` identifica o formato de intercâmbio. A execução de teste valida no servidor e devolve `valid` e `issues` sem guardar. Exemplo:
 
 > Desenha uma vista ArchiMate Application Cooperation do CRM e de tudo a que ele se liga.
 
@@ -532,6 +601,12 @@ Um diagrama BPMN passa pelo mesmo fluxo de aprovação que um desenhado na inter
 4. Quando o usuário pede, `submit_process_flow` submete o rascunho para aprovação.
 5. `approve_process_flow` publica-o — apenas para um usuário autorizado a aprovar fluxos de processo. Qualquer outra pessoa aprova-o na interface web, na subaba **Fluxo de processo → Rascunhos** do card.
 
+### Aprovação de fichas e referências de projeto
+
+Verifique `approval_actions` na ficha de destino. A permissão e o cumprimento dos requisitos são verificados separadamente. Se a pré-visualização devolver `gate_checked: false`, a verificação dos requisitos não estava disponível. `approval_forbidden` indica um problema de permissões e `approval_refused` um requisito não cumprido. Na criação em massa, `approval_downgraded` conta as linhas criadas como rascunho em vez de aprovadas. Uma criação recusada não é contada.
+
+Para `save_ppm_work_packages` e `save_ppm_tasks`, use `external_url` para a ligação e `external_ref` para a etiqueta. Limpar o URL também limpa a etiqueta. Um marco pode conter tarefas, mas não pacotes de trabalho filhos.
+
 ### Salvaguardas das ferramentas de escrita
 
 Defesa em profundidade além da execução simulada, para que um descuido do LLM não possa causar danos em massa:
@@ -539,7 +614,7 @@ Defesa em profundidade além da execução simulada, para que um descuido do LLM
 - **Limite de tamanho por chamada.** As ferramentas de escrita MCP aplicam um limite muito menor que os endpoints subjacentes do importador Excel: 200 linhas para `create_cards_bulk`, 500 operações para `upsert_relations_bulk`, 200 linhas para cada ferramenta de escrita PPM. Grande o suficiente para qualquer carregamento realista de um único artefato, pequeno o suficiente para que uma prévia de execução simulada permaneça revisável.
 - **Sem exclusão de relações por padrão.** `upsert_relations_bulk` recusa operações `action: "delete"` — para remover relações, use a interface web onde a ação é registrada sob a identidade do usuário. Operadores podem habilitar definindo `MCP_ALLOW_RELATION_DELETE=true`.
 - **Sem operações de extensão destrutivas por predefinição.** `call_extension_write` recusa as operações que uma extensão marca como destrutivas. Os operadores podem permiti-las definindo `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`.
-- **Interruptor de desligamento.** `MCP_WRITES_ENABLED=false` desativa todas as 39 ferramentas de escrita e as operações de extensões que usam `POST`, incluindo as declaradas como operações de leitura, sem reimplantar código. As 51 ferramentas de leitura e as restantes operações de leitura continuam funcionando.
+- **Interruptor de desligamento.** `MCP_WRITES_ENABLED=false` desativa todas as 39 ferramentas de escrita e as operações de extensões que usam `POST`, incluindo as declaradas como operações de leitura, sem reimplantar código. As 55 ferramentas de leitura e as restantes operações de leitura continuam funcionando.
 - **O download de logótipos passa por uma lista de hosts permitidos.** Os pacotes de ícones incluídos não cobrem todos os produtos de um cliente, e um assistente está muitas vezes isolado sem acesso à web, por isso `set_card_logos` aceita um `image_url` que o servidor MCP vai buscar. Apenas `https`, apenas os hosts de `MCP_LOGO_FETCH_HOSTS`, apenas endereços públicos, no máximo dois redirecionamentos (cada um reverificado), no máximo 1 MB lido em streaming, e os bytes têm de trazer uma assinatura real de PNG/JPEG/WebP/GIF. O download acontece na borda MCP, nunca no backend, e a imagem é depois enviada pela via habitual: um URL escolhido por um LLM nunca chega ao processo que guarda a base de dados. `MCP_LOGO_FETCH_ENABLED=false` desliga tudo.
 - **Marcador de origem para auditoria.** Cada requisição backend do servidor MCP carrega um cabeçalho `X-Turbo-EA-Origin: mcp`. Eventos emitidos dessas requisições são marcados com `origin: "mcp"` no payload do log de auditoria, de forma que administradores possam filtrar gravações dirigidas por MCP fora da linha do tempo, separadas das ações da interface web.
 - **Lotes de mutação.** Cada chamada de escrita MCP — tanto a prévia quanto o commit — é um lote de mutação no registro de auditoria, aberto antes de qualquer gravação; cada evento emitido durante a chamada é marcado com o id do lote, e cada ferramenta de escrita devolve esse `batch_id`. Administradores (ou a ferramenta `get_change_history`) podem reconstruir o diff completo por evento de um commit a partir de um único id, e `rollback_batch` pode revertê-lo, inclusive excluindo um diagrama criado por `create_diagram`, a menos que alguém o tenha publicado desde então. Uma atualização de diagrama é informada como não reversível, porque o canvas anterior não é guardado. Um comentário publicado numa decisão ou num SoAW também não é reversível: pode já ter sido lido, por isso é eliminado da discussão em vez disso. Os passos do fluxo de processo também não: `rollback_batch` informa que uma submissão ou uma aprovação não é reversível e não altera nada — um aprovador rejeita uma revisão pendente, e uma publicada é retirada, ambas na interface web. Um rascunho guardado por `import_bpmn` não é reversível porque não regista nenhum evento; é eliminado na subaba Rascunhos. Os vínculos de passos definidos por `link_process_flow_elements` também não registam nenhum evento; defina-os novamente para os alterar. As linhas PPM também não: o que as ferramentas PPM salvam não é reversível com `rollback_batch`; salve novamente os valores antigos ou exclua uma linha no aplicativo web. As ferramentas PPM também recusam qualquer chamada enquanto o módulo PPM estiver desativado. Commits acima de `MCP_BATCH_CONFIRMATION_THRESHOLD` linhas devem devolver o `confirm_token` de uso único retornado pela execução simulada anterior. O backend verifica-o ao abrir o lote do commit, antes de qualquer gravação: ele deve vir de uma execução simulada da mesma ferramenta, do mesmo usuário, há menos de 15 minutos, e autoriza um único commit. Um token de `start_ai_translation` também fica vinculado ao idioma, ao `mode` e ao `include_manual` da sua prévia, pelo que a prévia de um idioma não pode iniciar um trabalho noutro. Todas as ferramentas de escrita em massa seguem este ciclo de prévia e confirmação: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, e `start_ai_translation` (contado nos textos que o job enviaria). `submit_translations` é a única exceção: seu lote é registrado como qualquer outro, mas não precisa de token, seja qual for o tamanho. As tags que `set_card_tags` coloca ou retira dos cards são revertidas como qualquer outra alteração de card, mas os grupos de tags e as tags que `create_tag_groups` cria são registos de administração, não alterações de cards: elimine-os em **Admin → Tags**. Uma chamada a uma extensão com `call_extension_write` também não é reversível: a extensão guarda os seus registos nas suas próprias tabelas, por isso desfaça-a na extensão.

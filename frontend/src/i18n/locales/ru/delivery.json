@@ -74,6 +74,7 @@
   "soaw.label": "SoAW",
   "soaw.revision": "(Ред. {{number}})",
   "soaw.previewTooltip": "Предпросмотр",
+  "soaw.actions": "Действия для {{name}}",
   "menu.preview": "Предпросмотр",
   "menu.edit": "Редактировать",
   "menu.duplicate": "Дублировать",

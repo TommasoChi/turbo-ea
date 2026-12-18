@@ -24,7 +24,7 @@ Le sous-onglet **Modifications** est le registre des lots de mutations. Chaque �
 | **Outil IA** | Un assistant IA connecté via le [serveur MCP](mcp.md) |
 | **Extension** | Une [extension](extensions.md) installée, enregistrée comme lot `ext:<key>` |
 
-Cliquez sur un lot pour ouvrir son panneau : le diff de chaque événement montre l'ancienne et la nouvelle valeur de chaque champ, et **Rollback** rétablit les écritures sur les fiches, relations, risques, rôles de parties prenantes, étiquettes et brouillons de décision qu'il a effectuées, et supprime un diagramme qu'il a créé (sauf si le diagramme a été publié depuis). Une relation supprimée par le lot est rétablie avec ses attributs, sa description et ses dates ; une relation supprimée avant la version 2.231.0, en masse (import de tableur, assistant IA) ou par une enquête est indiquée comme non réversible. Les modifications et suppressions de diagrammes sont également listées, mais ne peuvent pas être annulées : le canevas précédent n'est pas conservé. Un événement de diagramme enregistre les liens vers des fiches qui ont changé et la taille du canevas, jamais le dessin lui-même.
+Cliquez sur un lot pour ouvrir son panneau : le diff de chaque événement montre l'ancienne et la nouvelle valeur de chaque champ, et **Rollback** rétablit les écritures sur les fiches, relations, risques, rôles de parties prenantes, étiquettes et brouillons de décision qu'il a effectuées, et supprime un diagramme qu'il a créé (sauf si le diagramme a été publié depuis). Une relation supprimée par le lot est rétablie avec ses attributs, sa description et ses dates ; une relation supprimée avant la version 2.231.0, en masse (import de tableur, assistant IA) ou par une enquête est indiquée comme non réversible. Les modifications et suppressions de diagrammes sont également listées, mais ne peuvent pas être annulées ici. Une version antérieure d’un diagramme Draw.io peut être restaurée depuis son [historique des versions](../guide/diagrams.md#version-history) ; un diagramme supprimé ne peut pas être reconstruit. Un événement de diagramme enregistre les liens vers des fiches qui ont changé et la taille du canevas, jamais le dessin lui-même.
 
 Chaque appel qu'un outil d'IA effectue via le serveur MCP est un lot ici, y compris ses **exécutions à blanc** : un aperçu apparaît comme un lot *Exécution à blanc*, ce qui permet de voir ce qu'un agent a proposé comme ce qu'il a validé.
 
@@ -61,7 +61,7 @@ Le sous-onglet **Sécurité et administration** liste une entrée par action aya
 | **Origine** | La provenance de la requête : web, API, outil IA, extension, ops ou système |
 | **Rôle emprunté** | Quand un administrateur consultait l'application sous un autre rôle, ce rôle. L'acteur reste l'administrateur réel |
 
-Les colonnes s'affichent, se masquent, se réordonnent et se figent comme dans tout autre tableau de données ; **Quand** et **Action** sont toujours affichées.
+Les colonnes s'affichent, se masquent, se réordonnent, se figent et se redimensionnent comme dans tout autre tableau de données ; **Quand** et **Action** sont toujours affichées. Une colonne conserve la largeur que vous lui donnez, **Réinitialiser** → **Réinitialiser les largeurs** dans l'onglet **Colonnes** de la barre latérale ramène chaque colonne à sa largeur par défaut, et une cellule dont le texte est tronqué l'affiche en entier au survol.
 
 ### Filtres
 

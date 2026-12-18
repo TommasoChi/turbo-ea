@@ -80,6 +80,17 @@ Karten können einen Genehmigungszyklus durchlaufen:
 
 Wenn eine genehmigte Karte bearbeitet wird, ändert sich ihr Status automatisch auf **Ungültig**, um anzuzeigen, dass eine erneute Überprüfung erforderlich ist. Das Archivieren einer übergeordneten Karte hat dieselbe Wirkung auf alle genehmigten untergeordneten Karten, die dabei in der Hierarchie verschoben werden. Alle Personen mit einer Stakeholder-Rolle auf der Karte werden benachrichtigt — mit Ausnahme derjenigen, die die Änderung vorgenommen hat — und der Wechsel wird auf dem Tab **Verlauf** der Karte festgehalten. Eine Aktion, die mehrere Karten betrifft, etwa eine Massenbearbeitung, sendet jeder Person eine einzige Zusammenfassung statt einer Benachrichtigung pro Karte.
 
+**Wer darf freigeben?** Ein Administrator oder ein wirksam Verantwortlicher mit Freigaberecht kann eine lesbare Karte freigeben. Ein Verantwortlicher einer Organisation kann sie nur freigeben; Ablehnung oder Zurücksetzen erfordert einen Administrator. Weitere standardmäßige Freigebende hängen vom Kartentyp ab.
+
+| Karte | Zusätzliche freigebende Person |
+| --- | --- |
+| Application oder IT Component | Zugewiesener Technical Application Owner bzw. Technical Component Owner |
+| Initiative | Direkt zugewiesener Projektmanager |
+| Business Process oder Business Context der Untertypen Process oder Value Stream | BPM Admin |
+| Business Context der Untertypen Customer Journey oder Business Product (Service) | Zugewiesener Business Owner |
+
+Das Freigabemenü zeigt Ihre verfügbaren Aktionen. Erfüllte Anforderungen verleihen keine Freigaberechte.
+
 #### Was die Genehmigung blockieren kann { #what-can-block-approval }
 
 Eine Karte kann erst genehmigt werden, wenn sie für ihren Kartentyp vollständig genug ist:
@@ -87,7 +98,7 @@ Eine Karte kann erst genehmigt werden, wenn sie für ihren Kartentyp vollständi
 - **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** müssen immer vorhanden sein. Eine geplante Beziehung erfüllt eine Pflichtbeziehung, eine beendete nur bei einer Karte, die selbst ihr End of Life erreicht hat (siehe [Wann eine Beziehung gilt](#when-a-relation-applies)).
 - Wo Ihr Administrator sie für den Kartentyp eingeschaltet hat (siehe [Genehmigungsanforderungen](../admin/metamodel.md#approval-requirements)), muss jedes **Pflichtfeld** ausgefüllt sein und der **Datenqualitätsscore** einen Mindestprozentsatz erreichen.
 
-Fehlt etwas, ist die Aktion **Genehmigen** im Menü des Genehmigungsstatus deaktiviert, und das Menü listet auf, was fehlt: eine Beziehung, eine Tag-Gruppe, ein Pflichtfeld oder wie weit der Score unter dem Minimum liegt. Jeder Eintrag führt Sie dorthin, wo er ergänzt wird — zum Feld im Bearbeitungsmodus, zum Dialog **Beziehung hinzufügen**, zum Tag-Editor oder zur Aufschlüsselung der Datenqualität. Sobald alles vorhanden ist, ist **Genehmigen** wieder verfügbar. **Ablehnen** und **Auf Entwurf zurücksetzen** werden nie blockiert.
+Fehlt etwas, ist **Freigeben** deaktiviert und das Menü nennt fehlende Beziehungen, Tag-Gruppen, Pflichtfelder oder Qualitätspunkte. Jeder Eintrag führt zur passenden Stelle. Sind die Anforderungen erfüllt, können Berechtigte freigeben. **Ablehnen** und **Auf Entwurf zurücksetzen** überspringen die Vollständigkeitsprüfung; jede Aktion erfordert weiterhin eine Berechtigung.
 
 Hat der Kartentyp einen Mindestscore und liegt die Karte darunter, zeigt die [Aufschlüsselung der Datenqualität](#kartenkopf) eine zusätzliche Zeile, die angibt, was die Genehmigung erfordert und wie viele Punkte noch fehlen (zum Beispiel *Genehmigung erfordert 70% (noch 12 Punkte)*).
 
@@ -238,6 +249,8 @@ Daten an einer Beziehung werden angezeigt, woher auch immer sie stammen – Lean
 ### Abhängigkeiten-Abschnitt
 
 Eine [Layered Dependency View](reports.md) der Karte und aller Karten in einem Schritt Entfernung, gruppiert nach den vier Architekturebenen. Mit Umschalt-Klick auf eine Karte zentrieren Sie die Ansicht neu und durchlaufen die Landschaft, ohne die Seite zu verlassen.
+
+Wählen Sie in den [Ansichtsoptionen](reports.md#archimate-notation) Standard, Studio 3.2, wenn aktiviert, oder Draw.io 4.0. Aus der aktuellen Ansicht können Sie ein Diagramm erstellen. Studio erfordert die Detailansicht.
 
 Das Symbol **in neuem Tab öffnen** in der Werkzeugleiste öffnet den vollständigen [Abhängigkeitsbericht](reports.md) in einem neuen Tab, zentriert auf die Karte, auf die die Ansicht gerade zentriert ist — also auf die Karte, zu der Sie navigiert sind, nicht zwingend auf die Ausgangskarte. Nützlich, wenn Sie das brauchen, was der Bericht rund um dasselbe Bild ergänzt: Zeitreise, die Übergangsmarkierungen, die Tabellenansicht und das Speichern der Ansicht als Bericht.
 

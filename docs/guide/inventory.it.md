@@ -81,6 +81,8 @@ Un **punto indicatore di modifica** appare sull'intestazione della scheda «Colo
 
 La selezione delle colonne, il **layout delle colonne** (ordine da sinistra a destra, larghezze e colonne bloccate), i filtri attivi e l'ordine di ordinamento vengono **salvati automaticamente** nel browser. Quando si torna alla pagina dell'inventario, la configurazione precedente viene ripristinata. Le viste salvate (segnalibri) conservano anche questo layout completo, in modo che il passaggio tra le viste ripristini esattamente le colonne configurate, nella stessa disposizione, aspetto importante quando si condivide una vista organizzata con gli stakeholder.
 
+Le **larghezze delle colonne** vengono ricordate per colonna. Trascina il bordo destro di un'intestazione per allargare o restringere una colonna, oppure fai doppio clic su quel bordo per adattarla al contenuto; la larghezza resta invariata quando cambi tipo di scheda, mostri o nascondi colonne, attivi la modalità di modifica della griglia, riordini o blocchi colonne, e quando torni in seguito. Una vista salvata memorizza solo le larghezze che il suo autore ha modificato rispetto a quella predefinita di una colonna: aprendola vengono applicate quelle e ogni altra colonna mantiene la tua larghezza. Una vista salvata con una versione precedente elenca la larghezza di ogni colonna; aprendola vengono applicate solo quelle che differiscono dalla larghezza predefinita di una colonna. **Ripristina** → **Reimposta larghezze** nella scheda **Colonne** (disponibile non appena hai ridimensionato una colonna) riporta ogni colonna alla larghezza predefinita.
+
 ### Tabella principale
 
 L'inventario utilizza una tabella dati **AG Grid** con funzionalità avanzate:
@@ -106,6 +108,7 @@ L'inventario utilizza una tabella dati **AG Grid** con funzionalità avanzate:
 - **Selezione multipla** — Selezionate più righe per operazioni in blocco
 - **Visualizzazione gerarchica** — Le relazioni genitore/figlio sono mostrate come percorsi breadcrumb
 - **Configurazione colonne** — Mostrate, nascondete e riordinate le colonne
+- **Vedere il testo completo** — Quando una colonna è troppo stretta per un nome, un percorso, un alias, una descrizione o un altro valore testuale, passa il mouse sulla cella per vederlo per intero in un tooltip. Allarga la colonna se ti serve a schermo: la sua larghezza viene ricordata (vedi sopra)
 - **Blocca una colonna** — Passate il mouse sull'intestazione di una colonna e cliccate sull'icona a puntina per bloccare quella colonna sul bordo sinistro, così resta visibile mentre scorrete lateralmente. Cliccate di nuovo sulla puntina per sbloccarla. Ogni colonna porta la stessa puntina anche nella scheda **Colonne** del pannello dei filtri, così potete bloccare una colonna senza cercarne l'intestazione. Le colonne bloccate vengono ricordate per ogni tabella e lo stesso comando è disponibile in tutte le tabelle dati di Turbo EA (Registro dei rischi, Decisioni, Rilievi di conformità, Utenti, Risorse, Log di audit, Gestione dei rischi PML).
 - **Riordinare le colonne** — Trascinate l'intestazione di una colonna per spostarla, oppure aprite la sezione **Ordine delle colonne** in cima alla scheda **Colonne** e trascinate una riga dalla sua maniglia. Quell'elenco *è* l'ordine della tabella, quindi i due coincidono sempre, e le colonne bloccate sono raggruppate in testa perché vengono sempre mostrate all'inizio: sbloccate lì la puntina di una colonna se volete spostarla fuori da quel gruppo. La maniglia funziona anche da tastiera (barra spaziatrice per prendere una colonna, frecce per spostarla, barra spaziatrice per rilasciarla) e al tocco, quindi l'ordine si può cambiare anche da telefono. L'ordine delle colonne viene ricordato per ogni tabella, in tutte le tabelle dati di Turbo EA.
 
@@ -145,6 +148,8 @@ Tag, relazioni e padre offrono ciascuno un interruttore **aggiungi / rimuovi**, 
 Quando scegliete **Aggiungi collegamento** per un tipo di relazione che ha dei dettagli — la direzione del flusso tra due applicazioni, il modo in cui un'organizzazione usa un'applicazione, gli indicatori crea / leggi / aggiorna / elimina su un oggetto dati —, la finestra mostra anche questi campi. Ciò che impostate viene salvato su ogni collegamento aggiunto. Anche le schede già collegate a una destinazione scelta ricevono i dettagli, quindi ripetere **Aggiungi collegamento** è il modo per aggiornare i dettagli dei collegamenti esistenti; un dettaglio lasciato vuoto non viene modificato.
 
 Il controllo del valore si adatta al tipo di campo: un campo a selezione multipla mostra le sue opzioni con caselle di spunta, un campo sì/no un elenco Sì / No, un campo data un selettore di data. Lasciando il valore vuoto — **Nessuno** su un campo sì/no — il campo viene svuotato su tutte le schede selezionate. I campi calcolati da una formula e i campi di costo che non sei autorizzato a vedere o modificare non vengono proposti. Nella griglia le celle di costo sono modificabili solo se il tuo ruolo ha il permesso **Modifica costi**, e una scheda di cui non puoi modificare i costi mantiene il valore memorizzato; un ruolo di stakeholder che modifica i costi su una card lo fa dalla pagina della card.
+
+Impostare lo stato su **Approvato** applica gli stessi controlli dell’approvazione di una singola scheda (vedi [Cosa può bloccare l’approvazione](card-details.md#what-can-block-approval)). Sono approvate solo le schede che siete autorizzati ad approvare e che soddisfano i requisiti. Per ogni altra scheda la finestra resta aperta e indica il blocco: relazioni o gruppi di tag mancanti, campi obbligatori vuoti o qualità dei dati inferiore al minimo del tipo.
 
 ### Ristrutturare la gerarchia { #mass-edit-parent }
 
@@ -313,7 +318,9 @@ La divisione è semplice e senza eccezioni: **il foglio delle schede dice quali 
 
 Le schede sono identificate per **nome** quando è univoco nel suo tipo, altrimenti per **`parent_path`** completo. Una cella di relazione può contenere `NexaCore ERP` direttamente se solo una Application ha quel nome; in caso di ambiguità usare `Sales / Customer Mgmt / CRM`.
 
-L’importazione confronta il file con l’intero inventario, non con ciò che mostra la griglia, quindi il filtro, la ricerca o la vista della griglia non cambiano quali schede vengono rilevate come esistenti. Una scheda archiviata viene associata tramite il suo `id` come qualsiasi altra e rimane archiviata; l’anteprima avvisa quando il file ne modifica una.
+La stessa precedenza vale per gli aggiornamenti: le righe con un UUID nella colonna `id` aggiornano quella scheda; le righe senza `id` sono abbinate tramite `(type, parent_path, name)`; quelle senza corrispondenza diventano nuove schede.
+
+I filtri della griglia, la ricerca e le viste salvate non modificano la corrispondenza dell’importazione. Se un ID di scheda o un padre esplicito fa riferimento a una scheda a cui non avete accesso, l’intera importazione Excel si arresta prima di salvare qualsiasi riga. Una scheda archiviata viene associata tramite il suo `id` e resta archiviata; l’anteprima avvisa se viene modificata.
 
 #### Univocità tra fratelli
 
@@ -383,3 +390,11 @@ Cliccate su **Esporta**. Il filtro corrente determina il contenuto: con un filtr
 Potete anche scegliere **Esporta vista corrente** dal menu Esporta: un'istantanea piatta su un unico foglio che rispecchia ciò che è a schermo (solo le colonne visibili, nel loro ordine corrente, per le righe filtrate). È pensata per la condivisione e **non è adatta al reimport**. Se le colonne delle relazioni sono ancora in caricamento, l'esportazione le attende, quindi non possono mai risultare vuote.
 
 Una cella Excel contiene al massimo 32.767 caratteri. Quando un valore è più lungo — una descrizione molto lunga, o una scheda con circa mille relazioni di uno stesso tipo — l'esportazione si interrompe e indica la scheda e la colonna invece di scrivere un file danneggiato.
+
+### Suggerimenti per il ciclo di andata e ritorno
+
+- Modificate la cartella di lavoro in Excel, salvatela come `.xlsx` e reimportatela. Le schede vengono abbinate tramite `(type, parent_path, name)` anche senza mantenere la colonna `id`.
+- Rinominare una scheda interrompe la corrispondenza per nome. Mantenete compilata la colonna `id` se intendete rinominare e reimportare nella stessa cartella.
+- Le nuove schede che si riferiscono tra loro (padre-figlio o origine-destinazione di una relazione) funzionano in qualsiasi ordine: il server esegue un ordinamento topologico prima di applicarle.
+- **Solo `name` e `type` sono necessari per creare una scheda.** I campi obbligatori nel metamodello, anche per Provider o altri tipi, non bloccano l’importazione: la scheda viene creata e le lacune incidono sulla qualità dei dati anziché causare un’omissione silenziosa.
+- **Un `/` nella colonna `name` della scheda non richiede escape.** L’escape (`\/` per una barra, `\\` per una barra inversa) serve solo quando la scheda è richiamata in `parent_path`, `rel:<key>`, `source_ref` o `target_ref`, dove `/` separa il percorso. Anche lì un `/` senza escape fa parte del nome se non esiste una scheda nel percorso indicato.

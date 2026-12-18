@@ -161,7 +161,7 @@ Synkroniseringsknappen i værktøjslinjen viser en pulserende "N usynkroniseret"
 
 Et diagram kan tegnes i Turbo EA's **standard**notation — de farvede kort med ikoner og de grå pile, der er beskrevet ovenfor — eller i **ArchiMate-notation**, hvor kort tegnes som ArchiMate 4-former og relationer som ArchiMate-relationslinjer. Notationen hører til hvert enkelt diagram, så et team kan have begge slags side om side.
 
-**Valg af notation.** Dialogen **Nyt diagram** har en liste **Notation** (**Standard** eller **ArchiMate®**). Et nyt diagram starter i standardnotation, medmindre du vælger **ArchiMate®**, og valget gemmes sammen med diagrammet. Den [lagdelte afhængighedsvisning](reports.md#archimate-notation) kan også vises i ArchiMate-notation på skærmen fra sin menu **Visningsindstillinger**.
+For Draw.io: **Valg af notation.** Dialogen **Nyt diagram** har en liste **Notation** (**Standard** eller **ArchiMate®**). Et nyt diagram starter i standardnotation, medmindre du vælger **ArchiMate®**, og valget gemmes sammen med diagrammet. Den [lagdelte afhængighedsvisning](reports.md#archimate-notation) kan også vises i ArchiMate-notation på skærmen fra sin menu **Visningsindstillinger**.
 
 **Hvad et diagram i ArchiMate-notation tegner:**
 
@@ -187,11 +187,13 @@ Omtegningen er **ét fortryd-trin**: Et enkelt Ctrl+Z (Cmd+Z på Mac) sætter hv
 - Kortlogoer og korttype-ikoner vises ikke på ArchiMate-former — formen fortæller, hvilken slags ting det er — så **Anvend korttype-ikoner** er ikke tilgængelig i et ArchiMate-diagram (menuen angiver årsagen under punktet).
 - En korttype (eller relationstype) uden ArchiMate-tilknytning beholder standardformen (eller standardpilen) i et ArchiMate-diagram. En administrator kan tilknytte den i metamodellen.
 - At ændre en tilknytning eller en korttypes farve senere gentegner ikke diagrammer, der allerede er tegnet. Kør **Opdater ArchiMate-former og -linjer** for at bringe et ArchiMate-diagram i overensstemmelse med tilknytningen.
-- [Layered Dependency View](reports.md#dependencies-report) og rapporterne bliver i Turbo EA's egen notation. Et diagram, der oprettes fra visningen med dens knap **Opret diagram**, kan oprettes i begge notationer.
+- [Den lagdelte afhængighedsvisning](reports.md#dependencies-report) kan sammenligne Standard, Studio 3.2 og Draw.io 4.0. Vælg én understøttet destination ved oprettelse. Eksisterende native modeller forbliver i Studio.
 
 ArchiMate® er et registreret varemærke tilhørende The Open Group.
 
 ### Versionshistorik {: #version-history }
+
+Gendannelse af en Draw.io-version ændrer kun tegningen. Sammenlign de gendannede sider med inventaret, og brug Sync separat, hvis du vil opdatere forbindelserne.
 
 Hver gemning, der ændrer lærredet, gemmes som en version af diagrammet — hele filen, alle sider, sammen med dens farvevisning, de felter, der vises på kort, og dens notation. De **seneste 20 versioner** gemmes; når en gemning giver en 21., forsvinder den ældste. Hvis kun navnet, beskrivelsen eller de tilknyttede kort ændres, oprettes der ingen version. Det gør en ændring af kun farvevisningen eller de felter, der vises på kort, heller ikke, men den tilstand går ikke tabt: den næste gemning eller gendannelse gemmer den først som en version for sig, uden navn ved siden af. Gemninger foretaget af en AI-assistent via [MCP-serveren](../admin/mcp.md) er også versioner og vises med en **MCP**-chip.
 

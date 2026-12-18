@@ -78,6 +78,17 @@ Les fiches peuvent passer par un cycle d'approbation :
 
 Lorsqu'une fiche approuvée est modifiée, son statut passe automatiquement à **Cassé** pour indiquer qu'elle nécessite un réexamen. L'archivage d'une fiche parente produit le même effet sur les fiches enfants approuvées qu'il déplace dans la hiérarchie. Toutes les personnes ayant un rôle de partie prenante sur la fiche sont averties — sauf celle qui a fait la modification — et le changement est consigné dans l'onglet **Historique** de la fiche. Une action qui casse plusieurs fiches, comme une modification en masse, envoie à chacun un récapitulatif unique plutôt qu'une notification par fiche.
 
+**Qui peut approuver ?** Un administrateur ou un responsable effectif disposant du droit d’approbation peut approuver une fiche lisible. Le responsable d’une organisation peut seulement l’approuver ; son rejet ou sa remise en brouillon exige un administrateur. Les autres approbateurs par défaut dépendent du type.
+
+| Fiche | Approbateur supplémentaire |
+| --- | --- |
+| Application ou IT Component | Technical Application Owner ou Technical Component Owner affecté |
+| Initiative | Chef de projet directement affecté |
+| Business Process ou Business Context de sous-type Process ou Value Stream | BPM Admin |
+| Business Context de sous-type Customer Journey ou Business Product (Service) | Business Owner affecté |
+
+Le menu affiche les actions auxquelles vous avez droit. Remplir les conditions ne donne pas le droit d’approuver.
+
 #### Ce qui peut bloquer l'approbation { #what-can-block-approval }
 
 Une fiche ne peut être approuvée que lorsqu'elle est suffisamment complète pour son type de fiche :
@@ -85,7 +96,7 @@ Une fiche ne peut être approuvée que lorsqu'elle est suffisamment complète po
 - Les **relations obligatoires** et les **groupes de tags obligatoires** doivent toujours être en place. Une relation planifiée satisfait une relation obligatoire ; une relation terminée, seulement sur une fiche qui a elle-même atteint sa Fin de vie (voir [Quand une relation s'applique](#when-a-relation-applies)).
 - Lorsque votre administrateur les a activés pour le type de fiche (voir [Exigences d'approbation](../admin/metamodel.md#approval-requirements)), chaque **champ obligatoire** doit être rempli et le **score de qualité des données** doit atteindre un pourcentage minimal.
 
-Lorsqu'il manque quelque chose, l'action **Approuver** du menu du statut d'approbation est désactivée et le menu liste ce qui manque : une relation, un groupe de tags, un champ obligatoire, ou l'écart entre le score et le minimum. Chaque entrée vous mène à l'endroit où le compléter — le champ en mode édition, la boîte de dialogue **Ajouter une relation**, l'éditeur de tags ou le détail de la qualité des données. Une fois tout en place, **Approuver** est de nouveau disponible. **Rejeter** et **Remettre en brouillon** ne sont jamais bloqués.
+Si une condition manque, **Approuver** est désactivé et le menu indique les relations, groupes de tags, champs obligatoires ou points de qualité manquants. Chaque entrée mène à l’endroit concerné. Une fois les conditions remplies, les personnes autorisées peuvent approuver. **Rejeter** et **Remettre en brouillon** ne vérifient pas la complétude, mais chaque action exige toujours une autorisation.
 
 Lorsque le type de fiche a un score minimal et que la fiche est en dessous, le [détail de la qualité des données](#en-tete-de-la-fiche) affiche une ligne supplémentaire indiquant ce qu'exige l'approbation et combien de points manquent encore (par exemple *L'approbation exige 70 % (encore 12 points)*).
 
@@ -236,6 +247,8 @@ Les dates d'une relation sont affichées quelle que soit leur origine — import
 ### Section Dépendances
 
 Une [Layered Dependency View](reports.md) de la fiche et de tout ce qui se trouve à un lien de distance, regroupé selon les quatre couches d'architecture. Maj-cliquez sur une fiche pour recentrer la vue et parcourir le paysage sans quitter la page.
+
+Choisissez Standard, Studio 3.2 lorsqu’il est activé ou Draw.io 4.0 dans les [options de vue](reports.md#archimate-notation). Vous pouvez créer un diagramme depuis la vue actuelle. Studio exige la vue détaillée.
 
 L'icône **ouvrir dans un nouvel onglet** de la barre d'outils ouvre le [rapport Dépendances](reports.md) complet dans un nouvel onglet, centré sur la fiche sur laquelle la vue est centrée à cet instant — donc la fiche vers laquelle vous avez navigué, pas nécessairement celle de départ. Utile lorsque vous avez besoin de ce que le rapport ajoute autour de la même image : le voyage dans le temps, les repères de transition, la vue tableau et l'enregistrement de la vue comme rapport.
 

@@ -75,6 +75,17 @@ Kort kan gå gennem en godkendelses­cyklus:
 
 Når et godkendt kort redigeres, ændres dets status automatisk til **Broken** for at angive, at det kræver gen-gennemgang. Arkivering af et korts overordnede kort har samme virkning på de godkendte underordnede kort, det flytter i hierarkiet. Alle med en interessentrolle på kortet får besked — bortset fra den, der foretog ændringen — og skiftet registreres på kortets fane **Historik**. Én handling, der bryder flere kort, for eksempel en masseredigering, sender hver person én samlet besked i stedet for én pr. kort.
 
+**Hvem kan godkende?** En administrator eller en effektiv ansvarlig med godkendelsestilladelse kan godkende et kort, vedkommende kan læse. En ansvarlig for en organisation kan kun godkende den; afvisning eller nulstilling til kladde kræver en administrator. Andre standardgodkendere afhænger af korttypen.
+
+| Kort | Yderligere godkender |
+| --- | --- |
+| Application eller IT Component | Tildelt Technical Application Owner eller Technical Component Owner |
+| Initiative | Projektleder direkte tildelt initiativet |
+| Business Process eller Business Context med undertypen Process eller Value Stream | BPM Admin |
+| Business Context med undertypen Customer Journey eller Business Product (Service) | Tildelt Business Owner |
+
+Menuen viser de handlinger, du har adgang til. Opfyldte krav giver ikke i sig selv godkendelsesret.
+
 #### Hvad der kan blokere godkendelse { #what-can-block-approval }
 
 Et kort kan kun godkendes, når det er komplet nok for sin korttype:
@@ -82,7 +93,7 @@ Et kort kan kun godkendes, når det er komplet nok for sin korttype:
 - **Obligatoriske relationer** og **obligatoriske tag-grupper** skal altid være på plads. En planlagt relation opfylder en obligatorisk relation, en afsluttet gør det kun på et kort, der selv har nået End of Life (se [Hvornår en relation gælder](#when-a-relation-applies)).
 - Hvor din administrator har slået dem til for korttypen (se [Godkendelseskrav](../admin/metamodel.md#approval-requirements)), skal hvert **påkrævet felt** være udfyldt, og **datakvalitetsscoren** skal nå en minimumsprocent.
 
-Når noget mangler, er handlingen **Godkend** i menuen for godkendelsesstatus deaktiveret, og menuen viser, hvad der mangler: en relation, en tag-gruppe, et påkrævet felt, eller hvor langt scoren ligger under minimummet. Hvert punkt fører dig derhen, hvor det udfyldes — feltet i redigeringstilstand, dialogen **Tilføj relation**, tag-editoren eller datakvalitetsoversigten. Når alt er på plads, er **Godkend** tilgængelig igen. **Afvis** og **Nulstil til kladde** blokeres aldrig.
+Hvis noget mangler, er **Godkend** deaktiveret, og menuen viser manglende relationer, taggrupper, obligatoriske felter eller kvalitetspoint. Hvert punkt fører til det relevante sted. Når kravene er opfyldt, kan autoriserede godkendere godkende. **Afvis** og **Nulstil til kladde** springer fuldstændighedskontrollerne over, men hver handling kræver stadig tilladelse.
 
 Når korttypen har en minimumsscore, og kortet ligger under den, viser [datakvalitetsoversigten](#kortets-sidehoved) en ekstra linje, der angiver, hvad godkendelsen kræver, og hvor mange point der stadig mangler (for eksempel *Godkendelse kræver 70 % (12 point mangler)*).
 
@@ -233,6 +244,8 @@ Datoer på en relation vises, uanset hvor de kommer fra — en LeanIX-import, en
 ### Afhængighedssektion
 
 En [Layered Dependency View](reports.md) af kortet og alt, hvad der ligger ét hop væk, grupperet i de fire arkitekturlag. Shift-klik på et kort for at centrere visningen på ny og gennemgå landskabet uden at forlade siden.
+
+Vælg Standard, Studio 3.2 når det er aktiveret, eller Draw.io 4.0 i [visningsindstillingerne](reports.md#archimate-notation). Du kan oprette ét diagram fra den aktuelle visning. Studio kræver den detaljerede visning.
 
 Ikonet **åbn i ny fane** i værktøjslinjen åbner den fulde [afhængighedsrapport](reports.md) i en ny fane, centreret om det kort, visningen er centreret om i det øjeblik — altså det kort, du har navigeret til, ikke nødvendigvis det, du startede fra. Brug det, når du har brug for det, rapporten tilføjer omkring det samme billede: tidsrejse, overgangsmarkeringerne, tabelvisningen og at gemme visningen som en rapport.
 

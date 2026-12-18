@@ -11,6 +11,7 @@
   "archimatePicker.exampleLoadFailed": "Dieses Beispiel konnte nicht geladen werden. Versuchen Sie es erneut oder beginnen Sie mit Leer.",
   "archimatePicker.nameRequired": "Geben Sie oben einen Namen ein, bevor Sie einen Viewpoint auswählen.",
   "gallery.editDiagram": "Diagramm bearbeiten",
+  "gallery.emptyViewer": "Noch keine Diagramme.",
   "gallery.empty": "Noch keine Diagramme. Erstellen Sie eines, um loszulegen.",
   "gallery.linkedCards": "Verknüpfte Karten",
   "gallery.linkedCardsHelperText": "Mit einer oder mehreren Karten verknüpfen (optional)",
@@ -297,10 +298,12 @@
   "versions.restore": "Wiederherstellen",
   "versions.confirmTitle": "Version {{version}} wiederherstellen?",
   "versions.confirmBody": "Das Diagramm wird auf diese Version zurückgesetzt, einschließlich aller Seiten. Die aktuelle Zeichenfläche bleibt im Versionsverlauf erhalten, sodass Sie dies rückgängig machen können, indem Sie diese Version wiederherstellen.",
+  "versions.confirmPending": "Prüfen Sie ausstehende Karten und Beziehungen vor der Synchronisierung im Editor. Sie könnten bereits im Inventar vorhanden sein.",
   "versions.confirmUnsaved": "Ihre nicht gespeicherten Änderungen im Editor werden verworfen.",
   "versions.confirmRestore": "Wiederherstellen",
   "versions.cancel": "Abbrechen",
   "versions.close": "Schließen",
   "versions.restored": "Version {{version}} wiederhergestellt.",
+  "versions.comparisonFailed": "Die wiederhergestellte Zeichnung konnte nicht mit dem Inventar verglichen werden. Wählen Sie vor der Synchronisierung Aktualisierungen prüfen, um es erneut zu versuchen.",
   "versions.restoreFailed": "Die Version konnte nicht wiederhergestellt werden: {{error}}"
 }

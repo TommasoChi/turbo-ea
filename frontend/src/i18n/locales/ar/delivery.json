@@ -84,6 +84,7 @@
   "soaw.label": "SoAW",
   "soaw.revision": "(مراجعة {{number}})",
   "soaw.previewTooltip": "معاينة",
+  "soaw.actions": "إجراءات {{name}}",
   "menu.preview": "معاينة",
   "menu.edit": "تحرير",
   "menu.duplicate": "تكرار",

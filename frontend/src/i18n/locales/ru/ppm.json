@@ -511,5 +511,17 @@
       "inactive": "{{label}} (неактивно)",
       "noSpokeFields": "Нет поля для построения радиальных осей"
     }
-  }
+  },
+  "externalRefUrl": "Внешняя ссылка",
+  "externalRefName": "Отображаемое имя",
+  "externalRefUrlHint": "Ссылка на этот элемент в другом инструменте, например Jira или Planner",
+  "externalRefNameHint": "Необязательно, например PROJ-123",
+  "externalRefUrlInvalid": "Введите веб-адрес, начинающийся с http:// или https://",
+  "externalRefUrlTooLong": "Ссылка может содержать не более {{max}} символов",
+  "externalRefNameNeedsUrl": "Для отображаемого имени нужна внешняя ссылка",
+  "externalRefNameTooLong": "Отображаемое имя может содержать не более {{max}} символов",
+  "externalRefNameOneLine": "Отображаемое имя должно быть в одну строку",
+  "externalRefOpen": "Открыть внешнюю ссылку {{url}}",
+  "externalRefOpenInNewTab": "Открыть в новой вкладке",
+  "ganttReference": "Ссылка"
 }

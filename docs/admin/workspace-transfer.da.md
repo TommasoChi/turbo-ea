@@ -40,6 +40,8 @@ Arket **StakeholderRoles** indeholder indstillingen **Påkrævet** i `is_require
 
 ## Hvad er aldrig inkluderet
 
+Korttyper medtager deres godkendelseskrav. Draw.io 4.0-tilknytninger omfatter tilsidesættelser for undertyper, relationsretning og Access-tilstand. Studio 3.2-viewpoints, Enterprise Objects og foretrukne former forbliver på destinationen. En udeladt lokal undertype med tilknytning bevares. Draw.io-revisionshistorik og native indsendelseskvitteringer forbliver lokale.
+
 Hver instans beholder følgende data. Import ignorerer dem også, når en ældre pakke indeholder dem.
 
 - **Personlige valg** — favoritter for kort og diagrammer, private gemte rapporter og private inventarvisninger.
@@ -80,6 +82,7 @@ Første gang et gemt diagram for **Forretningsobjekters relationer** importeres,
 ## Efter import
 
 - Konfigurér login, e-mail og AI-forbindelser på en ny instans, og vælg, om MCP og selvregistrering skal aktiveres.
+- Eksisterende konti beholder deres roller. Nye konti bruger den ønskede aktive rolle eller Viewer som reserve. Hvis ingen aktiv reserverolle findes, springes den berørte konto over og rapporteres. Importen bevarer destinationens system- og arkivstatus for Viewer.
 - Brugere, der endnu ikke findes på målet, oprettes **deaktiveret**, fordi adgangskoder ikke overføres. Forhåndsvisning og importresultat viser antallet; aktivér dem efter behov under **Admin → Brugere**.
 - **Ejerskab følger brugerens e-mailadresse.** Kontrollér den tilsvarende konto for tildelte opgaver og nye private kopier af offentlige eller delte rapporter og visninger. Brugernes eksisterende favoritter, private rapporter og private visninger bevares på målet.
 

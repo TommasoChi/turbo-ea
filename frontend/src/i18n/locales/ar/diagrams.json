@@ -11,6 +11,7 @@
   "archimatePicker.exampleLoadFailed": "تعذّر تحميل هذا المثال. حاول مرة أخرى، أو ابدأ من فراغ.",
   "archimatePicker.nameRequired": "أدخل اسمًا أعلاه قبل اختيار viewpoint.",
   "gallery.editDiagram": "تحرير المخطّط",
+  "gallery.emptyViewer": "لا توجد مخططات بعد.",
   "gallery.empty": "لا توجد مخططات بعد. أنشئ واحدًا للبدء.",
   "gallery.linkedCards": "البطاقات المرتبطة",
   "gallery.linkedCardsHelperText": "اربط ببطاقة واحدة أو أكثر (اختياري)",
@@ -377,10 +378,12 @@
   "versions.restore": "استعادة",
   "versions.confirmTitle": "استعادة الإصدار {{version}}؟",
   "versions.confirmBody": "سيعود المخطط إلى هذا الإصدار بكل صفحاته. يُحتفظ باللوحة الحالية في سجل الإصدارات، لذا يمكنك التراجع عن ذلك باستعادة ذلك الإصدار.",
+  "versions.confirmPending": "راجع البطاقات والعلاقات المعلقة في المحرر قبل المزامنة. قد تكون موجودة بالفعل في المخزون.",
   "versions.confirmUnsaved": "سيتم تجاهل تغييراتك غير المحفوظة في المحرر.",
   "versions.confirmRestore": "استعادة",
   "versions.cancel": "إلغاء",
   "versions.close": "إغلاق",
   "versions.restored": "تمت استعادة الإصدار {{version}}.",
+  "versions.comparisonFailed": "تعذرت مقارنة الرسم المستعاد بالمخزون. اختر التحقق من التحديثات لإعادة المحاولة قبل المزامنة.",
   "versions.restoreFailed": "تعذّرت استعادة الإصدار: {{error}}"
 }

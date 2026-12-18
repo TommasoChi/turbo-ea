@@ -161,7 +161,7 @@ Il pulsante Sync della barra strumenti mostra una pillola pulsante «N non sincr
 
 Un diagramma può essere disegnato nella notazione **standard** di Turbo EA — le card colorate con icone e le frecce grigie descritte sopra — oppure in **notazione ArchiMate**, in cui le card sono disegnate come forme ArchiMate 4 e le relazioni come linee di relazione ArchiMate. La notazione appartiene a ciascun diagramma, quindi un team può tenere entrambi i tipi affiancati.
 
-**Sceglierla.** La finestra **Nuovo diagramma** ha un elenco **Notazione** (**Standard** o **ArchiMate®**). Un nuovo diagramma parte in notazione standard a meno che non scegliate **ArchiMate®**, e la scelta viene salvata con il diagramma. Anche la [Layered Dependency View](reports.md#archimate-notation) può essere mostrata sullo schermo in notazione ArchiMate, dal suo menu **Opzioni di visualizzazione**.
+Per Draw.io: **Sceglierla.** La finestra **Nuovo diagramma** ha un elenco **Notazione** (**Standard** o **ArchiMate®**). Un nuovo diagramma parte in notazione standard a meno che non scegliate **ArchiMate®**, e la scelta viene salvata con il diagramma. Anche la [Layered Dependency View](reports.md#archimate-notation) può essere mostrata sullo schermo in notazione ArchiMate, dal suo menu **Opzioni di visualizzazione**.
 
 **Cosa disegna un diagramma in notazione ArchiMate:**
 
@@ -187,11 +187,13 @@ Il ridisegno è **un unico passaggio di annullamento**: un solo Ctrl+Z (Cmd+Z su
 - I loghi delle card e le icone del tipo di card non sono mostrati sulle forme ArchiMate — la forma dice che genere di cosa è — quindi **Applica icone del tipo di scheda** non è disponibile in un diagramma ArchiMate (il menu ne indica il motivo sotto la voce).
 - Un tipo di card (o di relazione) senza mappatura ArchiMate mantiene la forma (o la freccia) standard in un diagramma ArchiMate. Un amministratore può mapparlo nel metamodello.
 - Cambiare in seguito una mappatura o il colore di un tipo di card non ridipinge i diagrammi già disegnati. Eseguite **Aggiorna forme e linee ArchiMate** per aggiornare un diagramma ArchiMate alla mappatura.
-- La [Layered Dependency View](reports.md#dependencies-report) e i report restano nella notazione propria di Turbo EA. Un diagramma creato dalla vista con il suo pulsante **Crea diagramma** può essere creato in entrambe le notazioni.
+- La [Layered Dependency View](reports.md#dependencies-report) consente di confrontare Standard, Studio 3.2 e Draw.io 4.0. Scegliete una destinazione supportata alla creazione. I modelli nativi esistenti restano in Studio.
 
 ArchiMate® è un marchio registrato di The Open Group.
 
 ### Cronologia delle versioni {: #version-history }
+
+Ripristinare una versione Draw.io modifica solo il disegno. Confrontate le pagine ripristinate con l’inventario e usate Sync separatamente se desiderate aggiornare i collegamenti.
 
 Ogni salvataggio che modifica la tela viene conservato come versione del diagramma: l'intero file, tutte le pagine, insieme alla vista a colori, ai campi mostrati sulle schede e alla notazione. Vengono conservate le **ultime 20 versioni**; quando un salvataggio ne crea una 21ª, la più vecchia viene eliminata. Modificare solo il nome, la descrizione o le schede collegate non crea una versione. Non la crea neppure modificare solo la vista a colori o i campi mostrati sulle schede, ma quello stato non va perso: il salvataggio o il ripristino successivo lo conserva prima come versione a sé, senza nome accanto. Anche i salvataggi effettuati da un assistente IA tramite il [server MCP](../admin/mcp.md) sono versioni e mostrano un chip **MCP**.
 

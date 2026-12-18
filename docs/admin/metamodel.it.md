@@ -132,7 +132,7 @@ La modifica di qualsiasi importanza ricalcola immediatamente il punteggio di ogn
 
 #### Requisiti di approvazione { #approval-requirements }
 
-Una card può sempre essere approvata solo quando le sue **relazioni obbligatorie** e i suoi **gruppi di tag obbligatori** sono presenti. Altre due regole possono essere attivate per tipo di card, nel blocco **Requisiti di approvazione** in cima alla scheda **Qualità dei dati** dell'editor del tipo di card. Entrambe sono **disattivate per impostazione predefinita**. Ogni modifica viene salvata non appena viene fatta — un interruttore quando lo si attiva o disattiva, il punteggio minimo quando si esce dal campo o si preme Invio — quindi non c'è alcun pulsante **Salva** da premere.
+Gli approvatori devono avere il permesso sulla scheda. Una relazione obbligatoria pianificata è valida; una terminata lo è solo se la scheda stessa ha raggiunto il suo End of Life. Una card può sempre essere approvata solo quando le sue **relazioni obbligatorie** e i suoi **gruppi di tag obbligatori** sono presenti. Altre due regole possono essere attivate per tipo di card, nel blocco **Requisiti di approvazione** in cima alla scheda **Qualità dei dati** dell'editor del tipo di card. Entrambe sono **disattivate per impostazione predefinita**. Ogni modifica viene salvata non appena viene fatta — un interruttore quando lo si attiva o disattiva, il punteggio minimo quando si esce dal campo o si preme Invio — quindi non c'è alcun pulsante **Salva** da premere.
 
 - **I campi obbligatori devono essere compilati** — una card non può essere approvata finché uno dei suoi campi obbligatori è vuoto. Obbligatorio indica l'impostazione **Obbligatorio** del campo (vedi [Campi](#campi)); i campi nascosti per il sottotipo della card, i campi sì/no e i campi di sola lettura non contano mai. Un campo obbligatorio vuoto porta già a **0** il punteggio di qualità dei dati della card, che quindi non raggiunge nemmeno alcun punteggio minimo descritto sotto.
 - **Qualità dei dati minima** — una card non può essere approvata finché il suo punteggio è inferiore alla percentuale impostata in **Punteggio minimo** (1–100), il campo che compare quando l'interruttore è attivo. Il confronto usa il punteggio come gli utenti lo vedono sulla card, arrotondato alla percentuale intera: con un minimo di 70, una card che mostra 70% passa e una che mostra 69% no.
@@ -140,7 +140,7 @@ Una card può sempre essere approvata solo quando le sue **relazioni obbligatori
 Le regole si applicano **solo nel momento in cui una card viene approvata**:
 
 - Le card già approvate restano approvate. Attivare una regola, alzare il minimo o un punteggio che in seguito scende non revoca alcuna approvazione. Modificare una card approvata la porta comunque a **Interrotto**, come prima, e la card deve allora rispettare le regole per essere approvata di nuovo.
-- **Rifiuta** e **Ripristina a bozza** non sono mai bloccati.
+- I controlli di completezza bloccano solo l’approvazione. Rifiutare una scheda o riportarla in bozza richiede comunque il permesso per la relativa azione.
 - Lo stesso controllo vale ovunque una card possa essere approvata: l'azione **Approva** sulla card, l'approvazione di più card con la [Modifica massiva](../guide/inventory.md#mass-edit), la creazione di card in blocco tramite l'API e il [server MCP](mcp.md). Quando manca qualcosa, gli utenti vedono l'azione **Approva** disattivata con un elenco di ciò che manca, e ogni voce li porta dove si compila (vedi [Workflow di approvazione](../guide/card-details.md#workflow-di-approvazione)).
 
 **Scegliere tra le due regole.** Usate i **campi obbligatori** per le poche informazioni che devono essere note prima che qualcuno approvi — un responsabile, una criticità di business, un tipo di hosting. Usate un **punteggio minimo** quando ciò che conta è che la card sia completa nel complesso, senza insistere su un singolo campo. Le due regole si possono combinare. Un minimo ha senso solo se ogni card del tipo può raggiungerlo: un elemento che non si applica ad alcune card non dovrebbe contare contro di esse. Assegnategli l'importanza *Ignora* (vedi [Punteggio di qualità dei dati](#punteggio-di-qualita-dei-dati)), nascondete il campo per i sottotipi a cui non si addice, oppure contrassegnate una relazione obbligatoria come non richiesta per un sottotipo (vedi [Sottotipi](#sottotipi-sotto-modelli)).
@@ -361,7 +361,7 @@ I valori integrati (Proprietario, Utente, Stakeholder, i valori della direzione 
 
 ## Mappatura ArchiMate { #archimate-mapping }
 
-Perché l'[editor ArchiMate](../guide/archimate.md) possa collegare i diagrammi alle card, il metamodello associa tipi di card e tipi di relazione ai concetti di ArchiMate 3.
+Scegliete un profilo per ogni mappatura. **3.2** controlla i [diagrammi Studio nativi](../guide/archimate.md), **4.0** la [notazione Draw.io](../guide/diagrams.md#archimate-notation). Modificare un profilo preserva l’altro. Il report Dipendenze e la scheda usano il profilo selezionato per la vista.
 
 **I tipi di card e i sottotipi** si mappano in **Architecture Studio → Mappatura delle schede**, tramite [Oggetti aziendali](../guide/archimate.md#enterprise-objects). Un tipo di card può essere associato a più elementi. Una mappatura può valere per l'intero tipo di card o per un solo sottotipo; una card di un sottotipo può essere collegata agli elementi di entrambi. Una mappatura verso un Oggetto aziendale personalizzato o nascosto non conta quando si collega una card. Il campo precedente `archimate_type` compare ancora sui tipi di card nell'API del metamodello (`/metamodel/types`), ma nulla lo legge e una scrittura lo ignora.
 
@@ -373,13 +373,13 @@ Con il modulo ArchiMate attivo, gli amministratori del metamodello possono anche
 
 ![La stessa impostazione predefinita nella mappatura delle card](../assets/img/it/archimate_mappatura_card_condivisa.png)
 
-**Mappatura delle schede** e **Catalogo delle viste** condividono un selettore della versione in Architecture Studio. Uscendo da Studio torna a **3.2**. Seleziona **4.0** per verificarne la disponibilità. Il catalogo non è ancora disponibile, quindi non puoi modificare forme, mappature o viste per la 4.0. In **Tipi di scheda** puoi comunque modificare gli altri campi. Seleziona **Torna alla 3.2** per rivedere le impostazioni esistenti.
+**Mappatura delle schede** e **Catalogo delle viste** in Studio usano il catalogo nativo 3.2. L’anteprima Studio 4.0 non modifica i modelli nativi. In **Tipi di scheda** impostate l’elemento Draw.io 4.0 del tipo o sostituitelo per un sottotipo. Cancellare la sostituzione ripristina la mappatura del tipo.
 
 ![Messaggio di disponibilità della 4.0 e pulsante per tornare alla 3.2](../assets/img/it/123_archimate_anteprima_catalogo.png)
 
 Se cambiando versione o scheda rischi di perdere modifiche ArchiMate non salvate, scegli **Continua a modificare** per completarle. **Scarta e cambia** elimina solo la bozza ArchiMate interessata. Gli altri campi mantengono i loro valori.
 
-**I tipi di relazione** portano da sé la propria mappatura. Modificatela in **Relazioni → Tipi di relazione**, nella finestra di modifica del tipo di relazione:
+**Tipi di relazione.** In **Relazioni → Tipi di relazione**, selezionate la versione prima di modificare relazione o direzione. Per 4.0 usate relazione Draw.io, inversione e modalità Access. Una relazione può procedere in senso opposto al verbo dell’inventario senza modificarlo. I campi seguenti sono per la 3.2:
 
 | Campo nella finestra | Campo API | Significato |
 |----|-------|---------|
@@ -387,7 +387,11 @@ Se cambiando versione o scheda rischi di perdere modifiche ArchiMate non salvate
 | **Direzione ArchiMate invertita (destinazione → origine)** | `archimate_reversed` | Se impostato, la relazione ArchiMate va dalla card di destinazione alla card di origine; quindi «Organizzazione *usa* Applicazione» è un *Serving* dall'applicazione all'organizzazione |
 | **Tipo di accesso** | `archimate_access` | Solo per `Access`: `Access`, `Read`, `Write`, `ReadWrite` o `crud` (segue i flag Create/Read/Update/Delete della relazione stessa) |
 
-I nomi di elementi e relazioni sono quelli del formato di scambio dell'Open Group. I valori predefiniti provengono dal seed; le tabelle complete sono in [La mappatura](../guide/archimate.md#mapping).
+Per **Access** in 3.2 gli estremi restano fissi. Una lettura punta verso l’elemento attivo, una scrittura verso l’oggetto dati e ReadWrite in entrambe le direzioni. Access generico non ha punte di freccia. CRUD ricava la modalità da ogni relazione salvata.
+
+### Colori ArchiMate { #archimate-colours }
+
+Esaminate e confermate i colori proposti per i tipi di scheda prima di applicarli. Il colore del tipo è condiviso nell’inventario. Selezionare una mappatura non ricolora le schede. Se un colore cambia durante l’anteprima, aggiornate prima di confermare.
 
 <div id="elementi-di-costo" markdown="1">
 
@@ -430,65 +434,6 @@ Le versioni precedenti conservavano i tipi di licenza in un elenco piatto, e un 
 ## Calcoli
 
 I campi calcolati utilizzano formule definite dall'amministratore per calcolare automaticamente i valori quando le card vengono salvate. Vedi [Calcoli](calculations.md) per la guida completa.
-
-## Mappatura ArchiMate® {: #archimate-mapping }
-
-Turbo EA può disegnare i diagrammi in [notazione ArchiMate](../guide/diagrams.md#archimate-notation), e la vista delle dipendenze può essere mostrata sullo schermo in [notazione ArchiMate](../guide/reports.md#archimate-notation). Ciò che decide come una card o una relazione vi viene disegnata è la **mappatura** che mantenete nel metamodello: ogni tipo di card (e, se volete, ogni sottotipo) indica l'elemento ArchiMate 4 con cui viene disegnato, e ogni tipo di relazione indica la relazione ArchiMate con cui viene disegnato. I tipi integrati sono già mappati; ogni valore può essere modificato o cancellato, e i tipi personalizzati si mappano allo stesso modo. Un tipo lasciato senza mappatura mantiene la forma o la freccia standard di Turbo EA in un diagramma ArchiMate.
-
-### Tipi di card e sottotipi
-
-L'elemento di un tipo di card si imposta all'interno del tipo di card, in tre punti, tutti con lo stesso selettore **Elemento ArchiMate**. L'elenco è raggruppato per livello ArchiMate (Motivazione, Strategia, Business, Applicazione, Tecnologia, Implementazione e migrazione, Comune) ed è ricercabile per nome; accanto a ogni elemento un piccolo disegno mostra il suo aspetto in un diagramma ArchiMate, nel colore del suo livello. Cancellate il campo per lasciare il tipo senza mappatura.
-
-**Alla creazione del tipo.** La finestra **Crea tipo di scheda** aperta da **+ Nuovo tipo** ha un campo **Elemento ArchiMate** subito sotto il colore. È facoltativo: lasciatelo vuoto e impostatelo più tardi.
-**Nel pannello dei dettagli del tipo.** Aprite un tipo di card: il campo **Elemento ArchiMate** si trova sotto **Proprietà del tipo**, subito sotto **Colore** e sopra **Supporta gerarchia (Genitore / Figlio)**, e viene salvato insieme al resto del tipo.
-**Per sottotipo.** Un sottotipo può essere disegnato come un elemento diverso da quello del suo tipo di card: un componente IT *Hardware* come Dispositivo, uno *SaaS* come Servizio tecnologico. Quando aggiungete un sottotipo con **Aggiungi sottotipo** nel pannello, un campo **Elemento ArchiMate** sotto la chiave e l'etichetta permette di sceglierlo subito. Per un sottotipo esistente, fate clic sul suo chip per aprire la finestra **Modello del sottotipo** e sceglietelo nel campo **Elemento ArchiMate** in alto. Se resta vuoto (il campo indica *Come il tipo di card*), il sottotipo viene disegnato come l'elemento del tipo di card.
-
-Se un valore è arrivato con uno spazio di lavoro importato e questa versione di Turbo EA non lo conosce, il campo lo mostra sotto **Non presente in questa versione di ArchiMate**; viene trattato come non mappato finché non scegliete un altro elemento.
-
-### Tipi di relazione
-
-Le finestre di creazione e modifica di un tipo di relazione hanno un menu **Relazione ArchiMate** (scegliete **Non associato** per cancellarla) e un interruttore **Va dalla destinazione all'origine**.
-
-Una relazione ArchiMate ha una propria direzione, che non sempre coincide con quella in cui si legge il verbo della vostra relazione. L'interruttore indica come le due si combinano: disattivato, la relazione ArchiMate va dal tipo di card di origine della relazione alla sua destinazione; attivato, va dalla destinazione all'origine. La frase sotto l'interruttore descrive il risultato a parole, così potete verificarlo prima di salvare.
-
-Ad esempio, la relazione integrata **Organizzazione *usa* Applicazione** è mappata su **Servizio** con l'interruttore attivato: in ArchiMate è l'applicazione a servire l'organizzazione, quindi la linea è disegnata come *Applicazione serve Organizzazione* — la punta della freccia del servizio è rivolta verso l'Organizzazione. **Applicazione *supporta* Capacità di business**, mappata su **Realizzazione** con l'interruttore disattivato, è disegnata come *Applicazione realizza Capacità di business*.
-
-L'interruttore ha significato solo quando è scelta una relazione; cancellando la relazione viene azzerato anche lui.
-
-### La mappatura predefinita
-
-I tipi di card integrati sono mappati come segue. Un sottotipo non elencato viene disegnato come l'elemento del suo tipo di card.
-
-| Tipo di card | Elemento ArchiMate | Sottotipi con elemento proprio |
-|--------------|--------------------|--------------------------------|
-| Obiettivo | Obiettivo | – |
-| Piattaforma | Raggruppamento | – |
-| Iniziativa | Pacchetto di lavoro | – |
-| Organizzazione | Attore di business | Regione → Posizione |
-| Capacità di business | Capacità | – |
-| Contesto di business | Funzione di business | Processo → Processo di business; Flusso di valore e Customer Journey → Flusso di valore; Prodotto di business → Prodotto; Capacità ESG → Capacità |
-| Processo di business | Processo di business | – |
-| Applicazione | Componente applicativo | – |
-| Interfaccia | Interfaccia applicativa | – |
-| Oggetto dati | Oggetto dati | – |
-| Componente IT | Nodo | Software → Software di sistema; Hardware → Dispositivo; SaaS, PaaS e Servizio → Servizio tecnologico; Modello IA → Artefatto |
-| Categoria tecnica | Raggruppamento | – |
-| Fornitore | Attore di business | – |
-
-Sono mappati anche i tipi di relazione integrati — su Realizzazione, Servizio, Accesso, Assegnazione, Aggregazione, Flusso, Innesco, Influenza o Associazione, ciascuno con la direzione impostata — e così i tipi di relazione di lineage (predecessore / successore), disegnati come Innesco dal predecessore al successore. Aprite un tipo di relazione qualsiasi per vederne o modificarne la mappatura. Le modifiche alla mappatura vengono registrate nel registro Sicurezza e amministrazione.
-
-### Colori ArchiMate {: #archimate-colours }
-
-Due azioni nel menu **Altre azioni** (il pulsante **⋮** alla fine della barra della scheda **Tipi di scheda**, dopo **+ Nuovo tipo**) cambiano in un solo passaggio i colori dei tipi di card:
-
-- **Applica i colori ArchiMate** assegna a ogni tipo di card mappato su un elemento ArchiMate il colore del livello di quell'elemento — un colore per i tipi di business, un altro per quelli applicativi e così via. I tipi di card senza elemento mantengono il proprio colore. Selezionate **Sfuma i tipi che condividono un livello** per dare a ciascun tipo di un livello una propria sfumatura, più chiara o più scura, del colore del livello, così che, ad esempio, Organizzazione e Processo di business restino distinguibili.
-- **Ripristina i colori predefiniti** riporta ogni tipo di card integrato al colore con cui è stato fornito. I tipi di card personalizzati mantengono il proprio colore; se serve, ripristinatene uno a mano nel suo pannello.
-
-Ogni azione apre prima una finestra che elenca ogni tipo di card che cambierebbe, con colore attuale e nuovo affiancati, e non fa nulla finché non fate clic su **Applica a N tipi** (o **Ripristina N tipi**). Se ogni tipo ha già il colore, la finestra indica che non c'è nulla da modificare. I tipi di card nascosti sono inclusi.
-
-Queste azioni modificano i **colori stessi dei tipi di card**, quindi i nuovi colori compaiono ovunque venga usato il colore di un tipo — inventario, report, Layered Dependency View e diagrammi in notazione standard — per tutti gli utenti. I colori dei livelli sono tonalità distinte e più scure delle stesse tinte dei riempimenti chiari usati dai diagrammi ArchiMate, in modo che icone e testo restino leggibili su una pagina bianca; i diagrammi disegnati in notazione ArchiMate usano sempre i riempimenti dei livelli propri della libreria ArchiMate 4 (i colori che la libreria ArchiMate 4 di DrawIO assegna a ciascun livello), qualunque siano i colori dei tipi di card. Ogni modifica di colore viene registrata nel registro Sicurezza e amministrazione, e un singolo tipo integrato può comunque essere ripristinato con il pulsante di ripristino accanto al suo campione di colore.
-
-ArchiMate® è un marchio registrato di The Open Group.
 
 ## Tag
 

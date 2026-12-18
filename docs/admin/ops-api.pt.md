@@ -19,7 +19,7 @@ Cabeçalhos: `X-Ops-Timestamp` (segundos Unix, ±5 minutos), `X-Ops-Nonce` (util
 | GET | `/api/v1/ops/info` | Versão, contagens de utilizadores/cartões, estado da base de dados |
 | POST | `/api/v1/ops/rescue-access` | Cria uma conta de administrador operador **por tempo limitado** |
 | DELETE | `/api/v1/ops/rescue-access` | Revoga imediatamente uma conta de recuperação |
-| GET | `/api/v1/ops/export` | Transmite o pacote de exportação da área de trabalho sem segredos |
+| GET | `/api/v1/ops/export` | Transmite o pacote de exportação da área de trabalho (sem segredos nem definições de ligação) |
 
 ## Acesso de recuperação — garantias de transparência
 

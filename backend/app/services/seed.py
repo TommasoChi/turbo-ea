@@ -6696,7 +6696,30 @@ next(t for t in TYPES if t["key"] == "BusinessContext")["stakeholder_roles"] = [
         "key": "businessOwner",
         "label": "Business Owner",
         "description": "Approves customer journeys and business products.",
-        "translations": {},
+        "translations": {
+            "label": {
+                "de": "Geschäftsverantwortlicher",
+                "fr": "Responsable métier",
+                "es": "Responsable de negocio",
+                "it": "Responsabile di business",
+                "pt": "Responsável de negócio",
+                "zh": "业务负责人",
+                "ru": "Владелец бизнес-направления",
+                "da": "Forretningsejer",
+                "ar": "مسؤول الأعمال",
+            },
+            "description": {
+                "de": "Genehmigt Kundenreisen und Geschäftsprodukte.",
+                "fr": "Approuve les parcours clients et les produits métier.",
+                "es": "Aprueba recorridos de cliente y productos de negocio.",
+                "it": "Approva i percorsi cliente e i prodotti di business.",
+                "pt": "Aprova percursos de cliente e produtos de negócio.",
+                "zh": "审批客户旅程和业务产品。",
+                "ru": "Утверждает клиентские пути и бизнес-продукты.",
+                "da": "Godkender kunderejser og forretningsprodukter.",
+                "ar": "يعتمد رحلات العملاء ومنتجات الأعمال.",
+            },
+        },
     },
 ]
 _APP_ROLES: list[dict[str, Any]] = _DEFAULT_ROLES + [

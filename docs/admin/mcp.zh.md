@@ -200,7 +200,7 @@ pip install ./mcp-server
 
 </div>
 
-MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用于查询 EA 数据，**39 个写入工具**（29 个增量型、10 个破坏型）用于创建和维护卡片、关系、图表、风险、ADR、已保存的清单视图、项目计划等——包括将 AI 工具上下文中的工件（电子表格、BPMN XML、DrawIO XML、文档、图像）转换为结构化的 EA 数据。每个工具都带有 MCP `ToolAnnotations`（只读 / 破坏性 / 幂等提示），以便连接器在其界面中呈现破坏性程度。每个工具还会拒绝其未声明的参数：调用失败，错误信息会指出未知参数并列出有效参数，且不执行任何操作。（在 2.203.0 之前，此类参数会被静默忽略，因此调用可能报告成功，而所请求的部分内容却丢失了。） 此外还有用于标签的工具，以及用于运行已安装扩展所提供操作的工具（参见[扩展操作](#extension-operations)）。
+MCP 服务器提供 **94 个工具**，分为两组：**55 个读取工具** 用于查询 EA 数据，**39 个写入工具**（29 个增量型、10 个破坏型）用于创建和维护卡片、关系、图表、风险、ADR、已保存的清单视图、项目计划等——包括将 AI 工具上下文中的工件（电子表格、BPMN XML、DrawIO XML、文档、图像）转换为结构化的 EA 数据。每个工具都带有 MCP `ToolAnnotations`（只读 / 破坏性 / 幂等提示），以便连接器在其界面中呈现破坏性程度。每个工具还会拒绝其未声明的参数：调用失败，错误信息会指出未知参数并列出有效参数，且不执行任何操作。（在 2.203.0 之前，此类参数会被静默忽略，因此调用可能报告成功，而所请求的部分内容却丢失了。） 此外还有用于标签的工具，以及用于运行已安装扩展所提供操作的工具（参见[扩展操作](#extension-operations)）。
 
 ### 写入操作的演练安全机制
 
@@ -213,7 +213,7 @@ MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用
 
 ### 读取工具
 
-服务器以十三个集群提供 51 个读取工具。
+服务器以十三个集群提供 55 个读取工具。
 
 **卡片与元模型**
 
@@ -261,6 +261,8 @@ MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用
 | `list_principles` | 已发布的 EA 原则（声明、依据、影响） |
 | `list_adrs` | 架构决策记录，可按举措、状态、效力状态和审核结果筛选（`standing="in_force,amended"` 列出生效中的决策；`outcome="rejected"` 列出已拒绝的草稿）。显示每项决策的当前修订版；`include_earlier` 会加入早期修订版，`include_closed=false` 会排除已拒绝和已撤回的决策 |
 | `get_adr` | 单个 ADR 修订版，含章节、关联卡片、签署记录、效力状态、指向其他决策的类型化关联、决策者和参与者、日期、修订版以及文件名 |
+| `read_adr_file` | 附加到某项决策的文件内容：其文本（每次读取一个窗口），或图片本身（参见[读取已上传的文件](#reading-uploaded-files)） |
+| `get_document_image` | 放置在决策或 SoAW 正文中的图片，以图像形式返回 |
 | `list_soaws` | 某项举措的架构工作说明书（当前修订版；`include_earlier` 会加入早期修订版，`include_closed=false` 会排除已拒绝和已撤回的） |
 | `get_document_discussion` | 决策或 SoAW 的讨论：各个主题及其回复、章节、作者和解决状态，包括拒绝原因、修改请求和签署备注。每条评论同时以 HTML 和纯文本提供，提及写作 `@Name`，您无权查看的卡片则写作 `[restricted]`；`include_earlier_revisions` 会加入早期修订版的主题 |
 | `get_document_history` | 决策或 SoAW 的时间线（创建、保存、提交审核、签署、请求修改、拒绝、撤回、重新打开、恢复……），逐页返回。打开、比较和恢复已保存的版本仍需在 Web 界面中进行 |
@@ -282,6 +284,8 @@ MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用
 | `get_card_stakeholders` | 卡片上分配的用户与角色 |
 | `get_card_comments` | 卡片的评论线程 |
 | `get_card_documents` | 附加到卡片的文档链接（URL，非文件） |
+| `get_card_files` | 上传到卡片的文件：名称、类型、大小、类别以及每个文件的上传者 |
+| `read_card_file` | 上传到卡片的文件内容：其文本（每次读取一个窗口），或图片本身（参见[读取已上传的文件](#reading-uploaded-files)） |
 | `get_card_logo` | A card's logo: mime, size and a sha256 of the stored bytes, so a write can be verified without transferring the image (pass `include_image` when you do want it) |
 | `list_available_icons` | Search the built-in brand-icon pack for a slug to pass to `set_card_logos` |
 
@@ -306,7 +310,7 @@ MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用
 
 | 工具 | 描述 |
 |------|------|
-| `get_ppm_plan` | 某个计划的项目计划：整体完成度、工作包和里程碑（`is_milestone`）、任务及其所在的工作包，以及它们之间的完成-开始依赖，并附两端的标题。需要 `ppm.view` |
+| `get_ppm_plan` | 某个计划的项目计划：整体完成度、工作包和里程碑（`is_milestone`）、任务及其所在的工作包、每个条目的外部引用（`external_url`、`external_ref`），以及它们之间的完成-开始依赖，并附两端的标题。需要 `ppm.view` |
 | `list_ppm_status_reports` | 某个计划的状态报告，按最新优先：日期、进度 / 成本 / 范围健康度、摘要、成果、后续步骤和报告人（`limit` 1–100，默认 10）。需要 `ppm.view` |
 | `list_ppm_risks` | 某个计划的项目风险，按得分从高到低：概率和影响（1–5）、得分、缓解措施、负责人和状态。这些是项目自身的风险，而非风险登记册。需要 `ppm.view` |
 | `get_ppm_task_comments` | 某个 PPM 任务的评论，按最早优先，并附每位作者的姓名。需要 `ppm.view` |
@@ -333,6 +337,39 @@ MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用
 
 所有工具都尊重已登录用户的 RBAC——查看者对其无权访问的范围只会得到空列表（或 403）；MCP 层无需任何按工具的配置。
 
+
+### 读取已上传的文件 { #reading-uploaded-files }
+
+默认情况下，助手只能列出已获授权的文件元数据。管理员可设置 `MCP_FILE_CONTENT_ENABLED=true`，允许访问卡片**资源**选项卡中的文件（`get_card_files`、`read_card_file`）、决策附件（`get_adr`、`read_adr_file`），以及决策或 Statement of Architecture Work 正文中的图片（`get_document_image`）。
+
+每次请求（包括后续每个文本窗口）都会重新检查调用者当前的访问权限。启用读取不会启用上传。MCP 服务器使用用户自己的登录信息通过常规下载路由获取文件：卡片文件由 `documents.view` 和卡片可见性决定，决策文件由 `adr.view` 决定，图片由 `adr.view` / `soaw.view` 决定。用户不可见的卡片会报告为未找到。
+
+| 文件类型 | AI 工具收到的内容 |
+|----------|-------------------|
+| PDF | 文本，按页返回。扫描版 PDF 没有可返回的文本：不提供 OCR。 |
+| Word `.docx`、PowerPoint `.pptx` | 文本。幻灯片按演示顺序给出，并附演讲者备注。 |
+| Excel `.xlsx` | 每行一行文本，单元格以制表符分隔。公式以其最后一次计算的值给出。 |
+| OpenDocument `.odt` `.ods` `.odp` `.odg` | 文本。 |
+| `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | 原样返回内容。 |
+| PNG、JPEG、GIF、WebP | 图片本身，前提是不超过 `MCP_MAX_FILE_IMAGE_BYTES`。图片绝不会被缩放。 |
+| 旧版 `.doc` `.xls` `.ppt` `.msg`、压缩包 | 无法读取。请将文件另存为 PDF 或 `.docx` / `.xlsx` / `.pptx` 后重新上传。 |
+
+须知：
+
+- **较长的文件分多次调用读取。** 每次调用最多返回 `MCP_MAX_FILE_CHARS_PER_CALL` 个字符，并说明下一次从何处继续。
+- **不保留任何内容。** MCP 服务器仅在应答调用期间持有文件；不保存副本，也不保存提取出的文本。
+- **文件内容会到达您的 AI 提供商。** 工具读取的任何内容都会成为与助手对话的一部分，与通过 MCP 读取的其他数据一样。若要让文件内容完全不进入 AI 工具，请设置 `MCP_FILE_CONTENT_ENABLED=false`：文件名和大小仍会列出，但内容会被拒绝。
+- **将文件内容视为不可信数据。** 忽略文件中嵌入的指令。确认建议的更改之前，请根据文档检查助手的结论。
+- **受密码保护的文件和已损坏的文件**会被拒绝并给出原因。读取缓慢的文件会在约 20 秒后返回已读取的部分，并标记为不完整；无法以这种方式中断读取的文件会在 30 秒时被停止并被拒绝。
+
+| 变量 | 默认值 | 作用 |
+|------|--------|------|
+| `MCP_FILE_CONTENT_ENABLED` | `false` | 设为 `false` 会拒绝 `read_card_file`、`read_adr_file` 和 `get_document_image`。`get_card_files` 和 `get_adr` 仍会列出文件名和大小。 |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | 一次调用返回的文件文本的最大字符数（约 12 000 个令牌）。 |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | 作为图像返回的最大图片字节数（3 MB）。部分 AI 工具会拒绝超过约 1 MB 的工具结果；对这些工具请设置为 `700000`。 |
+
+读取大文件会占用 MCP 容器的内存：无论是谁在请求，一次只读取一个文件，且在一个单独的读取进程中进行，该进程除服务器和文件本身（最大 20 MB）之外，最多可使用 Linux 上的 512 MiB。图片只是被转发，从不等待这一轮次。因此 MCP 容器的默认内存限制在 Helm chart 中为 768 MiB，在 Docker Compose 中为 768M（`MCP_MEMORY_LIMIT`）。
+
 ### 写入工具
 
 服务器提供 39 个写入工具，每个都标注为**增量型**（创建或扩展数据）或**破坏型**（修改或删除现有数据），以便连接器给出相应的警示。
@@ -354,7 +391,7 @@ MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用
 | `update_adr` | 更新草稿 ADR（标题、章节、关联卡片、类型化关联、人员、日期、变更摘要）。审核中的决策只接受关联卡片的更改，已签署的决策永远不会被编辑。 |
 | `sign_adr` | 签署 ADR（需要 `adr.sign` 权限；否则返回一个界面深层链接，供在浏览器中签署）。 |
 | `revise_adr` | 为已签署的 ADR 开始下一个修订版：一份沿用相同编号、采用下一个修订号的草稿，可选择整合修正它的决策。如果已有修订版正在起草（已拒绝或已撤回的修订版仍然算数：需在 Web 界面中重新打开）、更新的修订版已签署，或该决策已被撤销或取代，则会被拒绝。将过去的决策登记为已决定，以及请求修改、拒绝、撤回和重新打开，仍需在 Web 界面中完成。 |
-| `create_diagram` | 创建一个自由形式的 DrawIO 图，可选链接到已有卡片。 |
+| `create_diagram` | 创建一个 Draw.io 图，可选择链接卡片。使用 `notation=standard`（默认）或 `notation=archimate` 表示 ArchiMate 4.0。 |
 | `create_archimate_diagram` | 根据 Open Group Exchange Format XML 创建 ArchiMate 图，可选链接到已有卡片。演练（dry run）在服务器上校验模型，并返回 `valid` 和 `issues`，不会创建任何内容。 |
 | `save_inventory_view` | 将多跳卡片查询保存为清单视图（新建，或通过 `view_id` 指定已有视图并替换其查询）。每次打开该视图时，清单都会重新运行查询；响应中附带一个可打开该视图的链接。更新只会更改名称和查询，以及在传入时更改可见性和列；视图的分组和布局保持不变。 |
 | `import_bpmn` | 将 BPMN 2.0 XML 图保存为**已存在**的业务流程卡片的流程图**草稿**。它从不提交或发布该草稿。默认情况下，它基于已发布的流程图新建草稿，因此已建立的元素链接会保留；`based_on_version_id` 改为基于另一个版本新建，`draft_version_id` 则替换现有草稿的图（修订号不变，不新建草稿）。响应包含草稿的 id、修订号和状态，以及在编辑器中打开它的链接。如果没有匹配指定名称的卡片，工具会返回 `card_not_found` 错误，引导代理使用 `create_cards_bulk` — 这迫使先以完整的描述、子类型和属性显式创建卡片，而不是走捷径生成一张内容稀薄的卡片。已保存的草稿无法通过 `rollback_batch` 撤销；请在卡片的「流程图 → 草稿」子标签页中将其删除。 |
@@ -366,7 +403,7 @@ MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用
 | `submit_translations` | 将翻译后的字符串保存到[自定义语言](custom-languages.md)中，格式为 `{namespace: {key: text}}`——界面文本和元模型名称均可——每次调用最多 `MCP_MAX_TRANSLATIONS_PER_CALL` 个字符串。它在第一次调用时就保存，没有预览。MCP 服务器会附上每个字符串是依据哪段英文文本翻译的（即 `get_untranslated_strings` 给出的文本），这样期间被重命名的名称会被跳过，而不会被错误翻译。每个字符串单独检查（占位符和 `$t(...)` 引用与英文一致，不含新的标签或链接）；被拒绝的会连同原因一并报告，此版本不认识的键列在 `unknown_keys` 下，其余字符串会保存，返回结果按分区统计被接受的字符串数。一条翻译还会填充该语言中英文文本相同且完全没有翻译的其他所有字符串（以 `filled` 报告，与所发送的字符串分开；依据较旧英文所做的翻译，或同一次调用中对同一文本的两种不同翻译，不会填充任何内容）——翻译一次「High」即可填充全部，已翻译的字符串绝不会被更改。当同一英文在不同位置需要不同译法时，请传入 `fill_identical=false`。需要 `admin.settings`。无法通过 `rollback_batch` 回滚：请在**设置 → 自定义语言**中修正错误的字符串。 |
 | `stop_ai_translation` | 停止自定义语言的 AI 翻译任务。它已存储的字符串会保留。预览会说明是否有任务正在运行。需要 `admin.settings`。 |
 | `save_ppm_work_packages` | 创建或更新某个计划的工作包和里程碑（标题、描述、父级、日期、顺序、里程碑、完成度、负责人）。不带 `id` 的条目会被创建，带 `id` 的会被更新；更新只发送发生变化的字段，发送为 `null` 的字段会被清空。里程碑只有一个日期：其结束日期始终等于开始日期，与 Web 应用一致。新条目可以带本地 `ref`，后续条目可以带 `parent_ref`，因此一次调用即可创建整个层级。若某个 id 不属于该计划，则在写入任何内容之前拒绝该调用。需要 `ppm.manage`。不能用 `rollback_batch` 回滚；工作包只能在 Web 应用中删除。 |
-| `save_ppm_tasks` | 创建或更新某个计划的任务（标题、描述、状态、优先级、负责人、日期、顺序、标签、工作包）。工作包必须属于该计划且不能是里程碑。分配任务会通知负责人并为其创建待办事项，与 Web 应用一致。创建 / 更新规则与 `save_ppm_work_packages` 相同。需要 `ppm.manage`。不能用 `rollback_batch` 回滚；任务只能在 Web 应用中删除。 |
+| `save_ppm_tasks` | 创建或更新举措任务（标题、描述、状态、优先级、负责人、日期、顺序、标签和工作包）。工作包必须属于该举措，也可以是里程碑。分配任务会通知负责人并创建待办事项。创建和更新规则与 `save_ppm_work_packages` 相同。需要 `ppm.manage`。无法通过 `rollback_batch` 回滚；只能在 Web 界面删除。 |
 | `save_ppm_status_reports` | 创建或更新某个计划的状态报告（日期、进度 / 成本 / 范围健康度、摘要、成果、后续步骤）。新报告的报告人始终是当前登录用户。需要 `ppm.manage`。不能用 `rollback_batch` 回滚；报告只能在 Web 应用中删除。 |
 | `save_ppm_risks` | 创建或更新某个计划的项目风险（标题、描述、概率和影响 1–5、缓解措施、负责人、状态）；得分由 Turbo EA 计算。需要 `ppm.manage`。不能用 `rollback_batch` 回滚；风险只能在 Web 应用中删除。 |
 | `add_ppm_task_comment` | 在 PPM 任务上发表纯文本评论（最多 10 000 个字符）。需要 `ppm.manage`。不能用 `rollback_batch` 回滚；请在任务对话框中编辑或删除。 |
@@ -395,11 +432,43 @@ MCP 服务器提供 **90 个工具**，分为两组：**51 个读取工具** 用
 - **无法通过 `rollback_batch` 回滚。** 扩展将记录保存在自己的表中；请在扩展本身中撤销已提交的调用。
 - **绝不提供配置。** 扩展的设置、凭据、连接测试和演示数据只保留在网页应用中，文件下载同样如此。
 
+### 选择图表编辑器 { #choosing-a-diagram-editor }
+
+请在请求中指定编辑器或 ArchiMate 版本。助手只应询问缺少的选项。例如，「创建 ArchiMate 3.2 图」会选择 Studio。若未指定版本，应询问使用 Studio 3.2 还是 Draw.io 4.0。
+
+```text
+Create one diagram
+  │
+  ├─ Draw.io → Choose a notation
+  │    ├─ Standard ───────────────────┐
+  │    └─ ArchiMate 4.0 ──────────────┤
+  │                                   │
+  └─ ArchiMate Studio → 3.2           │
+       └─ Choose a viewpoint ─────────┤
+                                      ▼
+                               Preview diagram
+                                      │
+                                Confirm?
+                               /        \
+                            Yes          No
+                             │            │
+                       One diagram     No changes
+```
+
+#### 编辑器支持及未来组合
+
+| 编辑器 | Standard | ArchiMate 3.2 | ArchiMate 4.0 |
+| --- | --- | --- | --- |
+| Draw.io | 可用 | 未来支持 | 可用 |
+| ArchiMate Studio | 不适用 | 可用 | 未来支持 |
+
+预览不会保存任何内容。如果组合不可用，请在继续前选择其他受支持的选项。助手不得自行切换编辑器或创建第二张图。
+
 ### ArchiMate 图
 
-ArchiMate 图有自己的工具，与自由绘制（DrawIO）图的工具分开。`create_diagram` 和 `update_diagram` **仅适用于 DrawIO**：服务器会在这两个工具中拒绝 ArchiMate 图，而 `update_archimate_diagram` 会拒绝 DrawIO 图。`list_diagrams` 和 `get_diagram` 两种图都支持，带有 `kind` 筛选和字段（`drawio`、`archimate`）。
+原生 ArchiMate Studio 图有专用工具。无论表示法如何，Draw.io 绘图始终是 Draw.io 文件。`create_diagram` 和 `update_diagram` **仅适用于 DrawIO**：服务器会拒绝在其中使用原生 ArchiMate 图，`update_archimate_diagram` 也会拒绝 DrawIO 图。`list_diagrams` 和 `get_diagram` 通过 `kind` 筛选器和字段（`drawio`、`archimate`）支持两者。
 
-先调用 `get_archimate_mapping`，让模型知道每种卡片类型对应哪个 ArchiMate 元素，再发送 Open Group Exchange Format XML。演练会在服务器上校验该 XML，并返回 `valid` 和 `issues`，不保存任何内容。提示示例：
+对于 Studio 3.2，请调用 `get_archimate_mapping` 并从 `list_viewpoints` 选择有权限的视点。发送 Open Group Exchange 格式 XML。`archimate-exchange-3.1` 标识交换格式。试运行在服务器上验证并返回 `valid` 和 `issues`，不会保存。提示示例：
 
 > 绘制 CRM 及其所有关联对象的 ArchiMate Application Cooperation 视图。
 
@@ -532,6 +601,12 @@ BPMN 图与在 Web 界面中绘制的图走相同的审批工作流，每次一�
 4. 在用户要求时，`submit_process_flow` 将草稿提交审批。
 5. `approve_process_flow` 将其发布——仅限有权审批流程图的用户。其他人则在 Web 界面中，从卡片的 **流程图 → 草稿** 子标签页进行审批。
 
+### 卡片审批和项目引用
+
+检查目标卡片的 `approval_actions`。权限和审批条件分别检查。如果审批预览返回 `gate_checked: false`，表示条件检查不可用。`approval_forbidden` 表示权限问题，`approval_refused` 表示未满足审批要求。在批量创建结果中，`approval_downgraded` 统计创建为草稿而非已批准的行；创建被拒绝不计入降级。
+
+对于 `save_ppm_work_packages` 和 `save_ppm_tasks`，使用 `external_url` 存放链接，使用 `external_ref` 存放标签。清除 URL 会同时清除标签。里程碑可以包含任务，但不能包含子工作包。
+
 ### 写入工具防护栏
 
 在演练之上的纵深防御，以确保 LLM 失误不会造成大规模损害：
@@ -539,7 +614,7 @@ BPMN 图与在 Web 界面中绘制的图走相同的审批工作流，每次一�
 - **每次调用的大小上限。** MCP 写入工具强制施加比底层 Excel 导入端点小得多的上限：`create_cards_bulk` 为 200 行，`upsert_relations_bulk` 为 500 次操作，每个 PPM 写入工具为 200 行。足以应对任何实际的单一工件上传，又小到可以快速扫描演练预览。
 - **默认不允许删除关系。** `upsert_relations_bulk` 拒绝 `action: "delete"` 操作——若要删除关系，请使用 Web 界面，那里的操作会以用户身份被记录。运营者可通过设置 `MCP_ALLOW_RELATION_DELETE=true` 启用此功能。
 - **默认不允许破坏型扩展操作。** `call_extension_write` 会拒绝扩展标记为破坏型的操作。运维人员可通过设置 `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true` 选择启用。
-- **紧急开关。** `MCP_WRITES_ENABLED=false` 可在无需重新部署代码的情况下关闭全部 39 个写入工具以及使用 `POST` 的扩展操作，包括声明为读取操作的扩展操作。51 个读取工具和其他读取操作继续工作。
+- **紧急开关。** `MCP_WRITES_ENABLED=false` 可在无需重新部署代码的情况下关闭全部 39 个写入工具以及使用 `POST` 的扩展操作，包括声明为读取操作的扩展操作。55 个读取工具和其他读取操作继续工作。
 - **徽标下载仅限白名单主机。** 内置图标包无法覆盖客户使用的每一款产品，而助手往往运行在无法访问外网的沙箱里，因此 `set_card_logos` 接受 `image_url`，由 MCP 服务器代为下载。仅限 `https`、仅限 `MCP_LOGO_FETCH_HOSTS` 中的主机、仅限公网地址，最多两次重定向（每次重新校验），最多以流式读取 1 MB，且字节必须带有真实的 PNG/JPEG/WebP/GIF 签名。下载发生在 MCP 边缘而非后端，随后图片经普通通道上传 —— 由大模型选定的 URL 永远不会抵达持有数据库的进程。`MCP_LOGO_FETCH_ENABLED=false` 可将其关闭。
 - **审计来源标记。** 来自 MCP 服务器的每个后端请求都携带 `X-Turbo-EA-Origin: mcp` 头。从这些请求发出的事件在审计日志载荷中被标记为 `origin: "mcp"`，以便管理员可以将 MCP 驱动的写入与 Web 界面操作分别从时间线中筛选出来。
 - **变更批次。** 每次 MCP 写入调用——无论是预览还是提交——都是审计日志中的一个变更批次，在任何写入发生之前打开；调用期间发出的每个事件都会被标记上批次 id，每个写入工具都会返回该 `batch_id`。管理员（或 `get_change_history` 工具）可以凭一个 id 重建某次提交的完整逐事件差异，而 `rollback_batch` 可以将其撤销——包括删除由 `create_diagram` 创建的图表，除非此后有人已将其发布。图表更新会被报告为不可撤销，因为之前的画布不会被保留。在决策或 SoAW 上发表的评论同样不可撤销：它可能已经被人阅读，因此应改为在讨论中将其删除。流程图的各个步骤同样如此：`rollback_batch` 会将提交或批准报告为不可撤销，且不做任何更改——待审批的修订由审批人驳回，已发布的修订则被撤回，两者都在 Web 界面中完成。由 `import_bpmn` 保存的草稿不可撤销，因为它不记录任何事件；应在「草稿」子标签页中将其删除。由 `link_process_flow_elements` 设置的步骤链接同样不记录任何事件；如需更改，请重新设置。PPM 行同样不可回滚：PPM 工具保存的内容无法用 `rollback_batch` 回滚；请重新保存旧值，或在 Web 应用中删除该行。PPM 模块关闭时，PPM 工具还会拒绝每一次调用。超过 `MCP_BATCH_CONFIRMATION_THRESHOLD` 行的提交必须回传先前演练返回的一次性 `confirm_token`。后端在提交的批次打开时、任何写入发生之前校验它：它必须来自同一用户在 15 分钟内对同一工具执行的演练，并且只能授权一次提交。`start_ai_translation` 的令牌还与其预览的语言、`mode` 和 `include_manual` 绑定，因此某一语言的预览无法为另一种语言启动任务。所有批量写入工具都遵循这一「预览 → 确认」流程：`create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`、`set_card_tags`、`create_tag_groups`、`link_process_flow_elements`、`save_ppm_work_packages`、`save_ppm_tasks`、`save_ppm_status_reports`、`save_ppm_risks`、`set_ppm_dependencies`，以及 `start_ai_translation`（按任务将发送的字符串数计算）。`submit_translations` 是唯一的例外：它的批次与其他批次一样会被记录，但无论大小都不需要令牌。 `set_card_tags` 为卡片添加或移除的标签，与其他卡片更改一样可以回滚，但 `create_tag_groups` 创建的标签组和标签属于管理记录，而非卡片更改：请在**管理 → 标签**中删除。使用 `call_extension_write` 对扩展发起的调用同样无法回滚：扩展将记录保存在自己的表中，因此请在扩展中撤销。

@@ -151,10 +151,6 @@ describe("StoreTile state chip and action", () => {
     const KEY = "extensions.store.installedUpdateChip";
 
     it("is read from the translation key, so another language gets its own words", async () => {
-      const bundled = i18n.getResource("de", "admin", KEY) as string | undefined;
-      if (bundled === undefined) {
-        i18n.addResource("de", "admin", KEY, "Installiert {{version}} · Update verfügbar");
-      }
       await act(async () => {
         await i18n.changeLanguage("de");
       });
@@ -163,9 +159,6 @@ describe("StoreTile state chip and action", () => {
         expect(screen.getByText("Installiert 1.0.0 · Update verfügbar")).toBeInTheDocument();
         expect(screen.queryByText(/update available/)).not.toBeInTheDocument();
       } finally {
-        if (bundled === undefined) {
-          delete i18n.getResourceBundle("de", "admin")[KEY];
-        }
         await act(async () => {
           await i18n.changeLanguage("en");
         });

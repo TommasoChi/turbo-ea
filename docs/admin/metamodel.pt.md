@@ -132,7 +132,7 @@ Alterar qualquer importância recalcula imediatamente a pontuação de todos os 
 
 #### Requisitos de aprovação { #approval-requirements }
 
-Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** no topo da aba **Qualidade dos dados** do editor do tipo de card. Ambas estão **desativadas por omissão**. Cada alteração é guardada assim que é feita — um interruptor quando o ativa ou desativa, a pontuação mínima quando sai do campo ou prime Enter —, pelo que não há nenhum botão **Salvar** para premir.
+Os aprovadores têm de ter permissão na ficha. Uma relação obrigatória planeada é válida; uma terminada só é válida se a própria ficha tiver atingido o fim de vida. Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** no topo da aba **Qualidade dos dados** do editor do tipo de card. Ambas estão **desativadas por omissão**. Cada alteração é guardada assim que é feita — um interruptor quando o ativa ou desativa, a pontuação mínima quando sai do campo ou prime Enter —, pelo que não há nenhum botão **Salvar** para premir.
 
 - **Os campos obrigatórios têm de estar preenchidos** — um card não pode ser aprovado enquanto algum dos seus campos obrigatórios estiver vazio. Obrigatório refere-se à definição **Obrigatório** do campo (ver [Campos](#campos)); os campos ocultos para o subtipo do card, os campos sim/não e os campos só de leitura nunca contam. Um campo obrigatório vazio já fixa a pontuação de qualidade dos dados do card em **0**, pelo que também falha qualquer pontuação mínima descrita abaixo.
 - **Qualidade dos dados mínima** — um card não pode ser aprovado enquanto a sua pontuação estiver abaixo da percentagem definida em **Pontuação mínima** (1–100), o campo que aparece quando o interruptor está ativo. A comparação usa a pontuação tal como os utilizadores a veem no card, arredondada à percentagem inteira: com um mínimo de 70, um card que mostra 70% passa e um que mostra 69% não.
@@ -140,7 +140,7 @@ Um card só pode ser aprovado depois de as suas **relações obrigatórias** e o
 As regras aplicam-se **apenas no momento em que um card é aprovado**:
 
 - Os cards já aprovados continuam aprovados. Ativar uma regra, subir o mínimo ou uma pontuação que desça mais tarde não revoga nenhuma aprovação. Editar um card aprovado continua a mudá-lo para **Quebrado**, como antes, e ele tem então de cumprir as regras para voltar a ser aprovado.
-- **Rejeitar** e **Redefinir para rascunho** nunca são bloqueados.
+- As verificações de requisitos apenas bloqueiam a aprovação. Rejeitar uma ficha ou repô-la em rascunho continua a exigir a respetiva permissão.
 - A mesma verificação aplica-se em todo o lado onde um card pode ser aprovado: a ação **Aprovar** no card, a aprovação de vários cards com a [Edição em massa](../guide/inventory.md#mass-edit), a criação de cards em lote através da API e o [servidor MCP](mcp.md). Quando falta algo, os utilizadores veem a ação **Aprovar** desativada com uma lista do que falta, e cada entrada leva-os ao sítio onde se preenche (ver [Fluxo de aprovação](../guide/card-details.md#fluxo-de-aprovacao)).
 
 **Escolher entre as duas regras.** Use os **campos obrigatórios** para as poucas coisas que têm de ser conhecidas antes de alguém aprovar — um responsável, uma criticidade de negócio, um tipo de alojamento. Use uma **pontuação mínima** quando o que importa é que o card esteja completo no geral, sem insistir num campo em particular. Podem ser combinadas. Um mínimo só faz sentido se todos os cards do tipo o puderem atingir: um elemento que não se aplica a alguns cards não deve contar contra eles. Dê-lhe a importância *Ignorar* (ver [Pontuação de qualidade dos dados](#pontuacao-de-qualidade-dos-dados)), oculte o campo para os subtipos a que não se aplica, ou marque uma relação obrigatória como não exigida para um subtipo (ver [Subtipos](#subtipos-sub-modelos)).
@@ -361,7 +361,7 @@ Os valores integrados (Proprietário, Utilizador, Parte interessada, os valores 
 
 ## Mapeamento do ArchiMate { #archimate-mapping }
 
-Para que o [editor ArchiMate](../guide/archimate.md) possa associar diagramas a cards, o metamodelo associa tipos de card e tipos de relacionamento a conceitos do ArchiMate 3.
+Escolha um perfil para cada mapeamento. **3.2** controla os [diagramas nativos do Studio](../guide/archimate.md) e **4.0** a [notação Draw.io](../guide/diagrams.md#archimate-notation). Alterar um perfil preserva o outro. O relatório de dependências e a ficha usam o perfil escolhido para a vista.
 
 **Os tipos de card e os subtipos** são mapeados em **Architecture Studio → Mapeamento de fichas**, através de [Objetos empresariais](../guide/archimate.md#enterprise-objects). Um tipo de card pode ser mapeado para vários elementos. Um mapeamento pode aplicar-se ao tipo de card inteiro ou a um subtipo; um card de um subtipo pode ser associado aos elementos de ambos. Um mapeamento para um Objeto empresarial personalizado ou oculto não conta quando um card é associado. O campo antigo `archimate_type` ainda aparece nos tipos de card da API do metamodelo (`/metamodel/types`), mas nada o lê e uma gravação o ignora.
 
@@ -373,13 +373,13 @@ Com o módulo ArchiMate ativo, os administradores do metamodelo também podem es
 
 ![A mesma predefinição no mapeamento de cartões](../assets/img/pt/archimate_mapeamento_cartao_partilhado.png)
 
-**Mapeamento de fichas** e **Catálogo de vistas** partilham um seletor de versão no Architecture Studio. Ao sair do Studio, este regressa a **3.2**. Selecione **4.0** para verificar a disponibilidade. O catálogo ainda não está disponível, pelo que não pode alterar formas, mapeamentos ou vistas para 4.0. Em **Tipos de ficha** pode continuar a editar outros campos. Selecione **Voltar à 3.2** para ver as suas definições existentes.
+O **mapeamento de fichas** e o **catálogo de viewpoints** no Studio usam o catálogo nativo 3.2. A pré-visualização Studio 4.0 não altera modelos nativos. Em **Tipos de ficha**, defina o elemento Draw.io 4.0 de um tipo ou substitua-o num subtipo. Limpar a substituição repõe o mapeamento do tipo.
 
 ![ArchiMate 4.0](../assets/img/pt/123_archimate_previsualizacao_catalogo.png)
 
 Se mudar de versão ou separador ocultar alterações ArchiMate não guardadas, escolha **Continuar a editar** para as concluir. **Descartar e mudar** elimina apenas o rascunho ArchiMate afetado. Os restantes campos mantêm os seus valores.
 
-**Os tipos de relacionamento** trazem o seu próprio mapeamento. Edite-o em **Relações → Tipos de relação**, no diálogo de edição do tipo de relacionamento:
+**Tipos de relação.** Em **Relações → Tipos de relação**, selecione a versão antes de alterar a relação ou direção. Para 4.0 use a relação Draw.io, a inversão e o modo Access. Uma relação pode seguir no sentido oposto ao verbo do inventário sem o alterar. Os campos seguintes são para 3.2:
 
 | Campo no diálogo | Campo da API | Significado |
 |----|-------|---------|
@@ -387,7 +387,11 @@ Se mudar de versão ou separador ocultar alterações ArchiMate não guardadas, 
 | **Direção ArchiMate invertida (destino → origem)** | `archimate_reversed` | Quando definido, o relacionamento ArchiMate vai do card de destino para o card de origem; assim, «Organização *usa* Aplicação» é um *Serving* da aplicação para a organização |
 | **Tipo de acesso** | `archimate_access` | Apenas para `Access`: `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (segue as flags Create/Read/Update/Delete do próprio relacionamento) |
 
-Os nomes de elementos e relacionamentos são os do formato de intercâmbio da Open Group. Os valores predefinidos vêm do seed; as tabelas completas estão em [O mapeamento](../guide/archimate.md#mapping).
+Para **Access** em 3.2, os extremos permanecem fixos. A leitura aponta para o elemento ativo, a escrita para o objeto de dados e ReadWrite em ambos os sentidos. Access genérico não tem pontas de seta. CRUD deriva o modo de cada relação guardada.
+
+### Cores ArchiMate { #archimate-colours }
+
+Pré-visualize e confirme as cores propostas dos tipos de ficha antes de aplicar. A cor do tipo é partilhada no inventário. Escolher um mapeamento não altera por si só a cor das fichas. Se uma cor mudar durante a pré-visualização, atualize antes de confirmar.
 
 <div id="itens-de-custo" markdown="1">
 
@@ -430,65 +434,6 @@ As versões anteriores mantinham os tipos de licença numa lista simples, e um c
 ## Cálculos
 
 Campos calculados usam fórmulas definidas pelo administrador para computar automaticamente valores quando cards são salvos. Veja [Cálculos](calculations.md) para o guia completo.
-
-## Mapeamento ArchiMate® {: #archimate-mapping }
-
-O Turbo EA pode desenhar diagramas em [notação ArchiMate](../guide/diagrams.md#archimate-notation), e a vista de dependências pode ser mostrada no ecrã em [notação ArchiMate](../guide/reports.md#archimate-notation). O que decide como um card ou uma relação é aí desenhado é o **mapeamento** que mantém no metamodelo: cada tipo de card (e, se quiser, cada subtipo) indica o elemento ArchiMate 4 como o qual é desenhado, e cada tipo de relação indica a relação ArchiMate como a qual é desenhado. Os tipos integrados vêm mapeados; qualquer valor pode ser alterado ou limpo, e os tipos personalizados mapeiam-se da mesma forma. Um tipo deixado sem mapeamento mantém a forma ou a seta padrão do Turbo EA num diagrama ArchiMate.
-
-### Tipos de card e subtipos
-
-O elemento de um tipo de card é definido dentro do próprio tipo de card, em três locais, todos com o mesmo seletor **Elemento ArchiMate**. A lista está agrupada por camada ArchiMate (Motivação, Estratégia, Negócio, Aplicação, Tecnologia, Implementação e migração, Comum) e é pesquisável por nome; junto a cada elemento, um pequeno desenho mostra o seu aspeto num diagrama ArchiMate, na cor da sua camada. Limpe o campo para deixar o tipo sem mapeamento.
-
-**Ao criar o tipo.** A caixa de diálogo **Criar tipo de ficha** aberta por **+ Novo tipo** tem um campo **Elemento ArchiMate** logo abaixo da cor. É opcional: deixe-o vazio e defina-o mais tarde.
-**No painel de detalhes do tipo.** Abra um tipo de card: o campo **Elemento ArchiMate** fica em **Propriedades do tipo**, logo abaixo de **Cor** e acima de **Suporta hierarquia (pai / filho)**, e é guardado com o resto do tipo.
-**Por subtipo.** Um subtipo pode ser desenhado como um elemento diferente do do seu tipo de card — um componente de TI *Hardware* como Dispositivo, um *SaaS* como Serviço de tecnologia. Quando adiciona um subtipo com **Adicionar subtipo** no painel, um campo **Elemento ArchiMate** sob a chave e a etiqueta permite escolhê-lo logo. Para um subtipo existente, clique no seu chip para abrir a caixa de diálogo **Modelo de subtipo** e escolha-o no campo **Elemento ArchiMate** no topo. Se ficar vazio (o campo indica *Igual ao tipo de card*), o subtipo é desenhado como o elemento do tipo de card.
-
-Se um valor chegou com um espaço de trabalho importado e esta versão do Turbo EA não o conhece, o campo mostra-o em **Não existe nesta versão do ArchiMate**; é tratado como não mapeado até escolher outro elemento.
-
-### Tipos de relação
-
-As caixas de diálogo de criação e edição de um tipo de relação têm uma lista **Relação ArchiMate** (escolha **Não mapeado** para a limpar) e um interruptor **Vai do destino para a origem**.
-
-Uma relação ArchiMate tem a sua própria direção, que nem sempre é aquela em que o verbo da sua relação se lê. O interruptor indica como as duas encaixam: desligado, a relação ArchiMate vai do tipo de card de origem da relação para o seu destino; ligado, vai do destino para a origem. A frase sob o interruptor descreve o resultado por palavras suas, para que o possa verificar antes de guardar.
-
-Por exemplo, a relação integrada **Organização *usa* Aplicação** está mapeada para **Serviço** com o interruptor ligado: em ArchiMate é a aplicação que serve a organização, pelo que a linha é desenhada como *Aplicação serve Organização* — a ponta da seta do Serviço aponta para a Organização. **Aplicação *suporta* Capacidade de negócio**, mapeada para **Realização** com o interruptor desligado, é desenhada como *Aplicação realiza Capacidade de negócio*.
-
-O interruptor só tem significado depois de escolhida uma relação; limpar a relação limpa-o também.
-
-### O mapeamento predefinido
-
-Os tipos de card integrados estão mapeados como se segue. Um subtipo que não conste é desenhado como o elemento do seu tipo de card.
-
-| Tipo de card | Elemento ArchiMate | Subtipos com elemento próprio |
-|--------------|--------------------|-------------------------------|
-| Objetivo | Objetivo | – |
-| Plataforma | Agrupamento | – |
-| Iniciativa | Pacote de trabalho | – |
-| Organização | Ator de negócio | Região → Localização |
-| Capacidade de negócio | Capacidade | – |
-| Contexto de negócio | Função de negócio | Processo → Processo de negócio; Cadeia de valor e Jornada do cliente → Cadeia de valor; Produto de negócio → Produto; Capacidade ESG → Capacidade |
-| Processo de negócio | Processo de negócio | – |
-| Aplicação | Componente de aplicação | – |
-| Interface | Interface de aplicação | – |
-| Objeto de dados | Objeto de dados | – |
-| Componente de TI | Nó | Software → Software de sistema; Hardware → Dispositivo; SaaS, PaaS e Serviço → Serviço de tecnologia; Modelo de IA → Artefacto |
-| Categoria técnica | Agrupamento | – |
-| Fornecedor | Ator de negócio | – |
-
-Os tipos de relação integrados também estão mapeados — para Realização, Serviço, Acesso, Atribuição, Agregação, Fluxo, Acionamento, Influência ou Associação, cada um com a sua direção definida — tal como os tipos de relação de linhagem (predecessor / sucessor), desenhados como Acionamento do predecessor para o sucessor. Abra qualquer tipo de relação para ver ou alterar o seu mapeamento. As alterações ao mapeamento são registadas no registo de Segurança e administração.
-
-### Cores ArchiMate {: #archimate-colours }
-
-Duas ações no menu **Mais ações** (o botão **⋮** no fim da barra do separador **Tipos de ficha**, depois de **+ Novo tipo**) alteram as cores dos tipos de card num só passo:
-
-- **Aplicar cores ArchiMate** dá a cada tipo de card mapeado para um elemento ArchiMate a cor da camada desse elemento — uma cor para os tipos de negócio, outra para os de aplicação, e assim por diante. Os tipos de card sem elemento mantêm a sua cor. Marque **Variar o tom dos tipos que partilham uma camada** para dar a cada tipo de uma camada o seu próprio tom, mais claro ou mais escuro, da cor da camada, de modo que, por exemplo, Organização e Processo de negócio continuem distinguíveis.
-- **Restaurar cores padrão** devolve cada tipo de card integrado à cor com que foi fornecido. Os tipos de card personalizados mantêm a sua cor; se precisar, reponha um à mão no respetivo painel.
-
-Cada ação abre primeiro uma caixa de diálogo que lista cada tipo de card que mudaria, com a cor atual e a nova lado a lado, e não faz nada até clicar em **Aplicar a N tipos** (ou **Restaurar N tipos**). Se todos os tipos já tiverem a cor, a caixa de diálogo indica que não há nada a alterar. Os tipos de card ocultos estão incluídos.
-
-Estas ações alteram as **próprias cores dos tipos de card**, pelo que as novas cores aparecem em todo o lado onde se usa a cor de um tipo — o inventário, os relatórios, a Vista de Dependências em Camadas e os diagramas em notação padrão — para todos os utilizadores. As cores das camadas são tons distintos e mais escuros dos mesmos matizes dos preenchimentos claros que os diagramas ArchiMate usam, para que os ícones e o texto se mantenham legíveis numa página branca; os diagramas desenhados em notação ArchiMate usam sempre os preenchimentos de camada próprios da biblioteca ArchiMate 4 (as cores que a biblioteca ArchiMate 4 do DrawIO dá a cada camada), sejam quais forem as cores dos tipos de card. Cada alteração de cor é registada no registo de Segurança e administração, e um tipo integrado individual continua a poder ser reposto com o botão de repor junto à sua amostra de cor.
-
-ArchiMate® é uma marca registada da The Open Group.
 
 ## Tags
 

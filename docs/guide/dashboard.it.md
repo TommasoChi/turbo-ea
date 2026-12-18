@@ -58,8 +58,14 @@ Sotto i tile, la dashboard Panoramica mostra:
 - **Esplora per tipo**: ogni tipo di card con il suo conteggio — fai clic su uno per aprire l'[Inventario](inventory.md) pre-filtrato su quel tipo
 - **Attività recente**: un feed delle ultime modifiche — chi ha modificato cosa e quando
 - **Classifica della qualità dei dati**: le persone che mantengono complete le proprie card (vedi sotto)
+- **Qualità dei dati per tipo di scheda**: un radar della qualità media dei dati di ciascun tipo di scheda, per far emergere i tipi più deboli
+- **Applicazioni per modello TIME**: una ciambella delle applicazioni per classificazione TIME (Tolerate, Invest, Migrate, Eliminate) — clicca su una fetta per aprire quelle applicazioni nell'Inventario
+
+Le installazioni esistenti mantengono il layout di Panoramica. Per aggiungere gli ultimi due widget usate **Aggiungi widget** o **Ripristina valori predefiniti** (vedi [Gestire le dashboard](#managing-dashboards)). Applicazioni per modello TIME viene omesso se il tipo Application o il suo campo TIME non esiste più.
 
 **Attività recente** elenca anche ciò che accade a decisioni e Statement of Architecture Work — una decisione creata o collegata a una card, firme richieste, firmate, ritirate o rifiutate, un commento pubblicato — ai lettori che possono aprirli: gli eventi delle decisioni richiedono `adr.view` e quelli dei SoAW `soaw.view`. Gli eventi di revisione sono conservati a partire dalla versione 2.200.0; quelli precedenti non sono mai stati memorizzati.
+
+L’attività recente collega i [diagrammi](diagrams.md) che potete aprire. Usa il nome corrente e salta i diagrammi eliminati o non accessibili. Un diagramma ArchiMate nativo compare solo se potete vedere l’intero modello.
 
 Facendo clic su una barra o su una fetta di un grafico si apre ciò che c'è dietro: l'[Inventario](inventory.md) filtrato su quelle card per un tipo di card o uno stato di approvazione, il report Ciclo di vita per una fase del ciclo di vita, il report Qualità dei dati per una fascia di completezza.
 
@@ -175,8 +181,14 @@ Oltre a uno stato di approvazione e a una fase del ciclo di vita, un grafico o u
 |---------|------------|
 | **Barre** / **Colonne** | Confrontare gruppi, in orizzontale o in verticale |
 | **Colonne impilate** | Due dimensioni come barre impilate con legenda — tipo di card per fase del ciclo di vita, livello di capacità per stato di approvazione |
+| **Barre impilate** | La forma orizzontale delle colonne impilate, per due dimensioni di cui la prima ha nomi lunghi — applicazioni per organizzazione per fase del ciclo di vita |
 | **Linee** | Una tendenza nel tempo, come le card create al mese |
+| **Area** | Una linea con l'area sottostante riempita — una tendenza nel tempo, compreso lo storico di un KPI |
 | **Torta** / **Ciambella** | Quote di un tutto |
+| **Radar** | Più categorie confrontate su un'unica forma — la qualità media dei dati di ciascun tipo di scheda; con una seconda dimensione, una forma per valore (vedi sotto) |
+| **Bolle** | Le schede di un tipo posizionate su due misure, con una terza facoltativa per la dimensione di ogni bolla (vedi sotto) |
+| **Mappa di calore calendario** | Quante schede sono state modificate in ciascun giorno degli ultimi tre mesi (vedi sotto) |
+| **Mappa** | Dove si trovano le schede: un punto per città o paese, letto da un campo località — organizzazioni dimensionate per numero di dipendenti, una divisione alla volta (vedi sotto) |
 | **Indicatore** | Un tasso rispetto a un obiettivo: una quota (le applicazioni approvate), la qualità media dei dati, un campo percentuale o un punteggio di conformità su un quadrante 0–100, oppure un conteggio o una somma rispetto a un **Obiettivo**. Due soglie (**Avviso sopra**, **Buono sopra**) dividono il quadrante in fasce rossa, ambra e verde, invertite quando un aumento è negativo; due indicatori pronti all'uso, **Qualità dei dati** e **Applicazioni approvate**, sono nel catalogo |
 | **Mappa di calore** | Due dimensioni insieme — per esempio fase del ciclo di vita contro stato di approvazione; **Mostra i valori nel grafico** stampa il valore in ogni cella |
 | **Treemap** | Quote quando i gruppi sono molti; **Mostra i valori nel grafico** stampa il valore su ogni riquadro |
@@ -184,11 +196,41 @@ Oltre a uno stato di approvazione e a una fase del ciclo di vita, un grafico o u
 
 Un diagramma Sankey prende un tipo di relazione e raggruppa **ciascuna estremità** separatamente: per tipo di card, sottotipo, stato di approvazione, fase del ciclo di vita, qualità dei dati, un campo del tipo di quell'estremità o le **card stesse** — Organizzazione → Applicazione mostra quali organizzazioni usano quali applicazioni, mantenendo le venti card più grandi a ciascuna estremità e raggruppando il resto in *Altro*; in tal caso il widget lo segnala sotto il grafico, e **Categorie mostrate (al massimo)** alza il limite. Facendo clic su un nodo card si apre la card.
 
-I grafici possono anche rappresentare un report di modulo: rischi per livello o stato, punteggi di conformità per normativa, stato della pianificazione PML e maturità BPM sono nel catalogo quando il modulo è abilitato e hai il relativo permesso. I tag non possono ancora essere usati come dimensione o filtro.
+Un **radar** disegna una forma sui valori della sua dimensione, su una scala condivisa (0–100 per una percentuale). **Poi per** è facoltativo: con una seconda dimensione disegna una forma per ogni suo valore, al massimo le sei più grandi, ciascuna del proprio colore con una legenda. Con meno di tre categorie viene invece disegnato come barre: un radar su due dimensioni come barre impilate. Cliccare su un radar non apre nulla.
 
-Quattro grafici pronti all'uso si trovano nella famiglia **Grafici** del catalogo, ciascuno offerto quando il tuo metamodello ha gli elementi necessari: **Applicazioni per organizzazione**, **Calendario di fine vita**, **Schede obsolete per tipo** e il diagramma Sankey **Organizzazione → Applicazione**.
+Le misure di costo richiedono l’accesso ai costi del portfolio e a quelli di ogni scheda inclusa. Il filtro fiscale seleziona le schede idonee. Per le iniziative i grafici usano i valori memorizzati di budget e consuntivo, incluso zero.
 
-Attiva il clic per consentire ai lettori di aprire l'[Inventario](inventory.md) o il report dietro una barra o una fetta (grafici a barre, colonne, colonne impilate, linee, torta, ciambella e treemap, e i nodi card di un Sankey). **Mostra i valori nel grafico** stampa il valore su ogni barra, colonna, riquadro o cella (grafici a barre, colonne, colonne impilate, treemap e mappa di calore). Un'anteprima nella finestra di dialogo mostra il grafico come apparirà.
+Un grafico a **bolle** mostra ogni scheda del **Tipo di scheda** scelto come una bolla, quindi il tipo di scheda è obbligatorio:
+
+- **Asse orizzontale (X)** e **Asse verticale (Y)**: le due misure che posizionano la bolla — un campo numerico, di costo o percentuale, il numero di relazioni di un tipo o il punteggio di qualità dei dati. Una scheda senza valore per una delle due viene esclusa.
+- **Dimensione delle bolle** (facoltativa): una terza misura; valori più grandi disegnano bolle più grandi. Senza misura, tutte le bolle hanno la stessa dimensione.
+- **Colora per** (facoltativo): un valore che ogni scheda ha una sola volta — sottotipo, stato di approvazione, fase del ciclo di vita, qualità dei dati, copertura EOL o un campo a selezione singola — con una legenda.
+- **Bolle mostrate (al massimo)**: vengono mantenute le schede con i valori più alti, 100 per impostazione predefinita e fino a 500 — per dimensione se c'è una misura di dimensione, altrimenti per la misura orizzontale; il widget indica quante altre non sono mostrate.
+
+Linee tratteggiate segnano il centro di ciascun asse (50 per una percentuale) e dividono il grafico in quattro quadranti — adeguatezza tecnica contro funzionale, costo contro qualità dei dati. Passando sopra una bolla compaiono la scheda e i suoi valori; con il clic attivo, cliccandola si apre la scheda. I filtri del grafico restringono le schede come per qualsiasi grafico. Una misura di costo viene offerta solo agli utenti che possono vedere i costi e conta solo le schede attive nell'anno fiscale corrente, come ogni grafico dei costi.
+
+Una **mappa di calore calendario** ha una cella per ciascuno degli ultimi 92 giorni, sfumata in base a quante schede distinte sono state modificate quel giorno; la didascalia sotto indica il numero di schede modificate nell'intero periodo. Viene calcolata dalla cronologia delle modifiche, quindi una scheda modificata in tre giorni diversi conta in ciascuno. Una modifica è la creazione, la modifica, l'archiviazione o il ripristino della scheda stessa, il suo stato di approvazione, le sue relazioni, i tag, gli stakeholder o i documenti; un commento, un'attività o un sondaggio inviato sulla scheda non conta. La sua unica impostazione è un **Tipo di scheda** facoltativo; mostra solo le schede che puoi vedere e cliccare su un giorno non apre nulla. I giorni sono conteggiati in UTC.
+
+Una **mappa** colloca le schede di un **Tipo di scheda** su una mappa del mondo, un punto per luogo, letto da un campo di testo della scheda:
+
+- **Campo località**: il campo di testo che contiene la località di ogni scheda, scritta come **Città, Paese** — `Munich, Germany`, `Chicago, USA`. Un paese da solo (`Germany`), o un paese scritto per esteso dopo un luogo che l’elenco non conosce (`Flaach, Switzerland`), colloca la scheda su quel paese, disegnato più tenue; una località che nomina più città (`Munich & Berlin, Germany`) usa la prima. Uno stato USA, una provincia canadese, uno stato australiano o una nazione del Regno Unito può sostituire il paese (`Austin, TX`, `London, Ontario`, `Perth, Scotland`); quando l'ultima parte può indicare due paesi (`CA` è il Canada e la California), decide la città, e se non si trova in nessuno dei due la scheda non viene posizionata. Un codice di due o tre lettere che la città non conferma viene scartato anziché letto come paese, perché un cantone, un Land o una provincia spesso condivide le proprie lettere con uno: `Genève, GE` è Ginevra, non la Georgia, e `Milano, MI` è Milano. Per lo stesso motivo, un codice dopo un luogo che l’elenco non conosce non colloca nulla (`Satigny, GE`, `Smalltown, US`): la scheda viene contata come non collocata finché il paese non è scritto per esteso. `St.` viene letto come *Saint* o *Sankt* (`St. Gallen`), e le virgole cinese, giapponese e araba separano le parti come quella latina. Un segnaposto come `NA` o `APAC`, o un testo più lungo di 200 caratteri, non viene posizionato. I luoghi vengono cercati offline in un elenco incluso delle città del mondo con almeno 15.000 abitanti e di tutti i paesi, in inglese e nelle grafie locali più comuni (`München`, `Köln`), quindi una mappa funziona senza connessione a Internet e nulla viene inviato all'esterno. Le posizioni delle città provengono da [GeoNames](https://www.geonames.org/), con licenza CC BY 4.0. Solo i tipi di scheda con un campo di testo possono essere mappati.
+- **Dimensione del punto** (facoltativa) usa un numero, un costo o una percentuale. Un padre localizzato contribuisce al totale solo se nessun discendente ha sia una posizione sia un valore utilizzabile. Se una divisione dichiara 100 persone e si può collocare un solo figlio con 60, la mappa mostra 60. Non stima dove lavorino le altre 40. La modalità conteggio include ogni scheda idonea collocata.
+- **Solo sotto** (facoltativo) limita la mappa a una scheda selezionata e ai suoi discendenti. Usate l’albero per trovare un ramo. Se uno spostamento, una rinomina o una modifica dei permessi rende indisponibile il percorso salvato, la mappa nasconde percorso e risultati e non estende mai la ricerca all’intera gerarchia. Un editor autorizzato può selezionare di nuovo il ramo.
+
+La mappa usa località integrate e una base mondiale locale. Senza accesso a un ramo salvato, la ricerca non si estende all’intera gerarchia. La mappa si adatta ai suoi punti; trascina per spostarla. La rotellina del mouse continua a scorrere la dashboard e non ingrandisce la mappa. Passando sopra un punto si vedono il luogo, la sua dimensione e le schede presenti; con il clic attivo, fare clic su un punto che contiene una sola scheda la apre. Sotto la mappa, il widget conta le schede che non è riuscito a posizionare — passa sul numero per vedere le località non riconosciute — e le schede senza alcuna località. I filtri del grafico restringono le schede come per qualsiasi grafico, e una dimensione per costo conta solo le schede attive nell'esercizio fiscale corrente.
+
+I grafici possono anche rappresentare un report di modulo: rischi per livello o stato, punteggi di conformità per normativa, stato della pianificazione PPM e maturità BPM sono nel catalogo quando il modulo è abilitato e hai il relativo permesso. Un report di modulo può essere disegnato come qualsiasi grafico a una sola dimensione, compresi radar e area, ma non come mappa di calore, grafico impilato, Sankey, bolle, mappa di calore calendario o mappa. I tag non possono ancora essere usati come dimensione o filtro.
+
+I grafici pronti all'uso si trovano nella famiglia **Grafici** del catalogo, ciascuno offerto quando il tuo metamodello ha gli elementi necessari:
+
+- **Applicazioni per organizzazione**, **Calendario di fine vita**, **Schede obsolete per tipo** e il diagramma Sankey **Organizzazione → Applicazione**
+- **Applicazioni per modello TIME**: una ciambella delle applicazioni per modello TIME — offerto quando il tipo Applicazione ha il suo campo Modello TIME
+- **Adeguatezza funzionale vs tecnica**: una mappa di calore dell'adeguatezza tecnica delle applicazioni contro quella funzionale, con il conteggio in ogni cella — offerta quando il tipo Applicazione ha entrambi i campi
+- **Qualità dei dati per tipo di scheda**: il radar della dashboard Panoramica
+- **Schede aggiornate per giorno**: una mappa di calore calendario di tutti i tipi di scheda
+- **Organizzazioni su una mappa**: ogni organizzazione posizionata in base alla sua località, dimensionata per numero di dipendenti — offerto quando il tipo Organizzazione ha un campo di testo **location** (e un campo numerico **headCount** per la dimensione)
+
+Attiva il clic per consentire ai lettori di aprire l'[Inventario](inventory.md) o il report dietro una barra o una fetta (grafici a barre, colonne, colonne impilate, barre impilate, linee, area, torta, ciambella e treemap, i nodi scheda di un Sankey e le bolle di un grafico a bolle e i punti a scheda singola di una mappa). **Mostra i valori nel grafico** stampa il valore su ogni barra, colonna, riquadro o cella (grafici a barre, colonne, colonne impilate, barre impilate, treemap e mappa di calore). Un'anteprima nella finestra di dialogo mostra il grafico come apparirà.
 
 ### Gestire le dashboard
 
@@ -204,6 +246,6 @@ Il menu **⋮** accanto alle schede agisce sulla dashboard corrente:
 | **Ripristina valori predefiniti** | Solo dashboard integrate: ripristina i widget e il layout forniti con Turbo EA — e, per la dashboard Admin, i ruoli elencati nel suo accesso |
 | **Elimina** | Solo dashboard personalizzate: elimina la dashboard per tutti |
 
-L'aggiornamento di Turbo EA non sovrascrive mai una dashboard che hai modificato. Quando una release migliora una dashboard integrata, **Ripristina valori predefiniti** porta la nuova versione.
+L'aggiornamento di Turbo EA non sovrascrive mai una dashboard che hai modificato. Quando una release migliora una dashboard integrata, **Ripristina valori predefiniti** porta la nuova versione. Un widget predefinito basato su un tipo di scheda o un campo che il tuo metamodello non ha più — Applicazioni per modello TIME senza il campo Modello TIME del tipo Applicazione — viene omesso dal ripristino.
 
 Ogni modifica a una dashboard — creata, modificata, duplicata, ripristinata o eliminata, compresi i widget aggiunti o rimossi — viene registrata nel [Registro di audit](../admin/audit-log.md#administrative-actions). Le dashboard viaggiano con un [trasferimento dell'area di lavoro](../admin/workspace-transfer.md).

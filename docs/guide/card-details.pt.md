@@ -77,6 +77,17 @@ Os cards podem passar por um ciclo de aprovação:
 
 Quando um card aprovado é editado, seu status muda automaticamente para **Quebrado** para indicar que precisa de nova revisão. Arquivar o card pai tem o mesmo efeito sobre os cards filhos aprovados que são deslocados na hierarquia. Todas as pessoas com um papel de parte interessada no card são notificadas — exceto quem fez a alteração — e a mudança fica registada na aba **Histórico** do card. Uma ação que quebra vários cards, como uma edição em massa, envia a cada pessoa um único resumo em vez de uma notificação por card.
 
+**Quem pode aprovar?** Um administrador ou responsável efetivo com permissão de aprovação pode aprovar uma ficha que possa ler. O responsável de uma organização apenas pode aprová-la; rejeitá-la ou repô-la em rascunho exige um administrador. Os restantes aprovadores predefinidos dependem do tipo.
+
+| Ficha | Aprovador adicional |
+| --- | --- |
+| Application ou IT Component | Technical Application Owner ou Technical Component Owner atribuído |
+| Initiative | Gestor de projeto diretamente atribuído |
+| Business Process ou Business Context do subtipo Process ou Value Stream | BPM Admin |
+| Business Context do subtipo Customer Journey ou Business Product (Service) | Business Owner atribuído |
+
+O menu mostra as ações disponíveis para si. Cumprir os requisitos não concede permissão de aprovação.
+
 #### O que pode bloquear a aprovação { #what-can-block-approval }
 
 Um card só pode ser aprovado quando está suficientemente completo para o seu tipo de card:
@@ -84,7 +95,7 @@ Um card só pode ser aprovado quando está suficientemente completo para o seu t
 - As **relações obrigatórias** e os **grupos de tags obrigatórios** têm de estar sempre presentes. Uma relação planeada cumpre uma relação obrigatória; uma terminada só num card que tenha ele próprio atingido o seu Fim de Vida (ver [Quando uma relação se aplica](#when-a-relation-applies)).
 - Quando o seu administrador as ativou para o tipo de card (ver [Requisitos de aprovação](../admin/metamodel.md#approval-requirements)), todos os **campos obrigatórios** têm de estar preenchidos e a **pontuação de qualidade dos dados** tem de atingir uma percentagem mínima.
 
-Quando falta algo, a ação **Aprovar** no menu do status de aprovação fica desativada e o menu lista o que falta: uma relação, um grupo de tags, um campo obrigatório, ou quanto a pontuação está abaixo do mínimo. Cada entrada leva-o ao sítio onde se preenche — o campo em modo de edição, a caixa de diálogo **Adicionar relação**, o editor de tags ou o detalhe da qualidade dos dados. Quando tudo estiver preenchido, **Aprovar** volta a estar disponível. **Rejeitar** e **Redefinir para rascunho** nunca são bloqueados.
+Se faltar algo, **Aprovar** fica desativado e o menu indica relações, grupos de etiquetas, campos obrigatórios ou pontos de qualidade em falta. Cada entrada leva ao local adequado. Cumpridos os requisitos, os utilizadores autorizados podem aprovar. **Rejeitar** e **Repor em rascunho** não verificam a completude, mas cada ação continua a exigir permissão.
 
 Quando o tipo de card tem uma pontuação mínima e o card está abaixo dela, o [detalhe da qualidade dos dados](#cabecalho-do-card) mostra uma linha adicional que indica o que a aprovação exige e quantos pontos ainda faltam (por exemplo *A aprovação exige 70% (faltam 12 pontos)*).
 
@@ -235,6 +246,8 @@ As datas de uma relação são mostradas seja qual for a origem — importação
 ### Seção de Dependências
 
 Uma [Layered Dependency View](reports.md) do card e de tudo o que está a um salto de distância, agrupado nas quatro camadas de arquitetura. Shift-clique em um card para recentralizar a vista e percorrer o panorama sem sair da página.
+
+Escolha Padrão, Studio 3.2 quando ativo ou Draw.io 4.0 nas [opções de vista](reports.md#archimate-notation). Pode criar um diagrama a partir da vista atual. Studio exige a vista detalhada.
 
 O ícone **abrir em nova aba** na barra de ferramentas abre o [relatório de dependências](reports.md) completo em uma nova aba, centralizado no card em que a vista estiver centralizada naquele momento — ou seja, o card para o qual você navegou, não necessariamente o de partida. Útil quando você precisa do que o relatório acrescenta em torno da mesma imagem: viagem no tempo, as marcas de transição, a vista de tabela e salvar a vista como relatório.
 

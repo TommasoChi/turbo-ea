@@ -11,6 +11,7 @@
   "archimatePicker.exampleLoadFailed": "Kunne ikke indlæse eksemplet. Prøv igen, eller start fra Tom.",
   "archimatePicker.nameRequired": "Angiv et navn ovenfor, før du vælger et viewpoint.",
   "gallery.editDiagram": "Redigér diagram",
+  "gallery.emptyViewer": "Ingen diagrammer endnu.",
   "gallery.empty": "Ingen diagrammer endnu. Opret et for at komme i gang.",
   "gallery.linkedCards": "Tilknyttede kort",
   "gallery.linkedCardsHelperText": "Tilknyt ét eller flere kort (valgfrit)",
@@ -297,10 +298,12 @@
   "versions.restore": "Gendan",
   "versions.confirmTitle": "Gendan version {{version}}?",
   "versions.confirmBody": "Diagrammet går tilbage til denne version, alle sider inkluderet. Det nuværende lærred gemmes i versionshistorikken, så du kan fortryde ved at gendanne den version.",
+  "versions.confirmPending": "Gennemgå afventende kort og relationer i editoren før synkronisering. De findes muligvis allerede i inventaret.",
   "versions.confirmUnsaved": "Dine ugemte ændringer i editoren kasseres.",
   "versions.confirmRestore": "Gendan",
   "versions.cancel": "Annuller",
   "versions.close": "Luk",
   "versions.restored": "Version {{version}} gendannet.",
+  "versions.comparisonFailed": "Den gendannede tegning kunne ikke sammenlignes med inventaret. Vælg Kontrollér opdateringer for at prøve igen før synkronisering.",
   "versions.restoreFailed": "Versionen kunne ikke gendannes: {{error}}"
 }

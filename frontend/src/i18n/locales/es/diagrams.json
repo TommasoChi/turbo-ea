@@ -11,6 +11,7 @@
   "archimatePicker.exampleLoadFailed": "No se pudo cargar ese ejemplo. Inténtelo de nuevo o empiece desde En blanco.",
   "archimatePicker.nameRequired": "Introduzca un nombre arriba antes de elegir un viewpoint.",
   "gallery.editDiagram": "Editar diagrama",
+  "gallery.emptyViewer": "Aún no hay diagramas.",
   "gallery.empty": "Aún no hay diagramas. Cree uno para comenzar.",
   "gallery.linkedCards": "Fichas vinculadas",
   "gallery.linkedCardsHelperText": "Vincular a una o más fichas (opcional)",
@@ -297,10 +298,12 @@
   "versions.restore": "Restaurar",
   "versions.confirmTitle": "¿Restaurar la versión {{version}}?",
   "versions.confirmBody": "El diagrama vuelve a esta versión, con todas sus páginas. El lienzo actual se conserva en el historial de versiones, así que puede deshacer esta acción restaurando esa versión.",
+  "versions.confirmPending": "Revise las fichas y relaciones pendientes en el editor antes de sincronizar. Es posible que ya existan en el inventario.",
   "versions.confirmUnsaved": "Se descartarán los cambios sin guardar del editor.",
   "versions.confirmRestore": "Restaurar",
   "versions.cancel": "Cancelar",
   "versions.close": "Cerrar",
   "versions.restored": "Versión {{version}} restaurada.",
+  "versions.comparisonFailed": "No se pudo comparar el dibujo restaurado con el inventario. Seleccione Comprobar actualizaciones para reintentar antes de sincronizar.",
   "versions.restoreFailed": "No se pudo restaurar la versión: {{error}}"
 }

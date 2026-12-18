@@ -161,7 +161,7 @@ El botón Sync de la barra de herramientas muestra una pastilla pulsante «N sin
 
 Un diagrama puede dibujarse en la notación **estándar** de Turbo EA —las fichas de colores con iconos y las flechas grises descritas arriba— o en **notación ArchiMate**, donde las fichas se dibujan como formas de ArchiMate 4 y las relaciones como líneas de relación de ArchiMate. La notación pertenece a cada diagrama, de modo que un equipo puede tener ambos tipos a la vez.
 
-**Elegirla.** El cuadro de diálogo **Nuevo diagrama** tiene una lista **Notación** (**Estándar** o **ArchiMate®**). Un diagrama nuevo empieza en notación estándar a menos que elija **ArchiMate®**, y la elección se guarda con el diagrama. La [Layered Dependency View](reports.md#archimate-notation) también puede mostrarse en pantalla en notación ArchiMate, desde su menú **Opciones de vista**.
+Para Draw.io: **Elegirla.** El cuadro de diálogo **Nuevo diagrama** tiene una lista **Notación** (**Estándar** o **ArchiMate®**). Un diagrama nuevo empieza en notación estándar a menos que elija **ArchiMate®**, y la elección se guarda con el diagrama. La [Layered Dependency View](reports.md#archimate-notation) también puede mostrarse en pantalla en notación ArchiMate, desde su menú **Opciones de vista**.
 
 **Qué dibuja un diagrama en notación ArchiMate:**
 
@@ -187,11 +187,13 @@ El redibujado es **un solo paso de deshacer**: un único Ctrl+Z (Cmd+Z en Mac) d
 - Los logotipos de ficha y los iconos de tipo de ficha no se muestran en las formas de ArchiMate —la forma indica qué clase de cosa es—, por lo que **Aplicar iconos de tipo de tarjeta** no está disponible en un diagrama ArchiMate (el menú explica el motivo bajo la entrada).
 - Un tipo de ficha (o de relación) sin asignación de ArchiMate conserva la forma (o flecha) estándar en un diagrama ArchiMate. Un administrador puede asignarlo en el metamodelo.
 - Cambiar más adelante una asignación o el color de un tipo de ficha no repinta los diagramas ya dibujados. Ejecute **Actualizar formas y líneas de ArchiMate** para poner al día un diagrama ArchiMate con la asignación.
-- La [Vista de Dependencias en Capas](reports.md#dependencies-report) y los informes permanecen en la notación propia de Turbo EA. Un diagrama creado desde la vista con su botón **Crear diagrama** puede crearse en cualquiera de las dos notaciones.
+- La [vista de dependencias en capas](reports.md#dependencies-report) permite comparar Estándar, Studio 3.2 y Draw.io 4.0. Elija un destino compatible al crear el dibujo. Los modelos nativos existentes permanecen en Studio.
 
 ArchiMate® es una marca registrada de The Open Group.
 
 ### Historial de versiones {: #version-history }
+
+Restaurar una versión de Draw.io solo cambia el dibujo. Compare las páginas restauradas con el inventario y use Sync por separado si desea actualizar los vínculos.
 
 Cada guardado que modifica el lienzo se conserva como una versión del diagrama: el archivo completo, todas las páginas, junto con su vista de color, los campos mostrados en las tarjetas y su notación. Se conservan las **últimas 20 versiones**; cuando un guardado crea la 21.ª, desaparece la más antigua. Cambiar solo el nombre, la descripción o las tarjetas vinculadas no crea una versión. Tampoco lo hace cambiar solo la vista de color o los campos mostrados en las tarjetas, pero ese estado no se pierde: el siguiente guardado o restauración lo conserva primero como una versión propia, sin nombre al lado. Los guardados realizados por un asistente de IA a través del [servidor MCP](../admin/mcp.md) también son versiones y muestran una etiqueta **MCP**.
 

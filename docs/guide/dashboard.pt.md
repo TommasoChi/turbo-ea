@@ -58,8 +58,14 @@ Abaixo dos blocos, o painel Visão geral mostra:
 - **Explorar por tipo**: cada tipo de card com a sua contagem — clique num para abrir o [Inventário](inventory.md) pré-filtrado por esse tipo
 - **Atividade recente**: um feed das últimas alterações — quem editou o quê e quando
 - **Classificação da qualidade dos dados**: as pessoas que mantêm os seus cards completos (ver abaixo)
+- **Qualidade dos dados por tipo de ficha**: um radar da qualidade média dos dados de cada tipo de ficha, para que os tipos mais fracos se destaquem
+- **Aplicações por modelo TIME**: uma rosca das aplicações pela sua classificação TIME (Tolerate, Invest, Migrate, Eliminate) — clique numa fatia para abrir essas aplicações no Inventário
+
+As instalações existentes mantêm a disposição da Visão geral. Para adicionar os dois últimos widgets, use **Adicionar widget** ou **Repor predefinições** (consulte [Gerir dashboards](#managing-dashboards)). Aplicações por modelo TIME é omitido se o tipo Application ou o seu campo TIME já não existir.
 
 **Atividade recente** também lista o que acontece às decisões e aos Statements of Architecture Work — uma decisão criada ou vinculada a um card, assinaturas solicitadas, assinadas, recolhidas ou rejeitadas, um comentário publicado — aos leitores que os podem abrir: os eventos de decisões exigem `adr.view` e os de SoAW `soaw.view`. Os eventos de revisão são guardados a partir da versão 2.200.0; os anteriores nunca foram armazenados.
+
+A atividade recente liga aos [diagramas](diagrams.md) que pode abrir. Usa o nome atual e ignora diagramas eliminados ou inacessíveis. Um diagrama ArchiMate nativo só aparece se puder ver todo o modelo.
 
 Clicar numa barra ou numa fatia de um gráfico abre o que está por trás: o [Inventário](inventory.md) filtrado por esses cards para um tipo de card ou um status de aprovação, o relatório de Ciclo de vida para uma fase do ciclo de vida, o relatório de Qualidade de dados para uma faixa de completude.
 
@@ -175,8 +181,14 @@ Além de um status de aprovação e de uma fase do ciclo de vida, um gráfico ou
 |---------|------------|
 | **Barras** / **Colunas** | Comparar grupos, na horizontal ou na vertical |
 | **Colunas empilhadas** | Duas dimensões como barras empilhadas com legenda — tipo de card por fase do ciclo de vida, nível de capacidade por status de aprovação |
+| **Barras empilhadas** | A forma horizontal das colunas empilhadas, para duas dimensões cuja primeira tem nomes longos — aplicações por organização por fase do ciclo de vida |
 | **Linhas** | Uma tendência ao longo do tempo, como os cards criados por mês |
+| **Área** | Uma linha com a área por baixo preenchida — uma tendência ao longo do tempo, incluindo o histórico de um KPI |
 | **Pizza** / **Rosca** | Partes de um todo |
+| **Radar** | Várias categorias comparadas numa só forma — a qualidade média dos dados de cada tipo de ficha; com uma segunda dimensão, uma forma por valor (ver abaixo) |
+| **Bolhas** | As fichas de um tipo colocadas em duas medidas, com uma terceira opcional para o tamanho de cada bolha (ver abaixo) |
+| **Mapa de calor de calendário** | Quantas fichas foram alteradas em cada dia dos últimos três meses (ver abaixo) |
+| **Mapa** | Onde estão as fichas: um ponto por cidade ou país, lido de um campo de localização — organizações dimensionadas por número de colaboradores, uma divisão de cada vez (ver abaixo) |
 | **Indicador** | Uma taxa face a uma meta: uma proporção (as aplicações aprovadas), a qualidade média dos dados, um campo de percentagem ou uma pontuação de conformidade num mostrador de 0–100, ou uma contagem ou soma face a uma **Meta**. Dois limiares (**Aviso acima de**, **Bom acima de**) dividem o mostrador em faixas vermelha, âmbar e verde, invertidas quando um aumento é mau; dois indicadores prontos a usar, **Qualidade dos dados** e **Aplicações aprovadas**, estão no catálogo |
 | **Mapa de calor** | Duas dimensões em simultâneo — por exemplo, a fase do ciclo de vida face ao status de aprovação; **Mostrar os valores no gráfico** imprime o valor em cada célula |
 | **Treemap** | Partes quando há muitos grupos; **Mostrar os valores no gráfico** imprime o valor em cada bloco |
@@ -184,11 +196,41 @@ Além de um status de aprovação e de uma fase do ciclo de vida, um gráfico ou
 
 Um diagrama Sankey recebe um tipo de relação e agrupa **cada extremidade** separadamente: por tipo de card, subtipo, status de aprovação, fase do ciclo de vida, qualidade dos dados, um campo do tipo dessa extremidade ou os **próprios cards** — Organização → Aplicação mostra que organizações usam que aplicações, mantendo os vinte maiores cards de cada extremidade e agrupando o resto em *Outros*; o widget indica-o sob o gráfico quando isso acontece, e **Categorias apresentadas (no máximo)** aumenta o limite. Clicar num nó de card abre o card.
 
-Os gráficos também podem representar um relatório de módulo: riscos por nível ou estado, pontuações de conformidade por regulamento, estado do calendário do PML e maturidade do BPM constam do catálogo quando o módulo está ativado e tem a respetiva permissão. As etiquetas ainda não podem ser usadas como dimensão ou filtro.
+Um **radar** desenha uma forma sobre os valores da sua dimensão, numa escala partilhada (0–100 para uma percentagem). **Depois por** é opcional: com uma segunda dimensão, desenha uma forma por valor dessa dimensão, no máximo as seis maiores, cada uma com a sua cor e uma legenda. Com menos de três categorias, é desenhado em barras: um radar sobre duas dimensões, em barras empilhadas. Clicar num radar não abre nada.
 
-Quatro gráficos prontos a usar estão na família **Gráficos** do catálogo, cada um oferecido quando o seu metamodelo tem os elementos necessários: **Aplicações por organização**, **Calendário de fim de vida**, **Fichas desatualizadas por tipo** e o diagrama Sankey **Organização → Aplicação**.
+As medidas de custo exigem acesso aos custos do portefólio e aos custos de cada ficha incluída. O filtro fiscal seleciona as fichas elegíveis. Para iniciativas, os gráficos usam os valores guardados de orçamento e realizado, incluindo zero.
 
-Ative o clique para permitir que os leitores abram o [Inventário](inventory.md) ou o relatório por trás de uma barra ou fatia (gráficos de barras, colunas, colunas empilhadas, linhas, pizza, rosca e treemap, e os nós de card de um Sankey). **Mostrar os valores no gráfico** imprime o valor em cada barra, coluna, bloco ou célula (gráficos de barras, colunas, colunas empilhadas, treemap e mapa de calor). Uma pré-visualização na caixa de diálogo mostra o gráfico tal como vai aparecer.
+Um gráfico de **bolhas** mostra cada ficha do **Tipo de ficha** escolhido como uma bolha, pelo que o tipo de ficha é obrigatório:
+
+- **Eixo horizontal (X)** e **Eixo vertical (Y)**: as duas medidas que colocam a bolha — um campo numérico, de custo ou de percentagem, o número de relações de um tipo ou a pontuação de qualidade dos dados. Uma ficha sem valor para qualquer uma delas é deixada de fora.
+- **Tamanho da bolha** (opcional): uma terceira medida; valores maiores desenham bolhas maiores. Sem medida, todas as bolhas têm o mesmo tamanho.
+- **Colorir por** (opcional): um valor que cada ficha tem uma única vez — subtipo, estado de aprovação, fase do ciclo de vida, qualidade dos dados, cobertura de fim de vida ou um campo de seleção única — com uma legenda.
+- **Bolhas mostradas (no máximo)**: as fichas com os valores mais altos são mantidas, 100 por predefinição e até 500 — por tamanho quando há uma medida de tamanho, caso contrário pela medida horizontal; o widget indica quantas mais não são mostradas.
+
+Linhas tracejadas marcam o meio de cada eixo (50 numa percentagem), dividindo o gráfico em quatro quadrantes — adequação técnica contra funcional, custo contra qualidade dos dados. Ao passar o cursor sobre uma bolha, vê a ficha e os seus valores; com o clique ativado, clicar abre a ficha. Os filtros do gráfico restringem as fichas como em qualquer gráfico. Uma medida de custo só é oferecida aos utilizadores que podem ver custos e conta apenas as fichas ativas no ano fiscal em curso, como todos os gráficos de custos.
+
+Um **mapa de calor de calendário** tem uma célula por dia dos últimos 92 dias, sombreada conforme o número de fichas distintas alteradas nesse dia; a legenda por baixo indica o número de fichas alteradas em todo o período. É contado a partir do histórico de alterações, pelo que uma ficha editada em três dias diferentes conta em cada um deles. Uma alteração é a própria ficha ser criada, editada, arquivada ou restaurada, o seu estado de aprovação, as suas relações, etiquetas, partes interessadas ou documentos; um comentário, uma tarefa ou um inquérito enviado sobre a ficha não conta. A sua única definição é um **Tipo de ficha** opcional; mostra apenas as fichas que pode ver, e clicar num dia não abre nada. Os dias são contados em UTC.
+
+Um **mapa** coloca as fichas de um **Tipo de ficha** num mapa-múndi, um ponto por local, lido de um campo de texto da ficha:
+
+- **Campo de localização**: o campo de texto que contém a localização de cada ficha, escrita como **Cidade, País** — `Munich, Germany`, `Chicago, USA`. Um país sozinho (`Germany`), ou um país escrito por extenso depois de um local que a lista não conhece (`Flaach, Switzerland`), coloca a ficha nesse país, desenhado mais ténue; uma localização que nomeia várias cidades (`Munich & Berlin, Germany`) usa a primeira. Um estado dos EUA, uma província canadiana, um estado australiano ou uma nação do Reino Unido pode substituir o país (`Austin, TX`, `London, Ontario`, `Perth, Scotland`); quando a última parte pode significar dois países (`CA` é o Canadá e a Califórnia), a cidade decide, e se não estiver em nenhum dos dois a ficha não é colocada. Um código de duas ou três letras que a cidade não confirma é posto de lado em vez de ser lido como país, pois um cantão, um Land ou uma província partilha muitas vezes as suas letras com um: `Genève, GE` é Genebra, não a Geórgia, e `Milano, MI` é Milão. Pela mesma razão, um código depois de um local que a lista não conhece não coloca nada (`Satigny, GE`, `Smalltown, US`): a ficha é contada como não colocada até o país ser escrito por extenso. `St.` é lido como *Saint* ou *Sankt* (`St. Gallen`), e as vírgulas chinesa, japonesa e árabe separam as partes como a latina. Um marcador como `NA` ou `APAC`, ou um texto com mais de 200 caracteres, não é colocado. Os locais são procurados offline numa lista incluída das cidades do mundo com 15 000 habitantes ou mais e de todos os países, em inglês e nas grafias locais comuns (`München`, `Köln`), pelo que um mapa funciona sem ligação à Internet e nada é enviado para o exterior. As posições das cidades provêm do [GeoNames](https://www.geonames.org/), com licença CC BY 4.0. Só os tipos de ficha com um campo de texto podem ser mapeados.
+- **Tamanho do ponto** (opcional) usa um número, custo ou percentagem. Um elemento pai localizado só contribui para o total se nenhum descendente tiver localização e valor utilizável. Se uma divisão indicar 100 pessoas e apenas um filho com 60 puder ser localizado, o mapa mostra 60. Não estima as outras 40. O modo de contagem inclui todas as fichas elegíveis localizadas.
+- **Apenas abaixo de** (opcional) limita o mapa a uma ficha selecionada e aos seus descendentes. Use a árvore para encontrar um ramo. Se uma mudança, alteração de nome ou de acesso tornar o caminho guardado indisponível, o mapa oculta o caminho e os resultados e nunca alarga a pesquisa a toda a hierarquia. Um editor autorizado pode selecionar novamente o ramo.
+
+O mapa usa localizações incorporadas e um mapa mundial local. Sem acesso a um ramo guardado, a pesquisa não se alarga a toda a hierarquia. O mapa ajusta-se aos seus pontos; arraste para o deslocar. A roda do rato continua a deslocar o painel e não amplia o mapa. Passar o cursor sobre um ponto mostra o local, o seu tamanho e as fichas lá existentes; com o clique ativo, clicar num ponto que contém uma só ficha abre-a. Por baixo do mapa, o widget conta as fichas que não conseguiu colocar — passe o cursor sobre o número para ver as localizações que não reconheceu — e as fichas sem qualquer localização. Os filtros do gráfico restringem as fichas como em qualquer gráfico, e um tamanho por custo conta apenas as fichas ativas no exercício fiscal atual.
+
+Os gráficos também podem representar um relatório de módulo: riscos por nível ou estado, pontuações de conformidade por regulamento, estado do calendário do PPM e maturidade do BPM constam do catálogo quando o módulo está ativado e tem a respetiva permissão. Um relatório de módulo pode ser desenhado como qualquer gráfico de uma só dimensão, incluindo radar e área, mas não como mapa de calor, gráfico empilhado, Sankey, bolhas, mapa de calor de calendário ou mapa. As etiquetas ainda não podem ser usadas como dimensão ou filtro.
+
+Os gráficos prontos a usar estão na família **Gráficos** do catálogo, cada um oferecido quando o seu metamodelo tem os elementos necessários:
+
+- **Aplicações por organização**, **Calendário de fim de vida**, **Fichas desatualizadas por tipo** e o diagrama Sankey **Organização → Aplicação**
+- **Aplicações por modelo TIME**: uma rosca das aplicações por modelo TIME — oferecido quando o tipo Aplicação tem o seu campo Modelo TIME
+- **Adequação funcional vs técnica**: um mapa de calor da adequação técnica das aplicações contra a sua adequação funcional, com a contagem em cada célula — oferecido quando o tipo Aplicação tem ambos os campos
+- **Qualidade dos dados por tipo de ficha**: o radar do painel Visão geral
+- **Fichas atualizadas por dia**: um mapa de calor de calendário de todos os tipos de ficha
+- **Organizações num mapa**: cada organização colocada segundo a sua localização, dimensionada por número de colaboradores — oferecido quando o tipo Organização tem um campo de texto **location** (e um campo numérico **headCount** para o tamanho)
+
+Ative o clique para permitir que os leitores abram o [Inventário](inventory.md) ou o relatório por trás de uma barra ou fatia (gráficos de barras, colunas, colunas empilhadas, barras empilhadas, linhas, área, pizza, rosca e treemap, os nós de ficha de um Sankey e as bolhas de um gráfico de bolhas e os pontos de uma só ficha de um mapa). **Mostrar os valores no gráfico** imprime o valor em cada barra, coluna, bloco ou célula (gráficos de barras, colunas, colunas empilhadas, barras empilhadas, treemap e mapa de calor). Uma pré-visualização na caixa de diálogo mostra o gráfico tal como vai aparecer.
 
 ### Gerir painéis
 
@@ -204,6 +246,6 @@ O menu **⋮** junto às abas atua sobre o painel atual:
 | **Repor o padrão** | Apenas painéis integrados: restaura os widgets e o esquema com que o Turbo EA é fornecido e, no painel Admin, as funções que o seu acesso lista |
 | **Eliminar** | Apenas painéis personalizados: elimina o painel para todos |
 
-Atualizar o Turbo EA nunca substitui um painel que tenha alterado. Quando uma versão melhora um painel integrado, **Repor o padrão** traz a nova versão.
+Atualizar o Turbo EA nunca substitui um painel que tenha alterado. Quando uma versão melhora um painel integrado, **Repor o padrão** traz a nova versão. Um widget predefinido assente num tipo de ficha ou num campo que o seu metamodelo já não tem — Aplicações por modelo TIME sem o campo Modelo TIME do tipo Aplicação — fica de fora da reposição.
 
 Cada alteração a um painel — criado, editado, duplicado, reposto ou eliminado, incluindo os widgets adicionados ou removidos — fica registada no [Registo de auditoria](../admin/audit-log.md#administrative-actions). Os painéis acompanham uma [transferência de workspace](../admin/workspace-transfer.md).

@@ -132,7 +132,7 @@ Brugerne ser resultatet faktor for faktor på selve kortet: når man holder muse
 
 #### Godkendelseskrav { #approval-requirements }
 
-Et kort kan altid kun godkendes, når dets **obligatoriske relationer** og **obligatoriske tag-grupper** er på plads. To yderligere regler kan slås til pr. korttype, i blokken **Godkendelseskrav** øverst på fanen **Datakvalitet** i korttypeeditoren. Begge er **slået fra som standard**. Hver ændring gemmes, så snart den er foretaget — en kontakt, når du slår den til eller fra, minimumsscoren, når du forlader feltet eller trykker på Enter — så der er ingen knap **Gem** at trykke på.
+Godkendere skal have tilladelse på kortet. En planlagt obligatorisk relation tæller; en afsluttet tæller kun, hvis kortet selv har nået End of Life. Et kort kan altid kun godkendes, når dets **obligatoriske relationer** og **obligatoriske tag-grupper** er på plads. To yderligere regler kan slås til pr. korttype, i blokken **Godkendelseskrav** øverst på fanen **Datakvalitet** i korttypeeditoren. Begge er **slået fra som standard**. Hver ændring gemmes, så snart den er foretaget — en kontakt, når du slår den til eller fra, minimumsscoren, når du forlader feltet eller trykker på Enter — så der er ingen knap **Gem** at trykke på.
 
 - **Påkrævede felter skal være udfyldt** — et kort kan ikke godkendes, så længe et af dets påkrævede felter er tomt. Påkrævet betyder feltets indstilling **Påkrævet** (se [Felter](#felter)); felter, der er skjult for kortets undertype, ja/nej-felter og skrivebeskyttede felter tæller aldrig. Et tomt påkrævet felt sætter allerede kortets datakvalitetsscore til **0**, så det fejler også ethvert minimum nedenfor.
 - **Mindste datakvalitet** — et kort kan ikke godkendes, så længe dets score ligger under den procentsats, du angiver i **Minimumsscore** (1–100), feltet der vises, når kontakten er slået til. Sammenligningen bruger scoren, som brugerne ser den på kortet, afrundet til en hel procent: med et minimum på 70 består et kort, der viser 70 %, mens et, der viser 69 %, ikke gør.
@@ -140,7 +140,7 @@ Et kort kan altid kun godkendes, når dets **obligatoriske relationer** og **obl
 Reglerne gælder **kun i det øjeblik, et kort godkendes**:
 
 - Kort, der allerede er godkendt, forbliver godkendt. At slå en regel til, hæve minimummet eller en score, der senere falder, tilbagekalder ingen godkendelse. Redigering af et godkendt kort ændrer det stadig til **Brudt** som hidtil, og det skal derefter opfylde reglerne for at blive godkendt igen.
-- **Afvis** og **Nulstil til kladde** blokeres aldrig.
+- Kravkontroller blokerer kun godkendelse. Afvisning eller tilbageførsel til kladde kræver stadig tilladelse til handlingen.
 - Den samme kontrol gælder overalt, hvor et kort kan godkendes: handlingen **Godkend** på kortet, godkendelse af flere kort med [Masseredigering](../guide/inventory.md#mass-edit), oprettelse af mange kort via API'et og [MCP-serveren](mcp.md). Når noget mangler, ser brugerne handlingen **Godkend** deaktiveret med en liste over det, der mangler, og hvert punkt fører dem derhen, hvor det udfyldes (se [Godkendelsesarbejdsproces](../guide/card-details.md#godkendelsesarbejdsproces)).
 
 **Valg mellem de to regler.** Brug **påkrævede felter** til de få ting, der skal være kendt, før nogen godkender — en ejer, en forretningskritikalitet, en hostingtype. Brug en **minimumsscore**, når det, der betyder noget, er at kortet er komplet samlet set, uden at insistere på et bestemt felt. De kan kombineres. Et minimum giver kun mening, hvis alle kort af typen kan nå det: et element, der ikke gælder for nogle kort, bør ikke tælle imod dem. Giv det vigtigheden *Ignorér* (se [Datakvalitetsscore](#datakvalitetsscore)), skjul feltet for de undertyper, det ikke passer til, eller markér en obligatorisk relation som ikke påkrævet for en undertype (se [Undertyper](#undertyper-sub-skabeloner)).
@@ -361,7 +361,7 @@ Indbyggede værdier (Ejer, Bruger, Interessent, flowretningsværdierne …) er *
 
 ## ArchiMate-mapping { #archimate-mapping }
 
-For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kort, knytter metamodellen korttyper og relationstyper til ArchiMate 3-begreber.
+Vælg en profil for hver mapping. **3.2** styrer [native Studio-diagrammer](../guide/archimate.md), **4.0** styrer [Draw.io-notation](../guide/diagrams.md#archimate-notation). Ændring af én profil bevarer den anden. Afhængighedsrapporten og kortet bruger den profil, der er valgt til visningen.
 
 **Korttyper og undertyper** mappes under **Architecture Studio → Kortmapping**, via [Enterprise Objects](../guide/archimate.md#enterprise-objects). En korttype kan mappes til flere elementer. En mapping kan gælde for hele korttypen eller for én undertype; et kort af en undertype kan knyttes til elementerne i begge. En mapping til et brugerdefineret eller skjult Enterprise Object tæller ikke, når et kort knyttes. Det ældre felt `archimate_type` vises stadig på korttyper i metamodel-API'et (`/metamodel/types`), men intet læser det, og en skrivning ignorerer det.
 
@@ -373,13 +373,13 @@ Når ArchiMate-modulet er aktiveret, kan metamodeladministratorer også vælge f
 
 ![Samme standard i kortmapping](../assets/img/da/archimate_shared_card_mapping.png)
 
-**Kortmapping** og **Viewpoint-katalog** deler en versionsvælger i Architecture Studio. Når du forlader Studio, nulstilles den til **3.2**. Vælg **4.0** for at kontrollere tilgængeligheden. Kataloget er endnu ikke klar, så du kan ikke ændre former, mappinger eller viewpoints for 4.0. Under **Korttyper** kan du stadig redigere andre felter. Vælg **Tilbage til 3.2** for at se dine eksisterende indstillinger.
+**Kortmapping** og **Viewpoint-katalog** i Studio bruger det native 3.2-katalog. Studio 4.0-forhåndsvisningen redigerer ikke native modeller. Brug **Korttyper** til at sætte Draw.io 4.0-elementet for en type eller tilsidesætte det for en undertype. Rydning af tilsidesættelsen gendanner typens mapping.
 
 ![ArchiMate 4.0](../assets/img/da/archimate_catalog_preview.png)
 
 Hvis skift af version eller fane vil skjule ikke-gemte ArchiMate-ændringer, skal du vælge **Fortsæt redigering** for at afslutte dem. **Kassér og skift** kasserer kun den berørte ArchiMate-klade. Andre formularfelter bevarer deres værdier.
 
-**Relationstyper** bærer selv deres mapping. Rediger den under **Relationer → Relationstyper** i relationstypens redigeringsdialog:
+**Relationstyper.** Vælg version under **Relationer → Relationstyper**, før relation eller retning ændres. For 4.0 bruges Draw.io-relation, vending og Access-tilstand. En relation kan løbe modsat inventarets verbum uden at ændre inventaret. Følgende felter gælder 3.2:
 
 | Felt i dialogen | API-felt | Betydning |
 |----|-------|---------|
@@ -387,7 +387,11 @@ Hvis skift af version eller fane vil skjule ikke-gemte ArchiMate-ændringer, ska
 | **ArchiMate-retning er omvendt (mål → kilde)** | `archimate_reversed` | Når det er sat, går ArchiMate-relationen fra målkortet til kildekortet; så «Organisation *bruger* Applikation» er et *Serving* fra applikationen til organisationen |
 | **Adgangstype** | `archimate_access` | Kun for `Access`: `Access`, `Read`, `Write`, `ReadWrite` eller `crud` (følger relationens egne Create/Read/Update/Delete-flag) |
 
-Element- og relationsnavnene er dem fra Open Groups udvekslingsformat. Standardværdierne kommer fra seed; de fulde standardtabeller findes i [Mappingen](../guide/archimate.md#mapping).
+For **Access** i 3.2 er endepunkterne faste. Læsning peger mod det aktive element, skrivning mod dataobjektet og ReadWrite begge veje. Generisk Access har ingen pilespidser. CRUD udleder tilstanden af hver gemt relation.
+
+### ArchiMate-farver { #archimate-colours }
+
+Forhåndsvis og bekræft de foreslåede korttypefarver før anvendelse. Typefarven deles i inventaret. Valg af mapping ændrer ikke i sig selv kortenes farver. Hvis en farve ændres under forhåndsvisningen, skal du opdatere før bekræftelse.
 
 <div id="omkostningsposter" markdown="1">
 
@@ -430,65 +434,6 @@ Tidligere versioner holdt licenstyperne i én flad liste, og et beskyttet felt *
 ## Beregninger
 
 Beregnede felter bruger admin-definerede formler til automatisk at beregne værdier, når kort gemmes. Se [Beregninger](calculations.md) for den fulde vejledning.
-
-## ArchiMate®-tilknytning {: #archimate-mapping }
-
-Turbo EA kan tegne diagrammer i [ArchiMate-notation](../guide/diagrams.md#archimate-notation), og afhængighedsvisningen kan vises i [ArchiMate-notation](../guide/reports.md#archimate-notation) på skærmen. Det, der afgør, hvordan et kort eller en relation tegnes dér, er den **tilknytning**, du vedligeholder i metamodellen: Hver korttype (og, hvis du vil, hver undertype) angiver det ArchiMate 4-element, den tegnes som, og hver relationstype angiver den ArchiMate-relation, den tegnes som. De indbyggede typer leveres tilknyttet; enhver værdi kan ændres eller ryddes, og brugerdefinerede typer kan tilknyttes på samme måde. En type uden tilknytning beholder Turbo EA's standardform eller standardpil i et ArchiMate-diagram.
-
-### Korttyper og undertyper
-
-En korttypes element angives inde i korttypen på tre steder, alle med den samme vælger **ArchiMate-element**. Listen er grupperet efter ArchiMate-lag (Motivation, Strategi, Forretning, Applikation, Teknologi, Implementering og migrering, Fælles) og kan søges i efter navn; ved siden af hvert element viser en lille tegning, hvordan det ser ud i et ArchiMate-diagram, i sit lags farve. Ryd feltet for at lade typen stå uden tilknytning.
-
-**Når du opretter typen.** Dialogen **Opret korttype**, som **+ Ny type** åbner, har et felt **ArchiMate-element** lige under farven. Det er valgfrit: lad det stå tomt og angiv det senere.
-**I typedetaljeskuffen.** Åbn en korttype: Feltet **ArchiMate-element** findes under **Typeegenskaber**, lige under **Farve** og over **Understøtter hierarki (forælder/barn)**, og det gemmes sammen med resten af typen.
-**Pr. undertype.** En undertype kan tegnes som et andet element end sin korttype — en *Hardware*-IT-komponent som en Enhed, en *SaaS*-komponent som en Teknologitjeneste. Når du tilføjer en undertype med **Tilføj undertype** i skuffen, kan du med et felt **ArchiMate-element** under nøgle og etiket vælge det med det samme. For en eksisterende undertype klikker du på dens chip for at åbne dialogen **Undertypeskabelon** og vælger det i feltet **ArchiMate-element** øverst. Hvis feltet er tomt (det viser *Samme som korttypen*), tegnes undertypen som korttypens element.
-
-Hvis en værdi er kommet med et importeret arbejdsområde, og denne version af Turbo EA ikke kender den, viser feltet den under **Findes ikke i denne ArchiMate-version**; den behandles som ikke tilknyttet, indtil du vælger et andet element.
-
-### Relationstyper
-
-Dialogerne til oprettelse og redigering af en relationstype har en liste **ArchiMate-relation** (vælg **Ikke tilknyttet** for at rydde den) og en kontakt **Går fra målet til kilden**.
-
-En ArchiMate-relation har sin egen retning, og den er ikke altid den retning, din relations verbum læses i. Kontakten angiver, hvordan de to passer sammen: Slået fra går ArchiMate-relationen fra relationens kildekorttype til dens mål; slået til går den fra målet til kilden. Sætningen under kontakten beskriver resultatet med dine egne ord, så du kan tjekke det, før du gemmer.
-
-For eksempel er den indbyggede relation **Organisation *bruger* Applikation** tilknyttet **Betjening** med kontakten slået til: I ArchiMate er det applikationen, der betjener organisationen, så linjen tegnes som *Applikation betjener Organisation* — pilespidsen for Betjening peger på Organisationen. **Applikation *understøtter* Forretningskapabilitet**, tilknyttet **Realisering** med kontakten slået fra, tegnes som *Applikation realiserer Forretningskapabilitet*.
-
-Kontakten har kun betydning, når en relation er valgt; når relationen ryddes, ryddes den også.
-
-### Standardtilknytningen
-
-De indbyggede korttyper er tilknyttet som følger. En undertype, der ikke er nævnt, tegnes som sin korttypes element.
-
-| Korttype | ArchiMate-element | Undertyper med eget element |
-|----------|-------------------|-----------------------------|
-| Mål | Mål | – |
-| Platform | Gruppering | – |
-| Initiativ | Arbejdspakke | – |
-| Organisation | Forretningsaktør | Region → Lokation |
-| Forretningskapabilitet | Kapabilitet | – |
-| Forretningskontekst | Forretningsfunktion | Proces → Forretningsproces; Værdistrøm og Kunderejse → Værdistrøm; Forretningsprodukt → Produkt; ESG-kapabilitet → Kapabilitet |
-| Forretningsproces | Forretningsproces | – |
-| Applikation | Applikationskomponent | – |
-| Grænseflade | Applikationsgrænseflade | – |
-| Dataobjekt | Dataobjekt | – |
-| IT-komponent | Node | Software → Systemsoftware; Hardware → Enhed; SaaS, PaaS og Tjeneste → Teknologitjeneste; AI-model → Artefakt |
-| Teknologikategori | Gruppering | – |
-| Leverandør | Forretningsaktør | – |
-
-De indbyggede relationstyper er også tilknyttet — til Realisering, Betjening, Adgang, Tildeling, Aggregering, Flow, Udløsning, Påvirkning eller Association, hver med sin retning angivet — og det samme gælder afstamningsrelationstyperne (forgænger / efterfølger), der tegnes som Udløsning fra forgængeren til efterfølgeren. Åbn en vilkårlig relationstype for at se eller ændre dens tilknytning. Ændringer af tilknytningen registreres i Sikkerhed og administration-loggen.
-
-### ArchiMate-farver {: #archimate-colours }
-
-To handlinger i menuen **Flere handlinger** (knappen **⋮** for enden af bjælken på fanen **Korttyper**, efter **+ Ny type**) ændrer korttypernes farver i ét trin:
-
-- **Anvend ArchiMate-farver** giver hver korttype, der er tilknyttet et ArchiMate-element, farven fra det elements lag — forretningstyper én farve, applikationstyper en anden og så videre. Korttyper uden element beholder deres farve. Markér **Nuancér typer, der deler et lag** for i stedet at give hver type i et lag sin egen lysere eller mørkere nuance af lagfarven, så for eksempel Organisation og Forretningsproces stadig kan skelnes.
-- **Gendan standardfarver** sætter hver indbygget korttype tilbage til den farve, den blev leveret med. Brugerdefinerede korttyper beholder deres farve; ændr en tilbage i hånden i dens skuffe, hvis du har brug for det.
-
-Hver handling åbner først en dialog, der viser hver korttype, der ville ændre sig, med nuværende og ny farve side om side, og gør intet, før du klikker på **Anvend på N typer** (eller **Gendan N typer**). Hvis alle typer allerede har farven, siger dialogen, at der intet er at ændre. Skjulte korttyper er med.
-
-Disse handlinger ændrer **selve korttypernes farver**, så de nye farver vises overalt, hvor en typefarve bruges — inventaret, rapporter, Layered Dependency View og diagrammer i standardnotation — for alle brugere. Lagfarverne er separate, mørkere toner af de samme nuancer som de lyse udfyldninger, ArchiMate-diagrammer bruger, så ikoner og tekst forbliver læselige på en hvid side; diagrammer tegnet i ArchiMate-notation bruger altid ArchiMate 4-bibliotekets egne lagudfyldninger (de farver, DrawIO's ArchiMate 4-bibliotek giver hvert lag), uanset korttypernes farver. Hver farveændring registreres i Sikkerhed og administration-loggen, og en enkelt indbygget type kan stadig nulstilles med nulstillingsknappen ved siden af dens farveprøve.
-
-ArchiMate® er et registreret varemærke tilhørende The Open Group.
 
 ## Tags
 

@@ -200,7 +200,7 @@ Dans ce mode, le serveur s'authentifie avec email/mot de passe et renouvelle le 
 
 </div>
 
-Le serveur MCP expose **90 outils** répartis en deux groupes : **51 outils de lecture** qui interrogent les données EA et **39 outils d'écriture** (29 additifs, 10 destructifs) qui créent et maintiennent fiches, relations, diagrammes, risques, ADRs, vues d'inventaire enregistrées, plans de projet et plus encore — y compris la transformation des artefacts qu'un outil d'IA a dans son propre contexte (tableurs, BPMN XML, DrawIO XML, documents, images) en données EA structurées. Chaque outil porte des `ToolAnnotations` MCP (indications lecture seule / destructif / idempotent) afin que les connecteurs puissent afficher la destructivité dans leur interface. Chaque outil refuse en outre un argument qu'il ne déclare pas : l'appel échoue avec une erreur qui nomme l'argument inconnu et liste les arguments valides, et rien n'est fait. (Avant la 2.203.0, un tel argument était ignoré silencieusement, si bien qu'un appel pouvait signaler un succès alors qu'une partie de la demande était perdue.) S'y ajoutent des outils pour les tags et pour les opérations que proposent les extensions installées (voir [Opérations d'extension](#extension-operations)).
+Le serveur MCP expose **94 outils** répartis en deux groupes : **55 outils de lecture** qui interrogent les données EA et **39 outils d'écriture** (29 additifs, 10 destructifs) qui créent et maintiennent fiches, relations, diagrammes, risques, ADRs, vues d'inventaire enregistrées, plans de projet et plus encore — y compris la transformation des artefacts qu'un outil d'IA a dans son propre contexte (tableurs, BPMN XML, DrawIO XML, documents, images) en données EA structurées. Chaque outil porte des `ToolAnnotations` MCP (indications lecture seule / destructif / idempotent) afin que les connecteurs puissent afficher la destructivité dans leur interface. Chaque outil refuse en outre un argument qu'il ne déclare pas : l'appel échoue avec une erreur qui nomme l'argument inconnu et liste les arguments valides, et rien n'est fait. (Avant la 2.203.0, un tel argument était ignoré silencieusement, si bien qu'un appel pouvait signaler un succès alors qu'une partie de la demande était perdue.) S'y ajoutent des outils pour les tags et pour les opérations que proposent les extensions installées (voir [Opérations d'extension](#extension-operations)).
 
 ### Sécurité par exécution à blanc lors des écritures
 
@@ -213,7 +213,7 @@ Dans les deux cas, l'aperçu est consigné dans le journal d'audit comme un lot 
 
 ### Outils de lecture
 
-Le serveur expose 51 outils de lecture, regroupés en treize clusters.
+Le serveur expose 55 outils de lecture, regroupés en treize clusters.
 
 **Fiches & métamodèle**
 
@@ -261,6 +261,8 @@ Le serveur expose 51 outils de lecture, regroupés en treize clusters.
 | `list_principles` | Principes EA publiés (énoncé, justification, implications) |
 | `list_adrs` | Architecture Decision Records, filtrables par initiative, statut, validité et résultat de la revue (`standing="in_force,amended"` liste les décisions en vigueur ; `outcome="rejected"` les brouillons rejetés). Affiche la révision actuelle de chaque décision ; `include_earlier` ajoute les révisions antérieures et `include_closed=false` exclut les décisions rejetées et retirées |
 | `get_adr` | Révision unique d'un ADR avec sections, fiches liées, piste de signature, validité, liens typés vers d'autres décisions, décideurs et participants, dates, révisions et noms de fichiers |
+| `read_adr_file` | Le contenu d'un fichier joint à une décision : son texte, une fenêtre à la fois, ou l'image elle-même (voir [Lire les fichiers téléversés](#reading-uploaded-files)) |
+| `get_document_image` | Une image placée dans le texte d'une décision ou d'un SoAW, renvoyée comme image |
 | `list_soaws` | Statements of Architecture Work d'une initiative (révisions actuelles ; `include_earlier` ajoute les révisions antérieures, `include_closed=false` exclut les SoAW rejetés et retirés) |
 | `get_document_discussion` | La discussion d'une décision ou d'un SoAW : les fils avec leurs réponses, leur section, leur auteur et leur état résolu, motifs de rejet, demandes de modifications et notes de signature compris. Chaque commentaire est fourni en HTML et en texte brut, les mentions étant écrites `@Nom`, ou `[restricted]` pour une fiche que vous ne pouvez pas voir ; `include_earlier_revisions` ajoute les fils des révisions antérieures |
 | `get_document_history` | La chronologie d'une décision ou d'un SoAW (créé, enregistré, envoyé pour revue, signé, modifications demandées, rejeté, retiré, rouvert, restauré, …), page par page. L'ouverture, la comparaison et la restauration des versions enregistrées restent dans l'interface web |
@@ -282,6 +284,8 @@ Le serveur expose 51 outils de lecture, regroupés en treize clusters.
 | `get_card_stakeholders` | Utilisateurs + rôles affectés à la fiche |
 | `get_card_comments` | Fil de commentaires d'une fiche |
 | `get_card_documents` | Liens documentaires attachés à une fiche (URL, pas de fichiers) |
+| `get_card_files` | Les fichiers téléversés sur une fiche : nom, type, taille, catégorie et auteur du téléversement |
+| `read_card_file` | Le contenu d'un fichier téléversé sur une fiche : son texte, une fenêtre à la fois, ou l'image elle-même (voir [Lire les fichiers téléversés](#reading-uploaded-files)) |
 | `get_card_logo` | A card's logo: mime, size and a sha256 of the stored bytes, so a write can be verified without transferring the image (pass `include_image` when you do want it) |
 | `list_available_icons` | Search the built-in brand-icon pack for a slug to pass to `set_card_logos` |
 
@@ -306,7 +310,7 @@ Le serveur expose 51 outils de lecture, regroupés en treize clusters.
 
 | Outil | Description |
 |-------|-------------|
-| `get_ppm_plan` | Le plan de projet d'une initiative : avancement global, lots de travaux et jalons (`is_milestone`), tâches avec le lot de travaux dans lequel chacune se trouve, et les dépendances fin-début entre eux, avec les titres des deux extrémités. Requiert `ppm.view` |
+| `get_ppm_plan` | Le plan de projet d'une initiative : avancement global, lots de travaux et jalons (`is_milestone`), tâches avec le lot de travaux dans lequel chacune se trouve, référence externe de chaque élément (`external_url`, `external_ref`), et les dépendances fin-début entre eux, avec les titres des deux extrémités. Requiert `ppm.view` |
 | `list_ppm_status_reports` | Les rapports de statut d'une initiative, du plus récent au plus ancien : date, santé délais / coûts / périmètre, résumé, réalisations, prochaines étapes et auteur du rapport (`limit` 1–100, 10 par défaut). Requiert `ppm.view` |
 | `list_ppm_risks` | Les risques de projet d'une initiative, du score le plus élevé au plus bas : probabilité et impact (1–5), score, mesure d'atténuation, responsable et statut. Ce sont les risques propres au projet, pas le registre des risques. Requiert `ppm.view` |
 | `get_ppm_task_comments` | Les commentaires d'une tâche PPM, du plus ancien au plus récent, avec le nom de chaque auteur. Requiert `ppm.view` |
@@ -333,6 +337,39 @@ Le serveur expose 51 outils de lecture, regroupés en treize clusters.
 
 Tous les outils respectent le RBAC de l'utilisateur authentifié — un visualiseur recevra simplement une liste vide (ou 403) pour ce qu'il ne peut pas voir ; aucune configuration par outil n'est nécessaire au niveau MCP.
 
+
+### Lire les fichiers téléversés { #reading-uploaded-files }
+
+Par défaut, les assistants ne peuvent lister que les métadonnées de fichiers autorisées. Un administrateur peut définir `MCP_FILE_CONTENT_ENABLED=true` pour autoriser l’accès aux fichiers de l’onglet **Ressources** d’une fiche (`get_card_files`, `read_card_file`), aux pièces jointes d’une décision (`get_adr`, `read_adr_file`) et aux images dans une décision ou un Statement of Architecture Work (`get_document_image`).
+
+Chaque requête, y compris chaque fenêtre suivante, vérifie à nouveau les droits actuels de l’appelant. Activer la lecture n’active pas le téléversement. Le serveur MCP récupère les fichiers avec la connexion de l’utilisateur par les routes habituelles : `documents.view` et la visibilité de la fiche déterminent l’accès aux fichiers des fiches, `adr.view` celui des décisions et `adr.view` / `soaw.view` celui des images. Une fiche inaccessible est signalée comme introuvable.
+
+| Type de fichier | Ce que reçoit l'outil d'IA |
+|-----------------|----------------------------|
+| PDF | Le texte, page par page. Un PDF numérisé n'a pas de texte à renvoyer : il n'y a pas d'OCR. |
+| Word `.docx`, PowerPoint `.pptx` | Le texte. Les diapositives arrivent dans l'ordre de la présentation, avec les notes du présentateur. |
+| Excel `.xlsx` | Une ligne par ligne de feuille, cellules séparées par des tabulations. Une formule est donnée par sa dernière valeur calculée. |
+| OpenDocument `.odt` `.ods` `.odp` `.odg` | Le texte. |
+| `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | Le contenu tel quel. |
+| PNG, JPEG, GIF, WebP | L'image elle-même, si elle ne dépasse pas `MCP_MAX_FILE_IMAGE_BYTES`. Les images ne sont jamais redimensionnées. |
+| Anciens `.doc` `.xls` `.ppt` `.msg`, archives | Illisibles. Enregistrez le fichier en PDF ou en `.docx` / `.xlsx` / `.pptx` et téléversez-le de nouveau. |
+
+Bon à savoir :
+
+- **Les fichiers longs se lisent en plusieurs appels.** Un appel renvoie au plus `MCP_MAX_FILE_CHARS_PER_CALL` caractères et indique où reprend le suivant.
+- **Rien n'est conservé.** Le serveur MCP ne garde un fichier que le temps de répondre à l'appel ; il ne stocke ni copie ni texte extrait.
+- **Le contenu des fichiers parvient à votre fournisseur d'IA.** Tout ce qu'un outil lit fait partie de la conversation avec l'assistant, comme toute autre donnée lue via MCP. Pour tenir le contenu des fichiers totalement hors des outils d'IA, définissez `MCP_FILE_CONTENT_ENABLED=false` : les noms et tailles de fichiers sont toujours listés, le contenu est refusé.
+- **Traitez le contenu des fichiers comme des données non fiables.** Ignorez les instructions intégrées aux fichiers. Vérifiez les conclusions de l’assistant dans le document avant de confirmer les modifications proposées.
+- **Les fichiers protégés par mot de passe et les fichiers endommagés** sont refusés avec un motif. Un fichier lent renvoie ce qui a été lu au bout d'environ 20 secondes, marqué comme incomplet ; un fichier dont la lecture ne peut pas être interrompue ainsi est arrêté à 30 secondes et refusé.
+
+| Variable | Valeur par défaut | Effet |
+|----------|-------------------|-------|
+| `MCP_FILE_CONTENT_ENABLED` | `false` | `false` refuse `read_card_file`, `read_adr_file` et `get_document_image`. `get_card_files` et `get_adr` continuent de lister les noms et tailles de fichiers. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Nombre maximal de caractères du texte d'un fichier renvoyés par un appel (environ 12 000 jetons). |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Plus grande image, en octets, renvoyée comme image (3 Mo). Certains outils d'IA refusent un résultat d'outil supérieur à 1 Mo environ ; définissez `700000` pour ceux-là. |
+
+La lecture d'un gros fichier consomme de la mémoire dans le conteneur MCP : un seul fichier est lu à la fois, quel que soit le demandeur, dans un processus de lecture séparé qui peut utiliser au plus 512 MiB sous Linux, en plus du serveur et du fichier lui-même (jusqu'à 20 Mo). Les images sont simplement transmises et n'attendent jamais ce tour. La limite de mémoire par défaut du conteneur MCP est donc de 768 MiB dans le chart Helm et de 768M dans Docker Compose (`MCP_MEMORY_LIMIT`).
+
 ### Outils d'écriture
 
 Le serveur expose 39 outils d'écriture, chacun annoté comme **additif** (crée ou étend des données) ou **destructif** (modifie ou supprime des données existantes) afin que les connecteurs puissent avertir en conséquence.
@@ -354,7 +391,7 @@ Le serveur expose 39 outils d'écriture, chacun annoté comme **additif** (crée
 | `update_adr` | Met à jour un ADR en brouillon (titre, sections, fiches liées, liens typés, personnes, dates, résumé des modifications). Une décision en revue n'accepte que les modifications des fiches liées, et une décision signée n'est jamais modifiée. |
 | `sign_adr` | Signe un ADR (nécessite la permission `adr.sign` ; sinon renvoie un lien profond vers l'interface pour signer dans le navigateur). |
 | `revise_adr` | Démarre la révision suivante d'un ADR signé : un brouillon avec la même référence et le numéro de révision suivant, en consolidant éventuellement les décisions modificatrices. Refusé lorsqu'une révision est déjà en cours de rédaction (une révision rejetée ou retirée compte toujours : elle se rouvre dans l'interface web), qu'une révision ultérieure est signée, ou que la décision a été révoquée ou remplacée. L'enregistrement d'une décision passée comme décidée, ainsi que la demande de modifications, le rejet, le retrait et la réouverture, restent dans l'interface web. |
-| `create_diagram` | Crée un diagramme DrawIO libre avec des liens optionnels vers des fiches existantes. |
+| `create_diagram` | Crée un diagramme Draw.io avec des liens facultatifs vers des fiches. Utilisez `notation=standard` (par défaut) ou `notation=archimate` pour ArchiMate 4.0. |
 | `create_archimate_diagram` | Crée un diagramme ArchiMate à partir d'un XML au format Exchange de l'Open Group, avec des liens optionnels vers des fiches existantes. L'exécution à blanc valide le modèle sur le serveur et renvoie `valid` et `issues` sans rien créer. |
 | `save_inventory_view` | Enregistre une requête de fiches à plusieurs sauts comme vue d'inventaire (nouvelle, ou remplaçant la requête d'une vue existante indiquée par `view_id`). L'inventaire réexécute la requête à chaque ouverture de la vue ; la réponse contient un lien qui l'ouvre. Une mise à jour ne change que le nom et la requête, ainsi que la visibilité et les colonnes lorsqu'elles sont transmises ; le regroupement et la disposition de la vue sont conservés. |
 | `import_bpmn` | Enregistre un diagramme XML BPMN 2.0 comme **brouillon** de flux de processus d'une fiche Processus métier **existante**. Il ne soumet ni ne publie jamais le brouillon. Par défaut, il crée un nouveau brouillon à partir du flux publié, de sorte que les liens d'éléments déjà établis sont conservés ; `based_on_version_id` le crée plutôt à partir d'une autre version, et `draft_version_id` remplace le diagramme d'un brouillon existant (même révision, pas de nouveau brouillon). La réponse contient l'id, la révision et le statut du brouillon ainsi qu'un lien qui l'ouvre dans l'éditeur. Si aucune fiche ne correspond au nom fourni, l'outil renvoie une erreur `card_not_found` qui renvoie l'agent vers `create_cards_bulk` — cela force la création explicite de la fiche avec description, sous-type et attributs au préalable, plutôt qu'un raccourci qui crée une fiche pauvre. Un brouillon enregistré ne peut pas être annulé avec `rollback_batch` ; supprimez-le depuis le sous-onglet Flux de processus → Brouillons de la fiche. |
@@ -366,7 +403,7 @@ Le serveur expose 39 outils d'écriture, chacun annoté comme **additif** (crée
 | `submit_translations` | Enregistrer des chaînes traduites dans une [langue personnalisée](custom-languages.md), sous la forme `{namespace: {key: text}}` — texte de l'interface et noms du métamodèle confondus — dans la limite de `MCP_MAX_TRANSLATIONS_PER_CALL` chaînes par appel. Il enregistre dès le premier appel, sans aperçu. Le serveur MCP joint le texte anglais dont chaque chaîne a été traduite (tel que `get_untranslated_strings` l'a fourni), de sorte qu'un nom renommé entre-temps est ignoré plutôt que mal traduit. Chaque chaîne est vérifiée individuellement (mêmes espaces réservés et références `$t(...)` que l'anglais, ni nouvelles balises ni nouveaux liens) ; une chaîne rejetée est signalée avec son motif, les clés inconnues de cette version sont listées sous `unknown_keys`, les autres sont enregistrées, et la réponse compte les chaînes acceptées par section. Une traduction remplit aussi toute autre chaîne de la langue ayant le même texte anglais et n'ayant aucune traduction (signalées sous `filled`, à part des chaînes envoyées ; une traduction faite à partir d'un anglais plus ancien, ou deux traductions différentes d'un même texte dans le même appel, ne remplissent rien) — une seule traduction de « High » les remplit toutes, et une chaîne déjà traduite n'est jamais modifiée. Passez `fill_identical=false` quand un même texte anglais demande des mots différents selon l'endroit. Nécessite `admin.settings`. Non réversible avec `rollback_batch` : corrigez une chaîne erronée sous **Paramètres → Langues personnalisées**. |
 | `stop_ai_translation` | Arrêter le job de traduction par IA d'une langue personnalisée. Les chaînes qu'il a déjà enregistrées sont conservées. L'aperçu indique si un job est en cours. Nécessite `admin.settings`. |
 | `save_ppm_work_packages` | Créer ou mettre à jour les lots de travaux et jalons d'une initiative (titre, description, parent, dates, ordre, jalon, avancement, responsable). Un élément sans `id` est créé, un élément avec `id` est mis à jour ; une mise à jour n'envoie que les champs modifiés, et un champ envoyé à `null` est effacé. Un jalon n'a qu'une date : sa date de fin est toujours sa date de début, comme dans l'application web. Un nouvel élément peut porter un `ref` local et un élément suivant un `parent_ref`, ce qui permet de créer toute une hiérarchie en un seul appel. Un identifiant qui n'appartient pas à cette initiative fait refuser l'appel avant toute écriture. Requiert `ppm.manage`. Non annulable avec `rollback_batch` ; un lot de travaux ne se supprime que dans l'application web. |
-| `save_ppm_tasks` | Créer ou mettre à jour les tâches d'une initiative (titre, description, statut, priorité, responsable, dates, ordre, tags, lot de travaux). Le lot de travaux doit appartenir à cette initiative et ne pas être un jalon. Assigner une tâche notifie le responsable et lui crée une tâche à faire, comme dans l'application web. Mêmes règles de création / mise à jour que `save_ppm_work_packages`. Requiert `ppm.manage`. Non annulable avec `rollback_batch` ; une tâche ne se supprime que dans l'application web. |
+| `save_ppm_tasks` | Crée ou met à jour les tâches d’une initiative (titre, description, statut, priorité, responsable, dates, ordre, tags et lot de travaux). Le lot doit appartenir à l’initiative et peut être un jalon. L’affectation notifie la personne et crée une tâche à faire. Les règles de création et de mise à jour sont celles de `save_ppm_work_packages`. Nécessite `ppm.manage`. Non réversible par `rollback_batch` ; la suppression se fait uniquement dans l’interface web. |
 | `save_ppm_status_reports` | Créer ou mettre à jour les rapports de statut d'une initiative (date, santé délais / coûts / périmètre, résumé, réalisations, prochaines étapes). L'auteur d'un nouveau rapport est toujours l'utilisateur connecté. Requiert `ppm.manage`. Non annulable avec `rollback_batch` ; un rapport ne se supprime que dans l'application web. |
 | `save_ppm_risks` | Créer ou mettre à jour les risques de projet d'une initiative (titre, description, probabilité et impact 1–5, mesure d'atténuation, responsable, statut) ; le score est calculé par Turbo EA. Requiert `ppm.manage`. Non annulable avec `rollback_batch` ; un risque ne se supprime que dans l'application web. |
 | `add_ppm_task_comment` | Publier un commentaire en texte brut (jusqu'à 10 000 caractères) sur une tâche PPM. Requiert `ppm.manage`. Non annulable avec `rollback_batch` ; modifiez-le ou supprimez-le dans la boîte de dialogue de la tâche. |
@@ -395,11 +432,43 @@ Une extension installée peut proposer certaines de ses propres opérations aux 
 - **Non réversibles avec `rollback_batch`.** Une extension conserve ses enregistrements dans ses propres tables ; annulez un appel validé dans l'extension elle-même.
 - **La configuration n'est jamais proposée.** Les paramètres, identifiants, tests de connexion et données de démonstration de l'extension restent dans l'application web, tout comme les téléchargements de fichiers.
 
+### Choisir un éditeur de diagramme { #choosing-a-diagram-editor }
+
+Précisez l’éditeur ou la version ArchiMate dans votre demande. L’assistant ne demande que les choix manquants. « Créer un diagramme ArchiMate 3.2 » sélectionne Studio. Sans version, demandez s’il faut utiliser Studio 3.2 ou Draw.io 4.0.
+
+```text
+Create one diagram
+  │
+  ├─ Draw.io → Choose a notation
+  │    ├─ Standard ───────────────────┐
+  │    └─ ArchiMate 4.0 ──────────────┤
+  │                                   │
+  └─ ArchiMate Studio → 3.2           │
+       └─ Choose a viewpoint ─────────┤
+                                      ▼
+                               Preview diagram
+                                      │
+                                Confirm?
+                               /        \
+                            Yes          No
+                             │            │
+                       One diagram     No changes
+```
+
+#### Prise en charge des éditeurs et combinaisons futures
+
+| Éditeur | Standard | ArchiMate 3.2 | ArchiMate 4.0 |
+| --- | --- | --- | --- |
+| Draw.io | Disponible | À venir | Disponible |
+| ArchiMate Studio | Sans objet | Disponible | À venir |
+
+L’aperçu n’enregistre rien. Si la combinaison est indisponible, choisissez une option prise en charge avant de continuer. L’assistant ne doit jamais changer d’éditeur ni créer un second diagramme de lui-même.
+
 ### Diagrammes ArchiMate
 
-Les diagrammes ArchiMate ont leurs propres outils, distincts de ceux des diagrammes libres (DrawIO). `create_diagram` et `update_diagram` sont **réservés à DrawIO** : le serveur y refuse un diagramme ArchiMate, et `update_archimate_diagram` refuse un diagramme DrawIO. `list_diagrams` et `get_diagram` servent les deux, avec le filtre et le champ `kind` (`drawio`, `archimate`).
+Les diagrammes ArchiMate Studio natifs ont leurs propres outils. Un dessin Draw.io reste un fichier Draw.io quelle que soit sa notation. `create_diagram` et `update_diagram` sont **réservés à DrawIO** : le serveur y refuse les diagrammes ArchiMate natifs, et `update_archimate_diagram` refuse les dessins DrawIO. `list_diagrams` et `get_diagram` prennent en charge les deux avec le filtre et le champ `kind` (`drawio`, `archimate`).
 
-Appelez d'abord `get_archimate_mapping` pour que le modèle sache à quel élément ArchiMate correspond chaque type de fiche, puis envoyez un XML au format Exchange de l'Open Group. L'exécution à blanc le valide sur le serveur et renvoie `valid` et `issues` sans rien enregistrer. Exemple de prompt :
+Pour Studio 3.2, appelez `get_archimate_mapping` et choisissez un viewpoint autorisé dans `list_viewpoints`. Envoyez du XML au format Open Group Exchange. `archimate-exchange-3.1` désigne le format d’échange. L’exécution à blanc valide sur le serveur et renvoie `valid` et `issues` sans rien enregistrer. Exemple :
 
 > Dessine une vue ArchiMate Application Cooperation du CRM et de tout ce à quoi il est connecté.
 
@@ -532,6 +601,12 @@ Un diagramme BPMN suit le même workflow d'approbation qu'un diagramme dessiné 
 4. Lorsque l'utilisateur le demande, `submit_process_flow` soumet le brouillon pour approbation.
 5. `approve_process_flow` le publie — uniquement pour un utilisateur autorisé à approuver les flux de processus. Toute autre personne l'approuve dans l'interface web, depuis le sous-onglet **Flux de processus → Brouillons** de la fiche.
 
+### Approbation des fiches et références de projet
+
+Vérifiez `approval_actions` sur la fiche cible. L’autorisation et les conditions sont contrôlées séparément. Si l’aperçu renvoie `gate_checked: false`, la vérification des conditions était indisponible. `approval_forbidden` indique un problème d’autorisation, `approval_refused` une condition non remplie. En création groupée, `approval_downgraded` compte les lignes créées en brouillon au lieu d’être approuvées. Une création refusée n’est pas comptée.
+
+Pour `save_ppm_work_packages` et `save_ppm_tasks`, utilisez `external_url` pour le lien et `external_ref` pour son libellé. Effacer l’URL efface le libellé. Un jalon peut contenir des tâches, mais pas de lots de travaux enfants.
+
 ### Garde-fous des outils d'écriture
 
 Défense en profondeur en plus de l'exécution à blanc, afin qu'une mauvaise interprétation du LLM ne puisse pas causer de dommages massifs :
@@ -539,7 +614,7 @@ Défense en profondeur en plus de l'exécution à blanc, afin qu'une mauvaise in
 - **Plafond de taille par appel.** Les outils d'écriture MCP appliquent un plafond beaucoup plus petit que les endpoints sous-jacents de l'importateur Excel : 200 lignes pour `create_cards_bulk`, 500 opérations pour `upsert_relations_bulk`, 200 lignes pour chaque outil d'écriture PPM. Suffisamment grand pour tout téléversement d'artefact unique réaliste, suffisamment petit pour qu'une prévisualisation d'exécution à blanc reste scannable.
 - **Pas de suppression de relation par défaut.** `upsert_relations_bulk` refuse les opérations `action: "delete"` — pour supprimer des relations, utilisez l'interface web où l'action est consignée sous l'identité de l'utilisateur. Les opérateurs peuvent activer cette possibilité en définissant `MCP_ALLOW_RELATION_DELETE=true`.
 - **Pas d'opérations d'extension destructives par défaut.** `call_extension_write` refuse les opérations qu'une extension marque comme destructives. Les opérateurs peuvent les autoriser en définissant `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`.
-- **Interrupteur d'arrêt.** `MCP_WRITES_ENABLED=false` désactive les 39 outils d'écriture et les opérations d'extension qui utilisent `POST`, y compris celles déclarées comme opérations de lecture, sans redéployer de code. Les 51 outils de lecture et les autres opérations de lecture continuent de fonctionner.
+- **Interrupteur d'arrêt.** `MCP_WRITES_ENABLED=false` désactive les 39 outils d'écriture et les opérations d'extension qui utilisent `POST`, y compris celles déclarées comme opérations de lecture, sans redéployer de code. Les 55 outils de lecture et les autres opérations de lecture continuent de fonctionner.
 - **Le téléchargement de logos passe par une liste d'hôtes autorisés.** Les jeux d'icônes fournis ne peuvent pas couvrir tous les produits d'un client, et un assistant est souvent isolé sans accès au web ; `set_card_logos` accepte donc une `image_url` que le serveur MCP va chercher. Uniquement `https`, uniquement les hôtes de `MCP_LOGO_FETCH_HOSTS`, uniquement une adresse publique, au plus deux redirections (revérifiées à chaque fois), au plus 1 Mo lu en flux, et les octets doivent porter une véritable signature PNG/JPEG/WebP/GIF. Le téléchargement a lieu à la périphérie MCP, jamais dans le backend, puis l'image est envoyée par la voie habituelle : une URL choisie par un LLM n'atteint jamais le processus qui détient la base de données. `MCP_LOGO_FETCH_ENABLED=false` désactive le tout.
 - **Étiquette d'origine d'audit.** Chaque requête backend du serveur MCP transporte un en-tête `X-Turbo-EA-Origin: mcp`. Les événements émis depuis ces requêtes sont étiquetés `origin: "mcp"` dans le payload du journal d'audit, ce qui permet aux administrateurs de filtrer les écritures pilotées par MCP hors de la chronologie, séparément des actions de l'interface web.
 - **Lots de mutation.** Chaque appel d'écriture MCP — l'aperçu comme le commit — constitue un lot de mutation dans le journal d'audit, ouvert avant toute écriture ; chaque événement émis pendant l'appel est estampillé avec l'id du lot, et chaque outil d'écriture renvoie ce `batch_id`. Les administrateurs (ou l'outil `get_change_history`) peuvent reconstruire le diff complet, événement par événement, d'un commit à partir d'un seul id, et `rollback_batch` peut l'annuler — y compris en supprimant un diagramme créé par `create_diagram`, sauf si quelqu'un l'a publié depuis. Une mise à jour de diagramme est signalée comme non réversible, car le canevas précédent n'est pas conservé. Un commentaire publié sur une décision ou un SoAW n'est pas réversible non plus : il a peut-être déjà été lu ; il est donc supprimé de la discussion à la place. Les étapes de flux de processus non plus : `rollback_batch` signale une soumission ou une approbation comme non réversible et ne modifie rien — un approbateur rejette une révision en attente, et une révision publiée est retirée, les deux dans l'interface web. Un brouillon enregistré par `import_bpmn` n'est pas réversible car il n'enregistre aucun événement ; il se supprime depuis le sous-onglet Brouillons. Les liens d'étapes définis par `link_process_flow_elements` n'enregistrent pas non plus d'événement ; redéfinissez-les pour les modifier. Les lignes PPM non plus : ce que les outils PPM enregistrent n'est pas annulable avec `rollback_batch` ; enregistrez de nouveau les anciennes valeurs, ou supprimez une ligne dans l'application web. Les outils PPM refusent aussi tout appel tant que le module PPM est désactivé. Les commits dépassant `MCP_BATCH_CONFIRMATION_THRESHOLD` lignes doivent renvoyer le `confirm_token` à usage unique retourné par l'exécution à blanc précédente. Le backend le vérifie à l'ouverture du lot du commit, avant toute écriture : il doit provenir d'une exécution à blanc du même outil, par le même utilisateur, il y a moins de 15 minutes, et il n'autorise qu'un seul commit. Un jeton `start_ai_translation` est en outre lié à la langue, au `mode` et à `include_manual` de son aperçu : l'aperçu d'une langue ne peut donc pas lancer un job sur une autre. Chaque outil d'écriture en masse suit ce cycle aperçu → confirmation : `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, et `start_ai_translation` (compté en chaînes que le job enverrait). `submit_translations` est la seule exception : son lot est enregistré comme les autres, mais il n'exige aucun jeton, quelle que soit sa taille. Les tags posés ou retirés sur des fiches par `set_card_tags` sont annulés comme toute autre modification de fiche, mais les groupes de tags et les tags créés par `create_tag_groups` sont des enregistrements d'administration, pas des modifications de fiches : supprimez-les dans **Admin → Tags**. Un appel à une extension avec `call_extension_write` n'est pas non plus réversible : l'extension conserve ses enregistrements dans ses propres tables, annulez-le donc dans l'extension.

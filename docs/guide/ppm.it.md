@@ -387,7 +387,7 @@ Spesso i team tengono qui la struttura del progetto e l'esecuzione dettagliata i
 
 Il riferimento è mostrato come un link che si apre in una nuova scheda: sulla card di un'attività nella bacheca e nella colonna **Riferimento** del [diagramma di Gantt](#gantt-tab) — il nome visualizzato se presente, altrimenti un'icona di link (passaci sopra per vedere l'indirizzo). Il clic apre l'elemento senza aprire l'attività.
 
-È solo un link: Turbo EA non si connette all'altro strumento, non legge né aggiorna l'elemento e non vi crea nulla. Non fa parte del [report dell'iniziativa](#initiative-report) stampato e non è pubblicato su un portale web. È cosa diversa dall'estensione [Jira Todo Sync](../extensions/jira-todos.md), che rispecchia le attività da svolgere su Jira.
+Il link apre l’elemento esterno in una nuova scheda. Turbo EA non legge né aggiorna quell’elemento. Il link non compare nel [report dell’iniziativa](#initiative-report) stampato né nei portali web.
 
 I filtri di visualizzazione (modalità vista, filtro WBS, interruttore raggruppamento) vengono mantenuti nell'URL tra gli aggiornamenti della pagina.
 

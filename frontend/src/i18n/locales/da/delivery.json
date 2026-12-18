@@ -64,6 +64,7 @@
   "soaw.label": "SoAW",
   "soaw.revision": "(Rev {{number}})",
   "soaw.previewTooltip": "Forhåndsvisning",
+  "soaw.actions": "Handlinger for {{name}}",
   "menu.preview": "Forhåndsvisning",
   "menu.edit": "Redigér",
   "menu.duplicate": "Duplikér",

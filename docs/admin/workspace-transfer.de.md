@@ -40,6 +40,8 @@ Das Blatt **StakeholderRoles** enthält **Erforderlich** in `is_required`. Ein �
 
 ## Was niemals enthalten ist
 
+Kartentypen enthalten ihre Freigabeanforderungen. Draw.io-4.0-Zuordnungen umfassen Subtyp-Überschreibungen, Beziehungsrichtung und Zugriffsmodus. Studio-3.2-Viewpoints, Enterprise Objects und bevorzugte Formen bleiben am Ziel erhalten. Ein ausgelassener zugeordneter lokaler Subtyp bleibt erhalten. Der Draw.io-Versionsverlauf und native Einreichungsbelege bleiben lokal.
+
 Jede Instanz behält die folgenden Daten. Auch beim Import älterer Bundles werden sie ignoriert.
 
 - **Persönliche Auswahl** — Karten- und Diagrammfavoriten, private gespeicherte Berichte und private Inventaransichten.
@@ -80,6 +82,7 @@ Beim ersten Import eines gespeicherten Diagramms **Beziehungen zwischen Geschäf
 ## Nach dem Import
 
 - Konfigurieren Sie in einer neuen Instanz Anmeldung, E-Mail und KI-Verbindungen und entscheiden Sie, ob MCP und Selbstregistrierung aktiviert werden.
+- Bestehende Konten behalten ihre Rollen. Neue Konten verwenden die angeforderte aktive Rolle oder ersatzweise Viewer. Gibt es keine aktive Ersatzrolle, wird das betroffene Konto übersprungen und gemeldet. Der Import erhält System- und Archivstatus der Viewer-Rolle am Ziel.
 - Benutzer, die im Ziel noch fehlen, werden **deaktiviert** angelegt, da Passwörter nicht übertragen werden. Vorschau und Importergebnis zeigen ihre Anzahl; aktivieren Sie sie bei Bedarf unter **Admin → Benutzer**.
 - **Die Eigentümerschaft folgt der E-Mail-Adresse.** Prüfen Sie das passende Konto auf zugewiesene Aufgaben und neue private Kopien öffentlicher oder geteilter Berichte und Ansichten. Bestehende Favoriten, private Berichte und Ansichten bleiben im Ziel erhalten.
 

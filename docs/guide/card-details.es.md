@@ -80,6 +80,17 @@ Las fichas pueden pasar por un ciclo de aprobación:
 
 Cuando una ficha aprobada es editada, su estado cambia automáticamente a **Roto** para indicar que necesita re-revisión. Archivar la ficha principal produce el mismo efecto en las fichas hijas aprobadas que se desplazan en la jerarquía. Se notifica a todas las personas con un rol de parte interesada en la ficha — salvo a quien realizó el cambio — y el cambio queda registrado en la pestaña **Historial** de la ficha. Una acción que rompe varias fichas, como una edición masiva, envía a cada persona un único resumen en lugar de una notificación por ficha.
 
+**¿Quién puede aprobar?** Un administrador o un responsable efectivo con permiso de aprobación puede aprobar una ficha que pueda leer. El responsable de una organización solo puede aprobarla; rechazarla o devolverla a borrador requiere un administrador. Otros aprobadores predeterminados dependen del tipo.
+
+| Ficha | Aprobador adicional |
+| --- | --- |
+| Application o IT Component | Technical Application Owner o Technical Component Owner asignado |
+| Initiative | Director de proyecto asignado directamente |
+| Business Process o Business Context de subtipo Process o Value Stream | BPM Admin |
+| Business Context de subtipo Customer Journey o Business Product (Service) | Business Owner asignado |
+
+El menú muestra las acciones disponibles para usted. Cumplir los requisitos no concede permisos de aprobación.
+
 #### Qué puede bloquear la aprobación { #what-can-block-approval }
 
 Una ficha solo puede aprobarse cuando está lo bastante completa para su tipo de ficha:
@@ -87,7 +98,7 @@ Una ficha solo puede aprobarse cuando está lo bastante completa para su tipo de
 - Las **relaciones obligatorias** y los **grupos de etiquetas obligatorios** deben estar siempre presentes. Una relación planificada cumple una relación obligatoria; una finalizada, solo en una ficha que haya llegado ella misma a su Fin de Vida (consulte [Cuándo se aplica una relación](#when-a-relation-applies)).
 - Cuando su administrador las ha activado para el tipo de ficha (consulte [Requisitos de aprobación](../admin/metamodel.md#approval-requirements)), todos los **campos obligatorios** deben estar completos y la **puntuación de calidad de datos** debe alcanzar un porcentaje mínimo.
 
-Cuando falta algo, la acción **Aprobar** del menú de estado de aprobación está desactivada y el menú enumera lo que falta: una relación, un grupo de etiquetas, un campo obligatorio o cuánto le falta a la puntuación para llegar al mínimo. Cada entrada le lleva a donde se completa: el campo en modo de edición, el diálogo **Agregar relación**, el editor de etiquetas o el desglose de la calidad de datos. Cuando todo está en orden, **Aprobar** vuelve a estar disponible. **Rechazar** y **Restablecer a borrador** nunca se bloquean.
+Si falta algo, **Aprobar** se desactiva y el menú indica relaciones, grupos de etiquetas, campos obligatorios o puntos de calidad que faltan. Cada entrada lleva al lugar correspondiente. Al cumplir los requisitos, los usuarios autorizados pueden aprobar. **Rechazar** y **Restablecer a borrador** no comprueban la integridad, pero cada acción sigue requiriendo permiso.
 
 Cuando el tipo de ficha tiene una puntuación mínima y la ficha está por debajo, el [desglose de la calidad de datos](#encabezado-de-la-ficha) muestra una línea adicional que indica qué requiere la aprobación y cuántos puntos faltan todavía (por ejemplo *La aprobación requiere 70% (faltan 12 puntos)*).
 
@@ -238,6 +249,8 @@ Las fechas de una relación se muestran vengan de donde vengan —una importaci�
 ### Sección de Dependencias
 
 Una [Layered Dependency View](reports.md) de la ficha y de todo lo que está a un salto de distancia, agrupado en las cuatro capas de arquitectura. Mayús-clic en una ficha para volver a centrar la vista y recorrer el panorama sin salir de la página.
+
+Elija Estándar, Studio 3.2 cuando esté habilitado o Draw.io 4.0 en las [opciones de vista](reports.md#archimate-notation). Puede crear un diagrama desde la vista actual. Studio requiere la vista detallada.
 
 El icono **abrir en una pestaña nueva** de la barra de herramientas abre el [informe de dependencias](reports.md) completo en una pestaña nueva, centrado en la ficha en la que la vista esté centrada en ese momento — es decir, la ficha a la que ha navegado, no necesariamente la de partida. Útil cuando necesita lo que el informe añade alrededor de la misma imagen: el viaje en el tiempo, las marcas de transición, la vista de tabla y guardar la vista como informe.
 

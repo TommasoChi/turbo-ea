@@ -11,6 +11,7 @@
   "archimatePicker.exampleLoadFailed": "无法加载该示例。请重试,或从空白开始。",
   "archimatePicker.nameRequired": "请先在上方输入名称,然后再选择 viewpoint。",
   "gallery.editDiagram": "编辑图表",
+  "gallery.emptyViewer": "暂无图表。",
   "gallery.empty": "暂无图表。创建一个以开始使用。",
   "gallery.linkedCards": "关联卡片",
   "gallery.linkedCardsHelperText": "关联到一个或多个卡片（可选）",
@@ -297,10 +298,12 @@
   "versions.restore": "恢复",
   "versions.confirmTitle": "恢复版本 {{version}}?",
   "versions.confirmBody": "图表将回到此版本,包含所有页面。其当前画布会保留在版本历史中,因此您可以通过恢复该版本来撤销此操作。",
+  "versions.confirmPending": "同步前请在编辑器中检查待处理的卡片和关系。它们可能已存在于清单中。",
   "versions.confirmUnsaved": "您在编辑器中未保存的更改将被丢弃。",
   "versions.confirmRestore": "恢复",
   "versions.cancel": "取消",
   "versions.close": "关闭",
   "versions.restored": "已恢复版本 {{version}}。",
+  "versions.comparisonFailed": "无法将恢复的图形与清单进行比较。同步前请选择检查更新以重试。",
   "versions.restoreFailed": "无法恢复该版本:{{error}}"
 }

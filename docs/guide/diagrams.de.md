@@ -161,7 +161,7 @@ Die Sync-Schaltfläche der Symbolleiste zeigt eine pulsierende «N unsynchron»-
 
 Ein Diagramm kann in der **Standardnotation** von Turbo EA gezeichnet werden — den oben beschriebenen farbigen Karten mit Symbolen und grauen Pfeilen — oder in der **ArchiMate-Notation**, in der Karten als ArchiMate-4-Formen und Beziehungen als ArchiMate-Beziehungslinien gezeichnet werden. Die Notation gehört zu jedem einzelnen Diagramm, ein Team kann also beide Arten nebeneinander führen.
 
-**Auswahl.** Der Dialog **Neues Diagramm** enthält eine Auswahl **Notation** (**Standard** oder **ArchiMate®**). Ein neues Diagramm beginnt in der Standardnotation, sofern Sie nicht **ArchiMate®** wählen; die Wahl wird mit dem Diagramm gespeichert. Die [Layered Dependency View](reports.md#archimate-notation) lässt sich über ihr Menü **Ansichtsoptionen** auf dem Bildschirm ebenfalls in ArchiMate-Notation anzeigen.
+Für Draw.io: **Auswahl.** Der Dialog **Neues Diagramm** enthält eine Auswahl **Notation** (**Standard** oder **ArchiMate®**). Ein neues Diagramm beginnt in der Standardnotation, sofern Sie nicht **ArchiMate®** wählen; die Wahl wird mit dem Diagramm gespeichert. Die [Layered Dependency View](reports.md#archimate-notation) lässt sich über ihr Menü **Ansichtsoptionen** auf dem Bildschirm ebenfalls in ArchiMate-Notation anzeigen.
 
 **Was ein Diagramm in ArchiMate-Notation zeichnet:**
 
@@ -187,11 +187,13 @@ Das Neuzeichnen ist **ein Rückgängig-Schritt**: Ein einzelnes Strg+Z (Cmd+Z au
 - Karten-Logos und Kartentyp-Symbole werden auf ArchiMate-Formen nicht angezeigt — die Form sagt, um welche Art von Ding es sich handelt —, daher ist **Kartentyp-Symbole anwenden** in einem ArchiMate-Diagramm nicht verfügbar (das Menü nennt den Grund unter dem Eintrag).
 - Ein Kartentyp (oder Beziehungstyp) ohne ArchiMate-Zuordnung behält in einem ArchiMate-Diagramm die Standardform (bzw. den Standardpfeil). Ein Administrator kann ihn im Metamodell zuordnen.
 - Eine spätere Änderung einer Zuordnung oder einer Kartentypfarbe zeichnet bereits gezeichnete Diagramme nicht neu. Führen Sie **ArchiMate-Formen und -Linien aktualisieren** aus, um ein ArchiMate-Diagramm auf den Stand der Zuordnung zu bringen.
-- Die [Layered Dependency View](reports.md#dependencies-report) und die Berichte bleiben in der eigenen Notation von Turbo EA. Ein Diagramm, das aus der Ansicht mit ihrer Schaltfläche **Diagramm erstellen** erstellt wird, kann in beiden Notationen erstellt werden.
+- Die [Layered Dependency View](reports.md#dependencies-report) vergleicht Standard, Studio 3.2 und Draw.io 4.0. Wählen Sie beim Erstellen ein unterstütztes Ziel. Bestehende native Modelle bleiben in Studio.
 
 ArchiMate® ist eine eingetragene Marke von The Open Group.
 
 ### Versionsverlauf {: #version-history }
+
+Das Wiederherstellen einer Draw.io-Version ändert nur die Zeichnung. Vergleichen Sie die wiederhergestellten Seiten mit dem Inventar und verwenden Sie Sync separat, wenn Sie die Verknüpfungen aktualisieren möchten.
 
 Jede Speicherung, die die Zeichenfläche ändert, wird als Version des Diagramms aufbewahrt — die gesamte Datei, alle Seiten, zusammen mit der Farbansicht, den auf Karten angezeigten Feldern und der Notation. Die **letzten 20 Versionen** bleiben erhalten; entsteht durch eine Speicherung eine 21., entfällt die älteste. Wird nur der Name, die Beschreibung oder werden nur die verknüpften Karten geändert, entsteht keine Version. Auch eine Änderung nur der Farbansicht oder der auf Karten angezeigten Felder erzeugt keine, doch dieser Zustand geht nicht verloren: Die nächste Speicherung oder Wiederherstellung bewahrt ihn zuerst als eigene Version ohne Namen auf. Speicherungen eines KI-Assistenten über den [MCP-Server](../admin/mcp.md) sind ebenfalls Versionen und zeigen einen **MCP**-Chip.
 

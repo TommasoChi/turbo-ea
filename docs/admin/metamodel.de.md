@@ -132,7 +132,7 @@ Das Ändern einer Wichtigkeit bewertet sofort jede vorhandene Karte dieses Typs 
 
 #### Genehmigungsanforderungen { #approval-requirements }
 
-Eine Karte kann immer erst genehmigt werden, wenn ihre **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** vorhanden sind. Zwei weitere Regeln lassen sich je Kartentyp einschalten, im Block **Genehmigungsanforderungen** oben auf dem Tab **Datenqualität** des Kartentyp-Editors. Beide sind **standardmäßig ausgeschaltet**. Jede Änderung wird sofort gespeichert – ein Schalter, sobald Sie ihn umlegen, der Mindestscore, sobald Sie das Feld verlassen oder die Eingabetaste drücken –, sodass es keine Schaltfläche **Speichern** zu drücken gibt.
+Freigebende benötigen die Berechtigung auf der Karte. Eine geplante Pflichtbeziehung zählt; eine beendete nur, wenn die Karte selbst ihr End of Life erreicht hat. Eine Karte kann immer erst genehmigt werden, wenn ihre **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** vorhanden sind. Zwei weitere Regeln lassen sich je Kartentyp einschalten, im Block **Genehmigungsanforderungen** oben auf dem Tab **Datenqualität** des Kartentyp-Editors. Beide sind **standardmäßig ausgeschaltet**. Jede Änderung wird sofort gespeichert – ein Schalter, sobald Sie ihn umlegen, der Mindestscore, sobald Sie das Feld verlassen oder die Eingabetaste drücken –, sodass es keine Schaltfläche **Speichern** zu drücken gibt.
 
 - **Pflichtfelder müssen ausgefüllt sein** — eine Karte kann nicht genehmigt werden, solange eines ihrer Pflichtfelder leer ist. Pflicht bedeutet die Einstellung **Pflichtfeld** des Feldes (siehe [Felder](#felder)); für den Subtyp der Karte ausgeblendete Felder, Ja/Nein-Felder und schreibgeschützte Felder zählen nie. Ein leeres Pflichtfeld setzt den Datenqualitätsscore der Karte bereits auf **0**, sodass sie auch jedes der unten beschriebenen Minima verfehlt.
 - **Mindest-Datenqualität** — eine Karte kann nicht genehmigt werden, solange ihr Score unter dem in **Mindestscore** festgelegten Prozentsatz (1–100) liegt; das Feld erscheint, sobald der Schalter eingeschaltet ist. Verglichen wird der Score so, wie Benutzer ihn auf der Karte sehen, auf ganze Prozent gerundet: Bei einem Minimum von 70 besteht eine Karte mit 70 %, eine mit 69 % nicht.
@@ -140,7 +140,7 @@ Eine Karte kann immer erst genehmigt werden, wenn ihre **Pflichtbeziehungen** un
 Die Regeln gelten **nur im Moment der Genehmigung einer Karte**:
 
 - Bereits genehmigte Karten bleiben genehmigt. Das Einschalten einer Regel, das Anheben des Minimums oder ein später sinkender Score widerruft keine Genehmigung. Das Bearbeiten einer genehmigten Karte setzt sie wie bisher auf **Ungültig**, und sie muss die Regeln dann erfüllen, um erneut genehmigt zu werden.
-- **Ablehnen** und **Auf Entwurf zurücksetzen** werden nie blockiert.
+- Die Erfüllungsprüfung blockiert nur die Freigabe. Für Ablehnung oder Rücksetzung auf Entwurf ist weiterhin die jeweilige Berechtigung erforderlich.
 - Dieselbe Prüfung gilt überall, wo eine Karte genehmigt werden kann: die Aktion **Genehmigen** auf der Karte, das Genehmigen mehrerer Karten per [Massenbearbeitung](../guide/inventory.md#mass-edit), das Erstellen von Karten in großer Zahl über die API und der [MCP-Server](mcp.md). Fehlt etwas, sehen Benutzer die Aktion **Genehmigen** deaktiviert, mit einer Liste dessen, was fehlt; jeder Eintrag führt dorthin, wo er ergänzt wird (siehe [Genehmigungsworkflow](../guide/card-details.md#genehmigungsworkflow)).
 
 **Wahl zwischen den beiden Regeln.** Verwenden Sie **Pflichtfelder** für die wenigen Angaben, die bekannt sein müssen, bevor jemand freigibt — ein Verantwortlicher, eine Geschäftskritikalität, eine Hosting-Art. Verwenden Sie einen **Mindestscore**, wenn es darauf ankommt, dass die Karte insgesamt vollständig ist, ohne auf einem einzelnen Feld zu bestehen. Beide lassen sich kombinieren. Ein Minimum ist nur sinnvoll, wenn jede Karte des Typs es erreichen kann: Ein Faktor, der für manche Karten nicht zutrifft, sollte nicht gegen sie zählen. Geben Sie ihm die Gewichtung *Ignorieren* (siehe [Datenqualitätsbewertung](#datenqualitatsbewertung)), blenden Sie das Feld für die Subtypen aus, zu denen es nicht passt, oder markieren Sie eine Pflichtbeziehung für einen Subtyp als nicht erforderlich (siehe [Subtypen](#subtypen-unter-vorlagen)).
@@ -361,7 +361,7 @@ Integrierte Werte (Eigentümer, Benutzer, Stakeholder, die Flussrichtungswerte �
 
 ## ArchiMate-Zuordnung { #archimate-mapping }
 
-Damit der [ArchiMate-Editor](../guide/archimate.md) Diagramme mit Karten verknüpfen kann, ordnet das Metamodell Kartentypen und Beziehungstypen ArchiMate-3-Konzepten zu.
+Wählen Sie für jede Zuordnung ein Profil. **3.2** steuert [native Studio-Diagramme](../guide/archimate.md), **4.0** die [Draw.io-Notation](../guide/diagrams.md#archimate-notation). Eine Profiländerung erhält das andere Profil. Der Abhängigkeitsbericht und die Karte verwenden das für die Ansicht gewählte Profil.
 
 **Kartentypen und Subtypen** werden unter **Architecture Studio → Kartenzuordnung** zugeordnet, über [Enterprise-Objekte](../guide/archimate.md#enterprise-objects). Ein Kartentyp kann mehreren Elementen zugeordnet werden. Eine Zuordnung kann für den ganzen Kartentyp oder für einen Subtyp gelten; eine Karte eines Subtyps kann mit den Elementen beider verknüpft werden. Eine Zuordnung zu einem benutzerdefinierten oder ausgeblendeten Enterprise-Objekt zählt beim Verknüpfen einer Karte nicht. Das ältere Feld `archimate_type` erscheint an Kartentypen weiterhin in der Metamodell-API (`/metamodel/types`), aber nichts liest es, und ein Schreibzugriff ignoriert es.
 
@@ -373,13 +373,13 @@ Bei aktiviertem ArchiMate-Modul können Metamodell-Administratoren die Form der 
 
 ![Derselbe Standard in der Kartenzuordnung](../assets/img/de/archimate_gemeinsame_kartenzuordnung.png)
 
-**Kartenzuordnung** und **Sichtweisen-Katalog** teilen sich in Architecture Studio eine Versionsauswahl. Beim Verlassen von Studio wird sie auf **3.2** zurückgesetzt. Wählen Sie **4.0**, um die Verfügbarkeit zu prüfen. Der Katalog ist noch nicht verfügbar, daher können Sie Formen, Zuordnungen und Sichtweisen für 4.0 nicht ändern. Unter **Kartentypen** können Sie weiterhin andere Felder bearbeiten. Wählen Sie **Zurück zu 3.2**, um Ihre vorhandenen Einstellungen zu sehen.
+**Kartenzuordnung** und **Viewpoint-Katalog** in Studio verwenden den nativen 3.2-Katalog. Die Studio-4.0-Vorschau bearbeitet keine nativen Modelle. Legen Sie unter **Kartentypen** das Draw.io-4.0-Element für einen Typ fest oder überschreiben Sie es für einen Subtyp. Das Löschen der Überschreibung stellt die Typzuordnung wieder her.
 
 ![ArchiMate 4.0](../assets/img/de/123_archimate_katalog_vorschau.png)
 
 Wenn ein Versions- oder Tabwechsel ungespeicherte ArchiMate-Änderungen ausblenden würde, wählen Sie **Weiter bearbeiten**, um sie abzuschließen. **Verwerfen und wechseln** verwirft nur den betroffenen ArchiMate-Entwurf. Andere Formularfelder behalten ihre Werte.
 
-**Beziehungstypen** tragen ihre Zuordnung selbst. Bearbeiten Sie sie unter **Beziehungen → Beziehungstypen** im Bearbeitungsdialog des Beziehungstyps:
+**Beziehungstypen.** Wählen Sie unter **Beziehungen → Beziehungstypen** die Version vor Änderungen. Für 4.0 legen Sie Draw.io-Beziehung, Umkehrung und Zugriffsmodus fest. Eine Beziehung kann entgegen dem Inventarverb verlaufen, ohne das Inventar zu ändern. Die folgenden Felder gelten für 3.2:
 
 | Feld im Dialog | API-Feld | Bedeutung |
 |----|-------|---------|
@@ -387,7 +387,11 @@ Wenn ein Versions- oder Tabwechsel ungespeicherte ArchiMate-Änderungen ausblend
 | **ArchiMate-Richtung ist umgekehrt (Ziel → Quelle)** | `archimate_reversed` | Ist es gesetzt, verläuft die ArchiMate-Beziehung von der Zielkarte zur Quellkarte; „Organisation *nutzt* Anwendung“ ist dann ein *Serving* von der Anwendung zur Organisation |
 | **Zugriffstyp** | `archimate_access` | Nur für `Access`: `Access`, `Read`, `Write`, `ReadWrite` oder `crud` (der Zugriffstyp folgt den Create/Read/Update/Delete-Flags der Beziehung selbst) |
 
-Element- und Beziehungsnamen sind die des Open-Group-Austauschformats. Die Standardwerte stammen aus dem Seed; die vollständigen Standardtabellen stehen unter [Die Zuordnung](../guide/archimate.md#mapping).
+Bei **Access** in 3.2 bleiben die Endpunkte fest. Lesen zeigt zum aktiven Element, Schreiben zum Datenobjekt und ReadWrite in beide Richtungen. Allgemeiner Access hat keine Pfeilspitzen. CRUD leitet den Modus aus jeder gespeicherten Beziehung ab.
+
+### ArchiMate-Farben { #archimate-colours }
+
+Prüfen und bestätigen Sie die vorgeschlagenen Kartentypfarben vor dem Anwenden. Die Typfarbe wird im Inventar gemeinsam verwendet. Eine Zuordnung allein färbt Karten nicht um. Ändert sich eine Farbe während der Vorschau, laden Sie vor der Bestätigung neu.
 
 <div id="kostenelemente" markdown="1">
 
@@ -430,65 +434,6 @@ Frühere Versionen führten die Lizenztypen in einer flachen Liste, und ein gesc
 ## Berechnungen
 
 Berechnete Felder verwenden vom Administrator definierte Formeln, um Werte automatisch zu berechnen, wenn Karten gespeichert werden. Siehe [Berechnungen](calculations.md) für die vollständige Anleitung.
-
-## ArchiMate®-Zuordnung {: #archimate-mapping }
-
-Turbo EA kann Diagramme in [ArchiMate-Notation](../guide/diagrams.md#archimate-notation) zeichnen, und die Abhängigkeitsansicht lässt sich auf dem Bildschirm in [ArchiMate-Notation](../guide/reports.md#archimate-notation) anzeigen. Wie eine Karte oder eine Beziehung dort dargestellt wird, bestimmt die **Zuordnung**, die Sie im Metamodell pflegen: Jeder Kartentyp (und, wenn Sie möchten, jeder Untertyp) nennt das ArchiMate-4-Element, als das er gezeichnet wird, und jeder Beziehungstyp nennt die ArchiMate-Beziehung, als die er gezeichnet wird. Die vordefinierten Typen sind bereits zugeordnet; jeder Wert lässt sich ändern oder leeren, und benutzerdefinierte Typen lassen sich auf dieselbe Weise zuordnen. Ein Typ ohne Zuordnung behält in einem ArchiMate-Diagramm die Standardform bzw. den Standardpfeil von Turbo EA.
-
-### Kartentypen und Untertypen
-
-Das Element eines Kartentyps wird im Kartentyp selbst an drei Stellen festgelegt, überall mit derselben Auswahl **ArchiMate-Element**. Die Liste ist nach ArchiMate-Ebenen gruppiert (Motivation, Strategie, Geschäft, Anwendung, Technologie, Implementierung und Migration, Allgemein) und lässt sich nach Namen durchsuchen; neben jedem Element zeigt eine kleine Zeichnung, wie es in einem ArchiMate-Diagramm in der Farbe seiner Ebene aussieht. Leeren Sie das Feld, um den Typ nicht zuzuordnen.
-
-**Beim Erstellen des Typs.** Der Dialog **Kartentyp erstellen**, den **+ Neuer Typ** öffnet, hat direkt unter der Farbe ein Feld **ArchiMate-Element**. Es ist optional: Lassen Sie es leer und legen Sie es später fest.
-**Im Typ-Drawer.** Öffnen Sie einen Kartentyp: Das Feld **ArchiMate-Element** steht unter **Typ-Eigenschaften**, direkt unter **Farbe** und über **Unterstützt Hierarchie (Über-/Untergeordnet)** und wird mit dem Rest des Typs gespeichert.
-**Pro Untertyp.** Ein Untertyp kann als anderes Element gezeichnet werden als sein Kartentyp — eine IT-Komponente vom Untertyp *Hardware* als Gerät, eine vom Untertyp *SaaS* als Technologieservice. Wenn Sie im Drawer mit **Untertyp hinzufügen** einen Untertyp anlegen, können Sie in einem Feld **ArchiMate-Element** unter Schlüssel und Bezeichnung sofort eines wählen. Klicken Sie bei einem vorhandenen Untertyp auf seinen Chip, um den Dialog **Untertyp-Vorlage** zu öffnen, und wählen Sie das Element im Feld **ArchiMate-Element** oben. Bleibt das Feld leer (es zeigt *Wie der Kartentyp*), wird der Untertyp als Element des Kartentyps gezeichnet.
-
-Stammt ein Wert aus einem importierten Arbeitsbereich und ist dieser Turbo-EA-Version unbekannt, zeigt das Feld ihn unter **Nicht in dieser ArchiMate-Version** an; er wird als nicht zugeordnet behandelt, bis Sie ein anderes Element wählen.
-
-### Beziehungstypen
-
-Die Dialoge zum Erstellen und Bearbeiten eines Beziehungstyps enthalten eine Auswahl **ArchiMate-Beziehung** (wählen Sie **Nicht zugeordnet**, um sie zu leeren) und einen Schalter **Verläuft vom Ziel zur Quelle**.
-
-Eine ArchiMate-Beziehung hat ihre eigene Richtung, und sie entspricht nicht immer der Richtung, in der das Verb Ihrer Beziehung gelesen wird. Der Schalter legt fest, wie beides zusammenpasst: Ausgeschaltet verläuft die ArchiMate-Beziehung vom Quell-Kartentyp der Beziehung zu ihrem Ziel; eingeschaltet verläuft sie vom Ziel zur Quelle. Der Satz unter dem Schalter beschreibt das Ergebnis in Ihren eigenen Worten, sodass Sie es vor dem Speichern prüfen können.
-
-Beispiel: Die vordefinierte Beziehung **Organisation *nutzt* Anwendung** ist **Bedienung** zugeordnet, mit eingeschaltetem Schalter: In ArchiMate bedient die Anwendung die Organisation, daher wird die Linie als *Anwendung bedient Organisation* gezeichnet — die Pfeilspitze der Bedienung zeigt auf die Organisation. **Anwendung *unterstützt* Geschäftsfähigkeit**, zugeordnet zu **Realisierung** mit ausgeschaltetem Schalter, wird als *Anwendung realisiert Geschäftsfähigkeit* gezeichnet.
-
-Der Schalter hat nur Bedeutung, sobald eine Beziehung gewählt ist; wird die Beziehung geleert, wird auch er zurückgesetzt.
-
-### Die Standardzuordnung
-
-Die vordefinierten Kartentypen sind wie folgt zugeordnet. Ein nicht aufgeführter Untertyp wird als Element seines Kartentyps gezeichnet.
-
-| Kartentyp | ArchiMate-Element | Untertypen mit eigenem Element |
-|-----------|-------------------|--------------------------------|
-| Ziel | Ziel | – |
-| Plattform | Gruppierung | – |
-| Initiative | Arbeitspaket | – |
-| Organisation | Geschäftsakteur | Region → Standort |
-| Geschäftsfähigkeit | Fähigkeit | – |
-| Geschäftskontext | Geschäftsfunktion | Prozess → Geschäftsprozess; Wertstrom und Customer Journey → Wertstrom; Geschäftsprodukt → Produkt; ESG-Fähigkeit → Fähigkeit |
-| Geschäftsprozess | Geschäftsprozess | – |
-| Anwendung | Anwendungskomponente | – |
-| Schnittstelle | Anwendungsschnittstelle | – |
-| Datenobjekt | Datenobjekt | – |
-| IT-Komponente | Knoten | Software → Systemsoftware; Hardware → Gerät; SaaS, PaaS und Service → Technologieservice; KI-Modell → Artefakt |
-| Tech-Kategorie | Gruppierung | – |
-| Anbieter | Geschäftsakteur | – |
-
-Auch die vordefinierten Beziehungstypen sind zugeordnet — zu Realisierung, Bedienung, Zugriff, Zuordnung, Aggregation, Fluss, Auslösung, Einfluss oder Assoziation, jeweils mit gesetzter Richtung —, ebenso die Lineage-Beziehungstypen (Vorgänger / Nachfolger), die als Auslösung vom Vorgänger zum Nachfolger gezeichnet werden. Öffnen Sie einen beliebigen Beziehungstyp, um seine Zuordnung zu sehen oder zu ändern. Änderungen an der Zuordnung werden im Protokoll Sicherheit & Administration festgehalten.
-
-### ArchiMate-Farben {: #archimate-colours }
-
-Zwei Aktionen im Menü **Weitere Aktionen** (die Schaltfläche **⋮** am Ende der Leiste des Tabs **Kartentypen**, nach **+ Neuer Typ**) ändern die Farben von Kartentypen in einem Schritt:
-
-- **ArchiMate-Farben anwenden** gibt jedem Kartentyp, der einem ArchiMate-Element zugeordnet ist, die Farbe der Ebene dieses Elements — Geschäftstypen eine Farbe, Anwendungstypen eine andere usw. Kartentypen ohne Element behalten ihre Farbe. Aktivieren Sie **Typen derselben Ebene abstufen**, um stattdessen jedem Typ einer Ebene seine eigene hellere oder dunklere Abstufung der Ebenenfarbe zu geben, sodass sich z. B. Organisation und Geschäftsprozess weiterhin unterscheiden lassen.
-- **Standardfarben wiederherstellen** setzt jeden vordefinierten Kartentyp auf die Farbe zurück, mit der er ausgeliefert wurde. Benutzerdefinierte Kartentypen behalten ihre Farbe; setzen Sie einen bei Bedarf von Hand in seinem Drawer zurück.
-
-Jede Aktion öffnet zuerst einen Dialog, der jeden Kartentyp auflistet, der sich ändern würde, mit aktueller und neuer Farbe nebeneinander, und tut nichts, bis Sie auf **Auf N Typen anwenden** (bzw. **N Typen wiederherstellen**) klicken. Hat bereits jeder Typ die Farbe, sagt der Dialog, dass nichts zu ändern ist. Ausgeblendete Kartentypen sind eingeschlossen.
-
-Diese Aktionen ändern die **Kartentypfarben selbst**, die neuen Farben erscheinen also überall dort, wo eine Typfarbe verwendet wird — im Inventar, in Berichten, in der Layered Dependency View und in Diagrammen in Standardnotation — und zwar für alle Benutzer. Die Ebenenfarben sind getrennte, dunklere Töne derselben Farbtöne wie die hellen Füllungen, die ArchiMate-Diagramme verwenden, damit Symbole und Text auf einer weißen Seite lesbar bleiben; Diagramme in ArchiMate-Notation verwenden immer die eigenen Ebenenfüllungen der ArchiMate-4-Bibliothek (die Farben, die die ArchiMate-4-Bibliothek von DrawIO jeder Ebene gibt), unabhängig von den Kartentypfarben. Jede Farbänderung wird im Protokoll Sicherheit & Administration festgehalten, und ein einzelner vordefinierter Typ lässt sich weiterhin mit der Zurücksetzen-Schaltfläche neben seinem Farbfeld zurücksetzen.
-
-ArchiMate® ist eine eingetragene Marke von The Open Group.
 
 ## Tags
 

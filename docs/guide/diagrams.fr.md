@@ -161,7 +161,7 @@ Le bouton Sync de la barre d'outils affiche une pastille pulsée « N non synchr
 
 Un diagramme peut être dessiné dans la notation **standard** de Turbo EA — les fiches colorées avec icônes et les flèches grises décrites plus haut — ou en **notation ArchiMate**, où les fiches sont dessinées comme des formes ArchiMate 4 et les relations comme des lignes de relation ArchiMate. La notation appartient à chaque diagramme : une équipe peut donc garder les deux types côte à côte.
 
-**La choisir.** La boîte de dialogue **Nouveau diagramme** comporte une liste **Notation** (**Standard** ou **ArchiMate®**). Un nouveau diagramme démarre en notation standard, sauf si vous choisissez **ArchiMate®**, et ce choix est enregistré avec le diagramme. La [Layered Dependency View](reports.md#archimate-notation) peut aussi être affichée à l'écran en notation ArchiMate, depuis son menu **Options d'affichage**.
+Pour Draw.io : **La choisir.** La boîte de dialogue **Nouveau diagramme** comporte une liste **Notation** (**Standard** ou **ArchiMate®**). Un nouveau diagramme démarre en notation standard, sauf si vous choisissez **ArchiMate®**, et ce choix est enregistré avec le diagramme. La [Layered Dependency View](reports.md#archimate-notation) peut aussi être affichée à l'écran en notation ArchiMate, depuis son menu **Options d'affichage**.
 
 **Ce que dessine un diagramme en notation ArchiMate :**
 
@@ -187,11 +187,13 @@ Le redessin est **une seule étape d'annulation** : un seul Ctrl+Z (Cmd+Z sur Ma
 - Les logos de fiche et les icônes de type de fiche ne sont pas affichés sur les formes ArchiMate — la forme indique de quel genre de chose il s'agit — ; **Appliquer les icônes de type de fiche** est donc indisponible sur un diagramme ArchiMate (le menu en donne la raison sous l'entrée).
 - Un type de fiche (ou de relation) sans association ArchiMate garde la forme (ou la flèche) standard sur un diagramme ArchiMate. Un administrateur peut l'associer dans le métamodèle.
 - Modifier plus tard une association ou la couleur d'un type de fiche ne repeint pas les diagrammes déjà dessinés. Lancez **Mettre à jour les formes et lignes ArchiMate** pour remettre un diagramme ArchiMate à jour avec l'association.
-- La [Layered Dependency View](reports.md#dependencies-report) et les rapports restent dans la notation propre à Turbo EA. Un diagramme créé depuis la vue avec son bouton **Créer un diagramme** peut l'être dans l'une ou l'autre notation.
+- La [vue des dépendances en couches](reports.md#dependencies-report) permet de comparer Standard, Studio 3.2 et Draw.io 4.0. Choisissez une destination prise en charge lors de la création. Les modèles natifs existants restent dans Studio.
 
 ArchiMate® est une marque déposée de The Open Group.
 
 ### Historique des versions {: #version-history }
+
+Restaurer une version Draw.io ne modifie que le dessin. Comparez les pages restaurées à l’inventaire et utilisez Sync séparément pour mettre à jour les liens si nécessaire.
 
 Chaque sauvegarde qui modifie le canevas est conservée comme une version du diagramme — le fichier entier, toutes les pages, avec sa vue en couleur, les champs affichés sur les fiches et sa notation. Les **20 dernières versions** sont conservées ; lorsqu'une sauvegarde en crée une 21e, la plus ancienne disparaît. Modifier uniquement le nom, la description ou les fiches liées ne crée pas de version. Modifier uniquement la vue en couleur ou les champs affichés sur les fiches non plus, mais cet état n'est pas perdu : la sauvegarde ou la restauration suivante le conserve d'abord comme une version à part entière, sans nom à côté. Les sauvegardes faites par un assistant IA via le [serveur MCP](../admin/mcp.md) sont aussi des versions et affichent une pastille **MCP**.
 

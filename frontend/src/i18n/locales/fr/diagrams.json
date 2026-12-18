@@ -11,6 +11,7 @@
   "archimatePicker.exampleLoadFailed": "Impossible de charger cet exemple. Réessayez, ou partez d'un modèle vierge.",
   "archimatePicker.nameRequired": "Saisissez un nom ci-dessus avant de choisir un point de vue.",
   "gallery.editDiagram": "Modifier le diagramme",
+  "gallery.emptyViewer": "Aucun diagramme pour le moment.",
   "gallery.empty": "Aucun diagramme pour le moment. Créez-en un pour commencer.",
   "gallery.linkedCards": "Fiches liées",
   "gallery.linkedCardsHelperText": "Lier à une ou plusieurs fiches (facultatif)",
@@ -297,10 +298,12 @@
   "versions.restore": "Restaurer",
   "versions.confirmTitle": "Restaurer la version {{version}} ?",
   "versions.confirmBody": "Le diagramme revient à cette version, toutes pages comprises. Son canevas actuel est conservé dans l'historique des versions : vous pouvez donc annuler cette action en restaurant cette version.",
+  "versions.confirmPending": "Examinez les fiches et relations en attente dans l’éditeur avant la synchronisation. Elles peuvent déjà exister dans l’inventaire.",
   "versions.confirmUnsaved": "Vos modifications non enregistrées dans l'éditeur seront perdues.",
   "versions.confirmRestore": "Restaurer",
   "versions.cancel": "Annuler",
   "versions.close": "Fermer",
   "versions.restored": "Version {{version}} restaurée.",
+  "versions.comparisonFailed": "Impossible de comparer le dessin restauré à l’inventaire. Sélectionnez Vérifier les mises à jour pour réessayer avant la synchronisation.",
   "versions.restoreFailed": "La version n'a pas pu être restaurée : {{error}}"
 }

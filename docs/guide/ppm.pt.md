@@ -387,7 +387,7 @@ As equipas costumam manter aqui a estrutura do projeto e a execução detalhada 
 
 A referência é mostrada como uma ligação que abre num novo separador: no cartão de uma tarefa no quadro e na coluna **Referência** do [diagrama de Gantt](#gantt-tab) — o nome de apresentação, quando existe, ou um ícone de ligação (passe o rato para ver o endereço). Clicar abre o item sem abrir a tarefa.
 
-É apenas uma ligação: o Turbo EA não se liga à outra ferramenta, não lê nem atualiza o item e não cria nada lá. Não faz parte do [relatório da iniciativa](#initiative-report) impresso e não é publicada num portal web. É diferente da extensão [Jira Todo Sync](../extensions/jira-todos.md), que espelha tarefas pendentes no Jira.
+A ligação abre o item externo num novo separador. O Turbo EA não lê nem atualiza esse item. A ligação não consta do [relatório da iniciativa](#initiative-report) impresso nem dos portais web.
 
 Os filtros de exibição (modo de visualização, filtro WBS, alternância de agrupamento) são mantidos na URL entre atualizações de página.
 

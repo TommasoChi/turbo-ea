@@ -81,6 +81,8 @@ Ein **Änderungsindikator-Punkt** erscheint auf der Überschrift der Registerkar
 
 Ihre Spaltenauswahl, das **Spaltenlayout** (Reihenfolge von links nach rechts, Breiten und angeheftete Spalten), aktiven Filter und die Sortierreihenfolge werden **automatisch im Browser gespeichert**. Wenn Sie zur Inventarseite zurückkehren, wird Ihre vorherige Konfiguration wiederhergestellt. Gespeicherte Ansichten (Lesezeichen) bewahren dieses vollständige Layout ebenfalls, sodass beim Wechseln zwischen Ansichten genau die von Ihnen konfigurierten Spalten — und in derselben Anordnung — wiederhergestellt werden, was beim Teilen einer aufgeräumten Ansicht mit Stakeholdern wichtig ist.
 
+**Spaltenbreiten** werden pro Spalte gemerkt. Ziehen Sie den rechten Rand einer Überschrift, um eine Spalte zu verbreitern oder zu verschmälern, oder doppelklicken Sie auf diesen Rand, um die Spalte an ihren Inhalt anzupassen; die Breite bleibt erhalten, wenn Sie den Kartentyp wechseln, Spalten ein- oder ausblenden, den Bearbeitungsmodus des Rasters einschalten, Spalten neu anordnen oder fixieren — und auch, wenn Sie später zurückkehren. Eine gespeicherte Ansicht speichert nur die Breiten, die ihr Autor gegenüber der Standardbreite einer Spalte geändert hat: Beim Öffnen werden diese angewendet, alle anderen Spalten behalten Ihre eigene Breite. Eine mit einer früheren Version gespeicherte Ansicht listet die Breite jeder Spalte auf; beim Öffnen werden nur die angewendet, die von der Standardbreite einer Spalte abweichen. **Zurücksetzen** → **Breiten zurücksetzen** in der Registerkarte **Spalten** (verfügbar, sobald Sie eine Spalte in der Größe geändert haben) setzt jede Spalte auf ihre Standardbreite zurück.
+
 ### Haupttabelle
 
 Das Inventar verwendet eine **AG Grid**-Datentabelle mit leistungsstarken Funktionen:
@@ -106,6 +108,7 @@ Das Inventar verwendet eine **AG Grid**-Datentabelle mit leistungsstarken Funkti
 - **Mehrfachauswahl** — Mehrere Zeilen für Massenoperationen auswählen
 - **Hierarchieanzeige** — Eltern-/Kind-Beziehungen werden als Brotkrumenpfade dargestellt
 - **Spaltenkonfiguration** — Spalten ein-/ausblenden und neu anordnen
+- **Den vollen Text sehen** — Ist eine Spalte für einen Namen, Pfad, Alias, eine Beschreibung oder einen anderen Textwert zu schmal, zeigt ein Tooltip beim Überfahren der Zelle den gesamten Text. Verbreitern Sie die Spalte, wenn Sie ihn auf dem Bildschirm brauchen: Ihre Breite wird gemerkt (siehe oben)
 - **Spalte fixieren** — Fahren Sie mit der Maus über eine Spaltenüberschrift und klicken Sie auf das Pin-Symbol, um die Spalte am linken Rand zu fixieren, sodass sie beim seitlichen Scrollen sichtbar bleibt. Ein erneuter Klick auf den Pin löst sie wieder. Jede Spalte trägt denselben Pin auch im Tab **Spalten** des Filterbereichs, sodass Sie eine Spalte fixieren können, ohne ihre Überschrift zu suchen. Fixierte Spalten werden pro Tabelle gespeichert, und dasselbe Bedienelement steht in jeder Datentabelle von Turbo EA zur Verfügung (Risikoregister, Entscheidungen, Compliance-Befunde, Benutzer, Ressourcen, Audit-Log, PML-Risikomanagement).
 - **Spalten neu anordnen** — Ziehen Sie eine Spaltenüberschrift, um die Spalte zu verschieben, oder öffnen Sie den Abschnitt **Spaltenreihenfolge** oben im Tab **Spalten** und ziehen Sie eine Zeile an ihrem Griff. Diese Liste *ist* die Reihenfolge der Tabelle, beide stimmen also immer überein, und fixierte Spalten stehen als eigene Gruppe voran, weil sie stets am Anfang angezeigt werden — lösen Sie dort den Pin einer Spalte, wenn Sie sie aus dieser Gruppe herausbewegen möchten. Der Griff funktioniert auch mit der Tastatur (Leertaste zum Aufnehmen, Pfeiltasten zum Verschieben, Leertaste zum Ablegen) und per Touch, sodass sich die Reihenfolge auch am Smartphone ändern lässt. Ihre Spaltenreihenfolge wird pro Tabelle gespeichert, in jeder Datentabelle von Turbo EA.
 
@@ -145,6 +148,8 @@ Tags, Beziehungen und das übergeordnete Element bieten jeweils einen Umschalter
 Wenn Sie für einen Beziehungstyp mit Details **Verknüpfung hinzufügen** wählen — etwa die Flussrichtung zwischen zwei Anwendungen, wie eine Organisation eine Anwendung nutzt, oder die Erstellen-/Lesen-/Aktualisieren-/Löschen-Kennzeichen an einem Datenobjekt —, zeigt der Dialog auch diese Felder. Was Sie festlegen, wird bei jeder hinzugefügten Verknüpfung gespeichert. Karten, die bereits mit einem gewählten Ziel verknüpft sind, erhalten die Details ebenfalls; ein erneutes **Verknüpfung hinzufügen** ist also der Weg, die Details bestehender Verknüpfungen zu aktualisieren. Ein leer gelassenes Detail bleibt unverändert.
 
 Das Eingabeelement richtet sich nach dem Feldtyp: Ein Mehrfachauswahlfeld zeigt seine Optionen mit Kontrollkästchen, ein Ja/Nein-Feld eine Ja/Nein-Liste, ein Datumsfeld eine Datumsauswahl. Bleibt der Wert leer – bei einem Ja/Nein-Feld **Keine** –, wird das Feld auf allen ausgewählten Karten geleert. Per Formel berechnete Felder sowie Kostenfelder, für die Ihnen die Berechtigung zum Ansehen oder Bearbeiten fehlt, werden nicht angeboten. Im Raster sind Kostenzellen nur bearbeitbar, wenn Ihre Rolle die Berechtigung **Kosten bearbeiten** besitzt, und eine Karte, deren Kosten Sie nicht bearbeiten dürfen, behält ihren gespeicherten Wert; eine Stakeholder-Rolle, die Kosten auf einer Karte bearbeitet, tut dies von der Kartenseite aus.
+
+Wenn Sie den Freigabestatus auf **Genehmigt** setzen, gelten dieselben Prüfungen wie bei der Freigabe einer einzelnen Karte (siehe [Was eine Freigabe blockieren kann](card-details.md#what-can-block-approval)). Nur Karten, die Sie freigeben dürfen und die die Anforderungen erfüllen, werden freigegeben. Für jede andere Karte bleibt der Dialog geöffnet und nennt den Grund: fehlende Beziehungen, fehlende Tag-Gruppen, leere Pflichtfelder oder eine Datenqualität unter dem Mindestwert des Kartentyps.
 
 ### Hierarchie umstrukturieren { #mass-edit-parent }
 
@@ -313,7 +318,9 @@ Die Aufteilung ist einfach und kennt keine Ausnahme: **Das Kartenblatt sagt, wel
 
 Karten werden über den **Namen** identifiziert, sofern dieser innerhalb des Typs eindeutig ist, ansonsten über den vollen **`parent_path`**. Eine Beziehungszelle kann z. B. `NexaCore ERP` direkt enthalten, wenn nur eine Application diesen Namen trägt; bei mehrdeutigem Namen verwenden Sie `Sales / Customer Mgmt / CRM`.
 
-Der Import vergleicht die Datei mit dem gesamten Inventar, nicht mit dem, was das Raster anzeigt; Filter, Suche oder Ansicht des Rasters ändern daher nicht, welche Karten als bereits vorhanden erkannt werden. Eine archivierte Karte wird wie jede andere über ihre `id` zugeordnet und bleibt archiviert; die Vorschau warnt, wenn die Datei eine solche Karte ändert.
+Dieselbe Reihenfolge gilt beim Abgleich von Kartenaktualisierungen: Zeilen mit einer UUID in der Spalte `id` aktualisieren diese Karte; Zeilen ohne `id` werden anhand von `(type, parent_path, name)` zugeordnet; nicht zugeordnete Zeilen ergeben neue Karten.
+
+Rasterfilter, Suche und gespeicherte Ansichten ändern den Importabgleich nicht. Wenn eine ausdrücklich angegebene Karten-ID oder übergeordnete Karte auf eine Karte verweist, auf die Sie keinen Zugriff haben, wird der gesamte Excel-Import angehalten, bevor eine Zeile gespeichert wird. Eine archivierte Karte wird wie jede andere anhand ihrer `id` zugeordnet und bleibt archiviert; die Vorschau warnt bei Änderungen.
 
 #### Eindeutigkeit unter Geschwistern
 
@@ -383,3 +390,11 @@ Klicken Sie in der Werkzeugleiste auf **Export**. Der aktuelle Grid-Filter besti
 Sie können im Export-Menü auch **Aktuelle Ansicht exportieren** wählen — eine flache Einzelblatt-Momentaufnahme, die genau das Angezeigte abbildet (nur die sichtbaren Spalten, in ihrer aktuellen Reihenfolge, für die gefilterten Zeilen). Sie ist zum Teilen gedacht und **nicht für den Reimport geeignet**. Wenn die Beziehungsspalten noch geladen werden, wartet der Export darauf – sie können also nie leer bleiben.
 
 Eine Excel-Zelle fasst höchstens 32.767 Zeichen. Ist ein Wert länger — etwa eine sehr lange Beschreibung oder eine Karte mit rund tausend Beziehungen eines Typs —, bricht der Export ab und nennt die Karte und die Spalte, statt eine fehlerhafte Datei zu schreiben.
+
+### Hinweise zum erneuten Import
+
+- Bearbeiten Sie die Arbeitsmappe in Excel, speichern Sie sie als `.xlsx` und importieren Sie sie erneut. Karten werden anhand von `(type, parent_path, name)` zugeordnet, auch ohne die Spalte `id`.
+- Eine Umbenennung unterbricht den namensbasierten Abgleich. Lassen Sie die Spalte `id` gefüllt, wenn Sie in derselben Arbeitsmappe umbenennen und erneut importieren.
+- Neue Karten, die einander referenzieren (Eltern-Kind oder Quelle-Ziel einer Beziehung), funktionieren in beliebiger Reihenfolge: Der Server sortiert vor dem Anwenden topologisch.
+- **Nur `name` und `type` sind zum Erstellen einer Karte erforderlich.** Im Metamodell als erforderlich markierte Felder, auch bei Provider und anderen Typen, blockieren den Import nicht. Die Karte wird erstellt und Lücken erscheinen in ihrer Datenqualität, statt stillschweigend übersprungen zu werden.
+- **Ein `/` in der eigenen Spalte `name` einer Karte muss nicht maskiert werden.** Maskierung (`\/` für Schrägstrich, `\\` für Backslash) ist nur beim Referenzieren in `parent_path`, `rel:<key>`, `source_ref` oder `target_ref` nötig, wo `/` der Pfadtrenner ist. Auch dort gilt ein nicht maskierter `/` als Teil des Namens, wenn keine Karte auf dem bezeichneten Pfad liegt.

@@ -431,11 +431,9 @@ Vengono eseguiti altri tre controlli senza che li richiediate:
 
 ## Leggere i risultati di un'esecuzione manuale
 
-Eseguire un calcolo dall'elenco lo valuta per ogni scheda del tipo di destinazione e riferisce
-che cosa è successo, non solo quante schede sono state elaborate. Vengono eseguiti solo i calcoli
-**attivi**: il pulsante **Ricalcola** non è disponibile sulla riga di uno inattivo, e un'esecuzione su
-un tipo di scheda senza calcoli attivi indica che nulla è stato ricalcolato invece di riportare un
-risultato. **Vedi dettagli** nel banner del risultato apre il dettaglio:
+Un’esecuzione manuale valuta i calcoli attivi sulle schede disponibili all’utente. Un calcolo inattivo non offre l’azione **Ricalcola**. Se non ci sono schede attive nel perimetro, il risultato indica che non erano disponibili schede. Se non è stata eseguita alcuna formula, verificate se le regole sono attive e se i campi di destinazione devono ancora essere compilati. Una regola che compila solo i campi vuoti può saltare tutte le schede se quei campi hanno già valori.
+
+Solo le schede modificate da una formula richiedono un nuovo punteggio di qualità dei dati. Selezionate **Mostra dettagli** nel risultato per vedere il riepilogo.
 
 * **Un blocco per calcolo**, con il numero di schede calcolate senza errori e quelle non
   riuscite. Tutti i calcoli attivi del tipo vengono eseguiti insieme, quindi è questo a indicare

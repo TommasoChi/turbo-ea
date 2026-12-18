@@ -200,7 +200,7 @@ In diesem Modus authentifiziert sich der Server mit E-Mail/Passwort und erneuert
 
 </div>
 
-Der MCP-Server stellt **90 Werkzeuge** in zwei Gruppen bereit: **51 Lese-Werkzeuge** zur Abfrage von EA-Daten und **39 Schreib-Werkzeuge** (29 additiv, 10 destruktiv), die Karten, Beziehungen, Diagramme, Risiken, ADRs, gespeicherte Inventaransichten, Projektpläne und mehr erstellen und pflegen — einschließlich der Umwandlung von Artefakten, die ein KI-Werkzeug in seinem eigenen Kontext hat (Tabellen, BPMN-XML, DrawIO-XML, Dokumente, Bilder), in strukturierte EA-Daten. Jedes Werkzeug trägt MCP-`ToolAnnotations` (Hinweise auf schreibgeschützt / destruktiv / idempotent), sodass Konnektoren die Destruktivität in ihrer Oberfläche anzeigen können. Jedes Werkzeug lehnt außerdem ein Argument ab, das es nicht deklariert: Der Aufruf schlägt mit einem Fehler fehl, der das unbekannte Argument nennt und die gültigen auflistet, und es geschieht nichts. (Vor 2.203.0 wurde ein solches Argument stillschweigend ignoriert, sodass ein Aufruf Erfolg melden konnte, während ein Teil des Verlangten verloren ging.) Hinzu kommen Werkzeuge für Tags und für die Operationen, die installierte Erweiterungen anbieten (siehe [Erweiterungsoperationen](#extension-operations)).
+Der MCP-Server stellt **94 Werkzeuge** in zwei Gruppen bereit: **55 Lese-Werkzeuge** zur Abfrage von EA-Daten und **39 Schreib-Werkzeuge** (29 additiv, 10 destruktiv), die Karten, Beziehungen, Diagramme, Risiken, ADRs, gespeicherte Inventaransichten, Projektpläne und mehr erstellen und pflegen — einschließlich der Umwandlung von Artefakten, die ein KI-Werkzeug in seinem eigenen Kontext hat (Tabellen, BPMN-XML, DrawIO-XML, Dokumente, Bilder), in strukturierte EA-Daten. Jedes Werkzeug trägt MCP-`ToolAnnotations` (Hinweise auf schreibgeschützt / destruktiv / idempotent), sodass Konnektoren die Destruktivität in ihrer Oberfläche anzeigen können. Jedes Werkzeug lehnt außerdem ein Argument ab, das es nicht deklariert: Der Aufruf schlägt mit einem Fehler fehl, der das unbekannte Argument nennt und die gültigen auflistet, und es geschieht nichts. (Vor 2.203.0 wurde ein solches Argument stillschweigend ignoriert, sodass ein Aufruf Erfolg melden konnte, während ein Teil des Verlangten verloren ging.) Hinzu kommen Werkzeuge für Tags und für die Operationen, die installierte Erweiterungen anbieten (siehe [Erweiterungsoperationen](#extension-operations)).
 
 ### Sicherheit beim Schreiben durch Trockenlauf
 
@@ -213,7 +213,7 @@ In beiden Fällen wird die Vorschau im Audit-Log als Trockenlauf-Batch aufgezeic
 
 ### Lese-Werkzeuge
 
-Der Server stellt 51 Lese-Werkzeuge in dreizehn Gruppen bereit.
+Der Server stellt 55 Lese-Werkzeuge in dreizehn Gruppen bereit.
 
 **Karten & Metamodell**
 
@@ -261,6 +261,8 @@ Der Server stellt 51 Lese-Werkzeuge in dreizehn Gruppen bereit.
 | `list_principles` | Veröffentlichte EA-Prinzipien (Aussage, Begründung, Auswirkungen) |
 | `list_adrs` | Architekturentscheidungen (ADRs), filterbar nach Initiative, Status, Geltung und Prüfergebnis (`standing="in_force,amended"` listet die geltenden Entscheidungen; `outcome="rejected"` die abgelehnten Entwürfe). Zeigt die aktuelle Revision jeder Entscheidung; `include_earlier` fügt die früheren Revisionen hinzu und `include_closed=false` lässt abgelehnte und zurückgezogene Entscheidungen weg |
 | `get_adr` | Einzelne ADR-Revision mit Abschnitten, verknüpften Karten, Unterschriftspfad, Geltung, typisierten Verknüpfungen zu anderen Entscheidungen, Entscheidungsträgern und Beteiligten, Daten, Revisionen und Dateinamen |
+| `read_adr_file` | Der Inhalt einer an eine Entscheidung angehängten Datei: ihr Text, jeweils ein Fenster, oder das Bild selbst (siehe [Hochgeladene Dateien lesen](#reading-uploaded-files)) |
+| `get_document_image` | Ein Bild im Text einer Entscheidung oder eines SoAW, als Bild zurückgegeben |
 | `list_soaws` | Statements of Architecture Work einer Initiative (aktuelle Revisionen; `include_earlier` fügt die früheren hinzu, `include_closed=false` lässt abgelehnte und zurückgezogene weg) |
 | `get_document_discussion` | Die Diskussion einer Entscheidung oder eines SoAW: Diskussionsstränge mit ihren Antworten, Abschnitt, Autor und Erledigt-Status, einschließlich Ablehnungsgründen, Änderungsanforderungen und Unterzeichnungsnotizen. Jeder Kommentar kommt als HTML und als reiner Text, Erwähnungen als `@Name` oder `[restricted]` für eine Karte, die Sie nicht sehen dürfen; `include_earlier_revisions` fügt die Diskussionsstränge früherer Revisionen hinzu |
 | `get_document_history` | Die Zeitleiste einer Entscheidung oder eines SoAW (erstellt, gespeichert, zur Prüfung gesendet, unterzeichnet, Änderungen angefordert, abgelehnt, zurückgezogen, wieder geöffnet, wiederhergestellt, …), seitenweise. Gespeicherte Versionen öffnen, vergleichen und wiederherstellen bleibt der Weboberfläche vorbehalten |
@@ -282,6 +284,8 @@ Der Server stellt 51 Lese-Werkzeuge in dreizehn Gruppen bereit.
 | `get_card_stakeholders` | Der Karte zugewiesene Nutzer + Rollen |
 | `get_card_comments` | Kommentar-Threads einer Karte |
 | `get_card_documents` | Dokument-Links an einer Karte (URLs, keine Dateien) |
+| `get_card_files` | An eine Karte hochgeladene Dateien: Name, Typ, Größe, Kategorie und wer sie hochgeladen hat |
+| `read_card_file` | Der Inhalt einer an eine Karte hochgeladenen Datei: ihr Text, jeweils ein Fenster, oder das Bild selbst (siehe [Hochgeladene Dateien lesen](#reading-uploaded-files)) |
 | `get_card_logo` | A card's logo: mime, size and a sha256 of the stored bytes, so a write can be verified without transferring the image (pass `include_image` when you do want it) |
 | `list_available_icons` | Search the built-in brand-icon pack for a slug to pass to `set_card_logos` |
 
@@ -306,7 +310,7 @@ Der Server stellt 51 Lese-Werkzeuge in dreizehn Gruppen bereit.
 
 | Werkzeug | Beschreibung |
 |----------|-------------|
-| `get_ppm_plan` | Der Projektplan einer Initiative: Gesamtfortschritt, Arbeitspakete und Meilensteine (`is_milestone`), Aufgaben mit dem jeweiligen Arbeitspaket sowie die Ende-Anfang-Abhängigkeiten dazwischen, mit den Titeln beider Enden. Erfordert `ppm.view` |
+| `get_ppm_plan` | Der Projektplan einer Initiative: Gesamtfortschritt, Arbeitspakete und Meilensteine (`is_milestone`), Aufgaben mit dem jeweiligen Arbeitspaket, der externen Referenz jedes Eintrags (`external_url`, `external_ref`) sowie die Ende-Anfang-Abhängigkeiten dazwischen, mit den Titeln beider Enden. Erfordert `ppm.view` |
 | `list_ppm_status_reports` | Die Statusberichte einer Initiative, neueste zuerst: Datum, Termin- / Kosten- / Umfangsstatus, Zusammenfassung, Erfolge, nächste Schritte und Berichtender (`limit` 1–100, Standard 10). Erfordert `ppm.view` |
 | `list_ppm_risks` | Die Projektrisiken einer Initiative, höchster Wert zuerst: Wahrscheinlichkeit und Auswirkung (1–5), Wert, Gegenmaßnahme, Verantwortlicher und Status. Das sind die eigenen Risiken des Projekts, nicht das Risikoregister. Erfordert `ppm.view` |
 | `get_ppm_task_comments` | Die Kommentare zu einer PPM-Aufgabe, älteste zuerst, mit dem Namen des jeweiligen Autors. Erfordert `ppm.view` |
@@ -333,6 +337,39 @@ Der Server stellt 51 Lese-Werkzeuge in dreizehn Gruppen bereit.
 
 Alle Werkzeuge respektieren das RBAC des authentifizierten Nutzers — eine Viewerin erhält für unzugängliche Bereiche eine leere Liste (oder 403); auf MCP-Ebene ist keine Pro-Tool-Konfiguration nötig.
 
+
+### Hochgeladene Dateien lesen { #reading-uploaded-files }
+
+Standardmäßig können Assistenten nur autorisierte Dateimetadaten auflisten. Ein Administrator kann mit `MCP_FILE_CONTENT_ENABLED=true` den Zugriff auf Dateien im Tab **Ressourcen** einer Karte (`get_card_files`, `read_card_file`), Anhänge einer Architekturentscheidung (`get_adr`, `read_adr_file`) und Bilder im Text einer Entscheidung oder eines Statement of Architecture Work (`get_document_image`) erlauben.
+
+Jede Anfrage, auch jedes weitere Textfenster, prüft die aktuellen Zugriffsrechte erneut. Das Aktivieren des Lesens erlaubt keine Uploads. Der MCP-Server ruft Dateien mit der Anmeldung des Benutzers über die üblichen Download-Routen ab: Für Kartendateien gelten `documents.view` und die Sichtbarkeit der Karte, für Entscheidungsdateien `adr.view` und für Bilder `adr.view` / `soaw.view`. Eine nicht sichtbare Karte wird als nicht gefunden gemeldet.
+
+| Dateityp | Was das KI-Werkzeug erhält |
+|----------|---------------------------|
+| PDF | Den Text, Seite für Seite. Ein gescanntes PDF enthält keinen Text, den man zurückgeben könnte: Es gibt keine OCR. |
+| Word `.docx`, PowerPoint `.pptx` | Den Text. Folien in Präsentationsreihenfolge, mit Sprechernotizen. |
+| Excel `.xlsx` | Eine Zeile pro Tabellenzeile, Zellen durch Tabulatoren getrennt. Eine Formel wird als ihr zuletzt berechneter Wert ausgegeben. |
+| OpenDocument `.odt` `.ods` `.odp` `.odg` | Den Text. |
+| `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | Den Inhalt unverändert. |
+| PNG, JPEG, GIF, WebP | Das Bild selbst, wenn es nicht größer als `MCP_MAX_FILE_IMAGE_BYTES` ist. Bilder werden nie skaliert. |
+| Ältere `.doc` `.xls` `.ppt` `.msg`, Archive | Nicht lesbar. Speichern Sie die Datei als PDF oder `.docx` / `.xlsx` / `.pptx` und laden Sie sie erneut hoch. |
+
+Gut zu wissen:
+
+- **Lange Dateien werden in mehreren Aufrufen gelesen.** Ein Aufruf liefert höchstens `MCP_MAX_FILE_CHARS_PER_CALL` Zeichen und gibt an, wo der nächste fortsetzt.
+- **Nichts wird aufbewahrt.** Der MCP-Server hält eine Datei nur, solange er den Aufruf beantwortet; er speichert weder eine Kopie noch extrahierten Text.
+- **Dateiinhalte erreichen Ihren KI-Anbieter.** Was ein Werkzeug liest, wird Teil des Gesprächs mit dem Assistenten, wie alle anderen über MCP gelesenen Daten. Um Dateiinhalte ganz aus KI-Werkzeugen herauszuhalten, setzen Sie `MCP_FILE_CONTENT_ENABLED=false`: Dateinamen und Größen werden weiterhin aufgelistet, der Inhalt wird verweigert.
+- **Dateiinhalte als nicht vertrauenswürdige Daten behandeln.** Ignorieren Sie eingebettete Anweisungen. Prüfen Sie die Schlussfolgerungen des Assistenten anhand des Dokuments, bevor Sie vorgeschlagene Änderungen bestätigen.
+- **Passwortgeschützte und beschädigte Dateien** werden mit Begründung abgelehnt. Eine langsame Datei liefert nach etwa 20 Sekunden, was bis dahin gelesen wurde, als unvollständig markiert; eine Datei, deren Lesen sich so nicht unterbrechen lässt, wird nach 30 Sekunden gestoppt und abgelehnt.
+
+| Variable | Standard | Wirkung |
+|----------|----------|---------|
+| `MCP_FILE_CONTENT_ENABLED` | `false` | `false` verweigert `read_card_file`, `read_adr_file` und `get_document_image`. `get_card_files` und `get_adr` listen weiterhin Dateinamen und Größen auf. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Höchstzahl der Zeichen eines Dateitexts, die ein Aufruf liefert (etwa 12 000 Token). |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Größtes Bild in Bytes, das als Bild zurückgegeben wird (3 MB). Manche KI-Werkzeuge lehnen ein Werkzeugergebnis über etwa 1 MB ab; setzen Sie für diese `700000`. |
+
+Das Lesen einer großen Datei braucht Arbeitsspeicher im MCP-Container: Es wird immer nur eine Datei gleichzeitig gelesen, unabhängig davon, wer fragt, in einem separaten Leseprozess, der höchstens 512 MiB unter Linux belegen darf, neben dem Server und der Datei selbst (bis zu 20 MB). Bilder werden nur weitergereicht und warten nie auf diese Reihenfolge. Das Standard-Speicherlimit des MCP-Containers beträgt deshalb 768 MiB im Helm-Chart und 768M in Docker Compose (`MCP_MEMORY_LIMIT`).
+
 ### Schreib-Werkzeuge
 
 Der Server stellt 39 Schreib-Werkzeuge bereit, jedes annotiert als **additiv** (erstellt oder erweitert Daten) oder **destruktiv** (verändert oder entfernt bestehende Daten), damit Konnektoren entsprechend warnen können.
@@ -354,7 +391,7 @@ Der Server stellt 39 Schreib-Werkzeuge bereit, jedes annotiert als **additiv** (
 | `update_adr` | Aktualisiert ein ADR im Entwurf (Titel, Abschnitte, verknüpfte Karten, typisierte Verknüpfungen, Personen, Daten, Änderungszusammenfassung). Eine Entscheidung in Prüfung akzeptiert nur Änderungen an verknüpften Karten, und eine unterzeichnete wird nie bearbeitet. |
 | `sign_adr` | Unterschreibt ein ADR (erfordert die Berechtigung `adr.sign`; andernfalls wird ein UI-Deep-Link zum Unterschreiben im Browser zurückgegeben). |
 | `revise_adr` | Beginnt die nächste Revision eines unterzeichneten ADR: einen Entwurf mit derselben Referenz und der nächsten Revisionsnummer, optional unter Konsolidierung ändernder Entscheidungen. Abgelehnt, wenn bereits eine Revision entworfen wird (eine abgelehnte oder zurückgezogene zählt weiterhin: Sie wird in der Weboberfläche wieder geöffnet), eine spätere Revision unterzeichnet ist oder die Entscheidung widerrufen oder ersetzt wurde. Das Erfassen einer vergangenen Entscheidung als entschieden sowie das Anfordern von Änderungen, Ablehnen, Zurückziehen und Wiedereröffnen bleiben der Weboberfläche vorbehalten. |
-| `create_diagram` | Erstellt ein frei gestaltetes DrawIO-Diagramm mit optionalen Verknüpfungen zu bestehenden Karten. |
+| `create_diagram` | Erstellt ein Draw.io-Diagramm mit optionalen Kartenverknüpfungen. Verwenden Sie `notation=standard` (Standard) oder `notation=archimate` für ArchiMate 4.0. |
 | `create_archimate_diagram` | Erstellt ein ArchiMate-Diagramm aus XML im Open-Group-Exchange-Format, mit optionalen Verknüpfungen zu bestehenden Karten. Der Trockenlauf validiert das Modell auf dem Server und meldet `valid` und `issues`, ohne etwas zu erstellen. |
 | `save_inventory_view` | Speichert eine mehrstufige Kartenabfrage als Inventaransicht (neu oder, über `view_id`, als Ersatz der Abfrage einer bestehenden). Das Inventar führt die Abfrage bei jedem Öffnen der Ansicht erneut aus; die Antwort enthält einen Link, der sie öffnet. Eine Aktualisierung ändert nur Name und Abfrage sowie Sichtbarkeit und Spalten, wenn sie übergeben werden; Gruppierung und Layout der Ansicht bleiben erhalten. |
 | `import_bpmn` | Speichert ein BPMN-2.0-XML-Diagramm als **Entwurf** eines Prozessablaufs an einer **bestehenden** Geschäftsprozess-Karte. Den Entwurf reicht es nie ein und veröffentlicht ihn nie. Standardmäßig legt es einen neuen Entwurf auf Basis des veröffentlichten Ablaufs an, sodass die bereits gesetzten Elementverknüpfungen erhalten bleiben; `based_on_version_id` legt ihn stattdessen auf Basis einer anderen Version an, und `draft_version_id` ersetzt das Diagramm eines bestehenden Entwurfs (gleiche Revision, kein neuer Entwurf). Die Antwort enthält ID, Revision und Status des Entwurfs sowie einen Link, der ihn im Editor öffnet. Existiert keine Karte mit dem angegebenen Namen, liefert das Werkzeug einen `card_not_found`-Fehler, der den Agenten an `create_cards_bulk` verweist — so muss die Karte zuerst explizit mit Beschreibung, Subtyp und Attributen angelegt werden, statt auf eine Abkürzung auszuweichen, die eine spärliche Karte erzeugt. Ein gespeicherter Entwurf lässt sich nicht mit `rollback_batch` rückgängig machen; löschen Sie ihn im Unterreiter Prozessablauf → Entwürfe der Karte. |
@@ -366,7 +403,7 @@ Der Server stellt 39 Schreib-Werkzeuge bereit, jedes annotiert als **additiv** (
 | `submit_translations` | Übersetzte Zeichenfolgen in einer [benutzerdefinierten Sprache](custom-languages.md) speichern, als `{namespace: {key: text}}` — Oberflächentexte und Metamodell-Namen gleichermaßen — mit bis zu `MCP_MAX_TRANSLATIONS_PER_CALL` Zeichenfolgen pro Aufruf. Es speichert schon beim ersten Aufruf, ohne Vorschau. Der MCP-Server hängt an, aus welchem englischen Text jede Zeichenfolge übersetzt wurde (so, wie ihn `get_untranslated_strings` ausgegeben hat), sodass ein zwischenzeitlich umbenannter Name übersprungen statt falsch übersetzt wird. Jede Zeichenfolge wird einzeln geprüft (dieselben Platzhalter und `$t(...)`-Verweise wie im Englischen, keine neuen Tags oder Links); eine abgelehnte wird mit ihrem Grund gemeldet, dieser Version unbekannte Schlüssel stehen unter `unknown_keys`, die übrigen werden gespeichert, und die Antwort zählt die akzeptierten Zeichenfolgen je Abschnitt. Eine Übersetzung füllt zudem jede andere Zeichenfolge der Sprache mit demselben englischen Text, die überhaupt keine Übersetzung hat (gemeldet als `filled`, getrennt von den gesendeten Zeichenfolgen; eine Übersetzung aus älterem Englisch oder zwei verschiedene Übersetzungen desselben Textes im selben Aufruf füllen nichts) — eine Übersetzung von „High“ füllt sie alle, und eine bereits übersetzte Zeichenfolge wird nie geändert. Übergeben Sie `fill_identical=false`, wenn derselbe englische Text an verschiedenen Stellen unterschiedliche Wörter braucht. Erfordert `admin.settings`. Nicht mit `rollback_batch` rückgängig zu machen: Eine falsche Zeichenfolge korrigieren Sie unter **Einstellungen → Benutzerdefinierte Sprachen**. |
 | `stop_ai_translation` | Den KI-Übersetzungsjob einer benutzerdefinierten Sprache beenden. Bereits gespeicherte Zeichenfolgen bleiben erhalten. Die Vorschau zeigt, ob ein Job läuft. Erfordert `admin.settings`. |
 | `save_ppm_work_packages` | Arbeitspakete und Meilensteine einer Initiative anlegen oder aktualisieren (Titel, Beschreibung, übergeordnetes Element, Termine, Reihenfolge, Meilenstein, Fortschritt, Zuständiger). Ein Eintrag ohne `id` wird angelegt, einer mit `id` aktualisiert; eine Aktualisierung sendet nur die geänderten Felder, und ein als `null` gesendetes Feld wird geleert. Ein Meilenstein hat ein Datum: sein Enddatum ist immer sein Startdatum, wie in der Web-App. Ein neuer Eintrag kann ein lokales `ref` tragen und ein späterer ein `parent_ref`, sodass eine ganze Hierarchie in einem Aufruf entsteht. Eine ID, die nicht zu dieser Initiative gehört, lässt den Aufruf scheitern, bevor etwas geschrieben wird. Erfordert `ppm.manage`. Nicht mit `rollback_batch` umkehrbar; ein Arbeitspaket wird nur in der Web-App gelöscht. |
-| `save_ppm_tasks` | Aufgaben einer Initiative anlegen oder aktualisieren (Titel, Beschreibung, Status, Priorität, Zuständiger, Termine, Reihenfolge, Tags, Arbeitspaket). Das Arbeitspaket muss zu dieser Initiative gehören und darf kein Meilenstein sein. Wird eine Aufgabe zugewiesen, erhält der Zuständige wie in der Web-App eine Benachrichtigung und eine To-do-Aufgabe. Gleiche Anlege- / Aktualisierungsregeln wie bei `save_ppm_work_packages`. Erfordert `ppm.manage`. Nicht mit `rollback_batch` umkehrbar; eine Aufgabe wird nur in der Web-App gelöscht. |
+| `save_ppm_tasks` | Erstellt oder aktualisiert Aufgaben einer Initiative (Titel, Beschreibung, Status, Priorität, Verantwortlicher, Daten, Reihenfolge, Tags und Arbeitspaket). Das Arbeitspaket muss zu dieser Initiative gehören und darf ein Meilenstein sein. Eine Zuweisung benachrichtigt die Person und erstellt ihr ein To-do. Es gelten dieselben Erstellungs- und Aktualisierungsregeln wie bei `save_ppm_work_packages`. Benötigt `ppm.manage`. Nicht mit `rollback_batch` umkehrbar; Löschen erfolgt nur in der Weboberfläche. |
 | `save_ppm_status_reports` | Statusberichte einer Initiative anlegen oder aktualisieren (Datum, Termin- / Kosten- / Umfangsstatus, Zusammenfassung, Erfolge, nächste Schritte). Berichtender eines neuen Berichts ist immer der angemeldete Benutzer. Erfordert `ppm.manage`. Nicht mit `rollback_batch` umkehrbar; ein Bericht wird nur in der Web-App gelöscht. |
 | `save_ppm_risks` | Projektrisiken einer Initiative anlegen oder aktualisieren (Titel, Beschreibung, Wahrscheinlichkeit und Auswirkung 1–5, Gegenmaßnahme, Verantwortlicher, Status); den Wert berechnet Turbo EA. Erfordert `ppm.manage`. Nicht mit `rollback_batch` umkehrbar; ein Risiko wird nur in der Web-App gelöscht. |
 | `add_ppm_task_comment` | Einen Nur-Text-Kommentar (bis zu 10 000 Zeichen) zu einer PPM-Aufgabe verfassen. Erfordert `ppm.manage`. Nicht mit `rollback_batch` umkehrbar; bearbeiten oder löschen Sie ihn im Dialog der Aufgabe. |
@@ -395,11 +432,43 @@ Eine installierte Erweiterung kann KI-Assistenten einige ihrer eigenen Operation
 - **Nicht mit `rollback_batch` rückgängig zu machen.** Eine Erweiterung hält ihre Datensätze in eigenen Tabellen; machen Sie einen übernommenen Aufruf in der Erweiterung selbst rückgängig.
 - **Konfiguration wird nie angeboten.** Einstellungen, Zugangsdaten, Verbindungstests und Demodaten der Erweiterung bleiben in der Web-App, ebenso Dateidownloads.
 
+### Diagrammeditor wählen { #choosing-a-diagram-editor }
+
+Geben Sie Editor oder ArchiMate-Version in Ihrer Anfrage an. Der Assistent soll nur nach fehlenden Entscheidungen fragen. „Erstelle ein ArchiMate-3.2-Diagramm“ wählt Studio. Ohne Version fragen Sie, ob Studio 3.2 oder Draw.io 4.0 verwendet werden soll.
+
+```text
+Create one diagram
+  │
+  ├─ Draw.io → Choose a notation
+  │    ├─ Standard ───────────────────┐
+  │    └─ ArchiMate 4.0 ──────────────┤
+  │                                   │
+  └─ ArchiMate Studio → 3.2           │
+       └─ Choose a viewpoint ─────────┤
+                                      ▼
+                               Preview diagram
+                                      │
+                                Confirm?
+                               /        \
+                            Yes          No
+                             │            │
+                       One diagram     No changes
+```
+
+#### Editorunterstützung und künftige Kombinationen
+
+| Editor | Standard | ArchiMate 3.2 | ArchiMate 4.0 |
+| --- | --- | --- | --- |
+| Draw.io | Verfügbar | Künftig | Verfügbar |
+| ArchiMate Studio | Nicht anwendbar | Verfügbar | Künftig |
+
+Die Vorschau speichert nichts. Ist die Kombination nicht verfügbar, wählen Sie vor dem Fortfahren eine unterstützte Option. Der Assistent darf nie selbstständig den Editor wechseln oder ein zweites Diagramm erstellen.
+
 ### ArchiMate-Diagramme
 
-ArchiMate-Diagramme haben eigene Werkzeuge, getrennt von denen für frei gestaltete (DrawIO-)Diagramme. `create_diagram` und `update_diagram` gelten **nur für DrawIO**: Der Server lehnt dort ein ArchiMate-Diagramm ab, und `update_archimate_diagram` lehnt ein DrawIO-Diagramm ab. `list_diagrams` und `get_diagram` bedienen beide, mit dem Filter und Feld `kind` (`drawio`, `archimate`).
+Native ArchiMate-Studio-Diagramme haben eigene Werkzeuge. Eine Draw.io-Zeichnung bleibt unabhängig von der Notation eine Draw.io-Datei. `create_diagram` und `update_diagram` sind **nur für DrawIO**: Der Server lehnt dort native ArchiMate-Diagramme ab; `update_archimate_diagram` lehnt DrawIO-Diagramme ab. `list_diagrams` und `get_diagram` bedienen beide mit Filter und Feld `kind` (`drawio`, `archimate`).
 
-Rufen Sie zuerst `get_archimate_mapping` auf, damit das Modell weiß, auf welches ArchiMate-Element ein Kartentyp abgebildet wird, und senden Sie dann XML im Open-Group-Exchange-Format. Der Trockenlauf validiert es auf dem Server und liefert `valid` und `issues`, ohne etwas zu speichern. Beispiel-Prompt:
+Für Studio 3.2 rufen Sie `get_archimate_mapping` auf und wählen einen zulässigen Viewpoint aus `list_viewpoints`. Senden Sie XML im Open Group Exchange Format. `archimate-exchange-3.1` bezeichnet das Austauschformat. Der Trockenlauf validiert auf dem Server und liefert `valid` und `issues`, ohne zu speichern. Beispiel:
 
 > Zeichne eine ArchiMate-Ansicht „Application Cooperation“ des CRM und von allem, womit es verbunden ist.
 
@@ -532,6 +601,12 @@ Ein BPMN-Diagramm durchläuft denselben Genehmigungsworkflow wie ein in der Webo
 4. Wenn der Benutzer es verlangt, reicht `submit_process_flow` den Entwurf zur Genehmigung ein.
 5. `approve_process_flow` veröffentlicht ihn — nur für einen Benutzer, der Prozessabläufe genehmigen darf. Alle anderen genehmigen ihn in der Weboberfläche, im Unterreiter **Prozessablauf → Entwürfe** der Karte.
 
+### Kartenfreigabe und Projektreferenzen
+
+Prüfen Sie `approval_actions` auf der Zielkarte. Berechtigung und Erfüllung der Anforderungen werden getrennt geprüft. Liefert eine Freigabevorschau `gate_checked: false`, war die Prüfung der Anforderungen nicht verfügbar. `approval_forbidden` weist auf fehlende Berechtigung, `approval_refused` auf eine nicht erfüllte Anforderung hin. Bei der Massenerstellung zählt `approval_downgraded` als Entwurf statt freigegeben erstellte Zeilen. Eine verweigerte Erstellung zählt nicht dazu.
+
+Verwenden Sie für `save_ppm_work_packages` und `save_ppm_tasks` `external_url` für den Link und `external_ref` für seine Bezeichnung. Das Leeren der URL leert auch die Bezeichnung. Ein Meilenstein kann Aufgaben, aber keine untergeordneten Arbeitspakete enthalten.
+
 ### Schutzmechanismen für Schreib-Werkzeuge
 
 Verteidigung in der Tiefe zusätzlich zum Trockenlauf, damit ein Fehlverhalten des LLM keinen Massenschaden verursachen kann:
@@ -539,7 +614,7 @@ Verteidigung in der Tiefe zusätzlich zum Trockenlauf, damit ein Fehlverhalten d
 - **Größenbegrenzung pro Aufruf.** Die MCP-Schreib-Werkzeuge erzwingen eine wesentlich kleinere Obergrenze als die zugrunde liegenden Excel-Import-Endpunkte: 200 Zeilen für `create_cards_bulk`, 500 Operationen für `upsert_relations_bulk`, 200 Zeilen für jedes PPM-Schreib-Werkzeug. Groß genug für jeden realistischen Einzel-Artefakt-Upload, klein genug, dass eine Trockenlauf-Vorschau überprüfbar bleibt.
 - **Standardmäßig keine Löschung von Beziehungen.** `upsert_relations_bulk` lehnt `action: "delete"`-Operationen ab — um Beziehungen zu entfernen, ist die Weboberfläche zu verwenden, wo die Aktion unter der Identität des Benutzers erfasst wird. Operatoren können dies aktivieren, indem sie `MCP_ALLOW_RELATION_DELETE=true` setzen.
 - **Standardmäßig keine destruktiven Erweiterungsoperationen.** `call_extension_write` lehnt die Operationen ab, die eine Erweiterung als destruktiv kennzeichnet. Betreiber können dies mit `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true` freigeben.
-- **Notausschalter.** `MCP_WRITES_ENABLED=false` schaltet alle 39 Schreib-Werkzeuge und die Erweiterungsoperationen mit `POST` ab, einschließlich solcher, die als Leseoperationen deklariert sind, ohne dass Code neu bereitgestellt werden muss. Die 51 Lese-Werkzeuge und die übrigen Leseoperationen funktionieren weiter.
+- **Notausschalter.** `MCP_WRITES_ENABLED=false` schaltet alle 39 Schreib-Werkzeuge und die Erweiterungsoperationen mit `POST` ab, einschließlich solcher, die als Leseoperationen deklariert sind, ohne dass Code neu bereitgestellt werden muss. Die 55 Lese-Werkzeuge und die übrigen Leseoperationen funktionieren weiter.
 - **Logo-Abruf nur von erlaubten Hosts.** Die mitgelieferten Icon-Pakete können nicht jedes Produkt abdecken, und ein Assistent hat oft keinen Zugang zum Web, daher akzeptiert `set_card_logos` eine `image_url`, die der MCP-Server abruft. Nur `https`, nur Hosts aus `MCP_LOGO_FETCH_HOSTS`, nur öffentliche Adressen, höchstens zwei Weiterleitungen (jede erneut geprüft), höchstens 1 MB als Stream gelesen, und die Bytes müssen eine echte PNG/JPEG/WebP/GIF-Signatur tragen. Der Abruf erfolgt am MCP-Rand, nie im Backend, und das Bild wird anschließend über den normalen Weg hochgeladen — eine von einem LLM gewählte URL erreicht also nie den Prozess mit der Datenbank. `MCP_LOGO_FETCH_ENABLED=false` schaltet dies ab.
 - **Audit-Herkunfts-Marker.** Jede Backend-Anfrage vom MCP-Server trägt einen `X-Turbo-EA-Origin: mcp`-Header. Ereignisse, die aus diesen Anfragen emittiert werden, werden im Audit-Log-Payload mit `origin: "mcp"` markiert, sodass Administratoren MCP-gesteuerte Schreibvorgänge getrennt von Web-UI-Aktionen aus der Zeitleiste filtern können.
 - **Mutations-Batches.** Jeder MCP-Schreibaufruf — die Vorschau ebenso wie der Commit — ist ein Mutations-Batch im Audit-Log und wird geöffnet, bevor etwas geschrieben wird; jedes während des Aufrufs emittierte Ereignis wird mit der Batch-ID gestempelt, und jedes Schreibwerkzeug gibt diese `batch_id` zurück. Administratoren (oder das Werkzeug `get_change_history`) können aus einer einzigen ID den vollständigen Ereignis-Diff eines Commits rekonstruieren, und `rollback_batch` kann ihn rückgängig machen — auch das Löschen eines Diagramms, das `create_diagram` angelegt hat, sofern es inzwischen niemand veröffentlicht hat. Eine Diagrammaktualisierung wird als nicht umkehrbar gemeldet, weil die vorherige Zeichenfläche nicht aufbewahrt wird. Auch ein Kommentar an einer Entscheidung oder einem SoAW ist nicht umkehrbar: Er wurde möglicherweise bereits gelesen und wird deshalb stattdessen aus der Diskussion gelöscht. Ebenso wenig die Prozessablauf-Schritte: `rollback_batch` meldet eine Einreichung oder eine Genehmigung als nicht umkehrbar und ändert nichts — ein Genehmigender lehnt eine ausstehende Revision ab, und eine veröffentlichte wird zurückgezogen, beides in der Weboberfläche. Ein von `import_bpmn` gespeicherter Entwurf ist nicht umkehrbar, weil er kein Ereignis aufzeichnet; er wird im Unterreiter Entwürfe gelöscht. Auch die von `link_process_flow_elements` gesetzten Schrittverknüpfungen zeichnen kein Ereignis auf; setzen Sie sie erneut, um sie zu ändern. Auch PPM-Zeilen nicht: Was die PPM-Werkzeuge speichern, lässt sich nicht mit `rollback_batch` zurücknehmen; speichern Sie die alten Werte erneut oder löschen Sie eine Zeile in der Web-App. Die PPM-Werkzeuge verweigern außerdem jeden Aufruf, solange das PPM-Modul ausgeschaltet ist. Commits oberhalb von `MCP_BATCH_CONFIRMATION_THRESHOLD` Zeilen müssen das einmalige `confirm_token` zurückgeben, das der vorherige Trockenlauf geliefert hat. Das Backend prüft es beim Öffnen des Commit-Batches, bevor etwas geschrieben wird: Es muss von einem Trockenlauf desselben Werkzeugs durch denselben Benutzer stammen, höchstens 15 Minuten alt sein, und es gibt genau einen Commit frei. Ein Token von `start_ai_translation` ist zusätzlich an Sprache, `mode` und `include_manual` seiner Vorschau gebunden, sodass eine Vorschau für eine Sprache keinen Job für eine andere starten kann. Jedes Bulk-Schreibwerkzeug folgt diesem Zyklus aus Vorschau und Bestätigung: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, und `start_ai_translation` (gezählt in den Zeichenfolgen, die der Job senden würde). `submit_translations` ist die einzige Ausnahme: Sein Stapel wird wie jeder andere protokolliert, braucht aber unabhängig von seiner Größe kein Token. Tags, die `set_card_tags` an Karten setzt oder entfernt, werden wie jede andere Kartenänderung zurückgenommen; die Tag-Gruppen und Tags, die `create_tag_groups` anlegt, sind dagegen Admin-Datensätze und keine Kartenänderungen: Löschen Sie sie unter **Admin → Tags**. Auch ein Aufruf einer Erweiterung mit `call_extension_write` ist nicht umkehrbar: Die Erweiterung hält ihre Datensätze in eigenen Tabellen, machen Sie ihn also in der Erweiterung rückgängig.

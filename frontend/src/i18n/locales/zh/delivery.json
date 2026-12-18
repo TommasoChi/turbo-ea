@@ -64,6 +64,7 @@
   "soaw.label": "SoAW",
   "soaw.revision": "（修订版 {{number}}）",
   "soaw.previewTooltip": "预览",
+  "soaw.actions": "{{name}} 的操作",
   "menu.preview": "预览",
   "menu.edit": "编辑",
   "menu.duplicate": "复制",

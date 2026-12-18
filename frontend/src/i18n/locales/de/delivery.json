@@ -64,6 +64,7 @@
   "soaw.label": "SoAW",
   "soaw.revision": "(Rev. {{number}})",
   "soaw.previewTooltip": "Vorschau",
+  "soaw.actions": "Aktionen für {{name}}",
   "menu.preview": "Vorschau",
   "menu.edit": "Bearbeiten",
   "menu.duplicate": "Duplizieren",
