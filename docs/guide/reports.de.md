@@ -146,6 +146,8 @@ Komponenten werden als horizontale Balken dargestellt, die ihre Lebenszyklusphas
 
 **Sortieren** — Das Menü **Sortieren nach** ordnet Zeitachse und Tabelle gleichermaßen: nach Name, Typ, Untertyp, aktueller Phase, einem Phasendatum (Planung, Einführung, Aktiv, Auslauf, End of Life) oder einem Einfachauswahlfeld des Kartentyps wie der Geschäftskritikalität, das der Reihenfolge seiner Optionen folgt statt dem Alphabet. In der Datumsbereichsansicht stehen stattdessen Start- und Enddatum sowie das Farbfeld zur Wahl. Der Pfeil daneben wechselt zwischen aufsteigend und absteigend; Karten ohne Wert stehen immer am Ende, gleich in welcher Richtung. Ein Klick auf eine Spaltenüberschrift der Tabelle sortiert auf dieselbe Weise. Die Sortierung wird mit dem Bericht gespeichert, und jede Sortierung außer nach Name erscheint im Exportkopf.
 
+<a id="dependencies-report"></a>
+
 ## Abhängigkeitsbericht
 
 ![Abhängigkeitsbericht](../assets/img/de/13_abhaengigkeiten.png)
@@ -170,7 +172,7 @@ Welche Karte Sie ins Zentrum stellen, entscheidet, wie viel Sie sehen — die Au
 
 ![Layered Dependency View](../assets/img/de/13b_abhaengigkeiten_c4.png)
 
-Wechseln Sie über die Ansichtsmodus-Schaltflächen in der Symbolleiste zur **Layered Dependency View**. Dies ist die hauseigene Notation von Turbo EA, um Abhängigkeiten zwischen Karten über die vier EA-Ebenen hinweg darzustellen — inspiriert vom Schichtenprinzip von ArchiMate und der „Good Defaults"-Philosophie des C4-Modells, aber von beiden zu unterscheiden. Dieselbe Ansicht wird auf der Kartendetailseite (zeigt die unmittelbare Abhängigkeits-Nachbarschaft der Karte) und im [TurboLens-Architect](turbolens.md#architecture-ai)-Wizard wiederverwendet, sodass Abhängigkeiten überall gleich aussehen.
+Wechseln Sie über die Ansichtsmodus-Schaltflächen in der Symbolleiste zur **Layered Dependency View**. Dies ist die hauseigene Notation von Turbo EA, um Abhängigkeiten zwischen Karten über die vier EA-Ebenen hinweg darzustellen — inspiriert vom Schichtenprinzip von ArchiMate und der „Good Defaults"-Philosophie des C4-Modells, aber von beiden zu unterscheiden. Dieselbe Ansicht wird auf der Kartendetailseite (zeigt die unmittelbare Abhängigkeits-Nachbarschaft der Karte) und im [TurboLens-Architect](turbolens.md#architecture-ai)-Wizard wiederverwendet, sodass Abhängigkeiten überall gleich aussehen. Sie kann über **Ansichtsoptionen** auch in [ArchiMate-Notation](#archimate-notation) dargestellt werden.
 
 Öffnen Sie **Ansichtsoptionen → Notation** im Bericht oder im Abhängigkeitsbereich einer Karte. Wählen Sie **Standard**, **ArchiMate 3.2** für Studio, wenn aktiviert, oder **ArchiMate 4.0** für Draw.io. Die Auswahl wird für Ihr Konto in diesem Browser gespeichert. Beim Wechsel bleiben Zentrum, Filter, Zoom und Kartenpositionen erhalten.
 
@@ -505,7 +507,7 @@ Speichern Sie jede Berichtskonfiguration für schnellen späteren Zugriff. Gespe
 
 ## Berichte exportieren
 
-Jeder Bericht unterstützt **Als Excel exportieren (.xlsx)** und **Als PowerPoint exportieren (.pptx)** über das **⋮**-Menü in der Titelleiste (neben Drucken und Link kopieren); der [Initiativbericht](ppm.md#initiativbericht) bietet nur PowerPoint.
+Jeder Bericht unterstützt **Als Excel exportieren (.xlsx)** und **Als PowerPoint exportieren (.pptx)** über das **⋮**-Menü in der Titelleiste (neben Drucken und Link kopieren); der [Initiativbericht](ppm.md#initiative-report) bietet nur PowerPoint.
 
 - **Excel** — Erzeugt ein Arbeitsblatt pro aktuell angezeigter Datentabelle, mit automatisch dimensionierten Spalten sowie erhaltener Währungs- und Zahlenformatierung. Wechseln Sie vor dem Export zur **Tabellenansicht**, um die zugrunde liegenden Zeilen zu erfassen.
 - **PowerPoint** — Erstellt eine Präsentation, deren erste Folie Berichtstitel, Erstellungszeitpunkt, aktiven Filterüberblick und das Live-Diagramm in Präsentationsqualität kombiniert. Bei Berichten mit langen Diagrammen (etwa Portfoliobericht, Fähigkeitskarte, Lebenszyklus-Bericht und Datenqualitätsbericht) wird ein Diagramm, das nicht auf eine Folie passt, auf weiteren Folien fortgesetzt, zwischen Zeilen aufgeteilt; die Datentabellen selbst gehen in den Excel-Export.

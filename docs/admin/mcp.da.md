@@ -295,7 +295,7 @@ Serveren eksponerer 55 læseværktøjer grupperet i tretten klynger.
 |------|-------------|
 | `list_diagrams` | Liste over diagrammer, valgfrit filtreret til ét kort; `kind` vælger fritformatede diagrammer (`drawio`, standard), `archimate` eller `all` |
 | `get_diagram` | Hent et enkelt diagram efter id: dets `kind` samt DrawIO XML (eller, for et ArchiMate-diagram, Exchange XML) i `data.xml` |
-| `get_archimate_mapping` | Hvordan Turbo EA's kort- og relationstyper mappes til ArchiMate 3.x's element- og relationstyper (læs den, før du tegner et ArchiMate-diagram) |
+| `get_archimate_mapping` | Native ArchiMate 3.2-mappinger for kort- og relationstyper. Draw.io bruger en separat 4.0-mapping. |
 | `list_viewpoints` | Katalog over ArchiMate-synsvinkler: hver synsvinkels nøgle, lag og tilladte objekter (vælg `viewpoint_key` til `create_archimate_diagram`) |
 
 **Procesflows**

@@ -199,7 +199,7 @@ Jede Speicherung, die die Zeichenfläche ändert, wird als Version des Diagramms
 
 Öffnen Sie ihn über **Versionsverlauf** im Menü **Weitere Aktionen** (⋮) des Editors oder über die Schaltfläche **Versionsverlauf** in der Symbolleiste des Ansichtsmodus des Diagramms. Jede Version zeigt, wann und von wem sie gespeichert wurde, wie viele Seiten sie hat, sowie eine Markierung für die **Aktuelle** Version (keine, solange das Diagramm eine Änderung enthält, die noch keine Version ist, etwa eine neue Farbansicht), eine Wiederherstellung (**Wiederhergestellt aus Version N**) und, bei einem Diagramm, das vor dem Versionsverlauf gezeichnet wurde, die damalige Zeichenfläche (**Vor dem Versionsverlauf**).
 
-![Versionsverlauf eines Diagramms](../assets/img/en/99c_diagram_version_history.png)
+![Versionsverlauf eines Diagramms](../assets/img/de/99c_diagramm_versionsverlauf.png)
 
 - **Vorschau** öffnet die Version schreibgeschützt im selben Viewer wie der Ansichtsmodus. Wechseln Sie mit den Seitensteuerungen unten zwischen ihren Seiten.
 - **Wiederherstellen** stellt die Version nach Ihrer Bestätigung wieder her, alle Seiten eingeschlossen. Die bisherige Zeichenfläche geht nicht verloren: Sie bleibt in der Liste, und die Wiederherstellung wird als neue Version aufgezeichnet, sodass sie sich durch Wiederherstellen der davorliegenden Version rückgängig machen lässt. Name, Beschreibung, verknüpfte Karten und Freigabeeinstellungen des Diagramms ändern sich nicht.

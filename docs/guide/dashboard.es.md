@@ -232,6 +232,8 @@ Los gráficos predefinidos están en la familia **Gráficos** del catálogo, y c
 
 Active el clic para que los lectores puedan abrir el [Inventario](inventory.md) o el informe que hay detrás de una barra o un sector (gráficos de barras, columnas, columnas apiladas, barras apiladas, líneas, área, circulares, anillo y treemap, los nodos de ficha de un diagrama de Sankey y las burbujas de un gráfico de burbujas y los puntos de una sola ficha de un mapa). **Mostrar los valores en el gráfico** muestra la cifra en cada barra, columna, bloque o celda (gráficos de barras, columnas, columnas apiladas, barras apiladas, treemap y mapa de calor). Una vista previa en el cuadro de diálogo muestra el gráfico tal como aparecerá.
 
+<a id="managing-dashboards"></a>
+
 ### Gestionar paneles
 
 El menú **⋮** junto a las pestañas actúa sobre el panel actual:

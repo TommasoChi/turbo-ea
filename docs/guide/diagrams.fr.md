@@ -199,7 +199,7 @@ Chaque sauvegarde qui modifie le canevas est conservée comme une version du dia
 
 Ouvrez-le depuis **Historique des versions** dans le menu **Plus d'actions** (⋮) de l'éditeur, ou depuis le bouton **Historique des versions** de la barre d'outils du mode lecture du diagramme. Chaque version indique quand et par qui elle a été sauvegardée, combien de pages elle compte, ainsi qu'un repère pour la version **Actuelle** (aucun tant que le diagramme contient une modification qui n'est pas encore une version, comme une nouvelle vue en couleur), une restauration (**Restaurée depuis la version N**) et, pour un diagramme dessiné avant l'historique des versions, le canevas tel qu'il était alors (**Avant l'historique des versions**).
 
-![Historique des versions d'un diagramme](../assets/img/en/99c_diagram_version_history.png)
+![Historique des versions d'un diagramme](../assets/img/fr/99c_diagramme_historique_versions.png)
 
 - **Aperçu** ouvre la version en lecture seule dans le même visualiseur que le mode lecture. Utilisez les contrôles de page en bas pour passer d'une page à l'autre.
 - **Restaurer** remet la version en place, toutes pages comprises, après confirmation. Le canevas que vous aviez n'est pas perdu : il reste dans la liste, et la restauration est enregistrée comme une nouvelle version, de sorte qu'une restauration peut être annulée en restaurant la version qui la précède. Le nom, la description, les fiches liées et les paramètres de partage du diagramme ne changent pas.

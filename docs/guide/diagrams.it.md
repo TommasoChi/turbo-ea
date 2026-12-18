@@ -199,7 +199,7 @@ Ogni salvataggio che modifica la tela viene conservato come versione del diagram
 
 Aprila da **Cronologia delle versioni** nel menu **Altre azioni** (⋮) dell'editor, oppure dal pulsante **Cronologia delle versioni** nella barra degli strumenti della modalità visualizzazione del diagramma. Ogni versione mostra quando e da chi è stata salvata, quante pagine ha, e un indicatore per la versione **Attuale** (nessuno finché il diagramma contiene una modifica che non è ancora una versione, come una nuova vista a colori), per un ripristino (**Ripristinata dalla versione N**) e, per un diagramma disegnato prima che esistesse la cronologia delle versioni, la tela com'era allora (**Prima della cronologia delle versioni**).
 
-![Cronologia delle versioni di un diagramma](../assets/img/en/99c_diagram_version_history.png)
+![Cronologia delle versioni di un diagramma](../assets/img/it/99c_diagramma_cronologia_versioni.png)
 
 - **Anteprima** apre la versione in sola lettura nello stesso visualizzatore della modalità visualizzazione. Usa i controlli di pagina in basso per spostarti tra le sue pagine.
 - **Ripristina** rimette la versione al suo posto, con tutte le pagine, dopo la conferma. La tela che avevi non va persa: resta nell'elenco e il ripristino viene registrato come nuova versione, quindi può essere annullato ripristinando la versione precedente. Nome, descrizione, schede collegate e impostazioni di condivisione del diagramma non cambiano.

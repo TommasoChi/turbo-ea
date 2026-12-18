@@ -146,6 +146,8 @@ I componenti sono visualizzati come barre orizzontali che attraversano le fasi d
 
 **Ordinare** — Il menu **Ordina per** ordina la cronologia e la tabella allo stesso modo: per nome, tipo, sottotipo, fase corrente, la data di una fase (Pianificazione, Introduzione, Attivo, Dismissione, Fine vita) o uno dei campi a selezione singola del tipo di scheda, come la criticità di business, che segue l'ordine delle sue opzioni anziché l'alfabeto. Nella vista intervallo date propone invece la data di inizio, la data di fine e il campo colore. La freccia accanto alterna tra crescente e decrescente; le schede senza valore vengono sempre per ultime, in qualunque direzione. Un clic sull'intestazione di una colonna della tabella ordina allo stesso modo. L'ordinamento viene salvato con il report e qualsiasi ordinamento diverso da quello per nome compare nell'intestazione dell'esportazione.
 
+<a id="dependencies-report"></a>
+
 ## Report Dipendenze
 
 ![Report Dipendenze](../assets/img/it/13_dipendenze.png)
@@ -170,7 +172,7 @@ La scheda che mettete al centro determina quanto vedete: per questo il selettore
 
 ![Layered Dependency View](../assets/img/it/13b_dipendenze_c4.png)
 
-Passate alla **Layered Dependency View** usando i pulsanti di modalità di visualizzazione nella barra degli strumenti. È la notazione interna di Turbo EA per mostrare le dipendenze tra le schede sui quattro livelli EA — ispirata al principio di stratificazione di ArchiMate e alla filosofia dei «buoni valori predefiniti» del modello C4, ma distinta da entrambi. La stessa vista viene riutilizzata nella pagina di dettaglio della scheda (mostrando il vicinato di dipendenze immediato della scheda) e nell'assistente [TurboLens Architect](turbolens.md#architecture-ai), così le dipendenze appaiono uguali ovunque.
+Passate alla **Layered Dependency View** usando i pulsanti di modalità di visualizzazione nella barra degli strumenti. È la notazione interna di Turbo EA per mostrare le dipendenze tra le schede sui quattro livelli EA — ispirata al principio di stratificazione di ArchiMate e alla filosofia dei «buoni valori predefiniti» del modello C4, ma distinta da entrambi. La stessa vista viene riutilizzata nella pagina di dettaglio della scheda (mostrando il vicinato di dipendenze immediato della scheda) e nell'assistente [TurboLens Architect](turbolens.md#architecture-ai), così le dipendenze appaiono uguali ovunque. Può anche essere mostrata in [notazione ArchiMate](#archimate-notation) dal menu **Opzioni di visualizzazione**.
 
 Aprite **Opzioni di visualizzazione → Notazione** nel report o nelle dipendenze di una scheda. Scegliete **Standard**, **ArchiMate 3.2** per Studio quando abilitato oppure **ArchiMate 4.0** per Draw.io. La preferenza è salvata per il vostro account in questo browser. Il cambio conserva centro, filtri, zoom e posizioni.
 

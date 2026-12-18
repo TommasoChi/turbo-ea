@@ -146,6 +146,8 @@ Turbo EA 包含强大的**可视化报告**模块，允许从不同角度分析�
 
 **排序** — **排序方式**菜单对时间线和表格同时生效：可按名称、类型、子类型、当前阶段、任一阶段日期（规划、引入、活跃、淘汰、生命终止），或卡片类型的单选字段（如业务关键性）排序，后者按选项的定义顺序而非字母顺序排列。在日期范围视图中则改为提供开始日期、结束日期和颜色字段。旁边的箭头用于切换升序和降序；无论方向如何，没有值的卡片始终排在最后。点击表格的列标题也按同样方式排序。排序方式随报告保存，按名称以外的排序会显示在导出页眉中。
 
+<a id="dependencies-report"></a>
+
 ## 依赖关系报告
 
 ![依赖关系报告](../assets/img/zh/13_dependencies.png)
@@ -166,7 +168,7 @@ Turbo EA 包含强大的**可视化报告**模块，允许从不同角度分析�
 
 ![Layered Dependency View](../assets/img/zh/13b_dependencies_c4.png)
 
-使用工具栏中的视图模式按钮切换到 **Layered Dependency View**。这是 Turbo EA 用于在四个 EA 层之间展示卡片之间依赖关系的自有表示法——受 ArchiMate 分层原则和 C4 模型「良好默认值」理念的启发，但与两者均不相同。同一视图也在卡片详情页面（显示该卡片的即时依赖邻域）和 [TurboLens Architect](turbolens.md#architecture-ai) 向导中复用，因此依赖关系在各处显示一致。
+使用工具栏中的视图模式按钮切换到 **Layered Dependency View**。这是 Turbo EA 用于在四个 EA 层之间展示卡片之间依赖关系的自有表示法——受 ArchiMate 分层原则和 C4 模型「良好默认值」理念的启发，但与两者均不相同。同一视图也在卡片详情页面（显示该卡片的即时依赖邻域）和 [TurboLens Architect](turbolens.md#architecture-ai) 向导中复用，因此依赖关系在各处显示一致。 也可通过**视图选项**菜单以 [ArchiMate 表示法](#archimate-notation)显示。
 
 在报告或卡片的依赖项中打开**视图选项 → 表示法**。选择**标准**、启用时用于 Studio 的 **ArchiMate 3.2**，或用于 Draw.io 的 **ArchiMate 4.0**。该偏好为您的账户保存在当前浏览器中。切换会保留中心、筛选、缩放和卡片位置。
 

@@ -146,6 +146,8 @@ Les composants sont affichés sous forme de barres horizontales couvrant leurs p
 
 **Trier** — Le menu **Trier par** ordonne la chronologie et le tableau de la même façon : par nom, type, sous-type, phase actuelle, date d'une phase (Planification, Mise en service, Actif, Retrait progressif, Fin de vie) ou l'un des champs à sélection unique du type de fiche, comme la criticité métier, qui suit l'ordre de ses options plutôt que l'alphabet. Dans la vue par plage de dates, il propose à la place la date de début, la date de fin et le champ de couleur. La flèche voisine bascule entre ordre croissant et décroissant ; les fiches sans valeur viennent toujours en dernier, quel que soit le sens. Un clic sur un en-tête de colonne du tableau trie de la même manière. Le tri est enregistré avec le rapport, et tout tri autre que par nom figure dans l'en-tête de l'export.
 
+<a id="dependencies-report"></a>
+
 ## Rapport Dépendances
 
 ![Rapport Dépendances](../assets/img/fr/13_dependances.png)
@@ -170,7 +172,7 @@ La fiche que vous placez au centre détermine ce que vous voyez : le sélecteur 
 
 ![Layered Dependency View](../assets/img/fr/13b_dependances_c4.png)
 
-Basculez vers la **Layered Dependency View** à l'aide des boutons de mode d'affichage dans la barre d'outils. Il s'agit de la notation maison de Turbo EA pour représenter les dépendances entre fiches selon les quatre couches EA — inspirée du principe de stratification d'ArchiMate et de la philosophie « bons défauts » du modèle C4, mais distincte des deux. La même vue est réutilisée sur la page de détail de fiche (montrant le voisinage de dépendances immédiat de la fiche) et dans l'assistant [TurboLens Architect](turbolens.md#architecture-ai), afin que les dépendances apparaissent de la même manière partout.
+Basculez vers la **Layered Dependency View** à l'aide des boutons de mode d'affichage dans la barre d'outils. Il s'agit de la notation maison de Turbo EA pour représenter les dépendances entre fiches selon les quatre couches EA — inspirée du principe de stratification d'ArchiMate et de la philosophie « bons défauts » du modèle C4, mais distincte des deux. La même vue est réutilisée sur la page de détail de fiche (montrant le voisinage de dépendances immédiat de la fiche) et dans l'assistant [TurboLens Architect](turbolens.md#architecture-ai), afin que les dépendances apparaissent de la même manière partout. Elle peut aussi être affichée en [notation ArchiMate](#archimate-notation) depuis le menu **Options de vue**.
 
 Ouvrez **Options de vue → Notation** dans le rapport ou les dépendances d’une fiche. Choisissez **Standard**, **ArchiMate 3.2** pour Studio lorsqu’il est activé, ou **ArchiMate 4.0** pour Draw.io. Le choix est enregistré pour votre compte dans ce navigateur. Le changement conserve le centre, les filtres, le zoom et les positions.
 
@@ -505,7 +507,7 @@ Sauvegardez n'importe quelle configuration de rapport pour un accès rapide ult�
 
 ## Exporter les rapports
 
-Chaque rapport prend en charge **Exporter vers Excel (.xlsx)** et **Exporter vers PowerPoint (.pptx)** depuis le menu **⋮** de la barre de titre (à côté de Imprimer et Copier le lien) ; le [Rapport d'initiative](ppm.md#rapport-dinitiative) ne propose que PowerPoint.
+Chaque rapport prend en charge **Exporter vers Excel (.xlsx)** et **Exporter vers PowerPoint (.pptx)** depuis le menu **⋮** de la barre de titre (à côté de Imprimer et Copier le lien) ; le [Rapport d'initiative](ppm.md#initiative-report) ne propose que PowerPoint.
 
 - **Excel** — Produit une feuille par tableau de données actuellement affiché, avec des colonnes dimensionnées automatiquement et le formatage des devises / nombres préservé. Basculez en **vue Tableau** avant l'export pour capturer les lignes sous-jacentes.
 - **PowerPoint** — Génère un diaporama dont la première diapositive combine le titre du rapport, l'horodatage de génération, le résumé des filtres actifs et le graphique en direct en qualité de présentation. Sur les rapports aux graphiques longs (comme les rapports Portefeuille, Carte de capacités, Cycle de vie et Qualité des données), un graphique qui ne tient pas sur une diapositive se poursuit sur les suivantes, découpé entre les lignes ; les tableaux de données eux-mêmes vont dans l'export Excel.

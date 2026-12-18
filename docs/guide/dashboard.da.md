@@ -232,6 +232,8 @@ Færdige diagrammer findes i familien **Diagrammer** i kataloget, hvert tilbudt,
 
 Slå klik-igennem til, så læsere kan åbne [Inventar](inventory.md) eller rapporten bag en søjle eller et udsnit (søjle-, stablede søjle-, stablede vandrette søjle-, linje-, areal-, cirkel-, donut- og treemap-diagrammer samt kortknuderne i et Sankey-diagram boblerne i et boblediagram og enkeltkortpunkterne i et verdenskort). **Vis værdier på diagrammet** skriver tallet på hver søjle, flise eller celle (søjle-, stablede søjle-, stablede vandrette søjle-, treemap- og heatmap-diagrammer). En forhåndsvisning i dialogen viser diagrammet, som det vil se ud.
 
+<a id="managing-dashboards"></a>
+
 ### Administration af dashboards
 
 Menuen **⋮** ved siden af fanerne virker på det aktuelle dashboard:

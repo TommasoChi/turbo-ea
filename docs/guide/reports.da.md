@@ -142,6 +142,8 @@ Komponenter vises som vandrette bjælker, der spænder over deres livscyklus-fas
 
 **Sortering** — Menuen **Sortér efter** ordner tidslinjen og tabellen ens: efter navn, type, undertype, aktuel fase, en fasedato (Planlagt, Indfasning, Aktiv, Udfasning, Udløb) eller et af korttypens enkeltvalgsfelter, som forretningskritikalitet, der følger rækkefølgen af feltets muligheder i stedet for alfabetet. I datointervalvisningen tilbydes i stedet startdato, slutdato og farvefeltet. Pilen ved siden af skifter mellem stigende og faldende; kort uden værdi kommer altid sidst, uanset retningen. Et klik på en kolonneoverskrift i tabellen sorterer på samme måde. Sorteringen gemmes med rapporten, og enhver sortering ud over efter navn står i eksportoverskriften.
 
+<a id="dependencies-report"></a>
+
 ## Afhængighedsrapport
 
 ![Afhængighedsrapport](../assets/img/da/13_dependencies.png)
@@ -166,7 +168,7 @@ Det kort, du sætter i centrum, afgør, hvor meget du ser, så vælgeren viser f
 
 ![Lagdelt afhængighedsvisning](../assets/img/da/13b_dependencies_c4.png)
 
-Skift til **lagdelt afhængighedsvisning** ved hjælp af view-mode-knapperne i værktøjslinjen. Dette er Turbo EA's husnotation til at vise afhængigheder mellem kort på tværs af de fire EA-lag — inspireret af ArchiMate's lagdeling og C4-modellens »good defaults«-filosofi, men adskilt fra begge. Den samme visning genbruges på Kortdetalje-siden (viser kortets umiddelbare afhængigheds­nabolag) og i [TurboLens Architect](turbolens.md#architecture-ai)-guiden, så afhængigheder ser ens ud overalt.
+Skift til **lagdelt afhængighedsvisning** ved hjælp af view-mode-knapperne i værktøjslinjen. Dette er Turbo EA's husnotation til at vise afhængigheder mellem kort på tværs af de fire EA-lag — inspireret af ArchiMate's lagdeling og C4-modellens »good defaults«-filosofi, men adskilt fra begge. Den samme visning genbruges på Kortdetalje-siden (viser kortets umiddelbare afhængigheds­nabolag) og i [TurboLens Architect](turbolens.md#architecture-ai)-guiden, så afhængigheder ser ens ud overalt. Den kan også vises i [ArchiMate-notation](#archimate-notation) via menuen **Visningsindstillinger**.
 
 Åbn **Visningsindstillinger → Notation** i rapporten eller et korts afhængigheder. Vælg **Standard**, **ArchiMate 3.2** til Studio, når det er aktiveret, eller **ArchiMate 4.0** til Draw.io. Valget gemmes for din konto i browseren. Skift bevarer centrum, filtre, zoom og kortpositioner.
 
@@ -501,7 +503,7 @@ Gem en hvilken som helst rapportkonfiguration til hurtig adgang senere. Gemte ra
 
 ## Eksport af rapporter
 
-Hver rapport understøtter **Export to Excel (.xlsx)** og **Export to PowerPoint (.pptx)** fra **⋮**-menuen i titellinjen (sammen med Print og Copy link); [Initiativrapport](ppm.md#initiativrapport) tilbyder kun PowerPoint.
+Hver rapport understøtter **Export to Excel (.xlsx)** og **Export to PowerPoint (.pptx)** fra **⋮**-menuen i titellinjen (sammen med Print og Copy link); [Initiativrapport](ppm.md#initiative-report) tilbyder kun PowerPoint.
 
 - **Excel** — Producerer ét ark pr. datatabel, der aktuelt er gengivet, med auto-justerede kolonner og valuta- / talformatering bevaret. Skift til **Table view** før eksport for at fange de underliggende rækker.
 - **PowerPoint** — Genererer et deck, hvis første slide kombinerer rapporttitlen, generationstidsstempel, aktivt filter-resumé og det levende diagram i præsentationskvalitet. I rapporter med lange diagrammer (som Porteføljerapport, Kompetencekort, Livscyklusrapport og Datakvalitetsrapport) fortsætter et diagram, der ikke kan være der, på flere slides, delt mellem rækker; selve datatabellerne hører til Excel-eksporten.

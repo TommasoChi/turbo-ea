@@ -232,6 +232,8 @@ Os gráficos prontos a usar estão na família **Gráficos** do catálogo, cada 
 
 Ative o clique para permitir que os leitores abram o [Inventário](inventory.md) ou o relatório por trás de uma barra ou fatia (gráficos de barras, colunas, colunas empilhadas, barras empilhadas, linhas, área, pizza, rosca e treemap, os nós de ficha de um Sankey e as bolhas de um gráfico de bolhas e os pontos de uma só ficha de um mapa). **Mostrar os valores no gráfico** imprime o valor em cada barra, coluna, bloco ou célula (gráficos de barras, colunas, colunas empilhadas, barras empilhadas, treemap e mapa de calor). Uma pré-visualização na caixa de diálogo mostra o gráfico tal como vai aparecer.
 
+<a id="managing-dashboards"></a>
+
 ### Gerir painéis
 
 O menu **⋮** junto às abas atua sobre o painel atual:

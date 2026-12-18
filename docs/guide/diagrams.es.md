@@ -199,7 +199,7 @@ Cada guardado que modifica el lienzo se conserva como una versión del diagrama:
 
 Ábralo desde **Historial de versiones** en el menú **Más acciones** (⋮) del editor, o desde el botón **Historial de versiones** de la barra de herramientas del modo de visualización del diagrama. Cada versión muestra cuándo y por quién se guardó, cuántas páginas tiene, y un marcador para la versión **Actual** (ninguno mientras el diagrama contenga un cambio que aún no es una versión, como una nueva vista de color), una restauración (**Restaurada desde la versión N**) y, en un diagrama dibujado antes de que existiera el historial de versiones, el lienzo tal como estaba entonces (**Antes del historial de versiones**).
 
-![Historial de versiones de un diagrama](../assets/img/en/99c_diagram_version_history.png)
+![Historial de versiones de un diagrama](../assets/img/es/99c_diagrama_historial_versiones.png)
 
 - **Vista previa** abre la versión en solo lectura en el mismo visor que el modo de visualización. Use los controles de página de la parte inferior para moverse entre sus páginas.
 - **Restaurar** devuelve la versión, con todas sus páginas, después de confirmar. El lienzo que tenía no se pierde: permanece en la lista, y la restauración se registra como una versión nueva, por lo que se puede deshacer restaurando la versión anterior a ella. El nombre, la descripción, las tarjetas vinculadas y los ajustes de uso compartido del diagrama no cambian.

@@ -199,7 +199,7 @@ Cada gravação que altera a tela é guardada como uma versão do diagrama — o
 
 Abra-o a partir de **Histórico de versões** no menu **Mais ações** (⋮) do editor, ou a partir do botão **Histórico de versões** na barra de ferramentas do modo de visualização do diagrama. Cada versão mostra quando e por quem foi gravada, quantas páginas tem, e um marcador para a versão **Atual** (nenhum enquanto o diagrama tiver uma alteração que ainda não é uma versão, como uma nova vista de cores), para uma restauração (**Restaurada a partir da versão N**) e, num diagrama desenhado antes de existir o histórico de versões, a tela tal como estava então (**Antes do histórico de versões**).
 
-![Histórico de versões de um diagrama](../assets/img/en/99c_diagram_version_history.png)
+![Histórico de versões de um diagrama](../assets/img/pt/99c_diagrama_historico_versoes.png)
 
 - **Pré-visualização** abre a versão só de leitura no mesmo visualizador do modo de visualização. Use os controlos de página na parte inferior para se mover entre as suas páginas.
 - **Restaurar** repõe a versão, com todas as páginas, depois de confirmar. A tela que tinha não se perde: fica na lista, e a restauração é registada como uma nova versão, pelo que pode ser anulada restaurando a versão anterior a ela. O nome, a descrição, os cartões ligados e as definições de partilha do diagrama não são alterados.

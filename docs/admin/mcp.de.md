@@ -295,7 +295,7 @@ Der Server stellt 55 Lese-Werkzeuge in dreizehn Gruppen bereit.
 |----------|-------------|
 | `list_diagrams` | Diagramme auflisten, optional gefiltert auf eine Karte; `kind` wählt frei gestaltete Diagramme (`drawio`, Standard), `archimate` oder `all` |
 | `get_diagram` | Ein einzelnes Diagramm per ID abrufen: sein `kind` sowie das DrawIO-XML (bei einem ArchiMate-Diagramm das Exchange-XML) in `data.xml` |
-| `get_archimate_mapping` | Wie Kartentypen und Beziehungstypen von Turbo EA auf ArchiMate-3.x-Element- und Beziehungstypen abgebildet werden (vor dem Zeichnen eines ArchiMate-Diagramms lesen) |
+| `get_archimate_mapping` | Native ArchiMate-3.2-Zuordnungen für Karten- und Beziehungstypen. Draw.io verwendet eine separate 4.0-Zuordnung. |
 | `list_viewpoints` | Der ArchiMate-Viewpoint-Katalog: Schlüssel, Ebene und zulässige Objekte jedes Viewpoints (wählen Sie `viewpoint_key` für `create_archimate_diagram`) |
 
 **Prozessabläufe**

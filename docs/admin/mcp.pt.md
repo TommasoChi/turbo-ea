@@ -295,7 +295,7 @@ O servidor expõe 55 ferramentas de leitura agrupadas em treze clusters.
 |------------|-----------|
 | `list_diagrams` | Listar diagramas, opcionalmente filtrados por um card; `kind` escolhe diagramas de desenho livre (`drawio`, o predefinido), `archimate` ou `all` |
 | `get_diagram` | Buscar um diagrama por id: o seu `kind`, mais o XML DrawIO (ou, num diagrama ArchiMate, o XML Exchange) em `data.xml` |
-| `get_archimate_mapping` | Como os tipos de card e de relacionamento do Turbo EA são mapeados para os tipos de elemento e de relacionamento do ArchiMate 3.x (ler antes de desenhar um diagrama ArchiMate) |
+| `get_archimate_mapping` | Mapeamentos nativos ArchiMate 3.2 para tipos de fichas e relações. O Draw.io usa um mapeamento 4.0 separado. |
 | `list_viewpoints` | Catálogo de pontos de vista ArchiMate: chave, camada e objetos permitidos de cada ponto de vista (escolha `viewpoint_key` para `create_archimate_diagram`) |
 
 **Fluxos de processo**

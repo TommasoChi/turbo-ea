@@ -232,6 +232,8 @@ Des graphiques prêts à l’emploi figurent dans la famille **Graphiques** du c
 
 Activez le clic pour permettre aux lecteurs d’ouvrir l’[Inventaire](inventory.md) ou le rapport derrière une barre ou une portion (graphiques en barres, colonnes, colonnes empilées, barres empilées, courbe, aires, secteurs, anneau et treemap, ainsi que les nœuds de fiche d’un diagramme de Sankey et les bulles d’un graphique à bulles et les points à fiche unique d’une mappemonde). **Afficher les valeurs sur le graphique** inscrit la valeur sur chaque barre, colonne, tuile ou cellule (graphiques en barres, colonnes, colonnes empilées, barres empilées, treemap et carte de chaleur). Un aperçu dans la boîte de dialogue montre le graphique tel qu’il apparaîtra.
 
+<a id="managing-dashboards"></a>
+
 ### Gérer les tableaux de bord
 
 Le menu **⋮** à côté des onglets agit sur le tableau de bord actuel :

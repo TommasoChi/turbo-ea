@@ -146,6 +146,8 @@ Os componentes são exibidos como barras horizontais abrangendo suas fases do ci
 
 **Ordenar** — O menu **Ordenar por** ordena a linha temporal e a tabela da mesma forma: por nome, tipo, subtipo, fase atual, a data de uma fase (Planejamento, Entrada, Ativo, Saída, Fim de vida) ou um dos campos de seleção única do tipo de cartão, como a criticidade de negócio, que segue a ordem das suas opções em vez da alfabética. Na visualização do intervalo de datas oferece, em vez disso, a data de início, a data de fim e o campo de cor. A seta ao lado alterna entre crescente e decrescente; os cartões sem valor ficam sempre no fim, seja qual for o sentido. Clicar no cabeçalho de uma coluna da tabela ordena da mesma forma. A ordenação é guardada com o relatório, e qualquer ordenação que não seja por nome aparece no cabeçalho da exportação.
 
+<a id="dependencies-report"></a>
+
 ## Relatório de Dependências
 
 ![Relatório de Dependências](../assets/img/pt/13_dependencias.png)
@@ -170,7 +172,7 @@ O card que você coloca no centro determina o quanto vê: por isso o seletor lis
 
 ![Layered Dependency View](../assets/img/pt/13b_dependencias_c4.png)
 
-Alterne para a **Layered Dependency View** usando os botões de modo de visualização na barra de ferramentas. É a notação própria do Turbo EA para mostrar dependências entre cartões nas quatro camadas EA — inspirada no princípio de estratificação do ArchiMate e na filosofia de «bons padrões» do modelo C4, mas distinta de ambos. A mesma vista é reutilizada na página de detalhes do cartão (mostrando a vizinhança imediata de dependências do cartão) e no assistente [TurboLens Architect](turbolens.md#architecture-ai), de modo que as dependências aparecem da mesma forma em toda parte.
+Alterne para a **Layered Dependency View** usando os botões de modo de visualização na barra de ferramentas. É a notação própria do Turbo EA para mostrar dependências entre cartões nas quatro camadas EA — inspirada no princípio de estratificação do ArchiMate e na filosofia de «bons padrões» do modelo C4, mas distinta de ambos. A mesma vista é reutilizada na página de detalhes do cartão (mostrando a vizinhança imediata de dependências do cartão) e no assistente [TurboLens Architect](turbolens.md#architecture-ai), de modo que as dependências aparecem da mesma forma em toda parte. Também pode ser apresentada em [notação ArchiMate](#archimate-notation) no menu **Opções de visualização**.
 
 Abra **Opções de vista → Notação** no relatório ou nas dependências de uma ficha. Escolha **Padrão**, **ArchiMate 3.2** para Studio quando ativo ou **ArchiMate 4.0** para Draw.io. A preferência é guardada para a sua conta neste navegador. A mudança mantém centro, filtros, zoom e posições.
 

@@ -295,7 +295,7 @@ MCP 服务器提供 **94 个工具**，分为两组：**55 个读取工具** 用
 |------|------|
 | `list_diagrams` | 列出图表，可选按某一卡片筛选；`kind` 选择自由绘制图（`drawio`，默认）、`archimate` 或 `all` |
 | `get_diagram` | 按 id 获取单个图表：其 `kind`，以及 `data.xml` 中的 DrawIO XML（ArchiMate 图则为 Exchange XML） |
-| `get_archimate_mapping` | Turbo EA 的卡片类型和关系类型如何映射到 ArchiMate 3.x 的元素类型和关系类型（绘制 ArchiMate 图之前先读取） |
+| `get_archimate_mapping` | 卡片类型和关系类型的原生 ArchiMate 3.2 映射。Draw.io 使用单独的 4.0 映射。 |
 | `list_viewpoints` | ArchiMate 视点目录：每个视点的键、层和允许使用的对象（为 `create_archimate_diagram` 选择 `viewpoint_key`） |
 
 **流程图**

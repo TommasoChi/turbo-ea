@@ -146,6 +146,8 @@ Los componentes se muestran como barras horizontales que abarcan sus fases de ci
 
 **Ordenar** — El menú **Ordenar por** ordena la línea de tiempo y la tabla por igual: por nombre, tipo, subtipo, fase actual, la fecha de una fase (Planificación, Introducción, Activo, Retiro, Fin de vida) o uno de los campos de selección única del tipo de tarjeta, como la criticidad de negocio, que sigue el orden de sus opciones en lugar del alfabético. En la vista de rango de fechas ofrece en su lugar la fecha de inicio, la fecha de fin y el campo de color. La flecha contigua alterna entre ascendente y descendente; las tarjetas sin valor van siempre al final, sea cual sea el sentido. Hacer clic en un encabezado de columna de la tabla ordena del mismo modo. El orden se guarda con el informe, y cualquier orden distinto del nombre aparece en el encabezado de la exportación.
 
+<a id="dependencies-report"></a>
+
 ## Informe de Dependencias
 
 ![Informe de Dependencias](../assets/img/es/13_dependencias.png)
@@ -170,7 +172,7 @@ La ficha que sitúe en el centro determina cuánto verá: por eso el selector en
 
 ![Layered Dependency View](../assets/img/es/13b_dependencias_c4.png)
 
-Cambie a la **Layered Dependency View** utilizando los botones de modo de vista en la barra de herramientas. Es la notación propia de Turbo EA para mostrar dependencias entre fichas a través de las cuatro capas EA — inspirada en el principio de estratificación de ArchiMate y en la filosofía de «buenos valores por defecto» del modelo C4, pero distinta de ambos. La misma vista se reutiliza en la página de detalle de la ficha (mostrando el vecindario inmediato de dependencias de la ficha) y en el asistente [TurboLens Architect](turbolens.md#architecture-ai), de modo que las dependencias se ven igual en todas partes.
+Cambie a la **Layered Dependency View** utilizando los botones de modo de vista en la barra de herramientas. Es la notación propia de Turbo EA para mostrar dependencias entre fichas a través de las cuatro capas EA — inspirada en el principio de estratificación de ArchiMate y en la filosofía de «buenos valores por defecto» del modelo C4, pero distinta de ambos. La misma vista se reutiliza en la página de detalle de la ficha (mostrando el vecindario inmediato de dependencias de la ficha) y en el asistente [TurboLens Architect](turbolens.md#architecture-ai), de modo que las dependencias se ven igual en todas partes. También puede mostrarse en [notación ArchiMate](#archimate-notation) desde el menú **Opciones de vista**.
 
 Abra **Opciones de vista → Notación** en el informe o en las dependencias de una ficha. Elija **Estándar**, **ArchiMate 3.2** para Studio si está habilitado o **ArchiMate 4.0** para Draw.io. La preferencia se guarda para su cuenta en este navegador. El cambio conserva centro, filtros, zoom y posiciones.
 
@@ -505,7 +507,7 @@ Guarde cualquier configuración de informe para acceso rápido. Los informes gua
 
 ## Exportar Informes
 
-Todos los informes admiten **Exportar a Excel (.xlsx)** y **Exportar a PowerPoint (.pptx)** desde el menú **⋮** de la barra de título (junto a Imprimir y Copiar enlace); el [Informe de la iniciativa](ppm.md#informe-de-la-iniciativa) solo ofrece PowerPoint.
+Todos los informes admiten **Exportar a Excel (.xlsx)** y **Exportar a PowerPoint (.pptx)** desde el menú **⋮** de la barra de título (junto a Imprimir y Copiar enlace); el [Informe de la iniciativa](ppm.md#initiative-report) solo ofrece PowerPoint.
 
 - **Excel** — Genera una hoja por cada tabla de datos visible, con columnas dimensionadas automáticamente y formato de moneda / número preservado. Cambie a la **vista de tabla** antes de exportar para capturar las filas subyacentes.
 - **PowerPoint** — Crea una presentación cuya primera diapositiva combina el título del informe, la marca de tiempo de generación, el resumen de filtros activos y el gráfico en vivo con calidad de presentación. En los informes con gráficos largos (como los informes de Portafolio, Mapa de Capacidades, Ciclo de Vida y Calidad de Datos), un gráfico que no cabe en una diapositiva continúa en las siguientes, dividido entre filas; las tablas de datos en sí van a la exportación a Excel.

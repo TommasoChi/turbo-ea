@@ -232,6 +232,8 @@ Vorgefertigte Diagramme stehen in der Familie **Diagramme** des Katalogs, jeweil
 
 Aktivieren Sie den Klick-Durchgriff, damit Leser das [Inventar](inventory.md) oder den Bericht hinter einem Balken oder Segment öffnen können (Balken-, Säulen-, gestapelte Säulen-, gestapelte Balken-, Linien-, Flächen-, Kreis-, Ring- und Treemap-Diagramme, die Kartenknoten eines Sankey und die Blasen eines Blasendiagramms und die Einzelkarten-Punkte einer Karte). **Werte im Diagramm anzeigen** gibt den Wert auf jedem Balken, jeder Säule, Kachel oder Zelle aus (Balken-, Säulen-, gestapelte Säulen-, gestapelte Balken-, Treemap- und Heatmap-Diagramme). Eine Vorschau im Dialog zeigt das Diagramm so, wie es erscheinen wird.
 
+<a id="managing-dashboards"></a>
+
 ### Dashboards verwalten
 
 Das Menü **⋮** neben den Tabs wirkt auf das aktuelle Dashboard:

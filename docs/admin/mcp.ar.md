@@ -295,7 +295,7 @@ pip install ./mcp-server
 |------|-------------|
 | `list_diagrams` | سرد المخططات، مع إمكانية التصفية إلى بطاقة واحدة؛ يختار `kind` المخططات الحرّة (`drawio`، وهو الافتراضي) أو `archimate` أو `all` |
 | `get_diagram` | جلب مخطط واحد حسب المعرّف: قيمة `kind` الخاصة به، إضافةً إلى DrawIO XML (أو Exchange XML لمخطط ArchiMate) في `data.xml` |
-| `get_archimate_mapping` | كيف تُعيَّن أنواع البطاقات والعلاقات في Turbo EA إلى أنواع العناصر والعلاقات في ArchiMate 3.x (اقرأها قبل رسم مخطط ArchiMate) |
+| `get_archimate_mapping` | تعيينات ArchiMate 3.2 الأصلية لأنواع البطاقات والعلاقات. يستخدم Draw.io تعيينًا منفصلًا للإصدار 4.0. |
 | `list_viewpoints` | فهرس وجهات نظر ArchiMate: مفتاح كل وجهة وطبقتها والعناصر المسموح بها (اختر `viewpoint_key` لـ `create_archimate_diagram`) |
 
 **تدفقات العمليات**

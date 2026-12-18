@@ -232,6 +232,8 @@ I grafici pronti all'uso si trovano nella famiglia **Grafici** del catalogo, cia
 
 Attiva il clic per consentire ai lettori di aprire l'[Inventario](inventory.md) o il report dietro una barra o una fetta (grafici a barre, colonne, colonne impilate, barre impilate, linee, area, torta, ciambella e treemap, i nodi scheda di un Sankey e le bolle di un grafico a bolle e i punti a scheda singola di una mappa). **Mostra i valori nel grafico** stampa il valore su ogni barra, colonna, riquadro o cella (grafici a barre, colonne, colonne impilate, barre impilate, treemap e mappa di calore). Un'anteprima nella finestra di dialogo mostra il grafico come apparirà.
 
+<a id="managing-dashboards"></a>
+
 ### Gestire le dashboard
 
 Il menu **⋮** accanto alle schede agisce sulla dashboard corrente:
