@@ -210,7 +210,7 @@ export function useItemSentence(fmt: ValueFormatter): (item: ChangeItem) => stri
   const { t } = useTranslation("admin");
   return useCallback(
     (item: ChangeItem) => {
-      if (isAutomationItem(item)) return automationSentence(item, t, fmt.fieldLabel);
+      if (isAutomationItem(item)) return automationSentence(item, t);
       const args: Record<string, unknown> = {};
       const generic: string[] = [];
       for (const [arg, value] of Object.entries(item)) {

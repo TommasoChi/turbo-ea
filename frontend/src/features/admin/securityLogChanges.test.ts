@@ -36,7 +36,7 @@ const AUTOMATION_KINDS = [
   "automation.trigger_changed",
 ];
 
-const KIND_RE =/^(?:[a-z_]+\.[a-z_]+|more)$/;
+const KIND_RE = /^(?:[a-z_]+\.[a-z_]+|more)$/;
 const LITERAL_KIND_RE = /(?:\bitem\(\s*|\bkind\s*=\s*|["']kind["']\s*:\s*)(["'])([^"'\n]+)\1/g;
 
 /** The `AUDIT_ITEM_KINDS` frozenset, read as text. */
@@ -67,10 +67,19 @@ function writtenKinds(): string[] {
   return [...found].sort();
 }
 
+/** Sentences worded for an item that lacks an argument, beside the kind's own template. */
+const VARIANTS: Record<string, string[]> = {
+  "automation.trigger_changed": ["same", "from", "to", "unnamed"],
+  "automation.action_added": ["unnamed"],
+  "automation.action_removed": ["unnamed"],
+  "automation.action_changed": ["unnamed"],
+};
+
 /** The keys a kind's template lives under (`more` is plural). */
 function templateKeys(kind: string): string[] {
   const key = changeKindKey(kind);
-  return kind === "more" ? [`${key}_one`, `${key}_other`] : [key];
+  if (kind === "more") return [`${key}_one`, `${key}_other`];
+  return [key, ...(VARIANTS[kind] ?? []).map((variant) => `${key}_${variant}`)];
 }
 
 describeSourceScan("change item templates", () => {
@@ -111,9 +120,11 @@ describeSourceScan("change item templates", () => {
     const kinds = declaredKinds().filter((k) => k.startsWith("automation."));
     expect(kinds).toEqual(AUTOMATION_KINDS);
     for (const kind of kinds) {
-      const sentence = labels[changeKindKey(kind)];
-      expect(typeof sentence === "string" && sentence.trim().length > 0, kind).toBe(true);
-      expect(sentence, kind).not.toMatch(/\b(extension|install|plug-?in)\b/i);
+      for (const key of templateKeys(kind)) {
+        const sentence = labels[key];
+        expect(typeof sentence === "string" && sentence.trim().length > 0, key).toBe(true);
+        expect(sentence, key).not.toMatch(/\b(extension|install|plug-?in)\b/i);
+      }
     }
   });
 
