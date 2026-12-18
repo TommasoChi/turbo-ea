@@ -185,7 +185,7 @@ The **Settings** tab (needs `automations.manage`):
 | Setting | Meaning | Default |
 |---------|---------|---------|
 | **Fallback person** | Who receives a to-do, a role or the ownership of a risk when the rule points at nobody | None |
-| **Cards per scheduled run** | The most cards one scheduled run checks (100 to 20,000) | 2,000 |
+| **Cards per scheduled scan** | The most cards of one type a scheduled run reads before it stops (100 to 20,000) | 2,000 |
 
 The settings belong to this instance: a [workspace transfer](workspace-transfer.md) does not carry them.
 
