@@ -1,6 +1,14 @@
 from __future__ import annotations
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,8 +19,12 @@ class ArchimateViewpoint(Base, UUIDMixin, TimestampMixin):
     """Registry of ArchiMate viewpoints available in the catalog."""
 
     __tablename__ = "archimate_viewpoints"
+    archimate_version: Mapped[str] = mapped_column(String(10), default="3.2")
+    __table_args__ = (
+        UniqueConstraint("archimate_version", "key", name="uq_archimate_viewpoints_version_key"),
+    )
 
-    key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     icon: Mapped[str] = mapped_column(String(100), default="category")
     description: Mapped[str | None] = mapped_column(Text)
@@ -31,30 +43,44 @@ class ArchimateViewpointObject(Base, UUIDMixin, TimestampMixin):
     """Bridge table: which enterprise objects a viewpoint allows."""
 
     __tablename__ = "archimate_viewpoint_objects"
+    archimate_version: Mapped[str] = mapped_column(String(10), default="3.2")
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["archimate_version", "enterprise_object_key"],
+            ["enterprise_objects.archimate_version", "enterprise_objects.key"],
+            name="fk_vp_object_enterprise_objects",
+        ),
+        ForeignKeyConstraint(
+            ["archimate_version", "viewpoint_key"],
+            ["archimate_viewpoints.archimate_version", "archimate_viewpoints.key"],
+            name="fk_vp_object_archimate_viewpoints",
+        ),
         UniqueConstraint(
+            "archimate_version",
             "viewpoint_key",
             "enterprise_object_key",
             name="uq_archimate_viewpoint_objects_viewpoint_eo",
         ),
     )
 
-    viewpoint_key: Mapped[str] = mapped_column(
-        String(64), ForeignKey("archimate_viewpoints.key"), nullable=False
-    )
-    enterprise_object_key: Mapped[str] = mapped_column(
-        String(64), ForeignKey("enterprise_objects.key"), nullable=False
-    )
+    viewpoint_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    enterprise_object_key: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
 class ArchimateViewpointExample(Base, UUIDMixin, TimestampMixin):
     """Example diagram (ArchiMate Exchange Format XML) seeded for a viewpoint."""
 
     __tablename__ = "archimate_viewpoint_examples"
-
-    viewpoint_key: Mapped[str] = mapped_column(
-        String(64), ForeignKey("archimate_viewpoints.key"), nullable=False
+    archimate_version: Mapped[str] = mapped_column(String(10), default="3.2")
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["archimate_version", "viewpoint_key"],
+            ["archimate_viewpoints.archimate_version", "archimate_viewpoints.key"],
+            name="fk_vp_example_archimate_viewpoints",
+        ),
     )
+
+    viewpoint_key: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     exchange_xml: Mapped[str] = mapped_column(Text, nullable=False)
 
@@ -63,8 +89,15 @@ class ArchimateViewpointTabCard(Base, UUIDMixin, TimestampMixin):
     """Which card type(s) a card detail tab suggests creating for a viewpoint."""
 
     __tablename__ = "archimate_viewpoint_tab_cards"
+    archimate_version: Mapped[str] = mapped_column(String(10), default="3.2")
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["archimate_version", "viewpoint_key"],
+            ["archimate_viewpoints.archimate_version", "archimate_viewpoints.key"],
+            name="fk_vp_tab_archimate_viewpoints",
+        ),
         UniqueConstraint(
+            "archimate_version",
             "viewpoint_key",
             "tab_key",
             "card_type_key",
@@ -72,9 +105,7 @@ class ArchimateViewpointTabCard(Base, UUIDMixin, TimestampMixin):
         ),
     )
 
-    viewpoint_key: Mapped[str] = mapped_column(
-        String(64), ForeignKey("archimate_viewpoints.key"), nullable=False
-    )
+    viewpoint_key: Mapped[str] = mapped_column(String(64), nullable=False)
     # One of "business" / "application" / "technology".
     tab_key: Mapped[str] = mapped_column(String(32), nullable=False)
     card_type_key: Mapped[str] = mapped_column(

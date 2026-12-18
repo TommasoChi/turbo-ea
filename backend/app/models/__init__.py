@@ -1,5 +1,6 @@
 from app.models.app_settings import AppSettings
 from app.models.archimate_ldv_submission import ArchimateLdvSubmission
+from app.models.archimate_relation_mapping import ArchimateRelationMapping
 from app.models.archimate_sync_submission import ArchimateSyncSubmission
 from app.models.archimate_viewpoint import (
     ArchimateViewpoint,
@@ -114,6 +115,7 @@ from app.models.web_portal import WebPortal
 from app.models.workspace_transfer import WorkspaceTransfer
 
 __all__ = [
+    "ArchimateRelationMapping",
     "ArchimateSyncSubmission",
     "ArchimateLdvSubmission",
     "TurboLensAnalysisRun",

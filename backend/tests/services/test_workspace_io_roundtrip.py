@@ -6005,6 +6005,7 @@ async def test_local_settings_survive_every_import(
             "announcedFromVersion": "older-local",
             "relationLifecycleSweptThrough": "2026-01-01",
             "calculationDailySweptThrough": "2026-01-02",
+            "archimate4DefaultsApplied": True,
             "ext.jira.secret.token": "enc:local",
         }
         if configured
@@ -6032,6 +6033,7 @@ async def test_local_settings_survive_every_import(
         "announcedFromVersion": "older-source",
         "relationLifecycleSweptThrough": "2027-01-01",
         "calculationDailySweptThrough": "2027-01-02",
+        "archimate4DefaultsApplied": False,
         "ext.jira.secret.token": "plain",
     }
     if payload != "legacy":

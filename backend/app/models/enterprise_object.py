@@ -1,6 +1,15 @@
 from __future__ import annotations
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
@@ -10,8 +19,12 @@ class EnterpriseObject(Base, UUIDMixin, TimestampMixin):
     """Registry of ArchiMate element types available to the editor."""
 
     __tablename__ = "enterprise_objects"
+    archimate_version: Mapped[str] = mapped_column(String(10), default="3.2")
+    __table_args__ = (
+        UniqueConstraint("archimate_version", "key", name="uq_enterprise_objects_version_key"),
+    )
 
-    key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     icon: Mapped[str] = mapped_column(String(100), default="category")
@@ -36,11 +49,18 @@ class EnterpriseObjectCardMapping(Base, UUIDMixin, TimestampMixin):
     """Bridge table: which card types/subtypes map to which enterprise object."""
 
     __tablename__ = "enterprise_object_card_mappings"
+    archimate_version: Mapped[str] = mapped_column(String(10), default="3.2")
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["archimate_version", "enterprise_object_key"],
+            ["enterprise_objects.archimate_version", "enterprise_objects.key"],
+            name="fk_eo_card_enterprise_objects",
+        ),
         # nulls_not_distinct: without it, Postgres treats every NULL
         # card_subtype_key as distinct, so two "all subtypes" rows for the
         # same (enterprise_object_key, card_type_key) pair would not collide.
         UniqueConstraint(
+            "archimate_version",
             "enterprise_object_key",
             "card_type_key",
             "card_subtype_key",
@@ -54,9 +74,7 @@ class EnterpriseObjectCardMapping(Base, UUIDMixin, TimestampMixin):
         Boolean, default=False, server_default="false", nullable=False
     )
 
-    enterprise_object_key: Mapped[str] = mapped_column(
-        String(64), ForeignKey("enterprise_objects.key"), nullable=False
-    )
+    enterprise_object_key: Mapped[str] = mapped_column(String(64), nullable=False)
     card_type_key: Mapped[str] = mapped_column(
         String(100), ForeignKey("card_types.key"), nullable=False
     )
@@ -66,6 +84,7 @@ class EnterpriseObjectCardMapping(Base, UUIDMixin, TimestampMixin):
 
 Index(
     "uq_enterprise_object_ldv_default",
+    EnterpriseObjectCardMapping.archimate_version,
     EnterpriseObjectCardMapping.card_type_key,
     EnterpriseObjectCardMapping.card_subtype_key,
     unique=True,

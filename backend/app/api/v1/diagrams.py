@@ -667,6 +667,8 @@ async def remove_diagram_favorite(
 def _check_create_kind(body: DiagramCreate) -> None:
     if body.kind not in DIAGRAM_KINDS:
         raise HTTPException(422, "kind must be 'drawio' or 'archimate'")
+    if body.kind != "archimate" and body.viewpoint_key is not None:
+        raise HTTPException(422, "viewpoint_key is only valid for archimate diagrams")
     if body.kind == "archimate" and not body.viewpoint_key:
         raise HTTPException(422, "viewpoint_key is required for archimate diagrams")
 
@@ -812,23 +814,27 @@ async def list_viewpoints_for_tab(
     resolve_version_query(versions, misplaced=await has_body_version(http_request))
     vp_result = await db.execute(
         select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
         .where(ArchimateViewpoint.is_hidden == False)  # noqa: E712
         .order_by(ArchimateViewpoint.sort_order)
     )
     viewpoints = vp_result.scalars().all()
 
     layer_rows = await db.execute(
-        select(ArchimateViewpointObject.viewpoint_key, EnterpriseObject.layer).join(
-            EnterpriseObject,
-            EnterpriseObject.key == ArchimateViewpointObject.enterprise_object_key,
-        )
+        select(ArchimateViewpointObject.viewpoint_key, EnterpriseObject.layer)
+        .where(ArchimateViewpointObject.archimate_version == "3.2")
+        .join(EnterpriseObject)
     )
     layers_by_viewpoint: dict[str, set[str]] = {}
     for viewpoint_key, layer in layer_rows.all():
         if layer is not None:
             layers_by_viewpoint.setdefault(viewpoint_key, set()).add(layer)
 
-    examples_result = await db.execute(select(ArchimateViewpointExample))
+    examples_result = await db.execute(
+        select(ArchimateViewpointExample).where(
+            ArchimateViewpointExample.archimate_version == "3.2"
+        )
+    )
     examples_by_viewpoint: dict[str, list[dict]] = {}
     for e in examples_result.scalars().all():
         examples_by_viewpoint.setdefault(e.viewpoint_key, []).append(
@@ -882,7 +888,9 @@ async def suggested_cards_for_viewpoint_tab(
         raise HTTPException(400, f"Unknown tab {tab!r}")
 
     vp_result = await db.execute(
-        select(ArchimateViewpoint.key).where(ArchimateViewpoint.key == viewpoint_key)
+        select(ArchimateViewpoint.key)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .where(ArchimateViewpoint.key == viewpoint_key)
     )
     if not vp_result.scalar_one_or_none():
         raise HTTPException(404, "Viewpoint not found")
@@ -891,51 +899,45 @@ async def suggested_cards_for_viewpoint_tab(
     card_type_keys: list[str] = []
     if tab is not None:
         override_result = await db.execute(
-            select(ArchimateViewpointTabCard.card_type_key).where(
+            select(ArchimateViewpointTabCard.card_type_key)
+            .where(ArchimateViewpointTabCard.archimate_version == "3.2")
+            .where(
                 ArchimateViewpointTabCard.viewpoint_key == viewpoint_key,
                 ArchimateViewpointTabCard.tab_key == tab,
             )
         )
         card_type_keys = list(override_result.scalars().all())
 
-    if not card_type_keys:
-        fallback_result = await db.execute(
-            select(EnterpriseObjectCardMapping.card_type_key)
-            .join(
-                ArchimateViewpointObject,
-                ArchimateViewpointObject.enterprise_object_key
-                == EnterpriseObjectCardMapping.enterprise_object_key,
-            )
-            .where(ArchimateViewpointObject.viewpoint_key == viewpoint_key)
-            .distinct()
-        )
-        card_type_keys = list(fallback_result.scalars().all())
-
-    if not card_type_keys:
-        return []
-
-    eo_result = await db.execute(
+    # Both override and fallback resolve through the same profile and key.
+    pairs = (
         select(
             EnterpriseObjectCardMapping.card_type_key,
             EnterpriseObjectCardMapping.enterprise_object_key,
         )
+        .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
         .join(
             ArchimateViewpointObject,
-            ArchimateViewpointObject.enterprise_object_key
-            == EnterpriseObjectCardMapping.enterprise_object_key,
+            (
+                ArchimateViewpointObject.archimate_version
+                == EnterpriseObjectCardMapping.archimate_version
+            )
+            & (
+                ArchimateViewpointObject.enterprise_object_key
+                == EnterpriseObjectCardMapping.enterprise_object_key
+            ),
         )
-        .where(
-            ArchimateViewpointObject.viewpoint_key == viewpoint_key,
-            EnterpriseObjectCardMapping.card_type_key.in_(card_type_keys),
-        )
+        .where(ArchimateViewpointObject.viewpoint_key == viewpoint_key)
     )
+    if card_type_keys:
+        pairs = pairs.where(EnterpriseObjectCardMapping.card_type_key.in_(card_type_keys))
+    eo_result = await db.execute(pairs)
     eo_key_by_card_type: dict[str, str] = {}
     for card_type_key, enterprise_object_key in eo_result.all():
         eo_key_by_card_type.setdefault(card_type_key, enterprise_object_key)
 
     return [
         {"card_type_key": k, "enterprise_object_key": eo_key_by_card_type.get(k)}
-        for k in card_type_keys
+        for k in card_type_keys or eo_key_by_card_type
     ]
 
 
@@ -962,7 +964,9 @@ async def get_viewpoint_tab_example(
     except ValueError:
         raise HTTPException(404, "Example not found") from None
     result = await db.execute(
-        select(ArchimateViewpointExample).where(
+        select(ArchimateViewpointExample)
+        .where(ArchimateViewpointExample.archimate_version == "3.2")
+        .where(
             ArchimateViewpointExample.id == example_uuid,
             ArchimateViewpointExample.viewpoint_key == viewpoint_key,
         )

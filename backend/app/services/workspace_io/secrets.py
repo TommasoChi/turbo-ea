@@ -64,6 +64,7 @@ EMAIL_SECRET_PATHS: tuple[tuple[str, ...], ...] = (
 # ``AI_PORTABLE_KEYS``.
 INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
     {
+        "archimate4DefaultsApplied",
         RELATION_SWEEP_MARKER_KEY,
         CALCULATION_SWEEP_MARKER_KEY,
         UPDATE_CHECK_KEY,

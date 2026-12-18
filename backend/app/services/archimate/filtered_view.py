@@ -260,7 +260,9 @@ def _project_connection(
                 source_id=retained[source_id].id,
                 target_id=retained[target_id].id,
                 relationship_type=native.type,
-                label=(rt.reverse_label or rt.label) if rt.archimate_reversed else rt.label,
+                label=(rt.reverse_label or rt.label)
+                if native.type != "Access" and rt.archimate_reversed
+                else rt.label,
                 access_type=(native.access_type or "Write") if native.type == "Access" else None,
                 is_directed=(native.is_directed or False) if native.type == "Association" else None,
                 bendpoints=[

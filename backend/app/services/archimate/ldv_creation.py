@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import NoReturn
 
 from fastapi import HTTPException
-from sqlalchemy import literal, or_, select
+from sqlalchemy import and_, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,15 +70,16 @@ async def viewpoint_catalogue(
             select(
                 ArchimateViewpoint, EnterpriseObject, ArchimateViewpointObject.enterprise_object_key
             )
-            .outerjoin(
-                ArchimateViewpointObject,
-                ArchimateViewpointObject.viewpoint_key == ArchimateViewpoint.key,
-            )
+            .where(ArchimateViewpoint.archimate_version == "3.2")
+            .outerjoin_from(ArchimateViewpoint, ArchimateViewpointObject)
             .outerjoin(
                 EnterpriseObject,
-                or_(
-                    EnterpriseObject.key == ArchimateViewpointObject.enterprise_object_key,
-                    EnterpriseObject.key.in_(COMPOSITE_TYPES),
+                and_(
+                    EnterpriseObject.archimate_version == ArchimateViewpoint.archimate_version,
+                    or_(
+                        EnterpriseObject.key == ArchimateViewpointObject.enterprise_object_key,
+                        EnterpriseObject.key.in_(COMPOSITE_TYPES),
+                    ),
                 ),
             )
             .where(or_(literal(include_hidden), ArchimateViewpoint.is_hidden.is_(False)))

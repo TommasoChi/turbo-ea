@@ -385,3 +385,66 @@ async def test_card_listing_with_kind_all_hides_an_archimate_layer_the_caller_ca
     assert biz.status_code == techr.status_code == 200
     assert biz.json() == []
     assert {x["id"] for x in techr.json()} == {str(tech.id)}
+
+
+async def test_same_key_other_profile_cannot_authorize_native_save(client, env, db):
+    from sqlalchemy import select
+
+    from app.models.diagram import diagram_cards
+    from app.services.archimate.permissions import viewpoint_tabs
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_card, create_card_type
+
+    key = "vp-business"
+    db.add_all(
+        [
+            ArchimateViewpoint(archimate_version="4.0", key=key, name="Other", layer="technology"),
+            ArchimateViewpoint(
+                archimate_version="4.0", key="absent", name="Other", layer="technology"
+            ),
+            EnterpriseObject(
+                archimate_version="4.0", key="BusinessActor", name="Other", layer="technology"
+            ),
+        ]
+    )
+    await db.flush()
+    db.add(
+        ArchimateViewpointObject(
+            archimate_version="4.0", viewpoint_key=key, enterprise_object_key="BusinessActor"
+        )
+    )
+    await create_card_type(db)
+    card = await create_card(db)
+    xml = linked_xml(card.id)
+    row = Diagram(
+        name="Protected",
+        kind="archimate",
+        archimate_version="3.2",
+        viewpoint_key=key,
+        data={**AM, "xml": xml},
+    )
+    db.add(row)
+    await db.flush()
+    await db.execute(diagram_cards.insert().values(diagram_id=row.id, card_id=card.id))
+    native_tabs = await viewpoint_tabs(db, key)
+    path = f"/api/v1/diagrams/{row.id}"
+    denied_save = await client.patch(
+        path, json={"data": AM}, headers=auth_headers(env["technology_writer"])
+    )
+    assert native_tabs == {"business"} and denied_save.status_code == 403
+    await db.refresh(row)
+    assert row.data["xml"] == xml
+    assert (
+        await db.scalars(
+            select(diagram_cards.c.card_id).where(diagram_cards.c.diagram_id == row.id)
+        )
+    ).all() == [card.id]
+    permitted = await client.patch(
+        path, json={"name": "Allowed"}, headers=auth_headers(env["business_writer"])
+    )
+    assert permitted.status_code == 200, permitted.text
+    native = await db.scalar(select(ArchimateViewpoint).filter_by(key=key, archimate_version="3.2"))
+    native.is_hidden = True
+    await db.flush()
+    for missing in (key, "absent"):
+        assert (await _create(client, env["technology_writer"], missing)).status_code == 404

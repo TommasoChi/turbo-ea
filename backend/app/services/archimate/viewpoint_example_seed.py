@@ -69,7 +69,9 @@ _EXAMPLE_DEFS: list[tuple[str, str, str]] = [
 
 async def seed_viewpoint_examples(db: AsyncSession) -> None:
     existing_result = await db.execute(
-        select(ArchimateViewpointExample.viewpoint_key, ArchimateViewpointExample.name)
+        select(ArchimateViewpointExample.viewpoint_key, ArchimateViewpointExample.name).where(
+            ArchimateViewpointExample.archimate_version == "3.2"
+        )
     )
     existing = {tuple(row) for row in existing_result.all()}
 

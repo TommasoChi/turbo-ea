@@ -24,6 +24,7 @@ from app.models.resource_type import ResourceType
 from app.models.role import Role
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services.archimate import default_mapping as _archimate
+from app.services.archimate.drawio4 import seed_notation
 from app.services.archimate.enterprise_object_seed import (
     seed_card_mappings,
     seed_enterprise_objects,
@@ -7273,6 +7274,8 @@ async def seed_metamodel(db: AsyncSession) -> None:
     # TYPES / RELATIONS are module constants that the demo seeders and tests
     # read too, so injecting into them in place made those readers depend on
     # whether a seed had already run in the same process.
+    new_types: list[CardType] = []
+    new_relations: list[RelationType] = []
     types = _with_archimate(copy.deepcopy(TYPES))
     relations = copy.deepcopy(RELATIONS)
 
@@ -7414,6 +7417,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
             translations=t.get("translations", {}),
         )
         db.add(fst)
+        new_types.append(fst)
 
     existing_rels_by_key = {r.key: r for r in existing_rels_list}
 
@@ -7455,6 +7459,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
             **_relation_archimate(r["key"]),
         )
         db.add(rt)
+        new_relations.append(rt)
 
     # ── Seed RBAC roles ──────────────────────────────────────────────────
     existing_roles_result = await db.execute(select(Role))
@@ -7646,6 +7651,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
     # ── ArchiMate Viewpoint Catalog (needs EnterpriseObject rows for its FK) ─
     await seed_viewpoints(db)
     await seed_viewpoint_examples(db)
+    await seed_notation(db, new_types, new_relations)
 
     # ── Built-in card type categories (the four EA layers, insert-only) ──
     from app.services.card_type_categories import seed_default_categories

@@ -575,3 +575,81 @@ def test_native_version_schema_removes_only_default_idempotently():
     assert schema == expected
     _native_version_schema(schema)
     assert schema == expected
+
+
+async def test_native_catalogue_edits_leave_foreign_rows_intact(client, db, admin_user, catalogue):
+    headers = auth_headers(admin_user)
+    foreign = EnterpriseObject(
+        archimate_version="4.0", key="Device", name="Foreign", layer="business"
+    )
+    db.add(foreign)
+    await db.flush()
+    mapping = EnterpriseObjectCardMapping(
+        archimate_version="4.0",
+        enterprise_object_key="Device",
+        card_type_key="ProfileType",
+        is_ldv_default=True,
+    )
+    db.add(mapping)
+    await db.flush()
+    path = BASE + "/metamodel/enterprise-objects"
+    response = await client.get(path, headers=headers)
+    assert response.status_code == 200
+    assert "Foreign" not in response.text and str(mapping.id) not in response.text
+    changed = await client.patch(path + "/Device", headers=headers, json={"name": "Native"})
+    assert changed.status_code == 200 and changed.json()["name"] == "Native"
+    refused = await client.delete(f"{path}/Device/card-mappings/{mapping.id}", headers=headers)
+    assert refused.status_code == 404
+    await db.refresh(foreign)
+    await db.refresh(mapping)
+    assert foreign.name == "Foreign" and mapping.is_ldv_default
+
+
+async def test_native_relation_contract_ignores_retained_columns(client, db, admin_user):
+    from app.models.archimate_relation_mapping import ArchimateRelationMapping
+    from app.models.relation_type import RelationType
+    from tests.conftest import create_relation_type
+
+    rt = await create_relation_type(db, key="legacy")
+    rt.archimate_type = "Access"
+    rt.archimate_access = "crud"
+    rt.archimate_reversed = True
+    other = ArchimateRelationMapping(
+        relation_type_id=rt.id,
+        archimate_version="4.0",
+        relationship="access",
+        inverse=False,
+        access_mode="Read",
+    )
+    db.add(other)
+    await db.flush()
+    legacy = RelationType.__table__
+    await db.execute(
+        legacy.update()
+        .where(legacy.c.id == rt.id)
+        .values(archimate_type="Serving", archimate_access=None, archimate_reversed=False)
+    )
+    db.expire(rt)
+    headers = auth_headers(admin_user)
+    path = BASE + "/metamodel/relation-types"
+    response = await client.get(path, headers=headers)
+    assert response.status_code == 200
+    row = next(r for r in response.json() if r["key"] == "legacy")
+    assert (row["archimate_type"], row["archimate_access"], row["archimate_reversed"]) == (
+        "Access",
+        "crud",
+        True,
+    )
+    result = await client.patch(
+        path + "/legacy", headers=headers, json={"archimate_access": "Write"}
+    )
+    assert result.status_code == 200 and result.json()["archimate_access"] == "Write"
+    await db.refresh(other)
+    assert (other.relationship, other.access_mode, other.inverse) == ("access", "Read", False)
+    assert (
+        await db.execute(
+            select(
+                legacy.c.archimate_type, legacy.c.archimate_access, legacy.c.archimate_reversed
+            ).where(legacy.c.key == "legacy")
+        )
+    ).one() == ("Serving", None, False)

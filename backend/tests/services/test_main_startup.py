@@ -26,6 +26,7 @@ SENTINEL = object()
 class FakeConn:
     def __init__(self, engine):
         self.engine = engine
+        self.dialect = engine.dialect
 
     async def run_sync(self, fn):
         if fn == Base.metadata.create_all:
@@ -45,6 +46,7 @@ class FakeConn:
 
 class FakeEngine:
     def __init__(self, *, has_alembic=False, version=None):
+        self.dialect = SimpleNamespace(server_version_info=(16, 0))
         self.has_alembic = has_alembic
         self.version = version
         self.ddl: list[str] = []
@@ -477,3 +479,16 @@ class TestLifespan:
                 pass
         assert "Using default SECRET_KEY" in caplog.text
         assert main._migrate_and_seed.await_count == 1
+
+
+@pytest.mark.parametrize("reset", [True, False])
+@pytest.mark.parametrize("version", [(14, 15), None])
+async def test_postgres_preflight_precedes_schema_changes(boot, reset, version):
+    engine = _engine(boot.mp)
+    engine.dialect.server_version_info = version
+    boot.mp.setattr(main.settings, "RESET_DB", reset)
+    with pytest.raises(RuntimeError, match="PostgreSQL 15"):
+        await main._migrate_and_seed(None)
+    assert engine.ddl == []
+    boot.stamp.assert_not_called()
+    boot.upgrade.assert_not_called()

@@ -933,6 +933,11 @@ async def _ensure_ollama_model() -> None:
         logger.exception("[ai] Unexpected error pulling model '%s'", model)
 
 
+def _require_nulls_not_distinct(version: tuple[int, ...] | None) -> None:
+    if not version or version < (15,):
+        raise RuntimeError("PostgreSQL 15 or later is required for NULLS NOT DISTINCT")
+
+
 async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
     """Bring the database to the current schema and seed it.
 
@@ -955,6 +960,7 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
     if settings.RESET_DB:
         # Full reset: drop everything and recreate
         async with engine.begin() as conn:
+            _require_nulls_not_distinct(conn.dialect.server_version_info)
             await conn.run_sync(Base.metadata.drop_all)
             await conn.run_sync(Base.metadata.create_all)
         # Stamp in a separate connection so Alembic can manage its own
@@ -965,6 +971,7 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
     else:
         # Determine DB state before touching anything
         async with engine.connect() as conn:
+            _require_nulls_not_distinct(conn.dialect.server_version_info)
             has_alembic = await conn.run_sync(
                 lambda sync_conn: sa_inspect(sync_conn).has_table("alembic_version")
             )

@@ -46,9 +46,10 @@ async def load_ldv_scopes(
 async def _mapping_rows(
     db: AsyncSession, scope: LdvDefaultUpdate | None = None
 ) -> Sequence[tuple[EnterpriseObjectCardMapping, EnterpriseObject]]:
-    statement = select(EnterpriseObjectCardMapping, EnterpriseObject).join(
-        EnterpriseObject,
-        EnterpriseObject.key == EnterpriseObjectCardMapping.enterprise_object_key,
+    statement = (
+        select(EnterpriseObjectCardMapping, EnterpriseObject)
+        .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
+        .join(EnterpriseObject)
     )
     if scope is not None:
         statement = statement.where(
@@ -120,10 +121,8 @@ async def replace_ldv_default(
     if body.mapping_id is not None:
         obj = await db.scalar(
             select(EnterpriseObject)
-            .join(
-                EnterpriseObjectCardMapping,
-                EnterpriseObjectCardMapping.enterprise_object_key == EnterpriseObject.key,
-            )
+            .where(EnterpriseObject.archimate_version == "3.2")
+            .join(EnterpriseObjectCardMapping)
             .where(EnterpriseObjectCardMapping.id == body.mapping_id)
             .with_for_update(of=EnterpriseObject, key_share=True)
             .execution_options(populate_existing=True)
@@ -209,6 +208,7 @@ async def apply_type_shape_choice(
     if choice.element_key is not None:
         obj = await db.scalar(
             select(EnterpriseObject)
+            .where(EnterpriseObject.archimate_version == "3.2")
             .where(EnterpriseObject.key == choice.element_key)
             .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
@@ -226,6 +226,7 @@ async def apply_type_shape_choice(
         inserted_id = await db.scalar(
             insert(EnterpriseObjectCardMapping)
             .values(
+                archimate_version="3.2",
                 enterprise_object_key=obj.key,
                 card_type_key=card_type.key,
                 card_subtype_key=choice.subtype_key,
@@ -234,7 +235,9 @@ async def apply_type_shape_choice(
             .returning(EnterpriseObjectCardMapping.id)
         )
         mapping_id = inserted_id or await db.scalar(
-            select(EnterpriseObjectCardMapping.id).where(
+            select(EnterpriseObjectCardMapping.id)
+            .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
+            .where(
                 EnterpriseObjectCardMapping.enterprise_object_key == obj.key,
                 EnterpriseObjectCardMapping.card_type_key == card_type.key,
                 EnterpriseObjectCardMapping.card_subtype_key == choice.subtype_key,
