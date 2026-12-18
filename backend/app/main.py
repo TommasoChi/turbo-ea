@@ -507,6 +507,38 @@ async def _relation_lifecycle_sweep_loop() -> None:
         delay = seconds_until_next_run(datetime.now(timezone.utc))
 
 
+async def _automations_intake_loop() -> None:
+    """Feed card, relation and to-do events to the Automations rules (relay + worker)."""
+    from app.services.automations import intake
+
+    while True:
+        try:
+            async with asyncio.TaskGroup() as group:
+                group.create_task(intake.relay())
+                group.create_task(intake.worker())
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Error in Automations intake loop")
+            await asyncio.sleep(5)
+
+
+async def _automations_tick_loop() -> None:
+    """Scan the Automations rules that are due, once a minute."""
+    from datetime import UTC, datetime
+
+    from app.services.automations import schedule
+
+    while True:
+        try:
+            await asyncio.sleep(schedule.seconds_until_next_minute(datetime.now(UTC)))
+            await schedule.tick(datetime.now(UTC))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Error in Automations tick loop")
+
+
 async def _calculation_daily_sweep_loop() -> None:
     """Re-run the calculations switched to recalculate every night.
 
@@ -1317,6 +1349,10 @@ async def lifespan(app: FastAPI):
     # arrives changes calculated fields and data-quality scores with no write.
     relation_sweep_task = asyncio.create_task(_relation_lifecycle_sweep_loop())
 
+    # Automations: events to the rule engine, and the scheduled scans.
+    automations_intake_task = asyncio.create_task(_automations_intake_loop())
+    automations_tick_task = asyncio.create_task(_automations_tick_loop())
+
     # Nightly run of the calculations switched to recalculate every night: a
     # formula that reads the date changes its result with no write.
     calculation_sweep_task = asyncio.create_task(_calculation_daily_sweep_loop())
@@ -1398,6 +1434,13 @@ async def lifespan(app: FastAPI):
         await relation_sweep_task
     except asyncio.CancelledError:
         pass
+    for automations_task in (automations_intake_task, automations_tick_task):
+        automations_task.cancel()
+    for automations_task in (automations_intake_task, automations_tick_task):
+        try:
+            await automations_task
+        except asyncio.CancelledError:
+            pass
     calculation_sweep_task.cancel()
     try:
         await calculation_sweep_task

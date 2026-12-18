@@ -408,6 +408,8 @@ async def quiet_lifespan(monkeypatch):
         "_extension_store_check_loop",
         "_ops_access_maintenance_loop",
         "_relation_lifecycle_sweep_loop",
+        "_automations_intake_loop",
+        "_automations_tick_loop",
         "_ensure_ollama_model",
     ):
         monkeypatch.setattr(main, name, parked(name))
@@ -434,6 +436,8 @@ class TestLifespan:
         async with main.lifespan(main.app):
             await asyncio.sleep(0)  # let the one-shot tasks run
         assert sorted(quiet_lifespan.cancelled) == [
+            "_automations_intake_loop",
+            "_automations_tick_loop",
             "_extension_store_check_loop",
             "_kpi_snapshot_loop",
             "_license_refresh_loop",
