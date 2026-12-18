@@ -89,4 +89,4 @@ For en minor, der berettiger en RC:
 
 ## End-of-life
 
-Kun den seneste minor-linje modtager sikkerhedsrettelser. Se [`SECURITY.md`](https://github.com/vincentmakes/turbo-ea/blob/main/SECURITY.md) for den fulde politik. Ældre minor-linjer er end-of-life og vil ikke modtage backports — operatører på ældre versioner bør planlægge opgraderinger gennem kompatibilitetspolitikken.
+Kun den seneste minor-linje modtager sikkerhedsrettelser. Se [`SECURITY.md`](https://github.com/TommasoChi/turbo-ea/blob/main/SECURITY.md) for den fulde politik. Ældre minor-linjer er end-of-life og vil ikke modtage backports — operatører på ældre versioner bør planlægge opgraderinger gennem kompatibilitetspolitikken.

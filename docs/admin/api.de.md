@@ -161,7 +161,7 @@ Da die API vollständig durch OpenAPI 3 beschrieben wird, können Sie typsichere
 
 ```bash
 # Schema herunterladen (keine laufende Instanz nötig)
-curl https://docs.turbo-ea.org/api/openapi.json -o turbo-ea-openapi.json
+curl https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/docs/api/openapi.json -o turbo-ea-openapi.json
 
 # Python-Client erzeugen
 openapi-generator-cli generate \

@@ -1,6 +1,6 @@
 # خدمات الحاويات المُدارة
 
-ليس كل فريق يشغّل Kubernetes، وليس كل فريق يريد صيانة آلة افتراضية. تشغّل **Azure Container Apps** و**Google Cloud Run** و**AWS ECS Fargate** صور Turbo EA نفسها من دون عنقود يجب إدارته، مع قاعدة PostgreSQL المُدارة في السحابة نفسها. تقدّم هذه الصفحة لكل منها قالبًا جاهزًا للتعديل ضمن [`deploy/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy) وتوضّح بصراحة ما تستطيع كل منصة فعله وما لا تستطيعه. إذا كان لديك عنقود، فصفحة [Kubernetes والسحابة](kubernetes.md) ومخطط Helm أنسب؛ وعلى مضيف واحد يبقى [Docker Compose](../getting-started/setup.md) هو المسار الأبسط. وكل ما تذكره صفحة [العمليات والترقيات](operations.md) عن النسخ الاحتياطي والترقيات وحفظ `SECRET_KEY` ينطبق هنا دون تغيير. لكلٍّ من المنصّات الثلاث أيضًا وحدة Terraform تُنشئ مجموعة الحاويات نفسها مع قاعدة البيانات المُدارة — انظر [Terraform](terraform.md).
+ليس كل فريق يشغّل Kubernetes، وليس كل فريق يريد صيانة آلة افتراضية. تشغّل **Azure Container Apps** و**Google Cloud Run** و**AWS ECS Fargate** صور Turbo EA نفسها من دون عنقود يجب إدارته، مع قاعدة PostgreSQL المُدارة في السحابة نفسها. تقدّم هذه الصفحة لكل منها قالبًا جاهزًا للتعديل ضمن [`deploy/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy) وتوضّح بصراحة ما تستطيع كل منصة فعله وما لا تستطيعه. إذا كان لديك عنقود، فصفحة [Kubernetes والسحابة](kubernetes.md) ومخطط Helm أنسب؛ وعلى مضيف واحد يبقى [Docker Compose](../getting-started/setup.md) هو المسار الأبسط. وكل ما تذكره صفحة [العمليات والترقيات](operations.md) عن النسخ الاحتياطي والترقيات وحفظ `SECRET_KEY` ينطبق هنا دون تغيير. لكلٍّ من المنصّات الثلاث أيضًا وحدة Terraform تُنشئ مجموعة الحاويات نفسها مع قاعدة البيانات المُدارة — انظر [Terraform](terraform.md).
 
 استُبعد AWS App Runner عمدًا: فقد توقف عن قبول عملاء جدد في أبريل 2026، ولم يدعم يومًا الحاويات الجانبية أو وحدات التخزين الدائمة.
 
@@ -69,7 +69,7 @@ flowchart LR
   ```
 - سرّان — `SECRET_KEY` (`openssl rand -base64 48`) وكلمة مرور قاعدة البيانات — يُمرَّران كمعاملات آمنة أو يُشار إليهما من Key Vault (انظر التعليق في القالب).
 
-**النشر.** عدّل [`deploy/azure-container-apps/main.bicepparam`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam)، وصدّر الأسرار الثلاثة التي يقرؤها من البيئة، ثم نفّذ:
+**النشر.** عدّل [`deploy/azure-container-apps/main.bicepparam`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam)، وصدّر الأسرار الثلاثة التي يقرؤها من البيئة، ثم نفّذ:
 
 ```bash
 export TURBO_EA_SECRET_KEY="$(openssl rand -base64 48)"
@@ -113,7 +113,7 @@ az deployment group create …   # ثم فعّل المراجعة الجديدة
     --mode=remote-repository --remote-docker-repo=https://ghcr.io
   ```
 
-**النشر.** استبدل كل عنصر نائب بصيغة `UPPER_CASE` في [`deploy/cloud-run/service.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/cloud-run/service.yaml) — المشروع، والمنطقة، والشبكة، وعنوان Filestore، وعنوان Cloud SQL الخاص، وعنوان URL العام — ثم طبّقه:
+**النشر.** استبدل كل عنصر نائب بصيغة `UPPER_CASE` في [`deploy/cloud-run/service.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/cloud-run/service.yaml) — المشروع، والمنطقة، والشبكة، وعنوان Filestore، وعنوان Cloud SQL الخاص، وعنوان URL العام — ثم طبّقه:
 
 ```bash
 gcloud run services replace deploy/cloud-run/service.yaml --region europe-west1

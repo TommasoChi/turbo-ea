@@ -7,7 +7,6 @@
 
 site_name: Turbo EA — User Manual
 site_description: User manual for Turbo EA – Enterprise Architecture Management Platform
-site_url: https://docs.turbo-ea.org
 
 # ---------------------------------------------------------------------------
 # Theme
@@ -129,7 +128,6 @@ plugins:
             ServiceNow Integration: Integración con ServiceNow
             Platform Migration: Migración de plataforma
             Workspace Transfer: Transferencia de espacio de trabajo
-            Extensions: Extensiones
             Extension Store: Tienda de extensiones
             Operations & Upgrades: Operaciones y actualizaciones
             Kubernetes & Cloud: Kubernetes y nube
@@ -204,7 +202,6 @@ plugins:
             ServiceNow Integration: ServiceNow-Integration
             Platform Migration: Plattform-Migration
             Workspace Transfer: Workspace-Transfer
-            Extensions: Erweiterungen
             Extension Store: Erweiterungs-Store
             Operations & Upgrades: Betrieb & Upgrades
             Kubernetes & Cloud: Kubernetes & Cloud
@@ -279,7 +276,6 @@ plugins:
             ServiceNow Integration: Intégration ServiceNow
             Platform Migration: Migration de plateforme
             Workspace Transfer: Transfert d'espace de travail
-            Extensions: Extensions
             Extension Store: Boutique d'extensions
             Operations & Upgrades: Exploitation et mises à niveau
             Kubernetes & Cloud: Kubernetes et cloud
@@ -354,7 +350,6 @@ plugins:
             ServiceNow Integration: Integrazione ServiceNow
             Platform Migration: Migrazione di piattaforma
             Workspace Transfer: Trasferimento workspace
-            Extensions: Estensioni
             Extension Store: Store delle estensioni
             Operations & Upgrades: Operazioni e aggiornamenti
             Kubernetes & Cloud: Kubernetes e cloud
@@ -429,7 +424,6 @@ plugins:
             ServiceNow Integration: Integração com ServiceNow
             Platform Migration: Migração de plataforma
             Workspace Transfer: Transferência de workspace
-            Extensions: Extensões
             Extension Store: Loja de extensões
             Operations & Upgrades: Operações e atualizações
             Kubernetes & Cloud: Kubernetes e nuvem
@@ -504,7 +498,6 @@ plugins:
             ServiceNow Integration: ServiceNow 集成
             Platform Migration: 平台迁移
             Workspace Transfer: 工作区迁移
-            Extensions: 扩展
             Extension Store: 扩展商店
             Operations & Upgrades: 运维与升级
             Kubernetes & Cloud: Kubernetes 与云
@@ -579,7 +572,6 @@ plugins:
             ServiceNow Integration: Интеграция с ServiceNow
             Platform Migration: Миграция платформы
             Workspace Transfer: Перенос рабочей области
-            Extensions: Расширения
             Extension Store: Магазин расширений
             Operations & Upgrades: Эксплуатация и обновления
             Kubernetes & Cloud: Kubernetes и облако
@@ -654,7 +646,6 @@ plugins:
             ServiceNow Integration: ServiceNow-integration
             Platform Migration: Platformsmigrering
             Workspace Transfer: Workspace-overførsel
-            Extensions: Udvidelser
             Extension Store: Udvidelsesbutik
             Operations & Upgrades: Drift og opgraderinger
             Kubernetes & Cloud: Kubernetes og cloud
@@ -729,7 +720,6 @@ plugins:
             ServiceNow Integration: تكامل ServiceNow
             Platform Migration: ترحيل المنصة
             Workspace Transfer: نقل مساحة العمل
-            Extensions: الإضافات
             Extension Store: متجر الإضافات
             Operations & Upgrades: العمليات والترقيات
             Kubernetes & Cloud: Kubernetes والسحابة
@@ -837,16 +827,6 @@ nav:
       - Managed Container Services: admin/managed-containers.md
       - Terraform: admin/terraform.md
       - Supply Chain: admin/supply-chain.md
-  - Extensions:
-      - Overview: extensions/index.md
-      - Digital Autonomy Assessment: extensions/digital-autonomy.md
-      - EA Value Tracker: extensions/value-savings.md
-      - Jira Todo Sync: extensions/jira-todos.md
-      - Slack Notifications: extensions/slack-notify.md
-      - DORA Register of Information: extensions/dora-roi.md
-      - EU AI Act Register: extensions/eu-ai-act.md
-      - Roadmap Studio: extensions/roadmap-studio.md
-      - Automations: extensions/automations.md
   - Reference:
       - Glossary: reference/glossary.md
       - Compatibility Policy: reference/compatibility.md
@@ -904,13 +884,12 @@ extra:
   # version:
   #   provider: mike
 
-  # Footer icon linking back to the product website
+  # Footer icon linking to the repository
   social:
-    - icon: material/web
-      link: https://www.turbo-ea.org/
-      name: Turbo EA website
+    - icon: material/github
+      link: https://github.com/TommasoChi/turbo-ea
+      name: Turbo EA on GitHub
 
-# Footer line on every page. The link back to the product website is deliberate:
-# the manual is a separate site and otherwise never points at www.turbo-ea.org.
+# Footer line on every page, linking to the repository.
 copyright: >-
-  <a href="https://www.turbo-ea.org/">Turbo EA</a> — Enterprise Architecture Management Platform
+  <a href="https://github.com/TommasoChi/turbo-ea">Turbo EA</a> — Enterprise Architecture Management Platform

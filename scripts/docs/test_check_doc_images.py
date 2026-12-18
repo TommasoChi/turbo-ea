@@ -81,17 +81,3 @@ def test_locale_without_a_filename_key_uses_the_entry_id(tmp_path):
         build(tmp_path, "", []) / "scripts" / "screenshots" / "pages.ts"
     )
     assert entries["02_b"] == {"en": "02_b", "de": "02_b"}
-
-
-def test_extension_pages_are_not_held_to_pages_ts(tmp_path):
-    root = build(
-        tmp_path,
-        "![a](../assets/img/en/01_a.png)\n![b](../assets/img/en/02_b.png)\n",
-        ["en/01_a.png", "en/02_b.png", "en/79_ext.png"],
-    )
-    (root / "docs" / "extensions").mkdir()
-    (root / "docs" / "extensions" / "e.md").write_text(
-        "![e](../assets/img/en/79_ext.png)\n", encoding="utf-8"
-    )
-    problems, _, _ = c.check(root)
-    assert problems == []

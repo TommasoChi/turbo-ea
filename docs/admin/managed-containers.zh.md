@@ -1,6 +1,6 @@
 # 托管容器服务
 
-并非每个团队都运行 Kubernetes，也并非每个团队都愿意维护一台虚拟机。**Azure Container Apps**、**Google Cloud Run** 和 **AWS ECS Fargate** 无需运维集群即可运行同样的 Turbo EA 镜像，并连接同一家云的托管 PostgreSQL。本页为每个平台提供位于 [`deploy/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy) 的可直接修改的模板，并明确说明每个平台能做什么、不能做什么。如果您已有集群，[Kubernetes 与云](kubernetes.md)页面和 Helm chart 更合适；在单台主机上，[Docker Compose](../getting-started/setup.md) 仍是最简单的路径。[运维与升级](operations.md)中关于备份、升级和 `SECRET_KEY` 保管的所有内容在此同样适用。 这三个平台各自还提供一个 Terraform 模块，用于创建相同的容器组以及托管数据库——参见 [Terraform](terraform.md)。
+并非每个团队都运行 Kubernetes，也并非每个团队都愿意维护一台虚拟机。**Azure Container Apps**、**Google Cloud Run** 和 **AWS ECS Fargate** 无需运维集群即可运行同样的 Turbo EA 镜像，并连接同一家云的托管 PostgreSQL。本页为每个平台提供位于 [`deploy/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy) 的可直接修改的模板，并明确说明每个平台能做什么、不能做什么。如果您已有集群，[Kubernetes 与云](kubernetes.md)页面和 Helm chart 更合适；在单台主机上，[Docker Compose](../getting-started/setup.md) 仍是最简单的路径。[运维与升级](operations.md)中关于备份、升级和 `SECRET_KEY` 保管的所有内容在此同样适用。 这三个平台各自还提供一个 Terraform 模块，用于创建相同的容器组以及托管数据库——参见 [Terraform](terraform.md)。
 
 本页刻意不涉及 AWS App Runner：它自 2026 年 4 月起不再接受新客户，而且从未支持 Sidecar 或持久卷。
 
@@ -69,7 +69,7 @@ flowchart LR
   ```
 - 两个密钥——`SECRET_KEY`（`openssl rand -base64 48`）和数据库密码——以安全参数传入，或从 Key Vault 引用（见模板中的注释）。
 
-**部署。** 编辑 [`deploy/azure-container-apps/main.bicepparam`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam)，导出它从环境读取的三个密钥，然后运行：
+**部署。** 编辑 [`deploy/azure-container-apps/main.bicepparam`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam)，导出它从环境读取的三个密钥，然后运行：
 
 ```bash
 export TURBO_EA_SECRET_KEY="$(openssl rand -base64 48)"
@@ -113,7 +113,7 @@ az deployment group create …   # 然后激活新修订版并把流量切过去
     --mode=remote-repository --remote-docker-repo=https://ghcr.io
   ```
 
-**部署。** 替换 [`deploy/cloud-run/service.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/cloud-run/service.yaml) 中的每个 `UPPER_CASE` 占位符——项目、区域、网络、Filestore IP、Cloud SQL 专用 IP、公开 URL——然后应用：
+**部署。** 替换 [`deploy/cloud-run/service.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/cloud-run/service.yaml) 中的每个 `UPPER_CASE` 占位符——项目、区域、网络、Filestore IP、Cloud SQL 专用 IP、公开 URL——然后应用：
 
 ```bash
 gcloud run services replace deploy/cloud-run/service.yaml --region europe-west1

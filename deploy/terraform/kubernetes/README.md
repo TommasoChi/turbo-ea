@@ -3,7 +3,7 @@
 Installs the published chart — `oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea`,
 see [`charts/turbo-ea`](../../../charts/turbo-ea/) — through the Helm
 provider, for teams whose clusters are managed by Terraform.
-Guide: <https://docs.turbo-ea.org/admin/terraform/#kubernetes>.
+Guide: <https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/terraform.md#kubernetes>.
 
 ## What you bring
 

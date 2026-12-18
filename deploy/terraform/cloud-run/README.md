@@ -1,7 +1,7 @@
 # Turbo EA on Google Cloud Run (Terraform)
 
 Terraform counterpart of [`deploy/cloud-run/service.yaml`](../../cloud-run/service.yaml).
-Guide: <https://docs.turbo-ea.org/admin/terraform/#google-cloud-run>.
+Guide: <https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/terraform.md#google-cloud-run>.
 
 One Cloud Run service runs the edge nginx (ingress container, 8920), the
 frontend (8080), the backend (8000) and the optional MCP server (8001) as

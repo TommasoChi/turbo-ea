@@ -15,11 +15,11 @@ _spec = importlib.util.spec_from_file_location("hreflang_hook", _SCRIPT)
 hook = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hook)
 
-SITE = "https://docs.turbo-ea.org"
+SITE = "https://docs.example.org"
 
 NESTED_PAGE = (
     "<head>"
-    '<link rel="canonical" href="https://docs.turbo-ea.org/de/guide/inventory/">'
+    '<link rel="canonical" href="https://docs.example.org/de/guide/inventory/">'
     '<link rel="alternate" href="../../../guide/inventory/" hreflang="en">'
     '<link rel="alternate" href="./" hreflang="de">'
     '<link rel="alternate" href="../../../ru/guide/inventory/" hreflang="ru">'
@@ -54,7 +54,7 @@ class TestAbsoluteAlternates:
     def test_other_link_tags_are_left_alone(self):
         out = hook.absolute_alternates(NESTED_PAGE, f"{SITE}/de/guide/inventory/")
         assert '<link rel="icon" href="../../../assets/favicon.png">' in out
-        assert '<link rel="canonical" href="https://docs.turbo-ea.org/de/guide/inventory/">' in out
+        assert '<link rel="canonical" href="https://docs.example.org/de/guide/inventory/">' in out
 
     def test_alternate_without_hreflang_is_left_alone(self):
         feed = '<link rel="alternate" type="application/rss+xml" href="feed.xml">'

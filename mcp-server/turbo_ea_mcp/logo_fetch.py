@@ -55,7 +55,7 @@ FETCH_TIMEOUT_S = 10.0
 # nobody needs to serve a PNG.
 MAX_REDIRECTS = 2
 
-USER_AGENT = f"TurboEA-MCP/{APP_VERSION} (+https://turbo-ea.org; card-logo)"
+USER_AGENT = f"TurboEA-MCP/{APP_VERSION} (+https://github.com/TommasoChi/turbo-ea; card-logo)"
 
 #: A magic-byte reader: the accepted-format list belongs with the upload path,
 #: not here, so the caller passes its own.

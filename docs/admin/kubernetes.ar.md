@@ -62,7 +62,7 @@ ingress:
 ثبّت مع تثبيت الإصدار — إصدار المخطط **هو** إصدار Turbo EA، لذا `--version 2.141.0` يثبّت صور `2.141.0`:
 
 ```bash
-helm install turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
+helm install turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
   --version 2.141.0 \
   --namespace turbo-ea --create-namespace \
   -f values.yaml --wait
@@ -77,11 +77,11 @@ kubectl get ingress -n turbo-ea           # انتظر ظهور عنوان ثم 
 
 **أول مستخدم يسجّل يصبح المسؤول** — سجّل فورًا. من دون Ingress، نفّذ `kubectl port-forward -n turbo-ea svc/turbo-ea-nginx 8920:80` واضبط `publicUrl: http://localhost:8920`، لأن عنوان المتصفح يجب أن يطابق `publicUrl` من أجل ملفات تعريف الارتباط وCORS.
 
-كل مخطط منشور موقّع بـ cosign مثل الصور: `cosign verify ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea:<version> --certificate-identity-regexp '^https://github.com/vincentmakes/turbo-ea/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (انظر [سلسلة التوريد](supply-chain.md)).
+كل مخطط منشور موقّع بـ cosign مثل الصور: `cosign verify ghcr.io/tommasochi/turbo-ea/charts/turbo-ea:<version> --certificate-identity-regexp '^https://github.com/TommasoChi/turbo-ea/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (انظر [سلسلة التوريد](supply-chain.md)).
 
 ## القيم المهمة
 
-القائمة الكاملة المشروحة موجودة في [`values.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/values.yaml) الخاص بالمخطط. القيم التي يضبطها المشغّل:
+القائمة الكاملة المشروحة موجودة في [`values.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/values.yaml) الخاص بالمخطط. القيم التي يضبطها المشغّل:
 
 | القيمة | الغرض |
 |---|---|
@@ -151,7 +151,7 @@ kubectl create secret generic turbo-ea-credentials -n turbo-ea \
 ## الترقيات
 
 ```bash
-helm upgrade turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
+helm upgrade turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
   --version 2.142.0 -n turbo-ea -f values.yaml --wait
 ```
 
@@ -171,7 +171,7 @@ helm upgrade turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
 
 **الأسرار.** خزّن `SECRET_KEY` وكلمة مرور قاعدة البيانات في AWS Secrets Manager وزامنهما عبر External Secrets Operator (IRSA على ServiceAccount الخاص به)؛ ولا تحتاج pods الخاصة بـ Turbo EA نفسها إلى أي هوية AWS.
 
-ابدأ من [`examples/values-aws.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-aws.yaml):
+ابدأ من [`examples/values-aws.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-aws.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com
@@ -204,7 +204,7 @@ ingress:
 
 **الهوية.** يُضبط تسجيل الدخول عبر Entra ID داخل Turbo EA ([SSO](sso.md)) وليس على العنقود. تُزامَن الأسرار من Key Vault عبر Secrets Store CSI Driver أو External Secrets Operator مع هوية أحمال العمل.
 
-ابدأ من [`examples/values-azure.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-azure.yaml):
+ابدأ من [`examples/values-azure.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-azure.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com
@@ -237,7 +237,7 @@ ingress:
 
 **Ingress.** يبني متحكم Ingress في GKE (الفئة `gce`) موازن حمل HTTPS خارجيًا عالميًا. مهلة الخلفية الافتراضية فيه البالغة 30 ثانية ستقطع تدفق الأحداث كل نصف دقيقة، لذا أرفق `BackendConfig` مع `timeoutSec: 86400` وفحص الصحة `/api/health` بالـ Service الخاص بـ nginx (`nginx.service.annotations`)، وفعّل موازنة الحمل الأصيلة للحاويات بتعليق NEG، واحجز عنوان IP ثابتًا عالميًا، واستخدم `ManagedCertificate` من أجل TLS. يُرفَق كلا الموردين المخصصين مع الإصدار عبر `extraObjects`.
 
-ابدأ من [`examples/values-gcp.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-gcp.yaml):
+ابدأ من [`examples/values-gcp.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-gcp.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com

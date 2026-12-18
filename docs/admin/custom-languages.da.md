@@ -38,7 +38,7 @@ Tilbyd et sprog til dine brugere med dets kontakt. Brugerne kan derefter vælge 
 
 </div>
 
-Andre Turbo EA-brugere deler deres oversættelser i [fællesskabets sprogbibliotek](https://github.com/vincentmakes/turbo-ea-translations). Under dine egne sprog viser blokken **Fællesskabssprog** de sprog, det indeholder, hver med sit oprindelige navn og sin kode, hvor stor en del af brugerfladen det oversætter, og den Turbo EA-version, dets pakke blev lavet med.
+Et fællesskabssprogbibliotek er en samling af sprogpakker, som Turbo EA-brugere deler. Det er **slået fra som standard**: en administrator af installationen slår det til ved at pege Turbo EA på et bibliotek (se [Slå biblioteket til](#turning-the-library-on)). Når det er slået til, viser blokken **Fællesskabssprog** under dine egne sprog de sprog, biblioteket indeholder, hver med sit oprindelige navn og sin kode, hvor stor en del af brugerfladen de oversætter, og den Turbo EA-version, deres pakke blev lavet med.
 
 !!! warning "Leveret af fællesskabet, ikke gennemgået"
     Pakkerne er skrevet af medlemmer af fællesskabet. **Turbo EA-projektet gennemgår dem ikke.** Automatiske kontroller sikrer, at en pakke ikke kan tilføje markup, links eller ødelagte pladsholdere, som den engelske tekst ikke har, men ingen kontrollerer, om oversættelserne er nøjagtige eller fuldstændige. Gennemgå et sprog, før du tilbyder det til dine brugere.
@@ -58,13 +58,13 @@ Hvis du selv har tilføjet et sprog, og biblioteket har den samme kode, viser de
 
 Turbo EA kontakter kun biblioteket, når du beder om det: Første gang afsnittet vises, downloades listen og gemmes; derefter vises den gemte liste (med datoen for downloadet), indtil du klikker på **Opdatér**. Intet kontrolleres i baggrunden, så en nyere pakke vises først som **Opdatering tilgængelig** efter en opdatering. Hvis biblioteket ikke kan nås, siger blokken det og bliver ved med at vise listen fra den seneste vellykkede download.
 
-### Slå biblioteket fra
+### Slå biblioteket til { #turning-the-library-on }
 
-Bibliotekets adresse angives med miljøvariablen `LANGUAGE_CATALOGUE_URL` (Helm-værdi `customLanguages.catalogueUrl`). Sæt den til en tom værdi for at slå funktionen fra, for eksempel på en installation uden internetadgang; blokken siger så, at fællesskabsbiblioteket er slået fra. Du kan også pege den på en kopi af biblioteket på din egen server: Pakkerne downloades fra filerne `packs/<code>/pack.json` ved siden af dets `index.json`.
+Bibliotekets adresse angives med miljøvariablen `LANGUAGE_CATALOGUE_URL` (Helm-værdi `customLanguages.catalogueUrl`). Den er tom som standard, og blokken oplyser så, at fællesskabsbiblioteket er slået fra. Sæt den til adressen på et biblioteks `index.json` for at slå funktionen til. Pakkerne hentes fra filerne `packs/<code>/pack.json` ved siden af den, så du kan også hoste en kopi af biblioteket på din egen server.
 
 ### Bidrag med et sprog
 
-Har du oversat et sprog, der endnu ikke er i biblioteket, eller forbedret et? Eksportér det med **Eksportér sprogpakke > Del (fællesskabspakke)**, og foreslå det til biblioteket — se dets [bidragsvejledning](https://github.com/vincentmakes/turbo-ea-translations/blob/main/CONTRIBUTING.md).
+Har du oversat et sprog, der endnu ikke er i biblioteket, eller forbedret et? Eksportér det med **Eksportér sprogpakke > Del (fællesskabspakke)**, og foreslå det til det bibliotek, du bruger, efter dets egen bidragsvejledning.
 
 ## Tre måder at oversætte på
 

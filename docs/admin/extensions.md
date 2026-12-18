@@ -6,11 +6,8 @@ Extensions can be installed two ways: **one click from the built-in Store** (whe
 
 The page has two tabs: **Store** browses your vendor's extension catalogue with one-click install, and **Installed** manages licenses and installs from files.
 
-**Extensions are built and signed by Turbo EA** — they are not self-built or open to third parties. If you need a capability tailored to your organisation, we can build and license it for you. See [Turbo EA consulting](https://www.turbo-ea.org/consulting).
-
-## Guides for each extension
-
-Every extension published in the store has its own user guide — what it does, how to set it up, and how to use it day to day. See [Extensions](../extensions/index.md).
+!!! note "No store in this fork"
+    This fork ships with no Extension Store configured: the **Store** tab says so, the daily store check does nothing, and extensions are installed from file (see [Installing an extension](#installing-an-extension)). The sections below about the Store tab, trials, subscriptions and store updates apply only where a store is configured.
 
 ## How trust works
 

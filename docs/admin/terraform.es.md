@@ -1,6 +1,6 @@
 # Terraform
 
-Los equipos que gestionan su nube con Terraform pueden desplegar Turbo EA de la misma forma. El repositorio incluye cuatro módulos raíz en [`deploy/terraform/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy/terraform): uno por cada servicio de contenedores gestionado que cubre la página [Servicios de contenedores gestionados](managed-containers.md), más uno que instala el chart de Helm de la página [Kubernetes y nube](kubernetes.md) en un clúster que ya opera. Esta página trata de los módulos; las dos páginas enlazadas siguen siendo la referencia sobre lo que cada plataforma puede y no puede hacer.
+Los equipos que gestionan su nube con Terraform pueden desplegar Turbo EA de la misma forma. El repositorio incluye cuatro módulos raíz en [`deploy/terraform/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy/terraform): uno por cada servicio de contenedores gestionado que cubre la página [Servicios de contenedores gestionados](managed-containers.md), más uno que instala el chart de Helm de la página [Kubernetes y nube](kubernetes.md) en un clúster que ya opera. Esta página trata de los módulos; las dos páginas enlazadas siguen siendo la referencia sobre lo que cada plataforma puede y no puede hacer.
 
 ## Qué construyen los módulos
 
@@ -66,7 +66,7 @@ Los dos bloques `provider` leen un kubeconfig; sustitúyalos por la autenticaci�
 
 ## Actualizaciones y eliminación
 
-Una actualización de versión es un cambio de `image_tag` (o `chart_version`) seguido de `terraform apply`; el backend ejecuta las migraciones al arrancar, bajo el bloqueo de arranque en las plataformas que solapan la instancia antigua y la nueva. Lea primero las [notas de la versión](https://github.com/vincentmakes/turbo-ea/blob/main/CHANGELOG.md) y haga una copia de la base como en cualquier otra instalación — [Operaciones y actualizaciones](operations.md) se aplica.
+Una actualización de versión es un cambio de `image_tag` (o `chart_version`) seguido de `terraform apply`; el backend ejecuta las migraciones al arrancar, bajo el bloqueo de arranque en las plataformas que solapan la instancia antigua y la nueva. Lea primero las [notas de la versión](https://github.com/TommasoChi/turbo-ea/blob/main/CHANGELOG.md) y haga una copia de la base como en cualquier otra instalación — [Operaciones y actualizaciones](operations.md) se aplica.
 
 `terraform destroy` se rechaza mientras la protección contra eliminación esté activa: desactive `db_deletion_protection` (AWS, Google Cloud y los bloqueos en Azure), `deletion_protection` en el servicio de Cloud Run y, en AWS, decida sobre la instantánea final de RDS (`db_skip_final_snapshot`), aplique y destruya. El nombre de una instancia de Cloud SQL eliminada no puede reutilizarse durante una semana.
 

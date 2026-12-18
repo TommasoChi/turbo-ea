@@ -19,7 +19,7 @@ paths:
 
 ### User Documentation (User Manual)
 
-Every feature or UI change **must** include updates to the user manual. The user manual lives in `docs/` and is built with **MkDocs Material** + **mkdocs-static-i18n**. It deploys automatically to Cloudflare Pages on every push to `main`. See `CONTRIBUTING.md` for the full documentation guide — the rules below are the mandatory checklist for every change.
+Every feature or UI change **must** include updates to the user manual. The user manual lives in `docs/` and is built with **MkDocs Material** + **mkdocs-static-i18n**. This fork does not publish it as a site (read it on GitHub or with `mkdocs serve`). See `CONTRIBUTING.md` for the full documentation guide — the rules below are the mandatory checklist for every change.
 
 #### Documentation Structure
 
@@ -68,7 +68,7 @@ mkdocs serve
 
 ### Screenshot Automation
 
-The project includes a **Playwright-based screenshot capture script** at `scripts/screenshots/` that automatically generates all documentation and marketing screenshots. When you add a new page, UI feature, or change existing UI, you **must** update the screenshot definitions so that automated captures stay in sync.
+The project includes a **Playwright-based screenshot capture script** at `scripts/screenshots/` that automatically generates all documentation screenshots (this fork's `MARKETING_PAGES` is empty). When you add a new page, UI feature, or change existing UI, you **must** update the screenshot definitions so that automated captures stay in sync.
 
 **IMPORTANT**: Screenshots and documentation are a **two-way contract**. Adding a screenshot to `pages.ts` without referencing it in the docs means it will be captured but never displayed. Adding an image reference in a doc without a `pages.ts` entry means it will never be auto-captured. Always update both together:
 1. Add/update the entry in `scripts/screenshots/pages.ts`. Provide `filenames` for the 8 locales that use translated names (`en`, `de`, `fr`, `es`, `it`, `pt`, `zh`, `ru`); **`da` and `ar` deliberately carry no key** and fall back to the entry `id`, so their files are named exactly like the English one.
@@ -94,7 +94,6 @@ a `WARNING` — the run still captures a screenshot, just of the wrong tab.
 All screenshot definitions live in **`scripts/screenshots/pages.ts`**:
 
 - **`DOC_PAGES`** array: Documentation screenshots (saved to `docs/assets/img/{locale}/`). Each entry has an `id`, `route`, optional `waitFor`/`actions`, and `filenames` per locale.
-- **`MARKETING_PAGES`** array: Marketing site screenshots (saved to `marketing-site/assets/screenshots/`).
 - **`CARD_LOOKUPS`**: Maps card names to search queries for UUID resolution from demo data.
 
 Example entry:
@@ -119,16 +118,14 @@ Example entry:
 | **Changed route path** | Update the `route` field on the affected entry. |
 | **New UI section requiring interaction** | Add `actions` (click tab, scroll, wait) to capture the specific state. |
 | **New card type in demo data** | Add a `CARD_LOOKUPS` entry if the screenshot needs to navigate to a specific card. |
-| **Removed page** | Remove the corresponding entry from `DOC_PAGES` or `MARKETING_PAGES`. |
+| **Removed page** | Remove the corresponding entry from `DOC_PAGES`. |
 
 #### Running the Screenshot Script
 
 Run captures from the repository root in Bash or Git Bash. The isolated demo stack supplies `TURBOEA_DOCS_FIXTURE_ORIGIN` for the three ArchiMate metamodel screenshots.
 
 ```bash
-./scripts/docs/docker-docs.sh capture --all             # All docs and marketing
 ./scripts/docs/docker-docs.sh capture --locale en       # English docs
-./scripts/docs/docker-docs.sh capture --marketing       # Marketing only
 ./scripts/docs/docker-docs.sh capture --only 26         # Specific ID prefix
 ./scripts/docs/docker-docs.sh capture --only archimate_ # Three metamodel screenshots
 ```

@@ -4,7 +4,7 @@ La page **Paramètres** sous **Admin → Paramètres** (`/admin/settings`) est l
 
 | Onglet | URL | Ce qu'il contrôle | Guide complet |
 |--------|-----|-------------------|---------------|
-| **Général** | `/admin/settings?tab=general` | Apparence (logo, favicon, devise, format de date, langues activées, année fiscale), envoi d'e-mails, **bascules de modules** (BPM, PML, GRC, ArchiMate, TurboLens, Sponsor button, Mode TurboRPG) | Cette page |
+| **Général** | `/admin/settings?tab=general` | Apparence (logo, favicon, devise, format de date, langues activées, année fiscale), envoi d'e-mails, **bascules de modules** (BPM, PML, GRC, ArchiMate, TurboLens, Mode TurboRPG) | Cette page |
 | **Authentification** | `/admin/settings?tab=authentication` | Fournisseurs SSO, inscription, politique de mot de passe | [Authentification & SSO](sso.md) |
 | **IA** | `/admin/settings?tab=ai` | Fournisseur LLM, modèle, backend de recherche web, bascules de suggestion IA par type de fiche | [Capacités IA](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Liaison en masse des produits aux entrées endoflife.date | [Fin de vie (EOL)](eol.md) |
@@ -262,14 +262,6 @@ Les jours de sortie chargés restent lisibles : quel que soit le nombre d'extens
 La toute première lecture réussie du catalogue n'annonce **aucune** nouvelle extension : une instance qui découvre la boutique signalerait sinon tout son contenu. Les mises à jour des extensions déjà installées sont signalées immédiatement, car elles sont toujours peu nombreuses et directement actionnables.
 
 Comme la vérification des versions, ceci relève **uniquement de l'information** — rien n'est téléchargé ni installé, et l'installation reste une action délibérée sur la page Extensions. Désactiver le commutateur supprime totalement la requête quotidienne vers la boutique. Chaque administrateur peut désactiver séparément les lignes **Nouvelle extension disponible** et **Mise à jour d'extension disponible** dans ses propres préférences de notification.
-
-## Bouton Soutenir
-
-Affichez ou masquez le bouton **Soutenir** dans le menu utilisateur (avatar). Lorsqu'il est masqué, les utilisateurs ne voient plus le bouton Soutenir dans leur menu de profil. Le bouton Soutenir — et la boîte de dialogue expliquant comment soutenir Turbo EA — reste toujours disponible depuis ce panneau de paramètres, de sorte que les administrateurs peuvent toujours y accéder même lorsqu'il est masqué du menu.
-
-Si votre entreprise sponsorise Turbo EA et souhaite que son logo soit mis en avant sur turbo-ea.org, contactez-nous à [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
-
-<div id="turborpg-qualite-des-donnees-gamifiee" markdown="1">
 
 ## TurboRPG (qualité des données gamifiée) { #turborpg-gamified-data-quality }
 

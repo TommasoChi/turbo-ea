@@ -2,8 +2,7 @@
 """Check the two-way contract between the user manual and the screenshot automation.
 
 * every image a doc page references (`../assets/img/<locale>/<file>.png`) exists on disk;
-* every referenced image has an entry in `scripts/screenshots/pages.ts` (DOC_PAGES), except the
-  extension pages under `docs/extensions/`, whose screenshots are taken by hand;
+* every referenced image has an entry in `scripts/screenshots/pages.ts` (DOC_PAGES);
 * every DOC_PAGES entry is referenced by at least one doc page, in its own locale.
 
 Exit code 1 when any of the three fails. Standard library only, so it runs anywhere.
@@ -59,9 +58,7 @@ def check(root: Path) -> tuple[list[str], int, int]:
             problems.append(
                 f"missing file docs/assets/img/{loc}/{name}.png (used by {pages[0]})"
             )
-        elif (loc, name) not in known and not all(
-            p.startswith("docs/extensions/") for p in pages
-        ):
+        elif (loc, name) not in known:
             problems.append(
                 f"no pages.ts entry for {loc}/{name}.png (used by {pages[0]})"
             )

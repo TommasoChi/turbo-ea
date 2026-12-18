@@ -28,7 +28,6 @@ import { invalidateComplianceRegulations } from "@/hooks/useComplianceRegulation
 import { invalidateResourceTypes } from "@/hooks/useResourceTypes";
 import { invalidateCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { invalidateGrcEnabled } from "@/hooks/useGrcEnabled";
-import { invalidateSponsorButtonEnabled } from "@/hooks/useSponsorButtonEnabled";
 import { invalidateArchimateEnabled } from "@/hooks/useArchimateEnabled";
 import { invalidateGamificationEnabled } from "@/hooks/useGamificationEnabled";
 import { invalidatePpmEnabled } from "@/hooks/usePpmEnabled";
@@ -64,7 +63,6 @@ type BootstrapResponse = {
   grc_enabled: boolean;
   /** Optional: an older backend does not send it. */
   archimate_enabled?: boolean;
-  sponsor_button_enabled: boolean;
   gamification_enabled: boolean;
   file_uploads_enabled: boolean;
   enabled_locales: string[];
@@ -125,7 +123,6 @@ export function primeBootstrap(): Promise<void> {
       if (typeof r.archimate_enabled === "boolean") {
         invalidateArchimateEnabled(r.archimate_enabled);
       }
-      invalidateSponsorButtonEnabled(r.sponsor_button_enabled);
       // Off unless the backend says true (an older backend omits the key).
       invalidateGamificationEnabled(r.gamification_enabled === true);
       invalidateFileUploadsEnabled(r.file_uploads_enabled);

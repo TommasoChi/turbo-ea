@@ -100,9 +100,9 @@ ai:
 
 # Custom languages: the community language library listed (and installed from)
 # in Admin → Settings → General → Custom Languages. Read only when an administrator opens
-# or refreshes that list. Set to "" to switch it off (air-gapped clusters).
+# or refreshes that list. Off ("") unless set to a library's index.json.
 customLanguages:
-  catalogueUrl: "https://raw.githubusercontent.com/vincentmakes/turbo-ea-translations/main/index.json"
+  catalogueUrl: ""
 
 backend:
   image:

@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Turbo EA on Amazon ECS Fargate + Amazon RDS for PostgreSQL + Amazon EFS.
-  Guide: https://docs.turbo-ea.org/admin/managed-containers/#aws-ecs-fargate
+  Guide: https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/managed-containers.md#aws-ecs-fargate
   One task runs the whole stack as sidecars sharing localhost: the edge nginx
   (port 8920, behind an Application Load Balancer) in front of the frontend
   (8080), the backend (8000) and the optional MCP server (8001). The service

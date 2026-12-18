@@ -1,6 +1,6 @@
 # Administrerede containertjenester
 
-Ikke alle teams driver Kubernetes, og ikke alle teams vil patche en virtuel maskine. **Azure Container Apps**, **Google Cloud Run** og **AWS ECS Fargate** kører de samme Turbo EA-images uden en klynge at drive, mod den administrerede PostgreSQL i samme cloud. Denne side giver hver af dem en færdig skabelon under [`deploy/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy) og siger ligeud, hvad hver platform kan og ikke kan. Har du en klynge, passer siden [Kubernetes og cloud](kubernetes.md) og Helm-chartet bedre; på en enkelt vært er [Docker Compose](../getting-started/setup.md) stadig den enkleste vej. Alt på [Drift og opgraderinger](operations.md) om backup, opgraderinger og opbevaring af `SECRET_KEY` gælder her uændret. Hver af de tre platforme har også et Terraform-modul, der opretter den samme containergruppe samt den administrerede database — se [Terraform](terraform.md).
+Ikke alle teams driver Kubernetes, og ikke alle teams vil patche en virtuel maskine. **Azure Container Apps**, **Google Cloud Run** og **AWS ECS Fargate** kører de samme Turbo EA-images uden en klynge at drive, mod den administrerede PostgreSQL i samme cloud. Denne side giver hver af dem en færdig skabelon under [`deploy/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy) og siger ligeud, hvad hver platform kan og ikke kan. Har du en klynge, passer siden [Kubernetes og cloud](kubernetes.md) og Helm-chartet bedre; på en enkelt vært er [Docker Compose](../getting-started/setup.md) stadig den enkleste vej. Alt på [Drift og opgraderinger](operations.md) om backup, opgraderinger og opbevaring af `SECRET_KEY` gælder her uændret. Hver af de tre platforme har også et Terraform-modul, der opretter den samme containergruppe samt den administrerede database — se [Terraform](terraform.md).
 
 AWS App Runner er bevidst udeladt: den tager ikke imod nye kunder siden april 2026 og har aldrig understøttet sidecars eller vedvarende volumener.
 
@@ -69,7 +69,7 @@ Alle skabeloner udgiver et offentligt endpoint, så en første udrulning kan nå
   ```
 - To hemmeligheder — `SECRET_KEY` (`openssl rand -base64 48`) og databasekodeordet — givet som sikre parametre eller refereret fra Key Vault (se kommentaren i skabelonen).
 
-**Udrul.** Redigér [`deploy/azure-container-apps/main.bicepparam`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam), eksportér de tre hemmeligheder, den læser fra miljøet, og kør:
+**Udrul.** Redigér [`deploy/azure-container-apps/main.bicepparam`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam), eksportér de tre hemmeligheder, den læser fra miljøet, og kør:
 
 ```bash
 export TURBO_EA_SECRET_KEY="$(openssl rand -base64 48)"
@@ -113,7 +113,7 @@ az deployment group create …   # aktivér derefter den nye revision, og send t
     --mode=remote-repository --remote-docker-repo=https://ghcr.io
   ```
 
-**Udrul.** Erstat hver `UPPER_CASE`-pladsholder i [`deploy/cloud-run/service.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/cloud-run/service.yaml) — projekt, region, netværk, Filestore-IP, privat Cloud SQL-IP, offentlig URL — og anvend den:
+**Udrul.** Erstat hver `UPPER_CASE`-pladsholder i [`deploy/cloud-run/service.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/cloud-run/service.yaml) — projekt, region, netværk, Filestore-IP, privat Cloud SQL-IP, offentlig URL — og anvend den:
 
 ```bash
 gcloud run services replace deploy/cloud-run/service.yaml --region europe-west1

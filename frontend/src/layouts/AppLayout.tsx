@@ -34,8 +34,7 @@ import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import NotificationBell from "@/components/NotificationBell";
 import NotificationPreferencesDialog from "@/components/NotificationPreferencesDialog";
-import SponsorshipDialog from "@/components/SponsorshipDialog";
-import { NAVBAR_DEFAULTS, STATUS_COLORS, brand } from "@/theme";
+import { NAVBAR_DEFAULTS, STATUS_COLORS } from "@/theme";
 import { api, auth, setToken } from "@/api/client";
 import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import { useAuthContext } from "@/hooks/AuthContext";
@@ -46,7 +45,6 @@ import { canCreateAnyCardType } from "@/components/RequirePermission";
 import { useArchimateEnabled } from "@/hooks/useArchimateEnabled";
 import { useBpmEnabled } from "@/hooks/useBpmEnabled";
 import { useGrcEnabled } from "@/hooks/useGrcEnabled";
-import { useSponsorButtonEnabled } from "@/hooks/useSponsorButtonEnabled";
 import { usePpmEnabled } from "@/hooks/usePpmEnabled";
 import { useTurboLensReady } from "@/hooks/useTurboLensReady";
 import { useValueChainEnabled } from "@/hooks/useValueChainEnabled";
@@ -101,7 +99,6 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   const { valueChainEnabled } = useValueChainEnabled();
   const { ppmEnabled } = usePpmEnabled();
   const { grcEnabled } = useGrcEnabled();
-  const { sponsorButtonEnabled } = useSponsorButtonEnabled();
   const { turboLensReady } = useTurboLensReady();
   const { enabledLocales } = useEnabledLocales();
   const { customLocales } = useCustomLocales();
@@ -390,7 +387,6 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   const [drawerGroupOpen, setDrawerGroupOpen] = useState<Record<string, boolean>>({});
   const [drawerAdminOpen, setDrawerAdminOpen] = useState(false);
   const [notifPrefsOpen, setNotifPrefsOpen] = useState(false);
-  const [sponsorshipOpen, setSponsorshipOpen] = useState(false);
   const [langMenu, setLangMenu] = useState<HTMLElement | null>(null);
   // Reference Catalogues menu section starts collapsed by default — there are
   // now three catalogue links (capability, process, value stream) plus
@@ -973,32 +969,6 @@ export default function AppLayout({ children, user, onLogout }: Props) {
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.72rem" }}>
                 v{__APP_VERSION__}
               </Typography>
-              {sponsorButtonEnabled && (
-                <Button
-                  size="small"
-                  startIcon={<MaterialSymbol icon="volunteer_activism" size={16} />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setUserMenu(null);
-                    setSponsorshipOpen(true);
-                  }}
-                  sx={{
-                    background: `linear-gradient(135deg, ${brand.sponsorFrom}, ${brand.sponsorTo})`,
-                    color: "common.white",
-                    textTransform: "none",
-                    px: 1.25,
-                    py: 0.25,
-                    minHeight: 0,
-                    fontSize: "0.72rem",
-                    "&:hover": {
-                      background: `linear-gradient(135deg, ${brand.sponsorFrom}, ${brand.sponsorTo})`,
-                      filter: "brightness(0.95)",
-                    },
-                  }}
-                >
-                  {t("userMenu.sponsorship")}
-                </Button>
-              )}
             </Box>
             <Divider />
             <MenuItem
@@ -1029,7 +999,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
             </MenuItem>
             <MenuItem
               component="a"
-              href="https://docs.turbo-ea.org/"
+              href="https://github.com/TommasoChi/turbo-ea/blob/main/docs/index.md"
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setUserMenu(null)}
@@ -1194,9 +1164,6 @@ export default function AppLayout({ children, user, onLogout }: Props) {
         open={notifPrefsOpen}
         onClose={() => setNotifPrefsOpen(false)}
       />
-
-      {/* Sponsorship dialog */}
-      <SponsorshipDialog open={sponsorshipOpen} onClose={() => setSponsorshipOpen(false)} />
 
       {/* Language submenu */}
       <Menu

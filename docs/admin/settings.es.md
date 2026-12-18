@@ -4,7 +4,7 @@ La página de **Configuración** en **Administrador → Configuración** (`/admi
 
 | Pestaña | URL | Qué controla | Guía completa |
 |---------|-----|--------------|---------------|
-| **General** | `/admin/settings?tab=general` | Apariencia (logo, favicon, moneda, formato de fecha, idiomas habilitados, año fiscal), envío de correo, **interruptores de módulos** (BPM, PML, GRC, ArchiMate, TurboLens, Sponsor button, Modo TurboRPG) | Esta página |
+| **General** | `/admin/settings?tab=general` | Apariencia (logo, favicon, moneda, formato de fecha, idiomas habilitados, año fiscal), envío de correo, **interruptores de módulos** (BPM, PML, GRC, ArchiMate, TurboLens, Modo TurboRPG) | Esta página |
 | **Autenticación** | `/admin/settings?tab=authentication` | Proveedores SSO, registro, política de contraseñas | [Autenticación y SSO](sso.md) |
 | **IA** | `/admin/settings?tab=ai` | Proveedor LLM, modelo, backend de búsqueda web, interruptores de sugerencia IA por tipo de tarjeta | [Capacidades de IA](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Vinculación masiva de productos a entradas de endoflife.date | [Fin de vida (EOL)](eol.md) |
@@ -262,14 +262,6 @@ Los días de lanzamiento intensos siguen siendo legibles: por muchas extensiones
 La primera lectura correcta del catálogo no anuncia **ninguna** extensión nueva: una instancia que ve la tienda por primera vez informaría de todo su contenido. Las actualizaciones de extensiones ya instaladas sí se informan de inmediato, porque siempre son unas pocas y se pueden aplicar directamente.
 
 Igual que la comprobación de versiones, esto es **solo informativo**: no se descarga ni se instala nada, e instalar sigue siendo una acción deliberada en la página Extensiones. Desactivar el interruptor elimina por completo la petición diaria a la tienda. Cada administrador puede silenciar por separado las filas **Nueva extensión disponible** y **Actualización de extensión disponible** en sus propias preferencias de notificación.
-
-## Botón Patrocinar
-
-Muestra u oculta el botón **Patrocinar** en el menú de usuario (avatar). Cuando está oculto, los usuarios ya no ven el botón Patrocinar en su menú de perfil. El botón Patrocinar — y el cuadro de diálogo que explica cómo apoyar Turbo EA — siempre permanece disponible desde este panel de configuración, por lo que los administradores aún pueden acceder a él incluso cuando está oculto en el menú.
-
-Si tu empresa patrocina Turbo EA y desea que su logotipo aparezca en turbo-ea.org, escribe a [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
-
-<div id="turborpg-calidad-de-datos-gamificada" markdown="1">
 
 ## TurboRPG (calidad de datos gamificada) { #turborpg-gamified-data-quality }
 

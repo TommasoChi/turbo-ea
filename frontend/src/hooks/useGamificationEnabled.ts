@@ -1,8 +1,7 @@
 /**
  * useGamificationEnabled — module-level singleton that caches whether saves
  * that raise a card's data-quality score play the reward animation (animated
- * score pill, flying "+X%", sticky score bar). Same pattern as
- * useSponsorButtonEnabled. Off by default: an administrator turns it on in
+ * score pill, flying "+X%", sticky score bar). Off by default: an administrator turns it on in
  * Admin → Settings → General → Modules. The value is primed by
  * `primeBootstrap()`; the GET below is the fallback.
  */

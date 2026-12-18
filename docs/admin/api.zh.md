@@ -161,7 +161,7 @@ Web 应用使用 `scope=self` 连接：它只需要您自己的通知来刷新�
 
 ```bash
 # 下载规范（无需运行实例）
-curl https://docs.turbo-ea.org/api/openapi.json -o turbo-ea-openapi.json
+curl https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/docs/api/openapi.json -o turbo-ea-openapi.json
 
 # 生成 Python 客户端
 openapi-generator-cli generate \

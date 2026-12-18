@@ -1,7 +1,7 @@
 # Turbo EA on AWS ECS Fargate (Terraform)
 
 Terraform counterpart of [`deploy/ecs-fargate/template.yaml`](../../ecs-fargate/template.yaml).
-Guide: <https://docs.turbo-ea.org/admin/terraform/#aws-ecs-fargate>.
+Guide: <https://github.com/TommasoChi/turbo-ea/blob/main/docs/admin/terraform.md#aws-ecs-fargate>.
 
 One Fargate task runs the edge nginx (8920, behind an Application Load
 Balancer), the frontend (8080), the backend (8000) and the optional MCP

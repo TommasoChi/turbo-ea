@@ -6,11 +6,8 @@ Udvidelser installeres på to måder: **med ét klik fra den indbyggede Butik** 
 
 Siden har to faner: **Butik** gennemser leverandørens udvidelseskatalog med installation med ét klik, og **Installerede** håndterer licenser og installerer fra filer.
 
-**Udvidelser bygges og signeres af Turbo EA** — de er ikke selvbyggede eller åbne for tredjeparter. Hvis du har brug for en funktion, der er skræddersyet til din organisation, kan vi bygge og licensere den til dig. Se [Turbo EA-rådgivning](https://www.turbo-ea.org/consulting).
-
-## Vejledninger til hver udvidelse
-
-Hver udvidelse, der er offentliggjort i butikken, har sin egen brugervejledning — hvad den gør, hvordan den sættes op, og hvordan den bruges i det daglige. Se [Udvidelser](../extensions/index.md).
+!!! note "Ingen butik i denne fork"
+    Denne fork har ingen Extension Store konfigureret: fanen **Store** siger det, den daglige butikstjek gør intet, og udvidelser installeres fra fil (se [Installér en udvidelse](#installing-an-extension)). Afsnittene nedenfor om fanen Butik, prøveperioder, abonnementer og butiksopdateringer gælder kun, hvor en butik er konfigureret.
 
 ## Sådan fungerer tilliden
 
@@ -63,7 +60,7 @@ Nogle betalte udvidelser tilbyder en **gratis 30-dages prøveperiode** — kig e
 - Fanen «Installerede» viser prøverettigheder som **Prøveperiode indtil …**.
 - Prøveperioder slutter af sig selv — der er intet at opsige, og der opkræves aldrig noget.
 
-## Installer en udvidelse
+## Installer en udvidelse { #installing-an-extension }
 
 1. Hvis du ikke allerede har gjort det, skal du først anvende din licens (se nedenfor).
 2. Åbn **Admin → Udvidelser**, tryk på **Installer fra fil…** over kataloget på fanen Butik eller over listen på fanen Installerede (og inde i den besked, der vises, når butikken ikke kan nås), og upload den `.teax`-fil, du har modtaget.

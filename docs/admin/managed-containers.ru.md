@@ -1,6 +1,6 @@
 # Управляемые контейнерные сервисы
 
-Не каждая команда эксплуатирует Kubernetes, и не каждая хочет обслуживать виртуальную машину. **Azure Container Apps**, **Google Cloud Run** и **AWS ECS Fargate** запускают те же образы Turbo EA без кластера, которым нужно управлять, с управляемым PostgreSQL того же облака. На этой странице для каждого из них есть готовый шаблон в каталоге [`deploy/`](https://github.com/vincentmakes/turbo-ea/tree/main/deploy) и прямо сказано, что каждая платформа умеет, а чего нет. Если у вас есть кластер, страница [Kubernetes и облако](kubernetes.md) и Helm-чарт подойдут лучше; на одном хосте [Docker Compose](../getting-started/setup.md) остаётся самым простым путём. Всё, что сказано на странице [Эксплуатация и обновления](operations.md) о резервных копиях, обновлениях и хранении `SECRET_KEY`, действует здесь без изменений. Для каждой из трёх платформ есть также модуль Terraform, создающий ту же группу контейнеров вместе с управляемой базой данных — см. [Terraform](terraform.md).
+Не каждая команда эксплуатирует Kubernetes, и не каждая хочет обслуживать виртуальную машину. **Azure Container Apps**, **Google Cloud Run** и **AWS ECS Fargate** запускают те же образы Turbo EA без кластера, которым нужно управлять, с управляемым PostgreSQL того же облака. На этой странице для каждого из них есть готовый шаблон в каталоге [`deploy/`](https://github.com/TommasoChi/turbo-ea/tree/main/deploy) и прямо сказано, что каждая платформа умеет, а чего нет. Если у вас есть кластер, страница [Kubernetes и облако](kubernetes.md) и Helm-чарт подойдут лучше; на одном хосте [Docker Compose](../getting-started/setup.md) остаётся самым простым путём. Всё, что сказано на странице [Эксплуатация и обновления](operations.md) о резервных копиях, обновлениях и хранении `SECRET_KEY`, действует здесь без изменений. Для каждой из трёх платформ есть также модуль Terraform, создающий ту же группу контейнеров вместе с управляемой базой данных — см. [Terraform](terraform.md).
 
 AWS App Runner намеренно не рассматривается: с апреля 2026 года он не принимает новых клиентов и никогда не поддерживал sidecar-контейнеры и постоянные тома.
 
@@ -69,7 +69,7 @@ flowchart LR
   ```
 - Два секрета — `SECRET_KEY` (`openssl rand -base64 48`) и пароль базы данных — передаются защищёнными параметрами или берутся из Key Vault (см. комментарий в шаблоне).
 
-**Развёртывание.** Отредактируйте [`deploy/azure-container-apps/main.bicepparam`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam), экспортируйте три секрета, которые он читает из окружения, и выполните:
+**Развёртывание.** Отредактируйте [`deploy/azure-container-apps/main.bicepparam`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/azure-container-apps/main.bicepparam), экспортируйте три секрета, которые он читает из окружения, и выполните:
 
 ```bash
 export TURBO_EA_SECRET_KEY="$(openssl rand -base64 48)"
@@ -113,7 +113,7 @@ az deployment group create …   # затем активируйте новую 
     --mode=remote-repository --remote-docker-repo=https://ghcr.io
   ```
 
-**Развёртывание.** Замените каждый заполнитель `UPPER_CASE` в [`deploy/cloud-run/service.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/deploy/cloud-run/service.yaml) — проект, регион, сеть, IP Filestore, частный IP Cloud SQL, публичный URL — и примените его:
+**Развёртывание.** Замените каждый заполнитель `UPPER_CASE` в [`deploy/cloud-run/service.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/deploy/cloud-run/service.yaml) — проект, регион, сеть, IP Filestore, частный IP Cloud SQL, публичный URL — и примените его:
 
 ```bash
 gcloud run services replace deploy/cloud-run/service.yaml --region europe-west1

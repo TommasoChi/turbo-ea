@@ -31,7 +31,6 @@ const BODY = {
   ppm_enabled: true,
   turbolens_enabled: true,
   grc_enabled: true,
-  sponsor_button_enabled: true,
   gamification_enabled: false,
   file_uploads_enabled: true,
   enabled_locales: ["en"],

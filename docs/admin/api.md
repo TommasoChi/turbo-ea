@@ -161,7 +161,7 @@ Because the API is fully described by OpenAPI 3, you can generate type-safe clie
 
 ```bash
 # Download the schema (no running instance needed)
-curl https://docs.turbo-ea.org/api/openapi.json -o turbo-ea-openapi.json
+curl https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/docs/api/openapi.json -o turbo-ea-openapi.json
 
 # Generate a Python client
 openapi-generator-cli generate \

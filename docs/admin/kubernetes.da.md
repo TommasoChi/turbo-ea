@@ -62,7 +62,7 @@ ingress:
 Installér med fastlåst version — chart-versionen **er** Turbo EA-versionen, så `--version 2.141.0` installerer `2.141.0`-images:
 
 ```bash
-helm install turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
+helm install turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
   --version 2.141.0 \
   --namespace turbo-ea --create-namespace \
   -f values.yaml --wait
@@ -77,11 +77,11 @@ kubectl get ingress -n turbo-ea           # vent på en adresse, og åbn så pub
 
 **Den første bruger, der registrerer sig, bliver administrator** — registrér dig med det samme. Uden Ingress: `kubectl port-forward -n turbo-ea svc/turbo-ea-nginx 8920:80` og sæt `publicUrl: http://localhost:8920`, da browserens URL skal matche `publicUrl` for cookies og CORS.
 
-Hvert udgivet chart er signeret med cosign ligesom images: `cosign verify ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea:<version> --certificate-identity-regexp '^https://github.com/vincentmakes/turbo-ea/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (se [Forsyningskæde](supply-chain.md)).
+Hvert udgivet chart er signeret med cosign ligesom images: `cosign verify ghcr.io/tommasochi/turbo-ea/charts/turbo-ea:<version> --certificate-identity-regexp '^https://github.com/TommasoChi/turbo-ea/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (se [Forsyningskæde](supply-chain.md)).
 
 ## Værdier, der betyder noget
 
-Den fulde, kommenterede liste findes i chartets [`values.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/values.yaml). Dem, en operatør sætter:
+Den fulde, kommenterede liste findes i chartets [`values.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/values.yaml). Dem, en operatør sætter:
 
 | Værdi | Formål |
 |---|---|
@@ -151,7 +151,7 @@ Til TLS enten en cert-manager-`tls:`-blok på Ingress eller cloudens administrer
 ## Opgraderinger
 
 ```bash
-helm upgrade turbo-ea oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea \
+helm upgrade turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
   --version 2.142.0 -n turbo-ea -f values.yaml --wait
 ```
 
@@ -171,7 +171,7 @@ Hver container kører som uid 1000 med skrivebeskyttet rodfilsystem, uden capabi
 
 **Hemmeligheder.** Gem `SECRET_KEY` og databasekodeordet i AWS Secrets Manager og synkronisér dem med External Secrets Operator (IRSA på dens ServiceAccount); Turbo EA-poderne selv behøver ingen AWS-identitet.
 
-Tag udgangspunkt i [`examples/values-aws.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-aws.yaml):
+Tag udgangspunkt i [`examples/values-aws.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-aws.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com
@@ -204,7 +204,7 @@ ingress:
 
 **Identitet.** Entra ID-login konfigureres inde i Turbo EA ([SSO](sso.md)), ikke på klyngen. Hemmeligheder synkroniseres fra Key Vault via Secrets Store CSI Driver eller External Secrets Operator med workload identity.
 
-Tag udgangspunkt i [`examples/values-azure.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-azure.yaml):
+Tag udgangspunkt i [`examples/values-azure.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-azure.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com
@@ -237,7 +237,7 @@ ingress:
 
 **Ingress.** GKE's Ingress-controller (klasse `gce`) bygger en global ekstern HTTPS-load balancer. Dens standard-backend-timeout på 30 sekunder ville afbryde hændelsesstrømmen hvert halve minut, så tilknyt en `BackendConfig` med `timeoutSec: 86400` og sundhedstjekket `/api/health` til nginx-Servicen (`nginx.service.annotations`), slå container-native load balancing til med NEG-annotationen, reservér en global statisk IP, og brug et `ManagedCertificate` til TLS. Begge custom resources følger med i releasen via `extraObjects`.
 
-Tag udgangspunkt i [`examples/values-gcp.yaml`](https://github.com/vincentmakes/turbo-ea/blob/main/charts/turbo-ea/examples/values-gcp.yaml):
+Tag udgangspunkt i [`examples/values-gcp.yaml`](https://github.com/TommasoChi/turbo-ea/blob/main/charts/turbo-ea/examples/values-gcp.yaml):
 
 ```yaml
 publicUrl: https://ea.example.com

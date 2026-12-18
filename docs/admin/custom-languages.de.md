@@ -38,7 +38,7 @@ Bieten Sie eine Sprache Ihren Benutzern mit ihrem Schalter an. Benutzer können 
 
 </div>
 
-Andere Turbo-EA-Nutzer teilen ihre Übersetzungen in der [Community-Sprachbibliothek](https://github.com/vincentmakes/turbo-ea-translations). Unterhalb Ihrer eigenen Sprachen listet der Block **Community-Sprachen** die enthaltenen Sprachen auf, jeweils mit ihrem muttersprachlichen Namen und Code, dem Anteil der übersetzten Oberfläche und der Turbo-EA-Version, mit der ihr Paket erstellt wurde.
+Eine Community-Sprachbibliothek ist eine Sammlung von Sprachpaketen, die Turbo-EA-Nutzer teilen. Sie ist **standardmäßig ausgeschaltet**: Ein Administrator der Installation schaltet sie ein, indem er Turbo EA auf eine Bibliothek verweist (siehe [Die Bibliothek einschalten](#turning-the-library-on)). Ist sie eingeschaltet, listet der Block **Community-Sprachen** unterhalb Ihrer eigenen Sprachen die enthaltenen Sprachen auf, jeweils mit ihrem muttersprachlichen Namen und Code, dem Anteil der übersetzten Oberfläche und der Turbo-EA-Version, mit der ihr Paket erstellt wurde.
 
 !!! warning "Von der Community bereitgestellt, nicht geprüft"
     Die Pakete werden von Mitgliedern der Community verfasst. **Das Turbo-EA-Projekt prüft sie nicht.** Automatische Prüfungen stellen sicher, dass ein Paket kein Markup, keine Links und keine defekten Platzhalter einschleusen kann, die der englische Text nicht hat, aber niemand prüft, ob die Übersetzungen korrekt oder vollständig sind. Prüfen Sie eine Sprache, bevor Sie sie Ihren Benutzern anbieten.
@@ -58,13 +58,13 @@ Wenn Sie eine Sprache selbst hinzugefügt haben und die Bibliothek denselben Cod
 
 Turbo EA kontaktiert die Bibliothek nur auf Ihre Anforderung: Beim ersten Anzeigen des Abschnitts wird die Liste heruntergeladen und gespeichert; danach wird die gespeicherte Liste (mit dem Datum ihres Downloads) angezeigt, bis Sie auf **Aktualisieren** klicken. Im Hintergrund wird nichts geprüft, ein neueres Paket erscheint also erst nach einer Aktualisierung als **Update verfügbar**. Ist die Bibliothek nicht erreichbar, weist der Block darauf hin und zeigt weiterhin die Liste des letzten erfolgreichen Downloads.
 
-### Die Bibliothek ausschalten
+### Die Bibliothek einschalten { #turning-the-library-on }
 
-Die Adresse der Bibliothek wird über die Umgebungsvariable `LANGUAGE_CATALOGUE_URL` gesetzt (Helm-Wert `customLanguages.catalogueUrl`). Setzen Sie sie auf einen leeren Wert, um die Funktion auszuschalten, zum Beispiel bei einer Installation ohne Internetzugang; der Block meldet dann, dass die Community-Bibliothek ausgeschaltet ist. Sie können sie auch auf eine Kopie der Bibliothek auf Ihrem eigenen Server richten: Die Pakete werden aus den Dateien `packs/<code>/pack.json` neben ihrer `index.json` heruntergeladen.
+Die Adresse der Bibliothek wird über die Umgebungsvariable `LANGUAGE_CATALOGUE_URL` gesetzt (Helm-Wert `customLanguages.catalogueUrl`). Sie ist standardmäßig leer; der Block meldet dann, dass die Community-Bibliothek ausgeschaltet ist. Setzen Sie sie auf die Adresse der `index.json` einer Bibliothek, um die Funktion einzuschalten. Die Pakete werden aus den Dateien `packs/<code>/pack.json` neben dieser Datei heruntergeladen, sodass Sie eine Kopie der Bibliothek auch auf Ihrem eigenen Server bereitstellen können.
 
 ### Eine Sprache beitragen
 
-Haben Sie eine Sprache übersetzt, die noch nicht in der Bibliothek ist, oder eine verbessert? Exportieren Sie sie mit **Sprachpaket exportieren > Teilen (Community-Paket)** und schlagen Sie sie der Bibliothek vor — siehe ihren [Beitragsleitfaden](https://github.com/vincentmakes/turbo-ea-translations/blob/main/CONTRIBUTING.md).
+Haben Sie eine Sprache übersetzt, die noch nicht in der Bibliothek ist, oder eine verbessert? Exportieren Sie sie mit **Sprachpaket exportieren > Teilen (Community-Paket)** und schlagen Sie sie der Bibliothek vor, die Sie nutzen, gemäß deren eigenem Beitragsleitfaden.
 
 ## Drei Wege zur Übersetzung
 

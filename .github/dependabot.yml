@@ -91,7 +91,7 @@ updates:
   # build: the optional Ollama container is upstream's own `ollama/ollama`,
   # pinned to a release tag in docker-compose.yml since 2.155.0 (the thin
   # patched image of 2.154.x was dropped). This entry is what keeps that
-  # pin moving. The `ghcr.io/vincentmakes/turbo-ea/*:${TURBO_EA_TAG}` lines
+  # pin moving. The `ghcr.io/tommasochi/turbo-ea/*:${TURBO_EA_TAG}` lines
   # carry a variable tag Dependabot cannot resolve, so it leaves them alone.
   - package-ecosystem: "docker-compose"
     directory: "/"
