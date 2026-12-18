@@ -39,7 +39,7 @@ describeSourceScan("backend codes and their English sentences", () => {
       [
         ...strings(actions, /ActionError\(\s*"([a-z_]+)"/g),
         ...strings(read("gateway.py"), /Refused\(\s*"([a-z_]+)"/g),
-        ...strings(read("engine.py"), /_failed\(\s*\w+,\s*"([a-z_]+)"/g),
+        ...strings(read("engine.py"), /failed_action\(\s*\w+,\s*"([a-z_]+)"/g),
       ].filter((c) => !GENERIC_FAILURES.includes(c)),
     );
     const block = /PROBLEM_CODES\s*=\s*frozenset\(\s*\{([\s\S]*?)\}\s*\)/.exec(read("model.py"));

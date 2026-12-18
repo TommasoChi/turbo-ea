@@ -275,7 +275,7 @@
   "problems.card_ref_card_required": "Choose the card an action points at.",
   "problems.card_ref_invalid": "An action points at a card in a way that is not allowed.",
   "problems.card_ref_relation_required": "Choose the relation that leads to the card.",
-  "problems.card_ref_unknown": "An action points at a card this rule does not hold.",
+  "problems.card_ref_unknown": "A card in this rule cannot be used: it may not exist, you may not be allowed to see it, or its reference was moved to another place in the rule.",
   "problems.action_value_invalid": "The value set for {{field}} must be a single value, not a list or a group.",
   "problems.card_type_unknown": "The card type of this rule does not exist.",
   "problems.change_needs_update_trigger": "A condition on a change only works when the rule starts when a card is updated.",

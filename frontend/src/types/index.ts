@@ -5277,6 +5277,8 @@ export interface AutomationVocabularyField {
   /** The attribute, relation type or stakeholder role key; absent on a built-in field. */
   key?: string;
   options?: { key: string }[];
+  /** A cost attribute: a condition may read it, a text's Insert variable menu never offers it. */
+  cost?: boolean;
 }
 export interface AutomationVocabularyAction {
   kind: string;

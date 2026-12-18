@@ -21,7 +21,7 @@ import type { AutomationAction } from "@/types";
 import { defaultAction } from "./actionModel";
 import { ActionForm, type FormEnv } from "./actionForms";
 import { focusField } from "./focusField";
-import { formEnv } from "./formEnvFixture";
+import { fixtureLabels, formEnv } from "./formEnvFixture";
 import { vocabularyFixture } from "./vocabularyFixture";
 
 function Harness({ initial, env = formEnv() }: { initial: AutomationAction; env?: FormEnv }) {
@@ -369,6 +369,35 @@ describe("action forms", () => {
     await user.type(screen.getByRole("textbox", { name: "Decision title" }), "Hi ");
     await user.click(screen.getAllByRole("button", { name: "Card name" })[0]);
     expect(out().title_template).toBe("Hi {{card.name}}");
+  });
+
+  it("does not offer a cost field among the values a text can use", () => {
+    const vocabulary = {
+      ...vocabularyFixture,
+      fields: [
+        ...vocabularyFixture.fields,
+        { path: "attributes.notes", type: "text", group: "attributes", source: "attribute" as const, key: "notes" },
+        {
+          path: "attributes.costTotalAnnual",
+          type: "number",
+          group: "attributes",
+          source: "attribute" as const,
+          key: "costTotalAnnual",
+          cost: true,
+        },
+      ],
+    };
+    const labels = fixtureLabels();
+    const env = formEnv({
+      vocabulary,
+      labels: {
+        ...labels,
+        fieldNames: { ...labels.fieldNames, "attributes.notes": "Notes", "attributes.costTotalAnnual": "Annual cost" },
+      },
+    });
+    render(<Harness initial={{ kind: "create_decision", title_template: "", context_template: "" }} env={env} />);
+    expect(screen.getAllByRole("button", { name: "Notes" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Annual cost" })).toBeNull();
   });
 
   it("offers the changed values only when the rule starts on an update, and the relation ones on a relation", () => {

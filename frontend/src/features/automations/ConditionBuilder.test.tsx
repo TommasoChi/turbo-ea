@@ -62,6 +62,36 @@ describe("ConditionBuilder", () => {
     expect(group().members).toEqual([{ field: "name", op: "is", value: "x" }]);
   });
 
+  it("still offers a cost field as a condition field", async () => {
+    const user = userEvent.setup();
+    const vocabulary = {
+      ...vocabularyFixture,
+      fields: [
+        ...vocabularyFixture.fields,
+        {
+          path: "attributes.costTotalAnnual",
+          type: "number",
+          group: "attributes",
+          source: "attribute" as const,
+          key: "costTotalAnnual",
+          cost: true,
+        },
+      ],
+    };
+    render(
+      <ConditionBuilder
+        group={{ mode: "all", members: [{ field: "", op: "", value: "" }] }}
+        vocabulary={vocabulary}
+        names={{ ...NAMES, fieldNames: { ...NAMES.fieldNames, "attributes.costTotalAnnual": "Annual cost" } }}
+        tagGroups={[]}
+        triggerKind="card.updated"
+        onChange={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Field" }));
+    expect(screen.getByRole("option", { name: "Annual cost" })).toBeInTheDocument();
+  });
+
   it("lists the operators of the field's type from the vocabulary", async () => {
     const user = userEvent.setup();
     render(

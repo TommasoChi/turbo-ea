@@ -80,7 +80,7 @@ function templateVariables({ vocabulary, labels, triggerKind }: FormEnv, t: T): 
   if (triggerKind === "todo.completed") paths.push("trigger.todo");
   const own = vocabulary.fields
     .filter((f) => f.source === "attribute" || (f.group === "lifecycle" && f.path !== "lifecycle.phase"))
-    .filter((f) => labels.fieldNames[f.path])
+    .filter((f) => !f.cost && labels.fieldNames[f.path])
     .map((f) => ({ path: `card.${f.path}`, label: labels.fieldNames[f.path] }));
   return [...paths.map(named), ...own];
 }
