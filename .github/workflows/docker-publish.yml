@@ -124,12 +124,15 @@ jobs:
           # cached apk layer (the curl 8.19.0-r0 vs 8.20.0-r0 gap in July 2026).
           # The expensive build stages (frontend-build npm ci/build,
           # backend-build pip) are NOT listed on a branch push, so they stay
-          # cached and builds stay fast. A RELEASE tag adds `backend-build`:
-          # its `pip install` layer is keyed on backend/pyproject.toml alone,
-          # so a fix to a transitive Python dependency (certifi 2026.10.19 for
-          # GHSA-6q48-6c7w-9gw2, out a day before v2.172.0 was tagged) never
-          # reached a release image while that file was unchanged, and the
-          # CRITICAL gate below failed every re-run of the tag. The mcp-server
+          # cached and builds stay fast. A RELEASE tag adds `backend-build`.
+          # That was added while its `pip install` layer was keyed on
+          # backend/pyproject.toml alone: a fix to a transitive Python
+          # dependency (certifi 2026.10.19 for GHSA-6q48-6c7w-9gw2, out a day
+          # before v2.172.0 was tagged) never reached a release image while
+          # that file was unchanged, and the CRITICAL gate below failed every
+          # re-run of the tag. The stage now installs from backend/uv.lock, so
+          # a rebuild installs the same versions and a transitive fix arrives
+          # by moving the lock (.github/SECURITY_PIPELINE.md). The mcp-server
           # stage installs in its runtime stage, which the list already covers.
           #
           # ⚠️ THE `push` GUARD BELOW IS LOAD-BEARING — DO NOT MAKE THIS

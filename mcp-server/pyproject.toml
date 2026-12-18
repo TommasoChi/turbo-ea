@@ -15,8 +15,8 @@ dependencies = [
     # `mcp.server.fastmcp` subpackage, which `server.py` is built on. The
     # unbounded floor let `pip install .` resolve to 2.0.0, breaking both the
     # CI test job and the mcp-server image (the Dockerfile installed unpinned
-    # then; it now installs from `uv.lock`, which is regenerated from
-    # this file).
+    # then; it now installs from `uv.lock`, which is regenerated from this
+    # file).
     # Lift the cap only together with a port off FastMCP.
     # Floored at the first release this server runs on whatever pydantic 2.x
     # pip picks: 1.9.x has no `mcp.server.transport_security` (server.py does

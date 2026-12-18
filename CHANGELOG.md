@@ -5,6 +5,13 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.247.1] - 2026-12-18
+
+### Security
+
+- The backend and MCP server images install their Python libraries from a lock file with exact versions and checked hashes, and the frontend build no longer runs the install scripts of its dependencies.
+- The log line written when applying a survey response fails shows the response id in its standard form instead of the text the caller sent.
+
 ## [2.247.0] - 2026-12-17
 
 ### Changed

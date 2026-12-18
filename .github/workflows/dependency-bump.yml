@@ -4,8 +4,8 @@
 # within the installed major; newly available majors are only listed in
 # the PR body for a deliberate, hand-tested follow-up).
 #
-# This deliberately complements the security-only Dependabot posture
-# (.github/dependabot.yml): Dependabot never opens npm version PRs here,
+# This deliberately complements Dependabot (.github/dependabot.yml), which
+# never opens npm version PRs here,
 # and the DrawIO pin is a git clone inside the Dockerfile that no
 # dependency bot can see. See also .github/SECURITY_PIPELINE.md.
 #

@@ -1,6 +1,6 @@
 # Dependabot configuration
 #
-# Strategy: security-focused
+# Strategy, per ecosystem:
 #   - npm: version updates disabled (open-pull-requests-limit: 0).
 #     Dependabot *security* updates still create PRs automatically — that
 #     feature is controlled by the repo's Security settings, not this file.
@@ -19,9 +19,10 @@ updates:
   # Python (uv) — VERSION updates, one grouped weekly PR per project
   # The backend and MCP images install from `uv.lock` (exact versions, checked
   # hashes), so a rebuild no longer picks up a newer library by itself: these
-  # PRs are the only way a fix reaches an image. Dependabot regenerates the
-  # lock within the ranges of `pyproject.toml`; a new major stays a deliberate
-  # edit of those ranges.
+  # PRs are how a newer library reaches an image. Dependabot regenerates the
+  # lock within the ranges of `pyproject.toml` and never proposes a new major:
+  # that is a deliberate `uv lock --upgrade-package <name>`, after widening the
+  # range when it caps the library.
   - package-ecosystem: "uv"
     directory: "/backend"
     schedule:
@@ -74,7 +75,7 @@ updates:
 
   # Docker base images — VERSION updates, grouped into one weekly PR
   # Covers every `FROM` line in the root Dockerfile (nginx, python, postgres,
-  # node, alpine/git). Unlike pip and npm, this ecosystem has NO
+  # node, alpine/git, uv). Unlike npm, this ecosystem has NO
   # security-update path: the GitHub Advisory Database carries no container
   # advisories, so with `open-pull-requests-limit: 0` (as it stood until
   # 2.154.0) Dependabot could never open a docker PR at all. Version bumps

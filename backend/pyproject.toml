@@ -18,10 +18,10 @@ dependencies = [
     # `fastapi/telemetry/_asgi.py`) still passes the version and the provider
     # positionally, so EVERY request raises `TypeError` before it reaches a
     # route. Capped here for the same reason as the major caps below:
-    # `uv.lock` is regenerated from this file, and CI installs from
-    # it directly, so both take the newest version a range allows. Lift the
-    # cap once a fastapi release calls the 1.46 signature, after running the
-    # suite on it.
+    # `uv.lock` is regenerated from this file, and CI installs from it
+    # directly, so both take the newest version a range allows. Lift the cap
+    # once a fastapi release calls the 1.46 signature, after running the suite
+    # on it.
     "opentelemetry-api>=1.44.0,<1.46",
     "uvicorn[standard]>=0.32.0",
     "sqlalchemy[asyncio]>=2.0.36",
@@ -29,13 +29,13 @@ dependencies = [
     "alembic>=1.14.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.14.2",
-    # Major-version caps below. The images install from `uv.lock`,
-    # which is regenerated from this file, and CI installs from this file
-    # directly — so an unbounded floor lets a breaking major into the next
-    # regeneration or CI run with no code change. That is exactly how the MCP
-    # SDK 2.0 break reached us, when the images still installed straight from
-    # this file. Raise a cap deliberately, after checking
-    # the upstream changelog, not by deleting it.
+    # Major-version caps below. The images install from `uv.lock`, which is
+    # regenerated from this file, and CI installs from this file directly — so
+    # an unbounded floor lets a breaking major into the next regeneration or
+    # CI run with no code change. That is exactly how the MCP SDK 2.0 break
+    # reached us, when the images still installed straight from this file.
+    # Raise a cap deliberately, after checking the upstream changelog, not by
+    # deleting it.
     "bcrypt>=4.0.0,<6",
     "python-multipart>=0.0.12",
     "sse-starlette>=2.1.0,<4",
@@ -43,9 +43,9 @@ dependencies = [
     # certifi reaches the image only through httpx, so it is floored here on
     # purpose: 2026.10.18 bundles compromised emSign roots
     # (GHSA-6q48-6c7w-9gw2, CRITICAL), and a fix in a transitive dependency
-    # reaches the image only when `uv.lock` is regenerated; raising
-    # the floor here is what makes the next regeneration take it. Raise the
-    # floor on the next advisory of this kind.
+    # reaches the image only when `uv.lock` is regenerated; raising the floor
+    # here is what makes the next regeneration take it. Raise the floor on the
+    # next advisory of this kind.
     "certifi>=2026.10.19",
     "email-validator>=2.1.0",
     "PyJWT>=2.9.0",
@@ -85,7 +85,6 @@ dev = [
     # rest of the dev extras, so bump both together.
     "vulture==2.16",
     "pip-audit>=2.7.0",
-    "pip-tools>=7.4.0",
     "mypy>=1.11.0",
 ]
 

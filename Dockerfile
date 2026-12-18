@@ -31,9 +31,10 @@ COPY VERSION ./VERSION
 COPY CHANGELOG.md ./CHANGELOG.md
 COPY backend/ ./
 # `pip check` fails the build when the installed set does not satisfy
-# pyproject.toml, so an image never ships missing a dependency.
+# pyproject.toml, so an image never ships missing a dependency. The path is
+# asked of Python, so the check still reads /install after a base image bump.
 RUN pip install --no-cache-dir --no-deps --prefix=/install . && \
-    PYTHONPATH=/install/lib/python3.12/site-packages pip check
+    PYTHONPATH="$(python -c 'import sysconfig; print(sysconfig.get_path("purelib", vars={"base": "/install"}))')" pip check
 # The English UI strings: custom languages (services/language_pack.py) diff,
 # validate and export against them, so the backend needs its own copy.
 COPY frontend/src/i18n/locales/en/ ./i18n/en/
@@ -1054,7 +1055,8 @@ COPY mcp-server/ ./
 # restores pip for debugging.
 # Same self-verifying `import pip` check as the backend stage — see there.
 # Dependencies come from uv.lock (exact versions, checked hashes), as in the
-# backend stage; `--locked` and `pip check` fail the build on a stale lock.
+# backend stage; `--locked` fails the build on a stale lock, `pip check` on a
+# missing dependency.
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv export --locked --no-dev --no-emit-project --format requirements-txt \
         -o /tmp/requirements.txt && \

@@ -10,13 +10,13 @@ from defusedxml import DefusedXmlException
 
 from app.services.bpmn_flow_order import order_flow_nodes
 
-# Sonar S5332: these are the names of the BPMN XML namespaces, not connections.
+# Sonar S5332: this is the name of the BPMN XML namespace, not a connection.
 BPMN_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL"  # NOSONAR
 # Turbo EA's own BPMN extension namespace. `turboea:processRef` on any flow
 # node carries the BusinessProcess card the step links to; the modeler writes
 # it through a moddle extension whose `uri` must be this exact string
 # (`frontend/src/features/bpm/turboeaModdle.ts`, pinned by a test).
-# Sonar S5332: these are the names of the BPMN XML namespaces, not connections.
+# Sonar S5332: this is the name of an XML namespace, not a connection.
 TURBO_NS = "http://turbo-ea.io/schema/bpmn/1.0"  # NOSONAR
 
 # What :func:`parse_bpmn` raises on XML it cannot read: malformed XML

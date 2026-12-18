@@ -342,6 +342,38 @@ class TestFrontendImageLoadsItsConfigAtBuildTime:
         assert body.index(run) < body.index("\nUSER ")
 
 
+@pytest.mark.source_scan
+class TestImageInstallPath:
+    """The Python images install hash-checked from ``uv.lock`` and the frontend build
+    never runs a dependency's install script."""
+
+    _UV_FROM_RE = re.compile(r"^FROM\s+ghcr\.io/astral-sh/uv:(\S+)\s+AS\s+uv\s*$", re.MULTILINE)
+
+    def _stage(self, name: str) -> str:
+        return _stage_bodies((_ROOT / "Dockerfile").read_text(encoding="utf-8"))[name][1]
+
+    @pytest.mark.parametrize("stage", ["backend-build", "mcp-server"])
+    def test_python_stages_install_from_the_hashed_lock(self, stage: str):
+        """Without ``--locked`` / ``--require-hashes`` pip re-resolves and trusts any wheel."""
+        body = self._stage(stage)
+        assert "uv export --locked" in body, stage
+        assert re.search(r"pip install\b[^&;\n]*--require-hashes -r ", body), stage
+
+    def test_the_frontend_build_installs_without_scripts(self):
+        """A dependency's postinstall hook would run with the build's privileges."""
+        body = self._stage("frontend-build")
+        assert "npm ci --ignore-scripts" in body
+        assert not re.search(r"npm ci(?! --ignore-scripts)", body)
+
+    def test_ci_pins_the_same_uv_as_the_dockerfile(self):
+        """CI's lock check and the image export must read the lock with one uv."""
+        tag = self._UV_FROM_RE.search((_ROOT / "Dockerfile").read_text(encoding="utf-8"))
+        assert tag, "no `FROM ghcr.io/astral-sh/uv:X AS uv` stage"
+        pins = re.findall(r"uv==(\d+\.\d+\.\d+)", (_WORKFLOWS / "ci.yml").read_text("utf-8"))
+        assert pins, "ci.yml pins no uv version"
+        assert set(pins) == {tag.group(1)}, pins
+
+
 _NGINX_PINNED_RE = re.compile(r"^nginx:(\d+)\.(\d+)\.(\d+)-alpine$")
 # nginx2root (nginx.org, 2026-11-18): 1.30.6 and earlier, and 1.31.8 and
 # earlier, carry CVE-2026-123007 (HTTP/2 flow-control memory corruption,

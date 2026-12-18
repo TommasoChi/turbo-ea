@@ -1,12 +1,13 @@
-"""A release build re-resolves the backend's Python dependencies.
+"""A release tag still rebuilds the `backend-build` stage without cache.
 
-The publish workflow keeps the `backend-build` stage cached on a branch push
-(its `pip install` layer is keyed on backend/pyproject.toml alone), which is
-how certifi 2026.10.18 — CRITICAL, GHSA-6q48-6c7w-9gw2 — stayed in the
+History: the publish workflow kept the `backend-build` stage cached on a branch
+push while its `pip install` layer was keyed on backend/pyproject.toml alone,
+which is how certifi 2026.10.18 — CRITICAL, GHSA-6q48-6c7w-9gw2 — stayed in the
 backend image after 2026.10.19 was out, and the Trivy gate failed every re-run
-of the v2.172.0 tag. A tag push now adds `backend-build` to the no-cache
-filters, and the two pyprojects floor certifi at the fixed release so no
-resolver picks the bad one again. The workflow is scanned as text, like
+of the v2.172.0 tag. The stage now installs from `backend/uv.lock`, so a
+transitive fix arrives by moving the lock. A tag push still adds
+`backend-build` to the no-cache filters, and the two pyprojects floor certifi
+at the fixed release. The workflow is scanned as text, like
 ``test_publish_workflow_signing``.
 """
 
