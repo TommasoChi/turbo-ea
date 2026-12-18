@@ -31,7 +31,7 @@ vi.mock("@/hooks/useDateFormat", async () => {
   };
 });
 
-import { type ChangeItem } from "./securityLogDetails";
+import { humanise, type ChangeItem } from "./securityLogDetails";
 import { actionLabelKey } from "./SecurityLogTypes";
 import { useItemSentence, useValueFormatter } from "./SecurityLogEntryDrawer";
 
@@ -79,7 +79,7 @@ describe("Automations sentences in the Security & admin log", () => {
   });
 
   it("shows a field label exactly as given, whatever characters it holds", () => {
-    const label = "R&D <b>cost</b> {{x}} \"q\" it's $1";
+    const label = "R&D <b>cost</b> {{x}} {{label}} {{field}} $t(common:labels.yes) $& \"q\" it's $1";
     expect(sentence({ kind: "automation.condition_added", field: label })).toBe(
       `Added a condition on “${label}”`,
     );
@@ -147,6 +147,13 @@ describe("Automations sentences in the Security & admin log", () => {
     expect(sentence({ kind: "automation.condition_changed" })).toBe("Changed the condition on a field");
   });
 
+  it("words an option change that carries no option", () => {
+    expect(sentence({ kind: "automation.option_changed" })).toBe("Changed an option");
+    expect(sentence({ kind: "automation.option_changed", option: ["x"], old: true, new: false })).toBe(
+      "Changed an option",
+    );
+  });
+
   it("reads an unknown code as something readable, never a raw code", () => {
     expect(sentence({ kind: "automation.action_added", action: "frobnicate_all" })).toBe(
       "Added the action “Other action”",
@@ -179,7 +186,7 @@ describe("Automations sentences in the Security & admin log", () => {
     for (const item of items) {
       const text = sentence(item);
       expect(text.length, item.kind).toBeGreaterThan(0);
-      expect(text, item.kind).not.toMatch(/undefined|null|\[object|\{\{/);
+      expect(text, item.kind).not.toMatch(/undefined|null|\[object|\{\{|securityLog\.|automations:|“—”/);
     }
   });
 
@@ -245,12 +252,22 @@ let ACTIONS: string[] = [];
 let TRIGGERS: string[] = [];
 let FIELDS: string[] = [];
 let OPTIONS: string[] = [];
+let SOURCES: string[] = [];
+let UNRELEASED: string[] = [];
 
 describeSourceScan("every code the backend can send has an English word", () => {
   beforeAll(() => {
     const model = read("services/automations/model.py");
+    // The log passes on what `audit_codes()` spreads: follow it, so a new source has to be worded here on purpose.
+    const start = model.indexOf("def audit_codes");
+    expect(start, "audit_codes is declared").toBeGreaterThan(-1);
+    const body = model.slice(start, model.indexOf("\ndef ", start + 1));
+    SOURCES = [...body.matchAll(/\*(?:\(.*?\bin\s+)?([A-Z][A-Z_]+)/g)].map((m) => m[1]).sort();
+    const released = /^RELEASED_TRIGGERS\s*=\s*frozenset\(TRIGGER_KINDS\)\s*-\s*\{([^}]*)\}/m.exec(model);
+    expect(released, "RELEASED_TRIGGERS is TRIGGER_KINDS minus a literal set").not.toBeNull();
+    UNRELEASED = strings(released?.[1] ?? "");
     ACTIONS = [...block(model, "ACTION_KINDS", "\n}").matchAll(/^ {4}"([a-z_]+)":/gm)].map((m) => m[1]);
-    TRIGGERS = strings(block(model, "TRIGGER_KINDS", "\n)")).filter((k) => k !== "maintain");
+    TRIGGERS = strings(block(model, "TRIGGER_KINDS", "\n)")).filter((k) => !UNRELEASED.includes(k));
     const phases = strings(block(model, "LIFECYCLE_PHASES", "\n"));
     const card = [...block(model, "CARD_FIELDS", "\n}").matchAll(/^ {4}"([a-z_.]+)":/gm)].map((m) => m[1]);
     const eol = [...block(model, "EOL_FIELDS", "\n}").matchAll(/^ {4}"([a-z_]+)":/gm)].map((m) => `eol.${m[1]}`);
@@ -261,7 +278,8 @@ describeSourceScan("every code the backend can send has an English word", () => 
   itSourceScan("finds the codes it checks, so a changed backend layout cannot empty the guard", () => {
     expect(ACTIONS.length).toBeGreaterThanOrEqual(18);
     expect(TRIGGERS).toContain("schedule");
-    expect(TRIGGERS).not.toContain("maintain");
+    expect(UNRELEASED.length).toBeGreaterThan(0);
+    expect(SOURCES).toEqual(["ACTION_KINDS", "CARD_FIELDS", "EOL_FIELDS", "LIFECYCLE_PHASES", "RELEASED_TRIGGERS"]);
     expect(FIELDS).toContain("lifecycle.phase");
     expect(FIELDS).toContain("lifecycle.endOfLife");
     expect(FIELDS).toContain("eol.status");
@@ -283,8 +301,12 @@ describeSourceScan("every code the backend can send has an English word", () => 
     expect(missing).toEqual([]);
   });
 
-  itSourceScan("words every option of a rule", () => {
-    const words: Record<string, string> = { once_per_subject: "editor.oncePerCard", reconcile: "editor.nightly" };
-    expect(OPTIONS.filter((o) => !editor[words[o] ?? ""])).toEqual([]);
+  itSourceScan("words every option of a rule with the editor's name for it", () => {
+    const names = Object.values(editor);
+    const unworded = OPTIONS.filter((o) => {
+      const text = sentence({ kind: "automation.option_changed", option: o, old: true, new: false });
+      return text.includes(humanise(o)) || !names.some((name) => text.includes(`“${name}”`));
+    });
+    expect(unworded).toEqual([]);
   });
 });

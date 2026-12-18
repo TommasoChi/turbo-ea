@@ -54,56 +54,51 @@ function field(t: T, item: ChangeItem): string {
   return code ? builtinField(t, code) : t("automations:sum.unknownField");
 }
 
-function option(t: T, code: unknown): string {
-  const known = text(code);
-  if (known === "once_per_subject") return t("automations:editor.oncePerCard");
-  if (known === "reconcile") return t("automations:editor.nightly");
-  return known ? humanise(known) : t("auditLog.batch.emptyValue");
+function option(t: T, code: string): string {
+  if (code === "once_per_subject") return t("automations:editor.oncePerCard");
+  if (code === "reconcile") return t("automations:editor.nightly");
+  return humanise(code);
 }
 
 const flag = (t: T, value: unknown) =>
   typeof value === "boolean" ? t(value ? "common:labels.yes" : "common:labels.no") : t("auditLog.batch.emptyValue");
 
+const frame = (t: T, key: string, vars: Record<string, unknown> = {}) =>
+  t(`securityLog.changes.automation_${key}`, vars);
+
+/** The trigger sentence: its wording depends on which of the two kinds the item carries. */
+function triggerSentence(item: ChangeItem, t: T): string {
+  const from = text(item.old_kind);
+  const to = text(item.new_kind);
+  if (from && from === to) return frame(t, "trigger_changed_same", { trigger: trigger(t, to) });
+  if (from && to) return frame(t, "trigger_changed", { old: trigger(t, from), new: trigger(t, to) });
+  if (from) return frame(t, "trigger_changed_from", { old: trigger(t, from) });
+  if (to) return frame(t, "trigger_changed_to", { new: trigger(t, to) });
+  return frame(t, "trigger_changed_unnamed");
+}
+
 /** The sentence of one Automations change item (see the module doc). */
 export function automationSentence(item: ChangeItem, t: T): string {
-  const frame = (key: string, vars: Record<string, unknown> = {}) =>
-    t(`securityLog.changes.automation_${key}`, vars);
+  const key = item.kind.slice("automation.".length);
   switch (item.kind) {
-    case "automation.trigger_changed": {
-      const from = text(item.old_kind);
-      const to = text(item.new_kind);
-      if (from && from === to) return frame("trigger_changed_same", { trigger: trigger(t, to) });
-      if (from && to) return frame("trigger_changed", { old: trigger(t, from), new: trigger(t, to) });
-      if (from) return frame("trigger_changed_from", { old: trigger(t, from) });
-      if (to) return frame("trigger_changed_to", { new: trigger(t, to) });
-      return frame("trigger_changed_unnamed");
-    }
+    case "automation.trigger_changed":
+      return triggerSentence(item, t);
     case "automation.condition_added":
-      return frame("condition_added", { field: field(t, item) });
     case "automation.condition_removed":
-      return frame("condition_removed", { field: field(t, item) });
     case "automation.condition_changed":
-      return frame("condition_changed", { field: field(t, item) });
+      return frame(t, key, { field: field(t, item) });
     case "automation.action_added":
-      return text(item.action)
-        ? frame("action_added", { action: action(t, item.action) })
-        : frame("action_added_unnamed");
     case "automation.action_removed":
-      return text(item.action)
-        ? frame("action_removed", { action: action(t, item.action) })
-        : frame("action_removed_unnamed");
     case "automation.action_changed":
-      return text(item.action)
-        ? frame("action_changed", { action: action(t, item.action) })
-        : frame("action_changed_unnamed");
+      return text(item.action) ? frame(t, key, { action: action(t, item.action) }) : frame(t, `${key}_unnamed`);
     case "automation.actions_reordered":
-      return frame("actions_reordered");
-    case "automation.option_changed":
-      return frame("option_changed", {
-        option: option(t, item.option),
-        old: flag(t, item.old),
-        new: flag(t, item.new),
-      });
+      return frame(t, key);
+    case "automation.option_changed": {
+      const code = text(item.option);
+      return code
+        ? frame(t, key, { option: option(t, code), old: flag(t, item.old), new: flag(t, item.new) })
+        : frame(t, `${key}_unnamed`);
+    }
     default:
       return humanise(item.kind);
   }

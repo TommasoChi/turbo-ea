@@ -2780,6 +2780,7 @@
   "securityLog.changes.automation_action_changed": "Changed the action “{{action}}”",
   "securityLog.changes.automation_actions_reordered": "Reordered the actions",
   "securityLog.changes.automation_option_changed": "Changed the option “{{option}}” from {{old}} to {{new}}",
+  "securityLog.changes.automation_option_changed_unnamed": "Changed an option",
   "securityLog.automation.label": "“{{label}}”",
   "securityLog.changes.more_one": "…and {{count}} more change",
   "securityLog.changes.more_other": "…and {{count}} more changes",

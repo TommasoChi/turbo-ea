@@ -400,6 +400,31 @@ describe("action forms", () => {
     expect(screen.queryByRole("button", { name: "Annual cost" })).toBeNull();
   });
 
+  it("still offers a cost field to set", async () => {
+    const vocabulary = {
+      ...vocabularyFixture,
+      fields: [
+        ...vocabularyFixture.fields,
+        {
+          path: "attributes.costTotalAnnual",
+          type: "number",
+          group: "attributes",
+          source: "attribute" as const,
+          key: "costTotalAnnual",
+          cost: true,
+        },
+      ],
+    };
+    const labels = fixtureLabels();
+    const env = formEnv({
+      vocabulary,
+      labels: { ...labels, fieldNames: { ...labels.fieldNames, "attributes.costTotalAnnual": "Annual cost" } },
+    });
+    render(<Harness initial={{ kind: "set_field", field: "", value: "" }} env={env} />);
+    await userEvent.setup().click(screen.getByRole("combobox", { name: "Field" }));
+    expect(screen.getByRole("option", { name: "Annual cost" })).toBeInTheDocument();
+  });
+
   it("offers the changed values only when the rule starts on an update, and the relation ones on a relation", () => {
     const initial = { kind: "create_decision", title_template: "", context_template: "" };
     const { unmount } = render(<Harness initial={initial} env={formEnv({ triggerKind: "card.created" })} />);

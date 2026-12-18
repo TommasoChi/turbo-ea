@@ -70,6 +70,7 @@ function writtenKinds(): string[] {
 /** Sentences worded for an item that lacks an argument, beside the kind's own template. */
 const VARIANTS: Record<string, string[]> = {
   "automation.trigger_changed": ["same", "from", "to", "unnamed"],
+  "automation.option_changed": ["unnamed"],
   "automation.action_added": ["unnamed"],
   "automation.action_removed": ["unnamed"],
   "automation.action_changed": ["unnamed"],
