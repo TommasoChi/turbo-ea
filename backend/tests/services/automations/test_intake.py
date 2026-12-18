@@ -5,17 +5,19 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import logging
+import uuid
 
 import pytest
 from sqlalchemy import select
 
 from app.models.automation_run import AutomationRun
+from app.models.card import Card
 from app.services.automations import engine, intake
 from app.services.automations import repository as repo
 from app.services.event_bus import event_bus
 from app.services.extensions.events import _deliverable
 from app.services.extensions.registry import extension_registry
-from tests.conftest import create_card, create_card_type
+from tests.conftest import create_card, create_card_type, create_relation
 from tests.services.test_extension_events import KEY, load_registry, msg, sub
 
 
@@ -293,26 +295,44 @@ MISSING = "00000000-0000-0000-0000-000000000001"
 
 
 async def test_a_relation_waits_for_an_end_that_is_not_there_yet(db, world, handled, monkeypatch):
-    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.2)
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.4)
     present = await create_card(db, name="Here")
-    late = await create_card(db, name="Late")
+    late_id = uuid.uuid4()
+    never_id = uuid.uuid4()
     task = asyncio.create_task(intake.worker())
     try:
         intake.enqueue(
             {
                 "event": "relation.created",
-                "data": {"source_id": str(present.id), "target_id": MISSING},
+                "data": {"source_id": str(present.id), "target_id": str(late_id)},
             }
         )
-        await asyncio.sleep(0.6)
-        assert handled == []  # still missing on the second read: given up on
+        await asyncio.sleep(0.15)
+        assert handled == []  # the end is not committed yet: held back
+        db.add(
+            Card(
+                id=late_id,
+                type="Application",
+                name="Late",
+                status="ACTIVE",
+                approval_status="DRAFT",
+                data_quality=0.0,
+                attributes={},
+                lifecycle={},
+            )
+        )
+        await db.flush()  # the writer's commit lands during the wait
+        await _until(lambda: len(handled) == 1)
+        assert handled[0]["data"]["target_id"] == str(late_id)
+
         intake.enqueue(
             {
                 "event": "relation.created",
-                "data": {"source_id": str(present.id), "target_id": str(late.id)},
+                "data": {"source_id": str(present.id), "target_id": str(never_id)},
             }
         )
-        await _until(lambda: len(handled) == 1)
+        await asyncio.sleep(0.9)  # still missing on the second read: given up on
+        assert len(handled) == 1
     finally:
         await _stop(task)
 
@@ -335,11 +355,11 @@ async def test_a_relation_to_a_hidden_type_does_not_wait(db, world, handled, mon
         await _stop(task)
 
 
-async def test_a_deleted_relation_does_not_wait(db, world, handled, monkeypatch):
+async def test_a_deleted_relation_that_is_gone_does_not_wait(db, world, handled, monkeypatch):
     monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 5)
     task = asyncio.create_task(intake.worker())
     try:
-        intake.enqueue({"event": "relation.deleted", "data": {"source_id": MISSING}})
+        intake.enqueue({"event": "relation.deleted", "data": {"id": MISSING, "source_id": MISSING}})
         await _until(lambda: len(handled) == 1)
     finally:
         await _stop(task)
@@ -382,13 +402,90 @@ async def test_worker_does_not_wait_when_the_change_is_visible(db, world, handle
         await _stop(task)
 
 
-async def test_a_created_card_that_stays_missing_is_given_up_on(db, world, handled, monkeypatch):
+async def test_a_created_card_that_stays_missing_is_given_up_on(
+    db, world, handled, monkeypatch, caplog
+):
     monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.2)
     task = asyncio.create_task(intake.worker())
     try:
-        intake.enqueue({"event": "card.created", "data": {"id": MISSING}})
-        await asyncio.sleep(0.6)
+        with caplog.at_level(logging.INFO, logger="app.services.automations"):
+            intake.enqueue({"event": "card.created", "data": {"id": MISSING}})
+            await asyncio.sleep(0.6)
         assert handled == []
+        (line,) = [r.getMessage() for r in caplog.records if "gave up" in r.getMessage()]
+        assert "card.created" in line and MISSING in line
+    finally:
+        await _stop(task)
+
+
+async def test_the_give_up_log_of_a_relation_names_both_ends(
+    db, world, handled, monkeypatch, caplog
+):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.1)
+    present = await create_card(db, name="Here")
+    task = asyncio.create_task(intake.worker())
+    try:
+        with caplog.at_level(logging.INFO, logger="app.services.automations"):
+            intake.enqueue(
+                {
+                    "event": "relation.created",
+                    "data": {"source_id": str(present.id), "target_id": MISSING},
+                }
+            )
+            await asyncio.sleep(0.5)
+        (line,) = [r.getMessage() for r in caplog.records if "gave up" in r.getMessage()]
+        assert str(present.id) in line and MISSING in line
+    finally:
+        await _stop(task)
+
+
+async def test_a_dict_field_set_to_null_is_read_back_as_empty(db, world, handled, monkeypatch):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 5)
+    card = await create_card(db, lifecycle={})  # PATCH {"lifecycle": null} stores nothing
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue(
+            {
+                "event": "card.updated",
+                "data": {
+                    "id": str(card.id),
+                    "changes": {"lifecycle": {"old": {"active": "2020-01-01"}, "new": None}},
+                },
+            }
+        )
+        await _until(lambda: len(handled) == 1)
+    finally:
+        await _stop(task)
+
+
+async def test_a_deleted_relation_waits_while_it_is_still_there(db, world, handled, monkeypatch):
+    monkeypatch.setattr(intake, "RETRY_DELAY_SECONDS", 0.4)
+    source = await create_card(db, name="Source")
+    target = await create_card(db, card_type="ITComponent", name="Target")
+    going = await create_relation(db, source_id=source.id, target_id=target.id)
+    staying = await create_relation(db, source_id=source.id, target_id=target.id)
+    task = asyncio.create_task(intake.worker())
+    try:
+        intake.enqueue(
+            {
+                "event": "relation.deleted",
+                "data": {"id": str(going.id), "source_id": str(source.id)},
+            }
+        )
+        await asyncio.sleep(0.15)
+        assert handled == []  # the row is still there: the delete has not committed
+        await db.delete(going)
+        await db.flush()
+        await _until(lambda: len(handled) == 1)
+
+        intake.enqueue(
+            {
+                "event": "relation.deleted",
+                "data": {"id": str(staying.id), "source_id": str(source.id)},
+            }
+        )
+        await asyncio.sleep(0.9)  # still there on the second read: given up on
+        assert len(handled) == 1
     finally:
         await _stop(task)
 

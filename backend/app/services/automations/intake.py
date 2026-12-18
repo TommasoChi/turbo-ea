@@ -3,7 +3,9 @@
 Topology: ``relay`` (never blocks, so the bus never drops it for falling behind) feeds a
 bounded in-memory queue and ``worker`` drains it one message at a time. A restart loses
 what was queued and the bus is at-most-once, so rules that opt in are scanned again every
-night (``schedule``).
+night (``schedule``). An event whose change is not there to read after one more try is
+given up on; a read-back cannot tell a change that was rolled back from one that committed
+and was overwritten on the same key before the worker read it, so the second is dropped too.
 """
 
 from __future__ import annotations
@@ -78,6 +80,8 @@ def _read_back(stored: Any, change: Any) -> bool:
     if not isinstance(change, dict):
         return True
     new, old = change.get("new"), change.get("old")
+    if new is None and isinstance(stored, dict):
+        new = {}  # a dict field set to null is stored, and read back, as empty
     if not isinstance(new, dict):
         return bool(stored == new)
     old = old if isinstance(old, dict) else {}
@@ -110,9 +114,24 @@ async def _shows_change(message: dict[str, Any]) -> bool:
         ids = [data[k] for k in ("source_id", "target_id") if data.get(k)]
     elif event == "todo.completed":
         ids = [data["card_id"]] if data.get("card_id") else []
+    elif event == "relation.deleted":
+        if not data.get("id") or not data.get("source_id"):
+            return True
+        # Still listed on the source card: the delete has not committed.
+        listed = await gateway.get_relations(str(data["source_id"]))
+        return all(r.id != str(data["id"]) for r in listed)
     else:
         return True
     return all([await gateway.get_card(str(i)) is not None for i in ids])
+
+
+def _ids(message: dict[str, Any]) -> str:
+    """The ids an event is about, for a log line: ids only, never a name."""
+    data = message.get("data") or {}
+    ids = [str(data[k]) for k in ("id", "card_id", "source_id", "target_id") if data.get(k)]
+    if not ids and message.get("card_id"):
+        ids = [str(message["card_id"])]
+    return ", ".join(ids)
 
 
 async def _handle(message: dict[str, Any]) -> None:
@@ -120,8 +139,9 @@ async def _handle(message: dict[str, Any]) -> None:
         await asyncio.sleep(RETRY_DELAY_SECONDS)
         if not await _shows_change(message):
             logger.info(
-                "Automation intake gave up on %s: not readable after %s s",
+                "Automation intake gave up on %s (%s): not readable after %s s",
                 message.get("event"),
+                _ids(message),
                 RETRY_DELAY_SECONDS,
             )
             return
