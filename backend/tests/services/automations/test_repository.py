@@ -299,7 +299,8 @@ async def test_a_deleted_card_with_no_recorded_type_is_hidden(db):
     assert len(await repo.list_runs(db)) == 1
 
 
-async def test_open_run_refuses_a_subject_without_a_type(db):
+@pytest.mark.parametrize("missing", [None, ""])
+async def test_open_run_refuses_a_subject_without_a_type(db, missing):
     rule = await repo.insert_rule(db, data=_data(), user_id=None)
     with pytest.raises(ValueError, match="subject_type"):
         await repo.open_run(
@@ -307,7 +308,7 @@ async def test_open_run_refuses_a_subject_without_a_type(db):
             rule_id=rule["id"],
             execution_id=uuid.uuid4(),
             subject_id=uuid.uuid4(),
-            subject_type=None,
+            subject_type=missing,
             subject_name="n",
             trigger_kind="card_created",
         )

@@ -1,0 +1,679 @@
+"""The engine: events, holds, scans and the run of one rule, on the real database."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+
+import pytest
+from sqlalchemy import func, select
+
+from app.models.architecture_decision import ArchitectureDecision
+from app.models.automation_hold import AutomationHold
+from app.models.automation_run import AutomationRun
+from app.models.mutation_batch import MutationBatch
+from app.models.risk import Risk
+from app.models.todo import Todo
+from app.services import rollback_service
+from app.services.automations import actions, batching, engine, gateway, subjects
+from app.services.automations import repository as repo
+from app.services.automations.settings import AutomationSettings
+from app.services.card_read_scope import CardReadScope
+from tests.conftest import create_card, create_card_type
+from tests.services.automations.conftest import COST_FIELD
+
+NAME_IS_BAD = {"mode": "all", "members": [{"field": "name", "op": "contains", "value": "bad"}]}
+SET_NOTES = {"kind": "set_field", "field": "notes", "value": "seen"}
+
+
+async def _rule(
+    db,
+    *,
+    actions_=None,
+    conditions=None,
+    trigger="card.created",
+    once=True,
+    subject_type="Application",
+    name="Rule",
+    enabled=True,
+    extra_trigger=None,
+):
+    definition = {
+        "trigger": {"kind": trigger, **(extra_trigger or {})},
+        "conditions": conditions or {"mode": "all", "members": []},
+        "actions": actions_ if actions_ is not None else [SET_NOTES],
+        "options": {"once_per_subject": once, "reconcile": True},
+    }
+    return await repo.insert_rule(
+        db,
+        data={
+            "name": name,
+            "description": "",
+            "subject_type": subject_type,
+            "enabled": enabled,
+            "definition": definition,
+        },
+        user_id=None,
+    )
+
+
+def _message(event, card, *, user_id=None, **data):
+    return {
+        "event": event,
+        "card_id": str(card.id),
+        "user_id": user_id,
+        "data": {"id": str(card.id), **data},
+    }
+
+
+async def _subject(card, **kw):
+    data = await gateway.get_card(str(card.id))
+    return await subjects.build_subject(data, need={"tags", "stakeholders", "relations"}, **kw)
+
+
+async def _runs(db):
+    return list((await db.execute(select(AutomationRun))).scalars().all())
+
+
+async def _count(db, model):
+    return (await db.execute(select(func.count()).select_from(model))).scalar()
+
+
+async def test_event_run_fires_matching_rule(db, world):
+    rule = await _rule(db)
+    card = await create_card(db, name="Billing")
+    await engine.handle_event(_message("card.created", card))
+    await db.refresh(card)
+    runs = await _runs(db)
+    assert card.attributes["notes"] == "seen"
+    assert [(r.state, r.trigger_kind, r.subject_type) for r in runs] == [
+        ("done", "card.created", "Application")
+    ]
+    assert str(runs[0].subject_id) == str(card.id)
+    assert (await repo.get_hold(db, rule["id"], card.id)) is not None
+    assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "done"
+
+
+async def test_an_event_a_rule_itself_caused_is_ignored(db, world):
+    await _rule(db)
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card, origin="automation"))
+    assert await _runs(db) == []
+
+
+async def test_a_rule_for_another_trigger_or_type_does_not_run(db, world):
+    await _rule(db, trigger="card.updated")
+    await _rule(db, subject_type="ITComponent", name="Other")
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card))
+    assert await _runs(db) == []
+
+
+async def test_a_disabled_rule_does_not_run(db, world):
+    await _rule(db, enabled=False)
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card))
+    assert await _runs(db) == []
+
+
+async def test_non_matching_releases_hold(db, world):
+    rule = await _rule(db, conditions=NAME_IS_BAD, trigger="card.updated")
+    card = await create_card(db, name="fine")
+    await repo.record_hold(db, rule["id"], card.id, fingerprint="f", episode="e", run_id=None)
+    await engine.handle_event(_message("card.updated", card, changes={}))
+    assert await repo.get_hold(db, rule["id"], card.id) is None
+    assert await _runs(db) == []
+
+
+async def test_a_rule_that_is_not_triggered_still_releases_a_card_that_stopped_matching(db, world):
+    rule = await _rule(db, conditions=NAME_IS_BAD, trigger="card.created")
+    card = await create_card(db, name="fine")
+    await repo.record_hold(db, rule["id"], card.id, fingerprint="f", episode="e", run_id=None)
+    await engine.handle_event(_message("card.updated", card, changes={}))
+    assert await repo.get_hold(db, rule["id"], card.id) is None
+
+
+async def test_once_per_card_skips_held_card(db, world):
+    rule = await _rule(db)
+    card = await create_card(db)
+    first = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    second = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert (first.fired, second.fired, second.skipped_reason) == (True, False, "already_fired")
+    assert len(await _runs(db)) == 1
+
+
+async def test_a_rule_that_is_not_once_per_card_fires_every_time(db, world):
+    rule = await _rule(db, once=False)
+    card = await create_card(db)
+    for _ in range(2):
+        await engine.run_rule(
+            rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+        )
+    assert len(await _runs(db)) == 2
+    assert await _count(db, AutomationHold) == 0
+
+
+async def test_force_ignores_hold(db, world):
+    rule = await _rule(db)
+    card = await create_card(db)
+    await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    again = await engine.run_rule(
+        rule,
+        await _subject(card),
+        trigger_kind="card.created",
+        execution_id=str(uuid.uuid4()),
+        force=True,
+    )
+    assert again.fired
+    assert len(await _runs(db)) == 2
+
+
+async def test_first_failure_stops_and_marks_failed(db, world):
+    rule = await _rule(
+        db,
+        actions_=[
+            {"kind": "set_field", "field": "users", "value": "many"},
+            {"kind": "set_name", "template": "Renamed"},
+        ],
+    )
+    card = await create_card(db, name="Billing")
+    out = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    await db.refresh(card)
+    run = (await _runs(db))[0]
+    assert (out.state, out.error) == ("failed", "value_not_a_number")
+    assert (run.state, run.error) == ("failed", "value_not_a_number")
+    assert card.name == "Billing"
+    assert [a["status"] for a in out.actions] == ["failed"]
+    assert out.actions[0]["code"] == "value_not_a_number"
+    assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "failed"
+
+
+async def test_failed_run_still_holds_card(db, world):
+    rule = await _rule(db, actions_=[{"kind": "set_field", "field": "users", "value": "many"}])
+    card = await create_card(db)
+    await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert await repo.get_hold(db, rule["id"], card.id) is not None
+
+
+async def test_the_fire_key_is_stored_nowhere(db, world):
+    rule = await _rule(db, actions_=[SET_NOTES, {"kind": "stop"}])
+    card = await create_card(db)
+    await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    run = (await _runs(db))[0]
+    hold = await repo.get_hold(db, rule["id"], card.id)
+    key = f"{rule['id']}:{card.id}:{hold['episode']}"
+    assert key not in str(run.summary) and key not in str(hold)
+    assert "fire_key" not in run.summary
+
+
+async def test_run_rule_stops_at_a_stop_action(db, world):
+    rule = await _rule(
+        db, actions_=[SET_NOTES, {"kind": "stop"}, {"kind": "set_name", "template": "x"}]
+    )
+    card = await create_card(db, name="Billing")
+    out = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    await db.refresh(card)
+    assert out.state == "done" and card.name == "Billing"
+    assert [a["kind"] for a in out.actions] == ["set_field", "stop"]
+
+
+async def test_an_action_kind_that_is_not_released_fails_the_run(db, world):
+    rule = await _rule(db, actions_=[{"kind": "notify"}])
+    card = await create_card(db)
+    out = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert (out.state, out.error) == ("failed", "action_not_available")
+
+
+async def test_an_unexpected_exception_fails_the_run_and_is_logged(db, world, monkeypatch, caplog):
+    async def boom(action, run):
+        raise ValueError("card 1234 exploded")
+
+    monkeypatch.setitem(actions.EXECUTORS, "set_field", boom)
+    rule = await _rule(db)
+    card = await create_card(db)
+    with caplog.at_level(logging.ERROR, logger="app.services.automations"):
+        out = await engine.run_rule(
+            rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+        )
+    assert (out.state, out.error) == ("failed", "unexpected_error")
+    assert "exploded" in caplog.text
+    assert "exploded" not in str((await _runs(db))[0].summary)
+
+
+async def test_organization_card_run_fails_with_reason(db, world):
+    rule = await _rule(
+        db,
+        subject_type="Organization",
+        actions_=[{"kind": "set_name", "template": "Renamed"}],
+    )
+    org = await create_card(db, card_type="Organization", name="Org")
+    out = await engine.run_rule(
+        rule, await _subject(org), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    await db.refresh(org)
+    assert (out.state, out.error) == ("failed", "http_403")
+    assert org.name == "Org"
+
+
+async def test_ppm_mapped_date_refusal_fails_the_run_with_reason(db, world):
+    await create_card_type(
+        db,
+        key="Initiative",
+        label="Initiative",
+        fields_schema=[
+            {
+                "section": "Dates",
+                "fields": [
+                    {"key": "actualStart", "type": "date", "label": "Actual start"},
+                    {"key": "actualEnd", "type": "date", "label": "Actual end"},
+                ],
+            }
+        ],
+    )
+    subjects.invalidate_snapshot()
+    initiative = await create_card(
+        db, card_type="Initiative", name="Plan", attributes={"actualStart": "2026-06-01"}
+    )
+    rule = await _rule(
+        db,
+        subject_type="Initiative",
+        actions_=[{"kind": "set_field", "field": "actualEnd", "value": "2026-01-01"}],
+    )
+    out = await engine.run_rule(
+        rule,
+        await _subject(initiative),
+        trigger_kind="card.created",
+        execution_id=str(uuid.uuid4()),
+    )
+    assert (out.state, out.error) == ("failed", "http_422")
+
+
+async def test_summary_never_holds_cost_values(db, world):
+    rule = await _rule(
+        db,
+        actions_=[
+            {"kind": "set_field", "field": COST_FIELD, "value": 424242},
+            {"kind": "create_risk", **_RISK_PARAMS, "title_template": "Costly"},
+        ],
+    )
+    card = await create_card(db, attributes={COST_FIELD: 31337})
+    out = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    stored = str((await _runs(db))[0].summary)
+    for blob in (stored, str(out.as_dict())):
+        assert "424242" not in blob and "31337" not in blob
+    assert COST_FIELD in stored
+
+
+_RISK_PARAMS = {"category": "operational", "probability": "high", "impact": "medium"}
+
+
+async def test_run_rule_stores_the_card_type_with_the_subject(db, world):
+    rule = await _rule(db)
+    card = await create_card(db, name="Billing")
+    await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    run = (await _runs(db))[0]
+    assert (run.subject_type, run.subject_name) == ("Application", "Billing")
+
+
+async def test_test_run_persists_nothing(db, world):
+    rule = await _rule(
+        db, actions_=[SET_NOTES, {"kind": "create_risk", **_RISK_PARAMS, "title_template": "T"}]
+    )
+    card = await create_card(db)
+    batches = await _count(db, MutationBatch)
+    out = await engine.run_rule(
+        rule,
+        await _subject(card),
+        trigger_kind="card.created",
+        execution_id=str(uuid.uuid4()),
+        dry_run=True,
+    )
+    await db.refresh(card)
+    assert out.fired and out.state == "done"
+    assert [a["status"] for a in out.actions] == ["would", "would"]
+    assert out.run_id is None
+    assert card.attributes == {}
+    assert await _runs(db) == []
+    assert await _count(db, AutomationHold) == 0
+    assert await _count(db, MutationBatch) == batches
+    assert await _count(db, Risk) == 0
+    assert (await repo.get_rule(db, rule["id"]))["last_run_at"] is None
+
+
+async def test_a_test_run_of_a_failing_action_reports_the_failure(db, world):
+    rule = await _rule(db, actions_=[{"kind": "set_field", "field": "users", "value": "many"}])
+    card = await create_card(db)
+    out = await engine.run_rule(
+        rule,
+        await _subject(card),
+        trigger_kind="card.created",
+        execution_id=str(uuid.uuid4()),
+        dry_run=True,
+    )
+    assert (out.state, out.error) == ("failed", "value_not_a_number")
+    assert await _runs(db) == []
+
+
+async def test_retry_finds_existing_todo_risk_decision(db, world):
+    rule = await _rule(
+        db,
+        actions_=[
+            {
+                "kind": "create_todo",
+                "description_template": "Look",
+                "assignee": {"kind": "user", "user_id": str(world.user.id)},
+            },
+            {"kind": "create_risk", **_RISK_PARAMS, "title_template": "Risk"},
+            {"kind": "create_decision", "title_template": "Decide"},
+        ],
+    )
+    card = await create_card(db)
+    for _ in range(2):
+        out = await engine.run_rule(
+            rule,
+            await _subject(card),
+            trigger_kind="card.created",
+            execution_id=str(uuid.uuid4()),
+            force=True,
+        )
+        assert out.state == "done"
+    assert [await _count(db, m) for m in (Todo, Risk, ArchitectureDecision)] == [1, 1, 1]
+
+
+async def test_rollback_of_batch_undoes_card_todo_risk_decision(db, world):
+    rule = await _rule(
+        db,
+        actions_=[
+            {"kind": "set_name", "template": "Renamed"},
+            {
+                "kind": "create_todo",
+                "description_template": "Look",
+                "assignee": {"kind": "user", "user_id": str(world.user.id)},
+            },
+            {"kind": "create_risk", **_RISK_PARAMS, "title_template": "Risk"},
+            {"kind": "create_decision", "title_template": "Decide"},
+        ],
+    )
+    card = await create_card(db, name="Billing")
+    out = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert out.state == "done" and out.batch_id
+    batch = await db.get(MutationBatch, uuid.UUID(out.batch_id))
+    await rollback_service.execute_rollback(db, batch, world.user.id)
+    await db.refresh(card)
+    assert card.name == "Billing"
+    assert [await _count(db, m) for m in (Todo, Risk, ArchitectureDecision)] == [0, 0, 0]
+
+
+async def test_a_run_that_wrote_nothing_links_no_batch(db, world):
+    rule = await _rule(db)
+    card = await create_card(db, attributes={"notes": "seen"})
+    out = await engine.run_rule(
+        rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
+    )
+    assert out.state == "done" and out.batch_id is None
+    assert await _count(db, MutationBatch) == 0
+
+
+async def test_relation_event_evaluates_both_ends(db, world):
+    await _rule(db, trigger="relation.created", extra_trigger={"relation_type": "app_to_app"})
+    one = await create_card(db, name="One")
+    two = await create_card(db, name="Two")
+    message = {
+        "event": "relation.created",
+        "card_id": str(one.id),
+        "user_id": None,
+        "data": {"type": "app_to_app", "source_id": str(one.id), "target_id": str(two.id)},
+    }
+    await engine.handle_event(message)
+    runs = await _runs(db)
+    assert {str(r.subject_id) for r in runs} == {str(one.id), str(two.id)}
+    assert len({r.execution_id for r in runs}) == 1
+    await db.refresh(one)
+    await db.refresh(two)
+    assert one.attributes["notes"] == two.attributes["notes"] == "seen"
+
+
+async def test_a_relation_event_of_another_type_does_not_run_the_rule(db, world):
+    await _rule(db, trigger="relation.created", extra_trigger={"relation_type": "app_to_app"})
+    one = await create_card(db)
+    two = await create_card(db)
+    message = {
+        "event": "relation.created",
+        "card_id": str(one.id),
+        "data": {"type": "app_to_itc", "source_id": str(one.id), "target_id": str(two.id)},
+    }
+    await engine.handle_event(message)
+    assert await _runs(db) == []
+
+
+async def test_a_completed_todo_runs_the_rule_on_its_card(db, world):
+    await _rule(db, trigger="todo.completed")
+    card = await create_card(db)
+    await engine.handle_event(
+        {"event": "todo.completed", "data": {"card_id": str(card.id), "description": "x"}}
+    )
+    assert len(await _runs(db)) == 1
+
+
+async def test_the_actor_of_the_event_reaches_the_templates(db, world):
+    rule = await _rule(db, actions_=[{"kind": "set_description", "template": "by {{actor.name}}"}])
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card, user_id=str(world.user.id)))
+    await db.refresh(card)
+    assert rule and card.description == "by Ada"
+
+
+async def test_a_rule_does_not_run_on_an_archived_subject(db, world):
+    await _rule(db, trigger="card.updated")
+    card = await create_card(db, status="ARCHIVED")
+    await engine.handle_event(_message("card.updated", card, changes={}))
+    assert await _runs(db) == []
+
+
+async def test_an_archive_trigger_runs_on_the_card_that_was_archived(db, world):
+    await _rule(db, trigger="card.archived", actions_=[SET_NOTES])
+    card = await create_card(db, status="ARCHIVED")
+    await engine.handle_event(_message("card.archived", card))
+    assert len(await _runs(db)) == 1
+
+
+async def test_a_rule_does_not_run_on_a_card_of_a_hidden_type(db, world):
+    await create_card_type(db, key="Secret", label="Secret", is_hidden=True)
+    await _rule(db, subject_type="Secret")
+    card = await create_card(db, card_type="Secret")
+    await engine.handle_event(_message("card.created", card))
+    assert await _runs(db) == []
+
+
+async def test_a_change_condition_reads_the_event_changes(db, world):
+    conditions = {
+        "mode": "all",
+        "members": [{"field": "change.attributes.users", "op": "changed"}],
+    }
+    await _rule(db, trigger="card.updated", conditions=conditions)
+    card = await create_card(db)
+    changes = {"attributes": {"old": {"users": 1}, "new": {"users": 2}}}
+    await engine.handle_event(_message("card.updated", card, changes=changes))
+    assert len(await _runs(db)) == 1
+
+
+# --- scans -------------------------------------------------------------------
+
+
+async def _cards(db, n, **kw):
+    return [await create_card(db, name=f"Card {i:02d}", **kw) for i in range(n)]
+
+
+async def test_scan_is_one_batch(db, world):
+    rule = await _rule(
+        db, trigger="schedule", actions_=[{"kind": "set_description", "template": "d"}]
+    )
+    await _cards(db, 3)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    batches = list((await db.execute(select(MutationBatch))).scalars().all())
+    assert (result.scanned, result.matched, result.fired) == (3, 3, 3)
+    assert len(batches) == 1 and result.batch_ids == [str(batches[0].id)]
+    assert {r.state for r in await _runs(db)} == {"done"}
+    assert {str(r.batch_id) for r in await _runs(db)} == {str(batches[0].id)}
+    assert len({r.execution_id for r in await _runs(db)}) == 1
+    assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "done"
+
+
+async def test_a_scan_that_fires_nothing_opens_no_batch(db, world):
+    rule = await _rule(db, trigger="schedule", conditions=NAME_IS_BAD)
+    await _cards(db, 2)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.scanned, result.fired, result.batch_ids) == (2, 0, [])
+    assert await _count(db, MutationBatch) == 0
+
+
+async def test_the_write_budget_is_400(db):
+    assert batching.BATCH_WRITE_BUDGET == 400
+
+
+async def test_scan_rotates_batch_at_400_writes(db, world, monkeypatch):
+    monkeypatch.setattr(batching, "BATCH_WRITE_BUDGET", 2)
+    rule = await _rule(
+        db, trigger="schedule", actions_=[{"kind": "set_description", "template": "d"}]
+    )
+    await _cards(db, 3)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    batches = list((await db.execute(select(MutationBatch))).scalars().all())
+    assert result.fired == 3
+    assert len(batches) == 2 and len(result.batch_ids) == 2
+    assert all(b.committed_at is not None for b in batches)
+
+
+async def test_scan_respects_cap(db, world):
+    rule = await _rule(db, trigger="schedule")
+    await _cards(db, 5)
+    result = await engine.scan(rule, trigger_kind="schedule", max_subjects=3)
+    assert (result.scanned, result.fired, result.truncated) == (3, 3, True)
+
+
+async def test_scan_cap_defaults_to_the_setting_and_a_test_run_takes_the_larger_one(
+    db, world, monkeypatch
+):
+    assert engine.TEST_RUN_CAP == 5000
+
+    async def small():
+        return AutomationSettings(fallback_user_id=None, max_cards_per_scan=2)
+
+    monkeypatch.setattr(engine.settings, "load", small)
+    rule = await _rule(db, trigger="schedule", conditions=NAME_IS_BAD)
+    await _cards(db, 3)
+    real = await engine.scan(rule, trigger_kind="schedule")
+    test_run = await engine.scan(rule, trigger_kind="schedule", dry_run=True)
+    assert (real.scanned, real.truncated) == (2, True)
+    assert (test_run.scanned, test_run.truncated) == (3, False)
+
+
+async def test_scan_with_scope_skips_unreadable_cards(db, world):
+    rule = await _rule(db, trigger="schedule")
+    visible, hidden = await _cards(db, 2)
+    scope = CardReadScope(
+        role_key="reader",
+        wildcard=False,
+        base_view=True,
+        denied_types=frozenset({"Application"}),
+        allowed_types=frozenset(),
+        stakeholder_card_ids=frozenset({visible.id}),
+    )
+    result = await engine.scan(rule, trigger_kind="schedule", scope=scope)
+    await db.refresh(hidden)
+    assert (result.scanned, result.fired) == (1, 1)
+    assert hidden.attributes == {}
+    assert {str(r.subject_id) for r in await _runs(db)} == {str(visible.id)}
+
+
+async def test_scan_second_pass_skips_held_cards_and_releases_those_that_stopped_matching(
+    db, world
+):
+    rule = await _rule(db, trigger="schedule", conditions=NAME_IS_BAD)
+    bad = await create_card(db, name="bad one")
+    await engine.scan(rule, trigger_kind="schedule")
+    again = await engine.scan(rule, trigger_kind="schedule")
+    assert (again.matched, again.fired) == (1, 0)
+    bad.name = "fixed"
+    await db.flush()
+    third = await engine.scan(rule, trigger_kind="schedule")
+    assert (third.released, await _count(db, AutomationHold)) == (1, 0)
+
+
+async def test_scan_reports_progress_and_counts_a_failed_run(db, world):
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        actions_=[{"kind": "set_field", "field": "users", "value": "many"}],
+    )
+    await _cards(db, 2)
+    seen: list[dict] = []
+    result = await engine.scan(rule, trigger_kind="schedule", progress=seen.append)
+    assert result.failed == 2
+    assert seen[-1]["scanned"] == 2 and seen[-1]["fired"] == 2
+    assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "failed"
+
+
+async def test_a_test_scan_persists_nothing_and_reports_what_it_would_do(db, world):
+    rule = await _rule(db, trigger="schedule")
+    cards = await _cards(db, 2)
+    result = await engine.scan(rule, trigger_kind="schedule", dry_run=True)
+    await db.refresh(cards[0])
+    assert (result.scanned, result.matched) == (2, 2)
+    assert all(r["actions"][0]["status"] == "would" for r in result.reports)
+    assert cards[0].attributes == {}
+    assert await _runs(db) == []
+    assert await _count(db, MutationBatch) == 0
+    assert await _count(db, AutomationHold) == 0
+
+
+async def test_scan_notes_that_a_change_condition_cannot_match_without_an_edit(db, world):
+    conditions = {"mode": "all", "members": [{"field": "change.name", "op": "changed"}]}
+    rule = await _rule(db, trigger="schedule", conditions=conditions)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert result.note == "change_conditions_need_a_live_update"
+
+
+async def test_scan_reads_the_end_of_life_of_a_whole_page_for_an_eol_rule(db, world, monkeypatch):
+    seen: list[list[str]] = []
+
+    async def fake_eol(ids):
+        seen.append(list(ids))
+        return {}
+
+    monkeypatch.setattr(gateway, "get_eol_status", fake_eol)
+    conditions = {"mode": "all", "members": [{"field": "eol.status", "op": "is_empty"}]}
+    rule = await _rule(db, trigger="schedule", conditions=conditions)
+    await _cards(db, 2)
+    await engine.scan(rule, trigger_kind="schedule", dry_run=True)
+    assert len(seen) == 1 and len(seen[0]) == 2
+
+
+@pytest.mark.parametrize("kind", ["maintain", "card.deleted"])
+async def test_an_event_that_is_not_a_trigger_kind_is_ignored(db, world, kind):
+    await _rule(db)
+    card = await create_card(db)
+    await engine.handle_event(_message(kind, card))
+    assert await _runs(db) == []

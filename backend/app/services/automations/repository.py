@@ -201,7 +201,7 @@ async def open_run(
     subject_name: str | None,
     trigger_kind: str,
 ) -> uuid.UUID:
-    if subject_id is not None and subject_type is None:
+    if subject_id is not None and not subject_type:
         raise ValueError("subject_type is required with a subject_id")
     run = AutomationRun(
         rule_id=_uid(rule_id),
