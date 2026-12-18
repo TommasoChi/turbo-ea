@@ -70,6 +70,17 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("Enter a whole number from 100 to 20,000.") === null).toBe(accepted);
   });
 
+  it("ties the fallback picker to its help line, and to the refusal once there is one", async () => {
+    mockApi.fail("put", PATH, 422, { problems: [{ code: "fallback_user_invalid", path: "fallback_user_id", params: {} }] });
+    const { user } = renderWithProviders(<SettingsPage />);
+    await limit();
+    await screen.findByText("Ada Lovelace");
+    expect(screen.getByRole("combobox")).toHaveAccessibleDescription(/used when a rule must hand something to a person/i);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("This person cannot be the fallback. Choose someone who is active.");
+    expect(screen.getByRole("combobox")).toHaveAccessibleDescription(/cannot be the fallback/);
+  });
+
   it("marks an empty limit as invalid and tells why to a screen reader", async () => {
     const { user } = renderWithProviders(<SettingsPage />);
     const field = await limit();
@@ -115,4 +126,5 @@ describe("SettingsPage", () => {
     await limit();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByText(/Could not save the settings/)).toBeInTheDocument());
-  });});
+  });
+});

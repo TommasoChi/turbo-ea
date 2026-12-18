@@ -660,6 +660,7 @@
   "activity.chip.card": "Card: {{name}}",
   "activity.unknownRule": "a rule that no longer exists",
   "activity.thisCard": "the chosen card",
+  "activity.auditFailed": "The Audit Log entry could not be loaded.",
   "activity.thisRule": "the chosen rule",
   "activity.rulesFailed": "The rules could not be loaded.",
   "activity.loadFailed": "The activity could not be loaded.",

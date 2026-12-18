@@ -1,5 +1,5 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { useLocation } from "react-router";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useLocation, useNavigate } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -10,6 +10,23 @@ vi.mock("@/hooks/useMetamodel", () => ({
 vi.mock("@/hooks/useDateFormat", () => ({
   useDateFormat: () => ({ formatDate: (d: string) => d, formatDateTime: (d: string) => `at ${d}` }),
 }));
+const labelTypes = vi.hoisted(() => [] as string[]);
+vi.mock("./useSentenceNames", async (original) => {
+  const real = await original<typeof import("./useSentenceNames")>();
+  return {
+    ...real,
+    useSentenceLabels: () => {
+      const labels = real.useSentenceLabels();
+      return {
+        ...labels,
+        labelsFor: (...args: Parameters<typeof labels.labelsFor>) => {
+          labelTypes.push(args[0]);
+          return labels.labelsFor(...args);
+        },
+      };
+    },
+  };
+});
 vi.mock("@/features/admin/AuditLogBatchDrawer", () => ({
   default: ({ batch }: { batch: { id: string } | null }) => (batch ? <div>Batch drawer {batch.id}</div> : null),
 }));
@@ -43,7 +60,17 @@ const RUNS: AutomationRun[] = [
 let runsReply: () => AutomationRun[];
 const runPaths = () => mockApi.callsOf("get", /^\/automations\/runs/).map((c) => c.path);
 
-const Where = () => <div data-testid="where">{useLocation().search}</div>;
+const Where = () => {
+  const navigate = useNavigate();
+  return (
+    <div>
+      <div data-testid="where">{useLocation().search}</div>
+      <button type="button" onClick={() => navigate("?state=failed")}>
+        go to failed
+      </button>
+    </div>
+  );
+};
 
 function renderPage(route = "/admin/automations/activity", permissions: string[] = ["automations.view"]) {
   return renderWithProviders(
@@ -171,7 +198,7 @@ describe("ActivityPage", () => {
     cleanup();
     mockApi.fail("get", "/automations/rules", 500);
     renderPage(`/admin/automations/activity?rule=${unknown}`);
-    expect(await screen.findByText("The rules could not be loaded.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The rules could not be loaded.");
     expect(screen.getByRole("button", { name: "Rule: the chosen rule" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Rule" })).toHaveAttribute("aria-disabled", "true");
   });
@@ -203,6 +230,10 @@ describe("ActivityPage", () => {
     await screen.findByTestId("ag-grid");
     expect(gridStub.colDef("rule").pinned).toBe("left");
     expect(gridStub.colDefs().filter((c: { pinned?: string }) => c.pinned)).toHaveLength(1);
+    // Saved back without the id nobody knows; deleting the filter in `known()` or the save fails this.
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem("turboea.automations.activity.prefs") ?? "null").frozen).toEqual(["rule"]),
+    );
   });
 
   it("still shows the grid when the saved column choices are unreadable", async () => {
@@ -258,6 +289,31 @@ describe("ActivityPage", () => {
     cell("audit", rowOf("run1"));
     await user.click(screen.getByRole("button", { name: "Audit Log" }));
     expect(await screen.findByText("The Audit Log no longer holds this change.")).toBeInTheDocument();
+  });
+
+  it("says the Audit Log entry could not be loaded, not that it is gone, when the request failed", async () => {
+    mockApi.fail("get", "/mutation-batches/b1", 500);
+    const { user } = renderPage("/admin/automations/activity", ["automations.view", "admin.events"]);
+    await screen.findByTestId("ag-grid");
+    cell("audit", rowOf("run1"));
+    await user.click(screen.getByRole("button", { name: "Audit Log" }));
+    expect(await screen.findByText("The Audit Log entry could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("The Audit Log no longer holds this change.")).not.toBeInTheDocument();
+  });
+
+  it("words an open run with the labels of its own card type after the list is refreshed without it", async () => {
+    const { user } = renderPage();
+    await screen.findByTestId("ag-grid");
+    cell("menu", rowOf("run1"));
+    await user.click(screen.getByRole("button", { name: "Row actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open details" }));
+    await screen.findByRole("dialog");
+    runsReply = () => [];
+    labelTypes.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "go to failed", hidden: true }));
+    await waitFor(() => expect(runPaths().at(-1)).toBe("/automations/runs?limit=200&state=failed"));
+    await waitFor(() => expect(screen.queryByTestId("ag-grid")).not.toBeInTheDocument());
+    expect(labelTypes.at(-1)).toBe("Application");
   });
 
   it("says the activity could not be loaded and asks again on request", async () => {

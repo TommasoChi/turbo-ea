@@ -92,13 +92,14 @@ export default function SettingsPage() {
       <Box>
         <UserInput
           label={t("settings.fallback.label")}
+          describedBy="settings-fallback-help"
           value={form.fallback_user_id ?? ""}
           onChange={(id) => {
             setEdit((e) => ({ ...e, fallback_user_id: id === "" ? null : String(id) }));
             setProblems((ps) => ps.filter((p) => p.code !== FALLBACK_INVALID));
           }}
         />
-        <FormHelperText error={fallbackProblems.length > 0} role={fallbackProblems.length > 0 ? "alert" : undefined}>
+        <FormHelperText id="settings-fallback-help" error={fallbackProblems.length > 0} role={fallbackProblems.length > 0 ? "alert" : undefined}>
           {fallbackProblems.length > 0 ? problemText(t, fallbackProblems[0]) : t("settings.fallback.help")}
         </FormHelperText>
       </Box>

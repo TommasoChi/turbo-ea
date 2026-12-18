@@ -72,6 +72,8 @@ interface Props {
   // the picker lives inside an AG Grid popup cell editor, where a portalled
   // popper counts as an outside click and cancels the edit.
   disablePortal?: boolean;
+  /** The id of a line under the picker that explains it, for a screen reader. */
+  describedBy?: string;
 }
 
 export default function UserMultiSelect({
@@ -83,6 +85,7 @@ export default function UserMultiSelect({
   size = "small",
   excludeIds,
   disablePortal = false,
+  describedBy,
 }: Props) {
   const [options, setOptions] = useState<UserOption[]>(_cache ?? []);
   const [loading, setLoading] = useState(false);
@@ -157,7 +160,12 @@ export default function UserMultiSelect({
         ))
       }
       renderInput={(params) => (
-        <TextField {...params} label={label} placeholder={placeholder} />
+        <TextField
+          {...params}
+          label={label}
+          placeholder={placeholder}
+          inputProps={describedBy ? { ...params.inputProps, "aria-describedby": describedBy } : params.inputProps}
+        />
       )}
     />
   );

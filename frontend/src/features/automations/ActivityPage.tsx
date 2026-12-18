@@ -9,7 +9,7 @@ import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Snackbar from "@mui/material/Snackbar";
 import Typography from "@mui/material/Typography";
-import { api } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 import { hasPermission } from "@/components/RequirePermission";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
@@ -32,6 +32,7 @@ import { RUN_STATES } from "./runWords";
 import { useSentenceLabels, useSentenceNames } from "./useSentenceNames";
 
 const PREFS_KEY = "turboea.automations.activity.prefs";
+const EMPTY_REFS = { tagNames: {}, userNames: {}, cardNames: {} };
 const NO_CONDITIONS: AutomationConditionGroup = { mode: "all", members: [] };
 
 interface Prefs {
@@ -184,6 +185,9 @@ function RunsBody({ query, runs, filtered, columns }: BodyProps) {
   return <RunsGrid runs={runs} loading={query.loading} columns={columns} />;
 }
 
+/** Only a 404 means the Audit Log no longer holds the batch; any other failure is a failed load. */
+const auditNoticeKey = (e: unknown) => (e instanceof ApiError && e.status === 404 ? "activity.auditGone" : "activity.auditFailed");
+
 /** The Audit Log batch of a run; only the last one asked for is shown, whatever order the answers come back in. */
 function useAuditBatch() {
   const { t } = useTranslation("automations");
@@ -196,9 +200,9 @@ function useAuditBatch() {
         try {
           const found = await api.get<AuditBatch>(batchPath(id), { signal });
           if (isCurrent()) setBatch(found);
-        } catch {
+        } catch (e) {
           // An aborted request is a superseded one, so it is not current either.
-          if (isCurrent()) setNotice(t("activity.auditGone"));
+          if (isCurrent()) setNotice(t(auditNoticeKey(e)));
         }
       }),
     [t, latest],
@@ -234,16 +238,17 @@ export default function ActivityPage() {
       new Map(
         [...new Set(runs.map((r) => r.subject_type ?? ""))].map((type) => [
           type,
-          labelsFor(type, vocabularies[type], { tagNames: {}, userNames: {}, cardNames: {} }),
+          labelsFor(type, vocabularies[type], EMPTY_REFS),
         ]),
       ),
     [runs, labelsFor, vocabularies],
   );
   const labelsOf = useCallback(
-    (run: AutomationRun) =>
-      labelsByType.get(run.subject_type ?? "") ??
-      labelsFor("", undefined, { tagNames: {}, userNames: {}, cardNames: {} }),
-    [labelsByType, labelsFor],
+    (run: AutomationRun) => {
+      const type = run.subject_type ?? "";
+      return labelsByType.get(type) ?? labelsFor(type, vocabularies[type], EMPTY_REFS);
+    },
+    [labelsByType, labelsFor, vocabularies],
   );
 
   const [detail, setDetail] = useState<AutomationRun | null>(null);

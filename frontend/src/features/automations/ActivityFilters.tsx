@@ -58,7 +58,7 @@ export default function ActivityFilters({ values, rules, rulesFailed, cardName, 
             </MenuItem>
           ))}
         </Select>
-        {rulesFailed && <FormHelperText error>{t("activity.rulesFailed")}</FormHelperText>}
+        {rulesFailed && <FormHelperText error role="alert">{t("activity.rulesFailed")}</FormHelperText>}
       </FormControl>
       <FormControl size="small" sx={{ minWidth: 180 }}>
         <InputLabel id="activity-state">{t("activity.col.state")}</InputLabel>
