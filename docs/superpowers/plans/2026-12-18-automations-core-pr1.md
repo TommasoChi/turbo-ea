@@ -660,6 +660,13 @@ Decided while writing and reviewing this plan; the owner checks them when readin
 10. The browser specs are written in Task 24 and run in Task 25, after translations, manual and tests, in the order `CLAUDE.md` sets.
 11. Not changed, for the owner to decide: the vendor source stays in the session scratchpad (a reboot can clear it; four PRs need it).
 12. A to-do a rule creates carries `external_source = "core:automations"` (constant `todo_service.AUTOMATION_SOURCE`), not `"automation"`: the Task 3 review showed an extension keyed `automation` would pass the bridge's ownership check on those to-dos. A value with a colon can never be an extension key. The origin shown to people stays `automation`.
+13. Calls made while the plan ran (18 December 2026), each recorded in the run's ledger with its reason:
+    - Task order: the frontend track ran beside the backend track, and on the backend Tasks 7 and 8 ran before 4 to 6, so the vocabulary existed before the editor tasks.
+    - `conditions.py` and its tests are ported in Task 8, not Task 7: the source module imports the rule model.
+    - The rule model ports no validation of `inherit_lifecycle`, of the `maintain` trigger, or of the actions later PRs release (`notify`, `send_survey`, `remind_survey`, `webhook`): those kinds are refused with `not_available` and their validation arrives with each PR.
+    - The vocabulary returns identifiers only (spec, Agent's calls 35); the lifecycle phase is core's (34); `role_permission_required` is its own code (36).
+    - Task 17 created the feature's types, `api.ts` and the English namespace, so Task 16 only extended them; the `problemCodes` fixture test and the adaptation of the frontend to the final vocabulary are one frontend step after Task 8.
+    - Screenshot ids are 124 to 126 (121 to 123 were taken).
 
 ## Not in this PR
 
