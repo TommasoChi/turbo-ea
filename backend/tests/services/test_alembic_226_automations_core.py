@@ -98,13 +98,13 @@ def test_foreign_keys_are_the_models_and_only_those(upgraded):
         for fk in col.foreign_keys
     }
     assert found == expected
-    # Batches are deleted after 15 days, so batch_id (and the plain ids) carry no FK.
     assert {
         (table.name, col.name): (fk.target_fullname, fk.ondelete)
         for table in MODELS.values()
         for col in table.columns
         for fk in col.foreign_keys
     } == expected
+    # Batches are deleted after 15 days, so batch_id (and the plain ids) carry no FK.
     for table, name in (
         ("automations_runs", "batch_id"),
         ("automations_runs", "execution_id"),
@@ -143,6 +143,12 @@ def test_server_defaults(upgraded):
         ("automations_runs", "summary"),
         ("automations_runs", "started_at"),
         ("automations_holds", "fired_at"),
+    }
+    assert defaulted == {
+        (table, col.name)
+        for table, model in MODELS.items()
+        for col in model.columns
+        if col.server_default is not None
     }
     for table, name in defaulted:
         assert str(tables[table][name].server_default.arg) == str(

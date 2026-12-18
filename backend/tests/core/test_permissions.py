@@ -41,6 +41,8 @@ from app.core.permissions import (
     view_denied,
 )
 
+AUTOMATIONS_KEYS = {"automations.view", "automations.manage", "automations.grant_roles"}
+
 # ---------------------------------------------------------------------------
 # Registry completeness
 # ---------------------------------------------------------------------------
@@ -155,9 +157,6 @@ class TestPermissionMappings:
 # ---------------------------------------------------------------------------
 # Default role permission sets
 # ---------------------------------------------------------------------------
-
-
-AUTOMATIONS_KEYS = {"automations.view", "automations.manage", "automations.grant_roles"}
 
 
 class TestRolePermissionSets:
