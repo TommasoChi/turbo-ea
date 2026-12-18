@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, gotoApp, test, VIEWER_STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
+import { clickMenuItem } from "./menu-support";
 import { json, requireDisposableStack } from "./ppm-support";
 
 /** The Rules tab and the rule editor of Automations (`/admin/automations`). */
@@ -60,7 +61,7 @@ async function fillNewRule(page: Page, { name, stamp, noValue }: Spec) {
   if (!noValue) await group.getByRole("textbox", { name: t("automations:value.value") }).fill(stamp);
 
   await page.getByRole("button", { name: t("automations:actions.add"), exact: true }).click();
-  await page.getByRole("menuitem", { name: t("automations:act.create_todo") }).click();
+  await clickMenuItem(page, t("automations:act.create_todo"));
   const todo = todoCard(page);
   await todo.getByRole("textbox", { name: t("automations:actions.todoText") }).fill("E2E check {{card.name}}");
   await pick(page, todo, t("automations:refs.who"), t("automations:refs.person.actor"));
@@ -93,13 +94,15 @@ test.beforeEach(() => requireDisposableStack());
 
 test("the Automations entry follows Surveys and lists the five demo rules, all paused", async ({ page }, testInfo) => {
   await gotoApp(page, "/");
+  // The Dashboard rewrites the address with its resolved tab when /dashboards answers; a click before that is overridden.
+  await expect(page).toHaveURL(/[?&]tab=/);
   await page.getByRole("button").filter({ hasText: "account_circle" }).click();
   const items = await page.getByRole("menuitem").allInnerTexts();
   const at = (key: string) => items.findIndex((text) => text.includes(t(`nav:${key}`)));
   expect(at("admin.surveys")).toBeGreaterThan(-1);
   expect(at("admin.automations")).toBe(at("admin.surveys") + 1);
 
-  await page.getByRole("menuitem", { name: t("nav:admin.automations") }).click();
+  await clickMenuItem(page, t("nav:admin.automations"));
   await expect(page).toHaveURL(new RegExp(`${RULES}$`));
   await expect(page.getByRole("heading", { name: t("automations:title") })).toBeVisible();
   for (const name of DEMO_RULES) {
@@ -161,7 +164,7 @@ test("a rule built from scratch reads as a sentence, saves to its own address, s
     await test.step("Delete removes it", async () => {
       const card = ruleCard(page, spec.name);
       await card.getByRole("button", { name: t("automations:card.moreActions") }).click();
-      await page.getByRole("menuitem", { name: t("automations:menu.delete") }).click();
+      await clickMenuItem(page, t("automations:menu.delete"));
       const dialog = page.getByRole("dialog");
       await expect(dialog).toContainText(t("automations:delete.body", { name: spec.name }));
       await dialog.getByRole("button", { name: t("automations:delete.confirm") }).click();
@@ -216,6 +219,19 @@ test("a rule with a missing value shows one thing to fix, can be saved and canno
   } finally {
     await dropRule(page.request, id);
   }
+});
+
+test("a new rule with a name but no card type is refused in the editor's own words and stores nothing", async ({ page }) => {
+  const rules = async () => (await json<unknown[]>(await page.request.get("/api/v1/automations/rules"))).length;
+  const before = await rules();
+  await gotoApp(page, `${RULES}/rules/new`);
+  await expect(page.getByRole("heading", { name: t("automations:editor.newTitle") })).toBeVisible();
+  await nameBox(page).fill(`E2E no type ${randomUUID().slice(0, 8)}`);
+  await page.getByRole("button", { name: t("common:actions.save") }).click();
+  await expect(panel(page).getByText(t("automations:when.cardTypeMissing"))).toBeVisible();
+  await expect(page.getByText("String should have at least 1 character")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${RULES}/rules/new$`));
+  expect(await rules()).toBe(before);
 });
 
 test("a failed load of the rules offers Try again, and a failed save keeps the form", async ({ page }) => {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
+import { clickMenuItem } from "./menu-support";
 import { json, requireDisposableStack, Scratch } from "./ppm-support";
 
 /**
@@ -93,7 +94,7 @@ test("test run, turn on, Run now, Activity, History and Rollback remove the to-d
       await page.getByRole("searchbox", { name: t("automations:list.search") }).fill(stamp);
       await expect(toggle()).toBeChecked();
       await card().getByRole("button", { name: t("automations:card.moreActions") }).click();
-      await page.getByRole("menuitem", { name: t("automations:menu.run") }).click();
+      await clickMenuItem(page, t("automations:menu.run"));
       const dialog = page.getByRole("dialog");
       await expect(dialog).toContainText(t("automations:run.body", { name: ruleName }));
       await dialog.getByRole("button", { name: t("automations:run.confirm") }).click();
@@ -113,7 +114,7 @@ test("test run, turn on, Run now, Activity, History and Rollback remove the to-d
       await expect(auditRow.getByRole("link", { name: cardName, exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath("automations-activity-desktop.png") });
       await auditRow.getByRole("button", { name: t("automations:activity.rowMenu") }).click();
-      await page.getByRole("menuitem", { name: t("automations:activity.menu.details") }).click();
+      await clickMenuItem(page, t("automations:activity.menu.details"));
       const detail = page.getByRole("dialog");
       await expect(detail.getByRole("heading", { name: t("automations:runDetail.title") })).toBeVisible();
       await expect(detail.getByText(t("automations:action.todos_created", { count: 1 }))).toBeVisible();
@@ -135,9 +136,8 @@ test("test run, turn on, Run now, Activity, History and Rollback remove the to-d
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("button", { name: rollback })).toBeEnabled();
       await dialog.getByRole("button", { name: rollback }).click();
-      const done = t("admin:auditLog.rollback.committed", { count: 1 }).split(".")[0];
-      await expect(dialog.getByText(new RegExp(esc(done)))).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath("automations-rollback-desktop.png") });
+      // The dialog closes as soon as the rollback commits, so its success text cannot be waited on.
+      await expect(dialog).toBeHidden();
       await expect.poll(async () => todosOf(page, cardId)).toEqual([]);
     });
   } finally {
