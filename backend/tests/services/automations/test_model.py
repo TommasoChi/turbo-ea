@@ -519,6 +519,21 @@ class TestValidate:
         assert "maintain" not in model.RELEASED_TRIGGERS
         assert check(rule(trigger={"kind": "maintain"})) == [("not_available", "trigger.kind")]
 
+    def test_trigger_invalid_lists_only_released_and_offered_kinds(self):
+        everything = frozenset(model.TRIGGER_KINDS)
+        problems = model.validate_rule(
+            rule(trigger={"kind": "sunrise"}),
+            MM,
+            available_actions=model.RELEASED_ACTIONS,
+            available_triggers=everything,
+        )
+        (problem,) = problems
+        assert problem.code == "trigger_invalid"
+        assert "maintain" not in problem.params["allowed"]
+        assert problem.params["allowed"] == [
+            k for k in model.TRIGGER_KINDS if k in model.RELEASED_TRIGGERS
+        ]
+
     def test_trigger_gating_does_not_trust_the_caller(self):
         everything = frozenset(model.TRIGGER_KINDS)
         r = rule(trigger={"kind": "maintain"})

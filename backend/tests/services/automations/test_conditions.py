@@ -78,7 +78,7 @@ def ev(r, s=None):
 
 
 class TestRead:
-    def test_current_phase_is_latest_started(self):
+    def test_current_phase_is_the_phase_the_card_page_shows(self):
         assert (
             conditions.current_phase({"active": "2024-01-01", "phaseOut": "2026-06-01"}, TODAY)
             == "phaseOut"
@@ -167,6 +167,11 @@ class TestOperators:
         assert ev(row("relations.relAppToCapability", "count_gte", 2))
         assert not ev(row("relations.relAppToCapability", "count_eq", 1))
         assert ev(row("relations.relAppToCapability", "has_none"), subject(relations=[]))
+
+    def test_a_future_only_date_counts_as_entering_that_phase(self):
+        # as on the card page: with every date ahead, the earliest set phase is current
+        s = subject(changes={"lifecycle": {"old": {}, "new": {"plan": "2027-01-01"}}})
+        assert ev(row("change.lifecycle.phase", "entered_phase", "plan"), s)
 
     def test_changes(self):
         s = subject(
