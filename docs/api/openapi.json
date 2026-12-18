@@ -34922,11 +34922,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ProblemsDetail"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The rule has problems"
           }
         },
         "summary": "Put Settings",

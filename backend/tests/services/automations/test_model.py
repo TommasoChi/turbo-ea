@@ -1058,3 +1058,13 @@ def test_role_permission_problems_point_at_each_role_action():
     ]
     assert model.role_permission_problems({"actions": [{"kind": "stop"}]}) == []
     assert model.role_permission_problems({}) == []
+
+
+class TestAuditCodes:
+    def test_the_codes_are_the_kinds_and_the_built_in_paths_of_any_subject(self):
+        codes = model.audit_codes()
+        assert {"card.created", "schedule", "set_field", "stop"} <= codes
+        assert {"name", "description", "lifecycle.phase", "lifecycle.active", "eol.status"} <= codes
+        assert not {
+            c for c in codes if c.startswith(("attributes.", "stakeholders.", "relations."))
+        }

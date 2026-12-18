@@ -493,7 +493,11 @@ async def test_settings_refuse_an_inactive_or_unknown_fallback_user(client, worl
             headers=headers,
         )
         assert resp.status_code == 422
-        assert resp.json()["detail"] == {"code": "fallback_user_invalid"}
+        assert resp.json()["detail"] == {
+            "problems": [
+                {"code": "fallback_user_invalid", "path": "fallback_user_id", "params": {}}
+            ]
+        }
 
 
 # --- the Security & admin log ------------------------------------------------------------
@@ -644,6 +648,53 @@ async def test_a_built_in_field_never_takes_the_label_of_an_attribute_with_its_k
     assert resp.status_code == 200, resp.text
     assert await _updated_items(db) == [
         {"kind": "automation.condition_added", "field_code": "description"}
+    ]
+
+
+async def test_definition_labels_is_exactly_the_labels_of_the_subject_type(world, db):
+    from app.services.automations import rule_service
+    from tests.conftest import create_relation_type, create_stakeholder_role_def
+    from tests.services.automations.conftest import APPLICATION_FIELDS
+
+    await create_relation_type(
+        db,
+        key="secret_to_app",
+        label="feeds",
+        source_type_key="Secret",
+        target_type_key="Application",
+    )
+    await create_relation_type(
+        db,
+        key="secret_to_secret",
+        label="mirrors",
+        source_type_key="Secret",
+        target_type_key="Secret",
+    )
+    await create_stakeholder_role_def(db, card_type_key="Secret", key="keeper", label="Keeper")
+    await create_card(db, card_type="Application", name="Zeta App")
+    expected = {
+        **{f"attributes.{f['key']}": f["label"] for f in APPLICATION_FIELDS[0]["fields"]},
+        "stakeholders.owner": "Owner",
+        "relations.app_to_secret": "uses",
+        "relations.secret_to_app": "feeds",
+    }
+    assert await rule_service.definition_labels(db, "Application") == expected
+
+
+async def test_a_subject_type_change_keeps_the_labels_of_the_conditions_it_drops(client, world, db):
+    members = [
+        {"field": "attributes.notes", "op": "is_empty"},
+        {"field": "stakeholders.owner", "op": "has_nobody"},
+        {"field": "relations.app_to_secret", "op": "has_none"},
+    ]
+    rule = await make_rule(client, world, conditions={"mode": "all", "members": members})
+    body = rule_body(subject_type="Secret", actions=[{"kind": "stop"}])
+    resp = await client.put(f"{URL}/rules/{rule['id']}", json=body, headers=world.headers["admin"])
+    assert resp.status_code == 200, resp.text
+    removed = [i for i in await _updated_items(db) if i["kind"] == "automation.condition_removed"]
+    assert removed == [
+        {"kind": "automation.condition_removed", "field": label}
+        for label in ("Notes", "Owner", "uses")
     ]
 
 

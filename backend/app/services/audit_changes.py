@@ -26,7 +26,7 @@ renamed/moved, changed, each in input order.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 AUDIT_ITEM_KINDS: frozenset[str] = frozenset(
@@ -1039,9 +1039,9 @@ def cap_items(items: list[dict[str, Any]], limit: int = 200) -> list[dict[str, A
 _RULE_OPTIONS = ("once_per_subject", "reconcile")
 
 
-def _code(value: Any) -> str | None:
-    """A system enumeration value, passed through as the code it is."""
-    return value if isinstance(value, str) else None
+def _code(value: Any, codes: Collection[str]) -> str | None:
+    """A system code, only when the system knows it: free text an author typed is not a code."""
+    return value if isinstance(value, str) and value in codes else None
 
 
 def _same_json(a: Any, b: Any) -> bool:
@@ -1074,56 +1074,65 @@ def _diff(
     return pool, removed, changed
 
 
-def _condition_rows(group: Any) -> list[dict]:
-    """The condition rows of a group, each tagged with the mode of the group it sits in."""
+def _condition_rows(group: Any, where: str = "") -> list[dict]:
+    """The condition rows of a group, each tagged with where it sits: the modes of the groups from
+    the root, a nested one with its position among its sibling groups (``all/0:any``). The order of
+    the rows inside a group is not part of the tag: it does not change what the rule does."""
     group = _as_dict(group)
-    mode = str(group.get("mode") or "all")
+    where = where or str(group.get("mode") or "all")
     rows: list[dict] = []
+    nested = 0
     for member in _as_list(group.get("members")):
         if not isinstance(member, Mapping):
             continue
         if "members" in member:
-            rows += _condition_rows(member)
+            rows += _condition_rows(member, f"{where}/{nested}:{member.get('mode') or 'all'}")
+            nested += 1
         else:
-            rows.append({**member, "group": mode})
+            rows.append({**member, "group": where})
     return rows
 
 
-def _field_args(path: Any, labels: Mapping[str, str]) -> dict[str, Any]:
-    """``field`` (the label an admin gave it) or, for a built-in field, ``field_code``."""
+def _field_args(path: Any, labels: Mapping[str, str], codes: Collection[str]) -> dict[str, Any]:
+    """``field`` (the label an admin gave it) or, for a built-in field, ``field_code``; a path that
+    is neither is left out."""
     text = str(path or "")
-    label = labels.get(text.removeprefix("change."))
-    return {"field": label} if label else {"field_code": text or None}
+    bare = text.removeprefix("change.")
+    if label := labels.get(bare):
+        return {"field": label}
+    return {"field_code": text} if bare in codes else {}
 
 
 def _action_list(value: Any) -> list[Mapping[str, Any]]:
     return [a for a in _as_list(value) if isinstance(a, Mapping)]
 
 
-def _condition_items(old: Any, new: Any, labels: Mapping[str, str]) -> list[dict[str, Any]]:
+def _condition_items(
+    old: Any, new: Any, labels: Mapping[str, str], codes: Collection[str]
+) -> list[dict[str, Any]]:
+    def one(kind: str, row: Mapping[str, Any]) -> dict[str, Any]:
+        return item(kind, **_field_args(row.get("field"), labels, codes))
+
     added, removed, changed = _diff(
         _condition_rows(old), _condition_rows(new), lambda row: row.get("field")
     )
     return [
-        *(item("automation.condition_added", **_field_args(r.get("field"), labels)) for r in added),
-        *(
-            item("automation.condition_removed", **_field_args(r.get("field"), labels))
-            for r in removed
-        ),
-        *(
-            item("automation.condition_changed", **_field_args(now.get("field"), labels))
-            for _, now in changed
-        ),
+        *(one("automation.condition_added", row) for row in added),
+        *(one("automation.condition_removed", row) for row in removed),
+        *(one("automation.condition_changed", now) for _, now in changed),
     ]
 
 
-def _action_items(old: Any, new: Any) -> list[dict[str, Any]]:
+def _action_items(old: Any, new: Any, codes: Collection[str]) -> list[dict[str, Any]]:
     before, after = _action_list(old), _action_list(new)
     added, removed, changed = _diff(before, after, lambda a: a.get("kind"))
-    items = [item("automation.action_added", action=_code(a.get("kind"))) for a in added]
-    items += [item("automation.action_removed", action=_code(a.get("kind"))) for a in removed]
+    items = [item("automation.action_added", action=_code(a.get("kind"), codes)) for a in added]
     items += [
-        item("automation.action_changed", action=_code(now.get("kind"))) for _, now in changed
+        item("automation.action_removed", action=_code(a.get("kind"), codes)) for a in removed
+    ]
+    items += [
+        item("automation.action_changed", action=_code(now.get("kind"), codes))
+        for _, now in changed
     ]
     if _reordered(before, after, added, removed, changed):
         items.append(item("automation.actions_reordered"))
@@ -1153,20 +1162,25 @@ def _reordered(
 
 
 def automation_rule_items(
-    before: Any, after: Any, labels: Mapping[str, str]
+    before: Any, after: Any, labels: Mapping[str, str], codes: Collection[str]
 ) -> list[dict[str, Any]]:
     """Which part of a rule's definition changed (trigger, a condition's field, an action by its
     kind, the order of the actions, an option), never what its parameters hold. ``labels`` maps a
-    field path to the label an admin gave it."""
+    field path to the label an admin gave it; ``codes`` holds every code the system knows (trigger
+    and action kinds, built-in field paths): any other text an author typed is left out."""
     old, new = _as_dict(before), _as_dict(after)
     items: list[dict[str, Any]] = []
     was, now = _as_dict(old.get("trigger")), _as_dict(new.get("trigger"))
     if not _same_json(was, now):
         items.append(
-            item("automation.trigger_changed", old_kind=was.get("kind"), new_kind=now.get("kind"))
+            item(
+                "automation.trigger_changed",
+                old_kind=_code(was.get("kind"), codes),
+                new_kind=_code(now.get("kind"), codes),
+            )
         )
-    items += _condition_items(old.get("conditions"), new.get("conditions"), labels)
-    items += _action_items(old.get("actions"), new.get("actions"))
+    items += _condition_items(old.get("conditions"), new.get("conditions"), labels, codes)
+    items += _action_items(old.get("actions"), new.get("actions"), codes)
     was_options, now_options = _as_dict(old.get("options")), _as_dict(new.get("options"))
     for name in _RULE_OPTIONS:
         was_flag, now_flag = bool(was_options.get(name, True)), bool(now_options.get(name, True))

@@ -117,8 +117,12 @@ async def _record_saved(db: AsyncSession, user: User, saved: dict, before: dict 
             "new": card_type,
         }
     labels = await rule_service.definition_labels(db, saved["subject_type"])
+    if before["subject_type"] != saved["subject_type"]:
+        labels = {**await rule_service.definition_labels(db, before["subject_type"]), **labels}
     items = changes_of.cap_items(
-        changes_of.automation_rule_items(before["definition"], saved["definition"], labels)
+        changes_of.automation_rule_items(
+            before["definition"], saved["definition"], labels, model.audit_codes()
+        )
     )
     await _record(db, user, "updated", saved, changes=changes, items=items)
     if before["enabled"] != saved["enabled"]:
@@ -496,7 +500,7 @@ async def get_settings(
     return _settings_out(await automation_settings.load())
 
 
-@router.put("/settings", response_model=SettingsOut)
+@router.put("/settings", response_model=SettingsOut, responses=REFUSED)
 @limiter.limit("30/minute")
 async def put_settings(
     request: Request,
@@ -514,7 +518,7 @@ async def put_settings(
             db=db,
         )
     except ValueError:
-        raise HTTPException(422, detail={"code": "fallback_user_invalid"}) from None
+        raise _refused([model.Problem("fallback_user_invalid", "fallback_user_id")]) from None
     changes: dict[str, dict[str, Any]] = {}
     if before.fallback_user_id != after.fallback_user_id:
         names = await _user_names(db, before.fallback_user_id, after.fallback_user_id)
