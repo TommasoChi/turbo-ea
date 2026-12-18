@@ -1,0 +1,1018 @@
+"""The rule model: what the editor saves and the engine runs.
+
+Pure stdlib: no database, no framework. The editor builds this JSON from
+dropdowns and the engine evaluates it; both read the vocabulary this module
+returns (:func:`vocabulary`), so the plain-language summary the admin reads
+describes the same object the engine runs.
+
+A rule::
+
+    {
+      "name": "Unowned cost centre",
+      "description": "...",
+      "subject_type": "Application",
+      "trigger": {"kind": "card.updated"},              # or "schedule" + "cron"
+      "conditions": {"mode": "all", "members": [ROW | GROUP, ...]},
+      "actions": [{"kind": "create_risk", ...}, ...],
+      "options": {"once_per_subject": true, "reconcile": true}
+    }
+
+A ROW is ``{"field": "attributes.costTotalAnnual", "op": "gt", "value": 100000}``;
+a GROUP nests one level: ``{"mode": "any", "members": [ROW, ...]}``. Negation
+is an operator, never a flag. Two levels of grouping (a group inside the
+root) is the cap.
+
+The validator reports :class:`Problem` objects: a ``code`` the client turns
+into a sentence in the reader's language, the ``path`` of the offending
+field (``conditions.members[1].value``, ``actions[2].assignee``) and the
+``params`` the sentence needs.
+
+Field paths are dotted and typed by :func:`field_type`. Everything the
+validator needs about the instance (card types, relation types, tag groups,
+stakeholder roles) is handed in as a plain :class:`Metamodel` snapshot.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import cron
+
+MAX_GROUP_DEPTH = 2
+MAX_MEMBERS = 50
+MAX_ACTIONS = 25
+MAX_NAME_LENGTH = 200
+MAX_TEMPLATE_LENGTH = 4000
+
+TRIGGER_KINDS = (
+    "card.created",
+    "card.updated",
+    "card.archived",
+    "card.restored",
+    "relation.created",
+    "relation.deleted",
+    "todo.completed",
+    "schedule",
+    "maintain",
+)
+
+#: What this release offers; a kind outside these sets is refused with
+#: ``not_available``.
+RELEASED_TRIGGERS = frozenset(TRIGGER_KINDS) - {"maintain"}
+SURVEY_SUBJECT_RELEASED = False
+
+#: Which trigger kinds expose ``change.*`` fields.
+CHANGE_TRIGGERS = frozenset({"card.updated"})
+
+LIFECYCLE_PHASES = ("plan", "phaseIn", "active", "phaseOut", "endOfLife")
+
+#: Field types the condition builder understands. Each maps to the operators
+#: the editor may offer (in the order the dropdown lists them).
+OPERATORS: dict[str, tuple[str, ...]] = {
+    "text": ("is", "is_not", "contains", "not_contains", "starts_with", "is_empty", "is_not_empty"),
+    "number": ("eq", "ne", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"),
+    "boolean": ("is_true", "is_false", "is_empty"),
+    "date": (
+        "before",
+        "after",
+        "on",
+        "within_next_days",
+        "within_past_days",
+        "more_than_days_ago",
+        "more_than_days_ahead",
+        "is_empty",
+        "is_not_empty",
+    ),
+    "select": ("is", "is_not", "is_one_of", "is_not_one_of", "is_empty", "is_not_empty"),
+    "multiselect": ("contains_any", "contains_all", "contains_none", "is_empty", "is_not_empty"),
+    "phase": ("is", "is_not", "is_one_of", "is_not_one_of", "is_empty"),
+    "card": ("is", "is_not", "is_one_of", "is_empty", "is_not_empty"),
+    "tags": ("has_any", "has_all", "has_none", "is_empty", "is_not_empty"),
+    "stakeholder_role": ("has_anyone", "has_nobody", "has_user", "not_has_user"),
+    "relation": ("has_any", "has_none", "count_gte", "count_lte", "count_eq"),
+    "change": (
+        "changed",
+        "changed_from",
+        "changed_to",
+        "increased_above",
+        "decreased_below",
+        "crossed_above",
+        "crossed_below",
+        "entered_phase",
+        "left_phase",
+    ),
+}
+
+#: Operators that take no value.
+NO_VALUE_OPS = frozenset(
+    {
+        "is_empty",
+        "is_not_empty",
+        "is_true",
+        "is_false",
+        "has_anyone",
+        "has_nobody",
+        "has_any",
+        "has_none",
+        "changed",
+    }
+)
+#: Operators whose value is a list.
+LIST_VALUE_OPS = frozenset(
+    {"is_one_of", "is_not_one_of", "contains_any", "contains_all", "contains_none", "has_all"}
+)
+#: Operators whose value is an integer count / day count.
+INT_VALUE_OPS = frozenset(
+    {
+        "within_next_days",
+        "within_past_days",
+        "more_than_days_ago",
+        "more_than_days_ahead",
+        "count_gte",
+        "count_lte",
+        "count_eq",
+    }
+)
+#: Operators whose value is a range, a user, a lifecycle phase.
+RANGE_VALUE_OPS = frozenset({"between"})
+USER_VALUE_OPS = frozenset({"has_user", "not_has_user"})
+PHASE_VALUE_OPS = frozenset({"entered_phase", "left_phase"})
+
+#: Card-level fields that every subject type has, with their types.
+CARD_FIELDS: dict[str, str] = {
+    "name": "text",
+    "description": "text",
+    "alias": "text",
+    "reference": "text",
+    "subtype": "select",
+    "parent_id": "card",
+    "approval_status": "select",
+    "data_quality": "number",
+    "created_at": "date",
+    "updated_at": "date",
+    "lifecycle.phase": "phase",
+    "tags": "tags",
+}
+
+_CARD_FIELD_LABELS = {
+    "name": "Name",
+    "description": "Description",
+    "alias": "Alias",
+    "reference": "Reference",
+    "subtype": "Subtype",
+    "parent_id": "Parent",
+    "approval_status": "Approval status",
+    "data_quality": "Data quality",
+    "created_at": "Created",
+    "updated_at": "Last updated",
+    "lifecycle.phase": "Lifecycle phase",
+    "tags": "Tags",
+}
+_APPROVAL_STATUSES = (
+    ("DRAFT", "Draft"),
+    ("APPROVED", "Approved"),
+    ("BROKEN", "Broken"),
+    ("REJECTED", "Rejected"),
+)
+_PHASE_LABELS = {
+    "plan": "Plan",
+    "phaseIn": "Phase in",
+    "active": "Active",
+    "phaseOut": "Phase out",
+    "endOfLife": "End of life",
+}
+
+#: Card types whose end of life is tracked (not a metamodel concept, so it
+#: cannot be read off ``fields_schema``). The ``eol.*`` fields exist on
+#: these types only.
+EOL_TYPES = ("Application", "ITComponent")
+
+#: The ``eol.*`` condition fields: the resolved end-of-life status, from the
+#: product cycle when the card links a product and the manual End of Life
+#: date otherwise. A card with neither has every field empty.
+EOL_FIELDS: dict[str, str] = {
+    "status": "select",
+    "date": "date",
+    "support_date": "date",
+    "source": "select",
+    "linked": "boolean",
+}
+_EOL_FIELD_LABELS = {
+    "status": "End-of-life status",
+    "date": "End-of-life date",
+    "support_date": "End of support date",
+    "source": "End-of-life source",
+    "linked": "Linked to a product",
+}
+EOL_STATUSES = ("eol", "approaching", "supported", "unknown")
+EOL_SOURCES = ("api", "manual", "custom")
+_EOL_STATUS_LABELS = ("End of life", "Approaching", "Supported", "Unknown")
+_EOL_SOURCE_LABELS = ("Product database", "Manual", "Custom")
+
+#: The subject key of a rule about surveys rather than cards. Conditions
+#: read these flat fields on a survey subject; rules about surveys are not
+#: offered yet (``SURVEY_SUBJECT_RELEASED``).
+SURVEY_SUBJECT = "__surveys__"
+SURVEY_FIELDS: dict[str, str] = {
+    "name": "text",
+    "target_type": "select",
+    "sent_days_ago": "number",
+    "requests": "number",
+    "answered": "number",
+    "pending": "number",
+    "completion": "number",
+    "people": "number",
+}
+
+#: Metamodel field types -> condition field types.
+ATTRIBUTE_TYPES: dict[str, str] = {
+    "text": "text",
+    "multiline_text": "text",
+    "url": "text",
+    "number": "number",
+    "cost": "number",
+    "boolean": "boolean",
+    "date": "date",
+    "single_select": "select",
+    "multiple_select": "multiselect",
+}
+
+#: kind: required parameter names.
+ACTION_KINDS: dict[str, tuple[str, ...]] = {
+    "set_field": ("field", "value"),
+    "clear_field": ("field",),
+    "set_lifecycle_date": ("phase", "date"),
+    "set_subtype": ("subtype",),
+    "set_parent": ("target",),
+    "set_name": ("template",),
+    "set_description": ("template",),
+    "set_tags": ("tag_ids", "mode"),
+    "create_related_card": ("card_type", "name_template", "relation_type"),
+    "link_relation": ("relation_type", "target"),
+    "archive_card": ("confirm",),
+    "assign_stakeholder": ("role", "assignee"),
+    "remove_stakeholder": ("role", "assignee"),
+    "create_todo": ("description_template", "assignee"),
+    "create_risk": ("title_template", "category", "probability", "impact"),
+    "update_risk": ("source_ref_template",),
+    "create_decision": ("title_template",),
+    "stop": (),
+}
+
+#: Actions known to the model but not offered yet.
+UNRELEASED_ACTIONS = ("notify", "send_survey", "remind_survey", "webhook", "inherit_lifecycle")
+
+RELEASED_ACTIONS = frozenset(ACTION_KINDS)
+
+#: Parameters an action may carry beyond the required ones.
+_OPTIONAL_PARAMS: dict[str, tuple[str, ...]] = {
+    "set_name": ("mode",),
+    "set_description": ("mode",),
+    "create_related_card": ("subtype", "description_template"),
+    "archive_card": ("cascade_children",),
+    "create_todo": ("due",),
+    "create_risk": ("description_template", "owner", "target"),
+    "update_risk": ("title_template", "description_template", "owner", "target"),
+    "create_decision": ("context_template",),
+}
+
+_ACTION_CATEGORIES = {
+    "assign_stakeholder": "people",
+    "remove_stakeholder": "people",
+    "create_todo": "people",
+    "create_risk": "governance",
+    "update_risk": "governance",
+    "create_decision": "governance",
+    "stop": "flow",
+}
+
+#: Actions that hand a person a stakeholder role, which confers card
+#: permissions: authoring one needs ``automations.grant_roles``.
+ROLE_ACTIONS = frozenset({"assign_stakeholder", "remove_stakeholder"})
+
+#: Who an "assignee" / "owner" / "target" points at.
+PERSON_REFS = ("user", "role_holder", "actor", "parent_role_holder")
+CARD_REFS = ("card", "subject", "parent", "related", "trigger_card")
+
+RISK_CATEGORIES = (
+    "security",
+    "compliance",
+    "operational",
+    "technology",
+    "financial",
+    "reputational",
+    "strategic",
+)
+RISK_PROBABILITIES = ("very_high", "high", "medium", "low")
+RISK_IMPACTS = ("critical", "high", "medium", "low")
+
+_THRESHOLD_OPS = ("increased_above", "decreased_below", "crossed_above", "crossed_below")
+_NUMBER_OPS = ("eq", "ne", "gt", "gte", "lt", "lte")
+
+#: Every code a :class:`Problem` can carry; the client has one sentence per code.
+PROBLEM_CODES = frozenset(
+    {
+        "rule_not_object",
+        "name_required",
+        "name_too_long",
+        "card_type_unknown",
+        "trigger_invalid",
+        "not_available",
+        "cron_required",
+        "cron_invalid",
+        "relation_not_reaching",
+        "group_not_object",
+        "group_mode_invalid",
+        "group_members_not_list",
+        "too_many_members",
+        "group_too_deep",
+        "condition_not_object",
+        "condition_field_unknown",
+        "change_needs_update_trigger",
+        "condition_operator_invalid",
+        "condition_value_required",
+        "condition_value_not_list",
+        "condition_value_not_count",
+        "condition_value_not_number",
+        "condition_tag_unknown",
+        "condition_phase_invalid",
+        "condition_subtype_unknown",
+        "actions_required",
+        "too_many_actions",
+        "action_not_object",
+        "action_unknown",
+        "action_param_required",
+        "template_too_long",
+        "action_field_unknown",
+        "action_phase_invalid",
+        "action_subtype_unknown",
+        "tag_mode_invalid",
+        "action_tag_unknown",
+        "relation_card_type_mismatch",
+        "archive_confirm_required",
+        "role_unknown",
+        "person_ref_invalid",
+        "person_ref_user_required",
+        "card_ref_invalid",
+        "card_ref_card_required",
+        "card_ref_relation_required",
+        "risk_category_invalid",
+        "risk_probability_invalid",
+        "risk_impact_invalid",
+        "options_not_object",
+        "option_not_boolean",
+        "organization_needs_admin",
+    }
+)
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One thing wrong with a rule (or worth a warning): ``code`` names the
+    sentence, ``path`` locates the field, ``params`` fill the sentence."""
+
+    code: str
+    path: str
+    params: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"code": self.code, "path": self.path, "params": dict(self.params)}
+
+
+def _p(code: str, path: str, **params: Any) -> Problem:
+    return Problem(code, path, params)
+
+
+@dataclass(frozen=True)
+class Metamodel:
+    """The slice of the instance's metamodel the validator needs: plain data,
+    built from the database by the gateway and by tests by hand."""
+
+    #: card type key -> {"subtypes": [keys], "fields": {key: field_type},
+    #: "has_hierarchy": bool}; optional "labels": {field key: label} and
+    #: "options": {field key: [{"key", "label"}]} feed the editor's vocabulary.
+    card_types: dict[str, dict[str, Any]]
+    #: relation type key -> {"source": type key, "target": type key,
+    #: "label": str (optional)}
+    relation_types: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: card type key -> [role keys]
+    stakeholder_roles: dict[str, list[str]] = field(default_factory=dict)
+    #: tag id -> tag group id
+    tags: dict[str, str] = field(default_factory=dict)
+    #: role key -> label
+    role_labels: dict[str, str] = field(default_factory=dict)
+
+
+def _known(value: Any, container: Any) -> bool:
+    """``value`` is a string the container holds (a list from a client is never a key)."""
+    return isinstance(value, str) and value in container
+
+
+def _blank(value: Any) -> bool:
+    return value is None or value == "" or value == []
+
+
+# ---------------------------------------------------------------------------
+# Field typing
+# ---------------------------------------------------------------------------
+
+
+def field_type(path: str, subject_type: str, mm: Metamodel) -> str | None:
+    """The condition field type of a dotted path on ``subject_type``, or
+    ``None`` when the path names nothing the type has."""
+    if subject_type == SURVEY_SUBJECT:
+        return SURVEY_FIELDS.get(path)
+    if path in CARD_FIELDS:
+        return CARD_FIELDS[path]
+    head, _, rest = path.partition(".")
+    if head == "attributes" and rest:
+        fields = mm.card_types.get(subject_type, {}).get("fields", {})
+        raw = fields.get(rest)
+        return ATTRIBUTE_TYPES.get(raw) if raw else None
+    if head == "lifecycle" and rest in LIFECYCLE_PHASES:
+        return "date"
+    if head == "eol" and rest in EOL_FIELDS and subject_type in EOL_TYPES:
+        return EOL_FIELDS[rest]
+    if head == "stakeholders" and rest:
+        roles = mm.stakeholder_roles.get(subject_type, [])
+        return "stakeholder_role" if rest in roles else None
+    if head == "relations" and rest:
+        rt = mm.relation_types.get(rest)
+        if rt and subject_type in (rt.get("source"), rt.get("target")):
+            return "relation"
+        return None
+    if head == "change" and rest:
+        inner = field_type(rest, subject_type, mm)
+        return "change" if inner is not None else None
+    return None
+
+
+def change_operators(inner_type: str) -> tuple[str, ...]:
+    """The ``change.*`` operators that make sense for the wrapped field."""
+    base = ("changed", "changed_from", "changed_to")
+    if inner_type == "number":
+        return base + _THRESHOLD_OPS
+    if inner_type == "phase":
+        return base + ("entered_phase", "left_phase")
+    return base
+
+
+# ---------------------------------------------------------------------------
+# Validation
+# ---------------------------------------------------------------------------
+
+
+def _is_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _value_shape(op: str, ftype: str, value: Any, vpath: str) -> list[Problem]:
+    """The value's shape for the operator."""
+    if op in LIST_VALUE_OPS and not isinstance(value, list):
+        return [_p("condition_value_not_list", vpath)]
+    if op in INT_VALUE_OPS and not (_is_number(value) and int(value) == value and value >= 0):
+        return [_p("condition_value_not_count", vpath)]
+    if op == "between":
+        ok = isinstance(value, list) and len(value) == 2 and all(_is_number(v) for v in value)
+        return [] if ok else [_p("condition_value_required", vpath)]
+    numeric = (ftype == "number" and op in _NUMBER_OPS) or (
+        ftype == "change" and op in _THRESHOLD_OPS
+    )
+    if numeric and not _is_number(value):
+        return [_p("condition_value_not_number", vpath)]
+    return []
+
+
+def _value_meaning(
+    path: str, op: str, ftype: str, value: Any, subject_type: str, mm: Metamodel, vpath: str
+) -> list[Problem]:
+    """The value names things that exist: tags, a phase, a subtype."""
+    problems: list[Problem] = []
+    if ftype == "tags" and isinstance(value, list):
+        unknown = [t for t in value if not _known(t, mm.tags)]
+        if unknown:
+            problems.append(_p("condition_tag_unknown", vpath, tags=[str(t) for t in unknown]))
+    if ftype == "phase" and op in ("is", "is_not") and value not in LIFECYCLE_PHASES:
+        problems.append(_p("condition_phase_invalid", vpath, value=value))
+    if path == "subtype" and op in ("is", "is_not"):
+        subtypes = mm.card_types.get(subject_type, {}).get("subtypes", [])
+        if subtypes and value not in subtypes:
+            problems.append(
+                _p("condition_subtype_unknown", vpath, value=value, subject_type=subject_type)
+            )
+    return problems
+
+
+def _validate_row(
+    row: dict, subject_type: str, mm: Metamodel, trigger_kind: str, where: str
+) -> list[Problem]:
+    path = row.get("field")
+    op = row.get("op")
+    ftype = field_type(path, subject_type, mm) if isinstance(path, str) and path else None
+    if ftype is None:
+        return [_p("condition_field_unknown", f"{where}.field")]
+    if ftype == "change" and trigger_kind not in CHANGE_TRIGGERS:
+        return [_p("change_needs_update_trigger", f"{where}.field", trigger=trigger_kind)]
+    if ftype == "change":
+        inner = field_type(str(path).partition(".")[2], subject_type, mm) or "text"
+        allowed = change_operators(inner)
+    else:
+        allowed = OPERATORS[ftype]
+    if op not in allowed:
+        return [_p("condition_operator_invalid", f"{where}.op")]
+    if op in NO_VALUE_OPS:
+        return []
+    value = row.get("value")
+    vpath = f"{where}.value"
+    if _blank(value):
+        return [_p("condition_value_required", vpath)]
+    return _value_shape(op, ftype, value, vpath) + _value_meaning(
+        str(path), op, ftype, value, subject_type, mm, vpath
+    )
+
+
+def _validate_group(
+    group: Any, subject_type: str, mm: Metamodel, trigger_kind: str, depth: int, where: str
+) -> list[Problem]:
+    if not isinstance(group, dict):
+        return [_p("group_not_object", where)]
+    problems: list[Problem] = []
+    if group.get("mode", "all") not in ("all", "any"):
+        problems.append(_p("group_mode_invalid", f"{where}.mode"))
+    members = group.get("members", [])
+    if not isinstance(members, list):
+        return [*problems, _p("group_members_not_list", f"{where}.members")]
+    if len(members) > MAX_MEMBERS:
+        problems.append(_p("too_many_members", where, max=MAX_MEMBERS))
+    for i, member in enumerate(members):
+        here = f"{where}.members[{i}]"
+        if isinstance(member, dict) and "members" in member:
+            if depth >= MAX_GROUP_DEPTH:
+                problems.append(_p("group_too_deep", here, max=MAX_GROUP_DEPTH))
+                continue
+            problems += _validate_group(member, subject_type, mm, trigger_kind, depth + 1, here)
+        elif isinstance(member, dict):
+            problems += _validate_row(member, subject_type, mm, trigger_kind, here)
+        else:
+            problems.append(_p("condition_not_object", here))
+    return problems
+
+
+def _role_unknown(role: Any, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    if _known(role, mm.stakeholder_roles.get(subject_type, [])):
+        return []
+    return [_p("role_unknown", where, role=role, subject_type=subject_type)]
+
+
+def _validate_person_ref(ref: Any, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    if not isinstance(ref, dict) or ref.get("kind") not in PERSON_REFS:
+        return [_p("person_ref_invalid", where, allowed=list(PERSON_REFS))]
+    kind = ref["kind"]
+    if kind == "user" and not ref.get("user_id"):
+        return [_p("person_ref_user_required", f"{where}.user_id")]
+    if kind in ("role_holder", "parent_role_holder"):
+        return _role_unknown(ref.get("role"), subject_type, mm, f"{where}.role")
+    return []
+
+
+def _validate_card_ref(ref: Any, where: str) -> list[Problem]:
+    if not isinstance(ref, dict) or ref.get("kind") not in CARD_REFS:
+        return [_p("card_ref_invalid", where, allowed=list(CARD_REFS))]
+    if ref["kind"] == "card" and not ref.get("card_id"):
+        return [_p("card_ref_card_required", f"{where}.card_id")]
+    if ref["kind"] == "related" and not ref.get("relation_type"):
+        return [_p("card_ref_relation_required", f"{where}.relation_type")]
+    return []
+
+
+def _reaches(relation_type: Any, subject_type: str, mm: Metamodel) -> dict[str, str] | None:
+    rt = mm.relation_types.get(relation_type) if isinstance(relation_type, str) else None
+    return rt if rt and subject_type in (rt.get("source"), rt.get("target")) else None
+
+
+def _check_field(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    fields = mm.card_types.get(subject_type, {}).get("fields", {})
+    if _known(a["field"], fields):
+        return []
+    return [
+        _p("action_field_unknown", f"{where}.field", field=a["field"], subject_type=subject_type)
+    ]
+
+
+def _check_phase(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    if a["phase"] in LIFECYCLE_PHASES:
+        return []
+    return [_p("action_phase_invalid", f"{where}.phase", value=a["phase"])]
+
+
+def _check_subtype(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    if a["subtype"] in mm.card_types.get(subject_type, {}).get("subtypes", []):
+        return []
+    return [
+        _p(
+            "action_subtype_unknown",
+            f"{where}.subtype",
+            value=a["subtype"],
+            subject_type=subject_type,
+        )
+    ]
+
+
+def _check_tags(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    problems: list[Problem] = []
+    if a["mode"] not in ("replace", "add", "remove"):
+        problems.append(_p("tag_mode_invalid", f"{where}.mode"))
+    tag_ids = a["tag_ids"] if isinstance(a["tag_ids"], list) else [a["tag_ids"]]
+    unknown = [t for t in tag_ids if not _known(t, mm.tags)]
+    if unknown:
+        problems.append(
+            _p("action_tag_unknown", f"{where}.tag_ids", tags=[str(t) for t in unknown])
+        )
+    return problems
+
+
+def _check_relation(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    rt = _reaches(a["relation_type"], subject_type, mm)
+    here = f"{where}.relation_type"
+    if rt is None:
+        return [
+            _p(
+                "relation_not_reaching",
+                here,
+                relation_type=a["relation_type"],
+                subject_type=subject_type,
+            )
+        ]
+    if a["kind"] == "link_relation":
+        return _validate_card_ref(a["target"], f"{where}.target")
+    other = rt["target"] if rt["source"] == subject_type else rt["source"]
+    if a["card_type"] == other:
+        return []
+    return [
+        _p(
+            "relation_card_type_mismatch",
+            f"{where}.card_type",
+            relation_type=a["relation_type"],
+            subject_type=subject_type,
+            expected=other,
+        )
+    ]
+
+
+def _check_parent(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    return _validate_card_ref(a["target"], f"{where}.target")
+
+
+def _check_archive(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    return [] if a["confirm"] is True else [_p("archive_confirm_required", f"{where}.confirm")]
+
+
+def _check_stakeholder(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    return _role_unknown(a["role"], subject_type, mm, f"{where}.role") + _validate_person_ref(
+        a["assignee"], subject_type, mm, f"{where}.assignee"
+    )
+
+
+def _check_todo(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    return _validate_person_ref(a["assignee"], subject_type, mm, f"{where}.assignee")
+
+
+def _check_risk(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    problems: list[Problem] = []
+    if a["category"] not in RISK_CATEGORIES:
+        problems.append(_p("risk_category_invalid", f"{where}.category", value=a["category"]))
+    if a["probability"] not in RISK_PROBABILITIES:
+        problems.append(
+            _p("risk_probability_invalid", f"{where}.probability", value=a["probability"])
+        )
+    if a["impact"] not in RISK_IMPACTS:
+        problems.append(_p("risk_impact_invalid", f"{where}.impact", value=a["impact"]))
+    if a.get("owner") is not None:
+        problems += _validate_person_ref(a["owner"], subject_type, mm, f"{where}.owner")
+    return problems
+
+
+_ACTION_CHECKS = {
+    "set_field": _check_field,
+    "clear_field": _check_field,
+    "set_lifecycle_date": _check_phase,
+    "set_subtype": _check_subtype,
+    "set_parent": _check_parent,
+    "set_tags": _check_tags,
+    "create_related_card": _check_relation,
+    "link_relation": _check_relation,
+    "archive_card": _check_archive,
+    "assign_stakeholder": _check_stakeholder,
+    "remove_stakeholder": _check_stakeholder,
+    "create_todo": _check_todo,
+    "create_risk": _check_risk,
+}
+
+
+def _validate_action(
+    action: Any,
+    subject_type: str,
+    mm: Metamodel,
+    available_actions: frozenset[str],
+    where: str,
+) -> list[Problem]:
+    if not isinstance(action, dict):
+        return [_p("action_not_object", where)]
+    kind = action.get("kind")
+    kpath = f"{where}.kind"
+    if not isinstance(kind, str) or (kind not in ACTION_KINDS and kind not in UNRELEASED_ACTIONS):
+        return [_p("action_unknown", kpath, kind=kind)]
+    if kind not in ACTION_KINDS or kind not in available_actions:
+        return [_p("not_available", kpath, kind=kind)]
+    missing = [
+        _p("action_param_required", f"{where}.{param}", param=param)
+        for param in ACTION_KINDS[kind]
+        if _blank(action.get(param))
+    ]
+    long_templates = [
+        _p("template_too_long", f"{where}.{key}", max=MAX_TEMPLATE_LENGTH)
+        for key, value in action.items()
+        if key.endswith("template") and isinstance(value, str) and len(value) > MAX_TEMPLATE_LENGTH
+    ]
+    if missing:
+        return missing + long_templates
+    check = _ACTION_CHECKS.get(kind)
+    return (check(action, subject_type, mm, where) if check else []) + long_templates
+
+
+def _validate_trigger(
+    trigger: Any, subject_type: str, mm: Metamodel, available_triggers: frozenset[str]
+) -> list[Problem]:
+    """Problems with the trigger; a non-empty result means the rest cannot be judged."""
+    kind = trigger.get("kind") if isinstance(trigger, dict) else None
+    if kind not in TRIGGER_KINDS:
+        allowed = [k for k in TRIGGER_KINDS if k in available_triggers]
+        return [_p("trigger_invalid", "trigger.kind", allowed=allowed)]
+    if kind not in available_triggers:
+        return [_p("not_available", "trigger.kind", kind=kind)]
+    problems: list[Problem] = []
+    if kind == "schedule":
+        cron_expr = trigger.get("cron")
+        if not isinstance(cron_expr, str) or not cron_expr.strip():
+            problems.append(_p("cron_required", "trigger.cron"))
+        elif cron.validate(cron_expr) is not None:
+            problems.append(_p("cron_invalid", "trigger.cron"))
+    relation_type = trigger.get("relation_type")
+    if (
+        kind.startswith("relation.")
+        and relation_type
+        and _reaches(relation_type, subject_type, mm) is None
+    ):
+        problems.append(
+            _p(
+                "relation_not_reaching",
+                "trigger.relation_type",
+                relation_type=relation_type,
+                subject_type=subject_type,
+            )
+        )
+    return problems
+
+
+def _validate_name(name: Any) -> list[Problem]:
+    if not isinstance(name, str) or not name.strip():
+        return [_p("name_required", "name")]
+    if len(name) > MAX_NAME_LENGTH:
+        return [_p("name_too_long", "name", max=MAX_NAME_LENGTH)]
+    return []
+
+
+def _validate_options(options: Any) -> list[Problem]:
+    """``chained`` was dropped: a stored key is ignored, not judged."""
+    if not isinstance(options, dict):
+        return [_p("options_not_object", "options")]
+    return [
+        _p("option_not_boolean", f"options.{key}", option=key)
+        for key in ("once_per_subject", "reconcile")
+        if key in options and not isinstance(options[key], bool)
+    ]
+
+
+def validate_rule(
+    rule: Any,
+    mm: Metamodel,
+    *,
+    available_actions: frozenset[str],
+    available_triggers: frozenset[str],
+) -> list[Problem]:
+    """Every problem with ``rule`` against ``mm``, in editor order. An empty
+    list means the rule can run. A trigger or action kind outside the
+    available sets is refused with ``not_available``."""
+    if not isinstance(rule, dict):
+        return [_p("rule_not_object", "")]
+    problems = _validate_name(rule.get("name"))
+    subject_type = rule.get("subject_type")
+    if subject_type == SURVEY_SUBJECT and not SURVEY_SUBJECT_RELEASED:
+        return [*problems, _p("not_available", "subject_type", kind=SURVEY_SUBJECT)]
+    if not isinstance(subject_type, str) or subject_type not in mm.card_types:
+        return [*problems, _p("card_type_unknown", "subject_type", subject_type=subject_type)]
+    trigger = rule.get("trigger")
+    problems += _validate_trigger(trigger, subject_type, mm, available_triggers)
+    if any(p.path == "trigger.kind" for p in problems):
+        return problems
+    conditions = rule.get("conditions") or {"mode": "all", "members": []}
+    problems += _validate_group(
+        conditions, subject_type, mm, rule["trigger"]["kind"], 1, "conditions"
+    )
+    actions = rule.get("actions")
+    if not isinstance(actions, list) or not actions:
+        problems.append(_p("actions_required", "actions"))
+    else:
+        if len(actions) > MAX_ACTIONS:
+            problems.append(_p("too_many_actions", "actions", max=MAX_ACTIONS))
+        for i, action in enumerate(actions):
+            problems += _validate_action(
+                action, subject_type, mm, available_actions, f"actions[{i}]"
+            )
+    return problems + _validate_options(rule.get("options") or {})
+
+
+def rule_warnings(rule: Any, mm: Metamodel, others: list[dict] | None = None) -> list[Problem]:
+    """Non-blocking warnings, as :class:`Problem` objects. ``others`` are the
+    stored rules, for warnings that compare rules (none yet)."""
+    if isinstance(rule, dict) and rule.get("subject_type") == "Organization":
+        return [_p("organization_needs_admin", "subject_type")]
+    return []
+
+
+# ---------------------------------------------------------------------------
+# Defaults and what the actions need
+# ---------------------------------------------------------------------------
+
+
+def normalise_rule(rule: dict) -> dict:
+    """Fill defaults so the engine never branches on a missing key. Only the
+    two current options are kept: a stored ``chained`` is dropped."""
+    out = dict(rule)
+    out["name"] = str(out.get("name", "")).strip()
+    out["description"] = str(out.get("description") or "")
+    out["conditions"] = _normalise_group(out.get("conditions") or {"mode": "all", "members": []})
+    out.setdefault("actions", [])
+    options = {"once_per_subject": True, "reconcile": True}
+    stored = out.get("options")
+    if isinstance(stored, dict):
+        options.update({k: stored[k] for k in options if k in stored})
+    out["options"] = options
+    out["enabled"] = bool(out.get("enabled", False))
+    return out
+
+
+def _normalise_group(group: dict) -> dict:
+    members = []
+    for member in group.get("members", []) or []:
+        if isinstance(member, dict) and "members" in member:
+            members.append(_normalise_group(member))
+        else:
+            members.append(dict(member))
+    return {"mode": group.get("mode", "all"), "members": members}
+
+
+def rule_assigns_roles(rule: Any) -> bool:
+    """Does any action in this rule definition hand out a stakeholder role?"""
+    if not isinstance(rule, dict):
+        return False
+    return any(
+        isinstance(a, dict) and a.get("kind") in ROLE_ACTIONS for a in rule.get("actions") or []
+    )
+
+
+def action_kinds_available(*, can_grant_roles: bool) -> list[str]:
+    """The actions the editor may offer: the released ones, minus the
+    stakeholder actions for a caller without ``automations.grant_roles``."""
+    return [k for k in ACTION_KINDS if can_grant_roles or k not in ROLE_ACTIONS]
+
+
+# ---------------------------------------------------------------------------
+# The editor's vocabulary
+# ---------------------------------------------------------------------------
+
+
+def _field(path: str, ftype: str, label: str, group: str, options: Any = None) -> dict[str, Any]:
+    entry: dict[str, Any] = {"path": path, "type": ftype, "label": label, "group": group}
+    if options:
+        entry["options"] = options
+    return entry
+
+
+def _keyed(keys: Any, labels: Any = None) -> list[dict[str, str]]:
+    labels = labels or keys
+    return [{"key": k, "label": lbl} for k, lbl in zip(keys, labels, strict=True)]
+
+
+def _card_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
+    info = mm.card_types.get(subject_type, {})
+    subtypes = info.get("subtypes") or []
+    options = {
+        "subtype": _keyed(subtypes),
+        "approval_status": [{"key": k, "label": lbl} for k, lbl in _APPROVAL_STATUSES],
+    }
+    out = [
+        _field(
+            p,
+            t,
+            _CARD_FIELD_LABELS[p],
+            "lifecycle" if p.startswith("lifecycle") else "card",
+            options.get(p),
+        )
+        for p, t in CARD_FIELDS.items()
+    ]
+    out += [
+        _field(f"lifecycle.{ph}", "date", _PHASE_LABELS[ph], "lifecycle") for ph in LIFECYCLE_PHASES
+    ]
+    return out
+
+
+def _attribute_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
+    info = mm.card_types.get(subject_type, {})
+    labels = info.get("labels", {})
+    options = info.get("options", {})
+    out = []
+    for key in info.get("fields", {}):
+        ftype = field_type(f"attributes.{key}", subject_type, mm)
+        if ftype is not None:
+            out.append(
+                _field(
+                    f"attributes.{key}", ftype, labels.get(key, key), "attributes", options.get(key)
+                )
+            )
+    return out
+
+
+def _eol_fields(subject_type: str) -> list[dict[str, Any]]:
+    if subject_type not in EOL_TYPES:
+        return []
+    choices = {
+        "status": _keyed(EOL_STATUSES, _EOL_STATUS_LABELS),
+        "source": _keyed(EOL_SOURCES, _EOL_SOURCE_LABELS),
+    }
+    return [
+        _field(f"eol.{k}", t, _EOL_FIELD_LABELS[k], "eol", choices.get(k))
+        for k, t in EOL_FIELDS.items()
+    ]
+
+
+def _link_fields(subject_type: str, mm: Metamodel) -> list[dict[str, Any]]:
+    out = [
+        _field(
+            f"stakeholders.{role}",
+            "stakeholder_role",
+            mm.role_labels.get(role, role),
+            "stakeholders",
+        )
+        for role in mm.stakeholder_roles.get(subject_type, [])
+    ]
+    out += [
+        _field(f"relations.{key}", "relation", rt.get("label", key), "relations")
+        for key, rt in mm.relation_types.items()
+        if subject_type in (rt.get("source"), rt.get("target"))
+    ]
+    return out
+
+
+def vocabulary(mm: Metamodel, subject_type: str, *, can_grant_roles: bool) -> dict[str, Any]:
+    """Everything the editor offers for rules on ``subject_type``: the one
+    source of the trigger, field, operator and action tables."""
+    return {
+        "triggers": [k for k in TRIGGER_KINDS if k in RELEASED_TRIGGERS],
+        "fields": _card_fields(subject_type, mm)
+        + _attribute_fields(subject_type, mm)
+        + _eol_fields(subject_type)
+        + _link_fields(subject_type, mm),
+        "operators": {t: list(ops) for t, ops in OPERATORS.items() if t != "change"},
+        "change_operators": {t: list(change_operators(t)) for t in OPERATORS if t != "change"},
+        "no_value_ops": sorted(NO_VALUE_OPS),
+        "list_value_ops": sorted(LIST_VALUE_OPS),
+        "int_value_ops": sorted(INT_VALUE_OPS),
+        "range_value_ops": sorted(RANGE_VALUE_OPS),
+        "user_value_ops": sorted(USER_VALUE_OPS),
+        "phase_value_ops": sorted(PHASE_VALUE_OPS),
+        "actions": [
+            {
+                "kind": kind,
+                "category": _ACTION_CATEGORIES.get(kind, "cards"),
+                "params": [*ACTION_KINDS[kind], *_OPTIONAL_PARAMS.get(kind, ())],
+                "required": list(ACTION_KINDS[kind]),
+            }
+            for kind in action_kinds_available(can_grant_roles=can_grant_roles)
+        ],
+        "person_refs": list(PERSON_REFS),
+        "card_refs": list(CARD_REFS),
+        "risk": {
+            "categories": list(RISK_CATEGORIES),
+            "probabilities": list(RISK_PROBABILITIES),
+            "impacts": list(RISK_IMPACTS),
+        },
+        "limits": {
+            "max_depth": MAX_GROUP_DEPTH,
+            "max_members": MAX_MEMBERS,
+            "max_actions": MAX_ACTIONS,
+            "name_length": MAX_NAME_LENGTH,
+            "template_length": MAX_TEMPLATE_LENGTH,
+        },
+    }
