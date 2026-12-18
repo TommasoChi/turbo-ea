@@ -579,3 +579,81 @@ async def test_226_policy_upgrade_preserves_both_profiles_and_rescores_once(
             assert settings["dataQualityCanonicalRescoreDoneV9"] is True
             historical = await db.scalar(sa.select(Card).filter_by(name="Historical"))
             assert historical.approval_status == "APPROVED"
+
+
+async def test_226_ppm_reference_upgrade_preserves_rows_and_restart(test_engine, monkeypatch):
+    from alembic import command
+
+    def prepare(conn):
+        populate(conn, "225")
+        config = Config("alembic.ini")
+        config.attributes["connection"] = conn
+        command.upgrade(config, "226")
+        tables = reflect(conn, "ppm_tasks", "ppm_wbs", "cards")
+        initiative_id = conn.scalar(sa.select(tables["cards"].c.id))
+        for name in ("ppm_wbs", "ppm_tasks"):
+            values = (
+                {"is_milestone": False, "completion": 0}
+                if name == "ppm_wbs"
+                else {"status": "todo", "priority": "medium"}
+            )
+            conn.execute(
+                tables[name]
+                .insert()
+                .values(
+                    id=uuid.uuid4(),
+                    initiative_id=initiative_id,
+                    title="Historical item",
+                    sort_order=0,
+                    **values,
+                )
+            )
+        return snapshot(conn, ("ppm_tasks", "ppm_wbs"))
+
+    def verify(conn, before):
+        assert MigrationContext.configure(conn).get_current_revision() == "229"
+        assert HEAD == "229"
+        for name in ("ppm_tasks", "ppm_wbs"):
+            columns = {c["name"]: c for c in sa.inspect(conn).get_columns(name)}
+            for field, length in (("external_url", 2048), ("external_ref", 200)):
+                assert columns[field]["nullable"] is True
+                assert columns[field]["type"].length == length
+            table = reflect(conn, name)[name]
+            rows = [dict(r) for r in conn.execute(sa.select(table)).mappings()]
+            assert [{k: row[k] for k in before[name][0]} for row in rows] == before[name]
+            assert all(row["external_url"] is None and row["external_ref"] is None for row in rows)
+
+    async with isolated_schema(test_engine) as engine:
+        startup(engine, monkeypatch)
+        async with engine.begin() as conn:
+            before = await conn.run_sync(prepare)
+
+            def upgrade(c):
+                config = Config("alembic.ini")
+                config.attributes["connection"] = c
+                command.upgrade(config, "head")
+
+            await conn.run_sync(upgrade)
+            await conn.run_sync(verify, before)
+
+            def cycle(c):
+                config = Config("alembic.ini")
+                config.attributes["connection"] = c
+                command.downgrade(config, "228")
+                for name in ("ppm_tasks", "ppm_wbs"):
+                    assert "external_url" not in {
+                        x["name"] for x in sa.inspect(c).get_columns(name)
+                    }
+                command.upgrade(config, "head")
+
+            await conn.run_sync(cycle)
+            await conn.run_sync(verify, before)
+
+        await engine.dispose()
+        await main._migrate_and_seed(None)
+        async with engine.begin() as conn:
+            await conn.run_sync(verify, before)
+        await engine.dispose()
+        await main._migrate_and_seed(None)
+        async with engine.begin() as conn:
+            await conn.run_sync(verify, before)

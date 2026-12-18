@@ -16,6 +16,7 @@ import type { PpmDependency, PpmTask, PpmTaskStatus, PpmWbs } from "@/types";
 import { startOfLocalDay, toIsoDate, toLocalDate } from "@/lib/dates";
 import { PPM_GANTT_COLORS } from "@/theme/tokens";
 import { percentFromStatus } from "./taskProgress";
+import { externalRefText } from "./externalRef";
 
 const DAY_MS = 86_400_000;
 
@@ -453,6 +454,9 @@ export interface GanttRowMeta {
   hasChildren: boolean;
   hasStart: boolean;
   hasEnd: boolean;
+  /** The external reference (discussion 1525): a link to the item in another tool. */
+  externalUrl: string | null;
+  externalRef: string | null;
 }
 
 /** The custom columns' data for every row, keyed by Gantt row id. */
@@ -470,6 +474,8 @@ export function buildRowMeta(
       hasStart: !!w.start_date,
       // A milestone ends on the day it starts.
       hasEnd: !!(w.is_milestone ? w.start_date : w.end_date),
+      externalUrl: w.external_url ?? null,
+      externalRef: w.external_ref ?? null,
     });
   }
   for (const tk of tasks) {
@@ -479,6 +485,8 @@ export function buildRowMeta(
       hasChildren: false,
       hasStart: !!tk.start_date,
       hasEnd: !!tk.due_date,
+      externalUrl: tk.external_url ?? null,
+      externalRef: tk.external_ref ?? null,
     });
   }
   return map;
@@ -489,7 +497,7 @@ export function buildRowMeta(
 /* ------------------------------------------------------------------ */
 
 /** The task-list columns a header click sorts by. */
-export type GanttSortKey = "title" | "completion" | "assignee" | "start" | "end";
+export type GanttSortKey = "title" | "completion" | "assignee" | "start" | "end" | "reference";
 
 export interface GanttSort {
   key: GanttSortKey;
@@ -502,6 +510,7 @@ export const GANTT_SORT_KEYS: readonly GanttSortKey[] = [
   "assignee",
   "start",
   "end",
+  "reference",
 ];
 
 /** The columns the phone-width layout keeps, so the only ones it can sort by. */
@@ -567,6 +576,11 @@ function sortValue(
       return meta.get(row.id)?.hasStart ? row.start.getTime() : null;
     case "end":
       return meta.get(row.id)?.hasEnd ? row.end.getTime() : null;
+    case "reference": {
+      // What the Reference cell shows: the display name, else the URL.
+      const m = meta.get(row.id);
+      return externalRefText(m?.externalUrl, m?.externalRef);
+    }
   }
 }
 

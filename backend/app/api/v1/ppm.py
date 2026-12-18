@@ -72,6 +72,7 @@ from app.services.card_write_service import recalculate_and_rescore
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
 from app.services.ppm_ancestors import active_initiative_ancestors
+from app.services.ppm_external_ref import merge_external_reference
 from app.services.ppm_financial_context import cost_standard, financial_standard
 from app.services.ppm_gantt_move import (
     apply_gantt_move,
@@ -1536,6 +1537,13 @@ async def _sync_task_todo(
         )
 
 
+def _merge_external_reference(data: dict, row: PpmTask | PpmWbs) -> None:
+    try:
+        merge_external_reference(data, row.external_url, row.external_ref)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 async def _task_to_out(db: AsyncSession, task: PpmTask) -> PpmTaskOut:
     assignee_name = None
     if task.assignee_id:
@@ -1562,6 +1570,8 @@ async def _task_to_out(db: AsyncSession, task: PpmTask) -> PpmTaskOut:
         tags=task.tags or [],
         wbs_id=str(task.wbs_id) if task.wbs_id else None,
         comment_count=comment_count,
+        external_url=task.external_url,
+        external_ref=task.external_ref,
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
@@ -1620,6 +1630,8 @@ async def create_task(
         ),
         tags=body.tags,
         wbs_id=body.wbs_id,
+        external_url=body.external_url,
+        external_ref=body.external_ref,
     )
     db.add(task)
     await db.flush()
@@ -1656,13 +1668,17 @@ async def update_task(
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
-    result = await db.execute(select(PpmTask).where(PpmTask.id == task_id))
+    data = body.model_dump(exclude_unset=True)
+    statement = select(PpmTask).where(PpmTask.id == task_id)
+    if {"external_url", "external_ref"} & data.keys():
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    result = await db.execute(statement)
     task = result.scalar_one_or_none()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     card = await _require_manage(db, user, str(task.initiative_id))
     old_assignee_id = str(task.assignee_id) if task.assignee_id else None
-    data = body.model_dump(exclude_unset=True)
+    _merge_external_reference(data, task)
     # Checked only when the work package changes, so a task saved by the
     # dialog (which always re-sends its package) is never refused for the
     # package it already sits in.
@@ -1865,6 +1881,8 @@ async def _wbs_to_out(db: AsyncSession, wbs: PpmWbs) -> PpmWbsOut:
         assignee_name=assignee_name,
         progress=progress,
         task_count=total,
+        external_url=wbs.external_url,
+        external_ref=wbs.external_ref,
         created_at=wbs.created_at,
         updated_at=wbs.updated_at,
     )
@@ -2089,6 +2107,8 @@ async def create_wbs(
         is_milestone=body.is_milestone,
         completion=body.completion,
         assignee_id=body.assignee_id,
+        external_url=body.external_url,
+        external_ref=body.external_ref,
     )
     db.add(wbs)
     await db.commit()
@@ -2105,12 +2125,16 @@ async def update_wbs(
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
-    result = await db.execute(select(PpmWbs).where(PpmWbs.id == wbs_id))
+    data = body.model_dump(exclude_unset=True)
+    statement = select(PpmWbs).where(PpmWbs.id == wbs_id)
+    if {"external_url", "external_ref"} & data.keys():
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    result = await db.execute(statement)
     wbs = result.scalar_one_or_none()
     if not wbs:
         raise HTTPException(status_code=404, detail="WBS item not found")
     await _require_manage(db, user, str(wbs.initiative_id))
-    data = body.model_dump(exclude_unset=True)
+    _merge_external_reference(data, wbs)
     # Validate parent_id to prevent cycles. ``null`` moves the package to the
     # root; ``""`` is checked (and refused), never treated as "no parent".
     if data.get("parent_id") is not None:

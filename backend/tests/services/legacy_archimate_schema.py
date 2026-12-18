@@ -375,6 +375,41 @@ def legacy_schema(revision):
         ),
     )
 
+    # Frozen PPM tables before revision 229; existing-startup migration tests
+    # must exercise ALTER TABLE rather than create_all's current ORM shape.
+    for name in ("ppm_wbs", "ppm_tasks"):
+        fields = [
+            sa.Column(
+                "initiative_id",
+                sa.UUID,
+                sa.ForeignKey("cards.id", ondelete="CASCADE"),
+                nullable=False,
+                index=True,
+            ),
+            sa.Column("title", sa.Text, nullable=False),
+            sa.Column("description", sa.Text),
+            sa.Column("start_date", sa.Date),
+            sa.Column("sort_order", sa.Integer, nullable=False),
+            sa.Column("assignee_id", sa.UUID, sa.ForeignKey("users.id", ondelete="SET NULL")),
+        ]
+        if name == "ppm_wbs":
+            fields += [
+                sa.Column("parent_id", sa.UUID, sa.ForeignKey("ppm_wbs.id", ondelete="CASCADE")),
+                sa.Column("end_date", sa.Date),
+                sa.Column("is_milestone", sa.Boolean, nullable=False),
+                sa.Column("completion", sa.Float, nullable=False),
+            ]
+        else:
+            fields += [
+                sa.Column("due_date", sa.Date),
+                sa.Column("status", sa.Text, nullable=False),
+                sa.Column("priority", sa.Text, nullable=False),
+                sa.Column("tags", JSONB),
+                sa.Column(
+                    "wbs_id", sa.UUID, sa.ForeignKey("ppm_wbs.id", ondelete="SET NULL"), index=True
+                ),
+            ]
+        sa.Table(name, metadata, *fields, *identity())
     return metadata
 
 

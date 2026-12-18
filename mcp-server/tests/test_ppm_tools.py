@@ -51,6 +51,8 @@ _WBS = [
         "assignee_name": None,
         "progress": 50.0,
         "task_count": 2,
+        "external_url": "https://jira.example.com/browse/ERP-1",
+        "external_ref": "ERP-1",
         "created_at": "x",
         "updated_at": "x",
     },
@@ -73,6 +75,8 @@ _TASKS = [
         "tags": [],
         "wbs_id": W1,
         "comment_count": 1,
+        "external_url": "https://planner.example.com/t/1",
+        "external_ref": None,
         "created_at": "x",
         "updated_at": "x",
     },
@@ -1057,6 +1061,157 @@ class TestChecksAgainstTheStoredRows:
         assert backend.ppm_writes() == [("patch", f"/ppm/tasks/{T2}", {"title": "Code 2"})]
         assert data["dry_run"] is False
         assert [(s["index"], s["action"]) for s in data["saved"]] == [(0, "update")]
+
+
+class TestExternalReference:
+    """Discussion 1525: a work package's or task's link to another tool."""
+
+    @pytest.mark.asyncio
+    async def test_a_name_without_a_url_is_refused_before_the_batch(self, fake_token):
+        backend = _Backend()
+        data = await backend.run(_tasks([{"id": T2, "external_ref": "ERP-9"}], dry_run=False))
+        _refused(
+            data,
+            [
+                {
+                    "error": "invalid_row",
+                    "index": 0,
+                    "message": "A display name needs an external URL: give external_url "
+                    "with external_ref.",
+                    "field": "external_ref",
+                }
+            ],
+        )
+        assert backend.batch_calls() == []
+        assert backend.ppm_writes() == []
+
+    @pytest.mark.asyncio
+    async def test_a_bad_url_makes_no_call(self, fake_token):
+        backend = _Backend()
+        data = await backend.run(
+            _wbs([{"title": "W", "external_url": "javascript:alert(1)"}], dry_run=False)
+        )
+        assert data["error"] == "invalid_items"
+        assert data["errors"][0]["field"] == "external_url"
+        assert backend.calls == []
+
+    @pytest.mark.asyncio
+    async def test_a_commit_sends_the_reference_and_clears_a_stored_name(self, fake_token):
+        backend = _Backend()
+        data = await backend.run(
+            _wbs(
+                [
+                    {"title": "New", "external_url": " https://x.io/A-1 ", "external_ref": "A-1"},
+                    {"id": W1, "external_url": None},
+                ],
+                dry_run=False,
+            )
+        )
+        assert backend.ppm_writes() == [
+            (
+                "post",
+                f"{BASE}/wbs",
+                {"title": "New", "external_url": "https://x.io/A-1", "external_ref": "A-1"},
+            ),
+            ("patch", f"/ppm/wbs/{W1}", {"external_url": None, "external_ref": None}),
+        ]
+        assert data["dry_run"] is False
+
+    @pytest.mark.asyncio
+    async def test_the_plan_returns_both_fields(self, fake_token):
+        backend = _Backend()
+        data = await backend.run(lambda: server.get_ppm_plan(initiative_id=INI))
+        assert data["work_packages"][0]["external_url"] == "https://jira.example.com/browse/ERP-1"
+        assert data["work_packages"][0]["external_ref"] == "ERP-1"
+        assert data["tasks"][0]["external_url"] == "https://planner.example.com/t/1"
+        assert data["tasks"][0]["external_ref"] is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("save, collection, row_id", [(_wbs, "wbs", W1), (_tasks, "tasks", T1)])
+    @pytest.mark.parametrize("clear", [None, ""])
+    async def test_url_removal_preview_and_confirmed_commit(
+        self, fake_token, monkeypatch, save, collection, row_id, clear
+    ):
+        monkeypatch.setattr(server, "MCP_BATCH_CONFIRMATION_THRESHOLD", 1)
+        monkeypatch.setattr(server, "MCP_REQUIRE_DRYRUN_FIRST", True)
+        old_url = "https://tracker.example.com/ITEM-1"
+        reads = _reads()
+        reads[f"{BASE}/{collection}"] = [
+            {
+                **row,
+                "external_url": old_url,
+                "external_ref": "ITEM-1",
+            }
+            for row in reads[f"{BASE}/{collection}"]
+        ]
+        items = [{"id": row_id, "external_url": clear}, {"title": "Unlinked"}]
+        preview_backend = _Backend(reads=reads)
+        preview = await preview_backend.run(save(items))
+        assert preview["dry_run"] is True
+        assert preview["would_save"][0]["changes"] == {
+            "external_url": {"old": old_url, "new": None},
+            "external_ref": {"old": "ITEM-1", "new": None},
+        }
+        assert preview_backend.ppm_writes() == []
+
+        missing_token_backend = _Backend(reads=reads)
+        refused = await missing_token_backend.run(save(items, dry_run=False))
+        assert refused["error"] == "confirm_token_required"
+        assert missing_token_backend.calls == []
+
+        commit_backend = _Backend(reads=reads)
+        committed = await commit_backend.run(
+            save(items, dry_run=False, confirm_token="PREVIEW-TOKEN")
+        )
+        assert commit_backend.batch_calls()[0][2]["confirm_token"] == "PREVIEW-TOKEN"
+        assert commit_backend.ppm_writes() == [
+            ("patch", f"/ppm/{collection}/{row_id}", {"external_url": None, "external_ref": None}),
+            ("post", f"{BASE}/{collection}", {"title": "Unlinked"}),
+        ]
+        assert committed["saved"][0]["external_url"] is None
+        assert committed["saved"][0]["external_ref"] is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("save, collection, row_id", [(_wbs, "wbs", W1), (_tasks, "tasks", T1)])
+    @pytest.mark.parametrize(
+        "fields, expected",
+        [
+            ({"title": "Renamed"}, {"title": "Renamed"}),
+            ({"external_ref": "Renamed"}, {"external_ref": "Renamed"}),
+            ({"external_ref": ""}, {"external_ref": None}),
+        ],
+    )
+    async def test_edits_preserve_omitted_reference_fields(
+        self, fake_token, save, collection, row_id, fields, expected
+    ):
+        reads = _reads()
+        reads[f"{BASE}/{collection}"] = [
+            {**row, "external_url": "https://tracker.example.com/ITEM-1", "external_ref": "ITEM-1"}
+            for row in reads[f"{BASE}/{collection}"]
+        ]
+        backend = _Backend(reads=reads)
+        result = await backend.run(save([{"id": row_id, **fields}], dry_run=False))
+        assert result["dry_run"] is False
+        assert backend.ppm_writes() == [("patch", f"/ppm/{collection}/{row_id}", expected)]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("save, row_id", [(_wbs, W1), (_tasks, T1)])
+    async def test_explicit_nonempty_label_with_cleared_url_refuses_entire_batch(
+        self, fake_token, save, row_id
+    ):
+        backend = _Backend()
+        data = await backend.run(
+            save(
+                [{"title": "Valid"}, {"id": row_id, "external_url": "", "external_ref": "Orphan"}],
+                dry_run=False,
+            )
+        )
+        assert data["error"] == "invalid_items"
+        assert [(error["index"], error["field"]) for error in data["errors"]] == [
+            (1, "external_ref")
+        ]
+        assert backend.batch_calls() == []
+        assert backend.ppm_writes() == []
 
 
 class TestReportsAndRisks:
