@@ -1,0 +1,88 @@
+"""The two instance settings of the rules engine, kept under
+``automations.<name>`` in ``app_settings.general_settings``.
+
+Both are instance-local (``INSTANCE_LOCAL_GENERAL_KEYS``): a user id of this
+instance must not reach another one through a workspace transfer.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import select
+
+from app.database import async_session
+from app.models.user import User
+from app.services import general_settings
+
+NAMES = ("fallback_user_id", "max_cards_per_scan")
+
+DEFAULT_MAX_CARDS_PER_SCAN = 2000
+MIN_MAX_CARDS_PER_SCAN = 100
+MAX_MAX_CARDS_PER_SCAN = 20000
+
+
+@dataclass(frozen=True)
+class AutomationSettings:
+    fallback_user_id: str | None
+    max_cards_per_scan: int
+
+
+def _key(name: str) -> str:
+    return f"automations.{name}"
+
+
+def _clamped(value: Any) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError) as e:
+        raise ValueError("max_cards_per_scan must be a whole number") from e
+    return max(MIN_MAX_CARDS_PER_SCAN, min(MAX_MAX_CARDS_PER_SCAN, number))
+
+
+def _build(stored: Mapping[str, Any]) -> AutomationSettings:
+    fallback = stored.get(_key("fallback_user_id"))
+    raw_max = stored.get(_key("max_cards_per_scan"))
+    return AutomationSettings(
+        fallback_user_id=str(fallback) if fallback else None,
+        max_cards_per_scan=_clamped(raw_max) if raw_max is not None else DEFAULT_MAX_CARDS_PER_SCAN,
+    )
+
+
+async def load() -> AutomationSettings:
+    async with async_session() as db:
+        return _build(await general_settings.get_keys(db, [_key(n) for n in NAMES]))
+
+
+async def save(values: Mapping[str, Any]) -> AutomationSettings:
+    """Store the named settings and return the result. Raises ``ValueError``
+    for an unknown name, a value that is not a number, or a fallback user who
+    is not an active user."""
+    unknown = sorted(set(values) - set(NAMES))
+    if unknown:
+        raise ValueError(f"Unknown setting: {', '.join(unknown)}")
+    async with async_session() as db:
+        stored: dict[str, Any] = {}
+        if "max_cards_per_scan" in values:
+            stored[_key("max_cards_per_scan")] = _clamped(values["max_cards_per_scan"])
+        if "fallback_user_id" in values:
+            raw = values["fallback_user_id"]
+            if not raw:
+                stored[_key("fallback_user_id")] = None
+            else:
+                try:
+                    user_id = uuid.UUID(str(raw))
+                except ValueError as e:
+                    raise ValueError("fallback_user_id must be a user id") from e
+                active = (
+                    await db.execute(select(User.is_active).where(User.id == user_id))
+                ).scalar_one_or_none()
+                if not active:
+                    raise ValueError("The fallback user must be an active user")
+                stored[_key("fallback_user_id")] = str(user_id)
+        await general_settings.set_keys(db, stored)
+        await db.commit()
+        return _build(await general_settings.get_keys(db, [_key(n) for n in NAMES]))

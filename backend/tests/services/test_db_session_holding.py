@@ -438,6 +438,55 @@ def test_surveys_bridge_delivers_after_the_write_session_closed():
 
 
 # ---------------------------------------------------------------------------
+# The automations gateway must deliver after its write session closed
+# ---------------------------------------------------------------------------
+
+
+def _calls_outside_async_with(source: str, name: str) -> list[bool]:
+    """For every call to ``name`` in ``source``: is it outside every
+    ``async with`` block?"""
+    tree = ast.parse(source)
+    parents: dict[ast.AST, ast.AST] = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            parents[child] = parent
+    outside = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if called != name:
+            continue
+        ancestor, inside = parents.get(node), False
+        while ancestor is not None:
+            inside = inside or isinstance(ancestor, ast.AsyncWith)
+            ancestor = parents.get(ancestor)
+        outside.append(not inside)
+    return outside
+
+
+def test_automation_write_sends_notifications_after_its_session_closed():
+    """A card update and a to-do both collect their notices (``pending``) inside
+    the write session; ``_write`` hands them to ``_deliver`` only after the
+    ``async with async_session()`` block has committed and closed, and only
+    ``_deliver`` calls ``deliver_notification_batch`` (an SMTP round-trip each)."""
+    source = _source("app/services/automations/gateway.py")
+    assert _calls_outside_async_with(source, "_deliver") == [True]
+    assert _calls_outside_async_with(source, "deliver_notification_batch") == [True]
+    for func in ("update_card", "create_todo"):
+        body = _function_source("app/services/automations/gateway.py", func)
+        assert "deliver_notification_batch" not in body
+        assert "pending" in body
+    assert "deferred_notifications=pending" in _function_source(
+        "app/services/automations/gateway.py", "create_todo"
+    )
+    assert "deferred_notifications=pending" in _function_source(
+        "app/services/automations/gateway.py", "update_card"
+    )
+
+
+# ---------------------------------------------------------------------------
 # The reference catalogues' PyPI probe and download
 # ---------------------------------------------------------------------------
 

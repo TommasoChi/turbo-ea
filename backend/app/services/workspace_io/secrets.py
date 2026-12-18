@@ -73,6 +73,8 @@ INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
         "sso",
         "mcp",
         "registrationEnabled",
+        "automations.fallback_user_id",
+        "automations.max_cards_per_scan",
     }
 )
 

@@ -116,8 +116,20 @@ def test_the_instance_local_keys_are_exactly_these():
         "sso",
         "mcp",
         "registrationEnabled",
+        "automations.fallback_user_id",
+        "automations.max_cards_per_scan",
     }
     assert AI_PORTABLE_KEYS == {"enabledTypes", "portfolioInsightsEnabled"}
+
+
+def test_automation_settings_are_not_exported():
+    """A fallback user id of this instance must not reach another one."""
+    general = {
+        "currency": "EUR",
+        "automations.fallback_user_id": "9f1c0000-0000-0000-0000-000000000001",
+        "automations.max_cards_per_scan": 500,
+    }
+    assert portable_general_settings(general) == {"currency": "EUR"}
 
 
 def test_an_ai_block_with_only_a_connection_is_left_out():
