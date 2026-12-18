@@ -53,14 +53,14 @@ def episode_for(*, once: bool, fingerprint: str, fire: dict[str, Any] | None) ->
 
 
 def fire_key(rule_id: str, subject_id: str, episode: str) -> str:
-    """The reference an action dedupes on: a todo's external reference, a
-    risk's source reference, a decision's attribute."""
+    """The key an action dedupes on. It is never stored as it is: a to-do,
+    a risk or a decision carries ``short_ref(key)``."""
     return f"{rule_id}:{subject_id}:{episode[:TOKEN_CHARS]}"
 
 
 def short_ref(key: str) -> str:
-    """A 40-char deterministic form of a fire key for columns that cannot
-    hold the full one (a risk's source reference)."""
+    """The 40-character deterministic hash of a fire key, the form stored on
+    a to-do, a risk or a decision."""
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:40]
 
 
