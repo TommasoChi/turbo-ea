@@ -3301,7 +3301,7 @@
   "extensions.store.free": "Free",
   "extensions.store.serviceChip": "Service",
   "extensions.store.serviceNote": "Nothing to install — this is a service. Once your subscription is confirmed it appears on this instance's licence, and your confirmation email says how to reach it.",
-  "extensions.store.updateAvailableChip": "Update available",
+  "extensions.store.installedUpdateChip": "Installed {{version}} · update available",
   "extensions.store.openDetails": "Open details for {{name}}",
   "extensions.store.closeDetails": "Close details",
   "extensions.store.screenshotAlt": "{{name}} screenshot {{n}}",

@@ -428,3 +428,100 @@ describe("ExtensionsAdmin — the downgrade warning from inside the license dial
     expect(mockApi.callsOf("post", CLAIM_PATH)).toHaveLength(0);
   });
 });
+
+describe("ExtensionsAdmin — pending install claim safeguards", () => {
+  const installPath = "/admin/extensions/store/install";
+  const initialLicense = {
+    ...MANUAL_LICENSE,
+    entitlements: [
+      ...MANUAL_LICENSE.entitlements,
+      { extension_key: "beta-ext", expires_at: null },
+    ],
+  };
+  const unlicensedItem = {
+    ...LAPSED_ITEM,
+    installed_version: null,
+    entitlement_state: "unlicensed",
+  };
+
+  function displayedLicense() {
+    const beta = screen.getByRole("row", { name: /Beta Extension/ });
+    return {
+      licensee: screen.getByText("Licensed to ACME Corp").textContent,
+      betaEntitlement: within(beta).getByText("Active").textContent,
+    };
+  }
+
+  async function buyForPendingInstall() {
+    prime({ items: [unlicensedItem] });
+    mockApi.on("get", LICENSE_PATH, initialLicense);
+    renderPage();
+    await settle();
+    click(tab("Installed"));
+    await settle();
+    const before = displayedLicense();
+    expect(before).toEqual({ licensee: "Licensed to ACME Corp", betaEntitlement: "Active" });
+    click(tab("Store"));
+    await settle();
+    click(within(tileOf("Alpha Extension")).getByRole("button", { name: /Install$/ }));
+    await settle();
+    const dialog = screen.getByRole("dialog");
+    click(within(dialog).getByRole("button", { name: /Buy — 990 EUR \/ year$/ }));
+    await settle();
+    return { before, dialog };
+  }
+
+  it("test_claim_cancel preserves the current license and never retries or installs", async () => {
+    mockApi.on("post", CLAIM_PATH, refuseAsDowngrade);
+    const { before, dialog } = await buyForPendingInstall();
+    await tick(5000);
+    expect(within(downgradeDialog()).getByText("Beta Extension")).toBeInTheDocument();
+    click(within(downgradeDialog()).getByRole("button", { name: "Cancel" }));
+    await tick(500);
+    click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await tick(20_000);
+
+    const claimRetryCount = mockApi.callsOf("post", CLAIM_PATH).length - 1;
+    const installCount = mockApi.callsOf("post", installPath).length;
+    expect(mockApi.callsOf("put", LICENSE_PATH)).toHaveLength(0);
+    click(tab("Installed"));
+    await settle();
+    const licenseAfterCancel = displayedLicense();
+    expect([claimRetryCount, installCount, licenseAfterCancel]).toEqual([0, 0, before]);
+    expect(screen.getByText(NOT_APPLIED)).toBeInTheDocument();
+  });
+
+  it("replaces checkout actions with waiting state and resumes installation only after a successful claim", async () => {
+    mockApi.on("post", CLAIM_PATH, { status: "pending" });
+    mockApi.on("post", installPath, { id: "pending-install", status: "queued" });
+    const { dialog } = await buyForPendingInstall();
+    expect(within(dialog).queryByRole("button", { name: /Buy/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/Waiting for payment confirmation/)).toBeInTheDocument();
+    await tick(5000);
+    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(mockApi.callsOf("post", installPath)).toHaveLength(0);
+    expect(screen.queryByText("Purchase confirmed — license applied.")).not.toBeInTheDocument();
+
+    mockApi.on("post", CLAIM_PATH, { status: "applied" });
+    await tick(5000);
+    expect(mockApi.callsOf("post", installPath).map((call) => call.body)).toEqual([
+      { key: "alpha-ext" },
+    ]);
+    expect(screen.getByText("Purchase confirmed — license applied.")).toBeInTheDocument();
+  });
+});
+describe("ExtensionsAdmin — service-only purchase", () => {
+  it("applies a service entitlement without starting an extension install", async () => {
+    prime({ items: [{ ...LAPSED_ITEM, service: true, installed_version: null }] });
+    mockApi.on("post", CLAIM_PATH, { status: "applied" });
+    renderPage();
+    await settle();
+    const tile = tileOf("Alpha Extension");
+    expect(within(tile).queryByRole("button", { name: /Install$/ })).not.toBeInTheDocument();
+    click(buyOn(tile) as HTMLElement);
+    await tick(5000);
+    expect(screen.getByText("Purchase confirmed — license applied.")).toBeInTheDocument();
+    expect(mockApi.callsOf("post", "/admin/extensions/store/install")).toHaveLength(0);
+    expect(mockApi.callsOf("put", LICENSE_PATH)).toHaveLength(0);
+  });
+});
