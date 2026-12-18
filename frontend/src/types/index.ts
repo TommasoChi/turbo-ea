@@ -5131,6 +5131,16 @@ export interface AutomationTrigger {
   cron?: string;
   relation_type?: string;
 }
+/**
+ * A card an action points at. A card the caller may not read arrives as a `hidden` token in place of
+ * `card_id`; it is sent back unchanged and the server restores the card.
+ */
+export interface AutomationCardRef {
+  kind: string;
+  card_id?: string;
+  hidden?: string;
+  relation_type?: string;
+}
 /** One action; `kind` plus the parameters the vocabulary lists for it. */
 export interface AutomationAction {
   kind: string;

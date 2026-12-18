@@ -207,6 +207,40 @@ describe("useSentenceNames", () => {
     expect(mockApi.calls.length).toBe(before);
   });
 
+  it("never sends a hidden card's token to the card-name lookup", async () => {
+    const CARD = "33333333-cccc-4ccc-8ccc-333333333333";
+    mockApi.on("get", /^\/automations\/vocabulary/, {
+      ...vocabularyFixture,
+      fields: [...vocabularyFixture.fields, { path: "parent_id", type: "card", group: "card", source: "builtin" }],
+      operators: { ...vocabularyFixture.operators, card: ["is_one_of"] },
+    });
+    mockApi.on("get", /^\/cards/, { items: [{ id: CARD, name: "Billing", type: "Application" }], total: 1 });
+    const conditions = {
+      mode: "all" as const,
+      members: [{ field: "parent_id", op: "is_one_of", value: [CARD, "hidden:tok1"] }],
+    };
+    const { result } = renderHook(() => useSentenceNames([rule("r", { conditions })]));
+    await waitFor(() => expect(result.current.cardNames[CARD]).toBe("Billing"));
+    const cardCalls = mockApi.calls.filter((c) => c.path.startsWith("/cards"));
+    expect(cardCalls.length).toBeGreaterThan(0);
+    expect(cardCalls.every((c) => !c.path.includes("hidden") && c.path.includes(CARD))).toBe(true);
+    expect(Object.keys(result.current.cardNames)).not.toContain("hidden:tok1");
+  });
+
+  it("asks for no card at all when every card is hidden", async () => {
+    mockApi.on("get", /^\/automations\/vocabulary/, {
+      ...vocabularyFixture,
+      fields: [...vocabularyFixture.fields, { path: "parent_id", type: "card", group: "card", source: "builtin" }],
+    });
+    const conditions = {
+      mode: "all" as const,
+      members: [{ field: "parent_id", op: "is", value: "hidden:tok1" }],
+    };
+    const { result } = renderHook(() => useSentenceNames([rule("r", { conditions })]));
+    await waitFor(() => expect(result.current.vocabularies.Application).toBeDefined());
+    expect(mockApi.calls.filter((c) => c.path.startsWith("/cards"))).toEqual([]);
+  });
+
   it("never exposes an id while its name is still being fetched", async () => {
     const { result } = renderHook(() => useSentenceNames([withRefs(TAG_A)]));
     expect(Object.values(result.current.userNames)).not.toContain(USER);

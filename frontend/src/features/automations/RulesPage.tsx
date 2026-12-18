@@ -24,13 +24,11 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import { useMetamodel } from "@/hooks/useMetamodel";
-import { useFieldLabel, useOptionLabel, useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { hasPermission } from "@/components/RequirePermission";
 import { compareByRank } from "@/lib/searchRank";
 import type { AutomationRule } from "@/types";
 import { createRule, deleteRule, clearHolds, getVocabulary, rulesPath, setEnabled, startRun } from "./api";
-import { fieldNamesFor, useSentenceNames } from "./useSentenceNames";
+import { useSentenceLabels, useSentenceNames } from "./useSentenceNames";
 import { draftFromRule } from "./ruleModel";
 import RuleCard, { type RuleMenuAction } from "./RuleCard";
 import { summarize } from "./summary";
@@ -131,60 +129,16 @@ export default function RulesPage() {
   const { data, loading, error, refetch } = useApiQuery<AutomationRule[]>(rulesPath);
   const rules = useMemo(() => data ?? [], [data]);
 
-  const { types, relationTypes } = useMetamodel();
-  const typeLabel = useTypeLabel();
-  const relationLabel = useRelationLabel();
-  const subtypeLabel = useSubtypeLabel();
-  const optionLabel = useOptionLabel();
-  const fieldLabel = useFieldLabel();
-
   const { vocabularies, vocabularyFailed, userNames, tagNames, cardNames } = useSentenceNames(rules);
-  // A type no longer in the metamodel reads as a neutral phrase, never as its key.
-  const typeName = (key: string) => {
-    const ty = types.find((k) => k.key === key);
-    return ty ? typeLabel(ty) : t("list.unknownType");
-  };
-
-  const typeNames = useMemo(
-    () => Object.fromEntries(types.map((ty) => [ty.key, typeLabel(ty)])),
-    [types, typeLabel],
-  );
-  // Roles, subtypes and relation verbs are named for the rule's own card type: two types may share a
-  // subtype key, and a relation type read from its target end takes its reverse verb.
-  const namesFor = (subject: string) => {
-    const ty = types.find((k) => k.key === subject);
-    const verb = (r: (typeof relationTypes)[number]) =>
-      relationLabel(r, r.target_type_key === subject && r.source_type_key !== subject);
-    return {
-      typeNames,
-      roleNames: Object.fromEntries((ty?.stakeholder_roles ?? []).map((r) => [r.key, optionLabel(r)])),
-      subtypeNames: Object.fromEntries((ty?.subtypes ?? []).map((s) => [s.key, subtypeLabel(s)])),
-      relationNames: Object.fromEntries(relationTypes.map((r) => [r.key, verb(r)])),
-    };
-  };
+  const { typeName, labelsFor } = useSentenceLabels();
   const nameLimit = (rule: AutomationRule) => vocabularies[rule.subject_type]?.limits.name_length;
 
-  const sentenceFor = (rule: AutomationRule) => {
-    const vocabulary = vocabularies[rule.subject_type];
-    const names = namesFor(rule.subject_type);
-    return summarize(draftFromRule(rule), {
-      t: (key, values) => t(key, values) as string,
-      vocabulary,
-      ...names,
-      ...fieldNamesFor({
-        type: types.find((k) => k.key === rule.subject_type),
-        vocabulary,
-        roleNames: names.roleNames,
-        relationNames: names.relationNames,
-        label: { field: fieldLabel, option: optionLabel, subtype: subtypeLabel },
-        t: (key, values) => t(key, values) as string,
-        exists: (key) => i18n.exists(key, { ns: "automations" }),
-      }),
-      tagNames,
-      userNames,
-      cardNames,
-    }, i18n.language);
-  };
+  const sentenceFor = (rule: AutomationRule) =>
+    summarize(
+      draftFromRule(rule),
+      labelsFor(rule.subject_type, vocabularies[rule.subject_type], { tagNames, userNames, cardNames }),
+      i18n.language,
+    );
 
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rules.filter(MATCHES[s]).length])) as Record<Status, number>;
   const typeOptions = [...new Set(rules.map((r) => r.subject_type))];

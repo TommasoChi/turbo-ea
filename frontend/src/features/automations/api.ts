@@ -15,12 +15,13 @@ export const vocabularyPath = (type: string) => `${BASE}/vocabulary?type=${encod
 
 export const rulesPath = `${BASE}/rules`;
 export const listRules = () => api.get<AutomationRule[]>(rulesPath);
-export const getRule = (id: string) => api.get<AutomationRule>(`${BASE}/rules/${id}`);
+export const rulePath = (id: string) => `${BASE}/rules/${id}`;
+export const getRule = (id: string) => api.get<AutomationRule>(rulePath(id));
 export const createRule = (draft: AutomationRuleDraft) =>
   api.post<AutomationRule>(`${BASE}/rules`, draft);
 export const updateRule = (id: string, draft: AutomationRuleDraft) =>
-  api.put<AutomationRule>(`${BASE}/rules/${id}`, draft);
-export const deleteRule = (id: string) => api.delete<void>(`${BASE}/rules/${id}`);
+  api.put<AutomationRule>(rulePath(id), draft);
+export const deleteRule = (id: string) => api.delete<void>(rulePath(id));
 export const setEnabled = (id: string, enabled: boolean) =>
   api.post<AutomationRule>(`${BASE}/rules/${id}/enabled`, { enabled });
 export const startTestRun = (id: string) => api.post<AutomationJob>(`${BASE}/rules/${id}/test-run`);

@@ -1,7 +1,28 @@
 import { describe, it, expect } from "vitest";
 import type { AutomationRule, AutomationRuleDraft } from "@/types";
-import { clearForTypeChange, clientProblems, draftFromRule, emptyDraft, toPayload, valueKind } from "./ruleModel";
+import {
+  clearForTypeChange,
+  clientProblems,
+  draftFromRule,
+  emptyDraft,
+  operatorsFor,
+  toPayload,
+  valueKind,
+} from "./ruleModel";
 import { vocabularyFixture as vocab } from "./vocabularyFixture";
+
+describe("operatorsFor", () => {
+  it("lists the operators of the field's type", () => {
+    expect(operatorsFor(vocab, "data_quality")).toEqual(vocab.operators.number);
+  });
+  it("lists the change operators of the field a change row watches", () => {
+    expect(operatorsFor(vocab, "change.data_quality")).toEqual(vocab.change_operators.number);
+  });
+  it("lists none for a field the vocabulary does not know", () => {
+    expect(operatorsFor(vocab, "nope")).toEqual([]);
+    expect(operatorsFor(vocab, "")).toEqual([]);
+  });
+});
 
 const valid = (over: Partial<AutomationRuleDraft> = {}): AutomationRuleDraft => ({
   ...emptyDraft("Application"),
@@ -209,5 +230,14 @@ describe("clientProblems", () => {
     const d = rows({ field: "name", op: "is", value: "x" });
     expect(clientProblems(d, null)).toEqual([]);
     expect(clientProblems(valid({ name: "" }), null).map((p) => p.code)).toEqual(["name_required"]);
+  });
+});
+
+describe("clientProblems without a card type", () => {
+  it("asks for the card type on the field that holds it", () => {
+    expect(codes(valid({ subject_type: "" }))).toContainEqual(["card_type_unknown", "subject_type"]);
+  });
+  it("does not once a type is chosen", () => {
+    expect(codes(valid()).map(([code]) => code)).not.toContain("card_type_unknown");
   });
 });

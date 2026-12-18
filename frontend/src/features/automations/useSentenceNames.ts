@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/api/client";
 import { fetchCardsByIdsLenient } from "@/api/cardsByIds";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { useMetamodel } from "@/hooks/useMetamodel";
+import { useFieldLabel, useOptionLabel, useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import type {
   AutomationConditionGroup,
   AutomationRule,
@@ -13,8 +15,11 @@ import type {
   TranslationMap,
 } from "@/types";
 import { getVocabulary } from "./api";
-import { isGroup, valueKind } from "./ruleModel";
+import { isGroup, isHiddenCard, valueKind } from "./ruleModel";
+import type { SummaryLabels } from "./summary";
 
+/** What a sentence's names depend on: the card type and what the conditions and actions point at. */
+type RuleRefs = Pick<AutomationRule, "subject_type" | "conditions" | "actions">;
 type Names = Record<string, string>;
 interface RefIds {
   users: Set<string>;
@@ -42,13 +47,14 @@ function conditionRefs(group: AutomationConditionGroup, vocabulary: AutomationVo
     if (isGroup(m)) conditionRefs(m, vocabulary, out);
     else if (vocabulary && m.value) {
       const bucket = CONDITION_REF_KINDS[valueKind(vocabulary, m.field, m.op)];
-      if (bucket) ids(m.value).forEach((i) => out[bucket].add(i));
+      // A hidden card is a token, not an id: it has no name to look up.
+      if (bucket) ids(m.value).filter((i) => !isHiddenCard(i)).forEach((i) => out[bucket].add(i));
     }
   }
 }
 
 /** Every user, tag and card id a rule's conditions and actions point at. */
-function collectRefs(rule: AutomationRule, vocabulary: AutomationVocabulary | undefined, out: RefIds) {
+function collectRefs(rule: RuleRefs, vocabulary: AutomationVocabulary | undefined, out: RefIds) {
   actionRefs(rule.actions, out);
   conditionRefs(rule.conditions, vocabulary, out);
 }
@@ -139,6 +145,61 @@ export function fieldNamesFor(input: FieldNameInput) {
   return { fieldNames, optionNames };
 }
 
+/**
+ * Everything that words a rule's sentence and names its fields, from the metamodel: one place for the rules
+ * list and the editor. Roles, subtypes and relation verbs are named for the rule's own card type: two types
+ * may share a subtype key, and a relation type read from its target end takes its reverse verb. A type no
+ * longer in the metamodel reads as a neutral phrase, never as its key.
+ */
+export function useSentenceLabels() {
+  const { t, i18n } = useTranslation("automations");
+  const { types, relationTypes } = useMetamodel();
+  const typeLabel = useTypeLabel();
+  const relationLabel = useRelationLabel();
+  const subtypeLabel = useSubtypeLabel();
+  const optionLabel = useOptionLabel();
+  const fieldLabel = useFieldLabel();
+
+  const typeNames = useMemo(
+    () => Object.fromEntries(types.map((ty) => [ty.key, typeLabel(ty)])),
+    [types, typeLabel],
+  );
+  const typeName = (key: string) => typeNames[key] ?? t("list.unknownType");
+
+  const labelsFor = (
+    subject: string,
+    vocabulary: AutomationVocabulary | undefined,
+    refs: Pick<SummaryLabels, "tagNames" | "userNames" | "cardNames">,
+  ): SummaryLabels => {
+    const type = types.find((k) => k.key === subject);
+    const verb = (r: (typeof relationTypes)[number]) =>
+      relationLabel(r, r.target_type_key === subject && r.source_type_key !== subject);
+    const roleNames = Object.fromEntries((type?.stakeholder_roles ?? []).map((r) => [r.key, optionLabel(r)]));
+    const relationNames = Object.fromEntries(relationTypes.map((r) => [r.key, verb(r)]));
+    const bound = (key: string, values?: Record<string, string | number>) => t(key, values) as string;
+    return {
+      t: bound,
+      vocabulary,
+      typeNames,
+      roleNames,
+      subtypeNames: Object.fromEntries((type?.subtypes ?? []).map((s) => [s.key, subtypeLabel(s)])),
+      relationNames,
+      ...fieldNamesFor({
+        type,
+        vocabulary,
+        roleNames,
+        relationNames,
+        label: { field: fieldLabel, option: optionLabel, subtype: subtypeLabel },
+        t: bound,
+        exists: (key) => i18n.exists(key, { ns: "automations" }),
+      }),
+      ...refs,
+    };
+  };
+
+  return { typeNames, typeName, labelsFor };
+}
+
 const sorted = (s: Set<string>) => [...s].sort().join(",");
 
 const named = (wanted: Set<string>, fetched: Names, phrase: string): Names =>
@@ -150,7 +211,7 @@ const named = (wanted: Set<string>, fetched: Names, phrase: string): Names =>
  * only when its own ids change; an id nobody can name reads as a neutral phrase, added at render time,
  * never as the id.
  */
-export function useSentenceNames(rules: AutomationRule[]) {
+export function useSentenceNames(rules: RuleRefs[]) {
   const { t } = useTranslation("automations");
   const [vocabularies, setVocabularies] = useState<Record<string, AutomationVocabulary>>({});
   const [failed, setFailed] = useState(false);

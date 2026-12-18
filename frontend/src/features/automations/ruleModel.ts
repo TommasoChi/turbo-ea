@@ -25,6 +25,9 @@ const DEFAULT_LIMITS: AutomationVocabulary["limits"] = {
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
+/** A card id the caller may not read arrives as `hidden:<token>`; it is never looked up and goes back unchanged. */
+export const isHiddenCard = (v: unknown): v is string => typeof v === "string" && v.startsWith("hidden:");
+
 export function isGroup(
   m: AutomationConditionRow | AutomationConditionGroup,
 ): m is AutomationConditionGroup {
@@ -93,6 +96,11 @@ function resolveField(vocab: AutomationVocabulary, path: string): ResolvedField 
   if (!field) return null;
   const operators = change ? (vocab.change_operators[field.type] ?? []) : (vocab.operators[field.type] ?? []);
   return { field, operators, type: field.type };
+}
+
+/** The operators a row's field offers: none for a field the vocabulary does not list. */
+export function operatorsFor(vocab: AutomationVocabulary, path: string): string[] {
+  return resolveField(vocab, path)?.operators ?? [];
 }
 
 export type ValueKind =
@@ -237,6 +245,7 @@ export function clientProblems(
   const name = draft.name.trim();
   if (!name) add("name_required", "name");
   else if (name.length > limits.name_length) add("name_too_long", "name", { max: limits.name_length });
+  if (!draft.subject_type) add("card_type_unknown", "subject_type");
   if (draft.trigger.kind === "schedule" && !String(draft.trigger.cron ?? "").trim()) {
     add("cron_required", "trigger.cron");
   }

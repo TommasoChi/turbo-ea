@@ -1,0 +1,81 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AutomationProblem } from "@/types";
+import PlainWordsPanel from "./PlainWordsPanel";
+
+const problem = (code: string, path: string, params: Record<string, unknown> = {}): AutomationProblem => ({
+  code,
+  path,
+  params,
+});
+
+const scrollIntoView = vi.fn();
+
+function renderPanel(problems: AutomationProblem[]) {
+  render(
+    <>
+      <PlainWordsPanel sentence="When a card is created, in every case, then stop here." problems={problems} />
+      <div data-problem-path="name">
+        <input aria-label="Rule name" />
+      </div>
+      <div data-problem-path="conditions.members[0]">
+        <button type="button">row controls</button>
+      </div>
+      <div data-problem-path="actions" tabIndex={-1} data-testid="then" />
+    </>,
+  );
+}
+
+describe("PlainWordsPanel", () => {
+  beforeEach(() => {
+    scrollIntoView.mockClear();
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+
+  it("shows the sentence", () => {
+    renderPanel([]);
+    expect(screen.getByText("When a card is created, in every case, then stop here.")).toBeInTheDocument();
+  });
+
+  it("says nothing is left to fix", () => {
+    renderPanel([]);
+    expect(screen.getByText("Nothing to fix so far.")).toBeInTheDocument();
+  });
+
+  it("counts the things to fix and words each one", () => {
+    renderPanel([problem("name_required", "name"), problem("too_many_actions", "actions", { max: 25 })]);
+    expect(screen.getByText("2 things to fix")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Give the rule a name." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "A rule has at most 25 actions." })).toBeInTheDocument();
+  });
+
+  it("uses the singular for one", () => {
+    renderPanel([problem("name_required", "name")]);
+    expect(screen.getByText("1 thing to fix")).toBeInTheDocument();
+  });
+
+  it("words a code it does not know as a neutral problem", () => {
+    renderPanel([problem("from_a_newer_server", "name")]);
+    expect(screen.getByRole("button", { name: "This rule has a problem." })).toBeInTheDocument();
+  });
+
+  it("scrolls to the field a problem names and focuses it", async () => {
+    renderPanel([problem("name_required", "name")]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Give the rule a name." }));
+    expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("falls back to the row around a field it cannot find", async () => {
+    renderPanel([problem("condition_value_required", "conditions.members[0].value")]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "A condition needs a value." }));
+    expect(screen.getByRole("button", { name: "row controls" })).toHaveFocus();
+  });
+
+  it("focuses a step itself when it holds no control", async () => {
+    renderPanel([problem("actions_required", "actions")]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Add at least one action." }));
+    expect(screen.getByTestId("then")).toHaveFocus();
+  });
+});

@@ -6,13 +6,14 @@
  */
 import type {
   AutomationAction,
+  AutomationCardRef,
   AutomationConditionGroup,
   AutomationConditionRow,
   AutomationRuleDraft,
   AutomationVocabulary,
 } from "@/types";
 import { parseIsoDate, toIsoDate } from "@/lib/dates";
-import { isGroup, valueKind } from "./ruleModel";
+import { isGroup, isHiddenCard, valueKind } from "./ruleModel";
 import { fromCron, type ScheduleForm } from "./schedule";
 
 type Values = Record<string, string | number>;
@@ -40,6 +41,7 @@ export interface SummaryLabels {
 type Ctx = SummaryLabels & { locale: string };
 
 const missing = (l: Ctx) => l.t("sum.missing");
+const hiddenCard = (l: Ctx) => l.t("names.hiddenCard");
 const quote = (l: Ctx, v: unknown) => l.t("sum.quote", { v: String(v) });
 /** A key built from data: one the table does not hold reads as the missing text. */
 const tOr = (l: Ctx, key: string, values: Values = {}) =>
@@ -81,7 +83,8 @@ const VALUE_RENDERERS: Record<string, ValueRenderer> = {
     fold(l, "sum.list", list(row.value).map((k) => quote(l, tOr(l, `common:lifecycle.${String(k)}`)))),
   tags: (row, l) => quotedNames(l, row.value, l.tagNames),
   user: (row, l) => quotedNames(l, row.value, l.userNames),
-  cards: (row, l) => quotedNames(l, row.value, l.cardNames),
+  cards: (row, l) =>
+    fold(l, "sum.list", list(row.value).map((k) => quote(l, isHiddenCard(k) ? hiddenCard(l) : nameOf(l, l.cardNames, k)))),
   date: (row, l) => quote(l, dateOnly(row.value, l)),
 };
 const KIND_ALIASES: Record<string, string> = { option: "options", phase: "phases", card: "cards" };
@@ -153,7 +156,7 @@ function groupText(group: AutomationConditionGroup, l: Ctx): string {
   return fold(l, group.mode === "any" ? "sum.or" : "sum.and", parts);
 }
 
-type Ref = { kind?: string; user_id?: string; role?: string; card_id?: string; relation_type?: string };
+type Ref = Partial<AutomationCardRef> & { user_id?: string; role?: string };
 
 function personText(ref: unknown, l: Ctx): string {
   const r = ref as Ref | null | undefined;
@@ -167,7 +170,7 @@ function personText(ref: unknown, l: Ctx): string {
 function cardText(ref: unknown, l: Ctx): string {
   const r = ref as Ref | null | undefined;
   if (!r?.kind) return missing(l);
-  if (r.kind === "card") return quote(l, nameOf(l, l.cardNames, r.card_id));
+  if (r.kind === "card") return quote(l, r.hidden ? hiddenCard(l) : nameOf(l, l.cardNames, r.card_id));
   if (r.kind === "related") {
     return l.t("sum.relatedVia", { relation: quote(l, nameOf(l, l.relationNames, r.relation_type)) });
   }

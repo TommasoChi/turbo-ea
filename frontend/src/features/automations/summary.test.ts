@@ -115,6 +115,28 @@ describe("summarize", () => {
     expect(s).toContain("set the parent to «Billing»");
     expect(s).toContain("add the relation «uses» to the card related through «uses»");
   });
+  it("words a hidden card in a condition as a neutral phrase, alone or among others", () => {
+    const vocabulary: AutomationVocabulary = {
+      ...vocabularyFixture,
+      fields: [...vocabularyFixture.fields, { path: "parent_id", type: "card", group: "card", source: "builtin" }],
+    };
+    const l = labels({ vocabulary });
+    expect(summarize(conds({ field: "parent_id", op: "is", value: "hidden:t1" }), l)).toContain(
+      "Parent is «A card you cannot see»",
+    );
+    expect(summarize(conds({ field: "parent_id", op: "is_one_of", value: ["c1", "hidden:t2"] }), l)).toContain(
+      "«Billing», «A card you cannot see»",
+    );
+    expect(summarize(conds({ field: "parent_id", op: "is", value: "hidden:t1" }), l)).not.toContain("t1");
+  });
+
+  it("words an action's hidden card reference as the same neutral phrase", () => {
+    const d = draft({ actions: [{ kind: "set_parent", target: { kind: "card", hidden: "tok9" } }] });
+    const s = summarize(d, labels());
+    expect(s).toContain("set the parent to «A card you cannot see»");
+    expect(s).not.toContain("tok9");
+  });
+
   it("renders each phase, range and day count", () => {
     const d = draft({
       conditions: {
