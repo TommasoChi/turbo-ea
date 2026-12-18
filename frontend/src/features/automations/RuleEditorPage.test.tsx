@@ -50,6 +50,8 @@ function renderEditor(route = EDIT, ...permissions: string[]) {
     <>
       <RuleEditorPage />
       <Link to="/elsewhere">leave</Link>
+      <Link to="/admin/automations/rules/new">go-new</Link>
+      <Link to="/admin/automations/rules/r2">go-r2</Link>
     </>
   );
   return renderWithProviders(page, {
@@ -162,13 +164,126 @@ describe("RuleEditorPage", () => {
   });
 
   it("is read-only without the manage permission", async () => {
-    renderEditor(EDIT, "automations.view");
+    const hidden = { field: "name", op: "is", value: "x" };
+    mockApi.on("get", "/automations/rules/r1", { ...RULE, conditions: { mode: "all", members: [hidden] } });
+    const { user } = renderEditor(EDIT, "automations.view");
     const name = await nameBox();
     expect(name).toBeDisabled();
+    // The If step has rendered before anything is said about what it lacks.
+    expect(await screen.findByRole("group", { name: "Conditions" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Card type" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("button", { name: "Add condition" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove condition" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.getByRole("textbox", { name: "Description" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Act once per card" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Check again every night" })).toBeDisabled();
+  });
+
+  it("titles the page by what it does", async () => {
+    const { unmount } = renderEditor();
+    expect(await screen.findByRole("heading", { level: 1, name: "Edit rule" })).toBeInTheDocument();
+    unmount();
+    renderEditor("/admin/automations/rules/new");
+    expect(await screen.findByRole("heading", { level: 1, name: "New rule" })).toBeInTheDocument();
+  });
+
+  it("keeps the problems of the parts it did not touch when something else is edited", async () => {
+    mockApi.on("get", "/automations/rules/r1", {
+      ...RULE,
+      problems: [
+        { code: "cron_invalid", path: "trigger.cron", params: {} },
+        { code: "name_too_long", path: "name", params: { max: 100 } },
+      ],
+    });
+    const { user } = renderEditor();
+    expect(await screen.findByText("2 things to fix")).toBeInTheDocument();
+    await user.type(await nameBox(), "!");
+    expect(await screen.findByText("1 thing to fix")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "The schedule is not valid." })).toBeInTheDocument();
+  });
+
+  it("sends the conditions as field, comparison and value only", async () => {
+    const row = { field: "name", op: "is", value: "a" };
+    mockApi.on("get", "/automations/rules/r1", { ...RULE, conditions: { mode: "all", members: [row] } });
+    mockApi.on("put", "/automations/rules/r1", (_p, body) => ({ ...RULE, ...(body as object) }));
+    const { user } = renderEditor();
+    await user.type(await screen.findByRole("textbox", { name: "Value" }), "b");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("The rule was saved.");
+    const sent = mockApi.callsOf("put", "/automations/rules/r1")[0].body as { conditions: { members: object[] } };
+    expect(sent.conditions.members).toEqual([{ field: "name", op: "is", value: "ab" }]);
+    expect(Object.keys(sent.conditions.members[0]).sort()).toEqual(["field", "op", "value"]);
+  });
+
+  it("opens More options and focuses the field a folded problem names", async () => {
+    mockApi.on("get", "/automations/rules/r1", {
+      ...RULE,
+      problems: [{ code: "name_too_long", path: "description", params: { max: 5 } }],
+    });
+    const { user } = renderEditor();
+    expect(screen.queryByRole("textbox", { name: "Description" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "The name is longer than 5 characters." }));
+    expect(await screen.findByRole("textbox", { name: "Description" })).toHaveFocus();
+  });
+
+  it("falls back to the page heading for a problem nothing on the page answers to", async () => {
+    mockApi.on("get", "/automations/rules/r1", {
+      ...RULE,
+      problems: [{ code: "rule_not_object", path: "", params: {} }],
+    });
+    const { user } = renderEditor();
+    await user.click(await screen.findByRole("button", { name: "The rule is not written correctly." }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("points a refused save at the list instead of repeating the server's words", async () => {
+    mockApi.fail("put", "/automations/rules/r1", 422, {
+      problems: [
+        { code: "cron_invalid", path: "trigger.cron", params: {} },
+        { code: "name_required", path: "name", params: {} },
+      ],
+    });
+    const { user } = renderEditor();
+    await user.type(await nameBox(), "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("The rule was not saved: 2 things to fix.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a bare list", [{ code: "cron_invalid", path: "trigger.cron", params: {} }]],
+    ["a doubly nested one", { detail: { problems: [{ code: "cron_invalid", path: "trigger.cron", params: {} }] } }],
+    ["a text", "boom"],
+  ])("lists no problems for %s", async (_label, detail) => {
+    mockApi.fail("put", "/automations/rules/r1", 422, detail);
+    const { user } = renderEditor();
+    await user.type(await nameBox(), "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Could not save the rule/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "The schedule is not valid." })).toBeNull();
+  });
+
+  it("shows a blank form on /new after a rule's page, and no other rule's draft under a new id", async () => {
+    const { user } = renderEditor();
+    expect(await nameBox()).toHaveValue("Application without an owner");
+    await user.click(screen.getByRole("link", { name: "go-new" }));
+    expect(await nameBox()).toHaveValue("");
+    mockApi.on("get", "/automations/rules/r2", { ...RULE, id: "r2", name: "Second" });
+    await user.click(screen.getByRole("link", { name: "go-r2" }));
+    expect(await screen.findByRole("textbox", { name: "Rule name", hidden: false })).toHaveValue("Second");
+  });
+
+  it("keeps 'The rule was saved.' on screen across the move to the new rule's own page", async () => {
+    mockApi.on("post", "/automations/rules", (_p, body) => ({ ...RULE, ...(body as object), id: "r1" }));
+    const { user } = renderEditor("/admin/automations/rules/new");
+    await user.type(await nameBox(), "My rule");
+    await user.click(screen.getByRole("combobox", { name: "Card type" }));
+    await user.click(screen.getByRole("option", { name: "Application" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("Application without an owner"));
+    expect(screen.getByText("The rule was saved.")).toBeInTheDocument();
   });
 
   it("asks before leaving with unsaved changes, and stays when declined", async () => {

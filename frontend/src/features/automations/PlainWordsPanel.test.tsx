@@ -23,6 +23,9 @@ function renderPanel(problems: AutomationProblem[]) {
         <button type="button">row controls</button>
       </div>
       <div data-problem-path="actions" tabIndex={-1} data-testid="then" />
+      <h1 data-problem-fallback tabIndex={-1}>
+        Rule
+      </h1>
     </>,
   );
 }
@@ -71,6 +74,23 @@ describe("PlainWordsPanel", () => {
     renderPanel([problem("condition_value_required", "conditions.members[0].value")]);
     await userEvent.setup().click(screen.getByRole("button", { name: "A condition needs a value." }));
     expect(screen.getByRole("button", { name: "row controls" })).toHaveFocus();
+  });
+
+  it.each([
+    ["a path with a quote in it", 'na"me]'],
+    ["a path no field answers to", "options.nothing"],
+    ["an empty path", ""],
+  ])("falls back to the page heading for %s", async (_label, path) => {
+    renderPanel([problem("rule_not_object", path)]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "The rule is not written correctly." }));
+    expect(screen.getByRole("heading", { name: "Rule" })).toHaveFocus();
+  });
+
+  it("hands the path to the page when it asks to take the click", async () => {
+    const onFocusPath = vi.fn();
+    render(<PlainWordsPanel sentence="s" problems={[problem("name_required", "name")]} onFocusPath={onFocusPath} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Give the rule a name." }));
+    expect(onFocusPath).toHaveBeenCalledWith("name");
   });
 
   it("focuses a step itself when it holds no control", async () => {

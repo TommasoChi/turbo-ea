@@ -74,12 +74,13 @@ export function toPayload(draft: AutomationRuleDraft): AutomationRuleDraft {
   return { ...pick(draft), name: draft.name.trim() };
 }
 
-/** A new card type invalidates the trigger, the conditions and the actions; name and description stay. */
+/** A new card type invalidates the conditions, the actions and a trigger's relation type; everything else stays. */
 export function clearForTypeChange(draft: AutomationRuleDraft): AutomationRuleDraft {
   return {
-    ...emptyDraft(draft.subject_type),
-    name: draft.name,
-    description: draft.description,
+    ...draft,
+    trigger: { ...draft.trigger, relation_type: undefined },
+    conditions: { mode: "all", members: [] },
+    actions: [],
   };
 }
 

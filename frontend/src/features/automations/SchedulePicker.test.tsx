@@ -39,6 +39,19 @@ describe("SchedulePicker", () => {
     expect(screen.getByTestId("cron")).toHaveTextContent("0 7 * * 1");
   });
 
+  it("puts the number back when an emptied field loses focus, so the form never contradicts the schedule", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="30 6 * * *" />);
+    for (const name of ["Hour (UTC)", "Minute"]) {
+      const field = screen.getByRole("textbox", { name });
+      await user.clear(field);
+      await user.tab();
+    }
+    expect(screen.getByRole("textbox", { name: "Hour (UTC)" })).toHaveValue("6");
+    expect(screen.getByRole("textbox", { name: "Minute" })).toHaveValue("30");
+    expect(screen.getByTestId("cron")).toHaveTextContent("30 6 * * *");
+  });
+
   it("shows the next run in local time and in UTC", () => {
     render(<Harness initial="0 7 * * 1" />);
     expect(screen.getByText(/^Next run: .+ \(07:00 UTC\)$/)).toBeInTheDocument();

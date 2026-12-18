@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
@@ -8,6 +8,7 @@ import TextField from "@mui/material/TextField";
 import CardPicker, { type CardOption } from "@/components/CardPicker";
 import TagPicker from "@/components/TagPicker";
 import UserMultiSelect, { fetchUserOptions, type UserOption } from "@/components/UserMultiSelect";
+import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { PHASES } from "@/lib/lifecyclePhases";
 import type { TagGroup } from "@/types";
 import NumberField from "./NumberField";
@@ -79,9 +80,9 @@ function ChoiceInput({ label, multiple, value, onChange, disabled, error, choice
 
 function BetweenInput({ value, onChange, disabled, error }: Pick<Props, "value" | "onChange" | "disabled" | "error">) {
   const { t } = useTranslation("automations");
-  const [bounds, setBounds] = useState<(number | "")[]>(
-    Array.isArray(value) ? value.map((n) => (typeof n === "number" ? n : "")) : ["", ""],
-  );
+  // A half-filled range is not a value, so those bounds live here; a whole range is read from the value.
+  const [typed, setBounds] = useState<(number | "")[]>(["", ""]);
+  const bounds = Array.isArray(value) ? value.map((n) => (typeof n === "number" ? n : "")) : typed;
   const set = (i: number) => (n: number | "") => {
     const next = bounds.map((b, j) => (j === i ? n : b));
     setBounds(next);
@@ -90,25 +91,30 @@ function BetweenInput({ value, onChange, disabled, error }: Pick<Props, "value" 
   };
   return (
     <Box sx={{ display: "flex", gap: 1 }}>
-      <NumberField label={t("value.from")} value={bounds[0]} onChange={set(0)} disabled={disabled} error={error} />
-      <NumberField label={t("value.to")} value={bounds[1]} onChange={set(1)} disabled={disabled} error={error} />
+      <NumberField size="small" label={t("value.from")} value={bounds[0]} onChange={set(0)} disabled={disabled} error={error} />
+      <NumberField size="small" label={t("value.to")} value={bounds[1]} onChange={set(1)} disabled={disabled} error={error} />
     </Box>
   );
 }
 
+const parseList = (text: string) => text.split(",").map((s) => s.trim()).filter(Boolean);
+
 function ListInput({ value, onChange, disabled, error }: Pick<Props, "value" | "onChange" | "disabled" | "error">) {
   const { t } = useTranslation("automations");
   const [raw, setRaw] = useState(strings(value).join(", "));
+  const held = strings(value);
+  // The typed text stays while it still says what the value holds (a trailing comma, spaces); otherwise the value wins.
+  const same = parseList(raw).join("\n") === held.join("\n");
   return (
     <TextField
       size="small"
       label={t("value.list")}
-      value={raw}
+      value={same ? raw : held.join(", ")}
       disabled={disabled}
       error={error}
       onChange={(e) => {
         setRaw(e.target.value);
-        onChange(e.target.value.split(",").map((s) => s.trim()).filter(Boolean));
+        onChange(parseList(e.target.value));
       }}
     />
   );
@@ -119,17 +125,14 @@ function UserInput({ value, onChange, disabled }: Pick<Props, "value" | "onChang
   const { t } = useTranslation("automations");
   const [picked, setPicked] = useState<UserOption | null>(null);
   const id = typeof value === "string" ? value : "";
-  useEffect(() => {
-    if (!id || picked?.id === id) return;
-    let live = true;
-    fetchUserOptions().then(
-      (users) => live && setPicked(users.find((u) => u.id === id) ?? null),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [id, picked?.id]);
+  useAbortableEffect(
+    async ({ isCurrent }) => {
+      if (!id || picked?.id === id) return;
+      const users = await fetchUserOptions().catch(() => null);
+      if (users && isCurrent()) setPicked(users.find((u) => u.id === id) ?? null);
+    },
+    [id, picked?.id],
+  );
   return (
     <UserMultiSelect
       label={t("value.person")}
@@ -215,9 +218,9 @@ export default function ValueInput(props: Props) {
     case "date":
       return <TextField size="small" type="date" label={t("value.date")} disabled={disabled} error={error} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
     case "number":
-      return <NumberField label={t("value.number")} {...common} />;
+      return <NumberField size="small" label={t("value.number")} {...common} />;
     case "int":
-      return <NumberField integer min={0} label={t(unit === "count" ? "value.count" : "value.days")} {...common} />;
+      return <NumberField size="small" integer min={0} label={t(unit === "count" ? "value.count" : "value.days")} {...common} />;
     case "between":
       return <BetweenInput {...common} />;
     case "boolean":

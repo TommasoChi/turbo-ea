@@ -65,6 +65,39 @@ describe("WhenStep", () => {
     });
   });
 
+  it("keeps the trigger, the options and the on state when the type change is confirmed", async () => {
+    const options = { once_per_subject: false, reconcile: false };
+    const { onChange, user } = setup(
+      filled({
+        enabled: true,
+        options,
+        trigger: { kind: "schedule", cron: "0 7 * * 1" },
+        actions: [{ kind: "stop" }],
+      }),
+    );
+    await pickType(user, "IT Component");
+    await user.click(await screen.findByRole("button", { name: "Change the type" }));
+    const next = onChange.mock.calls[0][0] as AutomationRuleDraft;
+    expect(next.trigger).toEqual({ kind: "schedule", cron: "0 7 * * 1" });
+    expect(next.enabled).toBe(true);
+    expect(next.options).toEqual(options);
+    expect(next.actions).toEqual([]);
+  });
+
+  it("drops only the relation type of a relation trigger when the type change is confirmed", async () => {
+    const { onChange, user } = setup(
+      filled({ trigger: { kind: "relation.created", relation_type: "uses" }, actions: [{ kind: "stop" }] }),
+    );
+    await pickType(user, "IT Component");
+    await user.click(await screen.findByRole("button", { name: "Change the type" }));
+    expect((onChange.mock.calls[0][0] as AutomationRuleDraft).trigger).toEqual({ kind: "relation.created" });
+  });
+
+  it("keeps a trigger the vocabulary does not list, under a neutral name", async () => {
+    setup(filled({ trigger: { kind: "thing.happened" } }));
+    expect(screen.getByRole("combobox", { name: "It starts" })).toHaveTextContent("When something happens");
+  });
+
   it("asks when only actions would be lost", async () => {
     const { onChange, user } = setup(filled({ actions: [{ kind: "stop" }] }));
     await pickType(user, "IT Component");

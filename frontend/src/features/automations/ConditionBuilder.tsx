@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -19,6 +19,8 @@ import ValueInput from "./ValueInput";
 
 type ConditionNames = Pick<SummaryLabels, "fieldNames" | "optionNames" | "tagNames" | "userNames" | "cardNames">;
 
+type Member = AutomationConditionRow | AutomationConditionGroup;
+
 interface Context {
   vocabulary: AutomationVocabulary;
   names: ConditionNames;
@@ -26,14 +28,19 @@ interface Context {
   /** A watched change only works when the rule starts on an update. */
   triggerKind: string;
   disabled?: boolean;
-  /** Called with nothing, just before a filled row or group is removed: the root keeps the Undo snapshot. */
-  onFilledRemoved: () => void;
+  /** Called just before a filled row or group is removed: the root keeps what it needs to put it back. */
+  onFilledRemoved: (removed: Member, parentPath: string, index: number) => void;
+  /** Called with the place a row or group was removed from: focus goes there once it has rendered. */
+  onRemoved: (parentPath: string, index: number) => void;
+  /** A key that follows a row through every edit, so what a row shows is its own. */
+  keyOf: (member: Member) => string;
+  /** The row that replaces another keeps the other's key. */
+  inherit: (from: Member, to: Member) => void;
 }
 
 const CHANGE = "change.";
 const BLANK_ROW: AutomationConditionRow = { field: "", op: "", value: "" };
-const isFilled = (m: AutomationConditionRow | AutomationConditionGroup): boolean =>
-  isGroup(m) ? m.members.length > 0 : m.field !== "";
+const isFilled = (m: Member): boolean => (isGroup(m) ? m.members.length > 0 : m.field !== "");
 
 interface FieldOption {
   path: string;
@@ -148,13 +155,16 @@ function GroupEditor({ group, path, depth, ctx, onChange, onRemove }: {
   const { limits } = ctx.vocabulary;
   const full = group.members.length >= limits.max_members;
   const canNest = depth + 1 < limits.max_depth;
-  const setMember = (i: number, m: AutomationConditionRow | AutomationConditionGroup) =>
+  const setMember = (i: number, m: Member) => {
+    ctx.inherit(group.members[i], m);
     onChange({ ...group, members: group.members.map((x, j) => (j === i ? m : x)) });
+  };
   const removeMember = (i: number) => {
-    if (isFilled(group.members[i])) ctx.onFilledRemoved();
+    if (isFilled(group.members[i])) ctx.onFilledRemoved(group.members[i], path, i);
+    ctx.onRemoved(path, i);
     onChange({ ...group, members: group.members.filter((_, j) => j !== i) });
   };
-  const add = (m: AutomationConditionRow | AutomationConditionGroup) => onChange({ ...group, members: [...group.members, m] });
+  const add = (m: Member) => onChange({ ...group, members: [...group.members, m] });
 
   return (
     <Box
@@ -195,16 +205,16 @@ function GroupEditor({ group, path, depth, ctx, onChange, onRemove }: {
       {group.members.map((m, i) => {
         const here = `${path}.members[${i}]`;
         return isGroup(m) ? (
-          <GroupEditor key={here} group={m} path={here} depth={depth + 1} ctx={ctx} onChange={(g) => setMember(i, g)} onRemove={() => removeMember(i)} />
+          <GroupEditor key={ctx.keyOf(m)} group={m} path={here} depth={depth + 1} ctx={ctx} onChange={(g) => setMember(i, g)} onRemove={() => removeMember(i)} />
         ) : (
-          <div key={here} data-problem-path={here}>
+          <div key={ctx.keyOf(m)} data-problem-path={here}>
             <RowEditor row={m} path={here} ctx={ctx} onChange={(r) => setMember(i, r)} onRemove={() => removeMember(i)} />
           </div>
         );
       })}
       {!ctx.disabled && (
         <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-          <Button size="small" startIcon={<Glyph icon="add" />} disabled={full} onClick={() => add({ ...BLANK_ROW })}>
+          <Button size="small" data-add-for={path} startIcon={<Glyph icon="add" />} disabled={full} onClick={() => add({ ...BLANK_ROW })}>
             {t("conditions.add")}
           </Button>
           {canNest && (
@@ -219,23 +229,75 @@ function GroupEditor({ group, path, depth, ctx, onChange, onRemove }: {
   );
 }
 
-interface Props extends Omit<Context, "onFilledRemoved"> {
+interface Props extends Omit<Context, "onFilledRemoved" | "onRemoved" | "keyOf" | "inherit"> {
   group: AutomationConditionGroup;
   onChange: (group: AutomationConditionGroup) => void;
+}
+
+const indicesOf = (path: string) => [...path.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+
+/** Puts a removed row or group back at its index in the group it came from; the end of the root when that group is gone. */
+function insertAt(root: AutomationConditionGroup, parentPath: string, index: number, member: Member): AutomationConditionGroup {
+  const put = (g: AutomationConditionGroup, rest: number[]): AutomationConditionGroup | null => {
+    if (!rest.length) {
+      const at = Math.min(index, g.members.length);
+      return { ...g, members: [...g.members.slice(0, at), member, ...g.members.slice(at)] };
+    }
+    const child = g.members[rest[0]];
+    const inner = child && isGroup(child) ? put(child, rest.slice(1)) : null;
+    return inner && { ...g, members: g.members.map((m, j) => (j === rest[0] ? inner : m)) };
+  };
+  return put(root, indicesOf(parentPath)) ?? { ...root, members: [...root.members, member] };
+}
+
+interface Removed {
+  member: Member;
+  parentPath: string;
+  index: number;
 }
 
 /** The "If" step: an All / Any group of rows (field, operator, value) with one level of nested group. */
 export default function ConditionBuilder({ group, onChange, ...rest }: Props) {
   const { t } = useTranslation(["automations", "common"]);
-  // The whole condition as it was before the last removal: Undo puts it back.
-  const [undo, setUndo] = useState<AutomationConditionGroup | null>(null);
-  const ctx: Context = { ...rest, onFilledRemoved: () => setUndo(group) };
+  // The last removed row or group: Undo puts it back where it was, whatever was edited since.
+  const [undo, setUndo] = useState<Removed | null>(null);
+  const keys = useRef(new WeakMap<object, string>());
+  const counter = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<{ parentPath: string; index: number } | null>(null);
+  const keyOf = (m: Member) => {
+    let k = keys.current.get(m);
+    if (!k) {
+      k = `m${counter.current++}`;
+      keys.current.set(m, k);
+    }
+    return k;
+  };
+  const ctx: Context = {
+    ...rest,
+    keyOf,
+    inherit: (from, to) => keys.current.set(to, keyOf(from)),
+    onFilledRemoved: (member, parentPath, index) => setUndo({ member, parentPath, index }),
+    onRemoved: (parentPath, index) => {
+      focusAfter.current = { parentPath, index };
+    },
+  };
+  useEffect(() => {
+    const target = focusAfter.current;
+    if (!target || !box.current) return;
+    focusAfter.current = null;
+    const next = `[data-problem-path="${target.parentPath}.members[${target.index}]"]`;
+    const toFocus =
+      box.current.querySelector<HTMLElement>(`${next} [role="combobox"], ${next} button`) ??
+      box.current.querySelector<HTMLElement>(`[data-add-for="${target.parentPath}"]`);
+    toFocus?.focus();
+  });
   return (
-    <>
+    <div ref={box}>
       <GroupEditor group={group} path="conditions" depth={0} ctx={ctx} onChange={onChange} />
       <Snackbar
         open={!!undo}
-        autoHideDuration={8000}
+        autoHideDuration={12000}
         onClose={(_e, reason) => reason !== "clickaway" && setUndo(null)}
         message={t("conditions.removed")}
         action={
@@ -243,7 +305,7 @@ export default function ConditionBuilder({ group, onChange, ...rest }: Props) {
             color="inherit"
             size="small"
             onClick={() => {
-              if (undo) onChange(undo);
+              if (undo) onChange(insertAt(group, undo.parentPath, undo.index, undo.member));
               setUndo(null);
             }}
           >
@@ -251,6 +313,6 @@ export default function ConditionBuilder({ group, onChange, ...rest }: Props) {
           </Button>
         }
       />
-    </>
+    </div>
   );
 }

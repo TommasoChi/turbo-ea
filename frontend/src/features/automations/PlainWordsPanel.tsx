@@ -7,38 +7,20 @@ import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import Typography from "@mui/material/Typography";
 import type { AutomationProblem } from "@/types";
+import { focusField } from "./focusField";
 import Glyph from "./Glyph";
-
-const FOCUSABLE = 'input:not([type="hidden"]), textarea, [role="combobox"], button, [tabindex]';
-const LAST_SEGMENT = /(\.[^.[\]]+|\[\d+\])$/;
-
-/**
- * Scroll to the field a problem's path names and focus it. A path with no field of its own
- * (`conditions.members[0].value` of a row the page words as one) falls back to the closest part around it.
- */
-function focusField(path: string) {
-  for (let at = path; at; ) {
-    const el = document.querySelector<HTMLElement>(`[data-problem-path="${at}"]`);
-    if (el) {
-      const target = el.matches(FOCUSABLE) ? el : (el.querySelector<HTMLElement>(FOCUSABLE) ?? el);
-      target.scrollIntoView?.({ block: "center" });
-      target.focus();
-      return;
-    }
-    const parent = at.replace(LAST_SEGMENT, "");
-    at = parent === at ? "" : parent;
-  }
-}
 
 interface Props {
   /** The rule read as a sentence, built from the draft and the metamodel's own names. */
   sentence: string;
   /** What the client found and what the server last said, worded here and listed once. */
   problems: AutomationProblem[];
+  /** The page takes the click when it must prepare the field first (open a folded section); else the field is focused here. */
+  onFocusPath?: (path: string) => void;
 }
 
 /** The anchor of the editor: the rule in plain words, then what is still to fix, each item taking you to its field. */
-export default function PlainWordsPanel({ sentence, problems }: Props) {
+export default function PlainWordsPanel({ sentence, problems, onFocusPath = focusField }: Props) {
   const { t } = useTranslation("automations");
   return (
     <Card
@@ -61,7 +43,7 @@ export default function PlainWordsPanel({ sentence, problems }: Props) {
             </Typography>
             <List dense disablePadding>
               {problems.map((p, i) => (
-                <ListItemButton key={`${p.code}:${p.path}:${i}`} onClick={() => focusField(p.path)} sx={{ borderRadius: 1, alignItems: "flex-start" }}>
+                <ListItemButton key={`${p.code}:${p.path}:${i}`} onClick={() => onFocusPath(p.path)} sx={{ borderRadius: 1, alignItems: "flex-start" }}>
                   <ListItemIcon sx={{ minWidth: 28, mt: 0.5, color: "warning.dark" }}>
                     <Glyph icon="warning" size={18} />
                   </ListItemIcon>

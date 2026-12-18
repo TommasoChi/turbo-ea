@@ -39,7 +39,8 @@ export default function WhenStep({ draft, vocabulary, types, relations, onChange
   // The card type a person picked while the draft held work that a new type would clear.
   const [pending, setPending] = useState<string | null>(null);
   const { trigger } = draft;
-  const kinds = vocabulary?.triggers ?? [trigger.kind];
+  // A kind the vocabulary does not list stays on offer, named as "something happens", so the select never shows blank.
+  const kinds = [...new Set([...(vocabulary?.triggers ?? []), trigger.kind])];
   const typeOptions =
     !draft.subject_type || types.some((ty) => ty.key === draft.subject_type)
       ? types
@@ -52,7 +53,7 @@ export default function WhenStep({ draft, vocabulary, types, relations, onChange
     else onChange({ ...draft, subject_type: key, trigger: { ...trigger, relation_type: undefined } });
   };
   const confirmType = () => {
-    if (pending) onChange({ ...clearForTypeChange({ ...draft, subject_type: pending }), options: draft.options });
+    if (pending) onChange(clearForTypeChange({ ...draft, subject_type: pending }));
     setPending(null);
   };
   const pickKind = (kind: string) => onChange({ ...draft, trigger: kind === "schedule" ? { kind, cron: DEFAULT_CRON } : { kind } });
@@ -60,7 +61,7 @@ export default function WhenStep({ draft, vocabulary, types, relations, onChange
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
       <Box data-problem-path="subject_type">
-        <TextField select fullWidth size="small" label={t("when.cardType")} value={draft.subject_type} disabled={disabled} onChange={(e) => pickType(e.target.value)}>
+        <TextField select fullWidth label={t("when.cardType")} value={draft.subject_type} disabled={disabled} onChange={(e) => pickType(e.target.value)}>
           {typeOptions.map((ty) => (
             <MenuItem key={ty.key} value={ty.key}>
               {ty.label}
@@ -69,7 +70,7 @@ export default function WhenStep({ draft, vocabulary, types, relations, onChange
         </TextField>
       </Box>
       <Box data-problem-path="trigger.kind">
-        <TextField select fullWidth size="small" label={t("when.starts")} value={trigger.kind} disabled={disabled} onChange={(e) => pickKind(e.target.value)}>
+        <TextField select fullWidth label={t("when.starts")} value={trigger.kind} disabled={disabled} onChange={(e) => pickKind(e.target.value)}>
           {kinds.map((k) => (
             <MenuItem key={k} value={k}>
               {t(`trigger.${k.replace(".", "_")}`, { defaultValue: t("trigger.generic") })}
@@ -82,7 +83,6 @@ export default function WhenStep({ draft, vocabulary, types, relations, onChange
           <TextField
             select
             fullWidth
-            size="small"
             label={t("when.relation")}
             value={trigger.relation_type ?? ""}
             disabled={disabled}

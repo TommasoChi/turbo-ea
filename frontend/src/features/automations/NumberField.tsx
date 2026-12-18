@@ -14,6 +14,10 @@ interface Props extends Range {
   onChange: (value: number | "") => void;
   disabled?: boolean;
   error?: boolean;
+  /** Dense inline editors (a condition row) pass "small"; a page-form field keeps the default. */
+  size?: "small";
+  /** Leaving the field empty or unreadable puts the held number back: for a value that always exists. */
+  restoreOnBlur?: boolean;
 }
 
 const show = (value: unknown) => (typeof value === "number" ? String(value) : "");
@@ -31,7 +35,7 @@ function parse(text: string, range: Range): number | "" {
  * up, so the server gets a number and never a numeric string. A plain text input rather than `type=number`:
  * browsers hand back an empty value for a half-typed number and would erase it.
  */
-export default function NumberField({ label, value, onChange, integer, min, max, disabled, error }: Props) {
+export default function NumberField({ label, value, onChange, integer, min, max, disabled, error, size, restoreOnBlur }: Props) {
   const [raw, setRaw] = useState(show(value));
   const range = { integer, min, max };
   const typed = parse(raw, range);
@@ -40,11 +44,12 @@ export default function NumberField({ label, value, onChange, integer, min, max,
 
   return (
     <TextField
-      size="small"
+      size={size}
       label={label}
       value={shown}
       disabled={disabled}
       error={error || (shown.trim() !== "" && typed === "")}
+      onBlur={restoreOnBlur ? () => typed === "" && setRaw(show(value)) : undefined}
       onChange={(e) => {
         setRaw(e.target.value);
         onChange(parse(e.target.value, range));

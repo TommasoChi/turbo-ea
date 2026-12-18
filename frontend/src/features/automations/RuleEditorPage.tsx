@@ -6,7 +6,7 @@
  * The Test run button is rendered here and held back until a run can be started from the page.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link as RouterLink, useNavigate, useParams } from "react-router";
+import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -29,6 +29,7 @@ import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import type { AutomationProblem, AutomationRule, AutomationRuleDraft, AutomationVocabulary, TagGroup } from "@/types";
 import { createRule, rulePath, setEnabled, updateRule } from "./api";
 import ConditionBuilder from "./ConditionBuilder";
+import { focusField } from "./focusField";
 import Glyph from "./Glyph";
 import PlainWordsPanel from "./PlainWordsPanel";
 import { clientProblems, draftFromRule, emptyDraft, toPayload } from "./ruleModel";
@@ -41,14 +42,15 @@ const BASE = "/admin/automations";
 const isProblem = (p: unknown): p is AutomationProblem =>
   !!p && typeof p === "object" && typeof (p as AutomationProblem).code === "string" && typeof (p as AutomationProblem).path === "string";
 
-type Refusal = { problems?: unknown; detail?: { problems?: unknown } };
-
-/** The problems a refused request carries, wherever the server put them; none for any other failure. */
+/** The problems a refused save carries (`{"detail": {"problems": [...]}}`); none for any other failure. */
 function problemsOf(err: unknown): AutomationProblem[] {
-  const detail = err instanceof ApiError ? (err.detail as Refusal | unknown[] | null) : null;
-  const list = Array.isArray(detail) ? detail : (detail?.problems ?? detail?.detail?.problems);
+  const list = err instanceof ApiError ? (err.detail as { problems?: unknown } | null)?.problems : null;
   return Array.isArray(list) ? list.filter(isProblem) : [];
 }
+
+const isUnder = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`);
+/** The parts of the rule that sit under More options. */
+const FOLDED = ["description", "options"];
 
 function withoutRepeats(list: AutomationProblem[]) {
   const seen = new Set<string>();
@@ -68,33 +70,50 @@ interface ActionsInput {
   onSaved: (saved: AutomationRule) => void;
   onToggled: (saved: AutomationRule) => void;
   onRefused: (problems: AutomationProblem[]) => void;
+  /** A notice already waiting when the editor opens: the one a new rule's save leaves behind. */
+  initialNotice: Notice | null;
 }
 
 /** Save and Turn on / Pause: one request at a time, each answered with a notice and, when refused, its problems. */
-function useRuleActions({ id, draft, onSaved, onToggled, onRefused }: ActionsInput) {
+function useRuleActions({ id, draft, onSaved, onToggled, onRefused, initialNotice }: ActionsInput) {
   const { t } = useTranslation(["automations", "common"]);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(initialNotice);
+  const errorText = (e: unknown) => (e instanceof Error ? e.message : t("common:errors.generic"));
 
-  const run = async (request: () => Promise<AutomationRule>, done: (r: AutomationRule) => void, okKey: string, failKey: string) => {
+  const run = async (
+    request: () => Promise<AutomationRule>,
+    done: (r: AutomationRule) => void,
+    keys: { ok: string; fail: string; refused: string },
+  ) => {
     setBusy(true);
     try {
       done(await request());
-      setNotice({ severity: "success", text: t(okKey) });
+      setNotice({ severity: "success", text: t(keys.ok) });
     } catch (e) {
       const refused = problemsOf(e);
       if (refused.length) onRefused(refused);
-      setNotice({ severity: "error", text: t(failKey, { error: e instanceof Error ? e.message : t("common:errors.generic") }) });
+      // The list beside the steps says what was refused; the notice only points at it.
+      setNotice({ severity: "error", text: refused.length ? t(keys.refused, { count: refused.length }) : t(keys.fail, { error: errorText(e) }) });
     } finally {
       setBusy(false);
     }
   };
 
-  const save = () => run(() => (id ? updateRule(id, toPayload(draft)) : createRule(toPayload(draft))), onSaved, "notice.saved", "notice.saveFailed");
+  const save = () =>
+    run(() => (id ? updateRule(id, toPayload(draft)) : createRule(toPayload(draft))), onSaved, {
+      ok: "notice.saved",
+      fail: "notice.saveFailed",
+      refused: "notice.saveRefused",
+    });
   const toggle = () => {
     if (!id) return;
     const on = !draft.enabled;
-    return run(() => setEnabled(id, on), onToggled, on ? "notice.turnedOn" : "notice.turnedOff", on ? "notice.turnOnFailed" : "notice.turnOffFailed");
+    return run(() => setEnabled(id, on), onToggled, {
+      ok: on ? "notice.turnedOn" : "notice.turnedOff",
+      fail: on ? "notice.turnOnFailed" : "notice.turnOffFailed",
+      refused: "notice.turnOnRefused",
+    });
   };
   return { busy, notice, clearNotice: () => setNotice(null), save, toggle };
 }
@@ -123,6 +142,7 @@ function Step({ n, title, help, path, children }: { n: number; title: string; he
 }
 
 interface HeaderProps {
+  isNew: boolean;
   draft: AutomationRuleDraft;
   canManage: boolean;
   canToggle: boolean;
@@ -132,67 +152,76 @@ interface HeaderProps {
   onSave: () => void;
 }
 
-/** The name, the state and the buttons that act on the whole rule. */
-function EditorHeader({ draft, canManage, canToggle, canSave, onName, onToggle, onSave }: HeaderProps) {
+/** The page title and state, the buttons that act on the whole rule, and the name below as the anchor of the page. */
+function EditorHeader({ isNew, draft, canManage, canToggle, canSave, onName, onToggle, onSave }: HeaderProps) {
   const { t } = useTranslation(["automations", "common"]);
   return (
-    <Box sx={{ display: "flex", gap: 1.5, alignItems: "flex-start", flexWrap: "wrap", mb: 1 }}>
-      <Box data-problem-path="name" sx={{ flex: "1 1 320px" }}>
-        <TextField fullWidth size="small" label={t("editor.name")} value={draft.name} disabled={!canManage} onChange={(e) => onName(e.target.value)} />
+    <>
+      <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", mb: 2 }}>
+        <Box sx={{ display: "flex", gap: 1.5, alignItems: "center" }}>
+          <Typography variant="h5" component="h1" tabIndex={-1} data-problem-fallback>
+            {t(isNew ? "editor.newTitle" : "editor.editTitle")}
+          </Typography>
+          <Chip
+            icon={<Glyph icon={draft.enabled ? "toggle_on" : "toggle_off"} size={20} />}
+            color={draft.enabled ? "success" : "default"}
+            label={t(draft.enabled ? "status.on" : "status.paused")}
+          />
+        </Box>
+        {canManage && (
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+            <Button variant="outlined" disabled={!canToggle} onClick={onToggle} startIcon={<Glyph icon={draft.enabled ? "pause" : "play_arrow"} />}>
+              {t(draft.enabled ? "editor.pause" : "editor.turnOn")}
+            </Button>
+            <Button variant="outlined" disabled startIcon={<Glyph icon="science" />}>
+              {t("editor.testRun")}
+            </Button>
+            <Button variant="contained" disabled={!canSave} onClick={onSave} startIcon={<Glyph icon="save" />}>
+              {t("common:actions.save")}
+            </Button>
+          </Box>
+        )}
       </Box>
-      <Chip
-        icon={<Glyph icon={draft.enabled ? "toggle_on" : "toggle_off"} size={20} />}
-        color={draft.enabled ? "success" : "default"}
-        label={t(draft.enabled ? "status.on" : "status.paused")}
-        sx={{ mt: 0.25 }}
-      />
-      {canManage && (
-        <>
-          <Button variant="outlined" disabled={!canToggle} onClick={onToggle}>
-            {t(draft.enabled ? "editor.pause" : "editor.turnOn")}
-          </Button>
-          <Button variant="outlined" disabled startIcon={<Glyph icon="science" size={18} />}>
-            {t("editor.testRun")}
-          </Button>
-          <Button variant="contained" disabled={!canSave} onClick={onSave}>
-            {t("common:actions.save")}
-          </Button>
-        </>
-      )}
-    </Box>
+      <Box data-problem-path="name" sx={{ mb: 1 }}>
+        <TextField fullWidth label={t("editor.name")} value={draft.name} disabled={!canManage} onChange={(e) => onName(e.target.value)} />
+      </Box>
+    </>
   );
 }
 
 interface MoreProps {
   draft: AutomationRuleDraft;
   disabled: boolean;
+  open: boolean;
+  onToggle: () => void;
   onChange: (draft: AutomationRuleDraft) => void;
 }
 
 /** Description and the two options a rule has, folded away until asked for. */
-function MoreOptions({ draft, disabled, onChange }: MoreProps) {
+function MoreOptions({ draft, disabled, open, onToggle, onChange }: MoreProps) {
   const { t } = useTranslation("automations");
-  const [open, setOpen] = useState(false);
   const { options } = draft;
   const row = (key: "once_per_subject" | "reconcile", label: string, help: string) => (
-    <>
+    <Box data-problem-path={`options.${key}`}>
       <FormControlLabel
         control={<Switch checked={options[key]} disabled={disabled} onChange={(_e, on) => onChange({ ...draft, options: { ...options, [key]: on } })} slotProps={{ input: { role: "switch" } }} />}
         label={label}
       />
-      <Typography variant="caption" color="text.secondary" sx={{ mt: -1, ml: 6 }}>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: -1, ml: 6 }}>
         {help}
       </Typography>
-    </>
+    </Box>
   );
   return (
     <>
-      <Button size="small" aria-expanded={open} aria-controls="automation-more-options" onClick={() => setOpen((v) => !v)} endIcon={<Glyph icon={open ? "expand_less" : "expand_more"} size={18} />}>
+      <Button size="small" aria-expanded={open} aria-controls="automation-more-options" onClick={onToggle} startIcon={<Glyph icon="tune" />} endIcon={<Glyph icon={open ? "expand_less" : "expand_more"} size={18} />}>
         {t("editor.moreOptions")}
       </Button>
       <Collapse in={open} id="automation-more-options" unmountOnExit>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1, py: 1.5, maxWidth: 640 }}>
-          <TextField fullWidth multiline minRows={2} size="small" label={t("editor.description")} value={draft.description} disabled={disabled} onChange={(e) => onChange({ ...draft, description: e.target.value })} />
+        <Box data-problem-path="options" tabIndex={-1} sx={{ display: "flex", flexDirection: "column", gap: 1, py: 1.5, maxWidth: 640 }}>
+          <Box data-problem-path="description">
+            <TextField fullWidth multiline minRows={2} label={t("editor.description")} value={draft.description} disabled={disabled} onChange={(e) => onChange({ ...draft, description: e.target.value })} />
+          </Box>
           {row("once_per_subject", t("editor.oncePerCard"), t("editor.oncePerCardHelp"))}
           {row("reconcile", t("editor.nightly"), t("editor.nightlyHelp"))}
         </Box>
@@ -238,6 +267,7 @@ function IfStep({ draft, vocabulary, failed, labels, tagGroups, disabled, onChan
 function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   const { t, i18n } = useTranslation(["automations", "common"]);
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuthContext();
   const canManage = hasPermission(user?.permissions, "automations.manage");
   const id = rule?.id;
@@ -247,21 +277,37 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   const [serverProblems, setServerProblems] = useState<AutomationProblem[]>(rule?.problems ?? []);
   // A new rule moves to its own URL from an effect, after the render that holds it as saved.
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [showMore, setShowMore] = useState(false);
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
-  useUnsavedChangesGuard(dirty, t("editor.leaveConfirm"));
+  const whenSettled = useUnsavedChangesGuard(dirty, t("editor.leaveConfirm"));
   useEffect(() => {
-    if (savedId) navigate(`${BASE}/rules/${savedId}`, { replace: true });
-  }, [savedId, navigate]);
+    if (!savedId) return;
+    let live = true;
+    // The guard drops its history entry with an asynchronous Back: moving on before it lands would be undone by it.
+    whenSettled().then(() => live && navigate(`${BASE}/rules/${savedId}`, { replace: true, state: { saved: true } }));
+    return () => {
+      live = false;
+    };
+  }, [savedId, navigate, whenSettled]);
+  useEffect(() => {
+    if (pendingFocus && showMore) {
+      focusField(pendingFocus);
+      setPendingFocus(null);
+    }
+  }, [pendingFocus, showMore]);
 
-  const edit = (next: AutomationRuleDraft) => {
+  /** A change of the draft; what the server said about the parts it touched no longer applies, the rest still does. */
+  const edit = (next: AutomationRuleDraft, ...touched: string[]) => {
     setDraft(next);
-    // What the server said was about the draft before this change.
-    setServerProblems([]);
+    setServerProblems((list) => list.filter((p) => !touched.some((prefix) => isUnder(p.path, prefix))));
   };
+  const savedBefore = (location.state as { saved?: boolean } | null)?.saved;
   const { busy, notice, clearNotice, save, toggle } = useRuleActions({
     id,
     draft,
+    initialNotice: savedBefore ? { severity: "success", text: t("notice.saved") } : null,
     onRefused: setServerProblems,
     onSaved: (saved) => {
       const next = draftFromRule(saved);
@@ -281,7 +327,7 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   const { vocabularies, vocabularyFailed, userNames, tagNames, cardNames } = useSentenceNames(refs);
   const { data: tagGroups } = useApiQuery<TagGroup[]>("/tag-groups");
   const { types, relationTypes } = useMetamodel();
-  const { typeNames, labelsFor } = useSentenceLabels();
+  const { typeName, labelsFor } = useSentenceLabels();
 
   const vocabulary = vocabularies[draft.subject_type];
   const labels = labelsFor(draft.subject_type, vocabulary, { tagNames, userNames, cardNames });
@@ -289,11 +335,21 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
 
   const typeOptions = types
     .filter((ty) => !ty.is_hidden || ty.key === draft.subject_type)
-    .map((ty) => ({ key: ty.key, label: typeNames[ty.key] ?? ty.key }))
+    .map((ty) => ({ key: ty.key, label: typeName(ty.key) }))
     .sort((a, b) => a.label.localeCompare(b.label, i18n.language));
   const relationOptions = relationTypes
     .filter((r) => r.source_type_key === draft.subject_type || r.target_type_key === draft.subject_type)
     .map((r) => ({ key: r.key, label: labels.relationNames[r.key] ?? t("names.relation") }));
+
+  const focusPath = (path: string) => {
+    // What sits under More options is not on the page until that is open.
+    if (!showMore && FOLDED.some((prefix) => isUnder(path, prefix))) {
+      setShowMore(true);
+      setPendingFocus(path);
+    } else {
+      focusField(path);
+    }
+  };
 
   return (
     <Box data-testid="automation-editor">
@@ -301,15 +357,16 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
         {t("editor.back")}
       </Button>
       <EditorHeader
+        isNew={!id}
         draft={draft}
         canManage={canManage}
         canToggle={!!id && !dirty && !busy}
         canSave={dirty && !busy}
-        onName={(name) => edit({ ...draft, name })}
+        onName={(name) => edit({ ...draft, name }, "name")}
         onToggle={toggle}
         onSave={save}
       />
-      <MoreOptions draft={draft} disabled={!canManage} onChange={edit} />
+      <MoreOptions draft={draft} disabled={!canManage} open={showMore} onToggle={() => setShowMore((v) => !v)} onChange={(d) => edit(d, ...FOLDED)} />
 
       {!canManage && (
         <Alert severity="info" sx={{ my: 2 }}>
@@ -324,11 +381,18 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
 
       <Box sx={{ display: "grid", gap: 3, mt: 2, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 380px" }, alignItems: "start" }}>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <Step n={1} title={t("steps.when")} help={t("steps.whenHelp")}>
-            <WhenStep draft={draft} vocabulary={vocabulary} types={typeOptions} relations={relationOptions} onChange={edit} disabled={!canManage} />
+          <Step n={1} title={t("steps.when")} help={t("steps.whenHelp")} path="trigger">
+            <WhenStep
+              draft={draft}
+              vocabulary={vocabulary}
+              types={typeOptions}
+              relations={relationOptions}
+              onChange={(d) => edit(d, "subject_type", "trigger", "conditions", "actions")}
+              disabled={!canManage}
+            />
           </Step>
           <Step n={2} title={t("steps.if")} help={t("steps.ifHelp")}>
-            <IfStep draft={draft} vocabulary={vocabulary} failed={vocabularyFailed} labels={labels} tagGroups={tagGroups ?? []} disabled={!canManage} onChange={edit} />
+            <IfStep draft={draft} vocabulary={vocabulary} failed={vocabularyFailed} labels={labels} tagGroups={tagGroups ?? []} disabled={!canManage} onChange={(d) => edit(d, "conditions")} />
           </Step>
           <Step n={3} title={t("steps.then")} help={t("steps.thenHelp")} path="actions">
             {draft.actions.length ? (
@@ -345,7 +409,7 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
           </Step>
         </Box>
         <Box sx={{ position: { lg: "sticky" }, top: { lg: 16 } }}>
-          <PlainWordsPanel sentence={summarize(draft, labels, i18n.language)} problems={problems} />
+          <PlainWordsPanel sentence={summarize(draft, labels, i18n.language)} problems={problems} onFocusPath={focusPath} />
         </Box>
       </Box>
 
@@ -365,6 +429,8 @@ export default function RuleEditorPage() {
   const { t } = useTranslation(["automations", "common"]);
   const { id } = useParams();
   const { data, loading, error, refetch } = useApiQuery<AutomationRule>(id ? rulePath(id) : null, { keepPreviousData: false });
+  // What the query holds may still be the rule of the page before; only the rule this URL names is the editor's.
+  const rule = id && data?.id === id ? data : undefined;
 
   if (id && error) {
     return (
@@ -373,12 +439,12 @@ export default function RuleEditorPage() {
       </Alert>
     );
   }
-  if (id && (loading || !data)) {
+  if (id && (loading || !rule)) {
     return (
       <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
         <CircularProgress aria-label={t("common:labels.loading")} />
       </Box>
     );
   }
-  return <RuleEditor key={id ?? "new"} rule={data} />;
+  return <RuleEditor key={id ?? "new"} rule={rule} />;
 }

@@ -90,21 +90,25 @@ describe("draftFromRule / toPayload", () => {
 });
 
 describe("clearForTypeChange", () => {
-  it("keeps the name and description and resets the rest", () => {
-    const d = valid({
-      description: "why",
-      subject_type: "ITComponent",
-      trigger: { kind: "schedule", cron: "0 6 * * 1" },
-      conditions: { mode: "any", members: [{ field: "name", op: "is", value: "x" }] },
-    });
-    expect(clearForTypeChange(d)).toMatchObject({
-      name: "Keep quality up",
-      description: "why",
-      subject_type: "ITComponent",
-      trigger: { kind: "card.updated" },
+  const held = valid({
+    description: "why",
+    subject_type: "ITComponent",
+    trigger: { kind: "schedule", cron: "0 6 * * 1" },
+    conditions: { mode: "any", members: [{ field: "name", op: "is", value: "x" }] },
+    options: { once_per_subject: false, reconcile: false },
+    enabled: true,
+  });
+  it("clears the conditions and actions and nothing else", () => {
+    expect(clearForTypeChange(held)).toEqual({
+      ...held,
       conditions: { mode: "all", members: [] },
       actions: [],
     });
+  });
+  it("keeps the trigger but drops the relation type that belonged to the old card type", () => {
+    const out = clearForTypeChange({ ...held, trigger: { kind: "relation.created", relation_type: "uses" } });
+    expect(out.trigger).toEqual({ kind: "relation.created" });
+    expect(clearForTypeChange(held).trigger).toEqual({ kind: "schedule", cron: "0 6 * * 1" });
   });
 });
 

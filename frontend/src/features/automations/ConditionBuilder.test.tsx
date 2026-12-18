@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -109,6 +109,75 @@ describe("ConditionBuilder", () => {
     expect(group().members).toEqual([]);
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     expect(group().members).toEqual([{ field: "name", op: "is", value: "keep me" }]);
+  });
+
+  it("shows each row's own bounds after the first of two same-field rows is removed, and after Undo", async () => {
+    const user = userEvent.setup();
+    const between = (a: number, b: number) => ({ field: "data_quality", op: "between", value: [a, b] });
+    render(<Harness initial={{ mode: "all", members: [between(1, 2), between(5, 9)] }} />);
+    await user.click(screen.getAllByRole("button", { name: "Remove condition" })[0]);
+    expect(screen.getByRole("textbox", { name: "From" })).toHaveValue("5");
+    expect(screen.getByRole("textbox", { name: "To" })).toHaveValue("9");
+    expect(group().members).toEqual([between(5, 9)]);
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(screen.getAllByRole("textbox", { name: "From" }).map((e) => (e as HTMLInputElement).value)).toEqual(["1", "5"]);
+    expect(screen.getAllByRole("textbox", { name: "To" }).map((e) => (e as HTMLInputElement).value)).toEqual(["2", "9"]);
+  });
+
+  it("shows each row's own list after the first of two same-field rows is removed", async () => {
+    const user = userEvent.setup();
+    const list = (v: string[]) => ({ field: "name", op: "is_one_of", value: v });
+    render(<Harness initial={{ mode: "all", members: [list(["a", "b"]), list(["c"])] }} />);
+    await user.click(screen.getAllByRole("button", { name: "Remove condition" })[0]);
+    expect(screen.getByRole("textbox", { name: "Values, separated by commas" })).toHaveValue("c");
+  });
+
+  it("puts back only the removed row, keeping edits made after the removal", async () => {
+    const user = userEvent.setup();
+    const row = (v: string) => ({ field: "name", op: "is", value: v });
+    render(<Harness initial={{ mode: "all", members: [row("a"), row("b")] }} />);
+    await user.click(screen.getAllByRole("button", { name: "Remove condition" })[0]);
+    await user.type(screen.getByRole("textbox", { name: "Value" }), "!");
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(group().members).toEqual([row("a"), row("b!")]);
+  });
+
+  it("puts a removed nested row back into its own group", async () => {
+    const user = userEvent.setup();
+    const row = { field: "name", op: "is", value: "inner" };
+    render(
+      <Harness
+        initial={{ mode: "all", members: [{ field: "name", op: "is", value: "outer" }, { mode: "any", members: [row] }] }}
+      />,
+    );
+    const nested = screen.getByRole("group", { name: "Nested conditions" });
+    await user.click(within(nested).getByRole("button", { name: "Remove condition" }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(group().members[1]).toEqual({ mode: "any", members: [row] });
+  });
+
+  it("moves focus to the next row's first control after a removal, and to Add condition when none is left", async () => {
+    const user = userEvent.setup();
+    const row = (v: string) => ({ field: "name", op: "is", value: v });
+    render(<Harness initial={{ mode: "all", members: [row("a"), row("b")] }} />);
+    await user.click(screen.getAllByRole("button", { name: "Remove condition" })[0]);
+    expect(screen.getByRole("combobox", { name: "Field" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Remove condition" }));
+    expect(screen.getByRole("button", { name: "Add condition" })).toHaveFocus();
+  });
+
+  it("keeps Undo on offer for at least ten seconds", () => {
+    vi.useFakeTimers();
+    try {
+      render(<Harness initial={{ mode: "all", members: [{ field: "name", op: "is", value: "a" }] }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Remove condition" }));
+      act(() => {
+        vi.advanceTimersByTime(9500);
+      });
+      expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("deletes an untouched row without a snackbar", async () => {

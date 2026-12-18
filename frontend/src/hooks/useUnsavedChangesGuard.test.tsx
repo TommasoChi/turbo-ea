@@ -1,5 +1,5 @@
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useUnsavedChangesGuard } from "./useUnsavedChangesGuard";
 
@@ -191,5 +191,43 @@ describe("useUnsavedChangesGuard — reload / tab close", () => {
     const ev = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
+  });
+});
+
+describe("useUnsavedChangesGuard whenSettled", () => {
+  function Settled({ dirty, onSettled }: { dirty: boolean; onSettled: (done: () => Promise<void>) => void }) {
+    const whenSettled = useUnsavedChangesGuard(dirty, "leave?");
+    onSettled(whenSettled);
+    return null;
+  }
+
+  it("resolves only after the Back that consumes the sentinel has happened", async () => {
+    const seen: string[] = [];
+    window.addEventListener("popstate", () => seen.push("popstate"));
+    let whenSettled: () => Promise<void> = async () => undefined;
+    const ui = (dirty: boolean) => (
+      <MemoryRouter>
+        <Settled dirty={dirty} onSettled={(f) => (whenSettled = f)} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(ui(true));
+    rerender(ui(false));
+    let resolved = false;
+    const done = whenSettled().then(() => {
+      resolved = true;
+    });
+    expect(resolved).toBe(false);
+    await done;
+    expect(seen).toContain("popstate");
+  });
+
+  it("resolves at once when there was nothing to consume", async () => {
+    let whenSettled: () => Promise<void> = async () => undefined;
+    render(
+      <MemoryRouter>
+        <Settled dirty={false} onSettled={(f) => (whenSettled = f)} />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(whenSettled()).resolves.toBeUndefined());
   });
 });

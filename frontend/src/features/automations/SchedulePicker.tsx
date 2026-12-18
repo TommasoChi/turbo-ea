@@ -71,7 +71,6 @@ export default function SchedulePicker({ value, onChange, disabled }: Props) {
     <Box data-problem-path="trigger.cron" sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       {advanced ? (
         <TextField
-          size="small"
           label={t("schedule.cron")}
           value={value}
           disabled={disabled}
@@ -81,7 +80,7 @@ export default function SchedulePicker({ value, onChange, disabled }: Props) {
         />
       ) : (
         <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
-          <TextField select size="small" label={t("schedule.every")} value={current.every} disabled={disabled} onChange={(e) => set({ every: e.target.value as ScheduleForm["every"] })} sx={{ minWidth: 140 }}>
+          <TextField select label={t("schedule.every")} value={current.every} disabled={disabled} onChange={(e) => set({ every: e.target.value as ScheduleForm["every"] })} sx={{ minWidth: 140 }}>
             {EVERY.map((e) => (
               <MenuItem key={e} value={e}>
                 {t(`schedule.everyOption.${e}`)}
@@ -89,7 +88,7 @@ export default function SchedulePicker({ value, onChange, disabled }: Props) {
             ))}
           </TextField>
           {current.every === "week" && (
-            <TextField select size="small" label={t("schedule.weekday")} value={current.weekday} disabled={disabled} onChange={(e) => set({ weekday: Number(e.target.value) })} sx={{ minWidth: 150 }}>
+            <TextField select label={t("schedule.weekday")} value={current.weekday} disabled={disabled} onChange={(e) => set({ weekday: Number(e.target.value) })} sx={{ minWidth: 150 }}>
               {[1, 2, 3, 4, 5, 6, 0].map((d) => (
                 <MenuItem key={d} value={d}>
                   {weekday(d)}
@@ -98,17 +97,17 @@ export default function SchedulePicker({ value, onChange, disabled }: Props) {
             </TextField>
           )}
           {(current.every === "month" || current.every === "quarter") && (
-            <NumberField integer min={1} max={28} label={t("schedule.day")} value={current.day} disabled={disabled} onChange={(n) => n !== "" && set({ day: n })} />
+            <NumberField restoreOnBlur integer min={1} max={28} label={t("schedule.day")} value={current.day} disabled={disabled} onChange={(n) => n !== "" && set({ day: n })} />
           )}
           {current.every !== "hour" && (
-            <NumberField integer min={0} max={23} label={t("schedule.hour")} value={current.hour} disabled={disabled} onChange={(n) => n !== "" && set({ hour: n })} />
+            <NumberField restoreOnBlur integer min={0} max={23} label={t("schedule.hour")} value={current.hour} disabled={disabled} onChange={(n) => n !== "" && set({ hour: n })} />
           )}
-          <NumberField integer min={0} max={59} label={t("schedule.minute")} value={current.minute} disabled={disabled} onChange={(n) => n !== "" && set({ minute: n })} />
+          <NumberField restoreOnBlur integer min={0} max={59} label={t("schedule.minute")} value={current.minute} disabled={disabled} onChange={(n) => n !== "" && set({ minute: n })} />
         </Box>
       )}
       {value.trim() && <NextRun cron={value} />}
       <FormControlLabel
-        control={<Switch size="small" checked={advanced} disabled={disabled || form === null} onChange={(_e, on) => setAdvanced(on)} slotProps={{ input: { role: "switch" } }} />}
+        control={<Switch checked={advanced} disabled={disabled || form === null} onChange={(_e, on) => setAdvanced(on)} slotProps={{ input: { role: "switch" } }} />}
         label={t("schedule.advanced")}
       />
     </Box>
