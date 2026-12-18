@@ -89,7 +89,7 @@ python -B $recorder record --journal $journal --run demo3 --seq 7 --event e7 --k
 
 | Event | When to record | Required context beyond the common fields |
 | --- | --- | --- |
-| `phase` | A step starts or its outcome changes | `--phase`, `--step`, `--status` from the monitor definition |
+| `phase` | A step starts or its outcome changes | `--phase`, `--step`, `--status` from the [local CSV definitions](../scripts/workflow/journal.py) (`_PHASE_STEPS` and `_STATUSES`) |
 | `lane` | An area is planned, active, finished, failed or explicitly skipped | `--task`, `--area`, `--status` |
 | `wait` | The Owner must decide | `--decision` with spec, plan, appearance, protected, learning or other. Add `--label` for the question when safe. |
 | `question` | Supply a missing question once during an open wait | `--label` with the actual question |
