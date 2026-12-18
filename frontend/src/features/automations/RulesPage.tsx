@@ -135,7 +135,7 @@ export default function RulesPage() {
   const typeLabel = useTypeLabel();
   const relationLabel = useRelationLabel();
   const subtypeLabel = useSubtypeLabel();
-  const roleLabel = useOptionLabel();
+  const optionLabel = useOptionLabel();
   const fieldLabel = useFieldLabel();
 
   const { vocabularies, vocabularyFailed, userNames, tagNames, cardNames } = useSentenceNames(rules);
@@ -145,21 +145,28 @@ export default function RulesPage() {
     return ty ? typeLabel(ty) : t("list.unknownType");
   };
 
-  const names = useMemo(
-    () => ({
-      typeNames: Object.fromEntries(types.map((ty) => [ty.key, typeLabel(ty)])),
-      roleNames: Object.fromEntries(types.flatMap((ty) => ty.stakeholder_roles ?? []).map((r) => [r.key, roleLabel(r)])),
-      subtypeNames: Object.fromEntries(
-        types.flatMap((ty) => ty.subtypes ?? []).map((s) => [s.key, subtypeLabel(s)]),
-      ),
-      relationNames: Object.fromEntries(relationTypes.map((r) => [r.key, relationLabel(r)])),
-    }),
-    [types, relationTypes, typeLabel, subtypeLabel, relationLabel, roleLabel],
+  const typeNames = useMemo(
+    () => Object.fromEntries(types.map((ty) => [ty.key, typeLabel(ty)])),
+    [types, typeLabel],
   );
+  // Roles, subtypes and relation verbs are named for the rule's own card type: two types may share a
+  // subtype key, and a relation type read from its target end takes its reverse verb.
+  const namesFor = (subject: string) => {
+    const ty = types.find((k) => k.key === subject);
+    const verb = (r: (typeof relationTypes)[number]) =>
+      relationLabel(r, r.target_type_key === subject && r.source_type_key !== subject);
+    return {
+      typeNames,
+      roleNames: Object.fromEntries((ty?.stakeholder_roles ?? []).map((r) => [r.key, optionLabel(r)])),
+      subtypeNames: Object.fromEntries((ty?.subtypes ?? []).map((s) => [s.key, subtypeLabel(s)])),
+      relationNames: Object.fromEntries(relationTypes.map((r) => [r.key, verb(r)])),
+    };
+  };
   const nameLimit = (rule: AutomationRule) => vocabularies[rule.subject_type]?.limits.name_length;
 
   const sentenceFor = (rule: AutomationRule) => {
     const vocabulary = vocabularies[rule.subject_type];
+    const names = namesFor(rule.subject_type);
     return summarize(draftFromRule(rule), {
       t: (key, values) => t(key, values) as string,
       vocabulary,
@@ -169,7 +176,7 @@ export default function RulesPage() {
         vocabulary,
         roleNames: names.roleNames,
         relationNames: names.relationNames,
-        label: { field: fieldLabel, option: roleLabel, subtype: subtypeLabel },
+        label: { field: fieldLabel, option: optionLabel, subtype: subtypeLabel },
         t: (key, values) => t(key, values) as string,
         exists: (key) => i18n.exists(key, { ns: "automations" }),
       }),

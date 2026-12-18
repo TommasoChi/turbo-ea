@@ -3,15 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocation } from "react-router";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
+const metamodel = vi.hoisted(() => ({
+  types: [
+    { key: "Application", label: "Application", stakeholder_roles: [], subtypes: [] },
+    { key: "ITComponent", label: "IT Component", stakeholder_roles: [], subtypes: [] },
+  ] as Record<string, unknown>[],
+  relationTypes: [] as Record<string, unknown>[],
+}));
+const defaultTypes = [...metamodel.types];
 vi.mock("@/hooks/useMetamodel", () => ({
-  useMetamodel: () => ({
-    types: [
-      { key: "Application", label: "Application", stakeholder_roles: [], subtypes: [] },
-      { key: "ITComponent", label: "IT Component", stakeholder_roles: [], subtypes: [] },
-    ],
-    relationTypes: [],
-    loading: false,
-  }),
+  useMetamodel: () => ({ ...metamodel, loading: false }),
 }));
 import { mockApi } from "@/test/apiMock";
 import { renderWithProviders, userWith } from "@/test/render";
@@ -72,6 +73,8 @@ const names = () => cards().map((c) => within(c).getByTestId("automation-rule-op
 describe("RulesPage", () => {
   beforeEach(() => {
     mockApi.reset();
+    metamodel.types = [...defaultTypes];
+    metamodel.relationTypes = [];
     mockApi.on("get", "/automations/rules", RULES);
     mockApi.on("get", /^\/automations\/vocabulary/, vocabularyFixture);
   });
@@ -217,6 +220,56 @@ describe("RulesPage", () => {
     expect(sentence.textContent).toContain("«Billing»");
     expect(sentence.textContent).toContain("«a card that is not available»");
     expect(sentence.textContent).not.toMatch(UUID);
+  });
+
+  it("reads a relation by its forward verb from the source type and its reverse verb from the target type", async () => {
+    metamodel.relationTypes = [
+      { key: "uses", label: "uses", reverse_label: "is used by", source_type_key: "Application", target_type_key: "ITComponent" },
+    ];
+    const hasUses = { mode: "all", members: [{ field: "relations.uses", op: "has_any" }] };
+    mockApi.on("get", "/automations/rules", [
+      rule({ id: "s", name: "From source", subject_type: "Application", conditions: hasUses }),
+      rule({ id: "t", name: "From target", subject_type: "ITComponent", conditions: hasUses }),
+    ]);
+    renderPage();
+    expect(await screen.findByText(/has at least one «uses» relation/)).toBeInTheDocument();
+    expect(await screen.findByText(/has at least one «is used by» relation/)).toBeInTheDocument();
+  });
+
+  it("names a subtype by the rule's own card type when two types share its key", async () => {
+    metamodel.types = [
+      { key: "Application", label: "Application", stakeholder_roles: [], subtypes: [{ key: "microservice", label: "Web application" }] },
+      { key: "ITComponent", label: "IT Component", stakeholder_roles: [], subtypes: [{ key: "microservice", label: "Web server" }] },
+    ];
+    mockApi.on("get", "/automations/rules", [
+      rule({
+        id: "s",
+        name: "App",
+        subject_type: "Application",
+        conditions: { mode: "all", members: [{ field: "subtype", op: "is", value: "microservice" }] },
+      }),
+      rule({
+        id: "t",
+        name: "Component",
+        subject_type: "ITComponent",
+        conditions: { mode: "all", members: [{ field: "subtype", op: "is", value: "microservice" }] },
+      }),
+    ]);
+    renderPage();
+    expect(await screen.findByText(/«Web application»/)).toBeInTheDocument();
+    expect(await screen.findByText(/«Web server»/)).toBeInTheDocument();
+  });
+
+  it("falls back to neutral phrases, without an error, when the people list is refused", async () => {
+    mockApi.on("get", "/automations/rules", [
+      rule({ id: "x", name: "Refs", actions: [{ kind: "create_todo", assignee: { kind: "user", user_id: UID } }] }),
+    ]);
+    mockApi.on("get", "/users", () => {
+      throw new Error("forbidden");
+    });
+    renderPage("/admin/automations", "automations.view");
+    expect(await screen.findByText(/«a person»/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("names an id nobody can resolve with a neutral phrase", async () => {

@@ -93,6 +93,21 @@ describe("RuleCard", () => {
     expect(screen.queryByText(/Give the rule a name/)).not.toBeInTheDocument();
   });
 
+  it("lets server params fill only the placeholders the sentence uses", () => {
+    setup(
+      rule({
+        problems: [
+          {
+            code: "too_many_actions",
+            path: "actions",
+            params: { max: 25, ns: "common", defaultValue: "hijacked", lng: "de" },
+          },
+        ],
+      }),
+    );
+    expect(screen.getByText("Needs attention: A rule has at most 25 actions.")).toBeInTheDocument();
+  });
+
   it("words a problem code it does not know generically", () => {
     setup(rule({ problems: [{ code: "from_the_future", path: "", params: {} }] }));
     expect(screen.getByText("Needs attention: This rule has a problem.")).toBeInTheDocument();

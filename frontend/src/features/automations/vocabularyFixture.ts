@@ -1,6 +1,6 @@
 import type { AutomationVocabulary } from "@/types";
 
-/** The server's vocabulary in its real shape: identifiers only, no display text. */
+/** The server's vocabulary in its real shape: identifiers only, no display text; operator lists copied from `OPERATORS` in the backend. */
 export const vocabularyFixture: AutomationVocabulary = {
   triggers: ["card.created", "card.updated", "relation.created", "schedule"],
   fields: [
@@ -37,11 +37,24 @@ export const vocabularyFixture: AutomationVocabulary = {
     { path: "attributes.launched", type: "date", group: "attributes", source: "attribute", key: "launched" },
   ],
   operators: {
-    text: ["is", "contains", "is_empty"],
-    number: ["eq", "gt", "between", "within_next_days", "is_empty"],
-    phase: ["is", "is_one_of"],
-    select: ["is", "is_one_of", "is_empty"],
-    stakeholder_role: ["has_anyone", "has_user"],
+    text: ["is", "is_not", "contains", "not_contains", "starts_with", "is_empty", "is_not_empty"],
+    number: ["eq", "ne", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
+    boolean: ["is_true", "is_false", "is_empty"],
+    date: [
+      "before",
+      "after",
+      "on",
+      "within_next_days",
+      "within_past_days",
+      "more_than_days_ago",
+      "more_than_days_ahead",
+      "is_empty",
+      "is_not_empty",
+    ],
+    select: ["is", "is_not", "is_one_of", "is_not_one_of", "is_empty", "is_not_empty"],
+    phase: ["is", "is_not", "is_one_of", "is_not_one_of", "is_empty"],
+    tags: ["has_any", "has_all", "has_none", "is_empty", "is_not_empty"],
+    stakeholder_role: ["has_anyone", "has_nobody", "has_user", "not_has_user"],
     relation: ["has_any", "has_none", "count_gte", "count_lte", "count_eq"],
   },
   change_operators: {

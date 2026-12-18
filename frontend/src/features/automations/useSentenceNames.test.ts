@@ -116,6 +116,16 @@ describe("fieldNamesFor, with the real English resources", () => {
     }
   });
 
+  it("words the end-of-life statuses as the card page does", () => {
+    const card = i18n.getFixedT("en", "cards");
+    expect(names().optionNames["eol.status"]).toEqual({
+      eol: card("eol.status.endOfLife"),
+      approaching: card("eol.status.approachingEol"),
+      supported: card("eol.status.supported"),
+      unknown: card("eol.status.unknown"),
+    });
+  });
+
   it("leaves a field it cannot name out, so the sentence says 'a field', never a key or an empty text", () => {
     const { fieldNames } = fieldNamesFor({
       type,

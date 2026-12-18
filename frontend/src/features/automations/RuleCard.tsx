@@ -69,7 +69,7 @@ function AttentionLine({ rule }: { rule: AutomationRule }) {
       <Glyph icon="warning" size={18} />
       {problem
         ? t("card.problem", {
-            problem: t(`problems.${problem.code}`, { ...problem.params, defaultValue: t("problems.unknown") }),
+            problem: t(`problems.${problem.code}`, { max: problem.params?.max as number | undefined, defaultValue: t("problems.unknown") }),
           })
         : t("card.failedRun")}
     </Typography>

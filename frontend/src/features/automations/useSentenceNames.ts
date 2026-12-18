@@ -90,7 +90,15 @@ function fieldName(f: AutomationVocabularyField, input: FieldNameInput, def: Lab
   return builtinName(f.path, input);
 }
 
-type AttributeDef = Labelled & { options?: Labelled[] };
+/** The end-of-life statuses the card page already names, under their `cards:eol.status.*` keys. */
+const EOL_STATUS_KEYS: Record<string, string> = {
+  eol: "endOfLife",
+  approaching: "approachingEol",
+  supported: "supported",
+  unknown: "unknown",
+};
+
+type AttributeDef =Labelled & { options?: Labelled[] };
 
 function optionName(key: string, f: AutomationVocabularyField, input: FieldNameInput, def: AttributeDef | undefined) {
   if (f.source === "attribute") {
@@ -101,6 +109,8 @@ function optionName(key: string, f: AutomationVocabularyField, input: FieldNameI
     const subtype = input.type?.subtypes?.find((s) => s.key === key);
     return subtype && input.label.subtype(subtype);
   }
+  const eol = f.path === "eol.status" ? EOL_STATUS_KEYS[key] : undefined;
+  if (eol) return input.t(`cards:eol.status.${eol}`);
   const optionKey = `option.${pathKey(f.path)}.${key}`;
   return input.exists(optionKey) ? input.t(optionKey) : undefined;
 }

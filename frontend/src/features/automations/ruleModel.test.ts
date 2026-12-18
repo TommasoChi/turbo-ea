@@ -193,7 +193,7 @@ describe("clientProblems", () => {
     expect(valueKind(vocab, "attributes.criticality", "is_one_of")).toBe("options");
   });
   it("refuses an int operator's value that is not a whole number from 0", () => {
-    const row = (value: unknown) => rows({ field: "data_quality", op: "within_next_days", value });
+    const row = (value: unknown) => rows({ field: "lifecycle.plan", op: "within_next_days", value });
     for (const bad of ["abc", -1, 1.5, "2.5", NaN, "7", "  ", true]) {
       expect(codes(row(bad))).toEqual([["condition_value_required", "conditions.members[0].value"]]);
     }
