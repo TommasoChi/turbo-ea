@@ -98,6 +98,17 @@ APP_PERMISSIONS: dict[str, dict] = {
             ),
         },
     },
+    "automations": {
+        "label": "Automations",
+        "permissions": {
+            "automations.view": "See automation rules and their activity",
+            "automations.manage": (
+                "Create, change, test, run and delete automation rules. "
+                "A rule can change any card it matches, whatever its author can see"
+            ),
+            "automations.grant_roles": "Write rules that assign or remove a stakeholder role",
+        },
+    },
     "bpm": {
         "label": "BPM",
         "permissions": {
@@ -845,6 +856,9 @@ BPM_ADMIN_PERMISSIONS: dict[str, bool] = {
     "admin.import_workspace": False,
     "admin.manage_extensions": False,
     "admin.dashboards": False,
+    "automations.view": False,
+    "automations.manage": False,
+    "automations.grant_roles": False,
 }
 
 MEMBER_PERMISSIONS: dict[str, bool] = {
@@ -936,6 +950,9 @@ MEMBER_PERMISSIONS: dict[str, bool] = {
     "admin.import_workspace": False,
     "admin.manage_extensions": False,
     "admin.dashboards": False,
+    "automations.view": False,
+    "automations.manage": False,
+    "automations.grant_roles": False,
 }
 
 VIEWER_PERMISSIONS: dict[str, bool] = {
@@ -1027,6 +1044,9 @@ VIEWER_PERMISSIONS: dict[str, bool] = {
     "admin.import_workspace": False,
     "admin.manage_extensions": False,
     "admin.dashboards": False,
+    "automations.view": False,
+    "automations.manage": False,
+    "automations.grant_roles": False,
 }
 
 PPM_MANAGER_APP_PERMISSIONS: dict[str, bool] = {**VIEWER_PERMISSIONS, "ppm.manage": True}

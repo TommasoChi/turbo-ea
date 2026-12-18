@@ -1,0 +1,30 @@
+"""A rule's hold on a card it already acted on (act once per card).
+
+Instance-local: not part of workspace transfer.
+"""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base
+
+
+class AutomationHold(Base):
+    __tablename__ = "automations_holds"
+
+    rule_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("automations_rules.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    subject_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    episode: Mapped[str] = mapped_column(String(32), nullable=False)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    fired_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
