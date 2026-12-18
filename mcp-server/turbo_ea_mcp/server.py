@@ -19,7 +19,9 @@ import textwrap
 import threading
 import uuid
 from datetime import date, datetime, timezone
+from typing import Literal
 from urllib.parse import quote, urlencode, urlparse
+from xml.parsers import expat
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -209,6 +211,32 @@ mcp = _StrictFastMCP(
         link_process_flow_elements; import_bpmn takes no links. Pools and
         lanes are listed there too and take Organization links only; a step
         inherits the organizations of its nearest linked lane or pool.
+
+        A request creates one diagram in one editor. Resolve missing choices
+        before generating XML: ask "Draw.io or ArchiMate Studio?" for a
+        generic request; for Draw.io ask Standard or ArchiMate 4.0. Studio
+        supports ArchiMate 3.2 only. For "ArchiMate" alone offer Draw.io 4.0
+        or Studio 3.2 together. Skip choices already supplied. A text
+        question works on both hosts; structured choices are optional and
+        require client support. A cancelled choice invokes no write.
+        Offer installed tools only: an older server whose create_diagram
+        schema lacks notation does not support 4.0; report the limitation
+        before creation. Legacy explicit Draw.io calls omitting notation
+        still mean Standard. create_diagram takes Draw.io XML and notation
+        standard or archimate (4.0); create_archimate_diagram takes native
+        3.2 Exchange XML and an authorized viewpoint from list_viewpoints.
+        No Draw.io 3.2 or Studio 4.0 is supported. Never substitute editors.
+        Use list_card_types and get_relation_types for 4.0 mappings;
+        get_archimate_mapping is exclusively 3.2. Read an existing diagram's
+        kind to select update_diagram or update_archimate_diagram.
+        Preview the selected editor, notation, content and links, then ask
+        for confirmation before submitting dry_run=False once. A changed
+        request needs a new preview. Validation does not grant creation
+        permission. On backend_ignored_dry_run stop: a write may already
+        exist. After an interrupted or uncertain commit, reconcile by ID,
+        get_change_history and get_diagram; never automatically retry,
+        create a second diagram or promise rollback. A completed write
+        remains recorded. A stale native digest requires a new review.
 
         Every tool refuses an argument it does not declare: pass only the
         parameters a tool lists.
@@ -795,7 +823,13 @@ async def get_card_hierarchy(card_id: str) -> str:
 
 @mcp.tool(annotations=_READ_ANNOT)
 async def list_card_types() -> str:
-    """List all card types in the metamodel with their fields and configuration."""
+    """List visible card types, fields, subtypes and configuration.
+
+    Draw.io ArchiMate 4.0 uses ``archimate_element`` on a type and its
+    subtypes, with type inheritance when no subtype choice is configured.
+    For native Studio 3.2 use get_archimate_mapping instead. The authorized
+    REST payload is returned unchanged, also at ``turbo-ea://types``.
+    """
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
@@ -843,7 +877,14 @@ async def list_tag_groups() -> str:
 
 @mcp.tool(annotations=_READ_ANNOT)
 async def get_relation_types(type_key: str = "") -> str:
-    """List relation types. Optionally filter by card type key.
+    """List visible relation types. Optionally filter by card type key.
+
+    Draw.io 4.0 uses ``archimate_relationship``, ``archimate_inverse`` and
+    ``archimate_access_mode`` (Access, Read, Write, ReadWrite or crud).
+    These are independent of native 3.2's ``archimate_type``,
+    ``archimate_reversed`` and ``archimate_access``. The authorized REST
+    payload is unchanged, also at ``turbo-ea://relation-types``. For native
+    Studio 3.2's compact mappings use get_archimate_mapping.
 
     Args:
         type_key: Filter to relations involving this card type (optional).
@@ -3711,7 +3752,9 @@ async def set_card_tags(
 
 
 @mcp.tool(annotations=_READ_ANNOT)
-async def list_diagrams(card_id: str = "", kind: str = "drawio") -> str:
+async def list_diagrams(
+    card_id: str = "", kind: Literal["drawio", "archimate", "all"] = "drawio"
+) -> str:
     """List diagrams, optionally filtered to one card. Each row carries its ``kind``.
 
     Args:
@@ -3747,6 +3790,90 @@ async def get_diagram(diagram_id: str) -> str:
     return _fmt(data)
 
 
+class _DiagramXMLRootError(Exception):
+    """Stop format detection at the root, before reading any canvas content."""
+
+
+def _diagram_xml_problem(xml: str, *, native: bool) -> str | None:
+    """Detect the editor without modifying XML or expanding document entities.
+
+    The backend owns native model validation. Draw.io legacy inputs remain
+    accepted unless their root identifies a native model.
+    """
+    parser = expat.ParserCreate(namespace_separator="}")
+
+    def root(name, _attributes):
+        raise _DiagramXMLRootError(name.rsplit("}", 1)[-1])
+
+    def doctype(*_args):
+        raise ValueError("Document types are not supported")
+
+    parser.StartElementHandler = root
+    parser.StartDoctypeDeclHandler = doctype
+    try:
+        parser.Parse(xml, True)
+    except _DiagramXMLRootError as found:
+        name = found.args[0]
+        wrong = name in {"mxfile", "mxGraphModel"} if native else name == "model"
+        if wrong:
+            return _fmt(
+                {
+                    "error": "wrong_xml_format",
+                    "message": (
+                        "exchange_xml requires native ArchiMate 3.2 Exchange XML."
+                        if native
+                        else "drawio_xml requires Draw.io XML; native Exchange XML is not accepted."
+                    ),
+                }
+            )
+    except (expat.ExpatError, ValueError):
+        return _fmt(
+            {"error": "invalid_xml", "message": "XML must have a valid root and no DOCTYPE."}
+        )
+    return None
+
+
+def _diagram_update_problem(current: object, diagram_id: str, *, kind: str) -> str | None:
+    """Both update tools require an authorized response for their own editor."""
+    if not isinstance(current, dict):
+        return "Error: Diagram has an unsupported kind; nothing was changed."
+    if kind == "archimate" and current.get("native_access") == "filtered":
+        return "Error: Diagram not found"
+    actual = current.get("kind")
+    if actual == kind:
+        return None
+    if actual == "archimate":
+        return f"Error: diagram {diagram_id} is an ArchiMate diagram; use update_archimate_diagram."
+    if actual == "drawio":
+        return f"Error: diagram {diagram_id} is a DrawIO diagram; use update_diagram."
+    return "Error: Diagram has an unsupported kind; nothing was changed."
+
+
+def _diagram_update_metadata(
+    name: str, description: str, linked_card_ids: list[str] | None
+) -> dict:
+    """The two editors share metadata semantics, including explicit empty links."""
+    payload: dict = {}
+    if name:
+        payload["name"] = name
+    if description:
+        payload["description"] = description
+    if linked_card_ids is not None:
+        payload["card_ids"] = list(linked_card_ids)
+    return payload
+
+
+# Pinned upstream preservation rule: card_refs is recomputed by the backend.
+_DIAGRAM_DATA_REPLACED_KEYS = frozenset({"xml", "card_refs"})
+
+
+def _diagram_data_without_xml(stored_data: object) -> dict:
+    """Preserve all other settings, including the thumbnail until the next render."""
+    if not isinstance(stored_data, dict):
+        return {}
+    return {k: v for k, v in stored_data.items() if k not in _DIAGRAM_DATA_REPLACED_KEYS}
+
+
 @mcp.tool(annotations=_WRITE_DESTRUCTIVE_ANNOT)
 async def update_diagram(
     diagram_id: str,
@@ -3757,7 +3884,8 @@ async def update_diagram(
     dry_run: bool = True,
 ) -> str:
     """Update an existing DrawIO diagram. Only fields with non-empty values
-    are sent; ``drawio_xml`` replaces the canvas verbatim.
+    are sent; ``drawio_xml`` replaces the canvas verbatim, preserving all other
+    settings (notation, view, labels and thumbnail). Metadata edits omit data.
 
     DrawIO diagrams only — for an ArchiMate diagram use
     update_archimate_diagram (the backend refuses ArchiMate data on a DrawIO update).
@@ -3778,19 +3906,21 @@ async def update_diagram(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
-    payload: dict = {}
-    if drawio_xml:
-        payload["data"] = {"xml": drawio_xml}
-    if name:
-        payload["name"] = name
-    if description:
-        payload["description"] = description
-    if linked_card_ids is not None:
-        payload["card_ids"] = list(linked_card_ids)
+    payload = _diagram_update_metadata(name, description, linked_card_ids)
     # An ArchiMate diagram is refused on a preview and on a commit alike, before any batch opens.
-    current = await TurboEAClient(token).get(f"/diagrams/{diagram_id}")
-    if isinstance(current, dict) and current.get("kind") == "archimate":
-        return f"Error: diagram {diagram_id} is an ArchiMate diagram; use update_archimate_diagram."
+    try:
+        current = await TurboEAClient(token).get(f"/diagrams/{diagram_id}")
+    except httpx.HTTPStatusError as exc:
+        return _fmt({"error": "diagram_unavailable", "diagram_id": diagram_id, **_refusal(exc)})
+    if (problem := _diagram_update_problem(current, diagram_id, kind="drawio")) is not None:
+        return problem
+    kept_data_keys: list[str] = []
+    if drawio_xml:
+        if (problem := _diagram_xml_problem(drawio_xml, native=False)) is not None:
+            return problem
+        merged = _diagram_data_without_xml(current.get("data"))
+        kept_data_keys = sorted(merged)
+        payload["data"] = {**merged, "xml": drawio_xml}
     async with mutation_batch(
         token,
         tool_name="update_diagram",
@@ -3806,15 +3936,18 @@ async def update_diagram(
             if (ignored := _backend_ignored_dry_run(data, batch)) is not None:
                 return ignored
             batch.summary = {"diagram_id": diagram_id, "status": "previewed"}
+            shown = {**payload, "data": {"xml": drawio_xml}} if drawio_xml else payload
             preview: dict = {
                 "dry_run": True,
                 "diagram_id": diagram_id,
-                "would_update": payload,
+                "would_update": shown,
                 "verified": data,
                 **_preview_fields(batch),
             }
             if drawio_xml:
                 preview["new_card_refs"] = _DRAWIO_CARD_ID_RE.findall(drawio_xml)
+            if kept_data_keys:
+                preview["kept_data_keys"] = kept_data_keys
             return _fmt(preview)
         if isinstance(data, dict):
             data["batch_id"] = batch.batch_id
@@ -3911,7 +4044,7 @@ ARCHIMATE_RELATIONSHIP_TYPES: list[str] = [
 
 @mcp.tool(annotations=_READ_ANNOT)
 async def get_archimate_mapping() -> str:
-    """How Turbo EA types map to ArchiMate 3.x concepts (read before drawing a diagram).
+    """How Turbo EA types map to native ArchiMate 3.2 concepts.
 
     Returns every card type with the set of ArchiMate element types it can produce
     (``archimate_types`` — a card type can map to more than one, n:m, resolved from
@@ -3921,7 +4054,11 @@ async def get_archimate_mapping() -> str:
     type with its ArchiMate relationship type, whether the ArchiMate relationship
     runs target -> source (``reversed``) and, for Access, the access type (``crud``
     = derive it from the relation's CRUD flags). ``notes`` lists the valid
-    ArchiMate names.
+    ArchiMate names. Raw ``reversed`` is preserved even for a dormant
+    Access flag; native 3.2 Access uses canonical active-to-passive endpoints
+    regardless of that flag. Draw.io 4.0 mappings are separate: use
+    list_card_types and get_relation_types. Hidden types are omitted by the
+    backend; catalogue visibility does not grant native creation permission.
     """
     token = await _get_current_token()
     if not token:
@@ -4008,24 +4145,18 @@ async def update_archimate_diagram(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
-    payload: dict = {}
+    payload = _diagram_update_metadata(name, description, linked_card_ids)
     if exchange_xml:
         payload["data"] = {"format": _ARCHIMATE_FORMAT, "xml": exchange_xml}
     if expected_digest is not None:
         payload["expected_digest"] = expected_digest
-    if name:
-        payload["name"] = name
-    if description:
-        payload["description"] = description
-    if linked_card_ids is not None:
-        payload["card_ids"] = list(linked_card_ids)
     # One GET for both paths: a commit must refuse a DrawIO diagram like the dry
     # run does (a name-only PATCH would otherwise go through), before any batch opens.
     current = await TurboEAClient(token).get(f"/diagrams/{diagram_id}")
-    if isinstance(current, dict) and current.get("kind") == "drawio":
-        return f"Error: diagram {diagram_id} is a DrawIO diagram; use update_diagram."
-    if isinstance(current, dict) and current.get("native_access") == "filtered":
-        return "Error: Diagram not found"
+    if (problem := _diagram_update_problem(current, diagram_id, kind="archimate")) is not None:
+        return problem
+    if exchange_xml and (problem := _diagram_xml_problem(exchange_xml, native=True)) is not None:
+        return problem
     async with mutation_batch(
         token,
         tool_name="update_archimate_diagram",
@@ -4091,10 +4222,12 @@ def _writes_disabled_message() -> str | None:
 
 
 def _backend_ignored_dry_run(data: object, batch: BatchContext) -> str | None:
-    """A diagram preview sends the real write with ``dry_run: true`` and
-    trusts the backend to roll it back. A backend older than 2.180.0 drops
-    the unknown flag and *commits* — so a response that does not echo
-    ``dry_run: true`` is reported as persisted, never as a preview."""
+    """A preview is verified only when the backend echoes ``dry_run: true``.
+
+    A legacy or anomalous response may follow a persisted write. Keep the
+    response under the existing ``persisted`` key for compatibility, but
+    report an uncertain outcome and reconcile before any further action.
+    """
     if isinstance(data, dict) and data.get("dry_run") is True:
         return None
     batch.summary = {"status": "backend_ignored_dry_run"}
@@ -4102,9 +4235,9 @@ def _backend_ignored_dry_run(data: object, batch: BatchContext) -> str | None:
         {
             "error": "backend_ignored_dry_run",
             "message": (
-                "The Turbo EA backend did not honour dry_run (it is older "
-                "than 2.180.0), so this call WAS PERSISTED. Tell the user; "
-                "upgrade the backend before using diagram previews."
+                "The Turbo EA backend did not confirm dry_run; this call may have persisted. "
+                "Stop and tell the user. Reconcile using get_change_history and get_diagram "
+                "(by ID when available) before any further action. Do not retry."
             ),
             "persisted": data,
             "batch_id": batch.batch_id,
@@ -6703,11 +6836,12 @@ async def create_diagram(
     description: str = "",
     linked_card_ids: list[str] | None = None,
     dry_run: bool = True,
+    notation: Literal["standard", "archimate"] = "standard",
 ) -> str:
-    """Create a free-form DrawIO diagram, optionally linked to cards.
+    """Create one Draw.io diagram in Standard or ArchiMate 4.0 notation.
 
-    DrawIO diagrams only — the server rejects ArchiMate diagrams here; use
-    create_archimate_diagram.
+    Draw.io XML only — the server rejects native Exchange XML here; use
+    create_archimate_diagram for Studio 3.2. No Draw.io 3.2 is supported.
 
     The agent is expected to provide complete DrawIO XML. Card references
     embedded as `cardId="<uuid>"` attributes on `<object>` elements are
@@ -6728,6 +6862,9 @@ async def create_diagram(
             preview's ``card_ids`` are verified, not echoed. Nothing is
             written; the preview is recorded as a dry-run batch. Call
             again with dry_run=False to actually create the diagram.
+        notation: ``standard`` (default, including legacy omitted calls) or
+            ``archimate`` for Draw.io ArchiMate 4.0. Stored in data.notation;
+            it does not convert arbitrary XML to a different notation.
 
     Returns: JSON with either the dry-run preview (the backend's verified
     ``card_ids`` / ``card_refs`` / ``xml_chars``, plus the cardId refs
@@ -6738,12 +6875,18 @@ async def create_diagram(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
+    if notation not in ("standard", "archimate"):
+        return _fmt(
+            {"error": "unsupported_notation", "message": "Use standard or archimate (4.0)."}
+        )
+    if (problem := _diagram_xml_problem(drawio_xml, native=False)) is not None:
+        return problem
     linked_card_ids = list(linked_card_ids or [])
     extracted_refs = list(dict.fromkeys(_DRAWIO_CARD_ID_RE.findall(drawio_xml)))
     payload: dict = {
         "name": name,
         "description": description or None,
-        "data": {"xml": drawio_xml},
+        "data": {"xml": drawio_xml, "notation": notation},
         "card_ids": linked_card_ids,
         "dry_run": dry_run,
     }
@@ -6768,6 +6911,7 @@ async def create_diagram(
                     "dry_run": True,
                     "would_create": {
                         **verified,
+                        "notation": notation,
                         "description": description,
                         "extracted_card_refs_from_xml": extracted_refs,
                     },
@@ -7120,17 +7264,20 @@ async def create_archimate_diagram(
     linked_card_ids: list[str] | None = None,
     dry_run: bool = True,
 ) -> str:
-    """Create an ArchiMate diagram from ArchiMate Open Group Exchange Format XML.
+    """Create one native Studio 3.2 diagram from Open Group Exchange Format XML.
 
     Call get_archimate_mapping first to see how Turbo EA types map to ArchiMate
     element and relationship types. The server validates the model (element and
     relationship types, the relationship matrix, identifiers) and rejects an
     invalid one on commit. Every ArchiMate diagram belongs to one Viewpoint:
-    call list_viewpoints to pick a valid ``viewpoint_key``.
+    call list_viewpoints to pick a visible ``viewpoint_key``. Visibility and
+    successful validation do not grant creation rights; commit rechecks the
+    module, viewpoint and referenced cards. Validation remains available
+    when Studio is off. Draw.io 4.0 uses create_diagram, never this tool.
 
     Args:
         name: Diagram name.
-        exchange_xml: ArchiMate 3.x Exchange Format XML.
+        exchange_xml: Native ArchiMate 3.2 Exchange XML (archimate-exchange-3.1 format).
         viewpoint_key: Key of the Viewpoint the diagram is drawn in (from
             list_viewpoints). Required by the server.
         description: Optional description.
@@ -7149,6 +7296,8 @@ async def create_archimate_diagram(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
+    if (problem := _diagram_xml_problem(exchange_xml, native=True)) is not None:
+        return problem
     async with mutation_batch(
         token,
         tool_name="create_archimate_diagram",
@@ -10083,7 +10232,7 @@ async def stop_ai_translation(locale: str, dry_run: bool = True) -> str:
 
 @mcp.resource("turbo-ea://types")
 async def resource_types() -> str:
-    """All card types in the metamodel."""
+    """Visible card types and subtypes, including independent Draw.io 4.0 archimate_element."""
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated."
@@ -10094,7 +10243,9 @@ async def resource_types() -> str:
 
 @mcp.resource("turbo-ea://relation-types")
 async def resource_relation_types() -> str:
-    """All relation types in the metamodel."""
+    """Visible relations with Draw.io 4.0 archimate_relationship, archimate_inverse
+    and archimate_access_mode; the native 3.2 fields remain independent.
+    """
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated."

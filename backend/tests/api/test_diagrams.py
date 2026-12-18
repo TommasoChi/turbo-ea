@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.card_type import CardType
 from app.models.diagram import Diagram, diagram_cards
+from app.models.diagram_version import DiagramVersion
 from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.services.permission_service import PermissionService
@@ -388,6 +389,7 @@ class TestDiagramDryRun:
         a = cards_env["a"]
         xml = _xml(a)
         before = await _diagram_count(db)
+        revisions_before = await db.scalar(select(func.count()).select_from(DiagramVersion))
         resp = await client.post(
             DIAGRAMS,
             json={"name": "Preview", "data": {"xml": xml}, "card_ids": [a], "dry_run": True},
@@ -403,6 +405,7 @@ class TestDiagramDryRun:
             "xml_chars": len(xml),
         }
         assert await _diagram_count(db) == before
+        assert await db.scalar(select(func.count()).select_from(DiagramVersion)) == revisions_before
         assert await _diagram_events(db) == []
 
     async def test_update_dry_run_returns_the_diff_and_changes_nothing(self, client, db, cards_env):
@@ -414,6 +417,7 @@ class TestDiagramDryRun:
         )
         did = created.json()["id"]
         events_before = len(await _diagram_events(db))
+        revisions_before = await db.scalar(select(func.count()).select_from(DiagramVersion))
 
         new_xml = _xml(b)
         resp = await client.patch(
@@ -440,6 +444,7 @@ class TestDiagramDryRun:
         assert got["card_ids"] == [a]
         assert got["data"] == {"xml": "<x/>"}
         assert len(await _diagram_events(db)) == events_before
+        assert await db.scalar(select(func.count()).select_from(DiagramVersion)) == revisions_before
 
     async def test_create_dry_run_still_404s_on_a_hidden_card(self, client, db, cards_env):
         await _hide_applications_from_members(db)

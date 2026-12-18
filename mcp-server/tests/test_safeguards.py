@@ -970,11 +970,14 @@ class _BatchRecorder(_Backend):
     """``_Backend`` that also records, for every call of every method, the
     batch id of the client that made it (``autospec`` hands the client in)."""
 
-    def __init__(self) -> None:
+    def __init__(self, diagram_kind="drawio") -> None:
         super().__init__()
+        self.diagram_kind = diagram_kind
         self.calls: list[tuple[str, str, str | None]] = []
 
     async def get(self, path, params=None):
+        if path == "/diagrams/D1":
+            return {"id": "D1", "kind": self.diagram_kind}
         if path == "/extensions/agent-tools":
             return _EXT_CATALOGUE
         if path == "/cards/c1":
@@ -1030,7 +1033,9 @@ class TestEveryWriteToolIsABatch:
     async def test_the_call_opens_writes_in_and_closes_one_batch(self, fake_token, tool, dry_run):
         if tool not in _BATCH_TOOL_CALLS:
             pytest.fail(f"{tool} has no argument set in _BATCH_TOOL_CALLS")
-        rec = _BatchRecorder()
+        rec = _BatchRecorder(
+            diagram_kind="archimate" if tool == "update_archimate_diagram" else "drawio"
+        )
         with ExitStack() as stack:
             for p in rec.patched():
                 stack.enter_context(p)

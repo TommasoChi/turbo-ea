@@ -408,9 +408,9 @@ class TestGetCardRelationsLifecycle:
 
 
 _IGNORED_DRY_RUN_MESSAGE = (
-    "The Turbo EA backend did not honour dry_run (it is older "
-    "than 2.180.0), so this call WAS PERSISTED. Tell the user; "
-    "upgrade the backend before using diagram previews."
+    "The Turbo EA backend did not confirm dry_run; this call may have persisted. "
+    "Stop and tell the user. Reconcile using get_change_history and get_diagram "
+    "(by ID when available) before any further action. Do not retry."
 )
 
 
@@ -474,7 +474,7 @@ class TestCreateDiagram:
                 {
                     "name": "My Diag",
                     "description": None,
-                    "data": {"xml": xml},
+                    "data": {"xml": xml, "notation": "standard"},
                     "card_ids": ["c1"],
                     "dry_run": True,
                 },
@@ -489,6 +489,7 @@ class TestCreateDiagram:
             "dry_run": True,
             "would_create": {
                 "name": "My Diag",
+                "notation": "standard",
                 "card_ids": ["c1"],
                 "card_refs": [ref],
                 "xml_chars": len(xml),
@@ -519,7 +520,7 @@ class TestCreateDiagram:
         assert body == {
             "name": "My Diag",
             "description": "…",
-            "data": {"xml": xml},
+            "data": {"xml": xml, "notation": "standard"},
             "card_ids": ["c1"],
             "dry_run": False,
         }
