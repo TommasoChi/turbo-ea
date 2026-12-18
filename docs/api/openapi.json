@@ -14151,6 +14151,24 @@
           ]
         },
         "properties": {
+          "approval_min_data_quality": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Min Data Quality"
+          },
+          "approval_requires_fields": {
+            "default": false,
+            "title": "Approval Requires Fields",
+            "type": "boolean"
+          },
           "archimate_element": {
             "anyOf": [
               {
@@ -14191,6 +14209,24 @@
           ]
         },
         "properties": {
+          "approval_min_data_quality": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Min Data Quality"
+          },
+          "approval_requires_fields": {
+            "default": false,
+            "title": "Approval Requires Fields",
+            "type": "boolean"
+          },
           "archimate_element": {
             "anyOf": [
               {

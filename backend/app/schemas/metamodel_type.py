@@ -18,6 +18,7 @@ from pydantic import (
 from app.schemas.archimate_catalogue import CatalogueCommand
 from app.schemas.archimate_ldv import LdvScope
 from app.schemas.archimate_version import VersionInput
+from app.services.approval_gate import ApprovalPolicyError, validate_policy
 
 ScopeKey = Annotated[str, Field(strict=True, min_length=1, max_length=100)]
 HexColor = Annotated[str, Field(strict=True, pattern=r"^#[0-9A-Fa-f]{6}$")]
@@ -80,6 +81,20 @@ class SubtypeEdit(_MappingFields):
 
 
 class _MetamodelTypeRequest(VersionInput, _MappingFields):
+    approval_requires_fields: StrictBool = False
+    approval_min_data_quality: Annotated[int, Field(strict=True, ge=1, le=100)] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_approval_policy(cls, data):
+        # Keep the upstream 400 detail for malformed policy values.
+        if isinstance(data, dict):
+            try:
+                validate_policy(data)
+            except ApprovalPolicyError as exc:
+                raise HTTPException(400, str(exc)) from exc
+        return data
+
     archimate_element: str | None = None
     subtypes: list[SubtypeEdit] | None = None
 

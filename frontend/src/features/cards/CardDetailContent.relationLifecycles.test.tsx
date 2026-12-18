@@ -1,8 +1,7 @@
 /**
  * Relation dates edited in one place show in the other: the Relations section
  * and the Lifecycle section's relation lifecycles panel reload each other, and
- * both refetch the card (its data quality score counts only relations in
- * effect today).
+ * both refetch the card because relation dates can change its quality score.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -32,6 +31,8 @@ vi.mock("@/hooks/AuthContext", () => ({
 }));
 vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: () => true }) }));
 
+vi.mock("@/features/cards/sections/CostsSection", () => ({ default: () => null }));
+vi.mock("@/features/cards/sections/LicensingSection", () => ({ default: () => null }));
 vi.mock("@/components/EolLinkSection", () => ({ default: () => null }));
 vi.mock("@/features/bpm/ProcessFlowTab", () => ({ default: () => null }));
 vi.mock("@/features/bpm/ProcessAssessmentPanel", () => ({ default: () => null }));
@@ -67,11 +68,17 @@ vi.mock("@/features/cards/sections", async () => {
     RelationsSection: ({
       refreshKey,
       onCardUpdate,
+      cardLifecycle,
     }: {
       refreshKey?: number;
       onCardUpdate?: () => void;
+      cardLifecycle?: Record<string, string> | null;
     }) => (
-      <div data-testid="relations-section" data-refresh={refreshKey}>
+      <div
+        data-testid="relations-section"
+        data-refresh={refreshKey}
+        data-card-lifecycle={JSON.stringify(cardLifecycle)}
+      >
         <button onClick={onCardUpdate}>relations changed</button>
       </div>
     ),
@@ -198,6 +205,16 @@ describe("CardDetailContent — relation lifecycles", () => {
       canManageRelations: true,
     });
     expect(refreshOf("relation-lifecycles-panel")).toBe("0");
+  });
+
+  it("hands the card's own lifecycle to the Relations section", async () => {
+    // Its required-relation hint reads it: a card past its End of Life is
+    // complete with relations that have all ended (#1429).
+    renderContent(undefined, { ...card, lifecycle: { endOfLife: "2001-01-01" } } as Card);
+    const section = await screen.findByTestId("relations-section");
+    expect(JSON.parse(section.getAttribute("data-card-lifecycle")!)).toEqual({
+      endOfLife: "2001-01-01",
+    });
   });
 
   it("reloads the panel and refetches the card when the Relations section changes", async () => {

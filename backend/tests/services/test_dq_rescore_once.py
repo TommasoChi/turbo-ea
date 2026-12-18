@@ -129,8 +129,8 @@ async def test_rescore_reruns_when_only_the_v2_marker_is_set(db):
     assert settings_row.general_settings.get("dataQualityCanonicalRescoreDoneV2") is True
 
 
-async def test_the_rescore_marker_was_bumped_for_retired_application_fields():
-    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV8"
+async def test_rescore_marker_for_mandatory_relation_lifecycle():
+    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV9"
 
 
 async def test_rescore_reruns_after_v5_for_missing_required_stakeholders(db):
@@ -168,7 +168,7 @@ async def test_rescore_reruns_after_v5_for_missing_required_stakeholders(db):
     await db.refresh(settings)
     assert settings.general_settings == {
         "dataQualityCanonicalRescoreDoneV5": True,
-        "dataQualityCanonicalRescoreDoneV8": True,
+        "dataQualityCanonicalRescoreDoneV9": True,
     }
     assert await run_dq_rescore_once(db) is None
 
@@ -185,7 +185,83 @@ async def test_rescore_reruns_when_only_the_v3_marker_is_set(db):
     db.add(AppSettings(id="default", general_settings={"dataQualityCanonicalRescoreDoneV3": True}))
     await db.flush()
 
-    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV8"
+    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV9"
     assert await run_dq_rescore_once(db) == 1
     refreshed = (await db.execute(select(Card).where(Card.id == card.id))).scalar_one()
     assert refreshed.data_quality == canonical
+
+
+async def test_failed_upgrade_after_v8_retries_and_marks_only_success(
+    db, monkeypatch, card_update_sql
+):
+    from app.services import data_quality
+
+    v8 = {"dataQualityCanonicalRescoreDoneV8": True, "other": "keep"}
+    settings = AppSettings(id="default", general_settings=v8)
+    db.add(settings)
+    await create_card_type(db)
+    card = await create_card(db, data_quality=88.8, approval_status="APPROVED")
+    await db.flush()
+    recompute = data_quality.recompute_all_data_quality
+
+    async def fail_after_scoring(session):
+        assert await recompute(session) == 1
+        raise RuntimeError("interrupted rescore")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(data_quality, "recompute_all_data_quality", fail_after_scoring)
+        with pytest.raises(RuntimeError, match="interrupted rescore"):
+            async with db.begin_nested():
+                await run_dq_rescore_once(db)
+    await db.refresh(settings)
+    await db.refresh(card)
+    assert settings.general_settings == v8
+    assert card.data_quality == 88.8
+    assert await run_dq_rescore_once(db) == 1
+    await db.commit()
+    await db.refresh(settings)
+    await db.refresh(card)
+    assert settings.general_settings == {**v8, "dataQualityCanonicalRescoreDoneV9": True}
+    assert card.data_quality == await calc_data_quality(db, card)
+    assert card.approval_status == "APPROVED"
+    card_update_sql.clear()
+    assert await run_dq_rescore_once(db) is None
+    assert card_update_sql.statements == []
+
+
+async def test_rescore_marker_preserves_a_setting_changed_during_scoring(db, monkeypatch):
+    from sqlalchemy import update
+
+    from app.services import data_quality
+
+    settings = AppSettings(id="default", general_settings={"currency": "USD"})
+    db.add(settings)
+    await db.flush()
+    recompute = data_quality.recompute_all_data_quality
+
+    async def change_setting(session):
+        changed = await recompute(session)
+        await session.execute(
+            update(AppSettings)
+            .where(AppSettings.id == "default")
+            .values(general_settings={"currency": "EUR"})
+            .execution_options(synchronize_session=False)
+        )
+        return changed
+
+    monkeypatch.setattr(data_quality, "recompute_all_data_quality", change_setting)
+    assert await run_dq_rescore_once(db) == 0
+    await db.refresh(settings)
+    assert settings.general_settings == {"currency": "EUR", _DQ_RESCORE_FLAG: True}
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+async def test_rescore_marker_handles_legacy_null_settings(db, as_json):
+    from sqlalchemy import JSON, null, update
+
+    db.add(AppSettings(id="default"))
+    await db.flush()
+    await db.execute(update(AppSettings).values(general_settings=JSON.NULL if as_json else null()))
+    assert await run_dq_rescore_once(db) == 0
+    assert (await db.get(AppSettings, "default")).general_settings == {_DQ_RESCORE_FLAG: True}
+    assert await run_dq_rescore_once(db) is None

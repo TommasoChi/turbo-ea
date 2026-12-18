@@ -684,7 +684,8 @@ async def _promote_recurring_tasks_loop() -> None:
 # V7 — numberOfUsers/productName left Application (migration 209)
 #   V8 — migration 215 gave custom card types the stakeholder role definitions they
 #                 lacked (#1437), so their cards gained a stakeholders slot.
-_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV8"
+#   V9 counts planned mandatory relations and ended ones on retired cards.
+_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV9"
 
 
 async def _one_shot_upgrade_announcement() -> None:
@@ -747,22 +748,33 @@ async def run_dq_rescore_once(db) -> int | None:
     Returns the changed-card count, or ``None`` when the marker was set and
     nothing was done. The caller commits.
     """
-    from sqlalchemy import select
+    from sqlalchemy import func, literal, select, update
+    from sqlalchemy.dialects.postgresql import JSONB, insert
 
     from app.models.app_settings import AppSettings
     from app.services.data_quality import recompute_all_data_quality
 
-    row = (
-        await db.execute(select(AppSettings).where(AppSettings.id == "default"))
-    ).scalar_one_or_none()
-    if row is not None and (row.general_settings or {}).get(_DQ_RESCORE_FLAG):
+    # Overlapping startups must check the marker in sequence, even on an empty install.
+    await db.execute(insert(AppSettings).values(id="default").on_conflict_do_nothing())
+    done = await db.scalar(
+        select(AppSettings.general_settings[_DQ_RESCORE_FLAG])
+        .where(AppSettings.id == "default")
+        .with_for_update()
+    )
+    if done is True:
         return None
     changed = await recompute_all_data_quality(db)
-    if row is None:
-        row = AppSettings(id="default", general_settings={}, email_settings={})
-        db.add(row)
-    row.general_settings = {**(row.general_settings or {}), _DQ_RESCORE_FLAG: True}
-    await db.flush()
+    # Merge just this marker into the current settings, including legacy SQL/JSON nulls.
+    general = func.coalesce(
+        func.nullif(AppSettings.general_settings, literal(None, JSONB)), literal({}, JSONB)
+    )
+    await db.scalar(
+        update(AppSettings)
+        .where(AppSettings.id == "default")
+        .values(general_settings=general.op("||")(literal({_DQ_RESCORE_FLAG: True}, JSONB)))
+        .returning(AppSettings)
+        .execution_options(populate_existing=True)
+    )
     return changed
 
 

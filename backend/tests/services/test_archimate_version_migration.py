@@ -1,5 +1,6 @@
 """The native profile backfill changes no existing diagram or mapping content."""
 
+import asyncio
 import importlib.util
 import uuid
 from pathlib import Path
@@ -509,3 +510,69 @@ async def test_migration_rejects_non_object_settings_without_rewriting(
             assert not await conn.run_sync(
                 lambda c: sa.inspect(c).has_table("archimate_relation_mappings")
             )
+
+
+async def test_226_policy_upgrade_preserves_both_profiles_and_rescores_once(
+    test_engine, monkeypatch
+):
+    from alembic import command
+    from app.models.card import Card
+    from app.models.card_type import CardType
+
+    def prepare_226(conn):
+        populate(conn, "225")
+        config = Config("alembic.ini")
+        config.attributes["connection"] = conn
+        command.upgrade(config, "226")
+        assert MigrationContext.configure(conn).get_current_revision() == "226"
+        assert "approval_requires_fields" not in {
+            column["name"] for column in sa.inspect(conn).get_columns("card_types")
+        }
+        conn.execute(sa.update(Card).values(data_quality=88.8, approval_status="APPROVED"))
+        general = conn.scalar(sa.select(AppSettings.general_settings))
+        conn.execute(
+            sa.update(AppSettings).values(
+                general_settings={**general, "dataQualityCanonicalRescoreDoneV8": True}
+            )
+        )
+        return snapshot(conn)
+
+    async with isolated_schema(test_engine) as engine:
+        factory = startup(engine, monkeypatch)
+        async with engine.begin() as conn:
+            before = await conn.run_sync(prepare_226)
+        await main._migrate_and_seed(None)
+        async with engine.begin() as conn:
+            first = await conn.run_sync(verify_head)
+            assert all(row in first[name] for name, rows in before.items() for row in rows)
+        async with factory() as db:
+            types = list(await db.scalars(sa.select(CardType)))
+            assert {"Local", "Application"} <= {t.key for t in types}
+            assert all(
+                t.approval_requires_fields is False and t.approval_min_data_quality is None
+                for t in types
+            )
+            local = next(t for t in types if t.key == "Local")
+            local.approval_requires_fields = True
+            local.approval_min_data_quality = 70
+            await db.commit()
+
+        async def rescore():
+            async with factory.begin() as db:
+                return await main.run_dq_rescore_once(db)
+
+        results = await asyncio.gather(rescore(), rescore())
+        assert results.count(1) == 1 and results.count(None) == 1
+        await engine.dispose()
+        await main._migrate_and_seed(None)
+        async with engine.begin() as conn:
+            assert await conn.run_sync(verify_head) == first
+        async with factory() as db:
+            local = await db.scalar(sa.select(CardType).filter_by(key="Local"))
+            assert (local.approval_requires_fields, local.approval_min_data_quality) == (True, 70)
+            assert await main.run_dq_rescore_once(db) is None
+            settings = (await db.get(AppSettings, "default")).general_settings
+            assert settings["dataQualityCanonicalRescoreDoneV8"] is True
+            assert settings["dataQualityCanonicalRescoreDoneV9"] is True
+            historical = await db.scalar(sa.select(Card).filter_by(name="Historical"))
+            assert historical.approval_status == "APPROVED"

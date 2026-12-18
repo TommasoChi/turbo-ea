@@ -996,6 +996,7 @@ export default function CardDetailContent({
               refreshKey={relRefresh}
               canManageRelations={perms.can_manage_relations && (!boScoped || can("relations.manage"))}
               existingBoRelationsOnly={boScoped}
+              cardLifecycle={card.lifecycle}
               initialExpanded={exp}
               onCardUpdate={onRelationsSectionChange}
               expandOn={expandOn(sectionAnchor("relations"))}

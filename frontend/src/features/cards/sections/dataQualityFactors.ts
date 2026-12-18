@@ -7,7 +7,12 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useRelationLabel, useTypeLabel } from "@/hooks/useResolveLabel";
-import type { DataQualityFactor, FieldDef } from "@/types";
+import type { DataQualityBreakdown, DataQualityFactor, FieldDef } from "@/types";
+
+/** The daily sweep can lag the live breakdown. Use the same score for headings and approval. */
+export function breakdownScore(data: DataQualityBreakdown | undefined, stored: number): number {
+  return Math.max(0, Math.min(100, Math.round(data?.score ?? stored)));
+}
 
 /** A field whose emptiness pins the score at 0: it unlocks every other gain. */
 export function unlocksScore(f: DataQualityFactor, blocked: string[]): boolean {

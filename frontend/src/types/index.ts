@@ -385,6 +385,9 @@ export interface CardType {
   /** Whether editors may upload a per-card logo for cards of this type
    *  (discussion #1024). Governs upload and display, never the stored image. */
   allow_card_logo: boolean;
+  approval_requires_fields?: boolean;
+  /** Rounded approval threshold, 1 to 100. Null means no minimum. */
+  approval_min_data_quality?: number | null;
   subtypes?: SubtypeDef[];
   /** ArchiMate element type this card type maps to (null/absent = unmapped). */
   archimate_type?: string | null;
