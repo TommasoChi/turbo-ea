@@ -40,6 +40,10 @@ By default only the **Admin** role holds them.
 
 A rule keeps running when its author loses the permission or leaves: the permission decides who may write rules, not whether a stored rule runs.
 
+A rule can name a specific card, for example the parent to move a card under. When you open a rule that names a card you are not allowed to read, the editor shows **A card you cannot see** in its place, without the card's name. You can leave it as it is or replace it with a card you can read.
+
+Creating, editing, turning on or off and deleting a rule is recorded in the [Security & admin log](audit-log.md). The entry of an edit says who changed which rule and which part of it: the trigger, a condition, an action, the order of the actions or an option. It does not list the old and new values.
+
 ## Creating a rule
 
 1. Open **Admin > Automations** and click **New rule**
@@ -105,7 +109,7 @@ Actions run in the order shown; use the arrows to reorder them. A rule can have 
 | **Draft a decision** | Creates an architecture decision as a draft. A rule never signs a decision |
 | **Stop** | Ends the rule here for this card |
 
-Texts such as a to-do's title can contain placeholders, for example `{{card.name}}`, which are filled in with the card's values when the rule acts.
+Texts such as a to-do's title can contain placeholders, for example `{{card.name}}`, which are filled in with the card's values when the rule acts. A placeholder for a cost field is left empty, because the text may be read by people who are not allowed to see costs.
 
 Where an action needs a person, you can name a user or point at someone the card already knows: the card's creator, whoever last changed it, or the holders of a stakeholder role. When that turns out to be nobody, the **fallback person** from the settings takes their place.
 
