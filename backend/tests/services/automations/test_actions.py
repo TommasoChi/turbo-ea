@@ -689,3 +689,22 @@ async def test_a_type_with_no_cost_field_is_untouched(db, world):
     ctx = await _ctx_with_changes(card, {"x": {"old": 4, "new": 5}})
     template = "{{card.attributes.x}}|{{change.old}}>{{change.new}}"
     assert await _todo_text(world, ctx, template) == "5|4>5"
+
+
+async def test_the_derived_total_is_never_rendered_for_a_type_the_snapshot_does_not_know(db, world):
+    import dataclasses
+
+    card = await _asset(db, notes="b", **{COST_FIELD: COST_NUMBER})
+    changes = {"attributes": {"old": {COST_FIELD: 111}, "new": {COST_FIELD: COST_NUMBER}}}
+    ctx = await _ctx_with_changes(card, changes)
+    ctx.mm = dataclasses.replace(ctx.mm, card_types={})
+    template = (
+        f"{{{{card.attributes.{COST_FIELD}}}}}|{{{{change.old.{COST_FIELD}}}}}|"
+        f"{{{{change.new.{COST_FIELD}}}}}|{{{{card.attributes.notes}}}}"
+    )
+    assert await _todo_text(world, ctx, template) == "|||b"
+
+
+async def test_the_gateway_lists_the_derived_total_as_a_cost_field_of_every_type(db, world):
+    types = {t["key"]: t for t in await gateway.card_types()}
+    assert types["ITComponent"]["cost_fields"] == [COST_FIELD]

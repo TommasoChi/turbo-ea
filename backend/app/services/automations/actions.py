@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from app.services.card_costs import DERIVED_KEY
 from app.services.cost_field_filter import strip_change_keys
 
 from . import conditions, gateway, model, settings, templating
@@ -53,8 +54,6 @@ class ActionResult:
 def _without_cost_values(changes: dict, cost_keys: frozenset[str]) -> dict:
     """``changes`` as a template may read it: an entry of a cost field keeps its name and
     loses its old and new values, and the whole-attributes entry loses the cost keys."""
-    if not cost_keys:
-        return changes
     kept = (strip_change_keys({"changes": changes}, cost_keys) or {}).get("changes") or {}
     return {k: (kept[k] if k in kept else {}) for k in changes}
 
@@ -98,9 +97,11 @@ class RunContext:
             user = await gateway.get_user(str(uid)) if uid else None
             if user is not None:
                 actor = {"id": user.id, "name": user.display_name}
+            # shortcut: the other cost keys follow the metamodel snapshot (60 s), so a field
+            # retyped to cost renders until it refreshes, upgrade by invalidating it on type writes.
             cost_keys = frozenset(
                 self.mm.card_types.get(self.card.get("type", ""), {}).get("cost_fields", ())
-            )
+            ) | {DERIVED_KEY}
             changes = _without_cost_values(self.subject.changes or {}, cost_keys)
             first = next(iter(changes.items()), None)
             data = self.event.get("data") or {}
