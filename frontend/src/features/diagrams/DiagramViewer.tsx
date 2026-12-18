@@ -28,6 +28,8 @@ import {
 import { composeCardLogoImage } from "./cardLogoImage";
 import { DEFAULT_LAYER_COLOR } from "@/theme/tokens";
 import DiagramViewLegend from "./DiagramViewLegend";
+import { discardDiagramDraft } from "./diagramDraft";
+import DiagramVersionsDialog from "./DiagramVersionsDialog";
 import { buildLegend, normaliseViewSource, type ViewResolvers } from "./viewSource";
 import type { Card } from "@/types";
 
@@ -152,6 +154,8 @@ export default function DiagramViewer({ diagramId, embedded = false }: DiagramVi
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
 
+  const [history, setHistory] = useState<{ id: string; hasDraft: boolean } | null>(null);
+
   // Read through a ref: the load effect must not re-run (and re-render the
   // whole iframe) just because the metamodel singleton resolved.
   const { types } = useMetamodel();
@@ -245,6 +249,7 @@ export default function DiagramViewer({ diagramId, embedded = false }: DiagramVi
     return <Typography color="error">{t("viewer.notFound")}</Typography>;
   }
 
+  const canViewHistory = canEdit && diagram.kind === "drawio" && diagram.id === id;
   const xml = diagram.data?.xml || EMPTY_DIAGRAM;
   const iframeSrc = buildViewerSrc(xml);
 
@@ -283,6 +288,28 @@ export default function DiagramViewer({ diagramId, embedded = false }: DiagramVi
           {diagram.name}
         </Typography>
 
+        {canViewHistory && (
+          <Tooltip title={t("versions.openTooltip")}>
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              startIcon={<MaterialSymbol icon="history" size={18} />}
+              onClick={() => {
+                let hasDraft = false;
+                try {
+                  hasDraft = !!localStorage.getItem(`turbo-ea-diagram-draft-${id}`);
+                } catch {
+                  // Storage may be disabled.
+                }
+                setHistory({ id, hasDraft });
+              }}
+              sx={{ textTransform: "none", minWidth: 0, px: 1.5, py: 0.25, fontSize: "0.8rem" }}
+            >
+              {t("versions.open")}
+            </Button>
+          </Tooltip>
+        )}
         {canEdit && (
           <Tooltip title={t("viewer.toolbar.editTooltip")}>
             <Button
@@ -310,6 +337,19 @@ export default function DiagramViewer({ diagramId, embedded = false }: DiagramVi
           <DiagramViewLegend sections={legend.sections} appliedCount={legend.coloured} />
         </Box>
       </Box>
+
+      {canViewHistory && history?.id === id && (
+        <DiagramVersionsDialog
+          open
+          diagramId={id}
+          unsavedChanges={history.hasDraft}
+          onClose={() => setHistory(null)}
+          onRestored={(_result, version) => {
+            discardDiagramDraft(id);
+            navigate(`/diagrams/${id}/edit`, { state: { restoredFrom: version } });
+          }}
+        />
+      )}
 
       <CardDetailSidePanel
         cardId={selectedCardId}

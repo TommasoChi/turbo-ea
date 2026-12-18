@@ -4,6 +4,7 @@ import re
 import secrets
 import uuid
 from dataclasses import asdict
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -30,6 +31,7 @@ from app.models.card import Card
 from app.models.diagram import Diagram, diagram_cards
 from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import diagram_group_members
+from app.models.diagram_version import DiagramVersion
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from app.models.user import User
 from app.schemas.archimate_catalogue import has_body_version
@@ -43,8 +45,15 @@ from app.schemas.archimate_version import (
     resolve_version_query,
 )
 from app.schemas.archimate_view import NativeFullDetailAccess
-from app.schemas.diagrams import DiagramCreate, DiagramUpdate
+from app.schemas.diagrams import (
+    DiagramCreate,
+    DiagramRestoreResult,
+    DiagramUpdate,
+    DiagramVersionDetail,
+    DiagramVersionSummary,
+)
 from app.services import audit_log
+from app.services import diagram_versions as versions
 from app.services.archimate.filtered_view import (
     RESTRICTED_TITLE,
     NativeRead,
@@ -1183,6 +1192,8 @@ async def update_diagram(
         )
         body.require_profile(immutable=True, misplaced=misplaced_version)
     _check_update_kind(d, body)
+    if d.kind == "drawio" and body.data is not None and not body.dry_run:
+        d = await _drawio_or_404(db, diagram_id, for_write=True)
     native_state = None
     if d.kind == "archimate":
         native_id = d.id
@@ -1239,7 +1250,8 @@ async def update_diagram(
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:
-        old_xml = _xml_of(d.data)
+        old_data, previous_updated_at = d.data, d.updated_at
+        old_xml = _xml_of(old_data)
         new_xml = old_xml
         changes = update_diagram_metadata(d, body)
         if body.data is not None:
@@ -1288,6 +1300,16 @@ async def update_diagram(
         }
         await dry_run_savepoint.rollback()
         return preview
+
+    if xml_changed and d.kind == "drawio":
+        await versions.record_version(
+            db,
+            d,
+            user=user,
+            kind=versions.KIND_SAVE,
+            old_data=old_data,
+            previous_updated_at=previous_updated_at,
+        )
 
     # Never the XML itself in an event: a canvas can be megabytes. A PATCH that
     # changed nothing writes no event — the audit log would say "updated"
@@ -1351,6 +1373,94 @@ async def delete_diagram(
     await db.delete(d)
     await event_bus.publish("diagram.deleted", deleted, db=db, card_id=None, user_id=user.id)
     await db.commit()
+
+
+def _uuid_or_404(value: str, what: str) -> uuid.UUID:
+    """A path id as a UUID; a malformed one is simply not found."""
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise HTTPException(404, f"{what} not found") from None
+
+
+async def _drawio_or_404(db: AsyncSession, diagram_id: str, *, for_write: bool = False) -> Diagram:
+    d = await versions.get_drawio(db, _uuid_or_404(diagram_id, "Diagram"), for_write=for_write)
+    if d is None:
+        raise HTTPException(404, "Diagram not found")
+    return d
+
+
+async def _version_or_404(db: AsyncSession, d: Diagram, version_id: str) -> DiagramVersion:
+    version = await versions.get_version(db, d.id, _uuid_or_404(version_id, "Version"))
+    if version is None:
+        raise HTTPException(404, "Version not found")
+    return version
+
+
+@router.get("/{diagram_id}/versions", response_model=list[DiagramVersionSummary])
+async def list_diagram_versions(
+    diagram_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+):
+    """The diagram's saved versions, newest first — never their content."""
+    await PermissionService.require_permission(db, user, "diagrams.manage")
+    d = await _drawio_or_404(db, diagram_id)
+    return await versions.list_versions(db, d.id)
+
+
+@router.get("/{diagram_id}/versions/{version_id}", response_model=DiagramVersionDetail)
+async def get_diagram_version(
+    diagram_id: str,
+    version_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+):
+    """One version with its ``data`` (every page), for the read-only preview."""
+    await PermissionService.require_permission(db, user, "diagrams.manage")
+    d = await _drawio_or_404(db, diagram_id)
+    v = await _version_or_404(db, d, version_id)
+    name = await versions.saver_name(db, v)
+    return {
+        "id": str(v.id),
+        "version_no": v.version_no,
+        "kind": v.kind,
+        "restored_from": v.restored_from,
+        "created_at": v.created_at.isoformat() if v.created_at else None,
+        "saved_by": {"id": str(v.saved_by), "display_name": name} if v.saved_by else None,
+        "saved_via": v.saved_via,
+        "page_count": v.page_count,
+        "xml_chars": v.xml_chars,
+        "notation": versions.notation_of(v.data.get("notation")),
+        "is_current": await versions.is_current(db, v),
+        "data": v.data,
+    }
+
+
+@router.post("/{diagram_id}/versions/{version_id}/restore", response_model=DiagramRestoreResult)
+async def restore_diagram_version(
+    diagram_id: str,
+    version_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+):
+    """Put a version's canvas back. The canvas it replaces stays a version, and
+    the restore is recorded as a new one, so a restore can itself be undone."""
+    await PermissionService.require_permission(db, user, "diagrams.manage")
+    d = await _drawio_or_404(db, diagram_id, for_write=True)
+    v = await _version_or_404(db, d, version_id)
+    restored = await versions.restore_version(db, d, v, user=user, previous_updated_at=d.updated_at)
+    linked_card_ids = await _readable_card_ids(db, user, await _get_card_ids(db, d.id))
+    result = DiagramRestoreResult(
+        id=d.id,
+        name=d.name,
+        card_ids=[uuid.UUID(cid) for cid in linked_card_ids],
+        created_via=d.created_via,
+        updated_via=d.updated_via,
+        version_no=restored.version_no,
+    )
+    await db.commit()
+    return result
 
 
 # ── publishing ────────────────────────────────────────────────────────────────

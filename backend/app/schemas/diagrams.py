@@ -1,6 +1,10 @@
 """Diagram creation and save contracts shared by native and DrawIO clients."""
 
-from pydantic import Field
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
 
 from app.schemas.archimate_version import VersionInput
 
@@ -38,3 +42,37 @@ class DiagramUpdate(VersionInput):
     kind: str | None = None
     dry_run: bool = False
     expected_digest: str | None = None
+
+
+class DiagramVersionAuthor(BaseModel):
+    id: UUID
+    display_name: str | None
+
+
+class DiagramVersionSummary(BaseModel):
+    id: UUID
+    version_no: int
+    kind: Literal["save", "baseline", "restore"]
+    restored_from: int | None
+    created_at: datetime
+    saved_by: DiagramVersionAuthor | None
+    saved_via: str | None
+    page_count: int
+    xml_chars: int
+    notation: Literal["standard", "archimate"] = Field(
+        description="Draw.io notation for this revision. 'archimate' means ArchiMate 4.0."
+    )
+    is_current: bool
+
+
+class DiagramVersionDetail(DiagramVersionSummary):
+    data: dict = Field(description=_DATA_DESCRIPTION)
+
+
+class DiagramRestoreResult(BaseModel):
+    id: UUID
+    name: str
+    card_ids: list[UUID]
+    created_via: str | None
+    updated_via: str | None
+    version_no: int

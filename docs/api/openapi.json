@@ -9130,6 +9130,63 @@
         "title": "DiagramPublishRequest",
         "type": "object"
       },
+      "DiagramRestoreResult": {
+        "properties": {
+          "card_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Card Ids",
+            "type": "array"
+          },
+          "created_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created Via"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated Via"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "card_ids",
+          "created_via",
+          "updated_via",
+          "version_no"
+        ],
+        "title": "DiagramRestoreResult",
+        "type": "object"
+      },
       "DiagramSave": {
         "properties": {
           "bpmn_xml": {
@@ -9257,6 +9314,229 @@
           }
         },
         "title": "DiagramUpdate",
+        "type": "object"
+      },
+      "DiagramVersionAuthor": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "DiagramVersionAuthor",
+        "type": "object"
+      },
+      "DiagramVersionDetail": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": true,
+            "description": "Canvas and view settings. Draw.io accepts optional data.notation 'standard' (default) or 'archimate' (ArchiMate 4.0). Omit notation for native diagrams.",
+            "title": "Data",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "save",
+              "baseline",
+              "restore"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "notation": {
+            "description": "Draw.io notation for this revision. 'archimate' means ArchiMate 4.0.",
+            "enum": [
+              "standard",
+              "archimate"
+            ],
+            "title": "Notation",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "saved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramVersionAuthor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saved_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Via"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          },
+          "xml_chars": {
+            "title": "Xml Chars",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version_no",
+          "kind",
+          "restored_from",
+          "created_at",
+          "saved_by",
+          "saved_via",
+          "page_count",
+          "xml_chars",
+          "notation",
+          "is_current",
+          "data"
+        ],
+        "title": "DiagramVersionDetail",
+        "type": "object"
+      },
+      "DiagramVersionSummary": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "save",
+              "baseline",
+              "restore"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "notation": {
+            "description": "Draw.io notation for this revision. 'archimate' means ArchiMate 4.0.",
+            "enum": [
+              "standard",
+              "archimate"
+            ],
+            "title": "Notation",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "saved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramVersionAuthor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saved_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Via"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          },
+          "xml_chars": {
+            "title": "Xml Chars",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version_no",
+          "kind",
+          "restored_from",
+          "created_at",
+          "saved_by",
+          "saved_via",
+          "page_count",
+          "xml_chars",
+          "notation",
+          "is_current"
+        ],
+        "title": "DiagramVersionSummary",
         "type": "object"
       },
       "DocumentCreate": {
@@ -44021,6 +44301,157 @@
           }
         },
         "summary": "Publish Diagram",
+        "tags": [
+          "diagrams"
+        ]
+      }
+    },
+    "/api/v1/diagrams/{diagram_id}/versions": {
+      "get": {
+        "description": "The diagram's saved versions, newest first \u2014 never their content.",
+        "operationId": "list_diagram_versions_api_v1_diagrams__diagram_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagram_id",
+            "required": true,
+            "schema": {
+              "title": "Diagram Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DiagramVersionSummary"
+                  },
+                  "title": "Response List Diagram Versions Api V1 Diagrams  Diagram Id  Versions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Diagram Versions",
+        "tags": [
+          "diagrams"
+        ]
+      }
+    },
+    "/api/v1/diagrams/{diagram_id}/versions/{version_id}": {
+      "get": {
+        "description": "One version with its ``data`` (every page), for the read-only preview.",
+        "operationId": "get_diagram_version_api_v1_diagrams__diagram_id__versions__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagram_id",
+            "required": true,
+            "schema": {
+              "title": "Diagram Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramVersionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Diagram Version",
+        "tags": [
+          "diagrams"
+        ]
+      }
+    },
+    "/api/v1/diagrams/{diagram_id}/versions/{version_id}/restore": {
+      "post": {
+        "description": "Put a version's canvas back. The canvas it replaces stays a version, and\nthe restore is recorded as a new one, so a restore can itself be undone.",
+        "operationId": "restore_diagram_version_api_v1_diagrams__diagram_id__versions__version_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagram_id",
+            "required": true,
+            "schema": {
+              "title": "Diagram Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramRestoreResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Diagram Version",
         "tags": [
           "diagrams"
         ]

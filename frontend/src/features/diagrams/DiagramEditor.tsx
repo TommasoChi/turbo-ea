@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { useParams, useNavigate, Navigate } from "react-router";
+import { useLocation, useParams, useNavigate, Navigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -139,7 +139,7 @@ import {
 import type { GroupMemory } from "./groupMemory";
 import { relationCreatePayload, storedRelationReversed } from "./relationSync";
 import { cardCreatePayload, canSyncPendingCard, syncAllMessageKey } from "./cardSync";
-import { isPartialDraft, isRestorableDraft, pageCount, pageModelXml } from "./diagramDraft";
+import { discardDiagramDraft, isPartialDraft, isRestorableDraft, pageCount, pageModelXml } from "./diagramDraft";
 import {
   cardTypeArchimateLook,
   readDiagramNotation,
@@ -150,6 +150,7 @@ import {
   type ArchimateCellLook,
 } from "./notation";
 import ExpandMenu from "./ExpandMenu";
+import DiagramVersionsDialog from "./DiagramVersionsDialog";
 import { editorOwnedWrite } from "./editorOwnedWrite";
 import type { ExpandMenuPick, ExpandMenuTarget } from "./ExpandMenu";
 import ColorBySelector from "./ColorBySelector";
@@ -709,7 +710,44 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
 
 export default function DiagramEditor() {
   const { id } = useParams<{ id: string }>();
-  return <DiagramEditorView key={id} />;
+  return <EditorSession key={id} />;
+}
+
+function EditorSession() {
+  const { t } = useTranslation("diagrams");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const restoredFrom = location.state?.restoredFrom;
+  const [epoch, setEpoch] = useState(restoredFrom ? 1 : 0);
+  const [restoredNotice, setRestoredNotice] = useState(() =>
+    restoredFrom ? t("versions.restored", { version: restoredFrom }) : "",
+  );
+  useEffect(() => {
+    // Consume a viewer restore once, so Back or Refresh cannot replay it.
+    if (restoredFrom) navigate(location.pathname, { replace: true, state: null });
+  }, [restoredFrom, location.pathname, navigate]);
+  const onVersionRestored = useCallback(
+    (version: number) => {
+      setRestoredNotice(t("versions.restored", { version }));
+      setEpoch((e) => e + 1);
+    },
+    [t],
+  );
+  return (
+    <>
+      <DiagramEditorView
+        key={epoch}
+        reviewRestore={epoch > 0}
+        onVersionRestored={onVersionRestored}
+      />
+      <Snackbar
+        open={!!restoredNotice}
+        autoHideDuration={4000}
+        onClose={() => setRestoredNotice("")}
+        message={restoredNotice}
+      />
+    </>
+  );
 }
 
 function pageRootOf(frame: HTMLIFrameElement): object {
@@ -809,7 +847,14 @@ function notationMessage(
   return counts.left ? t("editor.notation.appliedArchimateWithLeft", counts) : t("editor.notation.appliedArchimate", counts);
 }
 
-function DiagramEditorView() {
+function DiagramEditorView({
+  reviewRestore,
+  onVersionRestored,
+}: {
+  reviewRestore: boolean;
+  /** A version was restored on the server: reload the editor from it. */
+  onVersionRestored: (version: number) => void;
+}) {
   const { t, i18n } = useTranslation(["diagrams", "common"]);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -878,8 +923,14 @@ function DiagramEditorView() {
   relTypesRef.current = relationTypes;
 
   // Refs
-  // The thumbnail arrives later. Pair it with the XML and notation at Save, even after Undo.
-  const pendingSaveRef = useRef<{ xml: string; notation: DiagramNotation; exit: boolean } | null>(null);
+  // The head stays in the queue until its PATCH settles. An exit carrying
+  // its own XML must also wait for earlier saves still awaiting a thumbnail.
+  const saves = useRef({
+    queue: [] as { data: DiagramData["data"]; awaitingExport: boolean }[],
+    writing: false,
+    exit: false,
+    failed: false,
+  });
   const contextInsertPosRef = useRef<{ x: number; y: number } | null>(null);
 
   // What each expanded group remembers between one expansion and the next:
@@ -1172,63 +1223,61 @@ function DiagramEditorView() {
     [markUserChange],
   );
 
-  /** Saves the canvas; resolves `true` once the server has it, `false` when
-   *  nothing was saved (the failure is already shown and DrawIO told the file
-   *  is unsaved), so Save & Exit can stay in the editor. */
-  const saveDiagram = useCallback(
-    async (xml: string, notation: DiagramNotation, thumbnail?: string): Promise<boolean> => {
-      if (!diagram) return false;
+  // Capture the drawing and its settings at Save, even if the user undoes
+  // a notation change before Draw.io responds to the export request.
+  const queueSave = useCallback(
+    (xml: string, awaitingExport: boolean, exit: boolean) => {
+      if (!diagram) return;
+      const data = {
+        ...diagram.data, xml, view, cardLabels, hideRelationLabels, notation: notationRef.current,
+      };
+      saves.current.queue.push({ data, awaitingExport });
+      saves.current.exit ||= exit;
       setSaving(true);
-      try {
-        const payload: Record<string, unknown> = {
-          data: {
-            ...diagram.data,
-            xml,
-            ...(thumbnail ? { thumbnail } : {}),
-            view,
-            cardLabels,
-            hideRelationLabels,
-            notation,
-          },
-        };
-        await api.patch(`/diagrams/${diagram.id}`, payload);
-        setDiagram((prev) =>
-          prev
-            ? {
-                ...prev,
-                data: {
-                  ...prev.data,
-                  xml,
-                  ...(thumbnail ? { thumbnail } : {}),
-                  view,
-                  cardLabels,
-                  hideRelationLabels,
-                  notation,
-                },
-              }
-            : prev,
-        );
-        // Persisted on the server — drop the local autosave snapshot so we
-        // don't keep prompting to restore an older draft on reload.
-        try {
-          localStorage.removeItem(`turbo-ea-diagram-draft-${diagram.id}`);
-        } catch {
-          // localStorage may be disabled — non-fatal.
-        }
-        setSnackMsg(t("editor.saved"));
-        return true;
-      } catch {
-        // DrawIO cleared its modified flag when it posted the save: set it
-        // again, so the draft keeps being written and the change is not lost.
-        postToDrawIO({ action: "status", modified: true });
-        setSnackMsg(t("editor.errors.saveFailed"));
-        return false;
-      } finally {
-        setSaving(false);
-      }
     },
-    [diagram, view, cardLabels, hideRelationLabels, postToDrawIO, t],
+    [diagram, view, cardLabels, hideRelationLabels],
   );
+
+  const saveDiagram = useCallback(async () => {
+    const batch = saves.current;
+    if (!diagramId || batch.writing || !batch.queue.length) return;
+    // Serialize writes in Save order. A delayed older PATCH must never
+    // replace a newer drawing or land after the viewer has restored it.
+    while (batch.queue.length) {
+      const entry = batch.queue[0];
+      if (entry.awaitingExport) return;
+      batch.writing = true;
+      const { data } = entry;
+      try {
+        await api.patch(`/diagrams/${diagramId}`, { data });
+        setDiagram((prev) => prev ? { ...prev, data } : prev);
+      } catch {
+        batch.failed = true;
+      }
+      batch.queue.shift();
+      batch.writing = false;
+    }
+
+    const { failed, exit } = batch;
+    batch.failed = false;
+    batch.exit = false;
+    setSaving(false);
+    if (failed) {
+      // Draw.io cleared its modified flag on Save. Keep the draft and
+      // cancel the exit even if another request in this batch succeeded.
+      postToDrawIO({ action: "status", modified: true });
+      setSnackMsg(t("editor.errors.saveFailed"));
+      return;
+    }
+    discardDiagramDraft(diagramId);
+    setSnackMsg(t("editor.saved"));
+    if (exit && iframeRef.current) navigate(`/diagrams/${diagramId}`);
+  }, [diagramId, postToDrawIO, t, navigate]);
+
+  const requestExit = useCallback(() => {
+    if (saves.current.queue.length) saves.current.exit = true;
+    else navigate(`/diagrams/${id}`);
+  }, [id, navigate]);
 
   /* ---------- Expand / collapse ---------- */
 
@@ -2927,6 +2976,11 @@ function DiagramEditorView() {
 
   /* ---------- Inventory-freshness check ---------- */
   const staleReq = useLatestRequest();
+  const reviewRestoredPage = useRef(reviewRestore);
+  const [comparisonError, setComparisonError] = useState("");
+  // A restored page must pass its own comparison, even if the drawer is
+  // opened before Draw.io finishes booting or just after a page switch.
+  const [comparedPage, setComparedPage] = useState<number | null>(null);
 
   /** Compare the canvas against the inventory: renamed, deleted, and
    *  archived cards plus relations deleted while still drawn. Runs
@@ -2941,7 +2995,7 @@ function DiagramEditorView() {
       setCheckingUpdates(true);
       try {
         await staleReq.run(async ({ signal, isCurrent }) => {
-          const { syncedFS, syncedChildren } = scanDiagramItems(frame);
+          const { syncedFS, syncedChildren, pendingCards, pendingRels } = scanDiagramItems(frame);
           const cards = [...syncedFS, ...syncedChildren];
           const edges = scanSyncedRelationEdges(frame);
           const inventory = await fetchInventoryState(
@@ -2969,6 +3023,13 @@ function DiagramEditorView() {
                 relation.target?.type,
               ),
           );
+          // Offer the same per-item review for a restore from either host. No writes.
+          if (reviewRestoredPage.current && (items.length || pendingCards.length || pendingRels.length)) {
+            setSyncOpen(true);
+          }
+          reviewRestoredPage.current = false;
+          setComparedPage(shownPageEpoch);
+          setComparisonError("");
           setStaleItems(items);
           setCheckingUpdates(false);
           if (opts?.announce && items.length === 0) {
@@ -2978,10 +3039,15 @@ function DiagramEditorView() {
       } catch {
         // Only the current run rethrows (aborted / superseded runs are
         // swallowed by staleReq), so this is ours to clean up.
+        if (reviewRestore) {
+          setComparisonError(t("versions.comparisonFailed"));
+          if (reviewRestoredPage.current) setSyncOpen(true);
+          reviewRestoredPage.current = false;
+        }
         setCheckingUpdates(false);
       }
     },
-    [staleReq, humanRelationLabel, t],
+    [staleReq, humanRelationLabel, reviewRestore, shownPageEpoch, t],
   );
 
   const handleCheckUpdates = useCallback(() => {
@@ -2994,11 +3060,13 @@ function DiagramEditorView() {
   // short delay lets the +200 ms bootstrap overlay pass finish so the
   // scan reads a fully populated model.
   useEffect(() => {
-    if (!drawioReady || !diagramId) return;
+    // A page switch starts its own comparison. Cancel this delayed first-page
+    // check so it cannot overwrite the result for a different page.
+    if (!drawioReady || !diagramId || shownPageEpoch !== 0) return;
     const timer = window.setTimeout(() => void runStaleCheck(), 600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawioReady, diagramId]);
+  }, [drawioReady, diagramId, shownPageEpoch]);
 
   const handleAcceptStale = useCallback(
     (cellId: string) => {
@@ -3085,11 +3153,19 @@ function DiagramEditorView() {
     handleRemoveStaleCard,
   ]);
 
+  /* ---------- Version history ---------- */
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  // Read when the dialog opens: whether a restore would discard anything.
+  const [versionsUnsaved, setVersionsUnsaved] = useState(false);
+  const versionRestoredRef = useRef(false);
+
   /* ---------- PostMessage handler ---------- */
   useEffect(() => {
     const handler = (e: MessageEvent) => {
       // The DrawIO iframe is same-origin; any other window could be a page that opened this one.
       if (e.origin !== window.location.origin) return;
+      // A late save/export can belong to the old canvas or the read-only preview.
+      if (versionRestoredRef.current || (e.source && e.source !== iframeRef.current?.contentWindow)) return;
       if (typeof e.data !== "string") return;
       let msg: DrawIOMessage;
       try {
@@ -3098,6 +3174,7 @@ function DiagramEditorView() {
         return;
       }
 
+      if (versionsOpen && (msg.event === "save" || msg.event === "export" || msg.event === "exit")) return;
       switch (msg.event) {
         case "init":
           postToDrawIO({
@@ -3135,7 +3212,7 @@ function DiagramEditorView() {
 
         case "save":
           if (msg.xml) {
-            pendingSaveRef.current = { xml: msg.xml, notation: notationRef.current, exit: !!msg.exit };
+            queueSave(msg.xml, true, !!msg.exit);
             postToDrawIO({
               action: "export",
               format: "svg",
@@ -3149,25 +3226,22 @@ function DiagramEditorView() {
           }
           break;
 
-        case "export":
-          if (pendingSaveRef.current) {
-            const { xml, notation: savedNotation, exit: shouldExit } = pendingSaveRef.current;
-            pendingSaveRef.current = null;
-            // A failed Save & Exit stays: the edits are on neither the
-            // server nor (yet) the local draft.
-            saveDiagram(xml, savedNotation, msg.data).then((saved) => {
-              if (saved && shouldExit) navigate(`/diagrams/${id}`);
-            });
+        case "export": {
+          const pending = saves.current.queue.find((entry) => entry.awaitingExport);
+          if (pending) {
+            if (msg.data) pending.data.thumbnail = msg.data;
+            pending.awaitingExport = false;
+            void saveDiagram();
           }
           break;
+        }
 
         case "exit":
           if (msg.modified && msg.xml) {
-            saveDiagram(msg.xml, notationRef.current).then((saved) => {
-              if (saved) navigate(`/diagrams/${id}`);
-            });
+            queueSave(msg.xml, false, true);
+            void saveDiagram();
           } else {
-            navigate(`/diagrams/${id}`);
+            requestExit();
           }
           break;
 
@@ -3254,8 +3328,10 @@ function DiagramEditorView() {
   }, [
     diagram,
     postToDrawIO,
+    queueSave,
     saveDiagram,
-    navigate,
+    requestExit,
+    versionsOpen,
     handleUnlinkRequest,
     handleRelinkRequest,
     handleConvertRequest,
@@ -3335,6 +3411,7 @@ function DiagramEditorView() {
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const ui = (frame.contentWindow as any)?.__turboUi;
+        if (versionRestoredRef.current) return;
         // Only while DrawIO reports unsaved changes: its Save clears the flag
         // (and so does the `status` the save handler posts), so a saved
         // diagram gets no draft until the next edit.
@@ -3700,6 +3777,32 @@ function DiagramEditorView() {
   const [moreMenuAnchor, setMoreMenuAnchor] = useState<null | HTMLElement>(
     null,
   );
+  const openVersions = useCallback(() => {
+    if (saves.current.queue.length) return;
+    setMoreMenuAnchor(null);
+    let modified = false;
+    try {
+      const frame = iframeRef.current?.contentWindow as { __turboUi?: { editor?: { modified?: boolean } } } | null;
+      const ui = frame?.__turboUi;
+      modified = Boolean(ui?.editor?.modified);
+    } catch {
+      // Frame not ready — nothing drawn yet, nothing to lose.
+    }
+    setVersionsUnsaved(modified || totalPendingRef.current > 0 || !!restoreBanner);
+    setVersionsOpen(true);
+  }, [restoreBanner]);
+  const handleVersionRestored = useCallback(
+    (_result: unknown, restoredFrom: number) => {
+      // Stop the autosave first, then drop the local draft, so the reloaded
+      // editor shows the restored file and no draft banner fights it.
+      versionRestoredRef.current = true;
+      if (id) discardDiagramDraft(id);
+      setVersionsOpen(false);
+      onVersionRestored(restoredFrom);
+    },
+    [id, onVersionRestored],
+  );
+
   /** Why the notation actions are unavailable, shown under each entry. */
   const notationBlockedReason = metamodelReady
     ? undefined
@@ -4005,6 +4108,7 @@ function DiagramEditorView() {
   if (!diagram)
     return <Typography color="error">{t("editor.notFound")}</Typography>;
 
+  const canViewHistory = diagram.kind === "drawio" && diagram.id === id;
   const iframeSrc = `${DRAWIO_BASE_URL}?${buildDrawioUrlParams(drawioLibs)}`;
 
   return (
@@ -4038,7 +4142,7 @@ function DiagramEditorView() {
           minHeight: 48,
         }}
       >
-        <IconButton size="small" onClick={() => navigate(`/diagrams/${id}`)}>
+        <IconButton size="small" disabled={saving} onClick={requestExit}>
           <MaterialSymbol icon="arrow_back" size={20} />
         </IconButton>
         <Typography
@@ -4119,6 +4223,14 @@ function DiagramEditorView() {
               slotProps={{ secondary: { sx: MENU_HINT_SX } }}
             />
           </MenuItem>
+          {canViewHistory && (
+            <MenuItem onClick={openVersions} disabled={saving || syncing}>
+              <ListItemIcon>
+                <MaterialSymbol icon="history" size={20} />
+              </ListItemIcon>
+              <ListItemText primary={t("versions.open")} />
+            </MenuItem>
+          )}
           {/* In ArchiMate notation the control still governs the relations
               without a mapping; a mapped relation never shows its verb. */}
           <MenuItem onClick={handleToggleRelationLabels}>
@@ -4287,6 +4399,15 @@ function DiagramEditorView() {
       </Box>
 
       {/* Dialogs */}
+      {canViewHistory && (
+        <DiagramVersionsDialog
+          open={versionsOpen}
+          diagramId={diagram.id}
+          onClose={() => setVersionsOpen(false)}
+          onRestored={handleVersionRestored}
+          unsavedChanges={versionsUnsaved}
+        />
+      )}
       <InsertCardsDialog
         open={pickerOpen}
         // Change Linked Card / Link to Existing Card open this dialog with a
@@ -4334,6 +4455,8 @@ function DiagramEditorView() {
         pendingRelRemovals={pendingRelRemovals}
         pendingParentChanges={pendingParentChanges}
         staleItems={staleItems}
+        comparisonError={comparisonError}
+        comparisonPending={reviewRestore && (checkingUpdates || comparedPage !== shownPageEpoch)}
         syncing={syncing}
         onSyncAll={handleSyncAll}
         onSyncFS={handleSyncFS}

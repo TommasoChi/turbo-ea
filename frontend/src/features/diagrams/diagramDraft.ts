@@ -144,3 +144,12 @@ export function pageModelXml(xml: string, pageId?: string | null): string | null
   const model = page && childElements(page).find((el) => el.nodeName === "mxGraphModel");
   return model ? model.outerHTML : null;
 }
+
+/** A successful save or restore supersedes the local draft in either host. */
+export function discardDiagramDraft(id: string) {
+  try {
+    localStorage.removeItem(`turbo-ea-diagram-draft-${id}`);
+  } catch {
+    // Storage may be disabled. The server write has already succeeded.
+  }
+}

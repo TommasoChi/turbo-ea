@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Drawer from "@mui/material/Drawer";
 import Typography from "@mui/material/Typography";
@@ -58,6 +59,8 @@ interface Props {
   pendingRelRemovals: RemovedRelationTombstone[];
   pendingParentChanges: PendingParentChange[];
   staleItems: StaleItem[];
+  comparisonError?: string;
+  comparisonPending?: boolean;
   syncing: boolean;
   onSyncAll: () => void;
   onSyncFS: (cellId: string) => void;
@@ -91,6 +94,8 @@ export default function DiagramSyncPanel({
   pendingRelRemovals,
   pendingParentChanges,
   staleItems,
+  comparisonError,
+  comparisonPending = false,
   syncing,
   onSyncAll,
   onSyncFS,
@@ -116,6 +121,8 @@ export default function DiagramSyncPanel({
     pendingRels.length +
     pendingRelRemovals.length +
     pendingParentChanges.length;
+
+  const writesDisabled = syncing || comparisonPending || !!comparisonError;
 
   // Keep the canvas on the same page until the pending writes settle.
   const close = () => {
@@ -151,7 +158,7 @@ export default function DiagramSyncPanel({
           <Button
             size="small"
             variant="contained"
-            disabled={totalPending === 0 || syncing}
+            disabled={totalPending === 0 || writesDisabled}
             startIcon={syncing ? <CircularProgress size={14} /> : <MaterialSymbol icon="cloud_upload" size={16} />}
             onClick={onSyncAll}
           >
@@ -167,6 +174,8 @@ export default function DiagramSyncPanel({
             {t("sync.checkUpdates")}
           </Button>
         </Box>
+
+        {comparisonError && <Alert severity="warning" sx={{ mb: 2 }}>{comparisonError}</Alert>}
 
         {/* ---- Pending cards ---- */}
         {pendingCards.length > 0 && (
@@ -191,11 +200,11 @@ export default function DiagramSyncPanel({
                     </TextField>
                   )}
                 </Box>
-                <Tooltip title={t("sync.pushToInventory")}>
-                  <IconButton size="small" onClick={() => onSyncFS(card.cellId)} disabled={syncing || !canSyncPendingCard(card, dataObjectSubtypes)}>
-                    <MaterialSymbol icon="cloud_upload" size={16} />
-                  </IconButton>
-                </Tooltip>
+                <SyncAction
+                  label={t("sync.pushToInventory")}
+                  onClick={() => onSyncFS(card.cellId)}
+                  disabled={writesDisabled || !canSyncPendingCard(card, dataObjectSubtypes)}
+                />
                 <Tooltip title={t("sync.removeFromDiagram")}>
                   <IconButton size="small" onClick={() => onRemoveFS(card.cellId)} disabled={syncing}>
                     <MaterialSymbol icon="delete_outline" size={16} color={STATUS_CHIP_COLORS.error.text} />
@@ -221,11 +230,11 @@ export default function DiagramSyncPanel({
                     {rel.targetName}
                   </Typography>
                 </Box>
-                <Tooltip title={t("sync.pushToInventory")}>
-                  <IconButton size="small" onClick={() => onSyncRel(rel.edgeCellId)} disabled={syncing}>
-                    <MaterialSymbol icon="cloud_upload" size={16} />
-                  </IconButton>
-                </Tooltip>
+                <SyncAction
+                  label={t("sync.pushToInventory")}
+                  onClick={() => onSyncRel(rel.edgeCellId)}
+                  disabled={writesDisabled}
+                />
                 <Tooltip title={t("sync.removeFromDiagram")}>
                   <IconButton size="small" onClick={() => onRemoveRel(rel.edgeCellId)} disabled={syncing}>
                     <MaterialSymbol icon="delete_outline" size={16} color={STATUS_CHIP_COLORS.error.text} />
@@ -256,15 +265,11 @@ export default function DiagramSyncPanel({
                     {t("sync.willDeleteRelation")}
                   </Typography>
                 </Box>
-                <Tooltip title={t("sync.applyDeletion")}>
-                  <IconButton
-                    size="small"
-                    onClick={() => onSyncRelRemoval(rel.edgeCellId)}
-                    disabled={syncing}
-                  >
-                    <MaterialSymbol icon="cloud_upload" size={16} />
-                  </IconButton>
-                </Tooltip>
+                <SyncAction
+                  label={t("sync.applyDeletion")}
+                  onClick={() => onSyncRelRemoval(rel.edgeCellId)}
+                  disabled={writesDisabled}
+                />
                 <Tooltip title={t("sync.keepInInventory")}>
                   <IconButton
                     size="small"
@@ -300,15 +305,11 @@ export default function DiagramSyncPanel({
                       : t("sync.parentDetach", { parent: p.parentCardName || "?" })}
                   </Typography>
                 </Box>
-                <Tooltip title={t("sync.applyHierarchy")}>
-                  <IconButton
-                    size="small"
-                    onClick={() => onSyncParentChange(p.cellId)}
-                    disabled={syncing}
-                  >
-                    <MaterialSymbol icon="cloud_upload" size={16} />
-                  </IconButton>
-                </Tooltip>
+                <SyncAction
+                  label={t("sync.applyHierarchy")}
+                  onClick={() => onSyncParentChange(p.cellId)}
+                  disabled={writesDisabled}
+                />
                 <Tooltip title={t("sync.discardHierarchy")}>
                   <IconButton
                     size="small"
@@ -436,8 +437,7 @@ export default function DiagramSyncPanel({
         )}
 
         {/* ---- Empty state ---- */}
-        {totalPending === 0 &&
-          staleItems.length === 0 && (
+        {!comparisonError && totalPending === 0 && staleItems.length === 0 && (
           <Box sx={{ textAlign: "center", py: 4 }}>
             <MaterialSymbol icon="check_circle" size={36} color={STATUS_COLORS.success} />
             <Typography variant="body2" color="text.disabled" sx={{ mt: 1 }}>
@@ -451,6 +451,22 @@ export default function DiagramSyncPanel({
 }
 
 /* ---- Small helpers ---- */
+
+function SyncAction({ label, onClick, disabled }: {
+  label: string;
+  onClick: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <Tooltip title={label}>
+      <span style={{ display: "inline-flex" }}>
+        <IconButton size="small" aria-label={label} onClick={onClick} disabled={disabled}>
+          <MaterialSymbol icon="cloud_upload" size={16} />
+        </IconButton>
+      </span>
+    </Tooltip>
+  );
+}
 
 function SectionTitle({ icon, label, count }: { icon: string; label: string; count: number }) {
   const theme = useTheme();

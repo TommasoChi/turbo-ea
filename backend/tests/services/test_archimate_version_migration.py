@@ -297,7 +297,10 @@ def verify_head(conn):
     assert MigrationContext.configure(conn).get_current_revision() == HEAD
     assert_diagram_constraints(conn)
     inspector = sa.inspect(conn)
-    for name in TRACKED:
+    assert inspector.has_table("diagram_versions")
+    history = Base.metadata.tables["diagram_versions"]
+    assert conn.scalar(sa.select(sa.func.count()).select_from(history)) == 0
+    for name in (*TRACKED, "diagram_versions"):
         model = Base.metadata.tables[name]
         assert {tuple(i["constrained_columns"]) for i in inspector.get_foreign_keys(name)} == {
             tuple(c.column_keys) for c in model.foreign_key_constraints
