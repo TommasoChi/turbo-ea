@@ -299,4 +299,23 @@ describe("SsoCallback — diagram popup relay (#1126)", () => {
     await userEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(navigate).toHaveBeenCalledWith("/embed/diagram/abc", { replace: true });
   });
+
+  it("encodes a traversal slug from a diagram state in the route and the API path", async () => {
+    Object.defineProperty(window, "opener", { value: null, configurable: true });
+    sessionStorage.setItem("portal_sso_nonce", "n-1");
+
+    renderCallback(
+      `?code=authz-code&state=${diagramState({ slug: "../../api/auth/logout", popup: false })}`,
+    );
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(
+      "/api/v1/diagrams/public/..%2F..%2Fapi%2Fauth%2Flogout/sso/callback",
+    );
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith("/embed/diagram/..%2F..%2Fapi%2Fauth%2Flogout", {
+        replace: true,
+      }),
+    );
+  });
 });

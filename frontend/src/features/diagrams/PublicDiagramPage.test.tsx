@@ -468,4 +468,25 @@ describe("PublicDiagramPage — colour legend", () => {
     expect(await screen.findByTitle("Landscape")).toBeInTheDocument();
     expect(screen.queryByText(/cells? colored/)).toBeNull();
   });
+
+  it("encodes a traversal slug before it enters the gate and diagram paths", async () => {
+    publicGet.mockImplementation((path: string) =>
+      path.endsWith("/gate")
+        ? Promise.resolve({ access_mode: "public", name: "x" })
+        : Promise.resolve(DIAGRAM),
+    );
+    render(
+      <MemoryRouter initialEntries={["/embed/diagram/..%2F..%2Fx"]}>
+        <Routes>
+          <Route path="/embed/diagram/:slug" element={<PublicDiagramPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(publicGet.mock.calls.map((c) => c[0])).toContain("/diagrams/public/..%2F..%2Fx"),
+    );
+    const paths = publicGet.mock.calls.map((c) => String(c[0]));
+    expect(paths).toContain("/diagrams/public/..%2F..%2Fx/gate");
+    expect(paths.some((p) => p.includes("../"))).toBe(false);
+  });
 });

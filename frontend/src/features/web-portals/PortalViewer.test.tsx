@@ -161,4 +161,22 @@ describe("PortalViewer detail dialog", () => {
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
+
+  it("encodes a traversal slug before it enters the portal API paths", async () => {
+    render(
+      <MemoryRouter initialEntries={["/portal/..%2F..%2Fx"]}>
+        <Routes>
+          <Route path="/portal/:slug" element={<PortalViewer />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(publicGet.mock.calls.some((c) => String(c[0]).includes("/cards?"))).toBe(true),
+    );
+    const paths = publicGet.mock.calls.map((c) => String(c[0]));
+    expect(paths).toContain("/web-portals/public/..%2F..%2Fx/gate");
+    expect(paths).toContain("/web-portals/public/..%2F..%2Fx");
+    expect(paths.some((p) => p.startsWith("/web-portals/public/..%2F..%2Fx/cards?"))).toBe(true);
+    expect(paths.some((p) => p.includes("../"))).toBe(false);
+  });
 });

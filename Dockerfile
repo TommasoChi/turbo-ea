@@ -8,8 +8,6 @@ FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM python:3.12-alpine AS backend-build
 
-RUN apk add --no-cache gcc musl-dev
-
 WORKDIR /app
 
 # Every runtime dependency comes from uv.lock: one exact version each, and pip

@@ -64,7 +64,7 @@ export default function PortalProcessNavigator({ slug, portal }: Props) {
     () => ({
       loadMap: async (signal) => {
         const data = await publicGet<PortalProcessMap>(
-          `/web-portals/public/${slug}/bpm/process-map`,
+          `/web-portals/public/${encodeURIComponent(slug)}/bpm/process-map`,
           { signal },
         );
         return {
@@ -95,7 +95,7 @@ export default function PortalProcessNavigator({ slug, portal }: Props) {
       },
       loadFlow: async (processId, signal) => {
         const flow = await publicGet<PortalProcessFlow>(
-          `/web-portals/public/${slug}/bpm/processes/${processId}/flow`,
+          `/web-portals/public/${encodeURIComponent(slug)}/bpm/processes/${processId}/flow`,
           { signal },
         );
         return {
