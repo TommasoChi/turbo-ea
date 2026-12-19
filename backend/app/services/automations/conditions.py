@@ -11,9 +11,9 @@ Reads are **null-safe**: a missing attribute is "empty", never an error, so
 operator is simply false on one. A field that vanished from the metamodel
 is caught by ``model.validate_rule`` before a rule is run, not here.
 
-:func:`fingerprint` hashes exactly the values the rows read. A scheduled
-rule fires once per ``(rule, subject, fingerprint)``, so a rule whose input
-changed (a moved EOL date) fires again while an unchanged one never does.
+:func:`fingerprint` hashes exactly the values the rows read. A rule that does
+not fire once per card dedupes its actions on it (see ``episodes``), so a
+changed input (a moved EOL date) acts again while an unchanged one never does.
 """
 
 from __future__ import annotations
@@ -376,9 +376,8 @@ def _jsonable(value: Any) -> Any:
 
 def fingerprint(group: dict, subject: Subject) -> str:
     """A stable hash of exactly the values the rows read on this subject.
-    Relative-date operators fold today's date in only through their
-    *outcome* bucket, never the date itself, so a nightly run does not
-    re-fire merely because the calendar moved."""
+    Today's date is not part of it, so a nightly run does not re-fire merely
+    because the calendar moved."""
     read: dict[str, Any] = {}
     for row in _rows(group):
         path = row["field"]

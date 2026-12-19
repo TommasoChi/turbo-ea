@@ -30,7 +30,6 @@ RULES: list[dict[str, Any]] = [
         "name": "New application without a business capability",
         "description": "Asks the creator to map a new Application to a business capability.",
         "subject_type": "Application",
-        "template_key": None,
         "definition": {
             "trigger": {"kind": "card.created"},
             "conditions": {
@@ -52,7 +51,6 @@ RULES: list[dict[str, Any]] = [
         "name": "End of life within 180 days",
         "description": "Every week, asks the technical owner to plan the successor.",
         "subject_type": "Application",
-        "template_key": None,
         "definition": {
             "trigger": {"kind": "schedule", "cron": "30 3 * * 1"},
             "conditions": {
@@ -79,7 +77,6 @@ RULES: list[dict[str, Any]] = [
         "name": "Application without a technical owner",
         "description": "Every night, raises a risk for a live Application with no technical owner.",
         "subject_type": "Application",
-        "template_key": None,
         "definition": {
             "trigger": {"kind": "schedule", "cron": "15 3 * * *"},
             "conditions": {
@@ -111,7 +108,6 @@ RULES: list[dict[str, Any]] = [
         "name": "Application entered phase-out",
         "description": "Files a draft decision to record the retirement.",
         "subject_type": "Application",
-        "template_key": None,
         "definition": {
             "trigger": {"kind": "card.updated"},
             "conditions": {
@@ -137,7 +133,6 @@ RULES: list[dict[str, Any]] = [
         "name": "Interface added to an approved application",
         "description": "Asks the business owner to review the approval of a live Application.",
         "subject_type": "Application",
-        "template_key": None,
         "definition": {
             "trigger": {"kind": "relation.created", "relation_type": "relAppToInterface"},
             "conditions": {

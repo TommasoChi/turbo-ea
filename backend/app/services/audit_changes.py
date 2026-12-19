@@ -1125,14 +1125,15 @@ def _condition_items(
 
 def _action_items(old: Any, new: Any, codes: Collection[str]) -> list[dict[str, Any]]:
     before, after = _action_list(old), _action_list(new)
+
+    def one(kind: str, action: Mapping[str, Any]) -> dict[str, Any]:
+        return item(kind, action=_code(action.get("kind"), codes))
+
     added, removed, changed = _diff(before, after, lambda a: a.get("kind"))
-    items = [item("automation.action_added", action=_code(a.get("kind"), codes)) for a in added]
-    items += [
-        item("automation.action_removed", action=_code(a.get("kind"), codes)) for a in removed
-    ]
-    items += [
-        item("automation.action_changed", action=_code(now.get("kind"), codes))
-        for _, now in changed
+    items = [
+        *(one("automation.action_added", a) for a in added),
+        *(one("automation.action_removed", a) for a in removed),
+        *(one("automation.action_changed", now) for _, now in changed),
     ]
     if _reordered(before, after, added, removed, changed):
         items.append(item("automation.actions_reordered"))
