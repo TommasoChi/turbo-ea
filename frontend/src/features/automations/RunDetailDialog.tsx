@@ -9,9 +9,9 @@ import Typography from "@mui/material/Typography";
 import { OptionChip } from "@/components/OptionChip";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import type { ReactNode } from "react";
-import type { AutomationActionOutcome, AutomationRun } from "@/types";
+import type { AutomationRun } from "@/types";
 import ActionLine, { CardLink } from "./ActionLine";
-import { OUTCOME_COLORS, outcomeWord, triggerWord, unrecordedFailure } from "./runWords";
+import { OUTCOME_COLORS, outcomeWord, runActions, triggerWord } from "./runWords";
 import type { SummaryLabels } from "./summary";
 
 interface Props {
@@ -38,9 +38,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export default function RunDetailDialog({ run, labels, onClose }: Props) {
   const { t } = useTranslation(["automations", "common"]);
   const { formatDateTime } = useDateFormat();
-  const actions = [...(run.summary?.actions ?? []), unrecordedFailure(run)].filter(
-    (a): a is AutomationActionOutcome => !!a,
-  );
+  const actions = runActions(run);
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth disableRestoreFocus aria-labelledby="run-detail-title">
       <DialogTitle id="run-detail-title">{t("runDetail.title")}</DialogTitle>

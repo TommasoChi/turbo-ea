@@ -11,13 +11,10 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import type { AutomationRuleDraft, AutomationVocabulary } from "@/types";
 import { clearForTypeChange } from "./ruleModel";
+import { triggerName } from "./runWords";
 import SchedulePicker from "./SchedulePicker";
-import { toCron } from "./schedule";
-
-interface Named {
-  key: string;
-  label: string;
-}
+import type { Named } from "./refs";
+import { FORM_DEFAULTS, toCron } from "./schedule";
 
 interface Props {
   draft: AutomationRuleDraft;
@@ -30,7 +27,7 @@ interface Props {
   disabled?: boolean;
 }
 
-const DEFAULT_CRON = toCron({ every: "day", minute: 0, hour: 6, weekday: 1, day: 1 });
+const DEFAULT_CRON = toCron(FORM_DEFAULTS);
 const RELATION_KINDS = ["relation.created", "relation.deleted"];
 
 /** The "When" step: the card type, what starts the rule and, for a relation or a schedule, the detail. */
@@ -73,7 +70,7 @@ export default function WhenStep({ draft, vocabulary, types, relations, onChange
         <TextField select fullWidth label={t("when.starts")} value={trigger.kind} disabled={disabled} onChange={(e) => pickKind(e.target.value)}>
           {kinds.map((k) => (
             <MenuItem key={k} value={k}>
-              {t(`trigger.${k.replace(".", "_")}`, { defaultValue: t("trigger.generic") })}
+              {triggerName(t, k)}
             </MenuItem>
           ))}
         </TextField>

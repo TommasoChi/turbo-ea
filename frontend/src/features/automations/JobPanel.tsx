@@ -21,7 +21,8 @@ import { countsSentence, type JobMode } from "./jobWords";
 import { problemText, withoutRepeats } from "./problemWords";
 import type { StartState } from "./useStartedJob";
 
-function ProblemList({ problems, fieldNames }: { problems: AutomationProblem[]; fieldNames?: Record<string, string> }) {
+/** Each problem once, in words. */
+export function ProblemList({ problems, fieldNames }: { problems: AutomationProblem[]; fieldNames?: Record<string, string> }) {
   const { t } = useTranslation("automations");
   return (
     <Box component="ul" sx={{ m: 0, pl: 2.5 }}>

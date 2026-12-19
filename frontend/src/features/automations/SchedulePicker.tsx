@@ -8,7 +8,8 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import NumberField from "./NumberField";
-import { fromCron, nextRun, toCron, type ScheduleForm } from "./schedule";
+import { FORM_DEFAULTS, fromCron, nextRun, toCron, type ScheduleForm } from "./schedule";
+import { intl } from "./summary";
 
 interface Props {
   /** The five-field cron expression; times are UTC. */
@@ -18,17 +19,10 @@ interface Props {
 }
 
 const EVERY: ScheduleForm["every"][] = ["hour", "day", "week", "month", "quarter"];
-const FORM_DEFAULTS: ScheduleForm = { every: "day", minute: 0, hour: 6, weekday: 1, day: 1 };
 
 /** The time, in UTC, a run lands on: shown beside the local one because the server schedules in UTC. */
-const utcTime = (d: Date, locale: string) => {
-  const options: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" };
-  try {
-    return new Intl.DateTimeFormat(locale, options).format(d);
-  } catch {
-    return new Intl.DateTimeFormat("en", options).format(d);
-  }
-};
+const utcTime = (d: Date, locale: string) =>
+  intl(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }, d);
 
 function NextRun({ cron }: { cron: string }) {
   const { t, i18n } = useTranslation("automations");
@@ -57,15 +51,8 @@ export default function SchedulePicker({ value, onChange, disabled }: Props) {
   const advanced = advancedOn || form === null;
   const current = form ?? FORM_DEFAULTS;
   const set = (patch: Partial<ScheduleForm>) => onChange(toCron({ ...current, ...patch }));
-  const weekday = (i: number) => {
-    // 2023-01-01 was a Sunday.
-    const date = new Date(Date.UTC(2023, 0, 1 + i));
-    try {
-      return new Intl.DateTimeFormat(i18n.language, { weekday: "long", timeZone: "UTC" }).format(date);
-    } catch {
-      return new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(date);
-    }
-  };
+  // 2023-01-01 was a Sunday.
+  const weekday = (i: number) => intl(i18n.language, { weekday: "long", timeZone: "UTC" }, new Date(Date.UTC(2023, 0, 1 + i)));
 
   return (
     <Box data-problem-path="trigger.cron" sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>

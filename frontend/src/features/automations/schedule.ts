@@ -28,6 +28,8 @@ export function toCron(f: ScheduleForm): string {
 }
 
 const DEFAULTS = { minute: 0, hour: 6, weekday: 1, day: 1 };
+/** Where a new schedule starts, and what the form shows for parts an expression leaves out. */
+export const FORM_DEFAULTS: ScheduleForm = { every: "day", ...DEFAULTS };
 
 const num = (s: string, max: number, min = 0): number | null => {
   if (!/^\d+$/.test(s)) return null;

@@ -13,7 +13,7 @@ import type {
   AutomationVocabulary,
 } from "@/types";
 import { parseIsoDate, toIsoDate } from "@/lib/dates";
-import { isGroup, isHiddenCard, valueKind } from "./ruleModel";
+import { bareField, isGroup, isHiddenCard, valueKind } from "./ruleModel";
 import { fromCron, type ScheduleForm } from "./schedule";
 
 type Values = Record<string, string | number>;
@@ -58,14 +58,16 @@ const quotedNames = (l: Ctx, v: unknown, names: Names) =>
   fold(l, "sum.list", list(v).map((k) => quote(l, nameOf(l, names, k))));
 
 function fieldName(path: string, l: Ctx): string {
-  const change = path.startsWith("change.");
-  const name = l.fieldNames[change ? path.slice("change.".length) : path];
+  const bare = bareField(path);
+  const name = l.fieldNames[bare];
   if (!name) return l.t("sum.unknownField");
-  return change ? l.t("sum.change", { field: name }) : name;
+  return bare === path ? name : l.t("sum.change", { field: name });
 }
 
-const optionNames = (row: AutomationConditionRow, l: Ctx): Names =>
-  l.optionNames[row.field.replace(/^change\./, "")] ?? {};
+/** The vocabulary's entry for the field a row or an action reads. */
+const vocabField = (l: Ctx, path: string) => l.vocabulary?.fields.find((f) => f.path === bareField(path));
+
+const optionNames = (row: AutomationConditionRow, l: Ctx): Names => l.optionNames[bareField(row.field)] ?? {};
 
 type ValueRenderer = (row: AutomationConditionRow, l: Ctx) => string;
 const VALUE_RENDERERS: Record<string, ValueRenderer> = {
@@ -103,15 +105,14 @@ function valueText(row: AutomationConditionRow, l: Ctx): string {
   const render = VALUE_RENDERERS[KIND_ALIASES[kind] ?? kind];
   if (render) return render(row, l);
   // A select the vocabulary lists no options for has nothing to name its value by: the raw key stays out.
-  const type = l.vocabulary.fields.find((f) => f.path === row.field.replace(/^change\./, ""))?.type;
-  return type === "select" && kind === "text" ? missing(l) : quote(l, v);
+  return vocabField(l, row.field)?.type === "select" && kind === "text" ? missing(l) : quote(l, v);
 }
 
 /** Whole-sentence patterns for a relation row: its verb label cannot be a subject on its own. */
 function relationRowText(row: AutomationConditionRow, l: Ctx): string | null {
-  const field = l.vocabulary?.fields.find((f) => f.path === row.field.replace(/^change\./, ""));
+  const field = vocabField(l, row.field);
   if (field?.source !== "relation" || !l.vocabulary?.operators.relation?.includes(row.op)) return null;
-  const named = Boolean(l.fieldNames[row.field.replace(/^change\./, "")]);
+  const named = Boolean(l.fieldNames[bareField(row.field)]);
   // A relation the metamodel no longer holds has its own sentences, so none reads «a field».
   const key = named ? `sum.relationRow.${row.op}` : `sum.relationUnnamed.${row.op}`;
   const values: Values = named ? { field: quote(l, fieldName(row.field, l)) } : {};
@@ -178,7 +179,7 @@ function cardText(ref: unknown, l: Ctx): string {
 }
 
 /** Intl in the user's locale; a locale the browser rejects falls back to English. */
-function intl(locale: string, options: Intl.DateTimeFormatOptions, date: Date): string {
+export function intl(locale: string, options: Intl.DateTimeFormatOptions, date: Date): string {
   try {
     return new Intl.DateTimeFormat(locale, options).format(date);
   } catch {
@@ -217,7 +218,7 @@ function dateSpecValueText(spec: unknown, l: Ctx): string {
 function fieldValueText(path: string, value: unknown, l: Ctx): string {
   if (value === "" || value == null) return missing(l);
   if (isDateSpec(value)) return dateSpecValueText(value, l);
-  const type = l.vocabulary?.fields.find((f) => f.path === path)?.type;
+  const type = vocabField(l, path)?.type;
   if (type === "boolean") return typeof value === "boolean" ? quote(l, tOr(l, `common:labels.${value ? "yes" : "no"}`)) : missing(l);
   return valueText({ field: path, op: "is", value }, l) || quote(l, value);
 }

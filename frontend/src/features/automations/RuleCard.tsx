@@ -18,6 +18,7 @@ import { STATUS_COLORS } from "@/theme/tokens";
 import type { AutomationRule } from "@/types";
 import Glyph from "./Glyph";
 import { problemText } from "./problemWords";
+import { outcomeWord, triggerName } from "./runWords";
 
 export type RuleMenuAction = "open" | "run" | "duplicate" | "again" | "delete";
 
@@ -43,11 +44,6 @@ interface Props {
   onAction: (action: RuleMenuAction, rule: AutomationRule) => void;
 }
 
-function triggerKey(kind: string): string {
-  const key = kind.replace(".", "_");
-  return `trigger.${["card_created", "card_updated", "card_archived", "card_restored", "relation_created", "relation_deleted", "todo_completed", "schedule"].includes(key) ? key : "generic"}`;
-}
-
 function lastRunText(
   rule: AutomationRule,
   t: TFunction<"automations">,
@@ -55,9 +51,7 @@ function lastRunText(
 ): string {
   if (!rule.last_run_at) return t("card.neverRun");
   const when = t("card.lastRun", { when: formatDateTime(rule.last_run_at) });
-  return rule.last_outcome
-    ? `${when} · ${t(`outcome.${rule.last_outcome}`, { defaultValue: t("outcome.unknown") })}`
-    : when;
+  return rule.last_outcome ? `${when} · ${outcomeWord(t, rule.last_outcome)}` : when;
 }
 
 /** The first thing wrong with a rule, or that its last run failed; nothing when all is well. */
@@ -141,7 +135,7 @@ export default function RuleCard({ rule, sentence, typeLabel, busy, canManage, o
       <AttentionLine rule={rule} />
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1.5, flexWrap: "wrap" }}>
-        <Chip size="small" variant="outlined" icon={<Glyph icon="bolt" />} label={t(triggerKey(rule.trigger.kind))} />
+        <Chip size="small" variant="outlined" icon={<Glyph icon="bolt" />} label={triggerName(t, rule.trigger.kind)} />
         <Chip size="small" variant="outlined" icon={<Glyph icon="deployed_code" />} label={typeLabel} />
         {shown.map((a, i) => (
           <Chip

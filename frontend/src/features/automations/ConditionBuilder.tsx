@@ -13,7 +13,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import type { AutomationConditionGroup, AutomationConditionRow, AutomationVocabulary, TagGroup } from "@/types";
 import Glyph from "./Glyph";
-import { isGroup, operatorsFor, valueKind } from "./ruleModel";
+import { bareField, isGroup, operatorsFor, valueKind } from "./ruleModel";
 import type { SummaryLabels } from "./summary";
 import ValueInput from "./ValueInput";
 
@@ -47,8 +47,6 @@ interface FieldOption {
   name: string;
   group: string;
 }
-
-const bareField = (path: string) => (path.startsWith(CHANGE) ? path.slice(CHANGE.length) : path);
 
 /** The fields a row can watch, grouped; a field the row already holds stays on offer so it never shows blank. */
 function fieldOptions(ctx: Context, held: string, unknownName: string, changeName: (f: string) => string): FieldOption[] {

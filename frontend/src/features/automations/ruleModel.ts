@@ -96,9 +96,12 @@ interface ResolvedField {
   type: string;
 }
 
+/** The field a row reads: a change row (`change.<path>`) watches the field at `<path>`. */
+export const bareField = (path: string) => (path.startsWith(CHANGE_PREFIX) ? path.slice(CHANGE_PREFIX.length) : path);
+
 function resolveField(vocab: AutomationVocabulary, path: string): ResolvedField | null {
   const change = path.startsWith(CHANGE_PREFIX);
-  const field = vocab.fields.find((f) => f.path === (change ? path.slice(CHANGE_PREFIX.length) : path));
+  const field = vocab.fields.find((f) => f.path === bareField(path));
   if (!field) return null;
   const operators = change ? (vocab.change_operators[field.type] ?? []) : (vocab.operators[field.type] ?? []);
   return { field, operators, type: field.type };

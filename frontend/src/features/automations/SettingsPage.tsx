@@ -10,28 +10,14 @@ import { useApiQuery } from "@/hooks/useApiQuery";
 import type { AutomationProblem, AutomationSettings } from "@/types";
 import { problemsOf, saveSettings, settingsPath } from "./api";
 import NumberField from "./NumberField";
-import { failureReason, problemText, withoutRepeats } from "./problemWords";
+import { ProblemList } from "./JobPanel";
+import { failureReason, problemText } from "./problemWords";
 import { UserInput } from "./ValueInput";
 
 /** The cards-per-scan range the server accepts. */
 const LIMIT = { min: 100, max: 20000 };
 type Notice = { severity: "success" | "error"; text: string };
 const FALLBACK_INVALID = "fallback_user_invalid";
-
-/** The refused problems that belong to no field, one line each. */
-function ProblemList({ problems }: { problems: AutomationProblem[] }) {
-  const { t } = useTranslation("automations");
-  if (!problems.length) return null;
-  return (
-    <Alert severity="error">
-      <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-        {problems.map((p) => (
-          <li key={`${p.code}:${p.path}`}>{problemText(t, p)}</li>
-        ))}
-      </Box>
-    </Alert>
-  );
-}
 
 /** The Automations settings: the person who gets what a rule cannot place, and how many cards a scheduled scan reads. */
 export default function SettingsPage() {
@@ -60,7 +46,8 @@ export default function SettingsPage() {
   const form = { ...data, ...edit };
   const limitOk = form.max_cards_per_scan !== "";
   const fallbackProblems = problems.filter((p) => p.code === FALLBACK_INVALID);
-  const otherProblems = withoutRepeats(problems.filter((p) => p.code !== FALLBACK_INVALID));
+  // The refused problems that belong to no field.
+  const otherProblems = problems.filter((p) => p.code !== FALLBACK_INVALID);
   const range = { min: LIMIT.min.toLocaleString(i18n.language), max: LIMIT.max.toLocaleString(i18n.language) };
 
   // A refusal that names its problem shows it at its field; any other failure is a notice.
@@ -88,7 +75,11 @@ export default function SettingsPage() {
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 3, maxWidth: 560 }}>
-      <ProblemList problems={otherProblems} />
+      {otherProblems.length > 0 && (
+        <Alert severity="error">
+          <ProblemList problems={otherProblems} />
+        </Alert>
+      )}
       <Box>
         <UserInput
           label={t("settings.fallback.label")}

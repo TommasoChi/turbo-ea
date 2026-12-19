@@ -23,17 +23,13 @@ const text = (value: unknown): string | undefined =>
 /** The key part of a code: `card.created` -> `card_created`. */
 const slug = (code: string) => code.replace(/[^A-Za-z0-9]/g, "_");
 
-function trigger(t: T, kind: unknown): string {
+/** A trigger (`trigger`) or action (`act`) kind in the editor's words, else its neutral phrase. */
+function kindWord(t: T, table: "trigger" | "act", kind: unknown): string {
   const code = text(kind);
-  const generic = t("automations:trigger.generic");
-  return code ? t(`automations:trigger.${slug(code)}`, { defaultValue: generic }) : generic;
+  const generic = t(`automations:${table}.generic`);
+  return code ? t(`automations:${table}.${slug(code)}`, { defaultValue: generic }) : generic;
 }
-
-function action(t: T, kind: unknown): string {
-  const code = text(kind);
-  const generic = t("automations:act.generic");
-  return code ? t(`automations:act.${slug(code)}`, { defaultValue: generic }) : generic;
-}
+const trigger = (t: T, kind: unknown) => kindWord(t, "trigger", kind);
 
 /** A built-in field in the editor's words; `change.<path>` is the change of that field. */
 function builtinField(t: T, code: string): string {
@@ -90,7 +86,7 @@ export function automationSentence(item: ChangeItem, t: T): string {
     case "automation.action_added":
     case "automation.action_removed":
     case "automation.action_changed":
-      return text(item.action) ? frame(t, key, { action: action(t, item.action) }) : frame(t, `${key}_unnamed`);
+      return text(item.action) ? frame(t, key, { action: kindWord(t, "act", item.action) }) : frame(t, `${key}_unnamed`);
     case "automation.actions_reordered":
       return frame(t, key);
     case "automation.option_changed": {
