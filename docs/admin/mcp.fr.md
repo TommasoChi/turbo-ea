@@ -348,7 +348,7 @@ Chaque requête, y compris chaque fenêtre suivante, vérifie à nouveau les dro
 |-----------------|----------------------------|
 | PDF | Le texte, page par page. Un PDF numérisé n'a pas de texte à renvoyer : il n'y a pas d'OCR. |
 | Word `.docx`, PowerPoint `.pptx` | Le texte. Les diapositives arrivent dans l'ordre de la présentation, avec les notes du présentateur. |
-| Excel `.xlsx` | Une ligne par ligne de feuille, cellules séparées par des tabulations. Une formule est donnée par sa dernière valeur calculée. |
+| Excel `.xlsx` | Une ligne par ligne de feuille, cellules séparées par des tabulations. Une formule est donnée par sa dernière valeur calculée. La liste des feuilles comprend au maximum 100 noms et 2 000 caractères au total. Si des noms sont omis, `sheets_omitted` indique leur nombre. La pagination du texte couvre toujours toutes les feuilles. |
 | OpenDocument `.odt` `.ods` `.odp` `.odg` | Le texte. |
 | `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | Le contenu tel quel. |
 | PNG, JPEG, GIF, WebP | L'image elle-même, si elle ne dépasse pas `MCP_MAX_FILE_IMAGE_BYTES`. Les images ne sont jamais redimensionnées. |

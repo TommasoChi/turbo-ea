@@ -348,7 +348,7 @@ Jede Anfrage, auch jedes weitere Textfenster, prüft die aktuellen Zugriffsrecht
 |----------|---------------------------|
 | PDF | Den Text, Seite für Seite. Ein gescanntes PDF enthält keinen Text, den man zurückgeben könnte: Es gibt keine OCR. |
 | Word `.docx`, PowerPoint `.pptx` | Den Text. Folien in Präsentationsreihenfolge, mit Sprechernotizen. |
-| Excel `.xlsx` | Eine Zeile pro Tabellenzeile, Zellen durch Tabulatoren getrennt. Eine Formel wird als ihr zuletzt berechneter Wert ausgegeben. |
+| Excel `.xlsx` | Eine Zeile pro Tabellenzeile, Zellen durch Tabulatoren getrennt. Eine Formel wird als ihr zuletzt berechneter Wert ausgegeben. Die Blattliste enthält höchstens 100 Namen und insgesamt 2.000 Zeichen. Wenn Namen ausgelassen werden, gibt `sheets_omitted` deren Anzahl an. Die Textpaginierung umfasst weiterhin alle Blätter. |
 | OpenDocument `.odt` `.ods` `.odp` `.odg` | Den Text. |
 | `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | Den Inhalt unverändert. |
 | PNG, JPEG, GIF, WebP | Das Bild selbst, wenn es nicht größer als `MCP_MAX_FILE_IMAGE_BYTES` ist. Bilder werden nie skaliert. |

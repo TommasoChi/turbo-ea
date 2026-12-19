@@ -348,7 +348,7 @@ Ogni richiesta, incluse le finestre successive, verifica nuovamente i permessi c
 |--------------|------------------------------------|
 | PDF | Il testo, pagina per pagina. Un PDF scansionato non ha testo da restituire: non c'è OCR. |
 | Word `.docx`, PowerPoint `.pptx` | Il testo. Le diapositive arrivano nell'ordine della presentazione, con le note del relatore. |
-| Excel `.xlsx` | Una riga per ogni riga del foglio, con le celle separate da tabulazioni. Una formula è fornita come ultimo valore calcolato. |
+| Excel `.xlsx` | Una riga per ogni riga del foglio, con le celle separate da tabulazioni. Una formula è fornita come ultimo valore calcolato. L’elenco dei fogli comprende al massimo 100 nomi e 2.000 caratteri in totale. Se alcuni nomi sono omessi, `sheets_omitted` ne indica il numero. La paginazione del testo continua a coprire tutti i fogli. |
 | OpenDocument `.odt` `.ods` `.odp` `.odg` | Il testo. |
 | `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | Il contenuto così com'è. |
 | PNG, JPEG, GIF, WebP | L'immagine stessa, se non supera `MCP_MAX_FILE_IMAGE_BYTES`. Le immagini non vengono mai ridimensionate. |

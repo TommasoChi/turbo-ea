@@ -268,7 +268,7 @@ Klik på en fils navn eller på øje-ikonet ved siden af for at se filen uden at
 - **Billeder** — PNG, JPEG, GIF, WebP og SVG.
 - **PDF** — alle sider i én rullende visning med zoom ind, zoom ud og **Tilpas til bredde**. Adgangskodebeskyttede PDF-filer kan ikke forhåndsvises.
 - **Tekst** — TXT, Markdown, JSON og XML, vist som skrevet (Markdown gengives ikke; JSON indrykkes påny). Kun det første megabyte af en lang fil vises.
-- **Regneark** — CSV, XLSX, XLS og ODS som et skrivebeskyttet gitter, én fane pr. ark, begrænset til de første 1.000 rækker og 100 kolonner i hvert ark.
+- **Regneark** — CSV, XLSX, XLS og ODS som et skrivebeskyttet gitter, én fane pr. ark, begrænset til de første 1.000 rækker og 100 kolonner i hvert ark. Browseren indlæser ét ark ad gangen. Hvis en projektmappe har over 64 ark, tager mere end 10 sekunder at åbne eller overskrider grænserne for forhåndsvisning, kan du stadig downloade den oprindelige fil.
 
 Alle andre formater — Word, PowerPoint, OpenDocument-tekst, arkiver, e-mails — har intet øje-ikon, og et klik på deres navn downloader dem. En forhåndsvisning kræver samme tilladelse som en download, og filen forlader aldrig Turbo EA: den tegnes i din browser.
 

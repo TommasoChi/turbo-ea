@@ -348,7 +348,7 @@ Cada solicitud, incluida cada ventana posterior, vuelve a comprobar el acceso ac
 |-----------------|------------------------------------|
 | PDF | El texto, página por página. Un PDF escaneado no tiene texto que devolver: no hay OCR. |
 | Word `.docx`, PowerPoint `.pptx` | El texto. Las diapositivas llegan en el orden de la presentación, con las notas del orador. |
-| Excel `.xlsx` | Una línea por fila, con las celdas separadas por tabuladores. Una fórmula se entrega como su último valor calculado. |
+| Excel `.xlsx` | Una línea por fila, con las celdas separadas por tabuladores. Una fórmula se entrega como su último valor calculado. La lista de hojas incluye hasta 100 nombres y 2000 caracteres en total. Si se omiten nombres, `sheets_omitted` indica cuántos. La paginación del texto sigue abarcando todas las hojas. |
 | OpenDocument `.odt` `.ods` `.odp` `.odg` | El texto. |
 | `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | El contenido tal cual. |
 | PNG, JPEG, GIF, WebP | La propia imagen, cuando no supera `MCP_MAX_FILE_IMAGE_BYTES`. Las imágenes nunca se redimensionan. |

@@ -277,7 +277,7 @@ Haga clic en el nombre de un archivo, o en el icono de ojo junto a él, para ver
 - **Imágenes** — PNG, JPEG, GIF, WebP y SVG.
 - **PDF** — todas las páginas en una vista con desplazamiento, con acercar, alejar y **Ajustar al ancho**. Los PDF protegidos con contraseña no se pueden previsualizar.
 - **Texto** — TXT, Markdown, JSON y XML, mostrados tal como están escritos (el Markdown no se interpreta; el JSON se vuelve a sangrar). De un archivo largo solo se muestra el primer megabyte.
-- **Hojas de cálculo** — CSV, XLSX, XLS y ODS como una cuadrícula de solo lectura, una pestaña por hoja, limitada a las primeras 1000 filas y 100 columnas de cada hoja.
+- **Hojas de cálculo** — CSV, XLSX, XLS y ODS como una cuadrícula de solo lectura, una pestaña por hoja, limitada a las primeras 1000 filas y 100 columnas de cada hoja. El navegador carga una hoja a la vez. Si un libro tiene más de 64 hojas, tarda más de 10 segundos en abrirse o supera los límites de la vista previa, aún puedes descargar el archivo original.
 
 Cualquier otro formato — Word, PowerPoint, texto OpenDocument, archivos comprimidos, mensajes de correo — no tiene icono de ojo, y al hacer clic en su nombre se descarga. Una vista previa requiere el mismo permiso que una descarga, y el archivo nunca sale de Turbo EA: se dibuja en su navegador.
 

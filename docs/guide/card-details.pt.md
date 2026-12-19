@@ -270,7 +270,7 @@ Clique no nome de um ficheiro, ou no ícone de olho junto a ele, para o ver sem 
 - **Imagens** — PNG, JPEG, GIF, WebP e SVG.
 - **PDF** — todas as páginas numa só vista com deslocação, com ampliar, reduzir e **Ajustar à largura**. Os PDF protegidos por palavra-passe não podem ser pré-visualizados.
 - **Texto** — TXT, Markdown, JSON e XML, apresentados tal como estão escritos (o Markdown não é interpretado; o JSON é novamente indentado). De um ficheiro longo só é apresentado o primeiro megabyte.
-- **Folhas de cálculo** — CSV, XLSX, XLS e ODS como uma grelha só de leitura, um separador por folha, limitada às primeiras 1000 linhas e 100 colunas de cada folha.
+- **Folhas de cálculo** — CSV, XLSX, XLS e ODS como uma grelha só de leitura, um separador por folha, limitada às primeiras 1000 linhas e 100 colunas de cada folha. O navegador carrega uma folha de cada vez. Se um livro tiver mais de 64 folhas, demorar mais de 10 segundos a abrir ou exceder os limites da pré-visualização, pode continuar a transferir o ficheiro original.
 
 Qualquer outro formato — Word, PowerPoint, texto OpenDocument, arquivos comprimidos, mensagens de correio eletrónico — não tem ícone de olho, e clicar no seu nome transfere-o. Uma pré-visualização requer a mesma permissão que uma transferência, e o ficheiro nunca sai do Turbo EA: é desenhado no seu navegador.
 

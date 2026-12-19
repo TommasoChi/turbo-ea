@@ -263,6 +263,8 @@ El diálogo ofrece dos opciones y dos cadenas para copiar:
 - **Cualquiera con el enlace** — sin inicio de sesión. Trata el enlace como una contraseña: cualquiera a quien se le reenvíe podrá ver el diagrama.
 - **Solo personas que inicien sesión** — los visitantes se autentican con tu proveedor de identidad, opcionalmente restringido a dominios de correo concretos. No se crea ninguna cuenta de Turbo EA para ellos. Dentro de una inserción, el inicio de sesión se abre en una pequeña ventana emergente, y Turbo EA debe servirse por HTTPS para que la sesión se mantenga dentro del marco; los visitantes inician sesión una vez por cada sitio en el que esté insertado el diagrama.
 
+Todas las páginas deben usar XML de Draw.io sin comprimir para que Turbo EA pueda eliminar los metadatos privados. Si alguna página está comprimida o no se puede leer, el enlace público no puede mostrar el dibujo. Aún puedes editar el diagrama privado o desactivar el uso compartido.
+
 La página publicada muestra solo la imagen. Permite desplazarse y hacer zoom, pero no hay acceso a los detalles de las tarjetas, y los identificadores de las tarjetas tras las formas se eliminan antes de que el diagrama salga del servidor. Dejar de publicar surte efecto de inmediato, incluso para quien lo esté viendo. Volver a publicarlo más tarde restaura el mismo enlace, así que las URL ya pegadas siguen funcionando.
 
 !!! warning "La inserción requiere un paso del administrador"

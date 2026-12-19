@@ -263,6 +263,8 @@ Dialogen giver dig to valg og to strenge at kopiere:
 - **Alle med linket** — intet login. Behandl linket som en adgangskode: alle, det videresendes til, kan se diagrammet.
 - **Kun personer, der logger ind** — besøgende godkendes hos din identitetsudbyder, eventuelt begrænset til bestemte e-maildomæner. Der oprettes ingen Turbo EA-konto til dem. I en indlejring åbner login i et lille pop op-vindue, og Turbo EA skal leveres over HTTPS, for at sessionen holder inde i rammen; besøgende logger ind én gang pr. websted, som diagrammet er indlejret på.
 
+Alle sider skal bruge ukomprimeret Draw.io-XML, så Turbo EA kan fjerne private metadata. Hvis en side er komprimeret eller ulæselig, kan det offentlige link ikke vise tegningen. Du kan stadig redigere det private diagram eller slå deling fra.
+
 Den udgivne side viser kun billedet. Du kan panorere og zoome, men der er ingen adgang til kortdetaljer, og kort-id'erne bag figurerne fjernes, før diagrammet forlader serveren. At slå udgivelsen fra virker med det samme, også for dem der er i gang med at se. Udgiver du igen senere, gendannes det samme link, så URL'er, der allerede er indsat, bliver ved med at virke.
 
 !!! warning "Indlejring kræver ét administratortrin"

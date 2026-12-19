@@ -263,6 +263,8 @@ La finestra offre due scelte e due stringhe da copiare:
 - **Chiunque abbia il collegamento** — nessun accesso richiesto. Tratta il collegamento come una password: chiunque lo riceva può vedere il diagramma.
 - **Solo chi effettua l'accesso** — i visitatori si autenticano con il tuo provider di identità, eventualmente limitato a domini email specifici. Non viene creato alcun account Turbo EA per loro. All'interno di un'incorporazione, l'accesso si apre in una piccola finestra pop-up e Turbo EA deve essere servito tramite HTTPS perché la sessione venga mantenuta nel frame; i visitatori accedono una volta per ogni sito in cui il diagramma è incorporato.
 
+Tutte le pagine devono usare XML Draw.io non compresso, affinché Turbo EA possa rimuovere i metadati privati. Se una pagina è compressa o illeggibile, il link pubblico non può mostrare il disegno. Puoi comunque modificare il diagramma privato o disattivare la condivisione.
+
 La pagina pubblicata mostra solo l'immagine. È possibile spostarla e ingrandirla, ma non si accede ai dettagli delle schede, e gli identificatori delle schede dietro le forme vengono rimossi prima che il diagramma lasci il server. Annullare la pubblicazione ha effetto immediato, anche per chi lo sta guardando. Ripubblicandolo in seguito si ottiene lo stesso collegamento, quindi gli URL già incollati continuano a funzionare.
 
 !!! warning "L'incorporamento richiede un passaggio dell'amministratore"

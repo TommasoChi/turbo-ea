@@ -263,6 +263,8 @@ Der Dialog bietet zwei Optionen und zwei Zeichenfolgen zum Kopieren:
 - **Jeder mit dem Link** — keine Anmeldung. Behandeln Sie den Link wie ein Passwort: Wer ihn weitergeleitet bekommt, kann das Diagramm sehen.
 - **Nur angemeldete Personen** — Besucher authentifizieren sich über Ihren Identitätsanbieter, optional beschränkt auf bestimmte E-Mail-Domains. Es wird kein Turbo-EA-Konto für sie angelegt. In einer Einbettung öffnet sich die Anmeldung in einem kleinen Pop-up-Fenster, und Turbo EA muss über HTTPS bereitgestellt werden, damit die Sitzung im Frame erhalten bleibt; Besucher melden sich einmal pro Website an, in die das Diagramm eingebettet ist.
 
+Alle Seiten müssen unkomprimiertes Draw.io-XML verwenden, damit Turbo EA private Metadaten entfernen kann. Ist eine Seite komprimiert oder nicht lesbar, kann der öffentliche Link die Zeichnung nicht anzeigen. Sie können das private Diagramm weiterhin bearbeiten oder die Freigabe deaktivieren.
+
 Die veröffentlichte Seite zeigt nur das Bild. Sie lässt sich verschieben und zoomen, es gibt jedoch keinen Absprung zu Kartendetails, und die Kartenkennungen hinter den Formen werden entfernt, bevor das Diagramm den Server verlässt. Das Deaktivieren der Veröffentlichung wirkt sofort, auch für Personen, die gerade zusehen. Ein späteres erneutes Veröffentlichen stellt denselben Link wieder her, sodass bereits eingefügte URLs weiter funktionieren.
 
 !!! warning "Für das Einbetten ist ein Administrationsschritt nötig"

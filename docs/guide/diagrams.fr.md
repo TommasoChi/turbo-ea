@@ -263,6 +263,8 @@ La boîte de dialogue propose deux choix et deux chaînes à copier :
 - **Toute personne disposant du lien** — aucune connexion. Traitez le lien comme un mot de passe : toute personne à qui il est transféré peut voir le diagramme.
 - **Uniquement les personnes connectées** — les visiteurs s'authentifient auprès de votre fournisseur d'identité, éventuellement restreint à certains domaines de messagerie. Aucun compte Turbo EA n'est créé pour eux. Dans une intégration, la connexion s'ouvre dans une petite fenêtre contextuelle, et Turbo EA doit être servi en HTTPS pour que la session soit conservée dans le cadre ; les visiteurs se connectent une fois par site dans lequel le diagramme est intégré.
 
+Toutes les pages doivent utiliser du XML Draw.io non compressé afin que Turbo EA puisse supprimer les métadonnées privées. Si une page est compressée ou illisible, le lien public ne peut pas afficher le dessin. Vous pouvez toujours modifier le diagramme privé ou désactiver le partage.
+
 La page publiée n'affiche que l'image. Elle permet le déplacement et le zoom, mais aucun accès aux détails des fiches, et les identifiants des fiches derrière les formes sont retirés avant que le diagramme ne quitte le serveur. Dépublier prend effet immédiatement, y compris pour les personnes en train de consulter. Republier ultérieurement restaure le même lien, de sorte que les URL déjà collées continuent de fonctionner.
 
 !!! warning "L'intégration nécessite une étape administrateur"

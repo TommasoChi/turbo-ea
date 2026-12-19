@@ -348,7 +348,7 @@ Hver anmodning, også hvert efterfølgende tekstvindue, kontrollerer brugerens a
 |---------|----------------------------|
 | PDF | Teksten, side for side. En scannet PDF har ingen tekst at returnere: der er ingen OCR. |
 | Word `.docx`, PowerPoint `.pptx` | Teksten. Slides kommer i præsentationsrækkefølge, med talernoter. |
-| Excel `.xlsx` | Én linje pr. række, celler adskilt af tabulatorer. En formel gives som sin senest beregnede værdi. |
+| Excel `.xlsx` | Én linje pr. række, celler adskilt af tabulatorer. En formel gives som sin senest beregnede værdi. Arklisten indeholder højst 100 navne og 2.000 tegn i alt. Hvis navne er udeladt, angiver `sheets_omitted` antallet. Tekstens sideinddeling omfatter stadig alle ark. |
 | OpenDocument `.odt` `.ods` `.odp` `.odg` | Teksten. |
 | `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | Indholdet, som det er. |
 | PNG, JPEG, GIF, WebP | Selve billedet, når det ikke er større end `MCP_MAX_FILE_IMAGE_BYTES`. Billeder ændres aldrig i størrelse. |

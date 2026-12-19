@@ -348,7 +348,7 @@ Cada pedido, incluindo cada janela seguinte, verifica novamente o acesso atual d
 |-----------------|---------------------------------|
 | PDF | O texto, página a página. Um PDF digitalizado não tem texto para devolver: não há OCR. |
 | Word `.docx`, PowerPoint `.pptx` | O texto. Os slides chegam pela ordem da apresentação, com as notas do apresentador. |
-| Excel `.xlsx` | Uma linha por linha da folha, com as células separadas por tabulações. Uma fórmula é dada como o seu último valor calculado. |
+| Excel `.xlsx` | Uma linha por linha da folha, com as células separadas por tabulações. Uma fórmula é dada como o seu último valor calculado. A lista de folhas inclui até 100 nomes e 2.000 caracteres no total. Se forem omitidos nomes, `sheets_omitted` indica a sua quantidade. A paginação do texto continua a abranger todas as folhas. |
 | OpenDocument `.odt` `.ods` `.odp` `.odg` | O texto. |
 | `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | O conteúdo tal como está. |
 | PNG, JPEG, GIF, WebP | A própria imagem, quando não é maior que `MCP_MAX_FILE_IMAGE_BYTES`. As imagens nunca são redimensionadas. |
