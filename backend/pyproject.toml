@@ -79,7 +79,7 @@ dev = [
     "mutmut==3.8.1",
     "httpx>=0.28.0",
     # Pinned exactly: bump ci.yml and .pre-commit-config.yaml together.
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     # Dead-code scan ([tool.vulture] below). Pinned exactly: the Backend Lint
     # job in .github/workflows/ci.yml installs this same version without the
     # rest of the dev extras, so bump both together.

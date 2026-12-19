@@ -65,7 +65,7 @@ dev = [
     # Mutation testing; pinned exactly for the reason given in backend/pyproject.toml.
     "mutmut==3.8.1",
     # Lint and format ([tool.ruff] below); the same pin as backend/pyproject.toml.
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     # Dead-code scan ([tool.vulture] below). Pinned exactly, and to the same
     # version as backend/pyproject.toml: MCP Server Tests in
     # .github/workflows/ci.yml installs it through these extras, so this line is
