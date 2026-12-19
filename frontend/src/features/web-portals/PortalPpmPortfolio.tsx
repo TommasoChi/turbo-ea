@@ -58,7 +58,7 @@ export default function PortalPpmPortfolio({ slug, portal }: Props) {
       setLoading(true);
       try {
         const data = await publicGet<PortalPpmPortfolioPayload>(
-          `/web-portals/public/${slug}/ppm/portfolio?group_by=${encodeURIComponent(groupBy)}`,
+          `/web-portals/public/${encodeURIComponent(slug)}/ppm/portfolio?group_by=${encodeURIComponent(groupBy)}`,
           { signal },
         );
         if (!isCurrent()) return;

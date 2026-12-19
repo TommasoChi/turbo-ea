@@ -32,8 +32,9 @@ interface Props {
  *  tells them apart (see `lib/publicSso.ts`). */
 const RESOURCE_ROUTES: Record<PublicResourceKind, { api: string; view: (s: string) => string }> =
   {
-    portal: { api: "web-portals", view: (slug) => `/portal/${slug}` },
-    diagram: { api: "diagrams", view: (slug) => `/embed/diagram/${slug}` },
+    // The slug comes from the URL's state: encode it wherever it enters a path.
+    portal: { api: "web-portals", view: (slug) => `/portal/${encodeURIComponent(slug)}` },
+    diagram: { api: "diagrams", view: (slug) => `/embed/diagram/${encodeURIComponent(slug)}` },
   };
 
 /**
@@ -160,7 +161,7 @@ export default function SsoCallback({ onSsoCallback }: Props) {
 
     // Exchange the code for an account-less portal-session cookie.
     const redirectUri = `${window.location.origin}/auth/callback`;
-    fetch(`/api/v1/${routes.api}/public/${slug}/sso/callback`, {
+    fetch(`/api/v1/${routes.api}/public/${encodeURIComponent(slug)}/sso/callback`, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },

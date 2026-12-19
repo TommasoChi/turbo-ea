@@ -423,4 +423,21 @@ describe("PortalProcessNavigator", () => {
       organizations: [],
     });
   });
+
+  it("encodes a traversal slug before it enters the map and flow paths", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PortalProcessNavigator slug="../../x" portal={PORTAL} />
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByText("Order to Cash"));
+    await user.click((await screen.findAllByRole("tab"))[2]);
+    await waitFor(() =>
+      expect(publicGet.mock.calls.some((c) => String(c[0]).includes("/flow"))).toBe(true),
+    );
+    const paths = publicGet.mock.calls.map((c) => String(c[0]));
+    expect(paths).toContain("/web-portals/public/..%2F..%2Fx/bpm/process-map");
+    expect(paths).toContain("/web-portals/public/..%2F..%2Fx/bpm/processes/proc-1/flow");
+  });
 });

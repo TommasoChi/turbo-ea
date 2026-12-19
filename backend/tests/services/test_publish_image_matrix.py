@@ -354,10 +354,13 @@ class TestImageInstallPath:
 
     @pytest.mark.parametrize("stage", ["backend-build", "mcp-server"])
     def test_python_stages_install_from_the_hashed_lock(self, stage: str):
-        """Without ``--locked`` / ``--require-hashes`` pip re-resolves and trusts any wheel."""
+        """Without ``--locked`` / ``--require-hashes`` pip re-resolves and trusts any wheel;
+        without ``--only-binary :all:`` it may build an sdist and run its setup script."""
         body = self._stage(stage)
         assert "uv export --locked" in body, stage
-        assert re.search(r"pip install\b[^&;\n]*--require-hashes -r ", body), stage
+        assert re.search(r"pip install\b[^&;\n]*--only-binary :all: --require-hashes -r ", body), (
+            stage
+        )
 
     def test_the_frontend_build_installs_without_scripts(self):
         """A dependency's postinstall hook would run with the build's privileges."""
