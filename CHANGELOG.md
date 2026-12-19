@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.247.2] - 2026-12-19
+
+### Security
+
+- The diagram editor sends the diagram only to the DrawIO frame's own address, not to whatever page that frame may hold.
+
 ## [2.247.1] - 2026-12-18
 
 ### Security
