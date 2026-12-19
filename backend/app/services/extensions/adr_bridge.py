@@ -96,7 +96,7 @@ def _to_ext_decision(
         status=adr.status,
         revision_number=int(adr.revision_number or 1),
         linked_card_ids=tuple(str(cid) for cid in linked),
-        attributes=dict(adr.attributes or {}),
+        attributes={k: v for k, v in (adr.attributes or {}).items() if k != "automation"},
         created_at=adr.created_at.isoformat() if adr.created_at else None,
         standing=standing.standing if standing is not None else None,
         is_current=standing.is_current if standing is not None else True,

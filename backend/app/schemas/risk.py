@@ -36,7 +36,7 @@ CategoryLiteral = Literal[
     "reputational",
     "strategic",
 ]
-SourceLiteral = Literal["manual", "compliance", "extension"]
+SourceLiteral = Literal["manual", "compliance", "extension", "automation"]
 RoleLiteral = Literal["affected", "contributing", "owner_of_control"]
 
 

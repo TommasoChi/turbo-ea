@@ -249,6 +249,101 @@ class TestListAllTodos:
         assert len(data) >= 1
 
 
+class TestTodoLinkOfAHiddenCard:
+    async def _todo_for_viewer(self, db, env, card):
+        db.add(
+            Todo(
+                card_id=card.id,
+                description="Look at it",
+                link=f"/cards/{card.id}",
+                is_system=True,
+                assigned_to=env["viewer"].id,
+            )
+        )
+        await db.flush()
+
+    async def test_a_todo_on_a_hidden_card_carries_no_link(self, client, db, todos_env):
+        card = todos_env["card"]
+        await self._todo_for_viewer(db, todos_env, card)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        resp = await client.get("/api/v1/todos", headers=auth_headers(todos_env["viewer"]))
+        assert resp.status_code == 200
+        (item,) = resp.json()
+        assert item["description"] == "Look at it" and item["link"] is None
+        assert str(card.id) not in resp.text and "Todo App" not in resp.text
+
+    async def test_a_todo_on_a_readable_card_keeps_its_link(self, client, db, todos_env):
+        card = todos_env["card"]
+        await self._todo_for_viewer(db, todos_env, card)
+        resp = await client.get("/api/v1/todos", headers=auth_headers(todos_env["viewer"]))
+        (item,) = resp.json()
+        assert item["link"] == f"/cards/{card.id}" and item["card_id"] == str(card.id)
+
+    async def _hide_application(self, db):
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+
+    def _assert_card_blanked(self, resp, card):
+        item = resp.json()
+        for key in ("card_id", "card_name", "card_type", "link"):
+            assert item[key] is None, key
+        assert str(card.id) not in resp.text and "Todo App" not in resp.text
+
+    async def test_update_of_a_todo_on_a_hidden_card_blanks_the_card(self, client, db, todos_env):
+        card = todos_env["card"]
+        await self._todo_for_viewer(db, todos_env, card)
+        todo = (await db.execute(select(Todo).where(Todo.card_id == card.id))).scalar_one()
+        await self._hide_application(db)
+        resp = await client.patch(
+            f"/api/v1/todos/{todo.id}",
+            json={"due_date": "2030-01-02"},
+            headers=auth_headers(todos_env["viewer"]),
+        )
+        assert resp.status_code == 200
+        assert resp.json()["due_date"] == "2030-01-02"
+        self._assert_card_blanked(resp, card)
+
+    async def test_update_of_a_todo_on_a_readable_card_keeps_the_card(self, client, db, todos_env):
+        card = todos_env["card"]
+        await self._todo_for_viewer(db, todos_env, card)
+        todo = (await db.execute(select(Todo).where(Todo.card_id == card.id))).scalar_one()
+        resp = await client.patch(
+            f"/api/v1/todos/{todo.id}",
+            json={"due_date": "2030-01-02"},
+            headers=auth_headers(todos_env["viewer"]),
+        )
+        assert resp.status_code == 200
+        item = resp.json()
+        assert item["card_id"] == str(card.id) and item["card_name"] == "Todo App"
+        assert item["card_type"] == "Application" and item["link"] == f"/cards/{card.id}"
+
+    async def test_promote_of_a_todo_on_a_hidden_card_blanks_the_card(self, client, db, todos_env):
+        card = todos_env["card"]
+        viewer = todos_env["viewer"]
+        todo = Todo(
+            card_id=card.id,
+            description="Promote me",
+            link=f"/cards/{card.id}",
+            status="scheduled",
+            assigned_to=viewer.id,
+            recurrence_unit="months",
+            recurrence_interval=6,
+            lead_time_days=7,
+        )
+        db.add(todo)
+        await db.flush()
+        await self._hide_application(db)
+        resp = await client.post(f"/api/v1/todos/{todo.id}/promote", headers=auth_headers(viewer))
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "open"
+        self._assert_card_blanked(resp, card)
+
+
 # ---------------------------------------------------------------
 # origin + creator_name (computed fields on every todo payload)
 # ---------------------------------------------------------------

@@ -444,6 +444,48 @@ describe("HistoryTab — event detail lines", () => {
     expect(marked.map((el) => el.getAttribute("data-origin"))).toEqual(["mcp"]);
   });
 
+  it("shows the rule name for an automation event", async () => {
+    vi.mocked(api.get).mockResolvedValue([
+      event("e11", "card.updated", {
+        origin: "automation",
+        automation: { rule_id: "r-1", rule_name: "Nightly tidy" },
+        summary: "Tidied",
+      }),
+    ]);
+    const { container } = renderTab();
+    expect(await screen.findByText("Automation: Nightly tidy")).toBeInTheDocument();
+    expect(screen.queryByText("by Ann")).not.toBeInTheDocument();
+    expect(container.querySelector('[data-origin="automation"]')).not.toBeNull();
+  });
+
+  it("falls back to Automation without a rule name", async () => {
+    vi.mocked(api.get).mockResolvedValue([
+      event("e12", "card.updated", { origin: "automation", summary: "Tidied" }),
+    ]);
+    renderTab();
+    // The writer line and the origin chip both say it.
+    expect(await screen.findAllByText("Automation")).toHaveLength(2);
+    expect(screen.queryByText(/Automation:/)).not.toBeInTheDocument();
+    expect(screen.queryByText("by Ann")).not.toBeInTheDocument();
+  });
+
+  it("words a to-do event a rule created and names the to-do", async () => {
+    vi.mocked(api.get).mockResolvedValue([
+      event("e20", "todo.created", {
+        origin: "automation",
+        automation: { rule_id: "r-1", rule_name: "Nightly tidy" },
+        description: "Review the DPA",
+        changes: { status: { from: "open", to: "done" } },
+      }),
+    ]);
+    renderTab();
+    expect(await screen.findByText("To-do created")).toBeInTheDocument();
+    expect(screen.getByText("Review the DPA")).toBeInTheDocument();
+    expect(screen.getByText("Automation: Nightly tidy")).toBeInTheDocument();
+    expect(screen.queryByText("todo.created")).not.toBeInTheDocument();
+    expect(screen.queryByText("status")).not.toBeInTheDocument();
+  });
+
   it("renders an event recorded with no payload, and marks no channel on it", async () => {
     vi.mocked(api.get).mockResolvedValue([
       { ...event("e10", "card.teleported", {}), data: null },

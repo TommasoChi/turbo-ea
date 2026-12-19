@@ -64,6 +64,7 @@ PURE_ADMIN_MODULES = (
     "principles_catalogue.py",
     "dashboards.py",
     "custom_locales.py",
+    "automations.py",
 )
 
 # Mostly content routes; only these handlers are administrative.
@@ -78,6 +79,8 @@ MIXED_MODULES = {
 
 # ``<module>::<handler>`` → why it writes nothing to the audit log.
 NOT_AN_ADMIN_ACTION = {
+    "automations.py::test_run_saved_rule": "a probe: writes nothing",
+    "automations.py::test_run_draft": "a probe: writes nothing",
     "users.py::update_notification_preferences": (
         "self-service preference: the caller edits only their own notification opt-ins"
     ),

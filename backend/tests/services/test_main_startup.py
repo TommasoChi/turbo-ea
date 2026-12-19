@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -255,6 +256,11 @@ class TestMigrateAndSeed:
                 "surveys": 6,
             },
             "app.services.seed_demo_licensing.seed_licensing_demo_data": {"cards": 4},
+            "app.services.seed_demo_automations.seed_demo_automations": {
+                "rules": 5,
+                "runs": 8,
+                "invalid": [],
+            },
             "app.services.seed_demo_security.seed_security_demo_data": {
                 "compliance_findings": 1,
                 "analysis_runs": 2,
@@ -297,6 +303,7 @@ class TestMigrateAndSeed:
         assert "[seed] Created demo admin user" in out
         assert "[seed_workspace] Seeded 1 web portals" in out
         assert "[seed_licensing] Seeded licenses on 4 cards" in out
+        assert "[seed_automations] Seeded 5 paused rules, 8 example runs" in out
         assert "[seed_collab] Seeded 4 discussion threads, 3 replies, 2 mentions, 1 versions" in out
 
     async def test_bpm_only_seeding_keeps_an_existing_admin(self, boot, capsys):
@@ -330,6 +337,7 @@ class TestMigrateAndSeed:
             "app.services.seed_demo_logos.seed_logo_demo_data",
             "app.services.seed_demo_workspace.seed_workspace_demo_data",
             "app.services.seed_demo_licensing.seed_licensing_demo_data",
+            "app.services.seed_demo_automations.seed_demo_automations",
         ):
             boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
         collab = AsyncMock(return_value=skipped)
@@ -340,6 +348,32 @@ class TestMigrateAndSeed:
         out = capsys.readouterr().out
         assert "[seed_collab] Skipped: demo decisions not found" in out
         assert "[seed_collab] Seeded" not in out
+
+    async def test_each_skipped_demo_seeder_names_itself(self, boot, capsys):
+        _engine(boot.mp, has_alembic=True, version="head123")
+        boot.mp.setattr(main.settings, "SEED_DEMO", True)
+        for target in (
+            "app.services.seed_demo.seed_demo_data",
+            "app.services.seed_demo_bpm.seed_bpm_demo_data",
+            "app.services.seed_demo_ppm.seed_ppm_demo_data",
+            "app.services.seed_demo_extras.seed_extras_demo_data",
+            "app.services.seed_demo_security.seed_security_demo_data",
+            "app.services.seed_demo_logos.seed_logo_demo_data",
+            "app.services.seed_demo_workspace.seed_workspace_demo_data",
+            "app.services.seed_demo_collab.seed_collab_demo_data",
+        ):
+            boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
+        for target, reason in (
+            ("app.services.seed_demo_licensing.seed_licensing_demo_data", "no demo cards"),
+            ("app.services.seed_demo_automations.seed_demo_automations", "already seeded"),
+        ):
+            boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": reason}))
+        boot.session.rows = [None, "an-admin-id"]
+        await main._migrate_and_seed(None)
+        out = capsys.readouterr().out
+        assert "[seed_licensing] Skipped: no demo cards\n" in out
+        assert "[seed_automations] Skipped: already seeded\n" in out
+        assert "[seed_licensing] Skipped: already seeded" not in out
 
     async def test_a_collaboration_skip_without_a_reason_says_unknown(self, boot, capsys):
         _engine(boot.mp, has_alembic=True, version="head123")
@@ -353,6 +387,7 @@ class TestMigrateAndSeed:
             "app.services.seed_demo_logos.seed_logo_demo_data",
             "app.services.seed_demo_workspace.seed_workspace_demo_data",
             "app.services.seed_demo_licensing.seed_licensing_demo_data",
+            "app.services.seed_demo_automations.seed_demo_automations",
         ):
             boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
         collab = AsyncMock(return_value={"skipped": True})
@@ -396,6 +431,8 @@ async def quiet_lifespan(monkeypatch):
     monkeypatch.setattr(main, "_auto_configure_ai", AsyncMock())
     mark_interrupted = AsyncMock()
     monkeypatch.setattr(main, "_mark_interrupted_translation_jobs", mark_interrupted)
+    mark_runs = AsyncMock()
+    monkeypatch.setattr(main, "_mark_interrupted_automation_runs", mark_runs)
     for name in (
         "_purge_archived_cards_loop",
         "_purge_mutation_batches_loop",
@@ -408,6 +445,8 @@ async def quiet_lifespan(monkeypatch):
         "_extension_store_check_loop",
         "_ops_access_maintenance_loop",
         "_relation_lifecycle_sweep_loop",
+        "_automations_intake_loop",
+        "_automations_tick_loop",
         "_ensure_ollama_model",
     ):
         monkeypatch.setattr(main, name, parked(name))
@@ -422,6 +461,7 @@ async def quiet_lifespan(monkeypatch):
         one_shots=one_shots,
         mp=monkeypatch,
         mark_interrupted=mark_interrupted,
+        mark_runs=mark_runs,
     )
 
 
@@ -430,10 +470,18 @@ class TestLifespan:
         async with main.lifespan(main.app):
             quiet_lifespan.mark_interrupted.assert_awaited_once_with()
 
+    async def test_fails_the_automation_runs_a_restart_cut_off_before_the_scheduler_starts(
+        self, quiet_lifespan
+    ):
+        async with main.lifespan(main.app):
+            quiet_lifespan.mark_runs.assert_awaited_once_with()
+
     async def test_starts_every_task_and_cancels_them_on_shutdown(self, quiet_lifespan):
         async with main.lifespan(main.app):
             await asyncio.sleep(0)  # let the one-shot tasks run
         assert sorted(quiet_lifespan.cancelled) == [
+            "_automations_intake_loop",
+            "_automations_tick_loop",
             "_extension_store_check_loop",
             "_kpi_snapshot_loop",
             "_license_refresh_loop",
@@ -477,3 +525,32 @@ class TestLifespan:
                 pass
         assert "Using default SECRET_KEY" in caplog.text
         assert main._migrate_and_seed.await_count == 1
+
+
+async def test_the_startup_step_fails_the_automation_runs_a_restart_cut_off(
+    db, patched_async_session
+):
+    from app.services.automations import repository as automations_repo
+
+    rule = await automations_repo.insert_rule(
+        db,
+        data={
+            "name": "R",
+            "description": "",
+            "subject_type": "Application",
+            "enabled": True,
+            "definition": {},
+        },
+        user_id=None,
+    )
+    run_id = await automations_repo.open_run(
+        db,
+        rule_id=rule["id"],
+        execution_id=uuid.uuid4(),
+        subject_id=None,
+        subject_type=None,
+        subject_name=None,
+        trigger_kind="schedule",
+    )
+    await main._mark_interrupted_automation_runs()
+    assert (await automations_repo.get_run(db, run_id))["state"] == "failed"

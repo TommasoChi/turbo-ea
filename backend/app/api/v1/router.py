@@ -6,6 +6,7 @@ from app.api.v1 import (
     archimate,
     audit_log,
     auth,
+    automations,
     bo_relationship,
     bookmarks,
     bpm,
@@ -98,6 +99,7 @@ api_router.include_router(events.router)
 api_router.include_router(mutation_batches.router)
 api_router.include_router(mcp_sessions.router)
 api_router.include_router(audit_log.router)
+api_router.include_router(automations.router)
 api_router.include_router(users.router)
 api_router.include_router(notifications.router)
 api_router.include_router(surveys.router)

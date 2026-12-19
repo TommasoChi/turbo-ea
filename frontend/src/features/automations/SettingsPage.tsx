@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import CircularProgress from "@mui/material/CircularProgress";
+import FormHelperText from "@mui/material/FormHelperText";
+import Snackbar from "@mui/material/Snackbar";
+import { useApiQuery } from "@/hooks/useApiQuery";
+import type { AutomationProblem, AutomationSettings } from "@/types";
+import { problemsOf, saveSettings, settingsPath } from "./api";
+import NumberField from "./NumberField";
+import { ProblemList } from "./JobPanel";
+import { failureReason, problemText } from "./problemWords";
+import { UserInput } from "./ValueInput";
+
+/** The cards-per-scan range the server accepts. */
+const LIMIT = { min: 100, max: 20000 };
+type Notice = { severity: "success" | "error"; text: string };
+const FALLBACK_CODES = ["fallback_user_invalid", "fallback_grant_required"];
+
+/** The Automations settings: the person who gets what a rule cannot place, and how many cards a scheduled scan reads. */
+export default function SettingsPage() {
+  const { t, i18n } = useTranslation(["automations", "common"]);
+  const { data, loading, error, refetch } = useApiQuery<AutomationSettings>(settingsPath);
+  const [edit, setEdit] = useState<{ fallback_user_id?: string | null; max_cards_per_scan?: number | "" }>({});
+  const [problems, setProblems] = useState<AutomationProblem[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  if (loading && !data) {
+    return (
+      <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+        <CircularProgress aria-label={t("common:labels.loading")} />
+      </Box>
+    );
+  }
+  if (error || !data) {
+    return (
+      <Alert severity="error" action={<Button onClick={refetch}>{t("list.tryAgain")}</Button>}>
+        {t("settings.loadFailed")}
+      </Alert>
+    );
+  }
+
+  const form = { ...data, ...edit };
+  const limitOk = form.max_cards_per_scan !== "";
+  const fallbackProblems = problems.filter((p) => FALLBACK_CODES.includes(p.code));
+  // The refused problems that belong to no field.
+  const otherProblems = problems.filter((p) => !FALLBACK_CODES.includes(p.code));
+  const range = { min: LIMIT.min.toLocaleString(i18n.language), max: LIMIT.max.toLocaleString(i18n.language) };
+
+  // A refusal that names its problem shows it at its field; any other failure is a notice.
+  const failed = (e: unknown) => {
+    const refused = problemsOf(e);
+    if (refused.length) return setProblems(refused);
+    setNotice({ severity: "error", text: t("notice.settingsFailed", { error: failureReason(t, e, t("common:errors.generic")) }) });
+  };
+
+  const save = async () => {
+    if (form.max_cards_per_scan === "") return;
+    setSaving(true);
+    setProblems([]);
+    try {
+      const saved = await saveSettings({ fallback_user_id: form.fallback_user_id, max_cards_per_scan: form.max_cards_per_scan });
+      setEdit(saved);
+      refetch();
+      setNotice({ severity: "success", text: t("notice.settingsSaved") });
+    } catch (e) {
+      failed(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 3, maxWidth: 560 }}>
+      {otherProblems.length > 0 && (
+        <Alert severity="error">
+          <ProblemList problems={otherProblems} />
+        </Alert>
+      )}
+      <Box>
+        <UserInput
+          label={t("settings.fallback.label")}
+          describedBy="settings-fallback-help"
+          value={form.fallback_user_id ?? ""}
+          onChange={(id) => {
+            setEdit((e) => ({ ...e, fallback_user_id: id === "" ? null : String(id) }));
+            setProblems((ps) => ps.filter((p) => !FALLBACK_CODES.includes(p.code)));
+          }}
+        />
+        <FormHelperText id="settings-fallback-help" error={fallbackProblems.length > 0} role={fallbackProblems.length > 0 ? "alert" : undefined}>
+          {fallbackProblems.length > 0 ? problemText(t, fallbackProblems[0]) : t("settings.fallback.help")}
+        </FormHelperText>
+      </Box>
+      <Box>
+        <NumberField
+          integer
+          {...LIMIT}
+          label={t("settings.limit.label")}
+          value={form.max_cards_per_scan}
+          error={!limitOk}
+          helperText={limitOk ? t("settings.limit.help") : t("settings.limit.invalid", range)}
+          onChange={(n) => setEdit((e) => ({ ...e, max_cards_per_scan: n }))}
+        />
+      </Box>
+      <Box>
+        <Button variant="contained" disabled={!limitOk || saving} onClick={save}>
+          {t("common:actions.save")}
+        </Button>
+      </Box>
+      {notice && (
+        <Snackbar open autoHideDuration={6000} onClose={() => setNotice(null)}>
+          <Alert severity={notice.severity} onClose={() => setNotice(null)}>
+            {notice.text}
+          </Alert>
+        </Snackbar>
+      )}
+    </Box>
+  );
+}

@@ -1,5 +1,5 @@
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useUnsavedChangesGuard } from "./useUnsavedChangesGuard";
 
@@ -191,5 +191,52 @@ describe("useUnsavedChangesGuard — reload / tab close", () => {
     const ev = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
+  });
+});
+
+describe("useUnsavedChangesGuard whenSettled", () => {
+  function Settled({ dirty, onSettled }: { dirty: boolean; onSettled: (done: () => Promise<void>) => void }) {
+    const whenSettled = useUnsavedChangesGuard(dirty, "leave?");
+    onSettled(whenSettled);
+    return null;
+  }
+
+  it("resolves only after the Back that consumes the sentinel has happened", async () => {
+    const seen: string[] = [];
+    const onPop = () => seen.push("popstate");
+    window.addEventListener("popstate", onPop);
+    try {
+      let whenSettled: () => Promise<void> = async () => undefined;
+      const ui = (dirty: boolean) => (
+        <MemoryRouter>
+          <Settled dirty={dirty} onSettled={(f) => (whenSettled = f)} />
+        </MemoryRouter>
+      );
+      const { rerender } = render(ui(true));
+      rerender(ui(false));
+      let resolved = false;
+      const done = whenSettled().then(() => {
+        resolved = true;
+      });
+      // Microtasks have run, the Back's popstate (a task) has not: an already-resolved promise would be true here.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(resolved).toBe(false);
+      expect(seen).toEqual([]);
+      await done;
+      expect(seen).toContain("popstate");
+    } finally {
+      window.removeEventListener("popstate", onPop);
+    }
+  });
+
+  it("resolves at once when there was nothing to consume", async () => {
+    let whenSettled: () => Promise<void> = async () => undefined;
+    render(
+      <MemoryRouter>
+        <Settled dirty={false} onSettled={(f) => (whenSettled = f)} />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(whenSettled()).resolves.toBeUndefined());
   });
 });

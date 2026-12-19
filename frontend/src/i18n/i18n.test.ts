@@ -31,6 +31,7 @@ const NAMESPACES = [
   "archimate",
   "validation",
   "valuechain",
+  "automations",
 ] as const;
 
 const LOCALES = ["en", "de", "fr", "es", "it", "pt", "zh", "ru", "da", "ar"] as const;

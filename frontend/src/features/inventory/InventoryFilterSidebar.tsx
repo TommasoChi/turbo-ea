@@ -312,6 +312,7 @@ export const ORIGIN_OPTIONS: { key: string; icon: string; color: string }[] = [
   { key: "api", ...ORIGIN_META.api },
   { key: "ext", ...ORIGIN_META.ext },
   { key: "system", ...ORIGIN_META.system },
+  { key: "automation", ...ORIGIN_META.automation },
 ];
 
 export const LIFECYCLE_PHASES = [

@@ -25,6 +25,7 @@ from app.core.permissions import (
     LEGACY_CARD_PERMISSION_KEYS,
     MEMBER_PERMISSIONS,
     OBSERVER_CARD_PERMISSIONS,
+    PPM_MANAGER_APP_PERMISSIONS,
     PROCESS_OWNER_CARD_PERMISSIONS,
     RESPONSIBLE_CARD_PERMISSIONS,
     TECH_APP_OWNER_CARD_PERMISSIONS,
@@ -39,6 +40,8 @@ from app.core.permissions import (
     validate_type_role_permissions,
     view_denied,
 )
+
+AUTOMATIONS_KEYS = {"automations.view", "automations.manage", "automations.grant_roles"}
 
 # ---------------------------------------------------------------------------
 # Registry completeness
@@ -184,6 +187,23 @@ class TestRolePermissionSets:
         """Non-wildcard roles should explicitly set every app permission key."""
         for key in ALL_APP_PERMISSION_KEYS:
             assert key in role_perms, f"'{key}' missing from {role_name}_PERMISSIONS"
+
+    def test_the_automations_keys_are_registered_and_admin_holds_them_by_wildcard(self):
+        assert AUTOMATIONS_KEYS <= ALL_APP_PERMISSION_KEYS
+        assert ADMIN_PERMISSIONS == {"*": True}
+
+    @pytest.mark.parametrize(
+        "role_perms",
+        [
+            BPM_ADMIN_PERMISSIONS,
+            MEMBER_PERMISSIONS,
+            VIEWER_PERMISSIONS,
+            PPM_MANAGER_APP_PERMISSIONS,
+        ],
+        ids=["BPM_ADMIN", "MEMBER", "VIEWER", "PPM_MANAGER"],
+    )
+    def test_no_other_role_holds_the_automations_keys(self, role_perms):
+        assert not any(role_perms.get(k) for k in AUTOMATIONS_KEYS)
 
     @pytest.mark.parametrize(
         "role_perms,role_name",

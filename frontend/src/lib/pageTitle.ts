@@ -102,6 +102,11 @@ export const ROUTE_TITLES: RouteTitle[] = [
   { path: "/admin/surveys/new", titleKey: "admin.surveys" },
   { path: "/admin/surveys/:id/results", titleKey: "admin.surveys" },
   { path: "/admin/surveys/:id", titleKey: "admin.surveys" },
+  { path: "/admin/automations/rules/new", titleKey: "admin.automations" },
+  { path: "/admin/automations/rules/:id", titleKey: "admin.automations" },
+  { path: "/admin/automations", titleKey: "admin.automations" },
+  { path: "/admin/automations/activity", titleKey: "admin.automations" },
+  { path: "/admin/automations/settings", titleKey: "admin.automations" },
 
   // Architecture Studio (the ArchiMate editor) is reached from the Diagrams page or a card's Resources, not from a menu;
   // its label lives in the feature's own namespace.

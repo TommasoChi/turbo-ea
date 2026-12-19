@@ -60,6 +60,11 @@ const ExtensionsAdmin = lazy(() => import("@/features/admin/ExtensionsAdmin"));
 const ExtensionRoutesOutlet = lazy(() => import("@/lib/ExtensionRoutesOutlet"));
 const SurveyBuilder = lazy(() => import("@/features/admin/SurveyBuilder"));
 const SurveyResults = lazy(() => import("@/features/admin/SurveyResults"));
+const AutomationsLayout = lazy(() => import("@/features/automations/AutomationsLayout"));
+const RulesPage = lazy(() => import("@/features/automations/RulesPage"));
+const ActivityPage = lazy(() => import("@/features/automations/ActivityPage"));
+const SettingsPage = lazy(() => import("@/features/automations/SettingsPage"));
+const RuleEditorPage = lazy(() => import("@/features/automations/RuleEditorPage"));
 const SurveyRespond = lazy(() => import("@/features/surveys/SurveyRespond"));
 const PortalViewer = lazy(() => import("@/features/web-portals/PortalViewer"));
 const PublicDiagramPage = lazy(() => import("@/features/diagrams/PublicDiagramPage"));
@@ -267,6 +272,13 @@ function AppRoutes() {
                 <Route path="/admin/surveys/new" element={<SurveyBuilder />} />
                 <Route path="/admin/surveys/:id/results" element={<SurveyResults />} />
                 <Route path="/admin/surveys/:id" element={<SurveyBuilder />} />
+                <Route path="/admin/automations/rules/new" element={<RuleEditorPage />} />
+                <Route path="/admin/automations/rules/:id" element={<RuleEditorPage />} />
+                <Route path="/admin/automations" element={<AutomationsLayout />}>
+                  <Route index element={<RulesPage />} />
+                  <Route path="/admin/automations/activity" element={<ActivityPage />} />
+                  <Route path="/admin/automations/settings" element={<SettingsPage />} />
+                </Route>
                 <Route path="/turbolens" element={<ModuleGate module="turbolens"><TurboLensPage /></ModuleGate>} />
                 <Route path="/turbolens/assessments/:id" element={<ModuleGate module="turbolens"><AssessmentViewer /></ModuleGate>} />
                 <Route path="/admin/turbolens" element={<Navigate to="/admin/settings?tab=turbolens" />} />

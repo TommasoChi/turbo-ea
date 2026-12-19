@@ -76,7 +76,11 @@ ID_FREE_COLUMNS: dict[tuple[str, str], str] = {
     ("ComplianceFindings", "remediation"): PROSE,
     ("ComplianceFindings", "review_note"): PROSE,
     ("DocumentImages", "data"): BINARY,
-    ("Adrs", "attributes"): "an extension's own ext.<key>.* bag; core cannot know its shape",
+    ("Adrs", "attributes"): (
+        "an extension's own ext.<key>.* bag, or core's `automation` key (the id of a rule on "
+        "the instance that ran it, inert elsewhere until rules transfer, and a fire key "
+        "meaningful only there)"
+    ),
     ("AdrFileContents", "data"): BINARY,
     ("Soaws", "document_info"): PROSE,
     ("Soaws", "version_history"): PROSE,

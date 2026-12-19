@@ -9,6 +9,7 @@ describe("originMeta", () => {
       api: { icon: "api", color: STATUS_COLORS.info },
       ext: { icon: "extension", color: CATEGORICAL_COLORS[3] },
       system: { icon: "settings", color: STATUS_COLORS.neutral },
+      automation: { icon: "bolt", color: STATUS_COLORS.neutral },
     });
   });
 
@@ -17,6 +18,7 @@ describe("originMeta", () => {
     expect(isMarkedOrigin("api")).toBe(true);
     expect(isMarkedOrigin("ext")).toBe(true);
     expect(isMarkedOrigin("system")).toBe(true);
+    expect(isMarkedOrigin("automation")).toBe(true);
     expect(isMarkedOrigin("web")).toBe(false);
     expect(isMarkedOrigin(null)).toBe(false);
     expect(isMarkedOrigin(undefined)).toBe(false);

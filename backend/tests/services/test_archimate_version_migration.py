@@ -156,11 +156,10 @@ async def test_normal_initialization_and_restart_preserve_migrated_content(
             digest = content_digest(diagram, {card_id})
 
         def at_224(conn):
-            with Operations.context(MigrationContext.configure(conn)):
-                migration().downgrade()
             cfg = Config("alembic.ini")
             cfg.attributes["connection"] = conn
-            command.stamp(cfg, "224")
+            # Every migration after 224 is undone, not only 225: a later one may create tables.
+            command.downgrade(cfg, "224")
 
         async with engine.begin() as conn:
             await conn.run_sync(at_224)

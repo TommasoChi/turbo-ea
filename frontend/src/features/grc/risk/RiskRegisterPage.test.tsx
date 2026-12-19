@@ -515,6 +515,7 @@ describe("RiskRegisterPage — column definitions", () => {
     expect(gridStub.colDef("category").cellRenderer({ value: null })).toBeNull();
 
     expect(cell("source_type", { value: "extension" }).getByText(t("risks.source.extension"))).toBeInTheDocument();
+    expect(cell("source_type", { value: "automation" }).getByText("Automation")).toBeInTheDocument();
     expect(gridStub.colDef("source_type").cellRenderer({ value: null })).toBeNull();
 
     expect(cell("created_via", { value: "mcp" }).getByText("MCP")).toBeInTheDocument();
