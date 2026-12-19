@@ -373,6 +373,18 @@ class TestImageInstallPath:
         assert pins, "ci.yml pins no uv version"
         assert set(pins) == {tag.group(1)}, pins
 
+    @pytest.mark.parametrize("project", ["backend", "mcp-server"])
+    def test_ci_audits_the_locked_requirements_of_each_image(self, project: str):
+        """A lock no pull-request job audits ships its advisories unseen."""
+        text = (_WORKFLOWS / "ci.yml").read_text("utf-8")
+        audited = re.search(
+            rf"uv export --locked[^\n]*--project {project}\b[^\n]*\n[^\n]*-o (\S+)\n"
+            r"\s*pip-audit --strict[^\n]* -r \1$",
+            text,
+            re.MULTILINE,
+        )
+        assert audited, f"ci.yml exports the {project} lock without a pip-audit of the export"
+
 
 _NGINX_PINNED_RE = re.compile(r"^nginx:(\d+)\.(\d+)\.(\d+)-alpine$")
 # nginx2root (nginx.org, 2026-11-18): 1.30.6 and earlier, and 1.31.8 and

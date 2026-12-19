@@ -1369,6 +1369,14 @@ jobs:
       # builds it, so a lock that no longer matches pyproject.toml fails here.
       - name: uv.lock matches pyproject.toml
         run: pip install uv==0.13.7 && uv lock --check --project mcp-server
+      # Same audit as Backend Security Scan, on the versions the MCP image
+      # installs: a library with an open advisory fails the PR.
+      - name: Audit the locked requirements
+        run: |
+          pip install pip-audit
+          uv export --locked --no-dev --no-emit-project --project mcp-server \
+            --format requirements-txt -o /tmp/mcp-requirements.txt
+          pip-audit --strict --desc -r /tmp/mcp-requirements.txt
       # ruff and vulture come from the dev extras above; config in
       # mcp-server/pyproject.toml ([tool.ruff], [tool.vulture]).
       - run: ruff format --check .

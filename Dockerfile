@@ -12,10 +12,11 @@ RUN apk add --no-cache gcc musl-dev
 
 WORKDIR /app
 
-# Every dependency comes from uv.lock: one exact version each, and pip refuses
-# a download whose hash is not the one listed. `--locked` fails the build when
-# pyproject.toml changed and the lock was not regenerated (`uv lock`, from
-# backend/). Dependabot keeps the lock current.
+# Every runtime dependency comes from uv.lock: one exact version each, and pip
+# refuses a download whose hash is not the one listed. `--locked` fails the
+# build when pyproject.toml changed and the lock was not regenerated (`uv lock`,
+# from backend/). Dependabot keeps the lock current. The lock does not cover
+# build tools: `pip install .` below fetches setuptools without a hash check.
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv export --locked --no-dev --no-emit-project --format requirements-txt \
@@ -1054,9 +1055,9 @@ COPY mcp-server/ ./
 # the former `--upgrade 'pip>=26.1'` step is gone. `python -m ensurepip`
 # restores pip for debugging.
 # Same self-verifying `import pip` check as the backend stage — see there.
-# Dependencies come from uv.lock (exact versions, checked hashes), as in the
-# backend stage; `--locked` fails the build on a stale lock, `pip check` on a
-# missing dependency.
+# Runtime dependencies come from uv.lock (exact versions, checked hashes), as
+# in the backend stage, build tools excepted; `--locked` fails the build on a
+# stale lock, `pip check` on a missing dependency.
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv export --locked --no-dev --no-emit-project --format requirements-txt \
         -o /tmp/requirements.txt && \
