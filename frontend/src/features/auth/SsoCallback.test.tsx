@@ -266,6 +266,26 @@ describe("SsoCallback — diagram popup relay (#1126)", () => {
     expect(window.close).not.toHaveBeenCalled();
   });
 
+  it("encodes a traversal slug from the state before it enters the API path and the route", async () => {
+    Object.defineProperty(window, "opener", { value: null, configurable: true });
+    sessionStorage.setItem("portal_sso_nonce", "n-1");
+    const state = encodeURIComponent(
+      btoa(JSON.stringify({ t: "portal", slug: "../../api/auth/logout", nonce: "n-1" })),
+    );
+
+    renderCallback(`?code=authz-code&state=${state}`);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(
+      "/api/v1/web-portals/public/..%2F..%2Fapi%2Fauth%2Flogout/sso/callback",
+    );
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith("/portal/..%2F..%2Fapi%2Fauth%2Flogout", {
+        replace: true,
+      }),
+    );
+  });
+
   it("sends a denied diagram visitor back to the diagram, not to a portal", async () => {
     Object.defineProperty(window, "opener", { value: null, configurable: true });
     sessionStorage.setItem("portal_sso_nonce", "n-1");
