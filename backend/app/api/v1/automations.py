@@ -301,10 +301,12 @@ async def clear_rule_holds(
     request: Request,
     rule_id: uuid.UUID,
     user: User = Depends(require_permission("automations.manage")),
+    scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
     rule = await _stored(db, rule_id)
     try:
+        rule_service.require_full_read_scope(scope)
         rule_service.require_role_grant(
             rule_service.as_rule(rule), can_grant_roles=await _can_grant_roles(db, user)
         )
@@ -530,8 +532,13 @@ async def put_settings(
     request: Request,
     body: SettingsIn,
     user: User = Depends(require_permission("automations.manage")),
+    scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    try:
+        rule_service.require_full_read_scope(scope)
+    except rule_service.RuleInvalid as e:
+        raise _refused(e.problems) from None
     before = await automation_settings.load()
     try:
         after = await automation_settings.save(

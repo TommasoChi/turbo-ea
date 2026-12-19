@@ -1174,6 +1174,13 @@ class TestCostUseProblems:
         assert self.problems({"conditions": group}) == []
 
 
+def deep_value(levels: int):
+    value: object = 1
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
 class TestSizeBounds:
     LONG = "x" * (model.MAX_TEMPLATE_LENGTH + 1)
 
@@ -1228,6 +1235,56 @@ class TestSizeBounds:
         assert self.codes(self.rule(trigger=huge_key)) == [("trigger_invalid", "trigger", {})]
         edge = {"kind": "schedule", "cron": "0 9 * * *", "relation_type": "r"}
         assert self.codes(self.rule(trigger=edge)) == []
+
+    def test_a_condition_member_takes_at_most_the_key_cap_and_short_key_names(self):
+        base = {"field": "attributes.notes", "op": "is_one_of", "value": ["a"]}
+
+        def with_keys(count, name_length=5):
+            extra = {f"{i:0{name_length}d}": 1 for i in range(count - len(base))}
+            return {**base, **extra}
+
+        full = with_keys(model.MAX_MEMBER_KEYS)
+        assert len(full) == model.MAX_MEMBER_KEYS and self.codes(self.rule(members=[full])) == []
+        over = with_keys(model.MAX_MEMBER_KEYS + 1)
+        assert self.codes(self.rule(members=[over])) == [
+            ("condition_not_object", "conditions.members[0]", {})
+        ]
+        huge_key = {**base, "k" * (model.MAX_NAME_LENGTH + 1): 1}
+        assert self.codes(self.rule(members=[huge_key])) == [
+            ("condition_not_object", "conditions.members[0]", {})
+        ]
+        edge = {**base, "k" * model.MAX_NAME_LENGTH: 1}
+        assert self.codes(self.rule(members=[edge])) == []
+
+    def test_every_value_of_a_condition_member_is_size_checked_not_only_value(self):
+        member = {"field": "attributes.notes", "op": "eq", "value": 1, "note": self.LONG}
+        assert self.codes(self.rule(members=[member])) == [
+            ("template_too_long", "conditions.members[0].note", {"max": 4000})
+        ]
+        nested = {"field": "attributes.notes", "op": "eq", "extra": deep_value(4)}
+        assert self.codes(self.rule(members=[nested])) == [
+            ("value_too_deep", "conditions.members[0].extra", {"max": model.MAX_VALUE_DEPTH})
+        ]
+
+    def test_an_action_takes_at_most_the_key_cap_and_short_key_names(self):
+        base = {"kind": "set_field", "field": "notes", "value": "x"}
+        full = {**base, **{f"k{i}": 1 for i in range(model.MAX_ACTION_KEYS - len(base))}}
+        assert len(full) == model.MAX_ACTION_KEYS and self.codes(self.rule(actions=[full])) == []
+        over = {**full, "one_more": 1}
+        assert self.codes(self.rule(actions=[over])) == [("action_not_object", "actions[0]", {})]
+        huge_key = {**base, "k" * (model.MAX_NAME_LENGTH + 1): 1}
+        assert self.codes(self.rule(actions=[huge_key])) == [
+            ("action_not_object", "actions[0]", {})
+        ]
+        edge = {**base, "k" * model.MAX_NAME_LENGTH: 1}
+        assert self.codes(self.rule(actions=[edge])) == []
+
+    def test_the_largest_real_action_fits_the_key_cap(self):
+        keys = {"kind", "title_template", "description_template", "category", "probability"}
+        keys |= {"impact", "owner", "target", "source_ref_template"}
+        assert len(keys) < model.MAX_ACTION_KEYS
+        action = dict.fromkeys(keys, "x")
+        assert self.codes(self.rule(actions=[action])) == []
 
     def test_a_trigger_text_over_the_template_cap_is_refused(self):
         trigger = {"kind": "schedule", "cron": self.LONG}

@@ -16,6 +16,7 @@ from app.models.automation_run import AutomationRun
 from app.models.card import Card
 from app.models.mutation_batch import MutationBatch
 from app.models.risk import Risk
+from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
 from app.services import rollback_service
 from app.services.automations import actions, batching, engine, gateway, subjects
@@ -1083,3 +1084,44 @@ async def test_a_related_reference_does_not_resolve_a_card_the_caller_cannot_rea
     assert outcome["Subject"]["refs"] == []
     assert "Other" not in str(scoped.reports)
     assert unscoped.reports and "Other" in str(unscoped.reports)
+
+
+# --- a person's run does not see a parent the person cannot read ------------------------------
+
+
+async def _child_of_a_held_parent(db, world):
+    parent = await create_card(db, name="Parent")
+    db.add(Stakeholder(card_id=parent.id, user_id=world.user.id, role="owner"))
+    child = await create_card(db, name="Child", parent_id=parent.id)
+    lonely = await create_card(db, name="Lonely")
+    await db.flush()
+    todo = {
+        "kind": "create_todo",
+        "description_template": "look",
+        "assignee": {"kind": "parent_role_holder", "role": "owner"},
+    }
+    rule = await _rule(db, trigger="schedule", actions_=[todo])
+    return rule, child, lonely
+
+
+async def test_a_parent_the_caller_cannot_read_counts_as_no_parent(db, world):
+    rule, child, lonely = await _child_of_a_held_parent(db, world)
+    scope = _scope(denied={"Application"}, readable_ids={child.id, lonely.id})
+    scoped = await engine.scan(rule, trigger_kind="schedule", dry_run=True, scope=scope)
+    outcome = {r["subject_name"]: r["actions"][0] for r in scoped.reports}
+    assert outcome["Child"] == outcome["Lonely"]
+    for scope in (None, _scope(unrestricted=True), _scope(readable_ids={child.id, lonely.id})):
+        seen = await engine.scan(rule, trigger_kind="schedule", dry_run=True, scope=scope)
+        assert {r["subject_name"]: r["actions"][0] for r in seen.reports}["Child"] != outcome[
+            "Lonely"
+        ]
+
+
+async def test_a_parent_the_caller_can_read_stays_the_parent(db, world):
+    parent = await create_card(db, name="Parent")
+    child = await create_card(db, name="Child", parent_id=parent.id)
+    readable = _scope(denied={"Application"}, readable_ids={child.id, parent.id})
+    subject = await subjects.build_subject(
+        await gateway.get_card(str(child.id)), need=set(), scope=readable
+    )
+    assert subject.card["parent_id"] == str(parent.id)

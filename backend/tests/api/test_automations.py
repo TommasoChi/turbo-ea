@@ -1587,3 +1587,109 @@ async def test_an_oversized_value_is_refused_even_while_the_rule_stays_off(
     assert resp.status_code == 422
     assert [(p["code"], p["path"]) for p in resp.json()["detail"]["problems"]] == [(code, path)]
     assert await repo.list_rules(db) == []
+
+
+# --- settings and holds need a read scope over every card -------------------------------
+
+
+async def stored_settings(client, world) -> dict:
+    return (await client.get(f"{URL}/settings", headers=world.headers["admin"])).json()
+
+
+async def test_a_restricted_caller_cannot_change_the_settings(client, world, db):
+    before = await stored_settings(client, world)
+    await hide_secret_from(db, "manager")
+    me = (await client.get("/api/v1/auth/me", headers=world.headers["manager"])).json()["id"]
+    entries = len(await audit_actions(db))
+    for fallback in (me, str(uuid.uuid4()), None):
+        resp = await client.put(
+            f"{URL}/settings",
+            json={"fallback_user_id": fallback, "max_cards_per_scan": 500},
+            headers=world.headers["manager"],
+        )
+        assert resp.status_code == 422 and resp.json() == SCOPE_REFUSED
+    assert await stored_settings(client, world) == before
+    assert len(await audit_actions(db)) == entries
+    assert (
+        await client.get(f"{URL}/settings", headers=world.headers["manager"])
+    ).status_code == 200
+
+
+async def test_a_subtype_deny_restricts_the_settings_too(client, world, db):
+    await hide_web_applications_from(db, "manager")
+    resp = await client.put(
+        f"{URL}/settings",
+        json={"fallback_user_id": None, "max_cards_per_scan": 500},
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 422 and resp.json() == SCOPE_REFUSED
+
+
+async def test_a_caller_who_reads_every_card_still_changes_the_settings(client, world):
+    resp = await client.put(
+        f"{URL}/settings",
+        json={"fallback_user_id": None, "max_cards_per_scan": 500},
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 200 and resp.json()["max_cards_per_scan"] == 500
+
+
+async def test_a_restricted_caller_cannot_clear_holds(client, world, db):
+    rule = await make_rule(client, world)
+    for name in ("one", "two"):
+        card = await create_card(db, card_type="Application", name=name)
+        await repo.record_hold(db, rule["id"], card.id, fingerprint="f", episode="e", run_id=None)
+    await hide_secret_from(db, "manager")
+    entries = len(await audit_actions(db))
+    resp = await client.delete(f"{URL}/rules/{rule['id']}/holds", headers=world.headers["manager"])
+    assert resp.status_code == 422 and resp.json() == SCOPE_REFUSED
+    assert len(await repo.held_subject_ids(db, rule["id"])) == 2
+    assert len(await audit_actions(db)) == entries
+
+
+async def test_a_restricted_caller_clearing_holds_of_an_unknown_rule_is_404(client, world, db):
+    await hide_secret_from(db, "manager")
+    resp = await client.delete(
+        f"{URL}/rules/{uuid.uuid4()}/holds", headers=world.headers["manager"]
+    )
+    assert resp.status_code == 404
+
+
+# --- keys: a member and an action take a few, short ones ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("changes", "code", "path"),
+    [
+        (
+            {
+                "conditions": {
+                    "mode": "all",
+                    "members": [{"field": "name", "op": "eq", "value": "a", "x" * 5000: 1}],
+                }
+            },
+            "condition_not_object",
+            "conditions.members[0]",
+        ),
+        (
+            {
+                "actions": [
+                    {"kind": "set_field", "field": "notes", "value": "x"}
+                    | {f"k{i}": 1 for i in range(5000)}
+                ]
+            },
+            "action_not_object",
+            "actions[0]",
+        ),
+    ],
+    ids=["member", "action"],
+)
+async def test_a_member_or_action_with_too_many_keys_is_refused_and_stores_nothing(
+    client, world, db, changes, code, path
+):
+    resp = await client.post(
+        f"{URL}/rules", json=rule_body(**changes), headers=world.headers["admin"]
+    )
+    assert resp.status_code == 422
+    assert [(p["code"], p["path"]) for p in resp.json()["detail"]["problems"]] == [(code, path)]
+    assert await repo.list_rules(db) == []

@@ -154,9 +154,12 @@ async def build_subject(
 ) -> conditions.Subject:
     """``eol`` is an optional prefetched ``{card_id: entry}`` map (a scan resolves a page in
     one call); without it a rule that needs it resolves the one card. ``scope`` limits the
-    relations to cards a person may read (a run a person started)."""
+    relations and the parent to cards a person may read (a run a person started)."""
     data = dataclasses.asdict(card)
     cid = card.id
+    if scope is not None and data.get("parent_id"):
+        if not await gateway.get_cards([data["parent_id"]], include_archived=True, scope=scope):
+            data["parent_id"] = None
     tags = await gateway.get_card_tags(cid) if "tags" in need else []
     stakeholders = (
         [{"user_id": s.user_id, "role": s.role} for s in await gateway.get_stakeholders_for([cid])]

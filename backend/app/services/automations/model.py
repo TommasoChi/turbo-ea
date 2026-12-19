@@ -47,6 +47,9 @@ MAX_NAME_LENGTH = 200
 MAX_TEMPLATE_LENGTH = 4000
 #: A trigger is a kind, a cron and a relation type.
 MAX_TRIGGER_KEYS = 5
+#: A condition (field, op, value and a few more) and an action (the largest, a risk, has eight).
+MAX_MEMBER_KEYS = 8
+MAX_ACTION_KEYS = 12
 #: How many levels a list or object inside a condition value or an action parameter may nest.
 MAX_VALUE_DEPTH = 3
 
@@ -971,6 +974,10 @@ def _not_text(value: Any) -> bool:
     return value is not None and not isinstance(value, str)
 
 
+def _too_many_keys(entry: dict, limit: int) -> bool:
+    return len(entry) > limit or any(len(str(k)) > MAX_NAME_LENGTH for k in entry)
+
+
 def _group_shape(group: dict, depth: int, where: str) -> list[Problem]:
     """The shape and size problems of a group; it never looks below the deepest allowed level."""
     members = group.get("members", [])
@@ -995,15 +1002,19 @@ def _group_shape(group: dict, depth: int, where: str) -> list[Problem]:
                 problems.append(_p("condition_field_unknown", f"{here}.field"))
             if _not_text(member.get("op")):
                 problems.append(_p("condition_operator_invalid", f"{here}.op"))
-            problems += _deep_problems(member.get("value"), f"{here}.value")
-            problems += _size_problems(member.get("value"), f"{here}.value")
+            if _too_many_keys(member, MAX_MEMBER_KEYS):
+                problems.append(_p("condition_not_object", here))
+                continue
+            for key, value in member.items():
+                problems += _deep_problems(value, f"{here}.{key}")
+                problems += _size_problems(value, f"{here}.{key}")
     return problems
 
 
 def _trigger_shape(trigger: Any) -> list[Problem]:
     problems = _deep_problems(trigger, "trigger")
     if isinstance(trigger, dict):
-        if len(trigger) > MAX_TRIGGER_KEYS or any(len(k) > MAX_NAME_LENGTH for k in trigger):
+        if _too_many_keys(trigger, MAX_TRIGGER_KEYS):
             problems.append(_p("trigger_invalid", "trigger"))
         for key, value in trigger.items():
             problems += _size_problems(value, f"trigger.{key}")
@@ -1016,6 +1027,8 @@ def _trigger_shape(trigger: Any) -> list[Problem]:
 
 def _action_shape(i: int, action: dict) -> list[Problem]:
     problems = _deep_problems(action, f"actions[{i}]")
+    if _too_many_keys(action, MAX_ACTION_KEYS):
+        problems.append(_p("action_not_object", f"actions[{i}]"))
     if _not_text(action.get("kind")):
         problems.append(_p("action_unknown", f"actions[{i}].kind"))
     for key, value in action.items():
