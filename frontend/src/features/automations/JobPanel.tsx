@@ -213,8 +213,23 @@ export default function JobPanel({ state, labels, ruleId, onFollow }: Props) {
       return <FollowedJob jobId={state.jobId} kind={state.kind} followed={state.followed} ruleId={ruleId} labels={labels} />;
     case "busy":
       return (
-        <Alert severity="info" action={<Button color="inherit" onClick={() => onFollow(state.jobId, state.kind)}>{t("job.follow")}</Button>}>
-          {t(state.kind === "simulate" ? "job.busy.simulate" : state.kind === "run" ? "job.busy.run" : "job.busy.other")}
+        <Alert
+          severity="info"
+          action={
+            state.jobId === null ? undefined : (
+              <Button color="inherit" onClick={() => onFollow(state.jobId as string, state.kind)}>{t("job.follow")}</Button>
+            )
+          }
+        >
+          {t(
+            state.jobId === null
+              ? "job.busy.shared"
+              : state.kind === "simulate"
+                ? "job.busy.simulate"
+                : state.kind === "run"
+                  ? "job.busy.run"
+                  : "job.busy.other",
+          )}
         </Alert>
       );
     case "refused":

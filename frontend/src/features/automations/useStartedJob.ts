@@ -8,8 +8,8 @@ export type StartState =
   | { phase: "starting" }
   /** `kind` is the job's own (`simulate` is a test run); `followed`: it was already going, this dialog did not start it. */
   | { phase: "started"; jobId: string; kind: string; followed: boolean }
-  /** The rule already has a job: `kind` is its code (`simulate` is a test run). */
-  | { phase: "busy"; jobId: string; kind: string }
+  /** The rule already has a job: `kind` is its code (`simulate` is a test run); `jobId` is null when it is not the caller's, so there is nothing to follow. */
+  | { phase: "busy"; jobId: string | null; kind: string }
   | { phase: "refused"; problems: AutomationProblem[] }
   | { phase: "paused" }
   | { phase: "forbidden" }
@@ -18,9 +18,9 @@ export type StartState =
 /** What a refused start means: the answers the Automations API gives to a test run or a Run now. */
 function stateOf(e: unknown): StartState {
   if (!(e instanceof ApiError)) return { phase: "failed" };
-  const detail = e.detail as { error?: string; job_id?: string; job_kind?: string } | null;
-  if (e.status === 409 && detail?.error === "job_busy" && detail.job_id) {
-    return { phase: "busy", jobId: detail.job_id, kind: detail.job_kind ?? "" };
+  const detail = e.detail as { error?: string; job_id?: string | null; job_kind?: string } | null;
+  if (e.status === 409 && detail?.error === "job_busy") {
+    return { phase: "busy", jobId: detail.job_id ?? null, kind: detail.job_kind ?? "" };
   }
   if (e.status === 409 && detail?.error === "rule_paused") return { phase: "paused" };
   const problems = problemsOf(e);

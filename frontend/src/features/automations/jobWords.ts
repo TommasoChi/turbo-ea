@@ -74,7 +74,7 @@ export function actionPlainText(
 }
 
 /** Sentences that name a card: written with a `<card/>` slot, and in a plain variant when the reader cannot see it. */
-export const CARD_CODES = ["parent_set", "parent_unchanged", "relation_linked", "related_card_created"];
+export const CARD_CODES = ["parent_set", "parent_unchanged", "relation_linked", "related_card_created", "related_card_exists"];
 /** Sentences that name a risk or decision by its reference, when the result carries one. */
 export const REFERENCE_CODES = ["risk_exists", "risk_raised", "risk_updated", "decision_exists", "decision_filed"];
 

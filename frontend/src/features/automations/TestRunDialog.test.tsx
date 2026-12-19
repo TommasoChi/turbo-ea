@@ -268,6 +268,16 @@ describe("TestRunDialog", () => {
       expect(screen.getAllByRole("link", { name: "Ledger" })).toHaveLength(2);
     });
 
+    it("says the related card already existed and was linked, as a link, or plainly when hidden", async () => {
+      mockApi.on("get", "/automations/jobs/j1", () =>
+        done(oneCard(action({ code: "related_card_exists", refs: [ledger] }), action({ code: "related_card_exists" }))),
+      );
+      renderDialog();
+      expect(await screen.findByText("The related card already exists, so it is reused", { exact: false })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Ledger" })).toBeInTheDocument();
+      expect(screen.getByText("A related card already exists and is reused")).toBeInTheDocument();
+    });
+
     it("says so, in whole sentences, when the card is one the reader cannot see", async () => {
       mockApi.on("get", "/automations/jobs/j1", () =>
         done(
@@ -355,6 +365,14 @@ describe("TestRunDialog", () => {
     await user.click(screen.getByRole("button", { name: "Follow it" }));
     expect(await screen.findByText("It would create 1 to-do.")).toBeInTheDocument();
     expect(mockApi.callsOf("get", "/automations/jobs/j9")).toHaveLength(1);
+  });
+
+  it("says someone else or the schedule is running the rule when the answer names no job, and offers nothing to follow", async () => {
+    mockApi.fail("post", "/automations/rules/r1/test-run", 409, { error: "job_busy", job_id: null, job_kind: "run" });
+    renderDialog();
+    expect(await screen.findByText("Someone else or the schedule is running this rule already. Try again when it has finished.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Follow it" })).not.toBeInTheDocument();
+    expect(mockApi.callsOf("get", /\/automations\/jobs\//)).toHaveLength(0);
   });
 
   it("words a followed real run as a run, whatever the dialog is, and links to its Activity", async () => {

@@ -164,6 +164,15 @@ describe("RunNowDialog", () => {
     expect(await screen.findByText("No card was changed.")).toBeInTheDocument();
   });
 
+  it("says someone else or the schedule is running it when no job is named, with nothing to follow", async () => {
+    mockApi.fail("post", "/automations/rules/r1/run", 409, { error: "job_busy", job_id: null, job_kind: "run" });
+    const { user } = renderDialog();
+    await user.click(screen.getByRole("button", { name: "Run now" }));
+    expect(await screen.findByText("Someone else or the schedule is running this rule already. Try again when it has finished.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Follow it" })).not.toBeInTheDocument();
+    expect(mockApi.callsOf("get", /\/automations\/jobs\//)).toHaveLength(0);
+  });
+
   it("says plainly that a person may not run rules", async () => {
     mockApi.fail("post", "/automations/rules/r1/run", 403, "Forbidden");
     const { user } = renderDialog();
