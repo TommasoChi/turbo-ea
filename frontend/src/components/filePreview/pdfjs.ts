@@ -54,8 +54,10 @@ export function pdfAssetBase(version: string): string {
 }
 
 /** Open a PDF from its bytes. Rejects when it cannot be read (damaged, password-protected). */
-export async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
+export async function openPdf(data: ArrayBuffer, signal?: AbortSignal): Promise<PdfDocument> {
+  signal?.throwIfAborted();
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  signal?.throwIfAborted();
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
   const base = pdfAssetBase(pdfjs.version);
   const task = pdfjs.getDocument({
@@ -66,8 +68,19 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
     useWasm: false,
     disableWorkerRendering: true,
   });
-  const doc = await task.promise.catch(async (error: unknown) => {
-    await task.destroy();
+  let destroyed = false;
+  const close = () => {
+    if (destroyed) return;
+    destroyed = true;
+    signal?.removeEventListener("abort", close);
+    try {
+      void Promise.resolve(task.destroy()).catch(() => {});
+    } catch { /* Cleanup must not mask the document error. */ }
+  };
+  signal?.addEventListener("abort", close, { once: true });
+  if (signal?.aborted) close();
+  const doc = await task.promise.catch((error: unknown) => {
+    close();
     throw error;
   });
 
@@ -100,8 +113,6 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
         },
       };
     },
-    close: () => {
-      void task.destroy();
-    },
+    close,
   };
 }

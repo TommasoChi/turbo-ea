@@ -33,13 +33,18 @@ if TYPE_CHECKING:
     from app.services.card_read_scope import ReadMode
 
 
+def permissions_allow_automatic_role(permissions: object) -> bool:
+    """Only a permission object without administrative wildcard is safe."""
+    return (
+        isinstance(permissions, dict)
+        and all(isinstance(value, bool) for value in permissions.values())
+        and not permissions.get("*")
+    )
+
+
 def role_can_be_automatic(role: Role) -> bool:
     """Reject inactive roles and permission payloads unsafe for provisioning."""
-    return (
-        not role.is_archived
-        and isinstance(role.permissions, dict)
-        and not role.permissions.get("*")
-    )
+    return not role.is_archived and permissions_allow_automatic_role(role.permissions)
 
 
 def automatic_role_key(roles: Iterable[Role]) -> str | None:
@@ -348,7 +353,9 @@ class PermissionService:
                     Stakeholder.card_id == card_id
                 )
             )
-            if any((perms or {}).get(permission) is True for _, _, perms in grants):
+            if any(
+                isinstance(perms, dict) and perms.get(permission) is True for _, _, perms in grants
+            ):
                 return True
         else:
             stakeholder_result = await db.execute(
@@ -363,13 +370,16 @@ class PermissionService:
 
             rows = ((cid, type_key, role) for cid, role in stakeholder_result)
             async for _, _, perms in PermissionService.iter_stakeholder_grants(db, rows):
-                if perms.get(permission):
+                if perms.get(permission) is True:
                     return True
 
         from app.services.organization_cones import inherited_stakeholder_grants
 
         inherited = await db.execute(inherited_stakeholder_grants(user.id, {card_id}))
-        if not any((perms or {}).get(permission) is True for _, _, perms, _, _ in inherited):
+        if not any(
+            isinstance(perms, dict) and perms.get(permission) is True
+            for _, _, perms, _, _ in inherited
+        ):
             return False
         if permission == "card.view":
             return True
@@ -400,7 +410,8 @@ class PermissionService:
                 StakeholderRoleDefinition.is_archived == False,  # noqa: E712
             )
         )
-        perms = srd.scalar_one_or_none()
+        stored = srd.scalar_one_or_none()
+        perms = stored if isinstance(stored, dict) else None
         PermissionService._srd_cache[cache_key] = (perms, now)
         return perms
 
@@ -1044,11 +1055,11 @@ async def approval_actions_for_cards(
         PermissionService.direct_stakeholder_grants(user.id).where(Stakeholder.card_id.in_(pending))
     )
     for key, role, permissions in direct:
-        if (permissions or {}).get("card.approval_status") is True:
+        if isinstance(permissions, dict) and permissions.get("card.approval_status") is True:
             actions[key] |= _assignment_actions(candidates[key], role, inherited=False)
     inherited = await db.execute(inherited_stakeholder_grants(user.id, pending))
     for key, role, permissions, _, _ in inherited:
-        if (permissions or {}).get("card.approval_status") is True:
+        if isinstance(permissions, dict) and permissions.get("card.approval_status") is True:
             actions[key] |= _assignment_actions(candidates[key], role, inherited=True)
     return actions
 

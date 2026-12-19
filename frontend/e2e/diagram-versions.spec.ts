@@ -60,8 +60,11 @@ function storedData(id: string): Promise<DiagramData> {
   });
 }
 
-function readDraft(page: Page, id: string): Promise<string | null> {
-  return page.evaluate((key) => localStorage.getItem(key), `turbo-ea-diagram-draft-${id}`);
+async function readDraft(page: Page, id: string): Promise<string | null> {
+  const user = await json<{ id: string }>(await page.request.get("/api/v1/auth/me"));
+  expect(user.id).toBeTruthy();
+  const key = `turbo-ea-diagram-draft-v2-${encodeURIComponent(user.id)}:${encodeURIComponent(id)}`;
+  return page.evaluate((key) => localStorage.getItem(key), key);
 }
 
 function canvasLabels(frame: Frame): Promise<string[]> {

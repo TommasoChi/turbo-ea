@@ -2841,6 +2841,7 @@
   "securityLog.reasons.unauthenticated": "Обратный прокси не аутентифицировал запрос",
   "securityLog.reasons.identity_rejected": "Переданная личность отклонена (домен или неподтверждённый e-mail)",
   "securityLog.reasons.no_account": "Учётной записи нет, и учётные записи не создаются автоматически",
+  "securityLog.reasons.default_role_unavailable": "Нет подходящей роли для автоматического назначения",
   "securityLog.entry.title": "Сведения о записи",
   "securityLog.entry.close": "Закрыть",
   "securityLog.entry.details": "Подробности",

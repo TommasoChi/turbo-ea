@@ -375,7 +375,7 @@ def role_map(monkeypatch):
 
 async def seed_roles(db):
     for key in ("admin", "member", "viewer"):
-        await create_role(db, key=key)
+        await create_role(db, key=key, permissions={"*": True} if key == "admin" else {})
     await db.commit()
 
 

@@ -866,6 +866,7 @@ async def test_explicit_recovery_creates_a_protected_viewer(client, db, admin_us
         ("configured", "custom"),
         ("wildcard", "viewer"),
         ("malformed", "viewer"),
+        ("non_boolean", "viewer"),
         ("archived", "viewer"),
         ("none", None),
     ],
@@ -883,6 +884,8 @@ async def test_automatic_role_matches_provisioning(client, db, full, state, expe
         custom.permissions = {"*": True}
     elif state == "malformed":
         custom.permissions = ["inventory.view"]
+    elif state == "non_boolean":
+        custom.permissions = {"admin.users": "false"}
     elif state == "archived":
         custom.is_archived = True
     elif state == "none":

@@ -2707,6 +2707,7 @@
   "securityLog.reasons.unauthenticated": "The reverse proxy did not authenticate the request",
   "securityLog.reasons.identity_rejected": "The forwarded identity was rejected (domain or unverified email)",
   "securityLog.reasons.no_account": "No account exists and accounts are not created automatically",
+  "securityLog.reasons.default_role_unavailable": "No eligible role is available for automatic assignment",
   "securityLog.entry.title": "Entry detail",
   "securityLog.entry.close": "Close",
   "securityLog.entry.details": "Details",

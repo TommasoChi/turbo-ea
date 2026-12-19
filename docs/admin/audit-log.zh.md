@@ -131,6 +131,7 @@ AI 工具通过 MCP 服务器发出的每一次调用在这里都是一个批次
 | `no_subject` | 身份提供商未返回主体标识符 |
 | `local_account` | 已有一个本地密码账户使用该邮箱 |
 | `no_account` | 账户不存在，且不会自动创建账户 |
+| `default_role_unavailable` | 没有可用于自动分配的合格角色. 请在角色设置中检查默认角色和 Viewer。 |
 | `exchange_failed` | 身份提供商未完成登录 |
 | `unauthenticated` | 反向代理未对请求进行身份验证 |
 | `identity_rejected` | 转发的身份被拒绝（域名或邮箱未验证） |

@@ -1,12 +1,14 @@
 """Bounded report activity reads with current diagram authorization."""
 
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from hashlib import sha256
 from typing import Any
 from uuid import UUID
+from xml.etree.ElementTree import Element
 
 from fastapi import HTTPException
-from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, selectinload, undefer
 
@@ -16,10 +18,49 @@ from app.models.enterprise_object import EnterpriseObject
 from app.models.event import Event
 from app.models.user import User
 from app.services.archimate.filtered_view import classify_native_reads
+from app.services.archimate.sync_access import load_snapshot_references, snapshot_readable
+from app.services.archimate.sync_exchange import SyncSnapshot
 from app.services.archimate.taxonomy import TAB_LAYERS
 from app.services.card_read_scope import CardReadScope, event_read_filters
 from app.services.document_event_scope import document_event_read_filters
 from app.services.permission_service import PermissionService
+
+NATIVE_READ_GROUP_SIZE = 32
+
+
+def project_diagram_summary(value: Any) -> Any:
+    """Keep operation descriptors and totals without historical diagram details."""
+    if isinstance(value, list):
+        return [project_diagram_summary(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if "diagram_id" in value or str(value.get("op", "")).endswith("_diagram"):
+        descriptors = (
+            "op",
+            "status",
+            "outcome",
+            "dry_run",
+            "rows",
+            "total",
+            "event_count",
+            "applied",
+            "skipped",
+            "unsupported",
+            "xml_sent",
+            "results",
+            "operations",
+            "unsupported_events",
+        )
+        return {key: project_diagram_summary(value[key]) for key in descriptors if key in value}
+    return {key: project_diagram_summary(item) for key, item in value.items()}
+
+
+def project_batch_diagrams(out: dict) -> dict:
+    out = {**out, "summary": project_diagram_summary(out.get("summary"))}
+    tool = out.get("tool_name", "")
+    if "/diagrams/" in tool:
+        out["tool_name"] = tool.split("/diagrams/", 1)[0] + "/diagrams/{diagram_id}"
+    return out
 
 
 @dataclass
@@ -42,9 +83,18 @@ def _diagram_id(event: Event) -> UUID | None:
         return None
 
 
+@dataclass(frozen=True)
+class _DiagramMetadata:
+    id: UUID
+    name: str
+    kind: str
+    archimate_version: str | None
+    viewpoint_key: str | None
+
+
 async def _permitted_diagrams(
-    db: AsyncSession, user: User, diagrams: Sequence[Diagram]
-) -> list[Diagram]:
+    db: AsyncSession, user: User, diagrams: Sequence[Diagram | _DiagramMetadata]
+) -> list[Diagram | _DiagramMetadata]:
     drawio = await PermissionService.has_app_permission(db, user, "diagrams.view", fresh=True)
     native = [d for d in diagrams if d.kind == "archimate" and d.archimate_version == "3.2"]
     if not native:
@@ -83,7 +133,7 @@ async def _permitted_diagrams(
     ]
 
 
-def _diagram_payload(event: Event, diagram: Diagram) -> dict[str, Any]:
+def _diagram_payload(event: Event, diagram: Diagram | _DiagramMetadata) -> dict[str, Any]:
     data: dict[str, Any] = {"id": str(diagram.id), "name": diagram.name}
     for key in ("restored_from_version", "version_no"):
         value = (event.data or {}).get(key)
@@ -120,6 +170,26 @@ async def _diagram_rows(
     return list(await db.scalars(query.execution_options(populate_existing=True)))
 
 
+def _reference_evidence(snapshot: SyncSnapshot) -> SyncSnapshot:
+    """Keep authorization references without retaining parsed XML or appearance."""
+    empty = Element("evidence")
+    return replace(
+        snapshot,
+        root=empty,
+        elements={
+            key: replace(value, xml=empty, name="", card_reference=None)
+            for key, value in snapshot.elements.items()
+        },
+        relationships={
+            key: replace(value, xml=empty, name="") for key, value in snapshot.relationships.items()
+        },
+        views={},
+        nodes={},
+        connections={},
+        appearance={},
+    )
+
+
 async def filter_diagram_events(
     db: AsyncSession,
     user: User,
@@ -142,17 +212,83 @@ async def filter_diagram_events(
     native = [d for d in permitted if d.kind == "archimate"]
     if native:
         drawio_ids = {d.id for d in diagrams if d.kind == "drawio"}
-        native = await _diagram_rows(db, {d.id for d in native}, kind="archimate")
-        # The route owns transaction release and request reauthentication.
-        await before_native_parse()
-        try:
-            access, _, _ = await classify_native_reads(
-                db, user, native, after_parse=after_native_parse
+        permitted_native_ids = {d.id for d in native}
+        native_ids = list(
+            dict.fromkeys(
+                ident
+                for event in diagram_events
+                if (ident := _diagram_id(event)) in permitted_native_ids
             )
-        except HTTPException as exc:
-            if exc.status_code != 409:
-                raise
-            access = {}
+        )
+        evidence: dict[UUID, tuple[bytes, SyncSnapshot]] = {}
+        for offset in range(0, len(native_ids), NATIVE_READ_GROUP_SIZE):
+            group = await _diagram_rows(
+                db, set(native_ids[offset : offset + NATIVE_READ_GROUP_SIZE]), kind="archimate"
+            )
+            group = [
+                diagram
+                for diagram in group
+                if isinstance(diagram.data, dict) and isinstance(diagram.data.get("xml"), str)
+            ]
+            fingerprints = {
+                d.id: sha256((d.data or {}).get("xml", "").encode("utf-8")).digest() for d in group
+            }
+            # The route owns transaction release and request reauthentication.
+            await before_native_parse()
+            try:
+                access, _, _ = await classify_native_reads(
+                    db, user, group, after_parse=after_native_parse
+                )
+            except HTTPException as exc:
+                if exc.status_code != 409:
+                    raise
+                access = {}
+            for ident, read in access.items():
+                if read.full and read.snapshot is not None:
+                    evidence[ident] = (fingerprints[ident], _reference_evidence(read.snapshot))
+            for diagram in group:
+                db.expire(diagram, ["data"])
+            del access, group
+        # No parsing or transaction release follows the final authorization pass.
+        await before_native_parse()
+        await after_native_parse()
+        classified: list[_DiagramMetadata] = []
+        for offset in range(0, len(native_ids), NATIVE_READ_GROUP_SIZE):
+            keys = [
+                key
+                for key in native_ids[offset : offset + NATIVE_READ_GROUP_SIZE]
+                if key in evidence
+            ]
+            if not keys:
+                continue
+            current = (
+                await db.execute(
+                    select(
+                        Diagram.id,
+                        Diagram.name,
+                        Diagram.kind,
+                        Diagram.archimate_version,
+                        Diagram.viewpoint_key,
+                        func.sha256(
+                            func.convert_to(func.coalesce(Diagram.data["xml"].astext, ""), "UTF8")
+                        ),
+                    ).where(
+                        Diagram.id.in_(keys),
+                        Diagram.kind == "archimate",
+                        Diagram.archimate_version == "3.2",
+                    )
+                )
+            ).all()
+            snapshots = [evidence[key][1] for key in keys]
+            references = await load_snapshot_references(db, snapshots)
+            scope = await CardReadScope.load(db, user, fresh=True)
+            scope = await scope.with_candidate_grants(db, references.card_ids, mode="module")
+            classified.extend(
+                _DiagramMetadata(ident, name, kind, version, viewpoint)
+                for ident, name, kind, version, viewpoint, digest in current
+                if digest == evidence[ident][0]
+                and snapshot_readable(evidence[ident][1], references, scope)
+            )
         activity.scope = await CardReadScope.load(
             db, user, fresh=True, include_subtype_denials=True
         )
@@ -166,7 +302,6 @@ async def filter_diagram_events(
         )
         events = [e for e in events if e.id in eligible]
         drawio = await _diagram_rows(db, drawio_ids, kind="drawio")
-        classified = [d for d in native if d.id in access and access[d.id].full]
         permitted = await _permitted_diagrams(db, user, [*drawio, *classified])
     by_id = {d.id: d for d in permitted}
     kept = []
@@ -174,9 +309,9 @@ async def filter_diagram_events(
         if not event.event_type.startswith("diagram."):
             kept.append(event)
         elif (ident := _diagram_id(event)) is not None and (
-            diagram := by_id.get(ident)
+            visible_diagram := by_id.get(ident)
         ) is not None:
-            activity.diagram_payloads[event.id] = _diagram_payload(event, diagram)
+            activity.diagram_payloads[event.id] = _diagram_payload(event, visible_diagram)
             kept.append(event)
     return kept
 

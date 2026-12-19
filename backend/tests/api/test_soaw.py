@@ -865,3 +865,18 @@ def test_the_signature_request_accepts_exactly_100_users_and_refuses_101():
     assert len(SignatureRequest(user_ids=[str(uuid.uuid4()) for _ in range(100)]).user_ids) == 100
     with pytest.raises(ValidationError):
         SignatureRequest(user_ids=[str(uuid.uuid4()) for _ in range(101)])
+
+
+async def test_duplicate_requires_view_even_with_manage(client, db, soaw_env):
+    from sqlalchemy import func, select
+
+    from tests.conftest import create_role, create_user
+
+    await create_role(db, key="manager_no_view", permissions={"soaw.manage": True})
+    manager = await create_user(db, email="manager-no-view@example.com", role="manager_no_view")
+    source = await _create_full(client, db, soaw_env["admin"])
+    before = await db.scalar(select(func.count()).select_from(SoAW))
+    response = await _duplicate(client, manager, source["id"])
+    assert response.status_code == 403
+    assert await db.scalar(select(func.count()).select_from(SoAW)) == before
+    assert (await _duplicate(client, manager, "not-a-uuid")).status_code == 403

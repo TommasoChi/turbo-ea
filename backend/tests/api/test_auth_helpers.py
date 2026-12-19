@@ -276,7 +276,8 @@ async def provision(db, **overrides):
         "honour_invitation": True,
     }
     args.update(overrides)
-    return await auth._provision_federated_user(db, **args)
+    user, _ = await auth._provision_federated_user(db, **args)
+    return user
 
 
 @pytest.fixture

@@ -393,7 +393,7 @@ describe("DiagramViewer — version history", () => {
         origin: window.location.origin, data: JSON.stringify({ event: "init" }),
       }));
     });
-    expect(post).toHaveBeenCalledWith(JSON.stringify({ action: "load", xml, autosave: 0 }), "*");
+    expect(post).toHaveBeenCalledWith(JSON.stringify({ action: "load", xml, autosave: 0 }), window.location.origin);
   }
 
   it("opens history from the toolbar and reloads the restored drawing in the editor for review", async () => {
@@ -425,8 +425,28 @@ describe("DiagramViewer — version history", () => {
     expect(mockGet.mock.calls.filter(([p]) => p === "/diagrams/d1")).toHaveLength(2);
   });
 
+  it("does not warn about or remove another user's or legacy draft on version restore", async () => {
+    const keys = ["turbo-ea-diagram-draft-d1", "turbo-ea-diagram-draft-v2-u2:d1"];
+    for (const key of keys) localStorage.setItem(key, "private draft");
+    try {
+      mockGet.mockImplementation(async (path: string) =>
+        path === "/diagrams/d1" ? { ...diagram([]), kind: "drawio" } : versions,
+      );
+      vi.mocked(api.post).mockResolvedValueOnce({ id: "d1" });
+      renderViewer();
+      await screen.findByText("Big Landscape");
+      fireEvent.click(screen.getByRole("button", { name: /earlier versions/ }));
+      fireEvent.click(within(await screen.findByTestId("diagram-version-1")).getByRole("button", { name: /Restore$/ }));
+      const confirm = await screen.findByRole("dialog", { name: "Restore version 1?" });
+      expect(within(confirm).queryByText(/unsaved changes/)).toBeNull();
+      fireEvent.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+      await screen.findByText("Version 1 restored.");
+      for (const key of keys) expect(localStorage.getItem(key)).toBe("private draft");
+    } finally { for (const key of keys) localStorage.removeItem(key); }
+  });
+
   it("warns before discarding an editor draft and keeps it until restore succeeds", async () => {
-    const key = "turbo-ea-diagram-draft-d1";
+    const key = "turbo-ea-diagram-draft-v2-u1:d1";
     localStorage.setItem(key, "draft");
     mockGet.mockImplementation(async (path: string) =>
       path === "/diagrams/d1" ? { ...diagram([]), kind: "drawio" } : versions,

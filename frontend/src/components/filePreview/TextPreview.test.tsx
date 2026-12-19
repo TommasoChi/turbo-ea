@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { MAX_TEXT_PREVIEW_BYTES } from "@/lib/filePreview";
@@ -57,9 +57,10 @@ describe("TextPreview", () => {
   });
 
   it("says the file cannot be shown when its bytes cannot be read", async () => {
-    const unreadable = {
-      arrayBuffer: () => Promise.reject(new Error("unreadable")),
-    } as unknown as Blob;
+    const unreadable = new Blob(["unreadable"]);
+    const slice = new Blob(["unreadable"]);
+    vi.spyOn(unreadable, "slice").mockReturnValue(slice);
+    vi.spyOn(slice, "arrayBuffer").mockRejectedValue(new Error("unreadable"));
     render(<TextPreview blob={unreadable} mimeType="text/plain" />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "This file cannot be shown here. Download it to open it.",
@@ -74,4 +75,20 @@ describe("TextPreview", () => {
     rerender(<TextPreview blob={new Blob(['{"b":2}'])} mimeType="application/json" />);
     expect(await screen.findByText(/"b": 2/)).toBeInTheDocument();
   });
+});
+
+
+it("reads only the bounded text slice and one sentinel byte", async () => {
+  const sliceBytes = new Blob(["a".repeat(MAX_TEXT_PREVIEW_BYTES + 1)]);
+  const read = vi.spyOn(sliceBytes, "arrayBuffer");
+  const blob = new Blob(["a".repeat(MAX_TEXT_PREVIEW_BYTES + 8)]);
+  const fullRead = vi.spyOn(blob, "arrayBuffer");
+  const slice = vi.spyOn(blob, "slice").mockReturnValue(sliceBytes);
+  render(<TextPreview blob={blob} mimeType="text/plain" />);
+  expect((await screen.findByTestId("file-preview-text")).textContent).toHaveLength(MAX_TEXT_PREVIEW_BYTES);
+  expect(slice).toHaveBeenCalledWith(0, MAX_TEXT_PREVIEW_BYTES + 1);
+  expect(fullRead).not.toHaveBeenCalled();
+  expect(read).toHaveBeenCalledOnce();
+  expect((await read.mock.results[0].value).byteLength).toBe(MAX_TEXT_PREVIEW_BYTES + 1);
+  expect(screen.getByRole("alert")).toHaveTextContent(TRUNCATED);
 });

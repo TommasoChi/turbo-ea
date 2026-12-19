@@ -131,6 +131,7 @@ Il pannello non offre azioni. Le voci non possono essere modificate né eliminat
 | `no_subject` | Il provider di identità non ha restituito alcun identificativo del soggetto |
 | `local_account` | Un account locale con password usa già quell'e-mail |
 | `no_account` | Non esiste alcun account e gli account non vengono creati automaticamente |
+| `default_role_unavailable` | Non è disponibile alcun ruolo idoneo per l’assegnazione automatica. Controllate il ruolo predefinito e Viewer nelle impostazioni dei ruoli. |
 | `exchange_failed` | Il provider di identità non ha completato l'accesso |
 | `unauthenticated` | Il proxy inverso non ha autenticato la richiesta |
 | `identity_rejected` | L'identità inoltrata è stata rifiutata (dominio o e-mail non verificata) |

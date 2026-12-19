@@ -105,13 +105,13 @@ function checkEntry(view: DataView, cursor: number, start: number, end: number) 
   checkExtra(view, localExtra, localExtraLength, start);
   checkLocalSizes(view, local, dataStart + sizes.packed, start, method, flags, sizes);
   requireArchive(method !== 0 || sizes.packed === sizes.unpacked);
-  return { next, unpacked: sizes.unpacked };
+  return { next, ...sizes, method, flags, dataStart, name: new Uint8Array(view.buffer, cursor + 46, nameLength) };
 }
 
 /** Inspect ZIP metadata without inflating entries. Unsupported ZIP variants fail closed. */
-export function checkSheetArchive(buffer: ArrayBuffer): void {
+export function checkSheetArchive(buffer: ArrayBuffer) {
   const view = new DataView(buffer);
-  if (buffer.byteLength < 4 || view.getUint32(0, true) !== 0x04034b50) return;
+  if (buffer.byteLength < 4 || view.getUint32(0, true) !== 0x04034b50) return [];
   const end = directoryEnd(view);
   const count = view.getUint16(end + 10, true);
   const size = view.getUint32(end + 12, true);
@@ -124,11 +124,14 @@ export function checkSheetArchive(buffer: ArrayBuffer): void {
   requireArchive(count > 0 && count <= MAX_ARCHIVE_ENTRIES && start + size === end);
   let cursor = start;
   let expanded = 0;
+  const entries = [];
   for (let i = 0; i < count; i++) {
     const entry = checkEntry(view, cursor, start, end);
+    entries.push(entry);
     expanded += entry.unpacked;
     requireArchive(expanded <= MAX_EXPANDED_BYTES);
     cursor = entry.next;
   }
   requireArchive(cursor === end);
+  return entries;
 }

@@ -873,3 +873,84 @@ async def test_waiting_layout_patch_retains_newly_committed_private_branch(
     await db.refresh(previous)
     assert previous.widgets[0]["layout"]["y"] == 6
     assert previous.widgets[0]["config"]["beneath"] == "Group / Sales"
+
+
+async def test_map_tree_reads_topology_without_names_or_location(db, env, monkeypatch):
+    from app.services import dashboard_places
+
+    statements = []
+    execute = db.execute
+
+    async def record(statement, *args, **kwargs):
+        statements.append(statement)
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", record)
+    tree = await dashboard_places._load_tree(db, "Organization", "location")
+    assert tree.parent_of[_id(env, "Eng Berlin")] == _id(env, "Eng")
+    assert statements
+    for statement in statements:
+        columns = list(statement.selected_columns)
+        assert {column.key for column in columns} == {"id", "parent_id", "type", "status"}
+    assert tree.names == {}
+    assert tree.texts == {}
+
+
+async def test_map_reads_location_only_for_final_selected_cards(client, db, env, monkeypatch):
+    statements = []
+    execute = db.execute
+
+    async def record(statement, *args, **kwargs):
+        if hasattr(statement, "selected_columns"):
+            columns = list(statement.selected_columns)
+            if any(
+                "attributes[" in str(column) or "attributes ->" in str(column) for column in columns
+            ):
+                statements.append(statement)
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", record)
+    response = await client.get(
+        URL, params={**MAP, "beneath": "Eng Berlin"}, headers=auth_headers(env["viewer"])
+    )
+    assert response.status_code == 200, response.text
+    assert _summary(response.json()) == [("Berlin", 1, 1)]
+    assert len(statements) == 1
+    statement = statements[0]
+    assert len(list(statement.selected_columns)) == 2
+    parameters = statement.compile().params
+    id_arrays = [value for value in parameters.values() if isinstance(value, list)]
+    assert id_arrays == [[env["cards"]["Eng Berlin"].id]]
+
+
+@pytest.mark.parametrize("removed", ["Eng Berlin", "Eng"])
+async def test_map_path_survives_card_disappearing_before_name_projection(
+    client, db, env, monkeypatch, removed
+):
+    from sqlalchemy import update
+
+    from app.models.card import Card
+
+    execute = db.execute
+    removed_once = False
+
+    async def remove_before_names(statement, *args, **kwargs):
+        nonlocal removed_once
+        columns = list(statement.selected_columns) if hasattr(statement, "selected_columns") else []
+        if [column.key for column in columns] == ["id", "name"] and not removed_once:
+            removed_once = True
+            removed_id = env["cards"][removed].id
+            await execute(update(Card).where(Card.parent_id == removed_id).values(parent_id=None))
+            await execute(delete(Card).where(Card.id == removed_id))
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", remove_before_names)
+    response = await client.get(
+        URL, params={**MAP, "beneath": "Eng Berlin"}, headers=auth_headers(env["viewer"])
+    )
+    assert removed_once
+    assert response.status_code == (400 if removed == "Eng Berlin" else 200), response.text
+    if removed == "Eng Berlin":
+        assert response.json()["detail"] == "places_parent_not_found"
+    else:
+        assert _summary(response.json()) == [("Berlin", 1, 1)]

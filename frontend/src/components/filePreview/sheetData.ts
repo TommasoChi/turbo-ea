@@ -7,12 +7,12 @@
  * workbook parsing runs in a terminable worker after archive preflight.
  */
 import * as XLSX from "xlsx";
+import { prepareSheetArchive } from "./sheetArchivePrepare";
 
 import { decodeText } from "@/lib/filePreview";
 
 import { parseDelimited } from "./delimitedText";
 
-import { MAX_ATTACHMENT_BYTES } from "@/lib/attachmentFormats";
 import { checkSheetArchive } from "./sheetArchive";
 import {
   MAX_SHEET_ROWS, MAX_SHEET_COLUMNS, MAX_DELIMITED_BYTES, MAX_SHEET_TEXT_BYTES,
@@ -104,8 +104,11 @@ function readSheet(name: string, ws: XLSX.WorkSheet | undefined): PreviewSheet {
 }
 
 /** Metadata and only the selected sheet: never materialise every sheet's grid. */
-export function readSheetPreview(buffer: ArrayBuffer, index = 0): SheetPreviewResult {
-  if (buffer.byteLength > MAX_ATTACHMENT_BYTES) throw new Error("Spreadsheet file too large");
+export async function readSheetPreview(buffer: ArrayBuffer, index = 0): Promise<SheetPreviewResult> {
+  return parseSheetPreview(await prepareSheetArchive(buffer), index);
+}
+
+function parseSheetPreview(buffer: ArrayBuffer, index: number): SheetPreviewResult {
   if (!Number.isInteger(index) || index < 0) throw new Error("Invalid sheet index");
   if (!isWorkbookContainer(buffer)) {
     if (index !== 0) throw new Error("Invalid sheet index");

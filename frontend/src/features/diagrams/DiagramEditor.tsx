@@ -139,7 +139,7 @@ import {
 import type { GroupMemory } from "./groupMemory";
 import { relationCreatePayload, storedRelationReversed } from "./relationSync";
 import { cardCreatePayload, canSyncPendingCard, syncAllMessageKey } from "./cardSync";
-import { discardDiagramDraft, isPartialDraft, isRestorableDraft, pageCount, pageModelXml } from "./diagramDraft";
+import { readDiagramDraft, writeDiagramDraft, discardDiagramDraft, isPartialDraft, isRestorableDraft, pageCount, pageModelXml } from "./diagramDraft";
 import {
   cardTypeArchimateLook,
   readDiagramNotation,
@@ -711,7 +711,8 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
 
 export default function DiagramEditor() {
   const { id } = useParams<{ id: string }>();
-  return <EditorSession key={id} />;
+  const { user } = useAuthContext();
+  return <EditorSession key={JSON.stringify([user?.id, id])} />;
 }
 
 function EditorSession() {
@@ -860,6 +861,19 @@ function DiagramEditorView({
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, refreshUser } = useAuthContext();
+  const ownerId = user?.id;
+  const activeSession = useRef(true);
+  useEffect(() => {
+    activeSession.current = true;
+    const saveBatch = saves.current;
+    return () => {
+      activeSession.current = false;
+      const queued = saveBatch.queue[saveBatch.queue.length - 1];
+      if (id && queued?.data?.xml) writeDiagramDraft(id, ownerId, {
+        xml: queued.data.xml, notation: queued.data.notation, savedAt: queued.savedAt,
+      });
+    };
+  }, [id, ownerId]);
   // Build the Draw.io `libs` param ONCE at mount from the user's remembered
   // libraries. Deliberately a lazy initial state (not reactive): persisting a
   // change calls refreshUser(), which mutates `user.ui_preferences` — if the
@@ -927,7 +941,7 @@ function DiagramEditorView({
   // The head stays in the queue until its PATCH settles. An exit carrying
   // its own XML must also wait for earlier saves still awaiting a thumbnail.
   const saves = useRef({
-    queue: [] as { data: DiagramData["data"]; awaitingExport: boolean }[],
+    queue: [] as { data: DiagramData["data"]; awaitingExport: boolean; savedAt: string }[],
     writing: false,
     exit: false,
     failed: false,
@@ -1140,6 +1154,7 @@ function DiagramEditorView({
     api
       .get<DiagramData>(`/diagrams/${id}`)
       .then((d) => {
+        if (!activeSession.current) return;
         // An ArchiMate diagram (Exchange XML) belongs to the ArchiMate editor; this DrawIO editor
         // reports it like any diagram it cannot load.
         if ((d.kind ?? "drawio") !== "drawio") throw new Error("not a DrawIO diagram");
@@ -1156,7 +1171,7 @@ function DiagramEditorView({
         if (!restoreCheckedRef.current) {
           restoreCheckedRef.current = true;
           try {
-            const raw = localStorage.getItem(`turbo-ea-diagram-draft-${id}`);
+            const raw = readDiagramDraft(id, ownerId);
             if (raw) {
               const draft = JSON.parse(raw) as {
                 xml: string;
@@ -1183,7 +1198,7 @@ function DiagramEditorView({
                   ...(draftNotation ? { notation: draftNotation } : {}),
                 });
               } else {
-                localStorage.removeItem(`turbo-ea-diagram-draft-${id}`);
+                discardDiagramDraft(id, ownerId);
               }
             }
           } catch {
@@ -1193,9 +1208,10 @@ function DiagramEditorView({
       })
       .catch(() => setSnackMsg(t("editor.errors.loadFailed")))
       .finally(() => setLoading(false));
-  }, [id, libsParam]);
+  }, [id, libsParam, ownerId]);
 
   const postToDrawIO = useCallback((msg: Record<string, unknown>) => {
+    if (!activeSession.current) return;
     const frame = iframeRef.current;
     if (frame?.contentWindow) {
       frame.contentWindow.postMessage(JSON.stringify(msg), DRAWIO_ORIGIN);
@@ -1232,7 +1248,7 @@ function DiagramEditorView({
       const data = {
         ...diagram.data, xml, view, cardLabels, hideRelationLabels, notation: notationRef.current,
       };
-      saves.current.queue.push({ data, awaitingExport });
+      saves.current.queue.push({ data, awaitingExport, savedAt: new Date().toISOString() });
       saves.current.exit ||= exit;
       setSaving(true);
     },
@@ -1241,16 +1257,18 @@ function DiagramEditorView({
 
   const saveDiagram = useCallback(async () => {
     const batch = saves.current;
-    if (!diagramId || batch.writing || !batch.queue.length) return;
+    if (!activeSession.current || !diagramId || batch.writing || !batch.queue.length) return;
     // Serialize writes in Save order. A delayed older PATCH must never
     // replace a newer drawing or land after the viewer has restored it.
     while (batch.queue.length) {
+      if (!activeSession.current) return;
       const entry = batch.queue[0];
       if (entry.awaitingExport) return;
       batch.writing = true;
       const { data } = entry;
       try {
         await api.patch(`/diagrams/${diagramId}`, { data });
+        if (!activeSession.current) return;
         setDiagram((prev) => prev ? { ...prev, data } : prev);
       } catch {
         batch.failed = true;
@@ -1259,6 +1277,7 @@ function DiagramEditorView({
       batch.writing = false;
     }
 
+    if (!activeSession.current) return;
     const { failed, exit } = batch;
     batch.failed = false;
     batch.exit = false;
@@ -1270,10 +1289,10 @@ function DiagramEditorView({
       setSnackMsg(t("editor.errors.saveFailed"));
       return;
     }
-    discardDiagramDraft(diagramId);
+    discardDiagramDraft(diagramId, ownerId);
     setSnackMsg(t("editor.saved"));
     if (exit && iframeRef.current) navigate(`/diagrams/${diagramId}`);
-  }, [diagramId, postToDrawIO, t, navigate]);
+  }, [diagramId, postToDrawIO, t, navigate, ownerId]);
 
   const requestExit = useCallback(() => {
     if (saves.current.queue.length) saves.current.exit = true;
@@ -3407,6 +3426,7 @@ function DiagramEditorView({
   useEffect(() => {
     if (!id) return;
     const intervalId = window.setInterval(() => {
+      if (!activeSession.current) return;
       const frame = iframeRef.current;
       if (!frame) return;
       try {
@@ -3428,16 +3448,13 @@ function DiagramEditorView({
         // The notation is React state saved in `data`, not in the XML: it rides
         // with the draft so a restored canvas is drawn and saved in it.
         const draft = { xml, savedAt: new Date().toISOString(), notation: notationRef.current };
-        localStorage.setItem(
-          `turbo-ea-diagram-draft-${id}`,
-          JSON.stringify(draft),
-        );
+        if (activeSession.current) writeDiagramDraft(id, ownerId, draft);
       } catch {
         // Editor not ready — try next tick
       }
     }, 5000);
     return () => window.clearInterval(intervalId);
-  }, [id]);
+  }, [id, ownerId]);
 
   /* ---------- Phase 5 — apply view perspective to the canvas ---------- */
 
@@ -3794,14 +3811,15 @@ function DiagramEditorView({
   }, [restoreBanner]);
   const handleVersionRestored = useCallback(
     (_result: unknown, restoredFrom: number) => {
+      if (!activeSession.current) return;
       // Stop the autosave first, then drop the local draft, so the reloaded
       // editor shows the restored file and no draft banner fights it.
       versionRestoredRef.current = true;
-      if (id) discardDiagramDraft(id);
+      if (id) discardDiagramDraft(id, ownerId);
       setVersionsOpen(false);
       onVersionRestored(restoredFrom);
     },
-    [id, onVersionRestored],
+    [id, onVersionRestored, ownerId],
   );
 
   /** Why the notation actions are unavailable, shown under each entry. */
@@ -4053,6 +4071,7 @@ function DiagramEditorView({
     // closes we re-seed from the LIVE model — pre-seed from the XML
     // is best-effort, this is the authoritative pass.
     window.setTimeout(() => {
+      if (!activeSession.current) return;
       const f = iframeRef.current;
       if (f) {
         for (const id of collectExistingCardCellIds(f)) {
@@ -4091,9 +4110,10 @@ function DiagramEditorView({
   }, [restoreBanner, postToDrawIO, t]);
 
   const dismissRestore = useCallback(() => {
-    if (id) localStorage.removeItem(`turbo-ea-diagram-draft-${id}`);
+    if (!activeSession.current) return;
+    if (id) discardDiagramDraft(id, ownerId);
     setRestoreBanner(null);
-  }, [id]);
+  }, [id, ownerId]);
 
   /* ---------- Render ---------- */
   if (!canManage) {
@@ -4366,7 +4386,7 @@ function DiagramEditorView({
               when: new Date(restoreBanner.savedAt).toLocaleString(),
             })}
           </Typography>
-          <Button size="small" variant="contained" onClick={acceptRestore}>
+          <Button size="small" variant="contained" onClick={() => { if (activeSession.current) acceptRestore(); }}>
             {t("editor.restore.accept")}
           </Button>
           <Button size="small" onClick={dismissRestore}>

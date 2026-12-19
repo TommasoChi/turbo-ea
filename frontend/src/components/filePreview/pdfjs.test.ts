@@ -171,3 +171,40 @@ describe("openPdf", () => {
     expect(task.destroy).toHaveBeenCalledTimes(1);
   });
 });
+
+
+describe("PDF cancellation", () => {
+  it("destroys a still-pending loading task on abort", async () => {
+    const controller = new AbortController();
+    const destroy = vi.fn(async () => {});
+    pdfjs.getDocument.mockReturnValue({ promise: new Promise(() => {}), destroy });
+    void openPdf(new ArrayBuffer(1), controller.signal).catch(() => {});
+    await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
+    controller.abort();
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+  it("destroys the worker while the first page is still pending, once across abort and close", async () => {
+    const { task, doc } = fakeDocument();
+    doc.getPage.mockReturnValue(new Promise(() => {}));
+    const controller = new AbortController();
+    const pdf = await openPdf(new ArrayBuffer(1), controller.signal);
+    void pdf.page(1).catch(() => {});
+    controller.abort();
+    pdf.close();
+    pdf.close();
+    expect(task.destroy).toHaveBeenCalledOnce();
+  });
+  it("does not create a task for an already aborted request", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(openPdf(new ArrayBuffer(1), controller.signal)).rejects.toThrow();
+    expect(pdfjs.getDocument).not.toHaveBeenCalled();
+  });
+  it("preserves the PDF error when cleanup rejects", async () => {
+    pdfjs.getDocument.mockReturnValue({
+      promise: Promise.reject(new Error("invalid PDF")),
+      destroy: vi.fn(async () => { throw new Error("cleanup failed"); }),
+    });
+    await expect(openPdf(new ArrayBuffer(1))).rejects.toThrow("invalid PDF");
+  });
+});

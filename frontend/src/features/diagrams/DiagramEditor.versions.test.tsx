@@ -98,7 +98,7 @@ const viewerOnly = {
   permissions: { "diagrams.view": true },
 } as unknown as User;
 
-const DRAFT_KEY = "turbo-ea-diagram-draft-d1";
+const DRAFT_KEY = "turbo-ea-diagram-draft-v2-u1:d1";
 const twoPages = (label: string) =>
   `<mxfile><diagram id="p1" name="Page-1"><mxGraphModel><root><mxCell id="0"/>` +
   `<mxCell id="s" value="${label}"/></root></mxGraphModel></diagram>` +
@@ -106,8 +106,8 @@ const twoPages = (label: string) =>
 
 let stored: Record<string, unknown> = {};
 
-function renderEditor(user: User = admin) {
-  return render(
+function editorTree(user: User = admin) {
+  return (
     <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
       <AuthProvider user={user} refreshUser={async () => {}}>
         <Routes>
@@ -115,8 +115,12 @@ function renderEditor(user: User = admin) {
           <Route path="/diagrams/:id" element={<div data-testid="viewer-route" />} />
         </Routes>
       </AuthProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderEditor(user: User = admin) {
+  return render(editorTree(user));
 }
 
 async function openVersionsFromMenu() {
@@ -400,7 +404,7 @@ describe("DiagramEditor version history", () => {
       return [];
     });
     localStorage.setItem(
-      "turbo-ea-diagram-draft-d2",
+      "turbo-ea-diagram-draft-v2-u1:d2",
       JSON.stringify({ xml: twoPages("unsaved edit"), savedAt: new Date().toISOString() }),
     );
     function OpenOther() {
@@ -683,5 +687,163 @@ describe("DiagramEditor version history", () => {
       await act(async () => {});
       vi.useRealTimers();
     }
+  });
+});
+
+
+describe("DrawIO draft ownership", () => {
+  const legacyKey = "turbo-ea-diagram-draft-d1";
+  const otherKey = "turbo-ea-diagram-draft-v2-u2:d1";
+  const draft = () => JSON.stringify({ xml: twoPages("private unsaved"), savedAt: new Date().toISOString() });
+
+  it("ignores legacy and another account's draft without removing either", async () => {
+    const raw = draft();
+    localStorage.setItem(legacyKey, raw);
+    localStorage.setItem(otherKey, raw);
+    renderEditor();
+    await screen.findByText("Landscape");
+    expect(screen.queryByText(/were found locally/)).toBeNull();
+    expect(localStorage.getItem(legacyKey)).toBe(raw);
+    expect(localStorage.getItem(otherKey)).toBe(raw);
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it("recovers the owner's draft after refresh without offering it to another account", async () => {
+    const raw = draft();
+    localStorage.setItem(DRAFT_KEY, raw);
+    const first = renderEditor();
+    await screen.findByText(/were found locally/);
+    first.unmount();
+    const second = renderEditor({ ...admin, id: "u2" });
+    await screen.findByText("Landscape");
+    expect(screen.queryByText(/were found locally/)).toBeNull();
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(raw);
+    second.unmount();
+    renderEditor();
+    await screen.findByText(/were found locally/);
+  });
+
+  it("discards only the owner's draft and leaves legacy and other users intact", async () => {
+    const raw = draft();
+    for (const key of [DRAFT_KEY, legacyKey, otherKey]) localStorage.setItem(key, raw);
+    renderEditor();
+    await screen.findByText(/were found locally/);
+    fireEvent.click(screen.getByRole("button", { name: /Discard/i }));
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+    expect(localStorage.getItem(otherKey)).toBe(raw);
+    expect(localStorage.getItem(legacyKey)).toBe(raw);
+  });
+
+  it("removes a previous identity's banner and canvas on identity change", async () => {
+    localStorage.setItem(DRAFT_KEY, draft());
+    const rendered = renderEditor();
+    await screen.findByText(/were found locally/);
+    const oldFrame = document.querySelector("iframe");
+    rendered.rerender(editorTree({ ...admin, id: "u2" }));
+    await screen.findByText("Landscape");
+    expect(screen.queryByText(/were found locally/)).toBeNull();
+    expect(document.querySelector("iframe")).not.toBe(oldFrame);
+    expect(localStorage.getItem(DRAFT_KEY)).not.toBeNull();
+    expect(localStorage.getItem(otherKey)).toBeNull();
+  });
+
+  it("ignores a previous editor's version-restore callback after identity changes", async () => {
+    const raw = draft();
+    const rendered = renderEditor();
+    await screen.findByText("Landscape");
+    await openVersionsFromMenu();
+    const lateRestore = dialogProps.onRestored!;
+    rendered.rerender(editorTree({ ...admin, id: "u2" }));
+    await screen.findByText("Landscape");
+    localStorage.setItem(DRAFT_KEY, raw);
+    localStorage.setItem(otherKey, raw);
+    await act(async () => lateRestore({}, 2));
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(raw);
+    expect(localStorage.getItem(otherKey)).toBe(raw);
+    expect(screen.queryByText("Version 2 restored.")).toBeNull();
+  });
+
+  it("does not serialize the old canvas under the next account", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const rendered = renderEditor();
+      await screen.findByText("Landscape");
+      const serialize = vi.fn(() => twoPages("private A canvas"));
+      (document.querySelector("iframe")!.contentWindow as unknown as { __turboUi: unknown }).__turboUi = {
+        editor: { modified: true }, getFileData: serialize,
+      };
+      await act(async () => vi.advanceTimersByTime(5000));
+      const owned = localStorage.getItem(DRAFT_KEY);
+      expect(owned).toContain("private A canvas");
+      rendered.rerender(editorTree({ ...admin, id: "u2" }));
+      await screen.findByText("Landscape");
+      const before = serialize.mock.calls.length;
+      await act(async () => vi.advanceTimersByTime(5000));
+      expect(serialize).toHaveBeenCalledTimes(before);
+      expect(localStorage.getItem(DRAFT_KEY)).toBe(owned);
+      expect(localStorage.getItem(otherKey)).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(["unmount", "identity change"])("keeps queued B recoverable after %s while PATCH A finishes late", async (exit) => {
+    const rendered = renderEditor();
+    await screen.findByText("Landscape");
+    let finish!: () => void;
+    vi.mocked(api.patch).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const message = (event: string, xml: string) => act(() => window.dispatchEvent(new MessageEvent("message", {
+      origin: window.location.origin, data: JSON.stringify({ event, xml, data: "thumbnail" }),
+    })));
+    message("save", twoPages("A"));
+    message("export", twoPages("A"));
+    message("save", twoPages("B"));
+    message("export", twoPages("B"));
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    if (exit === "unmount") rendered.unmount();
+    else {
+      rendered.rerender(editorTree({ ...admin, id: "u2" }));
+      await screen.findByText("Landscape");
+    }
+    const raw = localStorage.getItem(DRAFT_KEY);
+    expect(JSON.parse(raw!)).toMatchObject({ xml: twoPages("B") });
+    await act(async () => finish());
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(raw);
+    expect(localStorage.getItem(otherKey)).toBeNull();
+    if (exit !== "unmount") rendered.unmount();
+    stored = { xml: twoPages("A") };
+    const previousGet = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (path, options) => {
+      const value = await previousGet(path, options);
+      return path === "/diagrams/d1" ? { ...(value as object), updated_at: "2999-01-01T00:00:00Z" } : value;
+    });
+    renderEditor();
+    await screen.findByText(/were found locally/);
+  });
+
+  it("does not replace a newer owner's draft when preserving the queued save", async () => {
+    const rendered = renderEditor();
+    await screen.findByText("Landscape");
+    const newer = JSON.stringify({ xml: twoPages("newer"), savedAt: "2999-01-01T00:00:00Z" });
+    localStorage.setItem(DRAFT_KEY, newer);
+    let finish!: () => void;
+    vi.mocked(api.patch).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    for (const xml of [twoPages("A"), twoPages("B")]) {
+      for (const event of ["save", "export"]) act(() => window.dispatchEvent(new MessageEvent("message", {
+        origin: window.location.origin, data: JSON.stringify({ event, xml, data: "thumbnail" }),
+      })));
+    }
+    rendered.unmount();
+    await act(async () => finish());
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(newer);
+    expect(api.patch).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads the editor when draft storage is unavailable", async () => {
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("Unavailable"); });
+    try {
+      renderEditor();
+      await screen.findByText("Landscape");
+      expect(screen.queryByText(/were found locally/)).toBeNull();
+    } finally { read.mockRestore(); }
   });
 });

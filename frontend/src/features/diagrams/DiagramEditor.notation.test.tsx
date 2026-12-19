@@ -521,7 +521,7 @@ describe("DiagramEditor notation actions need the metamodel", () => {
 });
 
 describe("DiagramEditor local draft keeps its notation", () => {
-  const KEY = "turbo-ea-diagram-draft-d1";
+  const KEY = "turbo-ea-diagram-draft-v2-u1:d1";
   beforeEach(() => {
     for (const fn of [
       shapes.extractCardCellIdsFromXml,
@@ -875,7 +875,7 @@ describe("DiagramEditor builds cards in the diagram's notation on every path", (
 });
 
 describe("DiagramEditor local draft — when it is offered", () => {
-  const KEY = "turbo-ea-diagram-draft-d1";
+  const KEY = "turbo-ea-diagram-draft-v2-u1:d1";
   afterEach(() => localStorage.removeItem(KEY));
   const setDraft = (draft: Record<string, unknown>) =>
     localStorage.setItem(KEY, JSON.stringify({ savedAt: "2026-11-30T10:00:00Z", ...draft }));
@@ -921,7 +921,7 @@ const BARE_PAGE_ONE =
   "</root></mxGraphModel>";
 
 describe("DiagramEditor local draft — every page, only while unsaved (#1526)", () => {
-  const KEY = "turbo-ea-diagram-draft-d1";
+  const KEY = "turbo-ea-diagram-draft-v2-u1:d1";
   const setDraft = (draft: Record<string, unknown>) =>
     localStorage.setItem(KEY, JSON.stringify({ savedAt: "2026-11-30T10:00:00Z", ...draft }));
   const readDraftXml = () => {

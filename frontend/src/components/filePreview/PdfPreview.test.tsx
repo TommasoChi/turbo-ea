@@ -489,3 +489,27 @@ describe("PdfPreview — page budget", () => {
     },
   );
 });
+
+
+describe("PdfPreview cancellation propagation", () => {
+  it("aborts the loading signal on unmount before open settles", async () => {
+    vi.mocked(openPdf).mockReturnValue(new Promise(() => {}));
+    const { unmount } = render(<PdfPreview blob={blob} />);
+    await waitFor(() => expect(openPdf).toHaveBeenCalledOnce());
+    const signal = vi.mocked(openPdf).mock.calls[0][1];
+    expect(signal).toBeInstanceOf(AbortSignal);
+    unmount();
+    expect(signal?.aborted).toBe(true);
+  });
+  it("aborts the first-page request when another file replaces it", async () => {
+    const doc = fakeDoc(1);
+    vi.mocked(doc.page).mockReturnValue(new Promise(() => {}));
+    vi.mocked(openPdf).mockResolvedValueOnce(doc).mockReturnValueOnce(new Promise(() => {}));
+    const { rerender } = render(<PdfPreview blob={blob} />);
+    await waitFor(() => expect(doc.page).toHaveBeenCalledWith(1));
+    const signal = vi.mocked(openPdf).mock.calls[0][1];
+    expect(signal).toBeInstanceOf(AbortSignal);
+    rerender(<PdfPreview blob={new Blob(["next"])} />);
+    expect(signal?.aborted).toBe(true);
+  });
+});

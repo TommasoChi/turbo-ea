@@ -2707,6 +2707,7 @@
   "securityLog.reasons.unauthenticated": "Der Reverse-Proxy hat die Anfrage nicht authentifiziert",
   "securityLog.reasons.identity_rejected": "Die weitergereichte Identität wurde abgelehnt (Domäne oder unbestätigte E-Mail)",
   "securityLog.reasons.no_account": "Es gibt kein Konto, und Konten werden nicht automatisch angelegt",
+  "securityLog.reasons.default_role_unavailable": "Für die automatische Zuweisung ist keine geeignete Rolle verfügbar",
   "securityLog.entry.title": "Eintragsdetails",
   "securityLog.entry.close": "Schließen",
   "securityLog.entry.details": "Details",

@@ -565,7 +565,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
             const typeKey = LINK_KIND_TYPE[kind];
             const label = typeLabelOf(getType(typeKey)) || typeKey;
             return (
-              `<span class="legend-item"><span class="legend-dot" style="background:${escapeHtml(linkTypeColors[kind])}"></span>` +
+              `<span class="legend-item"><span class="legend-dot" style="background-color:${escapeHtml(linkTypeColors[kind])}"></span>` +
               `${escapeHtml(label)}</span>`
             );
           })

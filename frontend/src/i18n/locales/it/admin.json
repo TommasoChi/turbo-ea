@@ -2707,6 +2707,7 @@
   "securityLog.reasons.unauthenticated": "Il proxy inverso non ha autenticato la richiesta",
   "securityLog.reasons.identity_rejected": "L'identità inoltrata è stata rifiutata (dominio o e-mail non verificata)",
   "securityLog.reasons.no_account": "Non esiste alcun account e gli account non vengono creati automaticamente",
+  "securityLog.reasons.default_role_unavailable": "Non è disponibile alcun ruolo idoneo per l’assegnazione automatica",
   "securityLog.entry.title": "Dettaglio della voce",
   "securityLog.entry.close": "Chiudi",
   "securityLog.entry.details": "Dettagli",

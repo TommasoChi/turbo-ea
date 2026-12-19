@@ -470,3 +470,224 @@ async def test_candidate_paging_keeps_tied_event_order_without_duplicates(
     assert [row["id"] for row in response.json()[key]] == [
         str(UUID(int=index)) for index in range(limit, 0, -1)
     ]
+
+
+@pytest.mark.parametrize("surface", ["list", "meta", "history", "preview"])
+@pytest.mark.parametrize("reader", ["actor", "auditor"])
+@pytest.mark.parametrize("source", ["mcp", "auto"])
+async def test_batch_diagram_identifiers_are_projected_on_every_read(
+    client, db, env, surface, reader, source
+):
+    role, user, _, _ = env
+    role.permissions = {
+        **role.permissions,
+        "diagrams.view": False,
+        "admin.events": True,
+        "soaw.view": True,
+        "adr.view": True,
+        "costs.view": True,
+    }
+    PermissionService._role_cache.clear()
+    diagram, event = await diagram_event(db, env)
+    event.event_type = "diagram.created"
+    private_type = await db.scalar(select(CardType).where(CardType.key == "Private"))
+    private_type.role_permissions = {}
+    PermissionService.invalidate_type_permission_cache()
+    # update_diagram's MCP summary and the middleware's raw auto-batch path.
+    summary = {"diagram_id": str(diagram.id), "xml_sent": True}
+    batch = MutationBatch(
+        actor_user_id=user.id if reader == "actor" else None,
+        tool_name="update_diagram" if source == "mcp" else f"PATCH /api/v1/diagrams/{diagram.id}",
+        origin="mcp" if source == "mcp" else "api",
+        summary=summary,
+    )
+    db.add(batch)
+    await db.flush()
+    event.batch_id = batch.id
+    await db.flush()
+    url = f"/api/v1/mutation-batches/{batch.id}"
+    if surface == "list":
+        response = await client.get("/api/v1/mutation-batches", headers=auth_headers(user))
+    elif surface == "preview":
+        response = await client.post(
+            url + "/rollback", json={"dry_run": True}, headers=auth_headers(user)
+        )
+    else:
+        response = await client.get(
+            url + ("/events" if surface == "history" else ""), headers=auth_headers(user)
+        )
+    assert response.status_code == 200, response.text
+    assert str(diagram.id) not in response.text
+    assert diagram.name not in response.text
+    assert batch.summary == summary
+    if surface == "history":
+        assert response.json()["events"] == []
+
+
+async def test_native_batch_history_uses_bounded_groups_without_truncating(
+    client, db, env, monkeypatch
+):
+    from app.services import report_activity
+
+    _, user, visible, _ = env
+    batch = MutationBatch(tool_name="save_diagrams", actor_user_id=user.id)
+    db.add(batch)
+    await db.flush()
+    expected = []
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    for index in range(5):
+        _, event = await diagram_event(db, env, kind="archimate", card=visible)
+        event.batch_id = batch.id
+        event.created_at = start + timedelta(seconds=index)
+        expected.append(str(event.id))
+    await db.flush()
+    monkeypatch.setattr(report_activity, "NATIVE_READ_GROUP_SIZE", 2, raising=False)
+    classify = report_activity.classify_native_reads
+    rows = report_activity._diagram_rows
+    classified = []
+    fetched = []
+
+    async def record_classify(session, actor, diagrams, **kwargs):
+        classified.append(len(diagrams))
+        return await classify(session, actor, diagrams, **kwargs)
+
+    async def record_rows(session, ids, *, kind=None):
+        if kind == "archimate":
+            fetched.append(len(ids))
+        return await rows(session, ids, kind=kind)
+
+    monkeypatch.setattr(report_activity, "classify_native_reads", record_classify)
+    monkeypatch.setattr(report_activity, "_diagram_rows", record_rows)
+    response = await client.get(
+        f"/api/v1/mutation-batches/{batch.id}/events", headers=auth_headers(user)
+    )
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()["events"]] == expected
+    assert classified and max(classified) <= 2
+    assert fetched and max(fetched) <= 2
+
+
+async def test_later_native_group_invalidates_previously_classified_diagram(
+    client, db, env, monkeypatch
+):
+    from app.services import report_activity
+    from app.services.archimate import filtered_view
+
+    _, user, visible, hidden = env
+    batch = MutationBatch(tool_name="save_diagrams", actor_user_id=user.id)
+    db.add(batch)
+    await db.flush()
+    diagrams = []
+    events = []
+    for index in range(3):
+        diagram, event = await diagram_event(db, env, kind="archimate", card=visible)
+        event.batch_id = batch.id
+        event.created_at = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(seconds=index)
+        diagrams.append(diagram)
+        events.append(event)
+    await db.flush()
+    monkeypatch.setattr(report_activity, "NATIVE_READ_GROUP_SIZE", 1, raising=False)
+    parse = filtered_view.run_in_threadpool
+    calls = 0
+
+    async def change_earlier_during_later_parse(function, xmls):
+        nonlocal calls
+        result = await parse(function, xmls)
+        calls += 1
+        if calls == 2:
+            diagrams[0].data = {"xml": linked_xml(hidden.id)}
+            await db.flush()
+        return result
+
+    monkeypatch.setattr(filtered_view, "run_in_threadpool", change_earlier_during_later_parse)
+    response = await client.get(
+        f"/api/v1/mutation-batches/{batch.id}/events", headers=auth_headers(user)
+    )
+    assert response.status_code == 200, response.text
+    assert calls >= 3
+    assert [row["id"] for row in response.json()["events"]] == [str(e.id) for e in events[1:]]
+
+
+def test_diagram_summary_keeps_totals_and_other_operation_contracts():
+    from app.services.report_activity import project_diagram_summary
+
+    diagram_id = str(uuid4())
+    other = {"op": "restore_card_fields", "detail": "Public label", "fields": {"name": "A"}}
+    original = {
+        "diagram_id": diagram_id,
+        "rows": 2,
+        "total": 2,
+        "xml_sent": True,
+        "operations": [
+            {
+                "op": "delete_diagram",
+                "diagram_id": diagram_id,
+                "detail": "Private historical title",
+                "status": "ok",
+            },
+            other,
+        ],
+    }
+    assert project_diagram_summary(original) == {
+        "rows": 2,
+        "total": 2,
+        "xml_sent": True,
+        "operations": [{"op": "delete_diagram", "status": "ok"}, other],
+    }
+    assert original["diagram_id"] == diagram_id
+
+
+@pytest.mark.parametrize("bad_xml", [None, 42, []])
+async def test_malformed_native_xml_does_not_hide_valid_batch_neighbor(client, db, env, bad_xml):
+    _, user, visible, _ = env
+    batch = MutationBatch(tool_name="save_diagrams", actor_user_id=user.id)
+    db.add(batch)
+    await db.flush()
+    valid, good_event = await diagram_event(db, env, kind="archimate", card=visible)
+    broken, bad_event = await diagram_event(db, env, kind="archimate", card=visible)
+    broken.data = {"xml": bad_xml}
+    for event in (good_event, bad_event):
+        event.batch_id = batch.id
+    await db.flush()
+    response = await client.get(
+        f"/api/v1/mutation-batches/{batch.id}/events", headers=auth_headers(user)
+    )
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()["events"]] == [str(good_event.id)]
+    assert response.json()["events"][0]["data"]["name"] == valid.name
+
+
+async def test_native_title_is_bound_to_the_verified_xml_snapshot(client, db, env, monkeypatch):
+    from app.services import report_activity
+
+    _, user, visible, hidden = env
+    batch = MutationBatch(tool_name="save_diagrams", actor_user_id=user.id)
+    db.add(batch)
+    await db.flush()
+    diagrams = []
+    for index in range(2):
+        diagram, event = await diagram_event(db, env, kind="archimate", card=visible)
+        diagrams.append(diagram)
+        event.batch_id = batch.id
+        event.created_at = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(seconds=index)
+    await db.flush()
+    monkeypatch.setattr(report_activity, "NATIVE_READ_GROUP_SIZE", 1, raising=False)
+    load = report_activity.load_snapshot_references
+    calls = 0
+
+    async def change_previous_group(session, snapshots):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            diagrams[0].name = "New private title after verification"
+            diagrams[0].data = {"xml": linked_xml(hidden.id)}
+            await session.flush()
+        return await load(session, snapshots)
+
+    monkeypatch.setattr(report_activity, "load_snapshot_references", change_previous_group)
+    response = await client.get(
+        f"/api/v1/mutation-batches/{batch.id}/events", headers=auth_headers(user)
+    )
+    assert response.status_code == 200, response.text
+    assert calls == 2
+    assert "New private title after verification" not in response.text

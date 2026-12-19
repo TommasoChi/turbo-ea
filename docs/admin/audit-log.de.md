@@ -131,6 +131,7 @@ Die Leiste bietet keine Aktionen. Einträge können weder bearbeitet noch gelös
 | `no_subject` | Der Identitätsanbieter hat keine Subjektkennung zurückgegeben |
 | `local_account` | Ein lokales Passwortkonto verwendet diese E-Mail-Adresse bereits |
 | `no_account` | Es gibt kein Konto, und Konten werden nicht automatisch angelegt |
+| `default_role_unavailable` | Für die automatische Zuweisung ist keine geeignete Rolle verfügbar. Prüfen Sie die Standardrolle und Viewer in den Rolleneinstellungen. |
 | `exchange_failed` | Der Identitätsanbieter hat die Anmeldung nicht abgeschlossen |
 | `unauthenticated` | Der Reverse-Proxy hat die Anfrage nicht authentifiziert |
 | `identity_rejected` | Die weitergereichte Identität wurde abgelehnt (Domäne oder unbestätigte E-Mail) |

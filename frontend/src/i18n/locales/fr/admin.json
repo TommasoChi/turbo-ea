@@ -2707,6 +2707,7 @@
   "securityLog.reasons.unauthenticated": "Le proxy inverse n'a pas authentifié la requête",
   "securityLog.reasons.identity_rejected": "L'identité transmise a été refusée (domaine ou e-mail non vérifié)",
   "securityLog.reasons.no_account": "Aucun compte n'existe et les comptes ne sont pas créés automatiquement",
+  "securityLog.reasons.default_role_unavailable": "Aucun rôle éligible n’est disponible pour l’attribution automatique",
   "securityLog.entry.title": "Détail de l'entrée",
   "securityLog.entry.close": "Fermer",
   "securityLog.entry.details": "Détails",

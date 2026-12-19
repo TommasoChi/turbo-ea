@@ -446,7 +446,9 @@ async def _stakeholder_readable_ids(
         q = q.where(Card.type.not_in(allowed))
     if fresh:
         return frozenset(
-            cid for cid, _, perms in await db.execute(q) if (perms or {}).get("card.view") is True
+            cid
+            for cid, _, perms in await db.execute(q)
+            if isinstance(perms, dict) and perms.get("card.view") is True
         )
     out: set[uuid.UUID] = set()
     rows = (
@@ -455,7 +457,7 @@ async def _stakeholder_readable_ids(
         if card_id not in out
     )
     async for card_id, _, perms in PermissionService.iter_stakeholder_grants(db, rows):
-        if perms.get("card.view"):
+        if perms.get("card.view") is True:
             out.add(card_id)
     return frozenset(out)
 

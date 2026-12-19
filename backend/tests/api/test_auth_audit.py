@@ -393,7 +393,7 @@ class TestSso:
         assert (row.action, row.outcome) == ("auth.sso.succeeded", "success")
         assert row.actor_email == "new.person@acme.com" and row.actor_user_id is not None
         assert row.details == {
-            "context": {"provider": "google", "subject": "sub-1", "created": True}
+            "context": {"provider": "google", "subject": "sub-1", "created": True, "role": "viewer"}
         }
 
     async def test_sso_success_for_an_existing_account_is_not_created(
@@ -448,7 +448,12 @@ class TestSso:
         [row] = await _committed(db)
         assert row.actor_user_id not in (None, other_id)
         assert row.details == {
-            "context": {"provider": "microsoft", "subject": "fresh-oid", "created": True}
+            "context": {
+                "provider": "microsoft",
+                "subject": "fresh-oid",
+                "created": True,
+                "role": "viewer",
+            }
         }
 
 

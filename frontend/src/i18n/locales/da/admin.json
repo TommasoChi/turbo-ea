@@ -2707,6 +2707,7 @@
   "securityLog.reasons.unauthenticated": "Den omvendte proxy godkendte ikke anmodningen",
   "securityLog.reasons.identity_rejected": "Den videresendte identitet blev afvist (domæne eller ubekræftet e-mail)",
   "securityLog.reasons.no_account": "Der findes ingen konto, og konti oprettes ikke automatisk",
+  "securityLog.reasons.default_role_unavailable": "Ingen egnet rolle er tilgængelig til automatisk tildeling",
   "securityLog.entry.title": "Postdetaljer",
   "securityLog.entry.close": "Luk",
   "securityLog.entry.details": "Detaljer",

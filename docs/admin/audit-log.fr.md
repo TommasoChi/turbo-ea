@@ -131,6 +131,7 @@ Le panneau ne propose aucune action. Les entrées ne peuvent être ni modifiées
 | `no_subject` | Le fournisseur d'identité n'a renvoyé aucun identifiant de sujet |
 | `local_account` | Un compte local avec mot de passe utilise déjà cette adresse e-mail |
 | `no_account` | Aucun compte n'existe et les comptes ne sont pas créés automatiquement |
+| `default_role_unavailable` | Aucun rôle éligible n’est disponible pour l’attribution automatique. Vérifiez le rôle par défaut et Viewer dans les paramètres des rôles. |
 | `exchange_failed` | Le fournisseur d'identité n'a pas terminé la connexion |
 | `unauthenticated` | Le proxy inverse n'a pas authentifié la requête |
 | `identity_rejected` | L'identité transmise a été refusée (domaine ou e-mail non vérifié) |

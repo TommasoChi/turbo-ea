@@ -145,11 +145,37 @@ export function pageModelXml(xml: string, pageId?: string | null): string | null
   return model ? model.outerHTML : null;
 }
 
-/** A successful save or restore supersedes the local draft in either host. */
-export function discardDiagramDraft(id: string) {
+/** Local recovery belongs to the authenticated owner, never to an unowned legacy key. */
+export function diagramDraftKey(id: string, ownerId: string): string {
+  return `turbo-ea-diagram-draft-v2-${encodeURIComponent(ownerId)}:${encodeURIComponent(id)}`;
+}
+
+export function readDiagramDraft(id: string, ownerId: string | undefined): string | null {
+  if (!ownerId) return null;
+  try { return localStorage.getItem(diagramDraftKey(id, ownerId)); }
+  catch { return null; }
+}
+
+export function writeDiagramDraft(id: string, ownerId: string | undefined, draft: unknown): void {
+  if (!ownerId) return;
   try {
-    localStorage.removeItem(`turbo-ea-diagram-draft-${id}`);
-  } catch {
-    // Storage may be disabled. The server write has already succeeded.
+    const key = diagramDraftKey(id, ownerId);
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      try {
+        const previous = JSON.parse(raw) as { savedAt?: string };
+        const next = draft as { savedAt?: string };
+        if (Date.parse(previous.savedAt ?? "") > Date.parse(next.savedAt ?? "")) return;
+      } catch { /* An unreadable draft cannot establish a newer edit. */ }
+    }
+    localStorage.setItem(key, JSON.stringify(draft));
   }
+  catch { /* Local recovery is optional. */ }
+}
+
+/** A successful save or restore supersedes only this owner's local draft. */
+export function discardDiagramDraft(id: string, ownerId: string | undefined): void {
+  if (!ownerId) return;
+  try { localStorage.removeItem(diagramDraftKey(id, ownerId)); }
+  catch { /* Storage may be disabled. The server write has already succeeded. */ }
 }

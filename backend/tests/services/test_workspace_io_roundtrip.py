@@ -7063,3 +7063,25 @@ async def test_malformed_new_role_permissions_never_grant_access(db, selected):
         for model in (Role, StakeholderRoleDefinition):
             permissions = await db.scalar(select(model.permissions))
             assert permissions == (None if preview else {})
+
+
+@pytest.mark.parametrize("permissions", [[], ["inventory.view"], {"admin.users": "false"}])
+@pytest.mark.parametrize("selected", [False, True])
+@pytest.mark.parametrize("include_roles", [False, True])
+async def test_malformed_local_viewer_cannot_be_fallback(db, permissions, selected, include_roles):
+    actor = await create_user(db)
+    viewer = await create_role(db, key="viewer", permissions={})
+    viewer.permissions = permissions
+    await db.flush()
+    sheets = {
+        schema.SHEET_ROLES: [{"key": "member", "label": "Member"}],
+        schema.SHEET_USERS: [{"email": "missing@example.org"}],
+    }
+    if not include_roles:
+        del sheets[schema.SHEET_ROLES]
+    for preview in [True, False]:
+        report = await _transfer(db, actor, sheets, selected=selected, preview=preview)
+        users = next(s for s in report.sections if s.sheet == schema.SHEET_USERS)
+        assert (users.created, users.conflict) == (0, 1)
+        await db.refresh(viewer)
+        assert not viewer.is_default and viewer.permissions == permissions

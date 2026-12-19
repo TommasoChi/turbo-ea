@@ -79,7 +79,12 @@ from app.services.mutation_batch_service import (
     resolve_confirm_token,
 )
 from app.services.permission_service import PermissionService
-from app.services.report_activity import ActivityRead, filter_diagram_events
+from app.services.report_activity import (
+    ActivityRead,
+    filter_diagram_events,
+    project_batch_diagrams,
+    project_diagram_summary,
+)
 from app.services.rollback_service import execute_rollback, plan_ops, plan_rollback
 
 router = APIRouter(prefix="/mutation-batches", tags=["mutation-batches"])
@@ -336,7 +341,7 @@ async def list_batches(
                 )
             if out["summary"] is not None:
                 out["summary"] = await scrub_summary_costs(db, user, out["summary"])
-        items.append(MutationBatchOut(**out))
+        items.append(MutationBatchOut(**project_batch_diagrams(out)))
     return MutationBatchListPage(
         items=items,
         total=total,
@@ -364,7 +369,7 @@ async def _batch_out(
                 out["summary"] = None
         if out["summary"] is not None:
             out["summary"] = await scrub_summary_costs(db, user, out["summary"])
-    return out
+    return project_batch_diagrams(out)
 
 
 @router.get("/{batch_id}", response_model=MutationBatchOut)
@@ -698,7 +703,7 @@ async def rollback(
         plan = await plan_rollback(db, batch, events=all_events)
         plan["dry_run"] = True
         plan["batch"] = await _batch_out(db, user, batch, None)
-        return await scrub_summary_costs(db, user, plan)
+        return project_diagram_summary(await scrub_summary_costs(db, user, plan))
     operations = plan_ops(all_events)
 
     async def authorize(ops: list[dict]) -> None:

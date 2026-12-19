@@ -28,7 +28,7 @@ import {
 import { composeCardLogoImage } from "./cardLogoImage";
 import { DEFAULT_LAYER_COLOR } from "@/theme/tokens";
 import DiagramViewLegend from "./DiagramViewLegend";
-import { discardDiagramDraft } from "./diagramDraft";
+import { discardDiagramDraft, readDiagramDraft } from "./diagramDraft";
 import DiagramVersionsDialog from "./DiagramVersionsDialog";
 import { buildLegend, normaliseViewSource, type ViewResolvers } from "./viewSource";
 import type { Card } from "@/types";
@@ -139,12 +139,24 @@ async function withCardLogos(
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
-export default function DiagramViewer({ diagramId, embedded = false }: DiagramViewerProps) {
+export default function DiagramViewer(props: DiagramViewerProps) {
+  const { user } = useAuthContext();
+  const { id } = useParams<{ id: string }>();
+  return <DiagramViewerSession key={JSON.stringify([user?.id, props.diagramId ?? id])} {...props} />;
+}
+
+function DiagramViewerSession({ diagramId, embedded = false }: DiagramViewerProps) {
   const { t } = useTranslation(["diagrams", "common"]);
   const { id: routeDiagramId } = useParams<{ id: string }>();
   const id = diagramId ?? routeDiagramId;
   const navigate = useNavigate();
   const { user } = useAuthContext();
+  const activeSession = useRef(true);
+  useEffect(() => {
+    activeSession.current = true;
+    return () => { activeSession.current = false; };
+  }, []);
+
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [diagram, setDiagram] = useState<DiagramData | null>(null);
@@ -298,7 +310,7 @@ export default function DiagramViewer({ diagramId, embedded = false }: DiagramVi
               onClick={() => {
                 let hasDraft = false;
                 try {
-                  hasDraft = !!localStorage.getItem(`turbo-ea-diagram-draft-${id}`);
+                  hasDraft = !!readDiagramDraft(id!, user?.id);
                 } catch {
                   // Storage may be disabled.
                 }
@@ -345,7 +357,8 @@ export default function DiagramViewer({ diagramId, embedded = false }: DiagramVi
           unsavedChanges={history.hasDraft}
           onClose={() => setHistory(null)}
           onRestored={(_result, version) => {
-            discardDiagramDraft(id);
+            if (!activeSession.current) return;
+            discardDiagramDraft(id, user?.id);
             navigate(`/diagrams/${id}/edit`, { state: { restoredFrom: version } });
           }}
         />

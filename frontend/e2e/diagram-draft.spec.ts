@@ -32,7 +32,8 @@ const TWO_PAGE_XML =
   '<mxGeometry x="200" y="120" width="120" height="60" as="geometry"/></mxCell>' +
   '</root></mxGraphModel></diagram></mxfile>';
 
-const draftKey = (id: string) => `turbo-ea-diagram-draft-${id}`;
+const draftKey = (userId: string, id: string) =>
+  `turbo-ea-diagram-draft-v2-${encodeURIComponent(userId)}:${encodeURIComponent(id)}`;
 
 /** The `<diagram>` pages of a stored file, by name, in order. */
 function pageNames(xml: string): string[] {
@@ -133,7 +134,9 @@ interface Drawing {
 }
 
 async function readDraft(page: Page, diagramId: string): Promise<Drawing | null> {
-  const raw = await page.evaluate((key) => localStorage.getItem(key), draftKey(diagramId));
+  const user = await json<{ id: string }>(await page.request.get("/api/v1/auth/me"));
+  expect(user.id).toBeTruthy();
+  const raw = await page.evaluate((key) => localStorage.getItem(key), draftKey(user.id, diagramId));
   return raw === null ? null : (JSON.parse(raw) as Drawing);
 }
 

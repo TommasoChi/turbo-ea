@@ -146,10 +146,10 @@ export default function PdfPreview({ blob }: Props) {
   const [zoom, setZoom] = useState<number | "fit" | null>(null);
 
   useAbortableEffect(
-    async ({ isCurrent }) => {
+    async ({ isCurrent, signal }) => {
       let doc: PdfDocument | null = null;
       try {
-        doc = await openPdf(await blob.arrayBuffer());
+        doc = await openPdf(await blob.arrayBuffer(), signal);
         if (!isCurrent()) {
           doc.close();
           return;

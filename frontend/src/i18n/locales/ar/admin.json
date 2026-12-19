@@ -2975,6 +2975,7 @@
   "securityLog.reasons.unauthenticated": "لم يُصادق الوكيل العكسي على الطلب",
   "securityLog.reasons.identity_rejected": "رُفضت الهوية المُمرَّرة (النطاق أو بريد غير مُتحقق منه)",
   "securityLog.reasons.no_account": "لا يوجد حساب، ولا تُنشأ الحسابات تلقائيًا",
+  "securityLog.reasons.default_role_unavailable": "لا يتوفر دور مؤهل للتعيين التلقائي",
   "securityLog.entry.title": "تفاصيل الإدخال",
   "securityLog.entry.close": "إغلاق",
   "securityLog.entry.details": "التفاصيل",

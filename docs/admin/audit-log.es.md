@@ -131,6 +131,7 @@ El panel no ofrece acciones. Las entradas no se pueden editar ni eliminar.
 | `no_subject` | El proveedor de identidad no devolvió ningún identificador de sujeto |
 | `local_account` | Una cuenta local con contraseña ya usa ese correo |
 | `no_account` | No existe ninguna cuenta y las cuentas no se crean automáticamente |
+| `default_role_unavailable` | No hay ningún rol elegible disponible para la asignación automática. Compruebe el rol predeterminado y Viewer en la configuración de roles. |
 | `exchange_failed` | El proveedor de identidad no completó el inicio de sesión |
 | `unauthenticated` | El proxy inverso no autenticó la solicitud |
 | `identity_rejected` | La identidad transmitida fue rechazada (dominio o correo no verificado) |

@@ -14,7 +14,7 @@ vi.stubGlobal("Worker", class {
     async postMessage({ blob, index }: { blob: Blob; index: number }) {
       try {
         const { readSheetPreview } = await import("./sheetData");
-        const result = readSheetPreview(await blob.arrayBuffer(), index);
+        const result = await readSheetPreview(await blob.arrayBuffer(), index);
         if (!this.stopped) this.onmessage?.({ data: { result } } as MessageEvent);
       } catch {
         if (!this.stopped) this.onmessage?.({ data: { failed: true } } as MessageEvent);

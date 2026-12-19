@@ -89,6 +89,7 @@ def _upgrade_roles(conn, roles):
                     viewer
                     and not viewer.is_archived
                     and isinstance(viewer.permissions, dict)
+                    and all(isinstance(value, bool) for value in viewer.permissions.values())
                     and not viewer.permissions.get("*")
                 ):
                     conn.execute(

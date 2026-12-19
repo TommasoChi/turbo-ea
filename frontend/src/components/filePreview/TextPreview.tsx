@@ -10,7 +10,7 @@ import Box from "@mui/material/Box";
 import { useTranslation } from "react-i18next";
 
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
-import { decodeText, prettyJson } from "@/lib/filePreview";
+import { decodeText, prettyJson, MAX_TEXT_PREVIEW_BYTES } from "@/lib/filePreview";
 
 import PreviewLoading from "./PreviewLoading";
 import PreviewUnavailable from "./PreviewUnavailable";
@@ -32,7 +32,7 @@ export default function TextPreview({ blob, mimeType }: Props) {
   useAbortableEffect(
     async ({ isCurrent }) => {
       try {
-        const { text, truncated } = decodeText(await blob.arrayBuffer());
+        const { text, truncated } = decodeText(await blob.slice(0, MAX_TEXT_PREVIEW_BYTES + 1).arrayBuffer());
         if (!isCurrent()) return;
         // A cut-off JSON file no longer parses; show what there is as written.
         const pretty = mimeType === "application/json" && !truncated;

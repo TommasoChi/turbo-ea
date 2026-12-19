@@ -121,7 +121,9 @@ async def test_normalizes_historical_grants_and_keeps_nonfactory_member_default(
     assert "member" in caplog.text
 
 
-@pytest.mark.parametrize("permissions", [{"*": True}, {"*": "yes"}, ["inventory.view"], None])
+@pytest.mark.parametrize(
+    "permissions", [{"*": True}, {"*": "yes"}, ["inventory.view"], None, {"admin.users": "false"}]
+)
 async def test_factory_member_does_not_promote_unsafe_viewer(db, caplog, permissions):
     await seed_metamodel(db)
     roles = {r.key: r for r in await db.scalars(select(Role))}

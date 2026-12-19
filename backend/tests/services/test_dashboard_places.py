@@ -131,30 +131,30 @@ class TestLoadTree:
 
     async def test_reads_the_parents_level_by_level(self):
         db = _Answers(
-            [(self.CHILD, self.PARENT, "Berlin", "Organization", "ACTIVE", "Berlin, DE")],
-            [(self.PARENT, None, "Group", "Company", "ARCHIVED", None)],
+            [(self.CHILD, self.PARENT, "Organization", "ACTIVE")],
+            [(self.PARENT, None, "Company", "ARCHIVED")],
         )
         tree = await dp._load_tree(db, "Organization", "location")
         assert db.asked == 2
         assert tree.parent_of == {str(self.CHILD): str(self.PARENT), str(self.PARENT): None}
-        assert tree.names == {str(self.CHILD): "Berlin", str(self.PARENT): "Group"}
+        assert tree.names == {}
         assert tree.types == {str(self.CHILD): "Organization", str(self.PARENT): "Company"}
-        assert tree.texts == {str(self.CHILD): "Berlin, DE", str(self.PARENT): None}
+        assert tree.texts == {}
         assert tree.active == {str(self.CHILD)}
 
     async def test_asks_for_a_parent_once_whatever_comes_back(self):
         # The second answer is not the parent that was asked for: the loop
         # must end there, not ask for it again for ever.
         db = _Answers(
-            [(self.CHILD, self.PARENT, "Berlin", "Organization", "ACTIVE", "Berlin, DE")],
-            [(self.OTHER, None, "Elsewhere", "Organization", "ACTIVE", None)],
+            [(self.CHILD, self.PARENT, "Organization", "ACTIVE")],
+            [(self.OTHER, None, "Organization", "ACTIVE")],
         )
         tree = await dp._load_tree(db, "Organization", "location")
         assert db.asked == 2
-        assert set(tree.names) == {str(self.CHILD), str(self.OTHER)}
+        assert set(tree.parent_of) == {str(self.CHILD), str(self.OTHER)}
 
     async def test_asks_nothing_more_for_cards_without_parents(self):
-        db = _Answers([(self.CHILD, None, "Berlin", "Organization", "ACTIVE", None)])
+        db = _Answers([(self.CHILD, None, "Organization", "ACTIVE")])
         tree = await dp._load_tree(db, "Organization", "location")
         assert db.asked == 1
         assert tree.parent_of == {str(self.CHILD): None}

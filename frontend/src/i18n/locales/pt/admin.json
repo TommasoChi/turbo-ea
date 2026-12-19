@@ -2707,6 +2707,7 @@
   "securityLog.reasons.unauthenticated": "O proxy reverso não autenticou o pedido",
   "securityLog.reasons.identity_rejected": "A identidade encaminhada foi rejeitada (domínio ou e-mail não verificado)",
   "securityLog.reasons.no_account": "Não existe nenhuma conta e as contas não são criadas automaticamente",
+  "securityLog.reasons.default_role_unavailable": "Não existe nenhum papel elegível disponível para atribuição automática",
   "securityLog.entry.title": "Detalhe da entrada",
   "securityLog.entry.close": "Fechar",
   "securityLog.entry.details": "Detalhes",

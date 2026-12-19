@@ -1516,8 +1516,9 @@ class TestLongRoleKey:
 @pytest.mark.parametrize("role_key", ["member", "viewer"])
 @pytest.mark.parametrize("administrator", [False, True])
 @pytest.mark.parametrize("auth_provider", ["local", "sso"])
+@pytest.mark.parametrize("permissions", [{"*": True}, {"admin.users": "false"}])
 async def test_explicit_wildcard_role_requires_admin(
-    client, db, users_env, monkeypatch, role_key, administrator, auth_provider
+    client, db, users_env, monkeypatch, role_key, administrator, auth_provider, permissions
 ):
     from sqlalchemy import select
 
@@ -1531,7 +1532,7 @@ async def test_explicit_wildcard_role_requires_admin(
 
     monkeypatch.setattr(users, "get_sso_config", sso_config)
     target = await db.scalar(select(Role).filter_by(key=role_key))
-    target.permissions = {"*": True}
+    target.permissions = permissions
     await create_role(db, key="inviter", permissions={"users.invite": True})
     inviter = await create_user(db, email="delegated@test.com", role="inviter")
     await db.flush()

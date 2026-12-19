@@ -378,23 +378,21 @@ async def _load_tree(db: AsyncSession, card_type: str | None, location: str) -> 
     statement = select(
         Card.id,
         Card.parent_id,
-        Card.name,
         Card.type,
         Card.status,
-        Card.attributes[location] if location else literal(None),
     )
     rows = (await db.execute(statement.where(Card.type == card_type))).all()
     while rows:
-        for card_id, parent_id, name, type_key, status, text in rows:
+        for card_id, parent_id, type_key, status in rows:
             key = str(card_id)
             tree.parent_of[key] = str(parent_id) if parent_id is not None else None
-            tree.names[key] = name
             tree.types[key] = type_key
-            tree.texts[key] = text
             if status == "ACTIVE":
                 tree.active.add(key)
         # Each parent is asked for once: the walk ends whatever comes back.
-        missing = sorted({p for p in tree.parent_of.values() if p and p not in tree.names} - asked)
+        missing = sorted(
+            {p for p in tree.parent_of.values() if p and p not in tree.parent_of} - asked
+        )
         if not missing:
             break
         asked.update(missing)
@@ -402,6 +400,20 @@ async def _load_tree(db: AsyncSession, card_type: str | None, location: str) -> 
         parents = literal([uuid.UUID(p) for p in missing], ARRAY(UUID()))
         rows = (await db.execute(statement.where(Card.id == any_(parents)))).all()
     return tree
+
+
+async def _load_names(db: AsyncSession, tree: _Tree, allowed: set[uuid.UUID]) -> None:
+    if allowed:
+        tree.names = {
+            str(key): name
+            for key, name in await db.execute(
+                select(Card.id, Card.name).where(
+                    Card.id == any_(literal(list(allowed), ARRAY(UUID())))
+                )
+            )
+        }
+
+    allowed.intersection_update(uuid.UUID(key) for key in tree.names)
 
 
 async def _visible_ids(
@@ -473,6 +485,7 @@ async def run_branches(
     card_type = resolved.cards.query.card_type
     tree = await _load_tree(db, card_type, "")
     allowed = await _visible_ids(db, tree, resolved, read_scope, user, datetime.now(UTC).date())
+    await _load_names(db, tree, allowed)
     paths = _canonical_paths(tree, card_type, allowed)
     needle = _fold(search)
     matches = []
@@ -502,6 +515,7 @@ async def run_places(
     if exact_path and not resolved.beneath:
         raise DashboardQueryError("places_invalid_beneath")
     if resolved.beneath is not None:
+        await _load_names(db, tree, allowed)
         if exact_path:
             root = _canonical_paths(tree, card_type, allowed).get(resolved.beneath)
             if root is None:
@@ -513,6 +527,16 @@ async def run_places(
     values = await card_values(
         db, resolved.size or resolved.cards, read_scope, today=today, card_ids=allowed
     )
+    selected = [uuid.UUID(key) for key in values.values]
+    if selected:
+        tree.texts = {
+            str(key): text
+            for key, text in await db.execute(
+                select(Card.id, Card.attributes[resolved.location]).where(
+                    Card.id == any_(literal(selected, ARRAY(UUID())))
+                )
+            )
+        }
     gazetteer = await asyncio.to_thread(default_gazetteer)
     sized = resolved.size is not None
     placed, unplaced, no_location = place_cards(
@@ -565,6 +589,7 @@ class MapAccess:
                 allowed = await _visible_ids(
                     self.db, tree, resolved, self.scope, self.user, datetime.now(UTC).date()
                 )
+                await _load_names(self.db, tree, allowed)
                 self.paths[key] = _canonical_paths(tree, query.card_type, allowed)
             return config["beneath"] in self.paths[key]
         except (DashboardQueryError, ValidationError, KeyError):

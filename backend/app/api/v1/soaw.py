@@ -815,6 +815,7 @@ async def duplicate_soaw(
     The copy keeps the initiative, sections and document information. It starts
     without a parent, version history, signatories or review outcome.
     """
+    await PermissionService.require_permission(db, user, "soaw.view")
     await PermissionService.require_permission(db, user, "soaw.manage")
     s = await _get_soaw(db, soaw_id)
     await require_row_card_readable(

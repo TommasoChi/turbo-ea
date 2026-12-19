@@ -131,6 +131,7 @@ O painel não oferece ações. As entradas não podem ser editadas nem excluída
 | `no_subject` | O provedor de identidade não devolveu nenhum identificador de sujeito |
 | `local_account` | Uma conta local com palavra-passe já usa esse e-mail |
 | `no_account` | Não existe nenhuma conta e as contas não são criadas automaticamente |
+| `default_role_unavailable` | Não existe nenhum papel elegível disponível para atribuição automática. Verifique o papel predefinido e Viewer nas definições de papéis. |
 | `exchange_failed` | O provedor de identidade não concluiu o início de sessão |
 | `unauthenticated` | O proxy reverso não autenticou o pedido |
 | `identity_rejected` | A identidade encaminhada foi rejeitada (domínio ou e-mail não verificado) |

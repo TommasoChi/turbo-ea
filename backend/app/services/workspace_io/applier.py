@@ -93,6 +93,7 @@ from app.services.card_write_service import lock_bo_relation_writes
 from app.services.licensing_migration import LICENSING_TYPES, MODEL_KEY, without_model_field
 from app.services.lifecycle import normalize_relation_lifecycle
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
+from app.services.permission_service import permissions_allow_automatic_role
 from app.services.principle_service import ensure_principle_references
 from app.services.relation_orientation import oriented
 from app.services.retired_application_fields import (
@@ -2152,7 +2153,7 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
             if (
                 viewer
                 and not viewer.is_archived
-                and not (viewer.permissions or {}).get("*")
+                and permissions_allow_automatic_role(viewer.permissions)
                 and not any(role.is_default and not role.is_archived for role in existing_rows)
             ):
                 viewer.is_default = True
@@ -2592,7 +2593,9 @@ async def _apply_users(
             continue
         role = row.get("role")
         if role not in valid_roles:
-            if "viewer" not in valid_roles or (valid_roles["viewer"] or {}).get("*"):
+            if "viewer" not in valid_roles or not permissions_allow_automatic_role(
+                valid_roles["viewer"]
+            ):
                 sr.conflict += 1
                 sr.errors.append(
                     f"Users: {email!r} has no active requested role and Viewer is unavailable"

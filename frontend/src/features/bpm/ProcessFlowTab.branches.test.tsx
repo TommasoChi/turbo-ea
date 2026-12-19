@@ -592,6 +592,17 @@ describe("ProcessFlowTab published actions", () => {
       }
     });
 
+    it.each(["not-a-color", CARD_TYPE_COLORS.Application])("uses validated background-color in print legend and SVG: %s", async (color) => {
+      withMetamodel(METAMODEL_TYPES().map((type) => type.key === "Application" ? { ...type, color } : type));
+      const user = await renderPublished();
+      await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
+      await waitFor(() => expect(written).toContain("<svg>generated</svg>"));
+      const legend = betweenDiagramAndFooter(written);
+      expect(legend).toContain(`background-color:${CARD_TYPE_COLORS.Application}`);
+      expect(legend).not.toContain('style="background:');
+      expect(written).not.toContain("not-a-color");
+    });
+
     it("writes a printable page with the rendered diagram and wires its buttons", async () => {
       const user = await renderPublished();
       await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
@@ -711,9 +722,9 @@ describe("ProcessFlowTab published actions", () => {
       const legend = written.slice(written.indexOf('<div class="legend">'));
       expect(legend.slice(0, legend.indexOf("</div>") + 6)).toBe(
         '<div class="legend">' +
-          `<span class="legend-item"><span class="legend-dot" style="background:${CARD_TYPE_COLORS.Application}"></span>Application</span>` +
-          `<span class="legend-item"><span class="legend-dot" style="background:${CARD_TYPE_COLORS.DataObject}"></span>Data Object</span>` +
-          `<span class="legend-item"><span class="legend-dot" style="background:${CARD_TYPE_COLORS.ITComponent}"></span>IT Component</span>` +
+          `<span class="legend-item"><span class="legend-dot" style="background-color:${CARD_TYPE_COLORS.Application}"></span>Application</span>` +
+          `<span class="legend-item"><span class="legend-dot" style="background-color:${CARD_TYPE_COLORS.DataObject}"></span>Data Object</span>` +
+          `<span class="legend-item"><span class="legend-dot" style="background-color:${CARD_TYPE_COLORS.ITComponent}"></span>IT Component</span>` +
           "</div>",
       );
       // A browser drops backgrounds when printing unless told to keep them.
@@ -732,7 +743,7 @@ describe("ProcessFlowTab published actions", () => {
       await waitFor(() => expect(written).toContain('<div class="legend">'));
       const legend = written.slice(written.indexOf('<div class="legend">'));
       expect(legend).toContain(
-        '<span class="legend-dot" style="background:&quot;&gt;&lt;b&gt;x&lt;/b&gt;"></span>' +
+        `<span class="legend-dot" style="background-color:${CARD_TYPE_COLORS.Application}"></span>` +
           "&lt;img src=x onerror=alert(1)&gt;</span>",
       );
       expect(written).not.toContain("<img src=x");

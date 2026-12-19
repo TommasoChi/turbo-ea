@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Public Draw.io links withhold drawings whose pages cannot be checked for private metadata.
 - Spreadsheet previews check archive metadata before reading sheets in a background worker. MCP limits sheet names and error details.
 - SVG previews use an isolated image source. PDFs over 300 pages remain available for download without opening a preview.
+- Draw.io offers local drafts only to the account that saved them. Copying a Statement of Architecture Work requires both read and manage permissions.
+- The sign-in audit log records the initial role of new federated users and distinguishes an unavailable default role from a missing account.
 
 ## [2.247.2] - 2026-12-19
 

@@ -131,6 +131,7 @@ Panelet har ingen handlinger. Poster kan hverken redigeres eller slettes.
 | `no_subject` | Identitetsudbyderen returnerede intet subjekt-id |
 | `local_account` | En lokal adgangskodekonto bruger allerede den e-mail |
 | `no_account` | Der findes ingen konto, og konti oprettes ikke automatisk |
+| `default_role_unavailable` | Ingen egnet rolle er tilgængelig til automatisk tildeling. Kontrollér standardrollen og Viewer i rolleindstillingerne. |
 | `exchange_failed` | Identitetsudbyderen fuldførte ikke login |
 | `unauthenticated` | Den omvendte proxy godkendte ikke anmodningen |
 | `identity_rejected` | Den videresendte identitet blev afvist (domæne eller ubekræftet e-mail) |

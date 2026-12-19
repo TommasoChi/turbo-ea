@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPartialDraft, isRestorableDraft, pageCount, pageModelXml } from "./diagramDraft";
+import { discardDiagramDraft, isPartialDraft, isRestorableDraft, pageCount, pageModelXml } from "./diagramDraft";
 
 /** What the pinned DrawIO's Save posts for a two-page diagram: pretty-printed,
  *  uncompressed, with the view offset on each model. */
@@ -258,5 +258,21 @@ describe("pageModelXml picks a page", () => {
       '<mxfile><diagram id="p1" name="Page-1"><mxGraphModel grid="1"/></diagram>' +
       '<diagram name="No id"><mxGraphModel grid="2"/></diagram></mxfile>';
     expect(pageModelXml(xml, null)).toBe('<mxGraphModel grid="1"/>');
+  });
+});
+
+
+describe("discardDiagramDraft ownership", () => {
+  it("discards only the named owner's entry and preserves unowned legacy data", () => {
+    const own = "turbo-ea-diagram-draft-v2-user%3AA:diagram%3A1";
+    const other = "turbo-ea-diagram-draft-v2-user%3AB:diagram%3A1";
+    const legacy = "turbo-ea-diagram-draft-diagram:1";
+    try {
+      for (const key of [own, other, legacy]) localStorage.setItem(key, "unsaved");
+      discardDiagramDraft("diagram:1", "user:A");
+      expect(localStorage.getItem(own)).toBeNull();
+      expect(localStorage.getItem(other)).toBe("unsaved");
+      expect(localStorage.getItem(legacy)).toBe("unsaved");
+    } finally { for (const key of [own, other, legacy]) localStorage.removeItem(key); }
   });
 });

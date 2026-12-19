@@ -131,6 +131,7 @@ The drawer has no actions. Entries cannot be edited or deleted.
 | `no_subject` | The identity provider returned no subject identifier |
 | `local_account` | A local password account already uses that email |
 | `no_account` | No account exists and accounts are not created automatically |
+| `default_role_unavailable` | No eligible role is available for automatic assignment. Check the default role and Viewer in the role settings. |
 | `exchange_failed` | The identity provider did not complete the sign-in |
 | `unauthenticated` | The reverse proxy did not authenticate the request |
 | `identity_rejected` | The forwarded identity was rejected (domain or unverified email) |

@@ -9,7 +9,7 @@ self.onmessage = async (event: MessageEvent<{ blob: Blob; index: number }>) => {
     const signature = await blob.slice(0, 8).arrayBuffer();
     // One sentinel byte preserves the existing truncated-CSV indication.
     const source = isWorkbookContainer(signature) ? blob : blob.slice(0, MAX_DELIMITED_BYTES + 1);
-    const result = readSheetPreview(await source.arrayBuffer(), index);
+    const result = await readSheetPreview(await source.arrayBuffer(), index);
     self.postMessage({ result });
   } catch {
     self.postMessage({ failed: true });
