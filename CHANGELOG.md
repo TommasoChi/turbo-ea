@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A to-do on a card you are not allowed to read no longer carries the link to that card.
 
+## [2.247.3] - 2026-12-19
+
+### Security
+
+- The public-portal sign-in protects its round trip with a cryptographically random value even when the site is served over plain HTTP.
+- Public portals, published diagrams and their sign-in keep the portal or diagram name from the address inside its own path, so a tampered link cannot send a request to another page of the site.
+- The backend and MCP images install their locked Python libraries only from prebuilt packages, so no library setup script runs during the build.
+
 ## [2.247.2] - 2026-12-19
 
 ### Security

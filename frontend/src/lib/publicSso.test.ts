@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   buildAuthorizeUrl,
   encodeState,
+  newNonce,
   parsePublicSsoMessage,
   parseState,
   PUBLIC_SSO_MESSAGE_TYPE,
@@ -45,6 +46,33 @@ describe("buildAuthorizeUrl", () => {
   it("is null when the gate config is incomplete", () => {
     expect(buildAuthorizeUrl({ ...SSO, client_id: "" }, STATE)).toBeNull();
     expect(buildAuthorizeUrl({ ...SSO, authorization_endpoint: undefined }, STATE)).toBeNull();
+  });
+});
+
+describe("newNonce", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("returns randomUUID's value when the browser has it", () => {
+    vi.stubGlobal("crypto", {
+      randomUUID: () => "uuid-1",
+      getRandomValues: vi.fn(),
+    });
+    expect(newNonce()).toBe("uuid-1");
+  });
+
+  it("falls back to getRandomValues (32 hex chars), never Math.random, without randomUUID", () => {
+    const getRandomValues = vi.fn((a: Uint8Array) => {
+      a.fill(0xab);
+      return a;
+    });
+    vi.stubGlobal("crypto", { getRandomValues });
+    const random = vi.spyOn(Math, "random");
+    expect(newNonce()).toBe("ab".repeat(16));
+    expect(getRandomValues).toHaveBeenCalledOnce();
+    expect(random).not.toHaveBeenCalled();
   });
 });
 

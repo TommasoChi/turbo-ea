@@ -116,12 +116,12 @@ export default function PublicDiagramPage() {
       try {
         // The gate is always public: it says which access mode applies and,
         // for SSO, how to start the IdP redirect.
-        const g = await publicGet<DiagramGate>(`/diagrams/public/${slug}/gate`);
+        const g = await publicGet<DiagramGate>(`/diagrams/public/${encodeURIComponent(slug)}/gate`);
         if (cancelled) return;
         setGate(g);
 
         try {
-          const d = await publicGet<PublicDiagram>(`/diagrams/public/${slug}`);
+          const d = await publicGet<PublicDiagram>(`/diagrams/public/${encodeURIComponent(slug)}`);
           if (cancelled) return;
           setDiagram(d);
           sessionStorage.removeItem(silentKey);
@@ -219,11 +219,11 @@ export default function PublicDiagramPage() {
       }
       (async () => {
         try {
-          await publicPost(`/diagrams/public/${slug}/sso/callback`, {
+          await publicPost(`/diagrams/public/${encodeURIComponent(slug)}/sso/callback`, {
             code: msg.code,
             redirect_uri: `${window.location.origin}${PUBLIC_SSO_CALLBACK_PATH}`,
           });
-          const d = await publicGet<PublicDiagram>(`/diagrams/public/${slug}`);
+          const d = await publicGet<PublicDiagram>(`/diagrams/public/${encodeURIComponent(slug)}`);
           setDiagram(d);
           setLocked(false);
         } catch (e) {
@@ -358,7 +358,7 @@ export default function PublicDiagramPage() {
                 partition, so this frame stays locked — the copy says so. */}
             <Button
               component="a"
-              href={`/embed/diagram/${slug}`}
+              href={`/embed/diagram/${encodeURIComponent(slug)}`}
               target="_blank"
               rel="noopener"
               variant="outlined"
