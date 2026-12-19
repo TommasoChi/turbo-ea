@@ -21,7 +21,7 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv export --locked --no-dev --no-emit-project --format requirements-txt \
         -o /tmp/requirements.txt && \
-    pip install --no-cache-dir --prefix=/install --require-hashes -r /tmp/requirements.txt && \
+    pip install --no-cache-dir --prefix=/install --only-binary :all: --require-hashes -r /tmp/requirements.txt && \
     rm /tmp/requirements.txt
 
 COPY VERSION ./VERSION
@@ -1061,7 +1061,7 @@ COPY mcp-server/ ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv export --locked --no-dev --no-emit-project --format requirements-txt \
         -o /tmp/requirements.txt && \
-    pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt && \
+    pip install --no-cache-dir --only-binary :all: --require-hashes -r /tmp/requirements.txt && \
     rm /tmp/requirements.txt && \
     pip install --no-cache-dir --no-deps . && \
     pip check && \

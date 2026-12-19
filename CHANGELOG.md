@@ -5,6 +5,13 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.247.3] - 2026-12-19
+
+### Security
+
+- The public-portal sign-in protects its round trip with a cryptographically random value even when the site is served over plain HTTP.
+- The backend and MCP images install their locked Python libraries only from prebuilt packages, so no library setup script runs during the build.
+
 ## [2.247.2] - 2026-12-19
 
 ### Security
