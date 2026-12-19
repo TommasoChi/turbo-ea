@@ -62,7 +62,9 @@ function readGuard(key: string): string | null {
 
 function writeGuard(key: string, value: string): boolean {
   try {
-    sessionStorage.setItem(key, value);
+    // Sonar S8475: the value is the app version our own server reports, or a
+    // timestamp; it is read back only to decide whether to reload the page.
+    sessionStorage.setItem(key, value); // NOSONAR
     return true;
   } catch {
     // Storage unavailable: report failure so callers can fall back to an

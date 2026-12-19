@@ -847,7 +847,7 @@ async def apply_responses(
             continue
         except Exception:
             await savepoint.rollback()
-            logger.exception("Applying survey response %s failed", rid_str)
+            logger.exception("Applying survey response %s failed", rid)
             errors.append({"response_id": rid_str, "error": UNEXPECTED_APPLY_ERROR})
             continue
         await savepoint.commit()

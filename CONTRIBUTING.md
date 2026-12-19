@@ -433,14 +433,17 @@ lines are killed. The existing code is measured by the separate
 through its job summary and the **Mutation survivors (nightly)** issue. See
 [Mutation testing](#mutation-testing) below.
 
-The three security jobs **block**: `Backend Security Scan` (pip-audit) and
-`Frontend Security Scan` (audit-ci) fail on any open advisory in a production
-dependency, and `Secret Scan` (gitleaks) fails on a credential anywhere in the
+The three security jobs **block**: `Backend Security Scan` (pip-audit, on the
+versions locked in `backend/uv.lock`) and `Frontend Security Scan` (audit-ci)
+fail on any open advisory in a production dependency, and `Secret Scan` (gitleaks) fails on a credential anywhere in the
 commit range. They ran as informational (`continue-on-error`) until 2.154.0;
 they no longer do. An advisory with no upstream fix is allowlisted with a
 dated rationale — `.github/audit-ci.jsonc` for npm, the `--ignore-vuln`
 comment in `ci.yml` for pip — and a false positive of the secret scan is
-allowlisted by exact value in `.gitleaks.toml`. The full picture is in
+allowlisted by exact value in `.gitleaks.toml`. After changing a Python
+dependency in `backend/pyproject.toml` or `mcp-server/pyproject.toml`, run
+`./scripts/lock-deps.sh` and commit the `uv.lock` files, or `Backend Security
+Scan` and `MCP Server Tests` fail. The full picture is in
 [`.github/SECURITY_PIPELINE.md`](.github/SECURITY_PIPELINE.md).
 
 Also enable, under **Settings > Code security**, GitHub's own **secret

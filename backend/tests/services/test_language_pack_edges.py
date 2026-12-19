@@ -279,7 +279,7 @@ class TestValidatePackEdges:
             {"namespace": "nav", "key": "nope.nope", "reason": "unknown_key"},
         ]
 
-    @pytest.mark.parametrize("key", ["", "a\ud800", "a‮b", "a\x00"])
+    @pytest.mark.parametrize("key", ["", "a\ud800", "a\u202eb", "a\x00"])
     def test_bad_keys(self, cat, key):
         problems = lp.validate_pack({**HEADER, "strings": {"common": {key: "x"}}}, cat)
         assert problems == [{"namespace": "common", "key": key, "reason": "bad_key"}]
@@ -313,11 +313,11 @@ class TestMain:
         assert "1 strings checked, 0 problem(s)" in capsys.readouterr().out
 
     def test_a_forging_key_is_printed_escaped(self, tmp_path, capsys):
-        path = self._write(tmp_path, {"common": {"a‮b": "x", "שלום": "x"}})
+        path = self._write(tmp_path, {"common": {"a\u202eb": "x", "שלום": "x"}})
         assert lp.main(["validate", str(path), "--english", str(EN_DIR)]) == 1
         out = capsys.readouterr().out
         assert '"a\\u202eb"' in out
-        assert "‮" not in out
+        assert "\u202e" not in out
         assert '"\\u05e9\\u05dc\\u05d5\\u05dd"' in out
 
     def test_a_file_that_is_not_an_object_counts_no_strings(self, tmp_path, capsys):

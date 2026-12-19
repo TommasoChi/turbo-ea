@@ -25,7 +25,8 @@ from defusedxml.ElementTree import fromstring
 ARCHI_NS = "{http://www.archimatetool.com/archimate}"
 XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
 
-EXCHANGE_NS = "http://www.opengroup.org/xsd/archimate/3.0/"
+# Sonar S5332: this is the name of the ArchiMate XML namespace, not a connection.
+EXCHANGE_NS = "http://www.opengroup.org/xsd/archimate/3.0/"  # NOSONAR
 XSI_URI = "http://www.w3.org/2001/XMLSchema-instance"
 
 _RELATIONSHIP_SUFFIX_RE = re.compile(r"Relationship$")
@@ -179,11 +180,13 @@ def _main() -> None:
     parser.add_argument("output", nargs="?", help="Output Exchange XML file (default: stdout)")
     args = parser.parse_args()
 
-    with open(args.input, encoding="utf-8") as f:
+    # Sonar S8707: the two paths are the arguments of a command a developer
+    # runs by hand to convert a file; no request reaches it.
+    with open(args.input, encoding="utf-8") as f:  # NOSONAR
         exchange_xml = convert_archi_native_to_exchange(f.read())
 
     if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
+        with open(args.output, "w", encoding="utf-8") as f:  # NOSONAR
             f.write(exchange_xml)
     else:
         sys.stdout.write(exchange_xml)

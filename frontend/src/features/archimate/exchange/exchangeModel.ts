@@ -4,7 +4,8 @@ import type { SyncLink, NativeNodeAppearance, NativeConnectionAppearance } from 
 import type { ElementType } from "../taxonomy/elements";
 import type { AccessType, RelationshipType } from "../taxonomy/relationships";
 
-export const EXCHANGE_NS = "http://www.opengroup.org/xsd/archimate/3.0/";
+// Sonar S5332: this is the name of the ArchiMate XML namespace, not a connection.
+export const EXCHANGE_NS = "http://www.opengroup.org/xsd/archimate/3.0/"; // NOSONAR
 /** `diagrams.data.format` of an ArchiMate diagram (backend ARCHIMATE_FORMAT). */
 export const ARCHIMATE_FORMAT = "archimate-exchange-3.1";
 export const CARD_ID_DEFINITION = "propid-turboea-cardId";

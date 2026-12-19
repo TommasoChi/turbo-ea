@@ -954,6 +954,61 @@ class TestApplyResponses:
         assert ev.data["survey_name"]
         assert ev.data["respondent_id"] == str(member.id)
 
+    async def test_unexpected_apply_failure_logs_the_canonical_id_not_the_raw_one(
+        self, client, db, survey_env, monkeypatch, caplog
+    ):
+        """The log must not echo the raw id the client sent.
+
+        ``uuid.UUID`` drops a leading newline only when 32 characters remain, so the raw form
+        that parses is ``"\\n" + hex[1:]`` of an id whose first hex digit is ``0``; the
+        response is re-keyed to such an id.
+        """
+        from sqlalchemy import update
+
+        from app.models.survey import SurveyResponse
+        from app.services import survey_apply
+
+        admin = survey_env["admin"]
+        member = survey_env["member"]
+        card = survey_env["card"]
+
+        survey = await _create_draft_survey(client, admin)
+        survey_id = survey["id"]
+        await client.post(f"/api/v1/surveys/{survey_id}/send", headers=auth_headers(admin))
+        submit_resp = await client.post(
+            f"/api/v1/surveys/{survey_id}/respond/{card.id}",
+            json={"responses": {"costTotalAnnual": {"new_value": 75000, "confirmed": False}}},
+            headers=auth_headers(member),
+        )
+        rid = uuid.UUID("0" + uuid.uuid4().hex[1:])
+        await db.execute(
+            update(SurveyResponse)
+            .where(SurveyResponse.id == uuid.UUID(submit_resp.json()["response_id"]))
+            .values(id=rid)
+        )
+        await db.flush()
+        raw_id = "\n" + rid.hex[1:]
+        assert uuid.UUID(raw_id) == rid
+
+        async def boom(*_args, **_kwargs):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(survey_apply, "apply_response", boom)
+
+        with caplog.at_level("ERROR"):
+            apply_resp = await client.post(
+                f"/api/v1/surveys/{survey_id}/apply",
+                json={"response_ids": [raw_id]},
+                headers=auth_headers(admin),
+            )
+        assert apply_resp.status_code == 200
+        assert apply_resp.json()["applied"] == 0
+
+        messages = [r.getMessage() for r in caplog.records if "Applying survey response" in r.msg]
+        assert messages, "the failure was not logged"
+        assert all("\n" not in m for m in messages)
+        assert any(str(rid) in m for m in messages)
+
     async def test_apply_already_applied_returns_error(self, client, db, survey_env):
         """Applying an already-applied response returns an error in the errors list."""
         admin = survey_env["admin"]

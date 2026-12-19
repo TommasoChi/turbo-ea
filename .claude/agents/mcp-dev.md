@@ -37,6 +37,9 @@ Follow the existing SDK and project conventions when a generic example differs.
   `python -m pip install -e ".[dev]"` when needed. Run `python -m pytest <affected test paths>`,
   `ruff format --check .`, `ruff check .` and `vulture` in sequence. Inspect warnings, fix issues
   introduced by your changes and explain any false positives. Repeat affected checks after fixes.
+- After changing a dependency in `mcp-server/pyproject.toml`, run `./scripts/lock-deps.sh` from the
+  repository root (it needs `uv`) and report `mcp-server/uv.lock` among the changed files: the image
+  installs from the lock, and MCP Server Tests fails when the two disagree.
 - Keep the protected instance and real data out of all tests. Request independent review from
   the caller. Address every review finding, including minor ones, then return the evidence.
 

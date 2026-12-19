@@ -323,8 +323,12 @@ Pop-Location
 
 The development dependencies are in `backend/pyproject.toml`, section `[project.optional-dependencies] dev`:
 `pytest` (below 9.2), `pytest-asyncio`, `pytest-cov`, `pytest-xdist`, `mutmut` (pinned version), `httpx`,
-`ruff` (pinned version), `vulture` (pinned version), `pip-audit`, `pip-tools`, `mypy`. `mutmut`, `ruff`
+`ruff` (pinned version), `vulture` (pinned version), `pip-audit`, `mypy`. `mutmut`, `ruff`
 and `vulture` are pinned on purpose: do not upgrade them on your own.
+
+After changing a dependency in `backend/pyproject.toml` or `mcp-server/pyproject.toml`, run
+`./scripts/lock-deps.sh` (or `make lock-deps`) and commit the two `uv.lock` files: the images install
+from them, and CI fails when they disagree.
 
 CI installs these dependencies fresh on every run, so a venv left alone falls behind it, and
 `python -m mypy app/` then reports errors CI does not see. Before running mypy, bring the venv level

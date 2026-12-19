@@ -55,7 +55,9 @@ def _send_sync(
             # and the smtp_tls flag only governs the STARTTLS upgrade path.
             server: smtplib.SMTP = smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port)
         else:
-            server = smtplib.SMTP(cfg.smtp_host, cfg.smtp_port)
+            # Sonar S5332: the connection is upgraded with STARTTLS right below unless
+            # the admin switched TLS off for a relay that does not support it.
+            server = smtplib.SMTP(cfg.smtp_host, cfg.smtp_port)  # NOSONAR
             if cfg.smtp_tls:
                 server.starttls()
         # starttls() resets the EHLO state; re-EHLO so AUTH is accepted. On the

@@ -1,16 +1,28 @@
 ARG APP_UID=1000
 ARG APP_GID=1000
 
+# uv only turns uv.lock into the list pip installs from. It is mounted into the
+# two install steps below and never copied into an image.
+FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
+
+
 FROM python:3.12-alpine AS backend-build
 
 RUN apk add --no-cache gcc musl-dev
 
 WORKDIR /app
 
-COPY backend/pyproject.toml ./
-RUN mkdir -p app && touch app/__init__.py && \
-    pip install --no-cache-dir --prefix=/install . && \
-    rm -rf app
+# Every runtime dependency comes from uv.lock: one exact version each, and pip
+# refuses a download whose hash is not the one listed. `--locked` fails the
+# build when pyproject.toml changed and the lock was not regenerated (`uv lock`,
+# from backend/). Dependabot keeps the lock current. The lock does not cover
+# build tools: `pip install .` below fetches setuptools without a hash check.
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    uv export --locked --no-dev --no-emit-project --format requirements-txt \
+        -o /tmp/requirements.txt && \
+    pip install --no-cache-dir --prefix=/install --require-hashes -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt
 
 COPY VERSION ./VERSION
 # The changelog ships with the backend so the "what's new after an upgrade"
@@ -22,7 +34,11 @@ COPY CHANGELOG.md ./CHANGELOG.md
 # GeoNames city list is CC BY 4.0, which asks for the credit to travel with it).
 COPY THIRD-PARTY-NOTICES.md ./THIRD-PARTY-NOTICES.md
 COPY backend/ ./
-RUN pip install --no-cache-dir --no-deps --prefix=/install .
+# `pip check` fails the build when the installed set does not satisfy
+# pyproject.toml, so an image never ships missing a dependency. The path is
+# asked of Python, so the check still reads /install after a base image bump.
+RUN pip install --no-cache-dir --no-deps --prefix=/install . && \
+    PYTHONPATH="$(python -c 'import sysconfig; print(sysconfig.get_path("purelib", vars={"base": "/install"}))')" pip check
 # The English UI strings: custom languages (services/language_pack.py) diff,
 # validate and export against them, so the backend needs its own copy.
 COPY frontend/src/i18n/locales/en/ ./i18n/en/
@@ -93,6 +109,9 @@ FROM postgres:18-alpine AS db
 ARG APP_UID
 ARG APP_GID
 
+# Sonar S2612: /var/run/postgresql holds the PostgreSQL socket and the
+# container runs as one user only; the official image is wider (3777).
+# NOSONAR
 RUN apk upgrade --no-cache && \
     apk add --no-cache shadow && \
     groupmod -g ${APP_GID} postgres && \
@@ -118,7 +137,8 @@ FROM node:24-alpine AS frontend-build
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json frontend/xlsx-0.20.3.tgz ./
-RUN npm ci
+# No install scripts: a dependency's own script never runs during the build.
+RUN npm ci --ignore-scripts
 COPY VERSION ./VERSION
 COPY frontend/ ./
 # The Vite/tsc build outgrows Node's default heap in a container.
@@ -1042,7 +1062,16 @@ COPY mcp-server/ ./
 # the former `--upgrade 'pip>=26.1'` step is gone. `python -m ensurepip`
 # restores pip for debugging.
 # Same self-verifying `import pip` check as the backend stage — see there.
-RUN pip install --no-cache-dir . && \
+# Runtime dependencies come from uv.lock (exact versions, checked hashes), as
+# in the backend stage, build tools excepted; `--locked` fails the build on a
+# stale lock, `pip check` on a missing dependency.
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    uv export --locked --no-dev --no-emit-project --format requirements-txt \
+        -o /tmp/requirements.txt && \
+    pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt && \
+    pip install --no-cache-dir --no-deps . && \
+    pip check && \
     { python -m pip uninstall -y pip 2>/dev/null || true; } && \
     find /usr/local/lib -maxdepth 3 \( -name 'pip' -o -name 'pip-*.dist-info' \) \
         -prune -exec rm -rf {} + && \

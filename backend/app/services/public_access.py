@@ -75,7 +75,9 @@ def set_access_cookie(
     embed cannot. That is logged, since nothing else would say why.
     """
     if cross_site and not secure:
-        logger.warning(
+        # Sonar S5145: path ends with the slug of a published diagram, which the
+        # server generated itself, so it cannot carry a line break into the log.
+        logger.warning(  # NOSONAR
             "Cross-site session cookie requested over plain HTTP for %s; falling back to "
             "SameSite=Lax. An SSO-gated diagram embedded in another site needs HTTPS.",
             path,
