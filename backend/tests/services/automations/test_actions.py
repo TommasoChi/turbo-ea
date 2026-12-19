@@ -254,6 +254,71 @@ async def test_create_related_card_dry_run_names_the_card_without_an_id(db, worl
     assert (await db.execute(select(Card).where(Card.name == "Server"))).first() is None
 
 
+def _related(name="Server", card_type="ITComponent", relation="app_to_itc") -> dict:
+    return {
+        "kind": "create_related_card",
+        "card_type": card_type,
+        "name_template": name,
+        "relation_type": relation,
+    }
+
+
+async def test_a_refused_relation_leaves_no_orphan_card(db, world):
+    card = await create_card(db, name="Billing")
+    error = await _refusal(_related("Orphan", "ITComponent", "app_to_app"), await _ctx(card))
+    assert error.code == "invalid_relation_endpoints"
+    assert (await db.execute(select(Card).where(Card.name == "Orphan"))).first() is None
+    assert (await db.execute(select(Relation))).first() is None
+
+
+async def test_a_dry_run_refuses_a_relation_the_real_run_would_refuse(db, world):
+    card = await create_card(db, name="Billing")
+    ctx = await _ctx(card, dry_run=True)
+    with pytest.raises(actions.ActionError) as caught:
+        await actions.execute(_related("Orphan", "ITComponent", "app_to_app"), ctx)
+    assert caught.value.code == "invalid_relation_endpoints"
+
+
+async def test_a_second_run_does_not_create_the_related_card_again(db, world):
+    card = await create_card(db, name="Billing")
+    first_ctx = await _ctx(card)
+    await _run(_related(), first_ctx)
+    again_ctx = await _ctx(card)
+    result = await _run(_related(), again_ctx)
+    cards = (await db.execute(select(Card).where(Card.name == "Server"))).scalars().all()
+    assert len(cards) == 1 and len((await db.execute(select(Relation))).scalars().all()) == 1
+    assert result.code == "related_card_exists"
+    assert result.refs == [{"id": str(cards[0].id), "name": "Server", "type": "ITComponent"}]
+    assert again_ctx.counters == {}
+
+
+async def test_a_dry_run_says_the_related_card_exists_already(db, world):
+    card = await create_card(db, name="Billing")
+    await _run(_related(), await _ctx(card))
+    result = await actions.execute(_related(), await _ctx(card, dry_run=True))
+    assert result.code == "related_card_exists"
+    assert len((await db.execute(select(Card).where(Card.name == "Server"))).scalars().all()) == 1
+
+
+async def test_a_card_of_that_name_linked_to_another_card_is_not_the_subjects(db, world):
+    card = await create_card(db, name="Billing")
+    other = await create_card(db, name="Other")
+    stray = await create_card(db, card_type="ITComponent", name="Server")
+    await create_relation(db, type_key="app_to_itc", source_id=other.id, target_id=stray.id)
+    error = await _refusal(_related(), await _ctx(card))
+    assert error.code == "sibling_name_conflict"  # not mistaken for the subject's own
+
+
+async def test_an_archived_related_card_does_not_count_as_existing(db, world):
+    card = await create_card(db, name="Billing")
+    await _run(_related(), await _ctx(card))
+    made = (await db.execute(select(Card).where(Card.name == "Server"))).scalar_one()
+    made.status = "ARCHIVED"
+    await db.flush()
+    again = await _run(_related(), await _ctx(card))
+    assert again.code == "related_card_created"
+
+
 async def test_create_related_card_refuses_an_empty_name(db, world):
     card = await create_card(db)
     action = {

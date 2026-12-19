@@ -107,7 +107,9 @@ class JobOut(JobStarted):
 
 class JobBusyBody(BaseModel):
     error: Literal["job_busy"] = "job_busy"
-    job_id: str
+    #: The running job's id when the caller started it; null for another person's job or a
+    #: scheduled scan, which the caller cannot follow.
+    job_id: str | None
     job_kind: str
 
 

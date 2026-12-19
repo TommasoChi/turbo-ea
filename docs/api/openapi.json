@@ -11956,8 +11956,15 @@
             "type": "string"
           },
           "job_id": {
-            "title": "Job Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
           },
           "job_kind": {
             "title": "Job Kind",

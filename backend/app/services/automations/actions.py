@@ -387,10 +387,12 @@ async def act_set_tags(a: dict, ctx: RunContext) -> ActionResult:
 
 
 def _relation_ends(ctx: RunContext, relation_type: str, other: str) -> tuple[str, str]:
+    return (ctx.card_id, other) if _subject_is_source(ctx, relation_type) else (other, ctx.card_id)
+
+
+def _subject_is_source(ctx: RunContext, relation_type: str) -> bool:
     rt = ctx.mm.relation_types.get(relation_type) or {}
-    if rt.get("source") == ctx.card.get("type"):
-        return ctx.card_id, other
-    return other, ctx.card_id
+    return rt.get("source") == ctx.card.get("type")
 
 
 async def act_create_related_card(a: dict, ctx: RunContext) -> ActionResult:
@@ -398,27 +400,24 @@ async def act_create_related_card(a: dict, ctx: RunContext) -> ActionResult:
     if not name:
         raise ActionError("name_empty")
     description = await ctx.render(a.get("description_template"))
-    created = await gateway.create_card(
+    created, is_new = await gateway.create_related_card(
+        subject_id=ctx.card_id,
+        subject_is_source=_subject_is_source(ctx, a["relation_type"]),
+        relation_type=a["relation_type"],
         type=a["card_type"],
         name=name,
         subtype=a.get("subtype") or None,
         description=description or None,
         dry_run=ctx.dry_run,
     )
+    params = {"relation_type": a["relation_type"]}
+    if not is_new:
+        ref = _ref(created.id, created.name, created.type)
+        return ActionResult("create_related_card", "related_card_exists", refs=[ref], params=params)
     ctx.count("cards_created")
-    if not ctx.dry_run:
-        src, tgt = _relation_ends(ctx, a["relation_type"], created.id)
-        await gateway.upsert_relation(
-            type=a["relation_type"], source_id=src, target_id=tgt, dry_run=False
-        )
     ctx.count("relations_created")
     ref = _ref("" if ctx.dry_run else created.id, created.name, created.type)
-    return ActionResult(
-        "create_related_card",
-        "related_card_created",
-        refs=[ref],
-        params={"relation_type": a["relation_type"]},
-    )
+    return ActionResult("create_related_card", "related_card_created", refs=[ref], params=params)
 
 
 async def act_link_relation(a: dict, ctx: RunContext) -> ActionResult:

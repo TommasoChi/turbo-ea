@@ -240,6 +240,23 @@ async def close_run(
     )
 
 
+async def fail_interrupted_runs(db: AsyncSession) -> int:
+    """Close the runs still ``running`` as failed, and mark their rules failed: a run lives in
+    this process only, so one that is open at start-up was cut off by the restart. Returns how
+    many were closed."""
+    closed = await db.execute(
+        update(AutomationRun)
+        .where(AutomationRun.state == "running")
+        .values(state="failed", error="unexpected_error", finished_at=datetime.now(UTC))
+        .returning(AutomationRun.rule_id)
+        .execution_options(synchronize_session=False)
+    )
+    rule_ids = list(closed.scalars())
+    for rule_id in set(rule_ids):
+        await stamp_rule_outcome(db, rule_id, "failed")
+    return len(rule_ids)
+
+
 async def delete_run(db: AsyncSession, run_id: uuid.UUID | str) -> None:
     """Drop a run that never executed, so the log records only what happened."""
     await db.execute(

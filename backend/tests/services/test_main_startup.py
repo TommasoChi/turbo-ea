@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -430,6 +431,8 @@ async def quiet_lifespan(monkeypatch):
     monkeypatch.setattr(main, "_auto_configure_ai", AsyncMock())
     mark_interrupted = AsyncMock()
     monkeypatch.setattr(main, "_mark_interrupted_translation_jobs", mark_interrupted)
+    mark_runs = AsyncMock()
+    monkeypatch.setattr(main, "_mark_interrupted_automation_runs", mark_runs)
     for name in (
         "_purge_archived_cards_loop",
         "_purge_mutation_batches_loop",
@@ -458,6 +461,7 @@ async def quiet_lifespan(monkeypatch):
         one_shots=one_shots,
         mp=monkeypatch,
         mark_interrupted=mark_interrupted,
+        mark_runs=mark_runs,
     )
 
 
@@ -465,6 +469,12 @@ class TestLifespan:
     async def test_marks_interrupted_translation_jobs_once_at_startup(self, quiet_lifespan):
         async with main.lifespan(main.app):
             quiet_lifespan.mark_interrupted.assert_awaited_once_with()
+
+    async def test_fails_the_automation_runs_a_restart_cut_off_before_the_scheduler_starts(
+        self, quiet_lifespan
+    ):
+        async with main.lifespan(main.app):
+            quiet_lifespan.mark_runs.assert_awaited_once_with()
 
     async def test_starts_every_task_and_cancels_them_on_shutdown(self, quiet_lifespan):
         async with main.lifespan(main.app):
@@ -515,3 +525,32 @@ class TestLifespan:
                 pass
         assert "Using default SECRET_KEY" in caplog.text
         assert main._migrate_and_seed.await_count == 1
+
+
+async def test_the_startup_step_fails_the_automation_runs_a_restart_cut_off(
+    db, patched_async_session
+):
+    from app.services.automations import repository as automations_repo
+
+    rule = await automations_repo.insert_rule(
+        db,
+        data={
+            "name": "R",
+            "description": "",
+            "subject_type": "Application",
+            "enabled": True,
+            "definition": {},
+        },
+        user_id=None,
+    )
+    run_id = await automations_repo.open_run(
+        db,
+        rule_id=rule["id"],
+        execution_id=uuid.uuid4(),
+        subject_id=None,
+        subject_type=None,
+        subject_name=None,
+        trigger_kind="schedule",
+    )
+    await main._mark_interrupted_automation_runs()
+    assert (await automations_repo.get_run(db, run_id))["state"] == "failed"

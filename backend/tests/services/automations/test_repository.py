@@ -393,3 +393,27 @@ async def test_release_clear_and_lookup_of_holds(db):
     assert await repo.clear_holds(db, r1["id"]) == 1
     assert await repo.held_subject_ids(db, r1["id"]) == set()
     assert await repo.holding_rule_ids(db, c1.id) == {r2["id"]}
+
+
+async def test_fail_interrupted_runs_closes_the_running_ones_and_marks_their_rules(db):
+    cut = await repo.insert_rule(db, data=_data("Cut"), user_id=None)
+    fine = await repo.insert_rule(db, data=_data("Fine"), user_id=None)
+    running = await repo.open_run(
+        db,
+        rule_id=cut["id"],
+        execution_id=uuid.uuid4(),
+        subject_id=None,
+        subject_type=None,
+        subject_name=None,
+        trigger_kind="schedule",
+    )
+    done = await _run(db, fine["id"], state="done")
+    assert await repo.fail_interrupted_runs(db) == 1
+    closed = await repo.get_run(db, running)
+    assert (closed["state"], closed["error"]) == ("failed", "unexpected_error")
+    assert closed["finished_at"] is not None
+    assert (await repo.get_run(db, done))["state"] == "done"
+    got = await repo.get_rule(db, cut["id"])
+    assert got["last_outcome"] == "failed" and got["last_run_at"] is not None
+    assert (await repo.get_rule(db, fine["id"]))["last_outcome"] is None
+    assert await repo.fail_interrupted_runs(db) == 0

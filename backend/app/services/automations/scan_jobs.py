@@ -27,10 +27,11 @@ _TRIGGER_KINDS = {KIND_TEST_RUN: "test_run", KIND_RUN: "run_now"}
 _tasks: dict[str, asyncio.Task] = {}
 
 
-def reserve(rule: dict, *, kind: str, slot: str, owner: str, rule_id: str = "") -> jobs.Job:
-    """Take the slot of a scan of ``rule`` for ``owner`` without starting it; ``rule_id`` is empty
-    for a draft that was never saved. Raises :class:`jobs.JobBusy` when the slot is taken. A
-    reserved job that is never launched must be failed (``jobs.registry.fail``)."""
+def reserve(rule: dict, *, kind: str, slot: str, owner: str | None, rule_id: str = "") -> jobs.Job:
+    """Take the slot of a scan of ``rule`` for ``owner`` (none: the scheduler) without starting
+    it; ``rule_id`` is empty for a draft that was never saved. Raises :class:`jobs.JobBusy` when
+    the slot is taken. A reserved job that is never launched must be failed
+    (``jobs.registry.fail``)."""
     return jobs.registry.start(
         rule_id,
         kind,

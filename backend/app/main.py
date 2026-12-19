@@ -1306,6 +1306,15 @@ async def _mark_interrupted_translation_jobs() -> None:
             await db.commit()
 
 
+async def _mark_interrupted_automation_runs() -> None:
+    from app.database import async_session
+    from app.services.automations import repository
+
+    async with async_session() as db:
+        if await repository.fail_interrupted_runs(db):
+            await db.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # ── C2: Refuse startup with default secret key in non-development envs ──
@@ -1328,6 +1337,9 @@ async def lifespan(app: FastAPI):
     # A custom-language AI translation job lives in this process only: one
     # still marked running after a restart was cut off.
     await _mark_interrupted_translation_jobs()
+
+    # An Automations run lives in this process only: one still running was cut off.
+    await _mark_interrupted_automation_runs()
 
     # Auto-configure bundled Ollama AI when AI_AUTO_CONFIGURE=true
     ollama_task = None

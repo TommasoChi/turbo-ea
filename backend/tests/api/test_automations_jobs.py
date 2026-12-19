@@ -584,6 +584,40 @@ async def test_run_now_while_the_rule_is_running_is_409_and_logs_one_start(
     await scan_jobs.wait(first.json()["job_id"])
 
 
+async def _busy_detail(client, world, rule, who, *, held_by):
+    """The 409 body ``who`` gets from Run now while ``held_by`` (a user id, or none for the
+    scheduler) holds the rule's slot."""
+    job = scan_jobs.reserve(
+        rule, kind=scan_jobs.KIND_RUN, slot=rule["id"], owner=held_by, rule_id=rule["id"]
+    )
+    resp = await client.post(f"{URL}/rules/{rule['id']}/run", json={}, headers=world.headers[who])
+    jobs.registry.finish(job.id, {})
+    assert resp.status_code == 409
+    return job, resp.json()["detail"]
+
+
+async def test_run_now_during_a_scheduled_scan_is_409_without_a_job_to_follow(client, world):
+    rule = await make_rule(client, world, enabled=True)
+    _, detail = await _busy_detail(client, world, rule, "admin", held_by=None)
+    assert detail == {"error": "job_busy", "job_id": None, "job_kind": "run"}
+
+
+async def test_run_now_names_the_callers_own_running_job(client, world):
+    rule = await make_rule(client, world, enabled=True)
+    job, detail = await _busy_detail(
+        client, world, rule, "admin", held_by=str(world.users["admin"].id)
+    )
+    assert detail["job_id"] == job.id
+
+
+async def test_run_now_does_not_hand_out_another_persons_job(client, world):
+    rule = await make_rule(client, world, enabled=True)
+    _, detail = await _busy_detail(
+        client, world, rule, "admin", held_by=str(world.users["granter"].id)
+    )
+    assert detail["job_id"] is None
+
+
 async def test_a_run_that_cannot_be_recorded_fails_its_job_and_frees_the_slot(
     client, world, db, monkeypatch
 ):

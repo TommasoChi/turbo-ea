@@ -48,7 +48,14 @@ def build_metamodel(
             for f in section.get("fields") or []
             if f.get("key") and f.get("type")
         }
+        options = {
+            f["key"]: [{"key": o["key"]} for o in f.get("options") or [] if o.get("key")]
+            for section in ct.get("fields_schema") or []
+            for f in section.get("fields") or []
+            if f.get("key") and f.get("options")
+        }
         types[ct["key"]] = {
+            "options": options,
             "subtypes": [s.get("key") for s in (ct.get("subtypes") or []) if s.get("key")],
             "fields": fields,
             "cost_fields": frozenset(ct.get("cost_fields") or ()),

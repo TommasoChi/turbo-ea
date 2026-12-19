@@ -922,6 +922,87 @@ async def test_a_rename_during_a_scan_does_not_run_a_card_twice(db, world, monke
     assert len(names) == 5
 
 
+async def test_a_rename_during_a_scan_skips_no_card(db, world, monkeypatch):
+    monkeypatch.setattr(engine, "PAGE_SIZE", 2)
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        once=False,
+        actions_=[{"kind": "set_name", "template": "Z-", "mode": "prefix"}],
+    )
+    await _cards(db, 5)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    names = sorted(c.name for c in (await db.execute(select(Card))).scalars().all())
+    assert names == [f"Z-Card {i:02d}" for i in range(5)]
+    assert result.scanned == 5
+
+
+async def test_a_scan_that_archives_cards_acts_on_every_page(db, world, monkeypatch):
+    monkeypatch.setattr(engine, "PAGE_SIZE", 2)
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        once=False,
+        actions_=[{"kind": "archive_card", "confirm": True}],
+    )
+    cards = await _cards(db, 5)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    states = {c.status for c in (await db.execute(select(Card))).scalars().all()}
+    assert (states, result.scanned, result.fired) == ({"ARCHIVED"}, 5, 5)
+    assert len(cards) == 5
+
+
+async def test_a_card_that_cannot_be_read_fails_alone_and_the_scan_goes_on(
+    db, world, monkeypatch, caplog
+):
+    rule = await _rule(db, trigger="schedule", once=False)
+    await _cards(db, 3)
+    real = engine.build_subject
+
+    async def build(card, **kwargs):
+        if card.name == "Card 01":
+            raise RuntimeError("unreadable")
+        return await real(card, **kwargs)
+
+    monkeypatch.setattr(engine, "build_subject", build)
+    with caplog.at_level(logging.ERROR, logger="app.services.automations"):
+        result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.scanned, result.fired, result.failed) == (3, 2, 1)
+    assert "unreadable" in caplog.text
+
+
+async def test_a_run_that_crashes_outside_its_actions_fails_alone(db, world, monkeypatch):
+    rule = await _rule(db, trigger="schedule", once=False)
+    await _cards(db, 3)
+    real = engine.run_rule
+
+    async def run(rule, subject, **kwargs):
+        if subject.card["name"] == "Card 00":
+            raise TypeError("'<' not supported")
+        return await real(rule, subject, **kwargs)
+
+    monkeypatch.setattr(engine, "run_rule", run)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.scanned, result.fired, result.failed) == (3, 2, 1)
+
+
+async def test_a_scan_ends_cleanly_when_its_rule_is_deleted_midway(db, world, monkeypatch):
+    rule = await _rule(db, trigger="schedule", once=False)
+    await _cards(db, 4)
+    real_open, calls = repo.open_run, []
+
+    async def open_run(db_, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            await repo.delete_rule(db_, rule["id"])
+            raise RuntimeError("the rule is gone")
+        return await real_open(db_, **kwargs)
+
+    monkeypatch.setattr(repo, "open_run", open_run)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.scanned, len(calls)) == (2, 2)  # the other two cards were never touched
+
+
 async def test_a_run_that_writes_more_than_its_actions_rotates_the_batch_early(
     db, world, monkeypatch
 ):
@@ -956,7 +1037,7 @@ async def test_a_progress_callback_that_raises_does_not_stop_the_scan(db, world,
     assert "progress callback failed" in caplog.text
 
 
-async def test_a_crash_mid_scan_still_closes_the_batch(db, world, monkeypatch):
+async def test_a_crash_in_one_card_still_closes_the_batch(db, world, monkeypatch):
     rule = await _rule(db, trigger="schedule")
     await _cards(db, 2)
     real = engine.run_rule
@@ -969,6 +1050,26 @@ async def test_a_crash_mid_scan_still_closes_the_batch(db, world, monkeypatch):
         return await real(*args, **kwargs)
 
     monkeypatch.setattr(engine, "run_rule", crash_on_second)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.fired, result.failed) == (1, 1)
+    batches = list((await db.execute(select(MutationBatch))).scalars().all())
+    assert len(batches) == 1 and batches[0].committed_at is not None
+
+
+async def test_a_crash_reading_the_next_page_still_closes_the_batch(db, world, monkeypatch):
+    monkeypatch.setattr(engine, "PAGE_SIZE", 1)
+    rule = await _rule(db, trigger="schedule")
+    await _cards(db, 2)
+    real = gateway.search_cards
+    calls = []
+
+    async def search(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("crash")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(gateway, "search_cards", search)
     with pytest.raises(RuntimeError):
         await engine.scan(rule, trigger_kind="schedule")
     batches = list((await db.execute(select(MutationBatch))).scalars().all())

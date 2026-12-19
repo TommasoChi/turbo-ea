@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 from app.database import async_session
 
-from . import cron, engine, repository
+from . import cron, engine, jobs, repository, scan_jobs
 
 logger = logging.getLogger("app.services.automations")
 
@@ -23,6 +23,9 @@ _RECONCILED_TRIGGERS = ("card.created", "card.updated")
 _last_fired: dict[str, str] = {}
 #: The last minute a tick evaluated; a tick that ran long leaves minutes the next one makes up.
 _last_checked: datetime | None = None
+#: Rules whose due scan found the rule already being scanned: tried again at every tick until
+#: the slot is free, so a once-a-day rule is not lost.
+_deferred: set[str] = set()
 MAX_CATCH_UP = timedelta(hours=24)
 
 
@@ -86,21 +89,44 @@ async def tick(now_utc: datetime) -> None:
     now = now_utc.replace(second=0, microsecond=0)
     if _last_checked is None or now > _last_checked:
         _last_checked = now
-    for stale in set(_last_fired) - {str(r["id"]) for r in rules}:
+    ids = {str(r["id"]) for r in rules}
+    for stale in set(_last_fired) - ids:
         del _last_fired[stale]
-    for rule in due.values():
-        kind = (rule["definition"].get("trigger") or {}).get("kind")
-        try:
-            result = await engine.scan(
-                rule, trigger_kind="schedule" if kind == "schedule" else "reconcile"
-            )
-            logger.info(
-                "Rule %s scanned %s, matched %s, fired %s, released %s",
-                rule["name"],
-                result.scanned,
-                result.matched,
-                result.fired,
-                result.released,
-            )
-        except Exception:
-            logger.exception("Scheduled scan failed for rule %s", rule["id"])
+    _deferred.intersection_update(ids)
+    for rule in rules:
+        if str(rule["id"]) in _deferred:
+            due.setdefault(str(rule["id"]), rule)
+    for rule_id, rule in due.items():
+        await _scan_unless_busy(rule_id, rule)
+
+
+async def _scan_unless_busy(rule_id: str, rule: dict) -> None:
+    """Scan under the rule's job slot, the one Run now takes, so the two never run together. A
+    busy slot defers the scan to the next tick."""
+    kind = (rule["definition"].get("trigger") or {}).get("kind")
+    try:
+        job = scan_jobs.reserve(
+            rule, kind=scan_jobs.KIND_RUN, slot=rule_id, owner=None, rule_id=rule_id
+        )
+    except jobs.JobBusy:
+        _deferred.add(rule_id)
+        logger.info("Rule %s is being scanned already; its scheduled scan waits", rule["name"])
+        return
+    _deferred.discard(rule_id)
+    try:
+        result = await engine.scan(
+            rule, trigger_kind="schedule" if kind == "schedule" else "reconcile"
+        )
+    except Exception:
+        logger.exception("Scheduled scan failed for rule %s", rule_id)
+        jobs.registry.fail(job.id, "scan_failed")
+        return
+    jobs.registry.finish(job.id, result.as_dict())
+    logger.info(
+        "Rule %s scanned %s, matched %s, fired %s, released %s",
+        rule["name"],
+        result.scanned,
+        result.matched,
+        result.fired,
+        result.released,
+    )

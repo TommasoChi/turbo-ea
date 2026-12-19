@@ -20,7 +20,13 @@ from tests.api.automations_support import (  # noqa: F401 - fixtures
     rule_body,
     stakeholder_actions,
 )
-from tests.conftest import auth_headers, create_card, create_role, create_user
+from tests.conftest import (
+    auth_headers,
+    create_card,
+    create_card_type,
+    create_role,
+    create_user,
+)
 
 URL = "/api/v1/automations"
 PROBLEMS_ONLY = ["actions_required"]
@@ -66,6 +72,35 @@ async def test_vocabulary_lists_fields_and_actions(client, world):
     kinds = {a["kind"] for a in body["actions"]}
     assert "set_field" in kinds and "assign_stakeholder" not in kinds  # the viewer cannot grant
     assert "attributes.notes" in {f["path"] for f in body["fields"]}
+
+
+async def test_vocabulary_gives_a_select_field_its_option_keys(client, world, db):
+    await create_card_type(
+        db,
+        key="Server",
+        label="Server",
+        fields_schema=[
+            {
+                "section": "Hosting",
+                "fields": [
+                    {
+                        "key": "hosting",
+                        "type": "single_select",
+                        "label": "Hosting",
+                        "options": [{"key": "cloud", "label": "Cloud"}, {"key": "onprem"}],
+                    }
+                ],
+            }
+        ],
+    )
+    from app.services.automations import subjects
+
+    subjects.invalidate_snapshot()
+    resp = await client.get(
+        f"{URL}/vocabulary", params={"type": "Server"}, headers=world.headers["viewer"]
+    )
+    field = next(f for f in resp.json()["fields"] if f["path"] == "attributes.hosting")
+    assert field["options"] == [{"key": "cloud"}, {"key": "onprem"}]
 
 
 async def test_vocabulary_offers_stakeholder_actions_to_a_role_granter(client, world):

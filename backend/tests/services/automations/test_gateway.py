@@ -748,6 +748,26 @@ async def test_update_risk_changes_every_field_and_never_the_status(db, env, del
     assert [c["notif_type"] for c in delivered] == ["risk_assigned"]
 
 
+async def test_update_risk_locks_the_risk_row_before_it_reads_it(db, env):
+    from sqlalchemy import event as sa_event
+
+    _, risk = await _risk(db)
+    statements: list[str] = []
+    bind = db.sync_session.get_bind()
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    sa_event.listen(bind, "before_cursor_execute", record)
+    try:
+        async with gateway.batch(RULE, label="t"):
+            await gateway.update_risk(risk.id, title="Renamed", dry_run=False)
+    finally:
+        sa_event.remove(bind, "before_cursor_execute", record)
+    reads = [q for q in statements if "FROM risks" in q and q.lstrip().startswith("SELECT")]
+    assert reads and reads[0].rstrip().endswith("FOR UPDATE")
+
+
 async def test_update_risk_leaves_unspecified_fields(db, env):
     _, risk = await _risk(db)
     async with gateway.batch(RULE, label="t"):
@@ -1993,3 +2013,15 @@ async def test_create_decision_real_run_needs_a_batch_and_names_its_rule(db, env
             rule_id="ignored",
         )
     assert out.attributes["automation"]["rule_id"] == "rule-1"
+
+
+async def test_search_cards_after_a_cursor_starts_behind_it_whatever_the_page(db, env):
+    for name in ("A", "B", "C", "D"):
+        await create_card(db, name=name)
+    first = await gateway.search_cards("Application", page=1, page_size=2)
+    last = first.items[-1]
+    rest = await gateway.search_cards(
+        "Application", page=7, page_size=2, after=(last.name, last.id)
+    )
+    assert [c.name for c in rest.items] == ["C", "D"]
+    assert rest.total == 4

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.services.automations import engine, schedule
+from app.services.automations import engine, jobs, scan_jobs, schedule
 from app.services.automations import repository as repo
 
 AT_NOON = datetime(2026, 12, 18, 12, 30, tzinfo=UTC)
@@ -28,10 +28,14 @@ def _rule(rule_id, kind, *, cron=None, reconcile=None, enabled=True):
 @pytest.fixture(autouse=True)
 def _clean_fired():
     schedule._last_fired.clear()
+    schedule._deferred.clear()
     schedule._last_checked = None
+    jobs.registry._jobs.clear()
     yield
     schedule._last_fired.clear()
+    schedule._deferred.clear()
     schedule._last_checked = None
+    jobs.registry._jobs.clear()
 
 
 def _ids(rules):
@@ -220,3 +224,74 @@ def test_minutes_to_check_start_at_the_next_one_and_are_capped_at_a_day():
     week = schedule.minutes_to_check(AT_NOON.replace(day=11), AT_NOON)
     assert len(week) == 1440
     assert week[-1] == AT_NOON
+
+
+async def test_a_scheduled_scan_holds_the_rules_job_slot_while_it_runs(
+    db, rules_in_db, monkeypatch
+):
+    rule = await _insert(db, "Every minute", "schedule", cron="* * * * *")
+    during: list[jobs.Job] = []
+
+    async def fake_scan(rule, *, trigger_kind):
+        during.extend(jobs.registry.running())
+        return engine.ScanResult(execution_id="x")
+
+    monkeypatch.setattr(engine, "scan", fake_scan)
+    await schedule.tick(AT_NOON)
+    assert [(j.slot, j.kind, j.owner) for j in during] == [(str(rule["id"]), "run", None)]
+    assert jobs.registry.running() == []
+    (job,) = jobs.registry._jobs.values()
+    assert job.state == "done"
+
+
+async def test_a_scheduled_scan_that_raises_frees_the_slot(db, rules_in_db, monkeypatch):
+    await _insert(db, "Every minute", "schedule", cron="* * * * *")
+
+    async def fake_scan(rule, *, trigger_kind):
+        raise RuntimeError("scan blew up")
+
+    monkeypatch.setattr(engine, "scan", fake_scan)
+    await schedule.tick(AT_NOON)
+    assert jobs.registry.running() == []
+    (job,) = jobs.registry._jobs.values()
+    assert (job.state, job.error) == ("failed", "scan_failed")
+
+
+async def test_a_tick_skips_a_rule_that_is_being_scanned_and_scans_it_when_the_slot_frees(
+    db, rules_in_db, monkeypatch
+):
+    rule = await _insert(db, "Daily", "schedule", cron="30 12 * * *")
+    calls: list[str] = []
+
+    async def fake_scan(rule, *, trigger_kind):
+        calls.append(rule["id"])
+        return engine.ScanResult(execution_id="x")
+
+    monkeypatch.setattr(engine, "scan", fake_scan)
+    held = scan_jobs.reserve(rule, kind=scan_jobs.KIND_RUN, slot=str(rule["id"]), owner="a-person")
+    await schedule.tick(AT_NOON)
+    assert calls == []  # the slot was taken: nothing runs beside the other scan
+    await schedule.tick(AT_NOON.replace(minute=31))
+    assert calls == []  # still taken
+    jobs.registry.finish(held.id, {})
+    await schedule.tick(AT_NOON.replace(minute=32))  # not due again today, but it was skipped
+    assert calls == [rule["id"]]
+    await schedule.tick(AT_NOON.replace(minute=33))
+    assert calls == [rule["id"]]  # and only once
+
+
+async def test_a_deleted_rule_is_not_scanned_after_it_was_deferred(db, rules_in_db, monkeypatch):
+    rule = await _insert(db, "Daily", "schedule", cron="30 12 * * *")
+    calls: list[str] = []
+
+    async def fake_scan(rule, *, trigger_kind):
+        calls.append(rule["id"])
+        return engine.ScanResult(execution_id="x")
+
+    monkeypatch.setattr(engine, "scan", fake_scan)
+    held = scan_jobs.reserve(rule, kind=scan_jobs.KIND_RUN, slot=str(rule["id"]), owner="p")
+    await schedule.tick(AT_NOON)
+    jobs.registry.finish(held.id, {})
+    await repo.delete_rule(db, rule["id"])
+    await schedule.tick(AT_NOON.replace(minute=31))
+    assert calls == [] and schedule._deferred == set()

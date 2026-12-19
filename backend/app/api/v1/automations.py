@@ -320,10 +320,13 @@ async def clear_rule_holds(
 # ── Test runs and Run now: background jobs ──────────────────────────────────
 
 
-def _job_busy(job_id: str) -> HTTPException:
+def _job_busy(job_id: str, user: User) -> HTTPException:
     running = jobs.registry.get(job_id)
     kind = running.kind if running else scan_jobs.KIND_TEST_RUN
-    return HTTPException(409, detail={"error": "job_busy", "job_id": job_id, "job_kind": kind})
+    own = running is not None and running.owner == str(user.id)
+    return HTTPException(
+        409, detail={"error": "job_busy", "job_id": job_id if own else None, "job_kind": kind}
+    )
 
 
 def _started(job: jobs.Job) -> dict[str, str]:
@@ -334,7 +337,7 @@ def _start_job(rule: dict, user: User, scope: CardReadScope, **options: Any) -> 
     try:
         return scan_jobs.start(rule, owner=str(user.id), scope=scope, **options)
     except jobs.JobBusy as e:
-        raise _job_busy(e.job_id) from None
+        raise _job_busy(e.job_id, user) from None
 
 
 @router.post(
@@ -438,7 +441,7 @@ async def run_rule_now(
             rule_id=str(rule_id),
         )
     except jobs.JobBusy as e:
-        raise _job_busy(e.job_id) from None
+        raise _job_busy(e.job_id, user) from None
     try:
         card_type = await audit_labels.card_type_label(db, row["subject_type"])
         await _record(

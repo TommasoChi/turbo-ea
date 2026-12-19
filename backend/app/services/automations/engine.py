@@ -389,29 +389,43 @@ async def _card_subjects(
     need: set[str],
     cap: int,
     scope: CardReadScope | None,
-) -> AsyncIterator[tuple[int, int, conditions.Subject]]:
+) -> AsyncIterator[tuple[int, int, conditions.Subject | None]]:
     """Every active card of the rule's type, a page at a time, as ``(page, total, subject)``:
-    ``total`` is the number of cards there are. Stops after ``cap`` cards."""
+    ``total`` is the number of cards there were at the start; the subject is ``None`` for a card
+    that could not be read. Pages follow a ``(name, id)``
+    cursor, not an offset, so the scan's own archives and renames skip no card. Stops after
+    ``cap`` cards."""
     page = 1
     seen: set[str] = set()
+    after: tuple[str, str] | None = None
+    total = 0
     while True:
         result = await gateway.search_cards(
-            definition["subject_type"], page=page, page_size=PAGE_SIZE, scope=scope
+            definition["subject_type"], page=page, page_size=PAGE_SIZE, scope=scope, after=after
         )
         if not result.items:
             return
+        # The count of the first page: the actions archive cards, which must not shrink it.
+        total = total or result.total
         eol = await fetch_eol([c.id for c in result.items]) if "eol" in need else None
         for card in result.items:
-            # Paging is by offset over names: a rule that renames cards moves them onto a
-            # later page, where they must not run twice.
+            # A rename moves a card behind the cursor's name onto a later page, where it must
+            # not run twice.
             if card.id in seen:
                 continue
             if len(seen) >= cap:
                 return
             seen.add(card.id)
-            yield page, result.total, await build_subject(card, need=need, eol=eol, scope=scope)
-        if len(result.items) < PAGE_SIZE or page * PAGE_SIZE >= result.total:
+            try:
+                subject = await build_subject(card, need=need, eol=eol, scope=scope)
+            except Exception:  # noqa: BLE001 - one unreadable card must not end the scan
+                logger.exception("Scan could not read card %s", card.id)
+                subject = None
+            yield page, total, subject
+        if len(result.items) < PAGE_SIZE:
             return
+        last = result.items[-1]
+        after = (last.name, last.id)
         page += 1
 
 
@@ -496,17 +510,29 @@ async def scan(
             definition, need=requirements(definition), cap=cap, scope=scope
         ):
             result.scanned += 1
-            outcome = await run_rule(
-                rule,
-                subject,
-                trigger_kind=trigger_kind,
-                execution_id=result.execution_id,
-                dry_run=dry_run,
-                force=force,
-                batch=None if dry_run else batches,
-                held=held,
-                in_scan=True,
-            )
+            if subject is None:
+                result.failed += 1
+                continue
+            try:
+                outcome = await run_rule(
+                    rule,
+                    subject,
+                    trigger_kind=trigger_kind,
+                    execution_id=result.execution_id,
+                    dry_run=dry_run,
+                    force=force,
+                    batch=None if dry_run else batches,
+                    held=held,
+                    in_scan=True,
+                )
+            except Exception:  # noqa: BLE001 - one card's crash must not end the scan
+                logger.exception(
+                    "Scan of rule %s failed on card %s", rule["id"], subject.card["id"]
+                )
+                result.failed += 1
+                if await _store(repository.get_rule, rule["id"]) is None:
+                    break  # the rule was deleted mid-scan: nothing is left to run
+                continue
             _tally(result, outcome, held, batches)
             if outcome.matched and len(result.reports) < REPORT_LIMIT:
                 result.reports.append(outcome.as_dict())

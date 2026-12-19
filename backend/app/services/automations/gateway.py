@@ -38,7 +38,7 @@ from datetime import date
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -471,30 +471,32 @@ async def get_cards(
 
 
 async def search_cards(
-    card_type: str, *, page: int, page_size: int, scope: CardReadScope | None = None
+    card_type: str,
+    *,
+    page: int,
+    page_size: int,
+    scope: CardReadScope | None = None,
+    after: tuple[str, str] | None = None,
 ) -> CardPage:
     """Active cards of ``card_type``, by name then id. A hidden type has none.
-    ``scope`` narrows the page and the total to what a person may read."""
+    ``scope`` narrows the page and the total to what a person may read. ``after`` is the
+    ``(name, id)`` of the last card of the previous page: the page then starts behind it
+    (``page`` is ignored), so a caller whose own writes archive or rename cards never skips
+    one, as an offset would. ``total`` still counts every match."""
     page = max(1, int(page))
     page_size = min(MAX_PAGE_SIZE, max(1, int(page_size)))
     where = [Card.type == card_type, Card.status == "ACTIVE", Card.type.not_in(_hidden_types())]
     if scope is not None:
         where.extend(scope.where(Card, mode="module"))
+    page_query = select(Card).where(*where).order_by(Card.name.asc(), Card.id.asc())
+    after_id = _uuid(after[1]) if after else None
+    if after and after_id is not None:
+        page_query = page_query.where(tuple_(Card.name, Card.id) > (after[0], after_id))
+    else:
+        page_query = page_query.offset((page - 1) * page_size)
     async with async_session() as db:
         total = (await db.execute(select(func.count(Card.id)).where(*where))).scalar() or 0
-        rows = (
-            (
-                await db.execute(
-                    select(Card)
-                    .where(*where)
-                    .order_by(Card.name.asc(), Card.id.asc())
-                    .offset((page - 1) * page_size)
-                    .limit(page_size)
-                )
-            )
-            .scalars()
-            .all()
-        )
+        rows = (await db.execute(page_query.limit(page_size))).scalars().all()
         return CardPage(
             items=tuple(_card_data(c) for c in rows),
             total=int(total),
@@ -958,6 +960,89 @@ async def archive_card(card_id: str, *, cascade_children: bool, dry_run: bool) -
     await _write(op, dry_run=dry_run)
 
 
+async def _check_relation_ends(db: AsyncSession, type_key: str, a: Card, b: Card) -> None:
+    rt = (
+        await db.execute(select(RelationType).where(RelationType.key == type_key))
+    ).scalar_one_or_none()
+    if rt is None or rt.is_hidden:
+        raise Refused("unknown_relation_type", f"Unknown relation type {type_key!r}")
+    if {a.type, b.type} != {rt.source_type_key, rt.target_type_key}:
+        raise Refused(
+            "invalid_relation_endpoints",
+            f"{type_key} links {rt.source_type_key} to {rt.target_type_key}, "
+            f"not {a.type} to {b.type}",
+        )
+
+
+async def create_related_card(
+    *,
+    subject_id: str,
+    subject_is_source: bool,
+    relation_type: str,
+    type: str,  # noqa: A002 - mirrors POST /cards
+    name: str,
+    subtype: str | None = None,
+    description: str | None = None,
+    dry_run: bool,
+) -> tuple[CardData, bool]:
+    """A card of ``type`` related to the subject, as ``(card, created)`` — in ONE transaction, so
+    a refused relation takes the new card with it. When the subject already has ``relation_type``
+    to an active card of ``type`` named ``name``, that card is returned and nothing is written."""
+    subject = _required_uuid(subject_id, "subject_id")
+
+    async def op(db: AsyncSession, pending: list[dict]) -> tuple[CardData, bool]:
+        mine, theirs = (Relation.source_id, Relation.target_id)
+        if not subject_is_source:
+            mine, theirs = theirs, mine
+        other = aliased(Card)
+        found = (
+            await db.execute(
+                select(other)
+                .join(Relation, theirs == other.id)
+                .where(
+                    mine == subject,
+                    Relation.type == relation_type,
+                    lifecycle_in_effect_sql(Relation),
+                    other.type == type,
+                    other.status == "ACTIVE",
+                    other.name == name,
+                )
+                .order_by(other.created_at.asc(), other.id.asc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if found is not None:
+            return _card_data(found), False
+        # A savepoint: a refused relation takes the new card with it, whoever owns the session.
+        async with db.begin_nested():
+            card = await card_write_service.create_card(
+                db,
+                _actor(),
+                type_key=type,
+                name=name,
+                subtype=subtype,
+                description=description,
+                dry_run=dry_run,
+            )
+            await _check_relation_ends(db, relation_type, await _card(db, subject), card)
+            src, tgt = (subject, card.id) if subject_is_source else (card.id, subject)
+            await card_write_service.upsert_relation(
+                db,
+                _actor(),
+                type_key=relation_type,
+                source_id=src,
+                target_id=tgt,
+                dry_run=dry_run,
+            )
+        await db.refresh(card)
+        if not dry_run:
+            _wrote()
+            _wrote()
+        return _card_data(card), True
+
+    return await _write(op, dry_run=dry_run)
+
+
 async def upsert_relation(
     *,
     type: str,  # noqa: A002 - mirrors POST /relations
@@ -977,19 +1062,7 @@ async def upsert_relation(
         raise Refused("invalid_lifecycle", str(e)) from e
 
     async def op(db: AsyncSession, pending: list[dict]) -> RelationData:
-        a = await _card(db, src)
-        b = await _card(db, tgt)
-        rt = (
-            await db.execute(select(RelationType).where(RelationType.key == type))
-        ).scalar_one_or_none()
-        if rt is None or rt.is_hidden:
-            raise Refused("unknown_relation_type", f"Unknown relation type {type!r}")
-        if {a.type, b.type} != {rt.source_type_key, rt.target_type_key}:
-            raise Refused(
-                "invalid_relation_endpoints",
-                f"{type} links {rt.source_type_key} to {rt.target_type_key}, "
-                f"not {a.type} to {b.type}",
-            )
+        await _check_relation_ends(db, type, await _card(db, src), await _card(db, tgt))
         rel, reused, changed = await card_write_service.upsert_relation(
             db,
             _actor(),
@@ -1333,7 +1406,10 @@ async def update_risk(
     target = _date(target_resolution_date)
 
     async def op(db: AsyncSession, pending: list[dict]) -> RiskData:
-        risk = (await db.execute(select(Risk).where(Risk.id == rid))).scalar_one_or_none()
+        # Locked: two runs at once would both see no owner to-do and each create one.
+        risk = (
+            await db.execute(select(Risk).where(Risk.id == rid).with_for_update())
+        ).scalar_one_or_none()
         if risk is None:
             raise Refused("not_found", f"Risk {risk_id} not found")
         if risk.source_type != "automation":
