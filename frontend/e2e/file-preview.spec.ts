@@ -438,60 +438,62 @@ test("removed attachment cannot reopen cached preview and disappears after reloa
   await expect(page.getByRole("button", { name: file.name, exact: true })).toHaveCount(0);
 });
 
-test("closing a delayed preview and opening another ignores the obsolete response", async ({
-  page,
-  preview,
-}) => {
-  const slow = await preview.upload(
-    `slow-${randomUUID()}.txt`,
-    Buffer.from("Synthetic obsolete bytes"),
-  );
-  const current = await preview.upload(
-    `current-${randomUUID()}.txt`,
-    Buffer.from("Synthetic current bytes"),
-  );
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    started = resolve;
-  });
-  let finished!: () => void;
-  const settled = new Promise<void>((resolve) => {
-    finished = resolve;
-  });
-  await page.route(`**${slow.path}`, async (route) => {
-    const response = await route.fetch();
-    started();
-    await gate;
+for (const extension of ["txt", "csv"] as const) {
+  test(`closing a delayed ${extension} preview and opening another ignores the obsolete response`, async ({
+    page,
+    preview,
+  }) => {
+    const slow = await preview.upload(
+      `slow-${randomUUID()}.${extension}`,
+      Buffer.from("Synthetic obsolete bytes"),
+    );
+    const current = await preview.upload(
+      `current-${randomUUID()}.${extension}`,
+      Buffer.from("Synthetic current bytes"),
+    );
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let finished!: () => void;
+    const settled = new Promise<void>((resolve) => {
+      finished = resolve;
+    });
+    await page.route(`**${slow.path}`, async (route) => {
+      const response = await route.fetch();
+      started();
+      await gate;
+      try {
+        await route.fulfill({ response });
+      } finally {
+        finished();
+      }
+    });
     try {
-      await route.fulfill({ response });
+      await openSurface(page, preview, "card");
+      await openPreview(page, slow);
+      await pending;
+      await expect(dialogFor(page, slow).getByRole("progressbar")).toBeVisible();
+      await page.keyboard.press("Escape");
+      const dialog = await openPreview(page, current);
+      await expect(dialog.getByText(current.bytes.toString(), { exact: true })).toBeVisible();
+      release();
+      await settled;
+      await expect(dialog.getByText(current.bytes.toString(), { exact: true })).toBeVisible();
+      await expect(dialog.getByText(slow.bytes.toString(), { exact: true })).toHaveCount(0);
+      await expectDownload(page, current, () =>
+        dialog.getByRole("button", { name: t("common:filePreview.download"), exact: true }).click(),
+      );
     } finally {
-      finished();
+      release();
+      await page.unroute(`**${slow.path}`);
     }
   });
-  try {
-    await openSurface(page, preview, "card");
-    await openPreview(page, slow);
-    await pending;
-    await expect(dialogFor(page, slow).getByRole("progressbar")).toBeVisible();
-    await page.keyboard.press("Escape");
-    const dialog = await openPreview(page, current);
-    await expect(dialog.getByText(current.bytes.toString(), { exact: true })).toBeVisible();
-    release();
-    await settled;
-    await expect(dialog.getByText(current.bytes.toString(), { exact: true })).toBeVisible();
-    await expect(dialog.getByText(slow.bytes.toString(), { exact: true })).toHaveCount(0);
-    await expectDownload(page, current, () =>
-      dialog.getByRole("button", { name: t("common:filePreview.download"), exact: true }).click(),
-    );
-  } finally {
-    release();
-    await page.unroute(`**${slow.path}`);
-  }
-});
+}
 
 test("text is visibly truncated at 1 MiB while download keeps every byte", async ({
   page,
@@ -551,30 +553,100 @@ test("CSV decoding stops at 8 MiB and warns while download keeps every byte", as
   );
 });
 
-test("spreadsheet tabs switch locally between synthetic sheets", async ({ page, preview }) => {
-  const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Synthetic first sheet"]]), "First");
-  XLSX.utils.book_append_sheet(
-    book,
-    XLSX.utils.aoa_to_sheet([["Synthetic second sheet"]]),
-    "Second",
-  );
-  const file = await preview.upload(
-    `sheets-${randomUUID()}.xlsx`,
-    XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
-  );
+test("CSV renders synthetic cells through the real preview and keeps its download intact", async ({ page, preview }, testInfo) => {
+  const workers: string[] = [];
+  const external: string[] = [];
+  const blockedFonts: string[] = [];
+  const origin = new URL(BASE_URL).origin;
+  const fontStylesheets = new Set([
+    "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200",
+    "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap",
+  ]);
+  page.on("worker", (worker) => workers.push(worker.url()));
+  await page.context().route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (["http:", "https:"].includes(url.protocol) && url.origin !== origin) {
+      if (request.resourceType() === "stylesheet" && fontStylesheets.has(url.href)) blockedFonts.push(url.href);
+      else external.push(`${request.resourceType()} ${url.href}`);
+      await route.abort("blockedbyclient");
+    } else await route.continue();
+  });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const file = await preview.upload(`valid-${randomUUID()}.csv`, Buffer.from('Name,Code\nSynthetic CSV,007\n"Comma, value",plain'));
   await openSurface(page, preview, "card");
   const dialog = await openPreview(page, file);
-  await expect(
-    dialog.getByRole("cell", { name: "Synthetic first sheet", exact: true }),
-  ).toBeVisible();
-  await dialog.getByRole("tab", { name: "Second", exact: true }).click();
-  await expect(
-    dialog.getByRole("cell", { name: "Synthetic second sheet", exact: true }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole("cell", { name: "Synthetic first sheet", exact: true }),
-  ).toHaveCount(0);
+  for (const value of ["Synthetic CSV", "007", "Comma, value"]) {
+    await expect(dialog.getByRole("cell", { name: value, exact: true })).toBeVisible();
+  }
+  await page.screenshot({ path: testInfo.outputPath("csv-valid-desktop.png") });
+  expect(workers.length).toBeGreaterThan(0);
+  for (const worker of workers) {
+    const url = new URL(worker);
+    expect(url.origin).toBe(origin);
+    expect(url.pathname).toMatch(/\/assets\/sheetPreview\.worker-[^/]+\.js$/);
+  }
+  expect(external).toEqual([]);
+  await testInfo.attach("sheet-worker-network", { body: JSON.stringify({ workers, external, blockedFonts }), contentType: "application/json" });
+  await expectDownload(page, file, () =>
+    dialog.getByRole("button", { name: t("common:filePreview.download"), exact: true }).click(),
+  );
+});
+
+for (const bookType of ["xls", "xlsx", "ods"] as const) {
+  test(`${bookType} spreadsheet tabs switch locally between synthetic sheets and keep downloads intact`, async ({ page, preview }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Synthetic first sheet"]]), "First");
+    XLSX.utils.book_append_sheet(
+      book,
+      XLSX.utils.aoa_to_sheet([["Synthetic second sheet"]]),
+      "Second",
+    );
+    const file = await preview.upload(
+      `sheets-${randomUUID()}.${bookType}`,
+      Buffer.from(XLSX.write(book, { type: "buffer", bookType })),
+    );
+    await openSurface(page, preview, "card");
+    const dialog = await openPreview(page, file);
+    await expect(
+      dialog.getByRole("cell", { name: "Synthetic first sheet", exact: true }),
+    ).toBeVisible();
+    await dialog.getByRole("tab", { name: "Second", exact: true }).click();
+    await expect(
+      dialog.getByRole("cell", { name: "Synthetic second sheet", exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("cell", { name: "Synthetic first sheet", exact: true }),
+    ).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`${bookType}-second-sheet-desktop.png`) });
+    await expectDownload(page, file, () =>
+      dialog.getByRole("button", { name: t("common:filePreview.download"), exact: true }).click(),
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await openPreview(page, file);
+    await expect(dialog.getByRole("cell", { name: "Synthetic first sheet", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("cell", { name: "Synthetic second sheet", exact: true })).toHaveCount(0);
+  });
+}
+
+test("a synthetic workbook above the sheet budget fails harmlessly and remains downloadable", async ({ page, preview }, testInfo) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const book = XLSX.utils.book_new();
+  for (let index = 0; index < 65; index++) {
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Synthetic budget cell"]]), `Sheet${index + 1}`);
+  }
+  const file = await preview.upload(`budget-${randomUUID()}.xlsx`, XLSX.write(book, { type: "buffer", bookType: "xlsx" }));
+  await openSurface(page, preview, "card");
+  const dialog = await openPreview(page, file);
+  await expect(dialog.getByText(t("common:filePreview.unavailable"), { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("progressbar")).toHaveCount(0);
+  await expect(dialog.getByRole("cell")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("workbook-sheet-budget-unavailable-desktop.png") });
+  await expectDownload(page, file, () =>
+    dialog.getByRole("button", { name: t("common:filePreview.download"), exact: true }).click(),
+  );
 });
 
 test("unreadable image shows recovery and leaves explicit download usable", async ({

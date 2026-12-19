@@ -615,6 +615,46 @@ class TestExcel:
         )
         assert window.parts == {"sheets": ["Apps", "Empty"]}
 
+    @pytest.mark.parametrize(
+        ("title_limit", "char_limit", "expected"),
+        [
+            (2, 100, {"sheets": ["Apps", "Data"], "sheets_omitted": 1}),
+            (100, 7, {"sheets": ["Apps"], "sheets_omitted": 2}),
+            (100, 3, {"sheets": [], "sheets_omitted": 3}),
+            (3, 12, {"sheets": ["Apps", "Data", "Last"]}),
+        ],
+    )
+    def test_sheet_metadata_has_its_own_count_and_character_budgets(
+        self, monkeypatch, title_limit, char_limit, expected
+    ):
+        monkeypatch.setattr(file_text, "_MAX_SHEET_TITLES", title_limit)
+        monkeypatch.setattr(file_text, "_MAX_SHEET_TITLE_CHARS", char_limit)
+        data = xlsx({"Apps": [["one"]], "Data": [["two"]], "Last": [["three"]]})
+        window = extract(data, "a.xlsx", "", max_chars=1)
+        assert window.parts == expected
+        assert window.text == "-"
+        assert window.next_offset == 1
+        assert window.truncated is False
+
+    def test_omitted_sheet_metadata_does_not_limit_text_pagination(self, monkeypatch):
+        monkeypatch.setattr(file_text, "_MAX_SHEET_TITLES", 2)
+        monkeypatch.setattr(file_text, "_MAX_SHEET_TITLE_CHARS", 100)
+        data = xlsx({"A": [["one"]], "B": [["two"]], "C": [["three"]]})
+        pages: list[str] = []
+        offset = 0
+        while True:
+            window = extract(data, "a.xlsx", "", offset=offset, max_chars=5)
+            assert window.parts == {"sheets": ["A", "B"], "sheets_omitted": 1}
+            assert window.truncated is False
+            pages.append(window.text)
+            if window.next_offset is None:
+                break
+            assert window.next_offset > offset
+            offset = window.next_offset
+        assert "".join(pages) == (
+            "--- sheet A ---\none\n--- sheet B ---\ntwo\n--- sheet C ---\nthree\n"
+        )
+
     def test_the_last_cell_keeps_its_own_trailing_text(self):
         data = xlsx({"S": [["a", "y "], ["b", "MAX", None]]})
         assert extract(data, "a.xlsx", "").text == "--- sheet S ---\na\ty \nb\tMAX\n"

@@ -52,6 +52,25 @@ class TestRegister:
         assert response.status_code == 503
         assert await db.scalar(select(User.id).filter_by(email="second@test.com")) is None
 
+    async def test_registration_refuses_wildcard_default_and_viewer(self, client, db):
+        from sqlalchemy import select
+
+        from app.models.user import User
+
+        await create_user(db, email="admin@test.com", role="admin")
+        await create_role(db, key="member", permissions={"*": True}, is_default=True)
+        await create_role(db, key="viewer", permissions={"*": True})
+        response = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "ordinary@test.com",
+                "display_name": "Ordinary User",
+                "password": "ValidPassword1",
+            },
+        )
+        assert response.status_code == 503
+        assert await db.scalar(select(User.id).where(User.email == "ordinary@test.com")) is None
+
     async def test_second_user_respects_configured_default_role(self, client, db):
         """A non-first registration gets the admin-configured default role (#798)."""
         from sqlalchemy import select
@@ -214,6 +233,30 @@ class TestDefaultRoleKey:
         assert await _default_role_key(db) == "viewer"
         member_role.sort_order = 1
         await db.flush()
+        assert await _default_role_key(db) == "member"
+
+    @pytest.mark.parametrize("unsafe_key", ["member", "viewer"])
+    async def test_wildcard_roles_are_never_an_automatic_default(self, db, unsafe_key):
+        from fastapi import HTTPException
+
+        from app.api.v1.auth import _default_role_key
+        from app.services.permission_service import active_role_key
+
+        await create_role(db, key=unsafe_key, permissions={"*": True}, is_default=True)
+        if unsafe_key == "member":
+            await create_role(db, key="viewer", permissions={})
+            assert await _default_role_key(db) == "viewer"
+        else:
+            with pytest.raises(HTTPException) as exc:
+                await _default_role_key(db)
+            assert exc.value.status_code == 503
+        assert await active_role_key(db, unsafe_key) == unsafe_key
+
+    async def test_safe_configured_default_is_kept_with_wildcard_viewer(self, db):
+        from app.api.v1.auth import _default_role_key
+
+        await create_role(db, key="member", permissions={}, is_default=True)
+        await create_role(db, key="viewer", permissions={"*": True})
         assert await _default_role_key(db) == "member"
 
     async def test_returns_flagged_default_role(self, db):

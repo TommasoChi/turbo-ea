@@ -343,7 +343,7 @@ Each request, including every subsequent window, checks the caller’s current a
 |--------------|---------------------------|
 | PDF | The text, page by page. A scanned PDF has no text to return: there is no OCR. |
 | Word `.docx`, PowerPoint `.pptx` | The text. Slides come in presentation order, with speaker notes. |
-| Excel `.xlsx` | One line per row, cells separated by tabs. A formula is given as its last calculated value. |
+| Excel `.xlsx` | One line per row, cells separated by tabs. A formula is given as its last calculated value. The sheet list includes up to 100 names and 2,000 characters in total. If any names are omitted, `sheets_omitted` gives their count. Text pagination still covers all sheets. |
 | OpenDocument `.odt` `.ods` `.odp` `.odg` | The text. |
 | `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | The content as it is. |
 | PNG, JPEG, GIF, WebP | The picture itself, when it is no larger than `MCP_MAX_FILE_IMAGE_BYTES`. Pictures are never resized. |

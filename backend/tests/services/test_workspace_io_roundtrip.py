@@ -6384,6 +6384,33 @@ async def _transfer(db, actor, sheets, *, selected, preview=False):
 
 
 @pytest.mark.parametrize("selected", [False, True])
+async def test_wildcard_viewer_is_only_accepted_as_an_explicit_role(db, selected):
+    actor = await create_user(db)
+    viewer = await create_role(db, key="viewer", permissions={"*": True})
+    sheets = {
+        schema.SHEET_ROLES: [{"key": "viewer", "label": "Viewer"}],
+        schema.SHEET_USERS: [
+            {"email": "explicit@example.org", "role": "viewer"},
+            {"email": "missing@example.org"},
+            {"email": "unknown@example.org", "role": "unknown"},
+        ],
+    }
+    for preview in [True, False]:
+        report = await _transfer(db, actor, sheets, selected=selected, preview=preview)
+        users = next(s for s in report.sections if s.sheet == schema.SHEET_USERS)
+        assert (users.created, users.conflict) == (1, 2)
+        assert any("missing@example.org" in error and "Viewer" in error for error in users.errors)
+        assert any("unknown@example.org" in error and "Viewer" in error for error in users.errors)
+        await db.refresh(viewer)
+        assert viewer.permissions == {"*": True} and not viewer.is_default
+        if preview:
+            assert list(await db.scalars(select(User))) == [actor]
+    [created] = list(await db.scalars(select(User).where(User.id != actor.id)))
+    assert created.email == "explicit@example.org" and created.role == "viewer"
+    assert not created.is_active
+
+
+@pytest.mark.parametrize("selected", [False, True])
 @pytest.mark.parametrize("viewer_state", ["missing", "archived"])
 async def test_viewer_fallback(db, selected, viewer_state):
     from app.models.stakeholder import Stakeholder

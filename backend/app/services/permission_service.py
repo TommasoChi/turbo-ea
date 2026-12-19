@@ -35,13 +35,13 @@ if TYPE_CHECKING:
 
 async def active_default_role_key(db: AsyncSession) -> str | None:
     """Prefer the configured active role, otherwise the built-in Viewer key."""
-    return await db.scalar(
-        select(Role.key)
+    candidates = await db.execute(
+        select(Role.key, Role.permissions)
         .where(Role.is_archived.is_(False), Role.is_default.is_(True) | (Role.key == "viewer"))
         .order_by(Role.is_default.desc(), Role.sort_order, Role.key)
-        .limit(1)
         .with_for_update(read=True)
     )
+    return next((key for key, permissions in candidates if not (permissions or {}).get("*")), None)
 
 
 async def active_role_key(db: AsyncSession, key: str) -> str | None:

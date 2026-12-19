@@ -1,7 +1,27 @@
-import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as XLSX from "xlsx";
+
+const workerState = vi.hoisted(() => ({ instances: [] as { stopped: boolean }[] }));
+
+vi.stubGlobal("Worker", class {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    onerror = null;
+    onmessageerror = null;
+    stopped = false;
+    constructor() { workerState.instances.push(this); }
+    async postMessage({ blob, index }: { blob: Blob; index: number }) {
+      try {
+        const { readSheetPreview } = await import("./sheetData");
+        const result = readSheetPreview(await blob.arrayBuffer(), index);
+        if (!this.stopped) this.onmessage?.({ data: { result } } as MessageEvent);
+      } catch {
+        if (!this.stopped) this.onmessage?.({ data: { failed: true } } as MessageEvent);
+      }
+    }
+    terminate() { this.stopped = true; }
+});
 
 import SheetPreview from "./SheetPreview";
 import { MAX_DELIMITED_BYTES, MAX_SHEET_COLUMNS, MAX_SHEET_ROWS } from "./sheetData";
@@ -23,6 +43,30 @@ function gridText(): string[][] {
 }
 
 describe("SheetPreview", () => {
+  it("terminates the pending worker on file change and ignores its late result", async () => {
+    let release!: (buffer: ArrayBuffer) => void;
+    const old = new Blob(["old"]);
+    vi.spyOn(old, "arrayBuffer").mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    const count = workerState.instances.length;
+    const { rerender } = render(<SheetPreview blob={old} />);
+    await waitFor(() => expect(workerState.instances.length).toBe(count + 1));
+    const previous = workerState.instances[count];
+    rerender(<SheetPreview blob={new Blob(["new"])} />);
+    await waitFor(() => expect(previous.stopped).toBe(true));
+    expect(await screen.findByRole("cell", { name: "new" })).toBeInTheDocument();
+    await act(async () => { release(new TextEncoder().encode("old").buffer); });
+    expect(screen.queryByRole("cell", { name: "old" })).not.toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "new" })).toBeInTheDocument();
+  });
+  it("terminates its pending worker on close", async () => {
+    const blob = new Blob(["pending"]);
+    vi.spyOn(blob, "arrayBuffer").mockReturnValue(new Promise(() => {}));
+    const count = workerState.instances.length;
+    const { unmount } = render(<SheetPreview blob={blob} />);
+    await waitFor(() => expect(workerState.instances.length).toBe(count + 1));
+    unmount();
+    expect(workerState.instances[count].stopped).toBe(true);
+  });
   it("shows a CSV as a grid with the sheet's column letters and row numbers", async () => {
     render(<SheetPreview blob={new Blob(["id,name\n7,Ann\n"])} />);
     expect(screen.getByRole("progressbar", { name: "Loading preview" })).toBeInTheDocument();
@@ -58,6 +102,25 @@ describe("SheetPreview", () => {
     expect(await screen.findByTestId("file-preview-sheet")).toHaveAttribute("dir", "ltr");
   });
 
+  it("keeps usable tabs reachable after another sheet exceeds its text budget", async () => {
+    const user = userEvent.setup();
+    const cell = "x".repeat(5000);
+    render(<SheetPreview blob={workbookBlob({
+      Usable: [["safe value"]],
+      Oversized: Array.from({ length: 500 }, () => [cell, cell, cell, cell]),
+    })} />);
+    expect(await screen.findByRole("cell", { name: "safe value" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Oversized" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This file cannot be shown here. Download it to open it.",
+    );
+    const tabs = screen.getByRole("tablist", { name: "Sheets" });
+    expect(within(tabs).getByRole("tab", { name: "Oversized" })).toHaveAttribute("aria-selected", "true");
+    await user.click(within(tabs).getByRole("tab", { name: "Usable" }));
+    expect(await screen.findByRole("cell", { name: "safe value" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("offers one tab per sheet and switches between them", async () => {
     const user = userEvent.setup();
     render(
@@ -81,6 +144,7 @@ describe("SheetPreview", () => {
       "aria-selected",
       "true",
     );
+    await screen.findByRole("cell", { name: "Total" });
     expect(gridText()).toEqual([
       ["", "A", "B"],
       ["1", "Total", "42"],
@@ -93,7 +157,7 @@ describe("SheetPreview", () => {
       <SheetPreview blob={workbookBlob({ Data: [["x"]], Blank: [] })} />,
     );
     await user.click(await screen.findByRole("tab", { name: "Blank" }));
-    expect(screen.getByText("This sheet is empty.")).toBeInTheDocument();
+    expect(await screen.findByText("This sheet is empty.")).toBeInTheDocument();
     expect(screen.queryByTestId("file-preview-sheet")).not.toBeInTheDocument();
   });
 

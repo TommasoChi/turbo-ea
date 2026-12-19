@@ -72,6 +72,9 @@ MAX_ZIP_MEMBERS = 5000
 MAX_ZIP_TOTAL_BYTES = 256 * 1024 * 1024
 #: The small index parts of a presentation (relationships, slide list).
 _MAX_INDEX_PART_BYTES = 4 * 1024 * 1024
+#: Per-window sheet metadata, independent of the text pagination budget.
+_MAX_SHEET_TITLES = 100
+_MAX_SHEET_TITLE_CHARS = 2000
 #: Seconds one call may spend extracting before it returns what it has. The
 #: budget is checked between pages, slides, rows and XML elements, so a file
 #: whose parser does not come back to those points is stopped by the next one.
@@ -487,7 +490,18 @@ def _xlsx(data: bytes, budget: _Budget) -> tuple[dict, Iterator[str]]:
     _open_zip(data).close()
     # Read-only streams each sheet; data_only gives a formula's last value.
     workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
-    return {"sheets": list(workbook.sheetnames)}, _xlsx_chunks(workbook, budget)
+    names = workbook.sheetnames
+    titles: list[str] = []
+    title_chars = 0
+    for title in names:
+        if len(titles) >= _MAX_SHEET_TITLES or title_chars + len(title) > _MAX_SHEET_TITLE_CHARS:
+            break
+        titles.append(title)
+        title_chars += len(title)
+    parts: dict[str, list[str] | int] = {"sheets": titles}
+    if len(titles) < len(names):
+        parts["sheets_omitted"] = len(names) - len(titles)
+    return parts, _xlsx_chunks(workbook, budget)
 
 
 # ── PDF ────────────────────────────────────────────────────────────────────

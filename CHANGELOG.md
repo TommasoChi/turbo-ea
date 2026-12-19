@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Activity and batch history show only diagrams the reader can currently open. (Upstream #1518)
 - Dashboard maps hide unavailable branches and cost charts exclude cards with restricted cost access.
+- Automatic role assignment skips roles with unrestricted permissions. Explicit role assignments are unchanged.
+- Public Draw.io links withhold drawings whose pages cannot be checked for private metadata.
+- Spreadsheet previews run in a cancellable background worker. MCP limits sheet names and error details.
 
 ## [2.247.1] - 2026-12-18
 

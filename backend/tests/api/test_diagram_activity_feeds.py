@@ -2,7 +2,7 @@
 
 import json
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import event as sa_event
@@ -393,3 +393,80 @@ async def test_mixed_batch_does_not_link_drawio_deleted_during_native_parse(
     assert [row["id"] for row in rows] == [native_event_id]
     assert deleted_id not in json.dumps(rows)
     assert deleted_event_id not in json.dumps(rows)
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_excluded_history_has_a_finite_candidate_budget(client, db, env, url, key, limit):
+    role, user, visible, _ = env
+    role.permissions = {**role.permissions, "diagrams.view": False}
+    PermissionService._role_cache.clear()
+    now = datetime.now(UTC)
+    row, event = await diagram_event(db, env)
+    event.created_at = now
+    db.add_all(
+        [
+            Event(
+                event_type="diagram.updated",
+                data={"id": str(row.id)},
+                created_at=now + timedelta(seconds=index + 1),
+            )
+            for index in range(limit * 8)
+        ]
+    )
+    db.add(
+        Event(event_type="card.updated", card_id=visible.id, created_at=now - timedelta(seconds=1))
+    )
+    await db.flush()
+    candidates = []
+    bind = db.sync_session.get_bind()
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if (
+            "FROM events" in statement
+            and "ORDER BY events.created_at DESC, events.id DESC" in statement
+        ):
+            candidates.append(statement)
+
+    sa_event.listen(bind, "before_cursor_execute", record)
+    try:
+        response = await client.get(url, headers=auth_headers(user))
+    finally:
+        sa_event.remove(bind, "before_cursor_execute", record)
+    assert response.status_code == 200, response.text
+    assert response.json()[key] == []
+    assert len(candidates) == 3
+
+
+@pytest.mark.parametrize(("url", "key", "limit"), FEEDS)
+async def test_candidate_paging_keeps_tied_event_order_without_duplicates(
+    client, db, env, url, key, limit
+):
+    role, user, visible, _ = env
+    role.permissions = {**role.permissions, "diagrams.view": False}
+    PermissionService._role_cache.clear()
+    now = datetime.now(UTC)
+    row, event = await diagram_event(db, env)
+    event.created_at = now - timedelta(seconds=1)
+    db.add_all(
+        [
+            Event(
+                id=UUID(int=1000 + index),
+                event_type="diagram.updated",
+                data={"id": str(row.id)},
+                created_at=now,
+            )
+            for index in range(limit * 2 + 1)
+        ]
+    )
+    db.add_all(
+        [
+            Event(id=UUID(int=index), event_type="card.updated", card_id=visible.id, created_at=now)
+            for index in range(1, limit + 1)
+        ]
+    )
+    await db.flush()
+    response = await client.get(url, headers=auth_headers(user))
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()[key]] == [
+        str(UUID(int=index)) for index in range(limit, 0, -1)
+    ]

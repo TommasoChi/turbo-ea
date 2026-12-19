@@ -2152,6 +2152,7 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
             if (
                 viewer
                 and not viewer.is_archived
+                and not (viewer.permissions or {}).get("*")
                 and not any(role.is_default and not role.is_archived for role in existing_rows)
             ):
                 viewer.is_default = True
@@ -2573,10 +2574,12 @@ async def _apply_users(
     ids = id_map if id_map is not None else rm.IdMap()
     if not bundle.rows(schema.SHEET_USERS):
         return
-    active = select(Role.key).where(Role.is_archived.is_(False)).order_by(Role.key)
+    active = (
+        select(Role.key, Role.permissions).where(Role.is_archived.is_(False)).order_by(Role.key)
+    )
     if not dry_run:
         active = active.with_for_update(read=True)
-    valid_roles = {key for (key,) in (await db.execute(active)).all()}
+    valid_roles = dict((await db.execute(active)).all())
     existing = {u.email.lower(): u.id for u in (await db.execute(select(User))).scalars().all()}
     for row in bundle.rows(schema.SHEET_USERS):
         email = (row.get("email") or "").strip()
@@ -2589,7 +2592,7 @@ async def _apply_users(
             continue
         role = row.get("role")
         if role not in valid_roles:
-            if "viewer" not in valid_roles:
+            if "viewer" not in valid_roles or (valid_roles["viewer"] or {}).get("*"):
                 sr.conflict += 1
                 sr.errors.append(
                     f"Users: {email!r} has no active requested role and Viewer is unavailable"

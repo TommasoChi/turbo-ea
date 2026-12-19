@@ -264,6 +264,8 @@ The dialog gives you two choices and two strings to copy:
 - **Anyone with the link** — no sign-in. Treat the link like a password: anyone it is forwarded to can view the diagram.
 - **Only people who sign in** — visitors authenticate with your identity provider, optionally restricted to named email domains. No Turbo EA account is created for them. Inside an embed, the sign-in opens in a small pop-up window, and Turbo EA must be served over HTTPS for the session to hold inside the frame; visitors sign in once per site the diagram is embedded in.
 
+All pages must use uncompressed Draw.io XML so Turbo EA can remove private metadata. If any page is compressed or unreadable, the public link cannot display the drawing. You can still edit the private diagram or turn off sharing.
+
 The published page shows the picture only. It is pannable and zoomable, but there is no click-through to card details, and the card identifiers behind the shapes are stripped before the diagram leaves the server. Turning publishing off takes effect immediately, including for anyone already viewing. Re-publishing later restores the same link, so URLs already pasted into a wiki keep working.
 
 !!! warning "Embedding needs one administrator step"

@@ -4,8 +4,7 @@
  * Cells come back as the text the spreadsheet shows (a date as its formatted
  * date, not a serial number). Only the first rows and columns are kept: a
  * preview is for recognising a file. A CSV is read no further than the cap;
- * a workbook is still unpacked whole by SheetJS before the cap applies, so a
- * very large one takes a few seconds to open.
+ * workbook parsing runs in a terminable worker after archive preflight.
  */
 import * as XLSX from "xlsx";
 
@@ -13,20 +12,22 @@ import { decodeText } from "@/lib/filePreview";
 
 import { parseDelimited } from "./delimitedText";
 
-export const MAX_SHEET_ROWS = 1000;
-export const MAX_SHEET_COLUMNS = 100;
-/** A CSV is decoded this far; 1,000 rows that need more are cut as "more rows". */
-export const MAX_DELIMITED_BYTES = 8 * 1024 * 1024;
+import { MAX_ATTACHMENT_BYTES } from "@/lib/attachmentFormats";
+import { checkSheetArchive } from "./sheetArchive";
+import {
+  MAX_SHEET_ROWS, MAX_SHEET_COLUMNS, MAX_DELIMITED_BYTES, MAX_SHEET_TEXT_BYTES,
+  MAX_WORKBOOK_SHEETS, type PreviewSheet, type SheetPreviewResult,
+} from "./sheetLimits";
+export { MAX_SHEET_ROWS, MAX_SHEET_COLUMNS, MAX_DELIMITED_BYTES, columnLetter } from "./sheetLimits";
 
-export interface PreviewSheet {
-  name: string;
-  /** Row by row from the sheet's first row, every row `columnCount` long. */
-  rows: string[][];
-  columnCount: number;
-  /** The sheet has more rows than `rows` holds. */
-  moreRows: boolean;
-  /** The sheet has more columns than `columnCount`. */
-  moreColumns: boolean;
+function checkTextBudget(rows: string[][]): void {
+  let remaining = MAX_SHEET_TEXT_BYTES;
+  const encoder = new TextEncoder();
+  for (const row of rows) for (const cell of row) {
+    if (cell.length > remaining) throw new Error("Spreadsheet text budget exceeded");
+    remaining -= encoder.encode(cell).byteLength;
+    if (remaining < 0) throw new Error("Spreadsheet text budget exceeded");
+  }
 }
 
 /** Leading bytes of the two workbook containers: zip (XLSX, ODS) and OLE2 (XLS). */
@@ -102,15 +103,24 @@ function readSheet(name: string, ws: XLSX.WorkSheet | undefined): PreviewSheet {
   };
 }
 
-/** Every sheet of the file, in workbook order. Throws when the file cannot be read. */
-export function readSheets(buffer: ArrayBuffer): PreviewSheet[] {
-  if (!isWorkbookContainer(buffer)) return [readDelimited(buffer)];
-  // One row past the cap, so "there is more" needs no second read.
-  const wb = XLSX.read(buffer, { type: "array", sheetRows: MAX_SHEET_ROWS + 1 });
-  return wb.SheetNames.map((name) => readSheet(name, wb.Sheets[name]));
-}
-
-/** Spreadsheet column letters: 0 → A, 26 → AA. */
-export function columnLetter(index: number): string {
-  return XLSX.utils.encode_col(index);
+/** Metadata and only the selected sheet: never materialise every sheet's grid. */
+export function readSheetPreview(buffer: ArrayBuffer, index = 0): SheetPreviewResult {
+  if (buffer.byteLength > MAX_ATTACHMENT_BYTES) throw new Error("Spreadsheet file too large");
+  if (!Number.isInteger(index) || index < 0) throw new Error("Invalid sheet index");
+  if (!isWorkbookContainer(buffer)) {
+    if (index !== 0) throw new Error("Invalid sheet index");
+    const sheet = readDelimited(buffer);
+    checkTextBudget(sheet.rows);
+    return { names: [sheet.name], sheet };
+  }
+  checkSheetArchive(buffer);
+  const metadata = XLSX.read(buffer, { type: "array", bookSheets: true, sheetRows: 1 });
+  const names = metadata.SheetNames;
+  if (names.some((name) => name.length > 1024)) throw new Error("Spreadsheet sheet name too long");
+  if (!names.length || names.length > MAX_WORKBOOK_SHEETS || index >= names.length)
+    throw new Error("Spreadsheet sheet budget exceeded");
+  const wb = XLSX.read(buffer, { type: "array", sheets: index, sheetRows: MAX_SHEET_ROWS + 1 });
+  const sheet = readSheet(names[index], wb.Sheets[names[index]]);
+  checkTextBudget(sheet.rows);
+  return { names, sheet };
 }

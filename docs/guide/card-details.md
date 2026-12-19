@@ -259,7 +259,7 @@ Click a file's name, or the eye icon next to it, to look at the file without dow
 - **Pictures** — PNG, JPEG, GIF, WebP and SVG.
 - **PDF** — every page in one scrolling view, with zoom in, zoom out and **Fit to width**. Password-protected PDFs cannot be previewed.
 - **Text** — TXT, Markdown, JSON and XML, shown as written (Markdown is not rendered; JSON is re-indented). Only the first megabyte of a long file is shown.
-- **Spreadsheets** — CSV, XLSX, XLS and ODS as a read-only grid, one tab per sheet, limited to the first 1,000 rows and 100 columns of each sheet.
+- **Spreadsheets** — CSV, XLSX, XLS and ODS as a read-only grid, one tab per sheet, limited to the first 1,000 rows and 100 columns of each sheet. The browser loads one sheet at a time. If a workbook has more than 64 sheets, takes more than 10 seconds to open or exceeds the preview limits, you can still download the original file.
 
 Every other format — Word, PowerPoint, OpenDocument text, archives, e-mail messages — has no eye icon, and clicking its name downloads it. A preview needs the same permission as a download, and the file never leaves Turbo EA: it is drawn in your browser.
 

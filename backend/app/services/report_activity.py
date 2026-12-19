@@ -195,7 +195,10 @@ async def read_report_activity(
     activity = ActivityRead(scope)
     cursor = None
     batch_size = limit * 2
-    while len(activity.events) < limit:
+    # ponytail: bound reads to 6 * limit candidates; older activity can be omitted.
+    for _ in range(3):
+        if len(activity.events) >= limit:
+            break
         filters = [*event_read_filters(activity.scope), *document_filters]
         if exclude_ops:
             filters.append(~Event.event_type.startswith("ops.", autoescape=True))

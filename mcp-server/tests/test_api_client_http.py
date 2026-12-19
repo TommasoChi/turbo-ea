@@ -265,6 +265,45 @@ class TestGetBytes:
         assert caught.value.response.status_code == 404
         assert 'Backend detail: "no such file"' in str(caught.value)
 
+    @pytest.mark.parametrize("max_bytes", [1, None])
+    @pytest.mark.asyncio
+    async def test_an_oversized_error_stops_without_exposing_a_partial_body(
+        self, wire, monkeypatch, max_bytes
+    ):
+        monkeypatch.setattr(api_client, "_MAX_ERROR_BODY_BYTES", 32)
+        sent: list[int] = []
+
+        async def error_body():
+            for number, piece in enumerate((b"private-prefix!!", b"x" * 16, b"!", b"unread"), 1):
+                sent.append(number)
+                yield piece
+
+        response = httpx.Response(404, content=error_body())
+        wire.reply = lambda request: response
+        with pytest.raises(httpx.HTTPStatusError) as caught:
+            await TurboEAClient("t").get_bytes("/x", max_bytes=max_bytes)
+        assert sent == [1, 2, 3]
+        assert caught.value.response.status_code == 404
+        assert caught.value.request is wire.last
+        assert "private-prefix" not in str(caught.value)
+        assert "Backend detail:" not in str(caught.value)
+        assert response.is_closed
+
+    @pytest.mark.asyncio
+    async def test_an_error_exactly_at_its_own_budget_keeps_the_detail(self, wire, monkeypatch):
+        monkeypatch.setattr(api_client, "_MAX_ERROR_BODY_BYTES", 32)
+
+        async def error_body():
+            yield b'{"detail":"no such file"}'
+            yield b" " * 7
+
+        wire.reply = lambda request: httpx.Response(404, content=error_body())
+        with pytest.raises(httpx.HTTPStatusError) as caught:
+            await TurboEAClient("t").get_bytes("/x", max_bytes=1)
+        assert caught.value.response.status_code == 404
+        assert caught.value.request is wire.last
+        assert 'Backend detail: "no such file"' in str(caught.value)
+
 
 class TestRefreshToken:
     @pytest.mark.asyncio

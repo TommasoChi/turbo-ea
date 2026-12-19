@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
+
+vi.mock("xlsx", async (original) => {
+  const actual = await original<typeof import("xlsx")>();
+  return { ...actual, read: vi.fn(actual.read) };
+});
+
+import { checkSheetArchive } from "./sheetArchive";
 
 import {
   MAX_DELIMITED_BYTES,
@@ -7,7 +14,7 @@ import {
   MAX_SHEET_ROWS,
   columnLetter,
   isWorkbookContainer,
-  readSheets,
+  readSheetPreview,
 } from "./sheetData";
 
 const utf8 = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
@@ -18,6 +25,11 @@ function workbook(sheets: Record<string, unknown[][]>, bookType: XLSX.BookType =
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
   }
   return XLSX.write(wb, { type: "array", bookType }) as ArrayBuffer;
+}
+
+function readSheets(buffer: ArrayBuffer) {
+  const first = readSheetPreview(buffer);
+  return first.names.map((_, index) => index === 0 ? first.sheet : readSheetPreview(buffer, index).sheet);
 }
 
 describe("readSheets — CSV", () => {
@@ -299,5 +311,69 @@ describe("columnLetter", () => {
     expect(columnLetter(25)).toBe("Z");
     expect(columnLetter(26)).toBe("AA");
     expect(columnLetter(99)).toBe("CV");
+  });
+});
+
+
+describe("spreadsheet preview work budget", () => {
+  it.each(["xlsx", "xls", "ods"] as const)("refuses more than 64 sheets in a valid %s workbook", (format) => {
+    const sheets = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`Sheet${i}`, [[i]]]));
+    expect(() => readSheets(workbook(sheets, format))).toThrow();
+  });
+
+  it("refuses an XLSX whose declared expanded contents exceed the preview budget", () => {
+    const buffer = workbook({ Data: [["synthetic"]] });
+    const view = new DataView(buffer);
+    let changed = false;
+    for (let offset = 0; offset + 46 <= buffer.byteLength; offset++) {
+      if (view.getUint32(offset, true) !== 0x02014b50) continue;
+      view.setUint32(offset + 24, 65 * 1024 * 1024, true);
+      changed = true;
+      break;
+    }
+    expect(changed).toBe(true);
+    expect(() => readSheets(buffer)).toThrow();
+  });
+
+  it("rejects output exceeding the shared text budget rather than cloning huge cells", () => {
+    const text = "x".repeat(5000);
+    expect(() => readSheets(workbook({ Data: Array.from({ length: 500 }, () => [text, text, text, text]) }))).toThrow();
+  });
+});
+
+
+describe("selected spreadsheet preview", () => {
+  it.each(["xlsx", "xls", "ods"] as const)("reads the requested %s sheet without converting other grids", (format) => {
+    const buffer = workbook({ First: [["first"]], Second: [["second"]] }, format);
+    const convert = vi.spyOn(XLSX.utils, "sheet_to_json");
+    try {
+      const preview = readSheetPreview(buffer, 1);
+      expect(preview.names).toEqual(["First", "Second"]);
+      expect(preview.sheet.name).toBe("Second");
+      expect(preview.sheet.rows).toEqual([["second"]]);
+      expect(convert).toHaveBeenCalledOnce();
+    } finally { convert.mockRestore(); }
+  });
+  it("rejects expanded archive size before asking a workbook parser to inflate it", () => {
+    const buffer = workbook({ Data: [["synthetic"]] });
+    const view = new DataView(buffer);
+    for (let offset = 0; offset + 46 <= buffer.byteLength; offset++) {
+      if (view.getUint32(offset, true) !== 0x02014b50) continue;
+      view.setUint32(offset + 24, 65 * 1024 * 1024, true);
+      break;
+    }
+    expect(() => checkSheetArchive(buffer)).toThrow("Unsupported or oversized spreadsheet archive");
+  });
+});
+
+
+describe("bounded workbook metadata", () => {
+  it.each(["xlsx", "xls", "ods"] as const)("caps metadata rows before discovering %s sheet names", (format) => {
+    const buffer = workbook({ First: [["first"], ["later"]], Second: [["second"], ["retained"]] }, format);
+    const result = readSheetPreview(buffer, 1);
+    expect(XLSX.read).toHaveBeenNthCalledWith(1, buffer,
+      expect.objectContaining({ bookSheets: true, sheetRows: 1 }));
+    expect(result.names).toEqual(["First", "Second"]);
+    expect(result.sheet.rows).toEqual([["second"], ["retained"]]);
   });
 });

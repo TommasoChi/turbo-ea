@@ -22,9 +22,10 @@ import {
   MAX_SHEET_COLUMNS,
   MAX_SHEET_ROWS,
   columnLetter,
-  readSheets,
   type PreviewSheet,
-} from "./sheetData";
+  type SheetPreviewResult,
+} from "./sheetLimits";
+import { loadSheetPreview } from "./sheetWorker";
 
 interface Props {
   blob: Blob;
@@ -112,48 +113,56 @@ function SheetLimits({ sheet }: { sheet: PreviewSheet }) {
 
 export default function SheetPreview({ blob }: Props) {
   const { t } = useTranslation("common");
-  const [sheets, setSheets] = useState<PreviewSheet[] | "failed" | null>(null);
-  const [active, setActive] = useState(0);
+  const [preview, setPreview] = useState<{
+    blob: Blob;
+    index: number;
+    names: string[];
+    result: SheetPreviewResult | "failed";
+  } | null>(null);
+  const [selection, setSelection] = useState({ blob, index: 0 });
+  const active = selection.blob === blob ? selection.index : 0;
 
   useAbortableEffect(
-    async ({ isCurrent }) => {
+    async ({ signal, isCurrent }) => {
       try {
-        const read = readSheets(await blob.arrayBuffer());
-        if (!isCurrent()) return;
-        setSheets(read);
-        setActive(0);
+        const result = await loadSheetPreview(blob, active, signal);
+        if (isCurrent()) setPreview({ blob, index: active, names: result.names, result });
       } catch {
-        if (isCurrent()) setSheets("failed");
+        if (isCurrent()) setPreview((current) => ({
+          blob,
+          index: active,
+          names: current?.blob === blob ? current.names : [],
+          result: "failed",
+        }));
       }
     },
-    [blob],
+    [blob, active],
   );
 
-  if (sheets === "failed") return <PreviewUnavailable />;
-  if (!sheets) return <PreviewLoading />;
-
-  const sheet = sheets[active] ?? sheets[0];
-  if (!sheet) return <PreviewUnavailable />;
-  const isEmpty = sheet.rows.length === 0 || sheet.columnCount === 0;
+  if (!preview || preview.blob !== blob) return <PreviewLoading />;
+  const names = preview.names;
+  const failed = preview.index === active && preview.result === "failed";
+  const sheet = preview.index === active && preview.result !== "failed" ? preview.result.sheet : null;
+  const isEmpty = sheet && (sheet.rows.length === 0 || sheet.columnCount === 0);
 
   return (
     <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      {sheets.length > 1 && (
+      {names.length > 1 && (
         <Tabs
           value={active}
-          onChange={(_, value: number) => setActive(value)}
+          onChange={(_, index: number) => setSelection({ blob, index })}
           variant="scrollable"
           scrollButtons="auto"
           aria-label={t("filePreview.sheets")}
           sx={{ borderBottom: 1, borderColor: "divider", flexShrink: 0 }}
         >
-          {sheets.map((s, i) => (
-            <Tab key={`${i}:${s.name}`} value={i} label={s.name} sx={{ textTransform: "none" }} />
+          {names.map((name, i) => (
+            <Tab key={`${i}:${name}`} value={i} label={name} sx={{ textTransform: "none" }} />
           ))}
         </Tabs>
       )}
-      <SheetLimits sheet={sheet} />
-      {isEmpty ? (
+      {sheet && <SheetLimits sheet={sheet} />}
+      {failed ? <PreviewUnavailable /> : !sheet ? <PreviewLoading /> : isEmpty ? (
         <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
           {t("filePreview.emptySheet")}
         </Typography>

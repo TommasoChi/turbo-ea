@@ -14,10 +14,13 @@ make that safe:
 
 from __future__ import annotations
 
+import base64
 import json
 import uuid
+import zlib
 
 import pytest
+from sqlalchemy import select
 
 from app.api.v1.diagrams import sanitise_public_xml
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
@@ -52,6 +55,19 @@ CARD_XML = (
     'cardDescription="Confidential draft notes"><mxCell vertex="1" parent="1"/></object>'
     "</root></mxGraphModel>"
 )
+
+
+_COMPRESSED_PAGE = base64.b64encode(zlib.compress(CARD_XML.encode())[2:-4]).decode()
+OPAQUE_XML = [
+    f"<mxfile><diagram>{_COMPRESSED_PAGE}</diagram></mxfile>",
+    f"<mxfile><diagram>{CARD_XML}</diagram><diagram>{_COMPRESSED_PAGE}</diagram></mxfile>",
+    "<mxfile><diagram><![CDATA[private-encoded-page]]></diagram></mxfile>",
+    '<mxfile><diagram>&lt;mxGraphModel cardId="private"/&gt;</diagram></mxfile>',
+    "<mxfile><diagram>broken",
+    f'<mxfile xmlns="urn:drawio"><diagram>{_COMPRESSED_PAGE}</diagram></mxfile>',
+    "<mxfile><diagram><mxGraphModel/>private-encoded-page</diagram></mxfile>",
+    '<!DOCTYPE mxfile [<!ENTITY page "private">]><mxfile><diagram>&page;</diagram></mxfile>',
+]
 
 
 @pytest.fixture
@@ -149,9 +165,85 @@ class TestSanitiser:
         # The rows are carried as data on the cell too; that copy is internal.
         assert "cardDetail=" not in out
 
+    @pytest.mark.parametrize(
+        "xml",
+        OPAQUE_XML,
+        ids=["compressed", "mixed", "cdata", "escaped", "malformed", "namespace", "tail", "dtd"],
+    )
+    def test_refuses_uninspectable_pages(self, xml):
+        with pytest.raises(ValueError, match="Diagram XML cannot be published"):
+            sanitise_public_xml(xml)
+
+    def test_plain_multi_page_diagram_is_sanitised_without_reformatting(self):
+        xml = f'<mxfile compressed="false"><diagram>{CARD_XML}</diagram></mxfile>'
+        result = sanitise_public_xml(xml)
+        assert result == (
+            '<mxfile compressed="false"><diagram>'
+            + sanitise_public_xml(CARD_XML)
+            + "</diagram></mxfile>"
+        )
+
     def test_handles_missing_xml(self):
         assert sanitise_public_xml(None) == ""
         assert sanitise_public_xml("") == ""
+
+
+@pytest.mark.parametrize(
+    "xml",
+    OPAQUE_XML,
+    ids=["compressed", "mixed", "cdata", "escaped", "malformed", "namespace", "tail", "dtd"],
+)
+async def test_opaque_pages_stay_private_and_existing_links_fail_closed(
+    client, db, publish_env, xml
+):
+    from app.models.diagram import Diagram
+
+    admin = publish_env["admin"]
+    did = await _make_diagram(client, admin, xml=xml)
+    private = await client.get(f"/api/v1/diagrams/{did}", headers=auth_headers(admin))
+    assert private.status_code == 200 and private.json()["data"]["xml"] == xml
+    rejected = await client.post(
+        f"/api/v1/diagrams/{did}/publish",
+        json={"access_mode": "public"},
+        headers=auth_headers(admin),
+    )
+    assert rejected.status_code == 422
+    row = await db.get(Diagram, uuid.UUID(did))
+    row.is_published = True
+    row.public_slug = "legacy-opaque-link"
+    await db.flush()
+    public = await client.get("/api/v1/diagrams/public/legacy-opaque-link")
+    assert public.status_code == 404
+    assert public.json() == {"detail": "Diagram not found"}
+    revoked = await client.delete(f"/api/v1/diagrams/{did}/publish", headers=auth_headers(admin))
+    assert revoked.status_code == 200 and not revoked.json()["is_published"]
+
+
+async def test_updating_published_draft_cannot_expose_an_opaque_page(client, db, publish_env):
+    admin = publish_env["admin"]
+    did = await _make_diagram(client, admin)
+    response = await client.post(
+        f"/api/v1/diagrams/{did}/publish",
+        json={"access_mode": "public"},
+        headers=auth_headers(admin),
+    )
+    slug = response.json()["public_slug"]
+    saved = await client.patch(
+        f"/api/v1/diagrams/{did}",
+        json={"data": {"xml": OPAQUE_XML[1]}},
+        headers=auth_headers(admin),
+    )
+    assert saved.status_code == 200
+    assert (await client.get(f"/api/v1/diagrams/public/{slug}")).status_code == 404
+    republish = await client.post(
+        f"/api/v1/diagrams/{did}/publish",
+        json={"access_mode": "public"},
+        headers=auth_headers(admin),
+    )
+    assert republish.status_code == 422
+    assert (
+        await client.delete(f"/api/v1/diagrams/{did}/publish", headers=auth_headers(admin))
+    ).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -693,3 +785,75 @@ class TestPublishAudit:
         )
         assert resp.status_code == 403
         assert await _audit_rows(db) == []
+
+
+@pytest.mark.parametrize("change", ["unpublish", "sso", "xml"])
+async def test_public_parse_rechecks_current_publication(
+    client, db, publish_env, monkeypatch, change
+):
+    from app.api.v1 import diagrams as diagrams_api
+    from app.models.diagram import Diagram
+
+    admin = publish_env["admin"]
+    did = await _make_diagram(client, admin)
+    published = await client.post(
+        f"/api/v1/diagrams/{did}/publish",
+        json={"access_mode": "public"},
+        headers=auth_headers(admin),
+    )
+    slug = published.json()["public_slug"]
+    row = await db.get(Diagram, uuid.UUID(did))
+    parse = diagrams_api.run_in_threadpool
+
+    async def change_after_parse(*args, **kwargs):
+        assert not db.in_transaction()
+        result = await parse(*args, **kwargs)
+        if change == "unpublish":
+            row.is_published = False
+        elif change == "sso":
+            row.access_mode = "sso"
+        else:
+            row.data = {"xml": OPAQUE_XML[0]}
+        await db.flush()
+        return result
+
+    monkeypatch.setattr(diagrams_api, "run_in_threadpool", change_after_parse)
+    response = await client.get(f"/api/v1/diagrams/public/{slug}")
+    assert response.status_code == (401 if change == "sso" else 404)
+
+
+@pytest.mark.parametrize("change", ["permission", "account", "xml"])
+async def test_publish_parse_reauthenticates_and_rechecks_snapshot(
+    client, db, publish_env, monkeypatch, change
+):
+    from app.api.v1 import diagrams as diagrams_api
+    from app.models.diagram import Diagram
+    from app.models.role import Role
+
+    admin = publish_env["admin"]
+    did = await _make_diagram(client, admin)
+    row = await db.get(Diagram, uuid.UUID(did))
+    role = await db.scalar(select(Role).where(Role.key == "admin"))
+    parse = diagrams_api.run_in_threadpool
+
+    async def change_after_parse(*args, **kwargs):
+        assert not db.in_transaction()
+        result = await parse(*args, **kwargs)
+        if change == "permission":
+            role.permissions = {}
+        elif change == "account":
+            admin.is_active = False
+        else:
+            row.data = {"xml": OPAQUE_XML[0]}
+        await db.flush()
+        return result
+
+    monkeypatch.setattr(diagrams_api, "run_in_threadpool", change_after_parse)
+    response = await client.post(
+        f"/api/v1/diagrams/{did}/publish",
+        json={"access_mode": "public"},
+        headers=auth_headers(admin),
+    )
+    assert response.status_code == {"permission": 403, "account": 401, "xml": 409}[change]
+    await db.refresh(row)
+    assert not row.is_published

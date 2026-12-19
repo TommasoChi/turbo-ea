@@ -30,6 +30,9 @@ CARD_IDS_CHUNK = 200
 # case, so a mutated spelling of the literal could never fail a test.
 _CONTENT_TYPE = "content-type"
 
+# Error diagnostics have their own budget, independent of the requested file size.
+_MAX_ERROR_BODY_BYTES = 8192
+
 
 def chunked[T](items: Sequence[T], size: int) -> list[list[T]]:
     """Split ``items`` into consecutive lists of at most ``size``."""
@@ -211,17 +214,25 @@ class TurboEAClient:
                 headers=self._headers(),
                 params=params,
             ) as resp:
-                if not resp.is_success:
-                    await resp.aread()
-                _raise_for_status_with_detail(resp)
                 chunks: list[bytes] = []
                 received = 0
+                limit = max_bytes if resp.is_success else _MAX_ERROR_BODY_BYTES
                 async for chunk in resp.aiter_bytes():
                     received += len(chunk)
-                    if max_bytes is not None and received > max_bytes:
-                        raise ResponseTooLargeError(max_bytes)
+                    if limit is not None and received > limit:
+                        # Keep the HTTP refusal, but never expose an incomplete error body.
+                        resp.raise_for_status()
+                        raise ResponseTooLargeError(limit)
                     chunks.append(chunk)
-                return b"".join(chunks), resp.headers.get(_CONTENT_TYPE, "").split(";")[0].strip()
+                content = b"".join(chunks)
+                if not resp.is_success:
+                    diagnostic = httpx.Response(
+                        resp.status_code, content=content, request=resp.request
+                    )
+                    # Bytes are already decoded; attach headers after construction.
+                    diagnostic.headers = resp.headers
+                    _raise_for_status_with_detail(diagnostic)
+                return content, resp.headers.get(_CONTENT_TYPE, "").split(";")[0].strip()
 
     async def put(self, path: str, json: dict | None = None) -> dict | list:
         async with httpx.AsyncClient(timeout=30.0) as client:

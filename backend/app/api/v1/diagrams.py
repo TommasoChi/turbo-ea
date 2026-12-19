@@ -5,7 +5,10 @@ import secrets
 import uuid
 from dataclasses import asdict
 from typing import Annotated
+from xml.etree.ElementTree import ParseError
 
+from defusedxml.common import DefusedXmlException
+from defusedxml.ElementTree import fromstring
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
@@ -153,8 +156,18 @@ def sanitise_public_xml(xml: str | None) -> str:
     all — so the attribute can hold a name the published picture deliberately
     does not show.
     """
-    if not xml:
+    if xml is None or xml == "":
         return ""
+    try:
+        root = fromstring(xml, forbid_dtd=True)
+    except (DefusedXmlException, ParseError, ValueError, TypeError) as exc:
+        raise ValueError("Diagram XML cannot be published") from exc
+    # Encoded pages hide attributes from the sanitiser; never expand them here.
+    for page in root.iter():
+        if page.tag.rsplit("}", 1)[-1] != "diagram":
+            continue
+        if (page.text or "").strip() or any((child.tail or "").strip() for child in page):
+            raise ValueError("Diagram XML cannot be published")
     return _CELL_ATTR_RE.sub(lambda match: "" if match[1] in _PRIVATE_CELL_ATTRS else match[0], xml)
 
 
@@ -164,13 +177,15 @@ def _public_cookie_path(slug: str) -> str:
 
 async def _load_published_diagram(slug: str, db: AsyncSession) -> Diagram:
     result = await db.execute(
-        select(Diagram).where(
+        select(Diagram)
+        .where(
             Diagram.public_slug == slug,
             Diagram.is_published.is_(True),
             # Defence in depth: an ArchiMate row never serves publicly, even
             # if it arrives published (e.g. via a workspace import).
             Diagram.kind == "drawio",
         )
+        .execution_options(populate_existing=True)
     )
     d = result.scalar_one_or_none()
     if not d:
@@ -1058,6 +1073,8 @@ async def diagram_sso_callback(
 
 @router.get("/public/{slug}")
 async def get_public_diagram(
+    slug: str,
+    request: Request,
     d: Diagram = Depends(require_public_diagram),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1070,9 +1087,18 @@ async def get_public_diagram(
     type): labels, colours and counts only, never a card's identity or value —
     see ``build_public_legend``.
     """
+    source_xml = (d.data or {}).get("xml")
+    await db.commit()
+    try:
+        xml = await run_in_threadpool(sanitise_public_xml, source_xml)
+    except ValueError:
+        raise HTTPException(404, "Diagram not found") from None
+    d = await require_public_diagram(slug, request, db)
+    if (d.data or {}).get("xml") != source_xml:
+        raise HTTPException(404, "Diagram not found")
     return {
         "name": d.name,
-        "xml": sanitise_public_xml((d.data or {}).get("xml")),
+        "xml": xml,
         "legend": await build_public_legend(db, d.data, _extract_card_refs(d.data)),
     }
 
@@ -1497,6 +1523,7 @@ def slug_hint(slug: str | None) -> str | None:
 async def publish_diagram(
     diagram_id: str,
     body: DiagramPublishRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1520,6 +1547,20 @@ async def publish_diagram(
     mode = normalise_access_mode(body.access_mode)
     if body.access_mode not in ("public", "sso"):
         raise HTTPException(422, "access_mode must be 'public' or 'sso'")
+
+    source_xml = (d.data or {}).get("xml")
+    diagram_uuid = d.id
+    await db.commit()
+    try:
+        await run_in_threadpool(sanitise_public_xml, source_xml)
+    except ValueError as exc:
+        raise HTTPException(422, "Diagram XML cannot be published") from exc
+    d = await acquire_diagram_lock(db, diagram_uuid)
+    user = await reauthenticate_native(db, request, user)
+    if not await PermissionService.has_app_permission(db, user, "diagrams.publish", fresh=True):
+        raise HTTPException(403, "Insufficient permissions")
+    if d.kind != "drawio" or (d.data or {}).get("xml") != source_xml:
+        raise HTTPException(409, "diagram_changed")
 
     # Mint the slug once and keep it: re-publishing after an unpublish would
     # otherwise silently break every link already pasted into a wiki page.
