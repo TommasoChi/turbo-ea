@@ -18,7 +18,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,6 +70,7 @@ from app.services.dashboard_query import (
     run_query,
 )
 from app.services.permission_service import PermissionService, effective_role_key
+from app.services.reauthorization import reauthorize_after_lock
 
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
 
@@ -415,6 +416,7 @@ async def create_dashboard(
 
 @router.patch("/{dashboard_id}")
 async def update_dashboard(
+    http_request: Request,
     dashboard_id: uuid.UUID,
     body: DashboardUpdate,
     db: AsyncSession = Depends(get_db),
@@ -422,6 +424,8 @@ async def update_dashboard(
 ):
     await PermissionService.require_permission(db, user, MANAGE_PERMISSION)
     dashboard = await _load(db, dashboard_id, lock_widgets=body.widgets is not None)
+    if body.widgets is not None:
+        user = await reauthorize_after_lock(db, http_request, user, MANAGE_PERMISSION)
     updates = {
         k: v
         for k, v in body.model_dump(exclude_unset=True).items()

@@ -614,7 +614,7 @@ async def test_initiative_combined_edit_serializes_with_timeline_settings(
     from app.schemas.metamodel_type import MetamodelTypePatchRequest
     from app.schemas.ppm_timeline import PmlTimelineUpdate
     from app.services.ppm_timeline import save_timeline_mapping
-    from tests.conftest import create_card_type
+    from tests.conftest import auth_headers, create_card_type
 
     fields = [
         {
@@ -666,7 +666,16 @@ async def test_initiative_combined_edit_serializes_with_timeline_settings(
                     asyncio.gather(
                         update_type(
                             key="Initiative",
-                            http_request=Request({"type": "http", "query_string": b""}),
+                            http_request=Request(
+                                {
+                                    "type": "http",
+                                    "query_string": b"",
+                                    "headers": [
+                                        (key.lower().encode(), value.encode())
+                                        for key, value in auth_headers(actor).items()
+                                    ],
+                                }
+                            ),
                             request=MetamodelTypePatchRequest.model_validate(body),
                             db=combined,
                             user=actor,

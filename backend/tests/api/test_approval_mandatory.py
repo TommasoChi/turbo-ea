@@ -605,6 +605,57 @@ async def test_bulk_order(client, db, approval_env, monkeypatch):
     assert (outcomes.count(200), outcomes.count("skip"), outcomes.count(403)) == (6, 3, 1)
 
 
+@pytest.mark.parametrize("operation", ["approve", "bulk-create"])
+async def test_approval_rechecks_mcp_session_after_lock(
+    client, db, approval_env, monkeypatch, operation
+):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select, update
+
+    from app.core.security import create_access_token
+    from app.models.card import Card
+    from app.models.mcp_session import McpSession
+    from app.services import mcp_session_service
+
+    actor = approval_env["admin"]
+    card = approval_env["card"]
+    session, _ = await mcp_session_service.create(
+        db, actor.id, client_name="Test", scope="mcp:write"
+    )
+    token = create_access_token(actor.id, actor.role, mcp_session_id=session.id)
+    headers = {"Authorization": f"Bearer {token}"}
+    execute = db.execute
+
+    async def revoke_on_lock(statement, *args, **kwargs):
+        if getattr(statement, "_for_update_arg", None) is not None:
+            # Leave the cached connection live, as when another transaction revokes it.
+            await execute(
+                update(McpSession)
+                .where(McpSession.id == session.id)
+                .values(revoked_at=datetime.now(UTC))
+                .execution_options(synchronize_session=False)
+            )
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", revoke_on_lock)
+    if operation == "approve":
+        result = await client.post(
+            f"/api/v1/cards/{card.id}/approval-status?action=approve", headers=headers
+        )
+    else:
+        row = {"type": "Application", "row_index": 1, "name": "Late", "approval_status": "APPROVED"}
+        result = await client.post(
+            "/api/v1/cards/bulk-create", json={"cards": [row]}, headers=headers
+        )
+
+    assert result.status_code == 401
+    assert result.json()["detail"] == "MCP connection ended"
+    await db.refresh(card)
+    assert card.approval_status == "DRAFT"
+    assert not await db.scalar(select(Card.id).where(Card.name == "Late"))
+
+
 @pytest.mark.parametrize("change", ["role", "inactive", "expired"])
 async def test_approval_rechecks_actor_role_after_lock(
     client, db, approval_env, monkeypatch, change

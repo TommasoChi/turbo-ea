@@ -107,6 +107,7 @@ from app.services.hierarchy import (
     hierarchy_level_field_def,
 )
 from app.services.permission_service import PermissionService
+from app.services.reauthorization import reauthorize_after_lock
 from app.services.relation_orientation import side_key
 from app.services.seed import (
     DEFAULT_TYPE_COLORS,
@@ -1674,6 +1675,7 @@ async def update_type(
         .execution_options(populate_existing=True)
     )
     result = await db.execute(query)
+    user = await reauthorize_after_lock(db, http_request, user, "admin.metamodel")
     t = result.scalar_one_or_none()
     if not t:
         raise HTTPException(404, "Type not found")
@@ -2319,6 +2321,7 @@ async def update_relation_type(
         .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     )
+    user = await reauthorize_after_lock(db, http_request, user, "admin.metamodel")
     r = result.scalar_one_or_none()
     if not r:
         raise HTTPException(404, "Relation type not found")
@@ -3282,6 +3285,7 @@ async def update_enterprise_object(
     responses={422: VERSION_ERROR_RESPONSE},
 )
 async def add_card_mapping(
+    http_request: Request,
     key: str,
     command: CardMappingCreate,
     db: AsyncSession = Depends(get_db),
@@ -3306,6 +3310,7 @@ async def add_card_mapping(
     type_exists = await db.execute(
         select(CardType.key).where(CardType.key == card_type_key).with_for_update(key_share=True)
     )
+    user = await reauthorize_after_lock(db, http_request, user, "admin.metamodel")
     if not type_exists.scalar_one_or_none():
         raise HTTPException(400, f"Card type '{card_type_key}' does not exist")
 
@@ -3372,6 +3377,7 @@ async def remove_card_mapping(
             EnterpriseObjectCardMapping.enterprise_object_key == key,
         )
     )
+    user = await reauthorize_after_lock(db, http_request, user, "admin.metamodel")
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "Card mapping not found")

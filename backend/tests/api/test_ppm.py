@@ -2912,7 +2912,7 @@ class TestExternalReference:
 async def test_external_pair_patch_waits_and_refreshes_cached_row(test_engine, monkeypatch, kind):
     import asyncio
 
-    from fastapi import HTTPException
+    from fastapi import HTTPException, Request
     from sqlalchemy import event, select
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -2920,6 +2920,7 @@ async def test_external_pair_patch_waits_and_refreshes_cached_row(test_engine, m
     from app.models.base import Base
     from app.models.ppm_task import PpmTask
     from app.models.ppm_wbs import PpmWbs
+    from app.models.user import User
     from app.schemas.ppm import PpmTaskUpdate, PpmWbsUpdate
     from tests.services.legacy_archimate_schema import isolated_schema
 
@@ -2942,6 +2943,18 @@ async def test_external_pair_patch_waits_and_refreshes_cached_row(test_engine, m
             await db.flush()
             row_id = row.id
         async with factory() as first, factory() as second:
+            user = await second.get(User, user.id)
+            request = Request(
+                {
+                    "type": "http",
+                    "method": "PATCH",
+                    "path": "/api/v1/ppm",
+                    "scheme": "http",
+                    "server": ("test", 80),
+                    "query_string": b"",
+                    "headers": [(b"authorization", auth_headers(user)["Authorization"].encode())],
+                }
+            )
             cached = await second.get(model, row_id)
             assert cached.external_url == JIRA
             locked = await first.scalar(select(model).where(model.id == row_id).with_for_update())
@@ -2953,7 +2966,7 @@ async def test_external_pair_patch_waits_and_refreshes_cached_row(test_engine, m
 
             event.listen(engine.sync_engine, "before_cursor_execute", before_execute)
             pending = asyncio.create_task(
-                update(str(row_id), schema(external_ref="PROJ-123"), second, user)
+                update(str(row_id), schema(external_ref="PROJ-123"), second, user, request=request)
             )
             try:
                 await asyncio.wait_for(queried.wait(), 5)

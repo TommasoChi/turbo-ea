@@ -977,3 +977,65 @@ async def test_restore_revalidates_after_waiting_for_diagram_lock(
     assert response.status_code == (404 if change == "scope" else 403), response.text
     await db.refresh(diagram)
     assert diagram.data["xml"] == PAGE_B
+
+
+@pytest.mark.parametrize("revocation", ["permission", "account", "new_link", "existing_link"])
+async def test_drawio_save_reauthorizes_after_lock(client, db, env, monkeypatch, revocation):
+    from app.api.v1 import diagrams
+    from app.services.card_read_scope import CardReadScope
+
+    role = await create_role(
+        db, key="designer", permissions={"diagrams.manage": True, "inventory.view": True}
+    )
+    designer = await create_user(db, role="designer")
+    card_type = await create_card_type(db)
+    card = await create_card(db)
+    diagram = await create_diagram(
+        db, data={"xml": PAGE_A}, card_ids=[card.id] if revocation == "existing_link" else []
+    )
+    await CardReadScope.load(db, designer)
+    get = diagrams._drawio_or_404
+    locked = False
+
+    async def revoke(session, ident, *, for_write=False):
+        nonlocal locked
+        result = await get(session, ident, for_write=for_write)
+        if for_write:
+            locked = True
+            if revocation == "permission":
+                role.permissions = {"diagrams.manage": False, "inventory.view": True}
+            elif revocation == "account":
+                designer.is_active = False
+            else:
+                card_type.role_permissions = {"designer": {"inventory.view": False}}
+            await session.flush()
+        return result
+
+    monkeypatch.setattr(diagrams, "_drawio_or_404", revoke)
+    body = {"data": {"xml": PAGE_B}, "name": "Replacement"}
+    if revocation == "new_link":
+        body["card_ids"] = [str(card.id)]
+    response = await client.patch(
+        f"/api/v1/diagrams/{diagram.id}", json=body, headers=auth_headers(designer)
+    )
+    assert locked
+    if revocation == "existing_link":
+        assert response.status_code == 200, response.text
+        assert response.json()["card_ids"] == []
+        assert (
+            await db.scalar(
+                select(diagram_cards.c.card_id).where(diagram_cards.c.diagram_id == diagram.id)
+            )
+            == card.id
+        )
+    else:
+        assert response.status_code == (
+            404 if revocation == "new_link" else 403 if revocation == "permission" else 401
+        ), response.text
+        await db.refresh(diagram)
+        assert diagram.data["xml"] == PAGE_A
+        assert diagram.name == "Test Diagram"
+        assert await _versions(db, diagram.id) == []
+        assert not await db.scalar(
+            select(diagram_cards.c.card_id).where(diagram_cards.c.diagram_id == diagram.id)
+        )

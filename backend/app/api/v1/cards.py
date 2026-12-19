@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -160,6 +160,7 @@ from app.services.permission_service import (
     approval_actions,
     approval_actions_for_cards,
 )
+from app.services.reauthorization import reauthorize_after_lock
 
 router = APIRouter(prefix="/cards", tags=["cards"])
 
@@ -839,18 +840,26 @@ async def bulk_set_card_tags(
     return result
 
 
-async def _refresh_approval_actor(db: AsyncSession, user: User) -> None:
-    # Waiting for a lock can outlive a role or stakeholder assignment.
-    await db.refresh(user, attribute_names=["role", "is_active", "access_expires_at"])
-    if not user.is_active or (
-        user.access_expires_at is not None and user.access_expires_at <= datetime.now(UTC)
-    ):
+async def _refresh_approval_actor(db: AsyncSession, request: Request, user: User) -> User:
+    try:
+        user = await reauthorize_after_lock(db, request, user)
+    except HTTPException as exc:
+        # Only account denials after the lock have historically returned 403.
+        if exc.status_code == 401 and exc.detail in (
+            "User not found or inactive",
+            "Account access has expired",
+        ):
+            raise HTTPException(403, "Not enough permissions") from exc
+        raise
+    if user.access_expires_at is not None and user.access_expires_at <= datetime.now(UTC):
         raise HTTPException(403, "Not enough permissions")
+    return user
 
 
 @router.post("/bulk-create", response_model=CardBulkCreateResponse)
 async def bulk_create_cards(
     body: CardBulkCreateRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -889,7 +898,7 @@ async def bulk_create_cards(
         ).all()
     }
 
-    await _refresh_approval_actor(db, user)
+    user = await _refresh_approval_actor(db, request, user)
     for row in rows:
         require_organization_admin(user, row.type)
 
@@ -3573,6 +3582,7 @@ async def get_history(
 @router.post("/{card_id}/approval-status")
 async def update_approval_status(
     card_id: str,
+    request: Request,
     background_tasks: BackgroundTasks,
     action: str = Query(..., pattern="^(approve|reject|reset)$"),
     db: AsyncSession = Depends(get_db),
@@ -3594,7 +3604,7 @@ async def update_approval_status(
     card = result.scalar_one_or_none()
     if not card:
         raise HTTPException(404, "Card not found")
-    await _refresh_approval_actor(db, user)
+    user = await _refresh_approval_actor(db, request, user)
     if action not in await approval_actions(db, user, card):
         raise HTTPException(403, "Not enough permissions")
     if action == "approve":

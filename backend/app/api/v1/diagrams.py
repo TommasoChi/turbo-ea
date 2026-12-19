@@ -103,6 +103,7 @@ from app.services.public_access import (
     resolve_sso_visitor_email,
     set_access_cookie,
 )
+from app.services.reauthorization import reauthorize_after_lock
 
 router = APIRouter(prefix="/diagrams", tags=["diagrams"])
 
@@ -278,9 +279,11 @@ async def _get_card_ids(db: AsyncSession, diagram_id: uuid.UUID) -> list[str]:
     return [str(row[0]) for row in result.all()]
 
 
-async def _readable_card_ids(db: AsyncSession, user: User, card_ids: list[str]) -> list[str]:
+async def _readable_card_ids(
+    db: AsyncSession, user: User, card_ids: list[str], *, fresh: bool = False
+) -> list[str]:
     """``card_ids`` minus the cards hidden from ``user`` (order kept)."""
-    read_scope = await CardReadScope.load(db, user)
+    read_scope = await CardReadScope.load(db, user, fresh=fresh)
     if read_scope.is_unrestricted(mode="module"):
         return card_ids
     ok = {
@@ -1218,8 +1221,10 @@ async def update_diagram(
         )
         body.require_profile(immutable=True, misplaced=misplaced_version)
     _check_update_kind(d, body)
-    if d.kind == "drawio" and body.data is not None and not body.dry_run:
+    drawio_locked = d.kind == "drawio" and body.data is not None and not body.dry_run
+    if drawio_locked:
         d = await _drawio_or_404(db, diagram_id, for_write=True)
+        user = await reauthorize_after_lock(db, request, user, "diagrams.manage")
     native_state = None
     if d.kind == "archimate":
         native_id = d.id
@@ -1264,7 +1269,7 @@ async def update_diagram(
     if native_state is not None:
         read_scope, current, wanted = native_state
     elif body.card_ids is not None:
-        read_scope = await CardReadScope.load(db, user)
+        read_scope = await CardReadScope.load(db, user, fresh=drawio_locked)
         wanted = {uuid.UUID(c) for c in body.card_ids}
         # Only a NEW link to a card the saver cannot see is refused: a link that
         # is already there (hidden from them) is not theirs to re-authorise.
@@ -1375,7 +1380,9 @@ async def update_diagram(
         return response
     await db.commit()
     await db.refresh(d)
-    linked_card_ids = await _readable_card_ids(db, user, await _get_card_ids(db, d.id))
+    linked_card_ids = await _readable_card_ids(
+        db, user, await _get_card_ids(db, d.id), fresh=drawio_locked
+    )
     return {
         "id": str(d.id),
         "name": d.name,

@@ -82,6 +82,7 @@ from app.services.ppm_gantt_move import (
     wbs_of_initiative,
 )
 from app.services.ppm_portfolio_service import build_initiative_rollup, build_initiative_schedule
+from app.services.reauthorization import reauthorize_after_lock
 
 
 def _require_uuid_path_ids(request: Request) -> None:
@@ -117,18 +118,23 @@ def _id_str(value: uuid.UUID | None) -> str | None:
     return str(value) if value is not None else None
 
 
-async def _get_initiative_or_404(db: AsyncSession, initiative_id: str, user: User) -> Card:
-    """The Initiative card; 404 when missing or hidden from ``user``.
-
-    A card-type View deny on Initiative wins over ``ppm.view``: the PPM
-    surfaces of an Initiative the user may not see do not exist for them,
-    unless they hold a stakeholder role on it (module-mode read rule).
-    """
-    result = await db.execute(
-        select(Card).where(Card.id == initiative_id, Card.type == "Initiative")
-    )
-    card = result.scalar_one_or_none()
-    if not card or not await is_card_readable(db, user, card.id, mode="module", type_key=card.type):
+async def _get_initiative_or_404(
+    db: AsyncSession, initiative_id: str, user: User, *, fresh: bool = False
+) -> Card:
+    """The Initiative card; 404 when missing or hidden from the caller."""
+    statement = select(Card).where(Card.id == initiative_id, Card.type == "Initiative")
+    if fresh:
+        statement = statement.execution_options(populate_existing=True)
+    card = (await db.execute(statement)).scalar_one_or_none()
+    if not card:
+        raise HTTPException(status_code=404, detail="Initiative not found")
+    if fresh:
+        scope = await CardReadScope.load(db, user, fresh=True)
+        scope = await scope.with_candidate_grants(db, [card.id], mode="module")
+        readable = scope.readable(card.id, card.type, subtype=card.subtype, mode="module")
+    else:
+        readable = await is_card_readable(db, user, card.id, mode="module", type_key=card.type)
+    if not readable:
         raise HTTPException(status_code=404, detail="Initiative not found")
     return card
 
@@ -145,13 +151,18 @@ async def _require_ppm_write(db: AsyncSession, user: User) -> None:
     await PermissionService.require_permission(db, user, "ppm.manage")
 
 
-async def _require_manage(db: AsyncSession, user: User, initiative_id: str) -> Card:
+async def _require_manage(
+    db: AsyncSession, user: User, initiative_id: str, *, fresh: bool = False
+) -> Card:
     """Check Initiative access after the route has authorised the PPM write.
 
     404 for an Initiative the user cannot read, 403 without edit rights on it.
     """
-    card = await _get_initiative_or_404(db, _canonical_id(initiative_id), user)
-    await PermissionService.require_permission(db, user, "inventory.edit", card.id, "card.edit")
+    card = await _get_initiative_or_404(db, _canonical_id(initiative_id), user, fresh=fresh)
+    if not await PermissionService.check_permission(
+        db, user, "inventory.edit", card.id, "card.edit", fresh=fresh
+    ):
+        raise HTTPException(403, "Insufficient permissions")
     return card
 
 
@@ -1666,17 +1677,22 @@ async def update_task(
     body: PpmTaskUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    *,
+    request: Request,
 ):
     await _require_ppm_write(db, user)
     data = body.model_dump(exclude_unset=True)
     statement = select(PpmTask).where(PpmTask.id == task_id)
-    if {"external_url", "external_ref"} & data.keys():
+    external_update = bool({"external_url", "external_ref"} & data.keys())
+    if external_update:
         statement = statement.with_for_update().execution_options(populate_existing=True)
     result = await db.execute(statement)
     task = result.scalar_one_or_none()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    card = await _require_manage(db, user, str(task.initiative_id))
+    if external_update:
+        user = await reauthorize_after_lock(db, request, user, "ppm.view", "ppm.manage")
+    card = await _require_manage(db, user, str(task.initiative_id), fresh=external_update)
     old_assignee_id = str(task.assignee_id) if task.assignee_id else None
     _merge_external_reference(data, task)
     # Checked only when the work package changes, so a task saved by the
@@ -2123,17 +2139,22 @@ async def update_wbs(
     body: PpmWbsUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    *,
+    request: Request,
 ):
     await _require_ppm_write(db, user)
     data = body.model_dump(exclude_unset=True)
     statement = select(PpmWbs).where(PpmWbs.id == wbs_id)
-    if {"external_url", "external_ref"} & data.keys():
+    external_update = bool({"external_url", "external_ref"} & data.keys())
+    if external_update:
         statement = statement.with_for_update().execution_options(populate_existing=True)
     result = await db.execute(statement)
     wbs = result.scalar_one_or_none()
     if not wbs:
         raise HTTPException(status_code=404, detail="WBS item not found")
-    await _require_manage(db, user, str(wbs.initiative_id))
+    if external_update:
+        user = await reauthorize_after_lock(db, request, user, "ppm.view", "ppm.manage")
+    await _require_manage(db, user, str(wbs.initiative_id), fresh=external_update)
     _merge_external_reference(data, wbs)
     # Validate parent_id to prevent cycles. ``null`` moves the package to the
     # root; ``""`` is checked (and refused), never treated as "no parent".
