@@ -218,7 +218,9 @@ export async function installChartTextProbe(page: Page): Promise<void> {
     ) {
       const host = this.canvas.closest(".echart-container");
       const titleId = host?.getAttribute("aria-labelledby");
-      const title = titleId ? document.getElementById(titleId)?.textContent : null;
+      const title = (titleId
+        ? titleId.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim()
+        : null) || host?.getAttribute("aria-label");
       if (title) {
         const m = this.getTransform();
         const scale = this.canvas.width / this.canvas.getBoundingClientRect().width || 1;

@@ -142,7 +142,7 @@ function ApprovalRow({
     outcome === "success" ? t(`common:status.${statuses[action]}`) : t(`massApproval.${outcome}`);
   return (
     <TableRow>
-      <TableCell>
+      <TableCell sx={{ minWidth: { xs: 220, sm: 0 } }}>
         <Box sx={{ display: "flex", alignItems: "center" }}>
           <Checkbox
             size="small"
@@ -318,8 +318,16 @@ export default function MassApproval({
               action={action}
               done={!!result}
             />
-            <TableContainer>
-              <Table size="small" aria-label={t("massApproval.review")}>
+            <TableContainer
+              role="region"
+              aria-label={t("massApproval.review")}
+              tabIndex={0}
+            >
+              <Table
+                size="small"
+                aria-label={t("massApproval.review")}
+                sx={{ minWidth: { xs: 600, sm: 0 } }}
+              >
                 <TableHead>
                   <TableRow>
                     <TableCell>{t("common:labels.cards")}</TableCell>
@@ -378,7 +386,10 @@ function ApprovalControls({
 }) {
   const { t } = useTranslation("inventory");
   return (
-    <DialogActions>
+    <DialogActions
+      disableSpacing
+      sx={{ flexWrap: "wrap", gap: 1, "& .MuiButton-root": { maxWidth: "100%" } }}
+    >
       <Button disabled={loading} onClick={onClose}>
         {t(done ? "common:actions.close" : "common:actions.cancel")}
       </Button>

@@ -94,7 +94,7 @@ async function nativeShape(page: Page, cardName: string, element: string) {
 async function archimateNotation(page: Page) {
   await page.getByRole("button", exact(t("reports:dependency.viewSettings"))).click();
   await page.getByRole("group", exact(t("reports:dependency.notation")))
-    .getByRole("button", exact(t("reports:dependency.createDiagramArchimate"))).click();
+    .getByRole("button", exact(t("reports:dependency.viewArchimate32"))).click();
   await page.keyboard.press("Escape");
 }
 
@@ -609,311 +609,340 @@ for (const locale of ["de", "ar"] as const) {
   });
 }
 
-test("palette sources preview type-wide colours and retry a concurrent edit after refresh", async ({
-  page,
-  request,
-}, info) => {
-  requireDisposableStack();
-  test.setTimeout(120_000);
-  const suffix = randomUUID().slice(0, 8);
-  const stale = { key: `E2ePaletteA${suffix}`, label: "E2E Palette A · dual mapping" };
-  const clean = { key: `E2ePaletteB${suffix}`, label: "E2E Palette B · other type" };
-  const unresolved = { key: `E2ePaletteC${suffix}`, label: "E2E Palette C · subtype only" };
-  const initialColor = "#345678";
-  const concurrentColor = "#765432";
-  const technology = "#4f9132";
-  const business = "#a99a1b";
-  const created: string[] = [];
-  const preview = (dialog: Locator, direction: "before" | "after", name: string) =>
-    dialog.getByRole("img", exact(t(`admin:metamodel.archimate.${direction}`, { name })));
-  const colors = async () => {
-    const rows = await types(request);
-    return [stale, clean, unresolved].map(({ key }) => rows.find((row) => row.key === key)?.color);
-  };
-  const staleCalls = typeWrites(page, stale.key);
-  const cleanCalls = typeWrites(page, clean.key);
-  const unresolvedCalls = typeWrites(page, unresolved.key);
-  try {
-    for (const data of [
-      {
-        ...stale,
-        archimate_element: "business-actor",
-        archimate_shape_choice: {
-          archimate_version: "3.2",
-          subtype_key: null,
-          element_key: "Node",
-          expected_default_mapping_id: null,
-        },
-      },
-      { ...clean, archimate_element: "node" },
-      {
-        ...unresolved,
-        subtypes: [{ key: "child", label: "Synthetic child", archimate_element: "business-actor" }],
-      },
-    ]) {
-      await json(
-        await request.post("/api/v1/metamodel/types", { data: { ...data, color: initialColor } }),
-      );
-      created.push(data.key);
-    }
-    // Narrow the batch preview to these three real types so Apply only writes synthetic records.
-    await page.route("**/api/v1/metamodel/types?include_hidden=true", async (route) => {
-      const response = await route.fetch();
-      const rows = (await response.json()) as CardType[];
-      await route.fulfill({ response, json: rows.filter((row) => created.includes(row.key)) });
-    });
-    const dialog = await openPalette(page);
-    await expect(profile(dialog, "3.2")).toHaveAttribute("aria-pressed", "true");
-    await expect(preview(dialog, "after", stale.label)).toHaveAttribute("title", technology);
-    await expect(dialog.getByRole("alert")).toContainText(
-      t("admin:metamodel.archimate.skippedTypes", { count: 2 }),
-    );
-    await captureProfile(page, info, "T04-palette-source-32", dialog);
-
-    await profile(dialog, "4.0").click();
-    await expect(preview(dialog, "after", stale.label)).toHaveAttribute("title", business);
-    await expect(preview(dialog, "after", clean.label)).toHaveAttribute("title", technology);
-    await expect(preview(dialog, "after", unresolved.label)).toHaveCount(0);
-    await expect(dialog.getByRole("alert")).toContainText(
-      t("admin:metamodel.archimate.skippedTypes", { count: 1 }),
-    );
-    await captureProfile(page, info, "T04-palette-source-40-unresolved", dialog);
-    expect([staleCalls, cleanCalls, unresolvedCalls]).toEqual([[], [], []]);
-    expect(await colors()).toEqual([initialColor, initialColor, initialColor]);
-
-    await json(
-      await request.patch(`/api/v1/metamodel/types/${stale.key}`, {
-        data: { color: concurrentColor },
-      }),
-    );
-    const rejected = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === `/api/v1/metamodel/types/${stale.key}` &&
-        response.request().method() === "PATCH",
-    );
-    await dialog
-      .getByRole("button", exact(t("admin:metamodel.archimate.applyCount", { count: 2 })))
-      .click();
-    const conflict = await rejected;
-    expect(conflict.status()).toBe(409);
-    expect(await conflict.json()).toMatchObject({ detail: "type_color_changed" });
-    const warning = dialog
-      .getByRole("alert")
-      .filter({ hasText: t("admin:metamodel.archimate.colorConflict") });
-    await expect(warning).toContainText(stale.label);
-    await expect(preview(dialog, "before", stale.label)).toHaveAttribute("title", concurrentColor);
-    await expect(preview(dialog, "after", clean.label)).toHaveCount(0);
-    expect(await colors()).toEqual([concurrentColor, technology, initialColor]);
-    expect(staleCalls).toEqual([
-      { kind: "type", body: { color: business, expected_color: initialColor } },
-    ]);
-    expect(cleanCalls).toEqual([
-      { kind: "type", body: { color: technology, expected_color: initialColor } },
-    ]);
-    await captureProfile(page, info, "T04-palette-conflict-refreshed", dialog);
-
-    await dialog
-      .getByRole("button", exact(t("admin:metamodel.archimate.applyCount", { count: 1 })))
-      .click();
-    await expect(dialog).toBeHidden();
-    expect(staleCalls[1]).toEqual({
-      kind: "type",
-      body: { color: business, expected_color: concurrentColor },
-    });
-    expect(cleanCalls).toHaveLength(1);
-    expect(unresolvedCalls).toHaveLength(0);
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("paragraph").filter({ hasText: stale.label })).toBeVisible();
-    expect(await colors()).toEqual([business, technology, initialColor]);
-  } finally {
-    for (const key of created) {
-      expect(
-        (await request.delete(`/api/v1/metamodel/types/${key}?delete_cards=true`)).ok(),
-      ).toBeTruthy();
-    }
-  }
-});
-
-test("mixed role drafts require a decision and a separate save of both profile drafts", async ({
-  page,
-  request,
-}, info) => {
-  requireDisposableStack();
-  test.setTimeout(180_000);
-  const suffix = randomUUID().slice(0, 8);
-  const key = `E2eRole${suffix}`;
-  const name = "E2E Role Draft";
-  const role = "Synthetic Data Steward";
-  const roleKey = "syntheticDataSteward";
-  const description = "Synthetic metamodel description";
-  const typeUrl = `/api/v1/metamodel/types/${key}`;
-  const roleUrl = `${typeUrl}/stakeholder-roles`;
-  const objects = await json<EnterpriseObject[]>(
-    await request.get("/api/v1/metamodel/enterprise-objects"),
-  );
-  const nodeName = objects.find((object) => object.key === "Node")!.name;
-  const calls = typeWrites(page, key);
-  const order = () => calls.map(({ kind }) => kind);
-  const invalidMessage = t("admin:metamodel.stakeholderPanel.failedToCreate");
-  const roleFailure = "E2E role temporarily unavailable";
-  await json(await request.post("/api/v1/metamodel/types", { data: { key, label: name } }));
-  try {
-    let drawer = await openType(page, name);
-    const properties = () =>
-      drawer.getByRole("tab", exact(t("admin:metamodel.typeDrawer.tabMain")));
-    const stakeholders = () =>
-      drawer.getByRole("tab", exact(t("admin:metamodel.stakeholderPanel.title")));
-    const typeDescription = () =>
-      drawer.getByRole("textbox", {
-        name: new RegExp(`^${t("admin:metamodel.typeDrawer.description")} `),
-      });
-    const addRole = () =>
-      drawer.getByRole("button", exact(t("admin:metamodel.stakeholderPanel.addRole")));
-    const roleLabel = () =>
-      drawer.getByRole("textbox", exact(t("admin:metamodel.stakeholderPanel.labelLabel")));
-    const roleKeyField = () =>
-      drawer.getByRole("textbox", exact(t("admin:metamodel.stakeholderPanel.keyLabel")));
-    const saveHeader = () =>
-      drawer.getByRole("button", { name: t("common:actions.save"), exact: true }).click();
-    const prompt = () =>
-      page.getByRole("dialog", exact(t("admin:metamodel.archimate.roleQuestion", { role })));
-    const saveRole = () =>
-      prompt()
-        .getByRole("button", exact(t("admin:metamodel.archimate.saveRole")))
-        .click();
-
-    await typeDescription().fill(description);
-    await choose(page, drawer, nodeName);
-    await profile(drawer, "4.0").click();
-    await choose(page, drawer, drawShapeName("business-actor"), drawShapeLabel());
-    await profile(drawer, "3.2").click();
-    await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
-    const callsAfterSwitch = order();
-    await stakeholders().click();
-    await addRole().click();
-    await roleLabel().fill(role);
-    await roleKeyField().fill("");
-    await saveHeader();
-    await expect(prompt().getByRole("button", exact(t("common:actions.cancel")))).toBeFocused();
-    await captureProfile(page, info, "T04-role-decision", prompt());
-    await prompt()
-      .getByRole("button", exact(t("common:actions.cancel")))
-      .click();
-    await expect(prompt()).toBeHidden();
-    await expect(roleLabel()).toHaveValue(role);
-    expect(order()).toEqual([]);
-
-    await saveHeader();
-    await saveRole();
-    await expect(prompt()).toBeHidden();
-    const invalid = drawer.getByRole("alert").filter({ hasText: invalidMessage });
-    await expect(invalid).toBeVisible();
-    await expect(roleKeyField()).toHaveValue("");
-    await expect(roleLabel()).toHaveValue(role);
-    await captureProfile(page, info, "T04-role-invalid", invalid);
-    expect(order()).toEqual([]);
-
-    await saveHeader();
-    await prompt()
-      .getByRole("button", exact(t("admin:metamodel.archimate.discardRole")))
-      .click();
-    await expect(prompt()).toBeHidden();
-    await expect(properties()).toHaveAttribute("aria-selected", "true");
-    await expect(typeDescription()).toHaveValue(description);
-    await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
-    await profile(drawer, "4.0").click();
-    await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toHaveValue(
-      drawShapeName("business-actor"),
-    );
-    await captureProfile(page, info, "T04-role-discard-type-drafts-retained", drawer);
-    await stakeholders().click();
-    await expect(roleLabel()).toHaveCount(0);
-    expect(order()).toEqual([]);
-
-    await addRole().click();
-    await roleLabel().fill(role);
-    await roleKeyField().fill(roleKey);
-    await page.route(`**${roleUrl}`, (route) =>
-      route.request().method() === "POST"
-        ? route.fulfill({ status: 503, json: { detail: roleFailure } })
-        : route.fallback(),
-    );
-    await saveHeader();
-    await saveRole();
-    const roleError = drawer.getByRole("alert").filter({ hasText: roleFailure });
-    await expect(roleError).toBeVisible();
-    await expect(roleLabel()).toHaveValue(role);
-    await captureProfile(page, info, "T04-role-save-error", roleError);
-    expect(order()).toEqual(["role"]);
-    await page.unroute(`**${roleUrl}`);
-
-    calls.length = 0;
-    await saveHeader();
-    await saveRole();
-    await expect(properties()).toHaveAttribute("aria-selected", "true");
-    await expect(typeDescription()).toHaveValue(description);
-    const callsAfterRole = order();
-    expect(calls[0]?.body).toMatchObject({ key: roleKey, label: role });
-    expect(await json(await request.get(`${roleUrl}/${roleKey}`))).toMatchObject({ label: role });
-    expect((await types(request)).find((type) => type.key === key)?.archimate_element).toBeNull();
-
-    await page.route(`**${typeUrl}`, (route) =>
-      route.request().method() === "PATCH"
-        ? route.fulfill({ status: 409, json: { detail: "mapping_changed: 4.0 type" } })
-        : route.fallback(),
-    );
-    await profile(drawer, "3.2").click();
-    await saveHeader();
-    const typeConflict = drawer
-      .getByRole("alert")
-      .filter({ hasText: t("admin:metamodel.archimate.conflict") });
-    await expect(typeConflict).toBeVisible();
-    await expect(profile(drawer, "4.0")).toHaveAttribute("aria-pressed", "true");
-    await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toBeFocused();
-    await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toHaveValue(
-      drawShapeName("business-actor"),
-    );
-    await expect(typeDescription()).toHaveValue(description);
-    await captureProfile(page, info, "T04-type-conflict-after-role-saved", typeConflict);
-    await profile(drawer, "3.2").click();
-    await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
-    expect(await json(await request.get(`${roleUrl}/${roleKey}`))).toMatchObject({ label: role });
-    await page.unroute(`**${typeUrl}`);
-
-    await save(page, drawer, key);
-    const callsAfterRetry = order();
-    expect([callsAfterSwitch, callsAfterRole, callsAfterRetry]).toEqual([
-      [],
-      ["role"],
-      ["role", "type", "type"],
-    ]);
-    const combined = {
-      description,
-      archimate_element: "business-actor",
-      archimate_shape_choice: { element_key: "Node", expected_default_mapping_id: null },
-      expected_mappings: {
-        "3.2": { type: { default_mapping_id: null } },
-        "4.0": { type: { archimate_element: null } },
-      },
+for (const mode of ["light", "dark"] as const) {
+  test(`palette sources preview type-wide colours and retry a concurrent edit after refresh in ${mode}`, async ({
+    page,
+    request,
+  }, info) => {
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    requireDisposableStack();
+    test.setTimeout(120_000);
+    const suffix = randomUUID().slice(0, 8);
+    const stale = { key: `E2ePaletteA${suffix}`, label: "E2E Palette A · dual mapping" };
+    const clean = { key: `E2ePaletteB${suffix}`, label: "E2E Palette B · other type" };
+    const unresolved = { key: `E2ePaletteC${suffix}`, label: "E2E Palette C · subtype only" };
+    const initialColor = "#345678";
+    const concurrentColor = "#765432";
+    const technology = "#4f9132";
+    const business = "#a99a1b";
+    const created: string[] = [];
+    const preview = (dialog: Locator, direction: "before" | "after", name: string) =>
+      dialog.getByRole("img", exact(t(`admin:metamodel.archimate.${direction}`, { name })));
+    const colors = async () => {
+      const rows = await types(request);
+      return [stale, clean, unresolved].map(({ key }) => rows.find((row) => row.key === key)?.color);
     };
-    expect(calls[1]?.body).toMatchObject(combined);
-    expect(calls[2]?.body).toMatchObject(combined);
+    const staleCalls = typeWrites(page, stale.key);
+    const cleanCalls = typeWrites(page, clean.key);
+    const unresolvedCalls = typeWrites(page, unresolved.key);
+    try {
+      for (const data of [
+        {
+          ...stale,
+          archimate_element: "business-actor",
+          archimate_shape_choice: {
+            archimate_version: "3.2",
+            subtype_key: null,
+            element_key: "Node",
+            expected_default_mapping_id: null,
+          },
+        },
+        { ...clean, archimate_element: "node" },
+        {
+          ...unresolved,
+          subtypes: [{ key: "child", label: "Synthetic child", archimate_element: "business-actor" }],
+        },
+      ]) {
+        await json(
+          await request.post("/api/v1/metamodel/types", { data: { ...data, color: initialColor } }),
+        );
+        created.push(data.key);
+      }
+      // Narrow the batch preview to these three real types so Apply only writes synthetic records.
+      await page.route("**/api/v1/metamodel/types?include_hidden=true", async (route) => {
+        const response = await route.fetch();
+        const rows = (await response.json()) as CardType[];
+        await route.fulfill({ response, json: rows.filter((row) => created.includes(row.key)) });
+      });
+      const dialog = await openPalette(page);
+      await expect(profile(dialog, "3.2")).toHaveAttribute("aria-pressed", "true");
+      await expect(preview(dialog, "after", stale.label)).toHaveAttribute("title", technology);
+      await expect(dialog.getByRole("alert")).toContainText(
+        t("admin:metamodel.archimate.skippedTypes", { count: 2 }),
+      );
+      await captureProfile(page, info, "T04-palette-source-32", dialog);
 
-    drawer = await openType(page, name);
-    await expect(typeDescription()).toHaveValue(description);
-    await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
-    await profile(drawer, "4.0").click();
-    await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toHaveValue(
-      drawShapeName("business-actor"),
+      await profile(dialog, "4.0").click();
+      await expect(preview(dialog, "after", stale.label)).toHaveAttribute("title", business);
+      await expect(preview(dialog, "after", clean.label)).toHaveAttribute("title", technology);
+      await expect(preview(dialog, "after", unresolved.label)).toHaveCount(0);
+      await expect(dialog.getByRole("alert")).toContainText(
+        t("admin:metamodel.archimate.skippedTypes", { count: 1 }),
+      );
+      await captureProfile(page, info, "T04-palette-source-40-unresolved", dialog);
+      expect([staleCalls, cleanCalls, unresolvedCalls]).toEqual([[], [], []]);
+      expect(await colors()).toEqual([initialColor, initialColor, initialColor]);
+
+      await json(
+        await request.patch(`/api/v1/metamodel/types/${stale.key}`, {
+          data: { color: concurrentColor },
+        }),
+      );
+      const rejected = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === `/api/v1/metamodel/types/${stale.key}` &&
+          response.request().method() === "PATCH",
+      );
+      await dialog
+        .getByRole("button", exact(t("admin:metamodel.archimate.applyCount", { count: 2 })))
+        .click();
+      const conflict = await rejected;
+      expect(conflict.status()).toBe(409);
+      expect(await conflict.json()).toMatchObject({ detail: "type_color_changed" });
+      const warning = dialog
+        .getByRole("alert")
+        .filter({ hasText: t("admin:metamodel.archimate.colorConflict") });
+      await expect(warning).toContainText(stale.label);
+      await expect(preview(dialog, "before", stale.label)).toHaveAttribute("title", concurrentColor);
+      await expect(preview(dialog, "after", clean.label)).toHaveCount(0);
+      expect(await colors()).toEqual([concurrentColor, technology, initialColor]);
+      expect(staleCalls).toEqual([
+        { kind: "type", body: { color: business, expected_color: initialColor } },
+      ]);
+      expect(cleanCalls).toEqual([
+        { kind: "type", body: { color: technology, expected_color: initialColor } },
+      ]);
+      await captureProfile(page, info, "T04-palette-conflict-refreshed", dialog);
+
+      await dialog
+        .getByRole("button", exact(t("admin:metamodel.archimate.applyCount", { count: 1 })))
+        .click();
+      await expect(dialog).toBeHidden();
+      expect(staleCalls[1]).toEqual({
+        kind: "type",
+        body: { color: business, expected_color: concurrentColor },
+      });
+      expect(cleanCalls).toHaveLength(1);
+      expect(unresolvedCalls).toHaveLength(0);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("paragraph").filter({ hasText: stale.label })).toBeVisible();
+      expect(await colors()).toEqual([business, technology, initialColor]);
+      await captureProfile(page, info, `T04-palette-persisted-${mode}`, page.getByRole("paragraph").filter({ hasText: stale.label }));
+    } finally {
+      for (const key of created) {
+        expect(
+          (await request.delete(`/api/v1/metamodel/types/${key}?delete_cards=true`)).ok(),
+        ).toBeTruthy();
+      }
+    }
+  });
+}
+
+for (const mode of ["light", "dark"] as const) {
+  test(`mixed role drafts require a decision and a separate save of both profile drafts in ${mode}`, async ({
+    page,
+    request,
+  }, info) => {
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    requireDisposableStack();
+    test.setTimeout(180_000);
+    const suffix = randomUUID().slice(0, 8);
+    const key = `E2eRole${suffix}`;
+    const name = "E2E Role Draft";
+    const role = "Synthetic Data Steward";
+    const roleKey = "syntheticDataSteward";
+    const description = "Synthetic metamodel description";
+    const typeUrl = `/api/v1/metamodel/types/${key}`;
+    const roleUrl = `${typeUrl}/stakeholder-roles`;
+    const objects = await json<EnterpriseObject[]>(
+      await request.get("/api/v1/metamodel/enterprise-objects"),
     );
-    await captureProfile(page, info, "T04-type-both-profiles-saved", drawer);
-    await stakeholders().click();
-    await expect(drawer.getByText(role, { exact: true })).toBeVisible();
-    await captureProfile(page, info, "T04-role-persisted", drawer);
-  } finally {
-    expect((await request.delete(`${typeUrl}?delete_cards=true`)).ok()).toBeTruthy();
-  }
-});
+    const nodeName = objects.find((object) => object.key === "Node")!.name;
+    const calls = typeWrites(page, key);
+    const order = () => calls.map(({ kind }) => kind);
+    const invalidMessage = t("admin:metamodel.stakeholderPanel.failedToCreate");
+    const roleFailure = "E2E role temporarily unavailable";
+    await json(await request.post("/api/v1/metamodel/types", { data: { key, label: name } }));
+    try {
+      let drawer = await openType(page, name);
+      const properties = () =>
+        drawer.getByRole("tab", exact(t("admin:metamodel.typeDrawer.tabMain")));
+      const stakeholders = () =>
+        drawer.getByRole("tab", exact(t("admin:metamodel.stakeholderPanel.title")));
+      const typeDescription = () =>
+        drawer.getByRole("textbox", {
+          name: new RegExp(`^${t("admin:metamodel.typeDrawer.description")} `),
+        });
+      const addRole = () =>
+        drawer.getByRole("button", exact(t("admin:metamodel.stakeholderPanel.addRole")));
+      const roleLabel = () =>
+        drawer.getByRole("textbox", exact(t("admin:metamodel.stakeholderPanel.labelLabel")));
+      const roleKeyField = () =>
+        drawer.getByRole("textbox", exact(t("admin:metamodel.stakeholderPanel.keyLabel")));
+      const saveHeader = () =>
+        drawer.getByRole("button", { name: t("common:actions.save"), exact: true }).click();
+      const prompt = () =>
+        page.getByRole("dialog", exact(t("admin:metamodel.archimate.roleQuestion", { role })));
+      const saveRole = () =>
+        prompt()
+          .getByRole("button", exact(t("admin:metamodel.archimate.saveRole")))
+          .click();
+
+      await typeDescription().fill(description);
+      await choose(page, drawer, nodeName);
+      await profile(drawer, "4.0").click();
+      await choose(page, drawer, drawShapeName("business-actor"), drawShapeLabel());
+      await profile(drawer, "3.2").click();
+      await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
+      const callsAfterSwitch = order();
+      await stakeholders().click();
+      await addRole().click();
+      await roleLabel().fill(role);
+      await roleKeyField().fill("");
+      await saveHeader();
+      await expect(prompt().getByRole("button", exact(t("common:actions.cancel")))).toBeFocused();
+      await captureProfile(page, info, "T04-role-decision", prompt());
+      await prompt()
+        .getByRole("button", exact(t("common:actions.cancel")))
+        .click();
+      await expect(prompt()).toBeHidden();
+      await expect(roleLabel()).toHaveValue(role);
+      expect(order()).toEqual([]);
+
+      await saveHeader();
+      await saveRole();
+      await expect(prompt()).toBeHidden();
+      const invalid = drawer.getByRole("alert").filter({ hasText: invalidMessage });
+      await expect(invalid).toBeVisible();
+      await expect(roleKeyField()).toHaveValue("");
+      await expect(roleLabel()).toHaveValue(role);
+      await captureProfile(page, info, "T04-role-invalid", invalid);
+      expect(order()).toEqual([]);
+
+      await saveHeader();
+      await prompt()
+        .getByRole("button", exact(t("admin:metamodel.archimate.discardRole")))
+        .click();
+      await expect(prompt()).toBeHidden();
+      await expect(properties()).toHaveAttribute("aria-selected", "true");
+      await expect(typeDescription()).toHaveValue(description);
+      await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
+      await profile(drawer, "4.0").click();
+      await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toHaveValue(
+        drawShapeName("business-actor"),
+      );
+      await captureProfile(page, info, "T04-role-discard-type-drafts-retained", drawer);
+      await stakeholders().click();
+      await expect(roleLabel()).toHaveCount(0);
+      expect(order()).toEqual([]);
+
+      await addRole().click();
+      await roleLabel().fill(role);
+      await roleKeyField().fill(roleKey);
+      await page.route(`**${roleUrl}`, (route) =>
+        route.request().method() === "POST"
+          ? route.fulfill({ status: 503, json: { detail: roleFailure } })
+          : route.fallback(),
+      );
+      await saveHeader();
+      await saveRole();
+      const roleError = drawer.getByRole("alert").filter({ hasText: roleFailure });
+      await expect(roleError).toBeVisible();
+      await expect(roleLabel()).toHaveValue(role);
+      await captureProfile(page, info, "T04-role-save-error", roleError);
+      expect(order()).toEqual(["role"]);
+      await page.unroute(`**${roleUrl}`);
+
+      calls.length = 0;
+      await saveHeader();
+      await saveRole();
+      await expect(properties()).toHaveAttribute("aria-selected", "true");
+      await expect(typeDescription()).toHaveValue(description);
+      const callsAfterRole = order();
+      expect(calls[0]?.body).toMatchObject({ key: roleKey, label: role });
+      expect(await json(await request.get(`${roleUrl}/${roleKey}`))).toMatchObject({ label: role });
+      expect((await types(request)).find((type) => type.key === key)?.archimate_element).toBeNull();
+
+      await page.route(`**${typeUrl}`, (route) =>
+        route.request().method() === "PATCH"
+          ? route.fulfill({ status: 409, json: { detail: "mapping_changed: 4.0 type" } })
+          : route.fallback(),
+      );
+      await profile(drawer, "3.2").click();
+      await saveHeader();
+      const typeConflict = drawer
+        .getByRole("alert")
+        .filter({ hasText: t("admin:metamodel.archimate.conflict") });
+      await expect(typeConflict).toBeVisible();
+      await expect(profile(drawer, "4.0")).toHaveAttribute("aria-pressed", "true");
+      await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toBeFocused();
+      await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toHaveValue(
+        drawShapeName("business-actor"),
+      );
+      await expect(typeDescription()).toHaveValue(description);
+      await captureProfile(page, info, "T04-type-conflict-after-role-saved", typeConflict);
+      await profile(drawer, "3.2").click();
+      await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
+      expect(await json(await request.get(`${roleUrl}/${roleKey}`))).toMatchObject({ label: role });
+      await page.unroute(`**${typeUrl}`);
+
+      await save(page, drawer, key);
+      const callsAfterRetry = order();
+      expect([callsAfterSwitch, callsAfterRole, callsAfterRetry]).toEqual([
+        [],
+        ["role"],
+        ["role", "type", "type"],
+      ]);
+      const combined = {
+        description,
+        archimate_element: "business-actor",
+        archimate_shape_choice: { element_key: "Node", expected_default_mapping_id: null },
+        expected_mappings: {
+          "3.2": { type: { default_mapping_id: null } },
+          "4.0": { type: { archimate_element: null } },
+        },
+      };
+      expect(calls[1]?.body).toMatchObject(combined);
+      expect(calls[2]?.body).toMatchObject(combined);
+
+      drawer = await openType(page, name);
+      await expect(typeDescription()).toHaveValue(description);
+      await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
+      await profile(drawer, "4.0").click();
+      await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toHaveValue(
+        drawShapeName("business-actor"),
+      );
+      await captureProfile(page, info, "T04-type-both-profiles-saved", drawer);
+      await stakeholders().click();
+      await expect(drawer.getByText(role, { exact: true })).toBeVisible();
+      await captureProfile(page, info, "T04-role-persisted", drawer, {
+        reveal: async () => {
+          const saveButton = drawer.getByRole("button", { name: t("common:actions.save"), exact: true });
+          const required = drawer.getByRole("checkbox", { name: t("admin:metamodel.stakeholderPanel.required"), exact: true });
+          await expect(saveButton).toBeInViewport({ ratio: 1 });
+          expect(await required.count()).toBeGreaterThan(0);
+          for (const control of await required.all()) {
+            // MUI's transparent input extends beyond the visible switch; its real label is the hit target.
+            await expect.poll(() => control.evaluate((input) => {
+              const label = input.closest("label");
+              if (!label) return false;
+              const bounds = label.getBoundingClientRect();
+              const dialog = input.closest('[role="dialog"]')!.getBoundingClientRect();
+              return bounds.left >= Math.max(0, dialog.left) && bounds.right <= Math.min(innerWidth, dialog.right) &&
+                bounds.top >= Math.max(0, dialog.top) && bounds.bottom <= Math.min(innerHeight, dialog.bottom);
+            })).toBe(true);
+            await control.click({ trial: true });
+          }
+          for (const label of await drawer.getByText(t("admin:metamodel.stakeholderPanel.required"), { exact: true }).all()) {
+            await expect(label).toBeInViewport({ ratio: 1 });
+          }
+        },
+      });
+    } finally {
+      expect((await request.delete(`${typeUrl}?delete_cards=true`)).ok()).toBeTruthy();
+    }
+  });
+}
 
 test("relation mapping preserves native Access direction and saves independent Draw.io CRUD", async ({
   page,

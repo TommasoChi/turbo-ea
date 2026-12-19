@@ -204,7 +204,7 @@ MCP 服务器提供 **94 个工具**，分为两组：**55 个读取工具** 用
 
 ### 写入操作的演练安全机制
 
-每个写入工具默认使用 **`dry_run=true`**，在 AI 工具以 `dry_run=false` 再次调用之前不会持久化任何内容——而它只应在用户查看预览并确认之后才这样做。这可以防止过于热心的代理在解读错误的电子表格基础上悄悄创建数百张卡片。唯一的例外是 `submit_translations`，它在第一次调用时就保存：它只写入自定义语言的文本，每个字符串都会单独检查，被拒绝的字符串绝不会保存，而一种语言有成千上万个字符串，因此为每一批都做预览只会使工作量翻倍，却没有任何人可以审阅的内容。预览分为两种：
+大多数写入工具默认使用 **`dry_run=true`**，在 AI 工具以 `dry_run=false` 再次调用之前不会持久化任何内容——而它只应在用户查看预览并确认之后才这样做。这可以防止过于热心的代理在解读错误的电子表格基础上悄悄创建数百张卡片。唯一的例外是 `submit_translations`，它在第一次调用时就保存：它只写入自定义语言的文本，每个字符串都会单独检查，被拒绝的字符串绝不会保存，而一种语言有成千上万个字符串，因此为每一批都做预览只会使工作量翻倍，却没有任何人可以审阅的内容。预览分为两种：
 
 - **由后端验证。** 当底层端点支持演练时，后端会运行每一个校验器和解析器——权限、卡片 id、用户可读取的内容——构建完整结果，然后**回滚事务**。这涵盖卡片（`create_cards_bulk`、`update_cards_bulk`）、关系（`upsert_relations_bulk`）和图表（`create_diagram`、`update_diagram`）。图表预览会返回后端接受的卡片链接；对于更新，则返回确切的变更：重命名的字段、新增和移除的卡片链接，以及画布是否发生变化。 标签（`set_card_tags`、`create_tag_groups`）同样以此方式验证，声明了自身试运行的扩展操作也是如此（`call_extension_write`，由扩展验证调用且不存储任何内容）。
 - **由 MCP 服务器构建。** 当端点没有演练功能时，工具会校验并转换其输入，并展示提交将发送的确切负载，而不会调用写入端点：`import_bpmn`（查找提交时将保存到的草稿；其流程节点数量只是估算，因此预览会显示 `verified: false`）、`submit_process_flow` 和 `approve_process_flow`（读取该版本并报告状态变化，或说明为何无法进行）、`link_process_flow_elements`（读取版本及其步骤，并报告每个链接的当前值和新值，或其不认识的步骤以及其拒绝的泳池或泳道链接）、`create_adr`、`update_adr`、`sign_adr`、`revise_adr`（读取该决策并报告将创建的修订号，或后端会拒绝的原因）、`create_soaw`、`add_card_comment`、`add_document_comment`（读取讨论并报告您是否可以评论，以及您回复的主题是否属于该文档）、`transition_card_lifecycle`、`save_inventory_view`（运行查询并报告匹配的卡片数量及若干示例名称）、`assign_stakeholders`、`create_risks`、`update_risks`、PPM 工具 `save_ppm_work_packages`、`save_ppm_tasks`、`save_ppm_status_reports`、`save_ppm_risks`、`add_ppm_task_comment`、`set_ppm_dependencies`（会读取该计划的当前行，并逐项报告将创建、更新——附每个变更字段的旧值和新值——还是保持不变，或哪些 id 不属于该计划）、`archive_cards`（会显示每张卡片的归档影响），以及 `set_card_logos` / `clear_card_logos`（会查询每张卡片的类型和当前徽标，并获取每个 `image_url`）。 对于没有自身试运行的扩展操作，`call_extension_write` 也采用这种方式：它不向扩展发送任何内容，而是显示提交时将发出的请求。
@@ -427,10 +427,10 @@ MCP 服务器提供 **94 个工具**，分为两组：**55 个读取工具** 用
 
 已安装的扩展可以向 AI 助手提供其自身的部分操作，例如列出或创建其记录。它们仅在扩展已安装、已启用且已获许可时才会出现在 `list_extension_tools` 中，并且只对权限涵盖它们的人员显示；许可证失效或扩展被停用后，其操作会从列表中消失，所有调用都会被拒绝。MCP 服务器使用您自己的登录凭据调用扩展，因此扩展的权限检查与网页应用中完全一致，助手在此所做的一切都不会超出您自己能做的范围。
 
-- **读取操作**通过 `call_extension_read` 运行；**写入**和**破坏型**操作通过 `call_extension_write` 运行，它与所有写入工具一样先预览，并将每次调用记录为一个变更批次。当扩展在处理调用时写入卡片或其他核心数据，它自己的审计条目会注明该批次（`via_batch_id`）。
+- **读取操作**通过 `call_extension_read` 运行；**写入**和**破坏型**操作通过 `call_extension_write` 运行，它会预览该操作，并将每次调用记录为一个变更批次。当扩展在处理调用时写入卡片或其他核心数据，它自己的审计条目会注明该批次（`via_batch_id`）。
 - **破坏型操作**——即删除或覆盖记录的操作——会被拒绝，除非运维人员设置 `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`。
 - **无法通过 `rollback_batch` 回滚。** 扩展将记录保存在自己的表中；请在扩展本身中撤销已提交的调用。
-- **绝不提供配置。** 扩展的设置、凭据、连接测试和演示数据只保留在网页应用中，文件下载同样如此。
+- **绝不提供配置。** 扩展的设置、凭据、连接测试和演示数据只保留在网页应用中，通过扩展操作进行的下载也同样如此。
 
 ### 选择图表编辑器 { #choosing-a-diagram-editor }
 
@@ -583,7 +583,7 @@ Group = CardQuery | { all_of: [CardQuery, …] }
 
 ### 工件上传
 
-写入工具的一个子集（`create_cards_bulk`、`upsert_relations_bulk`、`create_diagram`、`import_bpmn`）让 AI 代理将工件转化为结构化的 EA 数据。代理在其自身上下文中读取源文件（多模态视觉、附件），提取结构化的行，然后调用这些工具。MCP 服务器本身从不解析文件——它期望已经结构化的输入。
+写入工具的一个子集（`create_cards_bulk`、`upsert_relations_bulk`、`create_diagram`、`import_bpmn`）让 AI 代理将工件转化为结构化的 EA 数据。代理在其自身上下文中读取源文件（多模态视觉、附件），提取结构化的行，然后调用这些工具。这些写入工具接受结构化输入。读取已存储在 Turbo EA 中的文件是一项独立功能，需明确启用。
 
 当用户与 AI 代理共享电子表格时的典型流程：
 
@@ -617,7 +617,7 @@ BPMN 图与在 Web 界面中绘制的图走相同的审批工作流，每次一�
 - **紧急开关。** `MCP_WRITES_ENABLED=false` 可在无需重新部署代码的情况下关闭全部 39 个写入工具以及使用 `POST` 的扩展操作，包括声明为读取操作的扩展操作。55 个读取工具和其他读取操作继续工作。
 - **徽标下载仅限白名单主机。** 内置图标包无法覆盖客户使用的每一款产品，而助手往往运行在无法访问外网的沙箱里，因此 `set_card_logos` 接受 `image_url`，由 MCP 服务器代为下载。仅限 `https`、仅限 `MCP_LOGO_FETCH_HOSTS` 中的主机、仅限公网地址，最多两次重定向（每次重新校验），最多以流式读取 1 MB，且字节必须带有真实的 PNG/JPEG/WebP/GIF 签名。下载发生在 MCP 边缘而非后端，随后图片经普通通道上传 —— 由大模型选定的 URL 永远不会抵达持有数据库的进程。`MCP_LOGO_FETCH_ENABLED=false` 可将其关闭。
 - **审计来源标记。** 来自 MCP 服务器的每个后端请求都携带 `X-Turbo-EA-Origin: mcp` 头。从这些请求发出的事件在审计日志载荷中被标记为 `origin: "mcp"`，以便管理员可以将 MCP 驱动的写入与 Web 界面操作分别从时间线中筛选出来。
-- **变更批次。** 每次 MCP 写入调用——无论是预览还是提交——都是审计日志中的一个变更批次，在任何写入发生之前打开；调用期间发出的每个事件都会被标记上批次 id，每个写入工具都会返回该 `batch_id`。管理员（或 `get_change_history` 工具）可以凭一个 id 重建某次提交的完整逐事件差异，而 `rollback_batch` 可以将其撤销——包括删除由 `create_diagram` 创建的图表，除非此后有人已将其发布。图表更新会被报告为不可撤销，因为之前的画布不会被保留。在决策或 SoAW 上发表的评论同样不可撤销：它可能已经被人阅读，因此应改为在讨论中将其删除。流程图的各个步骤同样如此：`rollback_batch` 会将提交或批准报告为不可撤销，且不做任何更改——待审批的修订由审批人驳回，已发布的修订则被撤回，两者都在 Web 界面中完成。由 `import_bpmn` 保存的草稿不可撤销，因为它不记录任何事件；应在「草稿」子标签页中将其删除。由 `link_process_flow_elements` 设置的步骤链接同样不记录任何事件；如需更改，请重新设置。PPM 行同样不可回滚：PPM 工具保存的内容无法用 `rollback_batch` 回滚；请重新保存旧值，或在 Web 应用中删除该行。PPM 模块关闭时，PPM 工具还会拒绝每一次调用。超过 `MCP_BATCH_CONFIRMATION_THRESHOLD` 行的提交必须回传先前演练返回的一次性 `confirm_token`。后端在提交的批次打开时、任何写入发生之前校验它：它必须来自同一用户在 15 分钟内对同一工具执行的演练，并且只能授权一次提交。`start_ai_translation` 的令牌还与其预览的语言、`mode` 和 `include_manual` 绑定，因此某一语言的预览无法为另一种语言启动任务。所有批量写入工具都遵循这一「预览 → 确认」流程：`create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`、`set_card_tags`、`create_tag_groups`、`link_process_flow_elements`、`save_ppm_work_packages`、`save_ppm_tasks`、`save_ppm_status_reports`、`save_ppm_risks`、`set_ppm_dependencies`，以及 `start_ai_translation`（按任务将发送的字符串数计算）。`submit_translations` 是唯一的例外：它的批次与其他批次一样会被记录，但无论大小都不需要令牌。 `set_card_tags` 为卡片添加或移除的标签，与其他卡片更改一样可以回滚，但 `create_tag_groups` 创建的标签组和标签属于管理记录，而非卡片更改：请在**管理 → 标签**中删除。使用 `call_extension_write` 对扩展发起的调用同样无法回滚：扩展将记录保存在自己的表中，因此请在扩展中撤销。
+- **变更批次。** 每次 MCP 写入调用——无论是预览还是提交——都是审计日志中的一个变更批次，在任何写入发生之前打开；调用期间发出的每个事件都会被标记上批次 id，每个写入工具都会返回该 `batch_id`。管理员（或 `get_change_history` 工具）可以凭一个 id 重建某次提交的完整逐事件差异，而 `rollback_batch` 可以将其撤销——包括删除由 `create_diagram` 创建的图表，除非此后有人已将其发布。批次无法撤销图表更新。对于现有的 Draw.io 绘图，请从其[版本历史](../guide/diagrams.md#version-history)中单独恢复先前的画布。在决策或 SoAW 上发表的评论同样不可撤销：它可能已经被人阅读，因此应改为在讨论中将其删除。流程图的各个步骤同样如此：`rollback_batch` 会将提交或批准报告为不可撤销，且不做任何更改——待审批的修订由审批人驳回，已发布的修订则被撤回，两者都在 Web 界面中完成。由 `import_bpmn` 保存的草稿不可撤销，因为它不记录任何事件；应在「草稿」子标签页中将其删除。由 `link_process_flow_elements` 设置的步骤链接同样不记录任何事件；如需更改，请重新设置。PPM 行同样不可回滚：PPM 工具保存的内容无法用 `rollback_batch` 回滚；请重新保存旧值，或在 Web 应用中删除该行。PPM 模块关闭时，PPM 工具还会拒绝每一次调用。超过 `MCP_BATCH_CONFIRMATION_THRESHOLD` 行的提交必须回传先前演练返回的一次性 `confirm_token`。后端在提交的批次打开时、任何写入发生之前校验它：它必须来自同一用户在 15 分钟内对同一工具执行的演练，并且只能授权一次提交。`start_ai_translation` 的令牌还与其预览的语言、`mode` 和 `include_manual` 绑定，因此某一语言的预览无法为另一种语言启动任务。所有批量写入工具都遵循这一「预览 → 确认」流程：`create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`、`set_card_tags`、`create_tag_groups`、`link_process_flow_elements`、`save_ppm_work_packages`、`save_ppm_tasks`、`save_ppm_status_reports`、`save_ppm_risks`、`set_ppm_dependencies`，以及 `start_ai_translation`（按任务将发送的字符串数计算）。`submit_translations` 是唯一的例外：它的批次与其他批次一样会被记录，但无论大小都不需要令牌。 `set_card_tags` 为卡片添加或移除的标签，与其他卡片更改一样可以回滚，但 `create_tag_groups` 创建的标签组和标签属于管理记录，而非卡片更改：请在**管理 → 标签**中删除。使用 `call_extension_write` 对扩展发起的调用同样无法回滚：扩展将记录保存在自己的表中，因此请在扩展中撤销。
 - **没有硬删除。** 工具集刻意省略了卡片的永久删除。`archive_cards` 和 `update_cards_bulk` *确实*已暴露，但归档是可恢复的软删除（30 天还原窗口），且两者都带有破坏性标注并受演练机制约束。添加任何执行不可逆变更的工具（硬删除、强制清除）都需要进行明确的设计评审。
 
 MCP 容器上的防护栏环境变量：
@@ -673,9 +673,9 @@ MCP 容器上的防护栏环境变量：
 - **SSO 委托认证**：用户通过企业 SSO 提供商进行身份验证。MCP 服务器从不接触或存储密码。
 - **OAuth 2.1 + PKCE**：认证流程使用代码交换证明密钥（S256）来防止授权码拦截。
 - **按用户 RBAC**：每次 MCP 操作——无论是读取还是写入——都使用已认证用户的权限执行。没有共享服务账户。
-- **写入默认演练**：写入工具默认采用 校验后回滚 的预览模式。AI 工具必须再次显式以 `dry_run=false` 调用，数据才会被持久化，且每次更改都在该用户身份下进行审计。
+- **写入默认演练**：除 `submit_translations` 外，写入工具都从预览开始。使用 `dry_run=false` 确认已预览的写入。审计日志以用户身份记录更改。
 - **每条记录都会标明它来自 MCP**：代理创建的每张卡片、图表、风险、决策、SoAW、评论和 BPM 流程版本，都会在运行该代理的人员旁带有 `created_via: mcp`，代理之后的编辑会设置 `updated_via: mcp`。网页界面会在记录上将其显示为 **MCP** 徽章，清单的**来源**筛选会列出代理创建的所有内容。
-- **MCP 中不解析文件**：MCP 服务器本身不接收 PDF、Excel 文件、图像或其他二进制工件。调用方 AI 工具在其自身上下文中解析它们，并发送结构化的行。这样可以保持较小的攻击面，避免服务器暴露于格式不规范的二进制输入。
+- **文件处理。** 写入工具接受助手提供的结构化数据。对于获授权读取的已存储附件，MCP 工作进程在时间和内存限制内提取文本。参见[读取已上传文件](#reading-uploaded-files)。
 - **令牌轮换**：访问令牌 1 小时后过期并自动续期。每次续期都会替换刷新令牌；如果已被替换的刷新令牌再次被提交（这是令牌被复制的迹象），连接会立即结束，并且该事件会记录在安全与管理日志中。授权码只能使用一次，10 分钟后过期。
 - **数据库中没有令牌**：后端为每个连接存储一行及一个续期计数器，从不存储令牌或其哈希。刷新令牌只能通过本实例自己的 MCP 服务器被接受。
 - **可撤销的连接**：管理员可以在[活动连接](#active-connections)表中结束任何连接；已禁用或已过期的账户无法续期其连接，其访问令牌会立即失效。

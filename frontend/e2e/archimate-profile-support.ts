@@ -60,3 +60,9 @@ export function profileLocale(locale: "de" | "ar", namespace: "admin" | "archima
 
 // MaterialSymbol glyph text participates in names on existing buttons without aria-label.
 export const profileName = (name: string) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$");
+
+/** Match the translated label with only its known MaterialSymbol prefix, when exposed. */
+export function iconButtonName(label: string, icon: string) {
+  const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^(?:${escape(icon)}\\s*)?${escape(label)}$`);
+}

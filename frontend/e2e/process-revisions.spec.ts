@@ -116,7 +116,10 @@ test.describe("process revision link dots", () => {
     base = `/api/v1/bpm/processes/${processId}/flow`;
     const organizationA = await scratch.card("Organization", names.organizationA);
     const organizationB = await scratch.card("Organization", names.organizationB);
-    const data = await scratch.card("DataObject", names.data);
+    const types = await json<{ key: string; subtypes?: { key: string }[] }[]>(await api.get("/api/v1/metamodel/types"));
+    const dataSubtype = types.find((type) => type.key === "DataObject")?.subtypes?.[0]?.key;
+    expect(dataSubtype, "DataObject has a declared subtype for the synthetic fixture").toBeTruthy();
+    const data = await scratch.card("DataObject", names.data, { subtype: dataSubtype });
     const draftApp = await scratch.card("Application", names.draft);
     const pendingApp = await scratch.card("Application", names.pending);
     const publishedLinks = {

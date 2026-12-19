@@ -3,6 +3,7 @@
  * bars and both milestones.
  */
 import type { Locator, Page } from "@playwright/test";
+import { iconButtonName } from "./archimate-profile-support";
 import { expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
 import { apiBase, json, requireDisposableStack, Scratch } from "./ppm-support";
@@ -76,7 +77,7 @@ for (const kind of ["wbs", "tasks"] as const) {
       await page.setViewportSize({ width: 1600, height: 1000 });
       await gotoApp(page, `/ppm/${initiative.id}?tab=gantt`);
       const createKey = kind === "wbs" ? "addWbs" : "createTask";
-      await page.getByRole("button", { name: t(`ppm:${createKey}`), exact: true }).click();
+      await page.getByRole("button", { name: iconButtonName(t(`ppm:${createKey}`), kind === "wbs" ? "add" : "add_task") }).click();
       const dialog = page.getByRole("dialog");
       const title = dialog.getByRole("textbox", { name: t(`ppm:${kind === "wbs" ? "wbsTitle" : "taskTitle"}`) });
       const url = dialog.getByLabel(t("ppm:externalRefUrl"), { exact: true });
@@ -118,7 +119,10 @@ for (const kind of ["wbs", "tasks"] as const) {
       await expect(page.getByRole("link", { name: "PROJ-456", exact: true })).toHaveAttribute("href", referenceUrl);
       await page.getByRole("button", { name: "Renamed reference item", exact: true }).click();
       await url.clear();
+      await expect(label).toHaveValue("");
+      await label.fill("Orphan reference name");
       await expect(dialog.getByText(t("ppm:externalRefNameNeedsUrl"), { exact: true })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: t("common:actions.save"), exact: true })).toBeDisabled();
       await label.clear();
       await dialog.getByRole("button", { name: t("common:actions.save"), exact: true }).click();
       await expect(dialog).toHaveCount(0);

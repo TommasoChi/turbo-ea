@@ -600,7 +600,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     <Box>
       {typeKey === "Organization" && canEditRoles && <OrganizationVisibilityConesControl />}
       {/* Header row */}
-      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: { xs: "wrap", sm: "nowrap" }, gap: { xs: 1, sm: 0 }, mb: 1 }}>
         <Typography variant="subtitle1" fontWeight={600}>
           {t("metamodel.stakeholderPanel.title")}
         </Typography>
@@ -645,7 +645,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
           >
             <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
               {/* Role header row */}
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: { xs: "wrap", sm: "nowrap" } }}>
                 <Box
                   sx={{
                     width: 10,
@@ -655,10 +655,10 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                     flexShrink: 0,
                   }}
                 />
-                <Typography variant="body2" fontWeight={600} sx={{ flex: 1 }}>
+                <Typography variant="body2" fontWeight={600} sx={{ flex: { xs: "1 1 calc(100% - 26px)", sm: 1 }, minWidth: 0, overflowWrap: "anywhere" }}>
                   {role.label}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" }}>
                   {role.key}
                 </Typography>
                 {!role.is_archived && (

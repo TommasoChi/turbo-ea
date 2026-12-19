@@ -461,12 +461,15 @@ describe("CardDetail — overflow actions", () => {
       await user.click(screen.getByRole("link", { name: "Next card" }));
       expect(await screen.findByRole("heading", { name: "ERP" })).toBeInTheDocument();
     } else {
+      mockApi.on("get", "/cards/c1", { ...CARD, name: "New-session CRM" });
       await user.click(screen.getByRole("button", { name: "Switch account role" }));
+      expect(await screen.findByRole("heading", { name: "New-session CRM" })).toBeInTheDocument();
+      expect(mockApi.callsOf("get", "/cards/c1")).toHaveLength(3);
       await waitFor(() => expect(mockApi.callsOf("get", "/cards/c1/me/observe")).toHaveLength(2));
     }
 
     await act(async () => { release({ ...CARD, name: "Stale CRM" }); });
-    expect(screen.getByRole("heading", { name: context === "card" ? "ERP" : "CRM" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: context === "card" ? "ERP" : "New-session CRM" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Stale CRM" })).not.toBeInTheDocument();
     const currentMenu = await openActions(user);
     const observe = await within(currentMenu).findByRole("menuitem", { name: /Observe this card/ });

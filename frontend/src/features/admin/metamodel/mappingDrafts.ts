@@ -17,6 +17,7 @@ export function focusMapping(
   field: { current: HTMLDivElement | null },
   select: (profile: ArchimateVersion) => void,
   native = false,
+  scheduleFocus: (focus: () => void) => void = requestAnimationFrame,
 ) {
   const detail = error && typeof error === "object" && "detail" in error ? error.detail : error;
   const message = typeof detail === "string" ? detail : (JSON.stringify(detail) ?? "");
@@ -30,7 +31,7 @@ export function focusMapping(
         : null;
   if (!profile) return false;
   select(profile);
-  requestAnimationFrame(() => {
+  scheduleFocus(() => {
     const inputs = field.current?.querySelectorAll<HTMLElement>('[role="combobox"]');
     const target = /inverse|reversed/.test(message)
       ? field.current?.querySelector<HTMLElement>("input[aria-describedby][type=checkbox]")

@@ -513,9 +513,9 @@ describe("DependencyReport change badges", () => {
     h.config = { view: "table", previewPlanned: true };
     renderReport();
     const upcoming = await screen.findByText("UPCOMING");
-    expect(getComputedStyle(upcoming.closest(".MuiChip-root")!).color).toBe("rgb(124, 77, 255)");
+    expect(getComputedStyle(upcoming.closest(".MuiChip-root")!).color).toBe("rgb(99, 61, 204)");
     const retired = screen.getAllByText("RETIRED")[0];
-    expect(getComputedStyle(retired.closest(".MuiChip-root")!).color).toBe("rgb(244, 67, 54)");
+    expect(getComputedStyle(retired.closest(".MuiChip-root")!).color).toBe("rgb(195, 53, 43)");
   });
 
   it("outlines an arriving centre in the future colour in the tree", async () => {

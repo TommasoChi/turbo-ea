@@ -1,5 +1,5 @@
 import { focusMapping, guardedFields, isConflict } from "./mappingDrafts";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -187,6 +187,8 @@ export default function TypeDetailDrawer({
     editingSubtype?.archimate_element,
   );
   const requestSession = JSON.stringify([headerShape.identity, typeKey, open]);
+  const [headerFocus, setHeaderFocus] = useState<{ session: string; focus: () => void } | null>(null);
+
   const requestSessionRef = useRef({ key: requestSession });
   if (requestSessionRef.current.key !== requestSession) requestSessionRef.current = { key: requestSession };
   const resetVersionsRef = useRef(() => {});
@@ -312,6 +314,18 @@ export default function TypeDetailDrawer({
       setDeleteSectionConfirm(null);
     }
   }, [cardTypeKey, locale, requestSession]);
+
+  const headerMappingDisabled = mutationBusy || !!editingSubtypeKey || translationDialogOpen || deleteDialogOpen || fieldDialogOpen || lifecycleStagesOpen || generateConfirm || !!deleteFieldConfirm || !!deleteSectionConfirm;
+  useLayoutEffect(() => {
+    if (!headerFocus) return;
+    if (headerFocus.session !== requestSession || !open) {
+      setHeaderFocus(null);
+      return;
+    }
+    if (headerMappingDisabled || (headerVersion.version === "3.2" && !headerShape.ready)) return;
+    headerFocus.focus();
+    setHeaderFocus(null);
+  }, [headerFocus, requestSession, open, headerMappingDisabled, headerVersion.version, headerShape.ready]);
 
   if (!cardTypeKey) return null;
 
@@ -484,6 +498,7 @@ export default function TypeDetailDrawer({
           headerShape.field,
           (next) => headerVersion.requestVersion(next, false, false, () => {}),
           !!headerShape.choice && !!archimateDefaultConflict(e),
+          (focus) => setHeaderFocus({ session: requestSession, focus }),
         )
       )
         setTab("main");
@@ -844,14 +859,16 @@ export default function TypeDetailDrawer({
       <Box
         sx={{
           display: "flex",
-          alignItems: "center",
+          flexDirection: { xs: "column", sm: "row" },
+          alignItems: { xs: "stretch", sm: "center" },
+          gap: { xs: 1, sm: 0 },
           justifyContent: "space-between",
-          px: 3, py: 1.5,
+          px: { xs: 2, sm: 3 }, py: 1.5,
           borderBottom: 1, borderColor: "divider",
           flexShrink: 0,
         }}
       >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
           <Box
             sx={{
               width: 40,
@@ -866,16 +883,16 @@ export default function TypeDetailDrawer({
           >
             <MaterialSymbol icon={icon} size={22} color={theme.palette.common.white} />
           </Box>
-          <Box>
-            <Typography variant="h6" fontWeight={700} lineHeight={1.2}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="h6" fontWeight={700} lineHeight={1.2} sx={{ overflowWrap: "anywhere" }}>
               {label || cardTypeKey.label}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
               {cardTypeKey.key}
             </Typography>
           </Box>
         </Box>
-        <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+        <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexShrink: 0, flexWrap: { xs: "wrap", sm: "nowrap" }, justifyContent: "flex-end" }}>
           <Tooltip title={t("metamodel.translationDialog.manage")}>
             <IconButton size="small" onClick={() => setTranslationDialogOpen(true)} color="primary">
               <MaterialSymbol icon="translate" size={20} />
@@ -1008,6 +1025,7 @@ export default function TypeDetailDrawer({
           }}
           variant="scrollable"
           scrollButtons="auto"
+          allowScrollButtonsMobile
         >
           <Tab value="main" label={t("metamodel.typeDrawer.tabMain")} />
           <Tab value="relations" label={t("metamodel.typeDrawer.relations")} />
@@ -1086,7 +1104,7 @@ export default function TypeDetailDrawer({
                   </Tooltip>
                 )}
             </Box>
-            <ArchimateShapeField versionState={headerVersion} form={headerShape} disabled={mutationBusy || !!editingSubtypeKey || translationDialogOpen || deleteDialogOpen || fieldDialogOpen || lifecycleStagesOpen || generateConfirm || !!deleteFieldConfirm || !!deleteSectionConfirm} />
+            <ArchimateShapeField versionState={headerVersion} form={headerShape} disabled={headerMappingDisabled} />
             <FormControlLabel
               control={<Switch checked={hasHierarchy} onChange={(e) => setHasHierarchy(e.target.checked)} />}
               label={t("metamodel.typeDrawer.supportsHierarchy")}

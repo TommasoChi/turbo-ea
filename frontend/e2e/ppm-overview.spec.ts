@@ -9,6 +9,7 @@
  */
 import type { APIRequestContext, Page } from "@playwright/test";
 
+import { captureProfile } from "./archimate-profile-support";
 import { BASE_URL, expect, gotoApp, STORAGE_STATE, test } from "./fixtures";
 import { t } from "./i18n";
 import {
@@ -220,17 +221,24 @@ test("shows the risk tiles and the three charts", async ({ page }) => {
   await expect(risks.getByRole("group", { name: t("ppm:riskSummaryHeatMap") })).toBeVisible();
 });
 
-test("changes the donut's centre total when a legend entry is toggled", async ({ page }) => {
-  await installChartTextProbe(page);
-  await openOverview(page, shared.id);
-  const title = t("ppm:riskSummaryExposure");
-  const donut = page.getByRole("img", { name: title });
-  await expect.poll(() => lastNumberDrawn(page, title)).toBe("3");
-  await clickChartText(page, donut, title, t("ppm:riskGridBandMedium"));
-  await expect.poll(() => lastNumberDrawn(page, title)).toBe("2");
-  await clickChartText(page, donut, title, t("ppm:riskGridBandMedium"));
-  await expect.poll(() => lastNumberDrawn(page, title)).toBe("3");
-});
+for (const mode of ["light", "dark"] as const) {
+  test(`changes the donut's centre total when a legend entry is toggled in ${mode}`, async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    await installChartTextProbe(page);
+    await openOverview(page, shared.id);
+    const title = t("ppm:riskSummaryExposure");
+    const donut = page.getByRole("img", { name: title });
+    await expect.poll(() => lastNumberDrawn(page, title)).toBe("3");
+    await captureProfile(page, info, `risk-donut-all-${mode}`, donut, { reveal: () => donut.scrollIntoViewIfNeeded() });
+    await clickChartText(page, donut, title, t("ppm:riskGridBandMedium"));
+    await expect.poll(() => lastNumberDrawn(page, title)).toBe("2");
+    await captureProfile(page, info, `risk-donut-legend-hidden-${mode}`, donut, { reveal: () => donut.scrollIntoViewIfNeeded() });
+    await clickChartText(page, donut, title, t("ppm:riskGridBandMedium"));
+    await expect.poll(() => lastNumberDrawn(page, title)).toBe("3");
+    await captureProfile(page, info, `risk-donut-restored-${mode}`, donut, { reveal: () => donut.scrollIntoViewIfNeeded() });
+  });
+}
 
 test("opens the Manage popup on the Risks tab from Risk Management", async ({ page }) => {
   await openOverview(page, shared.id);

@@ -31,6 +31,8 @@ import {
 } from "@/test/fixtures/metamodel";
 
 import TypeDetailDrawer from "./TypeDetailDrawer";
+import * as mappingDrafts from "./mappingDrafts";
+import { ApiError } from "@/api/client";
 import { invalidateCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { invalidateEnabledLocalesGlobal } from "@/hooks/useEnabledLocales";
 import { invalidateArchimateEnabled } from "@/hooks/useArchimateEnabled";
@@ -484,6 +486,100 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
       expect(onRefresh).not.toHaveBeenCalled();
     },
   );
+
+  it("focuses the 4.0 conflict field when its focus frame precedes the profile commit", async () => {
+    let rejectPatch!: (error: unknown) => void;
+    mockApi.on("patch", "/metamodel/types/Application", () =>
+      new Promise<never>((_resolve, reject) => { rejectPatch = reject; }),
+    );
+    const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+    const area = within(screen.getByRole("dialog"));
+    const native = await area.findByRole("combobox", { name: "ArchiMate shape" });
+    await waitFor(() => expect(native).toBeEnabled());
+    await user.clear(native);
+    await user.type(native, "Device");
+    await user.click(await screen.findByRole("option", { name: "Device" }));
+    await user.click(area.getByRole("button", { name: "4.0" }));
+    await user.type(area.getByRole("combobox", { name: "ArchiMate element" }), "Business Actor");
+    await user.click(await screen.findByRole("option", { name: "Business Actor" }));
+    await user.click(area.getByRole("button", { name: "3.2" }));
+    const description = area.getByRole("textbox", { name: DESCRIPTION_FIELD });
+    await user.clear(description);
+    fireEvent.change(description, { target: { value: "Keep the description and both mapping drafts." } });
+    await user.click(area.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(area.getByRole("combobox", { name: "ArchiMate shape" })).toBeDisabled();
+
+    const realFocusMapping = mappingDrafts.focusMapping;
+    const focusRequest = vi.spyOn(mappingDrafts, "focusMapping").mockImplementation((...args) => {
+      // Only accelerate the frame scheduled by this helper. MUI's own frames
+      // retain their real scheduler before and after this synchronous call.
+      const frame = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementationOnce((callback) => {
+        callback(performance.now());
+        return 0;
+      });
+      try {
+        return realFocusMapping(...args);
+      } finally {
+        frame.mockRestore();
+      }
+    });
+    try {
+      await act(async () => {
+        rejectPatch(new ApiError("mapping_changed: 4.0 type", 409, "mapping_changed: 4.0 type"));
+      });
+      await waitFor(() =>
+        expect(area.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true"),
+      );
+      const draw = area.getByRole("combobox", { name: "ArchiMate element" });
+      await waitFor(() => expect(draw).toBeEnabled());
+      await waitFor(() => expect(draw).toHaveFocus());
+      expect(draw).toHaveValue("Business Actor");
+      expect(description).toHaveValue("Keep the description and both mapping drafts.");
+      expect(area.getAllByRole("alert").some((alert) =>
+        alert.textContent?.includes(ta("metamodel.archimate.conflict")),
+      )).toBe(true);
+      expect(onRefresh).not.toHaveBeenCalled();
+      await user.click(area.getByRole("button", { name: "3.2" }));
+      expect(area.getByRole("combobox", { name: "ArchiMate shape" })).toHaveValue("Device");
+      expect(mockApi.callsOf("patch")).toHaveLength(1);
+    } finally {
+      focusRequest.mockRestore();
+    }
+  });
+
+  it("defers conflict focus until the translation dialog opened during PATCH closes", async () => {
+    let rejectPatch!: (error: unknown) => void;
+    mockApi.on("patch", "/metamodel/types/Application", () =>
+      new Promise<never>((_resolve, reject) => { rejectPatch = reject; }),
+    );
+    const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+    const area = within(screen.getByRole("dialog"));
+    await waitFor(() => expect(area.getByRole("combobox", { name: "ArchiMate shape" })).toBeEnabled());
+    await user.click(area.getByRole("button", { name: "4.0" }));
+    await user.type(area.getByRole("combobox", { name: "ArchiMate element" }), "Business Actor");
+    await user.click(await screen.findByRole("option", { name: "Business Actor" }));
+    await user.click(area.getByRole("button", { name: "3.2" }));
+    await user.click(area.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    await user.click(area.getByRole("button", { name: ta("metamodel.translationDialog.manage") }));
+    expect(screen.getByTestId("translation-dialog")).toBeInTheDocument();
+    await act(async () => {
+      rejectPatch(new ApiError("mapping_changed: 4.0 type", 409, "mapping_changed: 4.0 type"));
+    });
+    expect(area.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+    const draw = area.getByRole("combobox", { name: "ArchiMate element" });
+    expect(draw).toBeDisabled();
+    expect(draw).not.toHaveFocus();
+    expect(draw).toHaveValue("Business Actor");
+    await user.click(screen.getByRole("button", { name: "stub-close-translations" }));
+    await waitFor(() => expect(draw).toBeEnabled());
+    await waitFor(() => expect(draw).toHaveFocus());
+    expect(screen.queryByTestId("translation-dialog")).not.toBeInTheDocument();
+    expect(draw).toHaveValue("Business Actor");
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+  });
 
   function refreshSubtypes(result: ReturnType<typeof renderDrawer>) {
     const concurrent = {

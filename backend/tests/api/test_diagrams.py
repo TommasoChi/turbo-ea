@@ -511,6 +511,16 @@ class TestDiagramEvents:
             headers=in_batch,
         )
         assert updated.status_code == 200, updated.text
+        visible = await client.get(
+            f"/api/v1/mutation-batches/{batch_id}/events", headers=auth_headers(admin)
+        )
+        assert visible.status_code == 200, visible.text
+        visible_events = visible.json()["events"]
+        assert len(visible_events) == 2
+        assert {e["event_type"] for e in visible_events} == {
+            "diagram.created",
+            "diagram.updated",
+        }
         deleted = await client.delete(f"{DIAGRAMS}/{did}", headers=in_batch)
         assert deleted.status_code == 204
 
@@ -518,8 +528,26 @@ class TestDiagramEvents:
             f"/api/v1/mutation-batches/{batch_id}/events", headers=auth_headers(admin)
         )
         assert history.status_code == 200, history.text
-        by_type = {e["event_type"]: e for e in history.json()["events"]}
+        assert history.json()["events"] == []
+        stored = await _diagram_events(db)
+        assert len(stored) == 3
+        assert all(e.batch_id == uuid.UUID(batch_id) for e in stored)
+        by_type = {
+            e.event_type: {
+                "data": e.data,
+                "card_id": e.card_id,
+                "user_id": str(e.user_id),
+            }
+            for e in stored
+        }
         assert set(by_type) == {"diagram.created", "diagram.updated", "diagram.deleted"}
+        assert {e["event_type"]: e["data"] for e in visible_events} == {
+            "diagram.created": {"id": did, "name": "Landscape"},
+            "diagram.updated": {"id": did, "name": "Landscape", "xml_changed": True},
+        }
+        for event in visible_events:
+            assert event["card_id"] is None
+            assert event["user_id"] == str(admin.id)
         assert by_type["diagram.created"]["data"] == {
             "id": did,
             "name": "Landscape",

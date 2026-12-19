@@ -18,6 +18,8 @@ type PreviewFixture = {
   uploads: (enabled: boolean) => Promise<void>;
 };
 type Attachment = { id: string; name: string; path: string; bytes: Buffer };
+const uploadButtonName = (label: string) =>
+  new RegExp(`^(?:upload\\s*)?${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 const uploadSetting = "/api/v1/settings/file-uploads-enabled";
 
 // Only the disposable E2E database is changed. No deployment configuration is read or written.
@@ -242,7 +244,7 @@ for (const surface of ["card", "admin", "decision"] as const) {
       await openSurface(page, preview, surface);
       if (surface !== "admin") {
         await expect(
-          page.getByRole("button", { name: t("cards:resources.uploadFile"), exact: true }),
+          page.getByRole("button", { name: uploadButtonName(t("cards:resources.uploadFile")) }),
         ).toHaveCount(enabled ? 1 : 0);
       }
       const name = page.getByRole("button", { name: file.name, exact: true });
@@ -332,7 +334,7 @@ for (const surface of ["card", "decision"] as const) {
     );
     await page.keyboard.press("Escape");
     await expect(
-      page.getByRole("button", { name: t("cards:resources.uploadFile"), exact: true }),
+      page.getByRole("button", { name: uploadButtonName(t("cards:resources.uploadFile")) }),
     ).toHaveCount(0);
     await expect(
       fileRow(page, file, surface).getByRole("button", {
@@ -666,7 +668,7 @@ test("uploads off with no files offers no preview", async ({ page, preview }) =>
       page.getByRole("button", { name: t("common:filePreview.preview"), exact: true }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: t("cards:resources.uploadFile"), exact: true }),
+      page.getByRole("button", { name: uploadButtonName(t("cards:resources.uploadFile")) }),
     ).toHaveCount(0);
   }
 });

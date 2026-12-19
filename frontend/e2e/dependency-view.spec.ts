@@ -32,7 +32,7 @@ const notationLabels: Record<LdvNotation, string> = {
 
 async function openNotation(page: Page) {
   await page.getByRole("button", { name: t("reports:dependency.viewSettings") }).click();
-  return page.getByRole("group", { name: t("reports:dependency.notation") });
+  return page.getByRole("group", { name: t("reports:dependency.notation"), exact: true });
 }
 
 async function notation(page: Page, value: LdvNotation) {
@@ -91,6 +91,14 @@ test("the dependency view centres a deep-linked card and opens a neighbour", asy
   const card = (await (await request.get(`/api/v1/cards/${neighbourId}`)).json()) as { name: string };
   await neighbour.click();
   await expect(page.getByRole("presentation").getByText(card.name, { exact: true }).first()).toBeVisible();
+});
+
+test("a mobile dependency deep link renders its centred card on first access", async ({ page, demo }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  const centre = page.getByTestId(`rf__node-${demo.sapId}`);
+  await expect(centre).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("dependency-direct-mobile-centred-390x844.png") });
 });
 
 test("shows a card's alias under its name once the Alias line is ticked", async ({ page, demo, request }) => {
@@ -275,7 +283,12 @@ test("both dependency hosts render the same permitted records in all three notat
     await expect(hardwareNode.locator(".ldv-type-icon")).toHaveCount(1);
 
     const capture = (host: string, mode: string) => captureProfile(page, info, `ldv-${host}-${mode}`, hardwareNode, {
-      reveal: () => hardwareNode.scrollIntoViewIfNeeded(),
+      reveal: async () => {
+        const recenter = page.getByRole("button").and(page.getByTitle(t("reports:dependency.recenter"), { exact: true }));
+        await expect(recenter).toBeVisible();
+        await expect(recenter).toBeEnabled();
+        await recenter.click();
+      },
     });
     for (const [host, path] of [["report", report], ["card", card]] as const) {
       if (host === "card") {
@@ -355,6 +368,10 @@ test("retries native mapping discovery without losing the selected notation", as
 
 test("disabling native ArchiMate leaves Standard and 4.0 available", async ({ page, demo }) => {
   await page.route("**/api/v1/settings/archimate-enabled", (route) => route.fulfill({ json: { enabled: false } }));
+  await page.route("**/api/v1/settings/bootstrap", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), archimate_enabled: false } });
+  });
   await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
   const group = await openNotation(page);
   await expect(group.getByRole("button", { name: t(notationLabels.standard), exact: true }))

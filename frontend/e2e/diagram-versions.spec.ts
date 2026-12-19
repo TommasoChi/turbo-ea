@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 
 import { request, type APIRequestContext, type Frame, type Page } from "@playwright/test";
 
+import { captureProfile } from "./archimate-profile-support";
 import { drawio, expect, gotoApp, test, waitForDrawio, BASE_URL, STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
 import { json, requireDisposableStack } from "./ppm-support";
@@ -153,11 +154,27 @@ test.describe("diagram version history", () => {
       const saved = await storedData(id);
       expect(saved.xml).toContain("Second save");
 
+      await captureProfile(page, info, "diagram-editor-toolbar-reachable", page.getByTitle(t("diagrams:editor.title"), { exact: true }), {
+        reveal: async () => {
+          const more = page.getByRole("button", { name: t("diagrams:editor.toolbar.moreActions"), exact: true });
+          await expect(more).toBeInViewport({ ratio: 1 });
+          await expect(drawio(page).getByText(t("common:actions.save"), { exact: true })).toBeInViewport({ ratio: 1 });
+          await expect(page.getByRole("button").filter({ hasText: t("diagrams:editor.toolbar.sync") })).toBeInViewport({ ratio: 1 });
+          await more.focus();
+          await more.press("Enter");
+          const historyAction = page.getByRole("menuitem", { name: new RegExp(t("diagrams:versions.open") + "$") });
+          await expect(historyAction).toBeInViewport({ ratio: 1 });
+          await expect(historyAction).toBeEnabled();
+          await page.keyboard.press("Escape");
+          await expect(more).toBeFocused();
+        },
+      });
       await addShape(frame, "Unsaved edit");
       await expect.poll(() => readDraft(page, id)).toContain("Unsaved edit");
       await page.getByRole("button", { name: t("diagrams:editor.toolbar.moreActions"), exact: true }).click();
       await page.getByRole("menuitem", { name: new RegExp(t("diagrams:versions.open") + "$") }).click();
       await expect(history.getByTestId("diagram-version-3")).toContainText(t("diagrams:versions.current"));
+      await captureProfile(page, info, "diagram-history-current-and-saved-versions", history);
       await history.getByTestId("diagram-version-2")
         .getByRole("button", { name: new RegExp(t("diagrams:versions.restore") + "$") }).click();
       await expect(confirm).toContainText(t("diagrams:versions.confirmUnsaved"));

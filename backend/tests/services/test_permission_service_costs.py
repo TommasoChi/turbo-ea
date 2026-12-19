@@ -383,10 +383,18 @@ class TestCanEditCosts:
 
 
 class TestShippedDefaults:
-    def test_every_built_in_role_shows_costs_except_observer(self):
+    def test_every_built_in_role_shows_costs_except_observer_and_business_owner(self):
         from app.core.permissions import DEFAULT_CARD_PERMISSIONS_BY_ROLE
 
-        shows = {k: v["card.view_costs"] for k, v in DEFAULT_CARD_PERMISSIONS_BY_ROLE.items()}
+        assert DEFAULT_CARD_PERMISSIONS_BY_ROLE["businessOwner"] == {
+            "card.view": True,
+            "card.approval_status": True,
+        }
+        shows = {
+            k: v["card.view_costs"]
+            for k, v in DEFAULT_CARD_PERMISSIONS_BY_ROLE.items()
+            if k != "businessOwner"
+        }
         assert shows.pop("observer") is False
         assert shows and all(v is True for v in shows.values())
 

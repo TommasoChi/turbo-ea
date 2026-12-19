@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
+import { iconButtonName } from "./archimate-profile-support";
 import { ADMIN, BASE_URL, STORAGE_STATE, expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
 import { Scratch, installChartTextProbe, chartTexts, json, requireDisposableStack } from "./ppm-support";
@@ -98,10 +99,12 @@ async function installCircleProbe(page: Page) {
     CanvasRenderingContext2D.prototype.arc = function (x, y, radius, start, end, counterclockwise) {
       const host = this.canvas.closest('[role="img"]');
       const title = host?.getAttribute("aria-label");
-      if (title && radius >= 2 && radius <= 40) {
-        const matrix = this.getTransform();
+      const matrix = this.getTransform();
+      const scale = this.canvas.width / this.canvas.getBoundingClientRect().width || 1;
+      const radiusX = radius * Math.hypot(matrix.a, matrix.b) / scale;
+      const radiusY = radius * Math.hypot(matrix.c, matrix.d) / scale;
+      if (title && Math.min(radiusX, radiusY) >= 2 && Math.max(radiusX, radiusY) <= 40) {
         const point = matrix.transformPoint(new DOMPoint(x, y));
-        const scale = this.canvas.width / this.canvas.getBoundingClientRect().width || 1;
         const circles = (drawn[title] ??= []);
         circles.push({ x: point.x / scale, y: point.y / scale });
         if (circles.length > 200) circles.splice(0, circles.length - 200);
@@ -217,7 +220,7 @@ test("editor adds, edits and reopens charts while every legacy configuration sta
   const dashboard = await createDashboard([...legacy, ...NEW_KINDS.map((kind, index) => widget(kind, index + legacy.length))]);
   const before = (await readDashboard(dashboard.id)).widgets;
   await open(page, dashboard);
-  await page.getByRole("button", { name: t("dashboard.customize.customize"), exact: true }).click();
+  await page.getByRole("button", { name: iconButtonName(t("dashboard.customize.customize"), "dashboard_customize") }).click();
   // Configure buttons are ordered exactly as the persisted widgets; titles are synthetic.
   for (const item of before.filter((entry) => NEW_KINDS.includes(String(entry.config.chart)))) {
     const index = before.findIndex((entry) => entry.id === item.id);
@@ -225,7 +228,7 @@ test("editor adds, edits and reopens charts while every legacy configuration sta
     const dialog = page.getByRole("dialog", { name: t("dashboard.config.editTitle"), exact: true });
     await dialog.getByRole("textbox", { name: t("dashboard.config.title"), exact: true }).fill(`${item.title} edited`);
     if (item.config.chart === "map") {
-      await expect(dialog.getByRole("combobox", { name: t("dashboard.config.locationField"), exact: true })).toHaveText("Synthetic location");
+      await expect(dialog.getByRole("combobox", { name: `${t("dashboard.config.locationField")} Synthetic location`, exact: true })).toHaveText("Synthetic location");
       await expect(dialog.getByText(rootName, { exact: true })).toBeVisible();
       await dialog.getByTitle(t("dashboard.config.beneathClear"), { exact: true }).press("Delete");
       const branchesLoaded = page.waitForResponse((response) => {
@@ -240,11 +243,13 @@ test("editor adds, edits and reopens charts while every legacy configuration sta
     }
     await dialog.getByRole("button", { name: t("actions.apply"), exact: true }).click();
   }
-  await page.getByRole("button", { name: t("dashboard.customize.addWidget"), exact: true }).click();
+  await page.getByRole("button", { name: iconButtonName(t("dashboard.customize.addWidget"), "add") }).click();
   await page.getByText(t("dashboard.customize.customChart"), { exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: t("dashboard.config.title"), exact: true }).fill("E2E added radar");
-  await dialog.getByRole("combobox", { name: t("dashboard.config.chartKind"), exact: true }).click();
+  const kind = dialog.getByRole("combobox", { name: `${t("dashboard.config.chartKind")} ${t("dashboard.query.chart.bar")}`, exact: true });
+  await expect(kind).toHaveText(t("dashboard.query.chart.bar"));
+  await kind.click();
   await page.getByRole("option", { name: t("dashboard.query.chart.radar"), exact: true }).click();
   await dialog.getByRole("button", { name: t("actions.add"), exact: true }).click();
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/v1/dashboards/${dashboard.id}`);
@@ -332,11 +337,18 @@ test("map pans, allows dashboard wheel scrolling and only single-card dots navig
   test.setTimeout(120_000);
   await installCircleProbe(page);
   const external: string[] = [];
+  const blockedFonts: string[] = [];
+  const fontStylesheets = new Set([
+    "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200",
+    "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap",
+  ]);
   const areaOrigin = new URL(BASE_URL).origin;
   await page.route("**/*", async (route) => {
     const target = new URL(route.request().url());
     if (["http:", "https:"].includes(target.protocol) && target.origin !== areaOrigin) {
-      external.push(target.origin);
+      if (route.request().resourceType() === "stylesheet" && fontStylesheets.has(target.href)) {
+        blockedFonts.push(target.href);
+      } else external.push(`${route.request().resourceType()} ${target.href}`);
       await route.abort("blockedbyclient");
       return;
     }
@@ -376,6 +388,7 @@ test("map pans, allows dashboard wheel scrolling and only single-card dots navig
   const single = await hoverCardDot(page, "Sync map", leafName, true);
   await image.click({ position: single });
   await expect(page).toHaveURL(new RegExp(`/cards/${leafId}`));
+  await info.attach("blocked-font-stylesheets", { body: JSON.stringify(blockedFonts), contentType: "application/json" });
   expect(external).toEqual([]);
 });
 
@@ -415,7 +428,7 @@ for (const revokedAfterLoad of [false, true]) {
         await page.screenshot({ path: info.outputPath("map-unavailable-redacted-manager.png") });
       }
       placesRequests.length = 0;
-      await page.getByRole("button", { name: t("dashboard.customize.customize"), exact: true }).click();
+      await page.getByRole("button", { name: iconButtonName(t("dashboard.customize.customize"), "dashboard_customize") }).click();
       // A three-column widget can move horizontally from x=6 to x=9 without
       // collisions or vertical compaction returning it to its original position.
       const gridItem = page.getByTestId(`grid-item-${movable.id}`);

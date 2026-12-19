@@ -73,8 +73,15 @@ async function elementStyles(page: Page): Promise<ElementStyle[]> {
     },
   })) as Rollup.RollupOutput;
   const chunk = out.output.find((o): o is Rollup.OutputChunk => o.type === "chunk" && o.isEntry);
-  await page.addScriptTag({ content: chunk!.code });
-  const styles = await page.evaluate(() => (window as unknown as { __e2eArchimateStyles: ElementStyle[] }).__e2eArchimateStyles);
+  const context = await page.context().browser()!.newContext();
+  let styles: ElementStyle[];
+  try {
+    const probe = await context.newPage();
+    await probe.addScriptTag({ content: chunk!.code });
+    styles = await probe.evaluate(() => (window as unknown as { __e2eArchimateStyles: ElementStyle[] }).__e2eArchimateStyles);
+  } finally {
+    await context.close();
+  }
   expect(styles.length, "every element in the Draw.io 4.0 catalogue").toBeGreaterThan(50);
   return styles;
 }
@@ -292,6 +299,7 @@ test("New Diagram defaults to Standard and creates one Draw.io 4.0 diagram", asy
     await page.waitForURL(new RegExp("/diagrams/" + diagram.id + "/edit$"));
     expect(new URL((await waitForDrawio(page)).url()).searchParams.get("libs")?.split(";")).toContain("archimate4");
     expect(created).toHaveLength(1);
+    await captureProfile(page, info, "drawio-created-4-0-editor", page.getByTitle(t("diagrams:editor.title"), { exact: true }));
   } finally {
     expect((await request.delete(diagramUrl(id))).ok()).toBeTruthy();
   }

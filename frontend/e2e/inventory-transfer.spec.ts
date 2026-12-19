@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page, Request, TestInfo } from "@playwright/test";
 import * as XLSX from "xlsx";
 import { expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
@@ -8,6 +8,10 @@ import { json, requireDisposableStack, Scratch } from "./ppm-support";
 // Existing MaterialSymbol spans contribute their glyph text to button names.
 const uploadName = (label: string) =>
   new RegExp(`^(?:upload\\s*)?${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+function isMutation(request: Request) {
+  return ["POST", "PATCH", "PUT", "DELETE"].includes(request.method()) &&
+    !(request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/cards/resolve-refs");
+}
 function workbook(rows: Record<string, unknown>[]): Buffer {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), "Application");
@@ -60,7 +64,7 @@ for (const variant of ["id", "parent_id", "parent_id-with-path"] as const) {
       });
     });
     await page.route(/\/api\/v1\/(cards|relations|stakeholders)(?:[/?]|$)/, async (route) => {
-      if (["POST", "PATCH", "PUT", "DELETE"].includes(route.request().method())) {
+      if (isMutation(route.request())) {
         writes.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
         await route.fulfill({ status: 500, json: { detail: "Unexpected workbook write" } });
       } else await route.fallback();
@@ -92,13 +96,13 @@ test("Excel retains unmatched-ID warning and waits for explicit import confirmat
   const absentId = randomUUID();
   const writes: string[] = [];
   await page.route(/\/api\/v1\/(cards|relations|stakeholders)(?:[/?]|$)/, async (route) => {
-    if (["POST", "PATCH", "PUT", "DELETE"].includes(route.request().method())) {
+    if (isMutation(route.request())) {
       writes.push(route.request().url());
       await route.fulfill({ status: 500, json: { detail: "Unexpected pre-confirmation write" } });
     } else await route.continue();
   });
   const dialog = await upload(page, [
-    { id: absentId, name: `Synthetic unmatched ${randomUUID()}` },
+    { id: absentId, name: `Synthetic unmatched ${randomUUID()}`, attr_businessCriticality: "businessCritical", attr_timeModel: "invest" },
   ]);
   await expect(
     dialog.getByRole("button", {
@@ -192,7 +196,7 @@ test("Excel refuses an invalid approval status before any write", async ({ page 
   requireDisposableStack();
   const writes: string[] = [];
   await page.route(/\/api\/v1\/(cards|relations|stakeholders)(?:[/?]|$)/, async (route) => {
-    if (["POST", "PATCH", "PUT", "DELETE"].includes(route.request().method())) {
+    if (isMutation(route.request())) {
       writes.push(route.request().url());
       await route.fulfill({ status: 500, json: { detail: "Unexpected invalid-status write" } });
     } else await route.continue();

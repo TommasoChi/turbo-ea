@@ -4124,7 +4124,7 @@ function DiagramEditorView({
         "@supports (height: 100dvh)": {
           height: "calc(100dvh - 64px)",
         },
-        m: -3,
+        m: { xs: -1.5, sm: -3 },
         display: "flex",
         flexDirection: "column",
       }}
@@ -4133,6 +4133,8 @@ function DiagramEditorView({
       <Box
         sx={{
           display: "flex",
+          flexWrap: { xs: "wrap", sm: "nowrap" },
+          flexShrink: 0,
           alignItems: "center",
           gap: 1,
           px: 1,
