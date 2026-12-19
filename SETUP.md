@@ -292,7 +292,7 @@ and report an empty selection.
 ## 4. Python and backend
 
 The backend requires Python **3.12 or newer**. Use **Python 3.12** for the development venv,
-matching the backend test jobs. The reference machine uses **uv 0.13.7**.
+matching the backend test jobs. The reference machine uses **uv 0.14.0**.
 
 ### uv and Python
 
@@ -343,7 +343,7 @@ Pop-Location
 
 A plain `--upgrade` keeps every dependency that already satisfies its requirement, so it changes nothing.
 
-The existing reference venv uses Python 3.12.10 and Ruff 0.17.6.
+The existing reference venv uses Python 3.12.10 and Ruff 0.17.7.
 
 ### Run the local development stack
 

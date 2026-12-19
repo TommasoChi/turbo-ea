@@ -285,7 +285,7 @@ jobs:
       - name: Test the post-edit lint hooks
         if: needs.changes.outputs.quality_hooks == 'true'
         run: |
-          pip install "ruff==0.17.6"
+          pip install "ruff==0.17.7"
           npm ci --prefix frontend
           node --test scripts/quality/*.test.cjs
       - name: Verify documented signature commands
@@ -306,7 +306,7 @@ jobs:
         with:
           python-version: "3.12"
       # ruff and vulture are pinned to the versions in backend/pyproject.toml's dev extras.
-      - run: pip install "ruff==0.17.6" "vulture==2.16"
+      - run: pip install "ruff==0.17.7" "vulture==2.16"
       - run: ruff check backend/
       # Dead code at >= 80% confidence; config in [tool.vulture], structural
       # false positives in backend/vulture_whitelist.py with their reasons.
@@ -625,7 +625,7 @@ jobs:
           python-version: "3.12"
       - name: Install pip-audit and uv
         # Same uv version as the `uv` stage of the Dockerfile.
-        run: pip install uv==0.13.7 pip-audit
+        run: pip install uv==0.14.0 pip-audit
       - name: Export the locked requirements and audit
         # The audit reads backend/uv.lock, the versions the image installs,
         # with the export command the Dockerfile runs. `--locked` fails the
@@ -1368,7 +1368,7 @@ jobs:
       # The image installs from mcp-server/uv.lock and no pull-request job
       # builds it, so a lock that no longer matches pyproject.toml fails here.
       - name: uv.lock matches pyproject.toml
-        run: pip install uv==0.13.7 && uv lock --check --project mcp-server
+        run: pip install uv==0.14.0 && uv lock --check --project mcp-server
       # Same audit as Backend Security Scan, on the versions the MCP image
       # installs: a library with an open advisory fails the PR.
       - name: Audit the locked requirements

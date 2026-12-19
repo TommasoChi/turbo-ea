@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A to-do on a card you are not allowed to read no longer carries the link to that card.
 
+## [2.247.2] - 2026-12-19
+
+### Security
+
+- The diagram editor sends the diagram only to the DrawIO frame's own address, not to whatever page that frame may hold.
+
 ## [2.247.1] - 2026-12-18
 
 ### Security
