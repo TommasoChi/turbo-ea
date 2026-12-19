@@ -34,7 +34,6 @@ from app.models.card import Card
 from app.models.diagram import Diagram, diagram_cards
 from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import diagram_group_members
-from app.models.diagram_version import DiagramVersion
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from app.models.user import User
 from app.schemas.archimate_catalogue import has_body_version
@@ -92,6 +91,7 @@ from app.services.archimate.validate import validate_exchange
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.diagram_creation import persist_diagram, publish_diagram_created
 from app.services.diagram_legend import build_public_legend
+from app.services.diagram_version_access import accessible_version
 from app.services.drawio_refs import extract_card_refs
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
@@ -1416,13 +1416,6 @@ async def _drawio_or_404(db: AsyncSession, diagram_id: str, *, for_write: bool =
     return d
 
 
-async def _version_or_404(db: AsyncSession, d: Diagram, version_id: str) -> DiagramVersion:
-    version = await versions.get_version(db, d.id, _uuid_or_404(version_id, "Version"))
-    if version is None:
-        raise HTTPException(404, "Version not found")
-    return version
-
-
 @router.get("/{diagram_id}/versions", response_model=list[DiagramVersionSummary])
 async def list_diagram_versions(
     diagram_id: str,
@@ -1437,15 +1430,24 @@ async def list_diagram_versions(
 
 @router.get("/{diagram_id}/versions/{version_id}", response_model=DiagramVersionDetail)
 async def get_diagram_version(
+    request: Request,
     diagram_id: str,
     version_id: str,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ):
     """One version with its ``data`` (every page), for the read-only preview."""
-    await PermissionService.require_permission(db, user, "diagrams.manage")
-    d = await _drawio_or_404(db, diagram_id)
-    v = await _version_or_404(db, d, version_id)
+    if not await PermissionService.has_app_permission(db, user, "diagrams.manage", fresh=True):
+        raise HTTPException(403, "Insufficient permissions")
+    d, v, user = await accessible_version(
+        db,
+        user,
+        _uuid_or_404(diagram_id, "Diagram"),
+        _uuid_or_404(version_id, "Version"),
+        for_write=False,
+        release=db.commit,
+        reauthenticate=lambda: reauthenticate_native(db, request, user),
+    )
     name = await versions.saver_name(db, v)
     return {
         "id": str(v.id),
@@ -1465,6 +1467,7 @@ async def get_diagram_version(
 
 @router.post("/{diagram_id}/versions/{version_id}/restore", response_model=DiagramRestoreResult)
 async def restore_diagram_version(
+    request: Request,
     diagram_id: str,
     version_id: str,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -1472,9 +1475,17 @@ async def restore_diagram_version(
 ):
     """Put a version's canvas back. The canvas it replaces stays a version, and
     the restore is recorded as a new one, so a restore can itself be undone."""
-    await PermissionService.require_permission(db, user, "diagrams.manage")
-    d = await _drawio_or_404(db, diagram_id, for_write=True)
-    v = await _version_or_404(db, d, version_id)
+    if not await PermissionService.has_app_permission(db, user, "diagrams.manage", fresh=True):
+        raise HTTPException(403, "Insufficient permissions")
+    d, v, user = await accessible_version(
+        db,
+        user,
+        _uuid_or_404(diagram_id, "Diagram"),
+        _uuid_or_404(version_id, "Version"),
+        for_write=True,
+        release=db.commit,
+        reauthenticate=lambda: reauthenticate_native(db, request, user),
+    )
     restored = await versions.restore_version(db, d, v, user=user, previous_updated_at=d.updated_at)
     linked_card_ids = await _readable_card_ids(db, user, await _get_card_ids(db, d.id))
     result = DiagramRestoreResult(

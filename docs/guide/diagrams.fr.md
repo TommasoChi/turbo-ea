@@ -193,7 +193,7 @@ ArchiMate® est une marque déposée de The Open Group.
 
 ### Historique des versions {: #version-history }
 
-Restaurer une version Draw.io ne modifie que le dessin. Comparez les pages restaurées à l’inventaire et utilisez Sync séparément pour mettre à jour les liens si nécessaire.
+Restaurer une version Draw.io ne modifie que le dessin. Comparez les pages restaurées à l’inventaire et utilisez Sync séparément pour mettre à jour les liens si nécessaire. Si une version fait référence à une fiche que vous ne pouvez pas voir, vous ne pouvez ni prévisualiser ni restaurer cette version. Si votre accès aux fiches est restreint, il en va de même lorsque les références ne peuvent pas être vérifiées. Le dessin actuel reste inchangé.
 
 Chaque sauvegarde qui modifie le canevas est conservée comme une version du diagramme — le fichier entier, toutes les pages, avec sa vue en couleur, les champs affichés sur les fiches et sa notation. Les **20 dernières versions** sont conservées ; lorsqu'une sauvegarde en crée une 21e, la plus ancienne disparaît. Modifier uniquement le nom, la description ou les fiches liées ne crée pas de version. Modifier uniquement la vue en couleur ou les champs affichés sur les fiches non plus, mais cet état n'est pas perdu : la sauvegarde ou la restauration suivante le conserve d'abord comme une version à part entière, sans nom à côté. Les sauvegardes faites par un assistant IA via le [serveur MCP](../admin/mcp.md) sont aussi des versions et affichent une pastille **MCP**.
 

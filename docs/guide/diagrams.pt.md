@@ -193,7 +193,7 @@ ArchiMate® é uma marca registada da The Open Group.
 
 ### Histórico de versões {: #version-history }
 
-Restaurar uma versão Draw.io altera apenas o desenho. Compare as páginas restauradas com o inventário e use Sync separadamente se quiser atualizar as ligações.
+Restaurar uma versão Draw.io altera apenas o desenho. Compare as páginas restauradas com o inventário e use Sync separadamente se quiser atualizar as ligações. Se uma versão fizer referência a um cartão que não pode ver, não pode pré-visualizar nem restaurar essa versão. Se o seu acesso aos cartões for limitado, o mesmo aplica-se quando não for possível verificar as referências. O desenho atual permanece inalterado.
 
 Cada gravação que altera a tela é guardada como uma versão do diagrama — o ficheiro completo, todas as páginas, com a sua vista de cores, os campos mostrados nos cartões e a sua notação. São guardadas as **últimas 20 versões**; quando uma gravação cria a 21.ª, a mais antiga desaparece. Alterar apenas o nome, a descrição ou os cartões ligados não cria uma versão. Alterar apenas a vista de cores ou os campos mostrados nos cartões também não, mas esse estado não se perde: a gravação ou restauração seguinte guarda-o primeiro como uma versão própria, sem nome ao lado. As gravações feitas por um assistente de IA através do [servidor MCP](../admin/mcp.md) também são versões e mostram um chip **MCP**.
 

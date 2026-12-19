@@ -193,7 +193,7 @@ ArchiMate® è un marchio registrato di The Open Group.
 
 ### Cronologia delle versioni {: #version-history }
 
-Ripristinare una versione Draw.io modifica solo il disegno. Confrontate le pagine ripristinate con l’inventario e usate Sync separatamente se desiderate aggiornare i collegamenti.
+Ripristinare una versione Draw.io modifica solo il disegno. Confrontate le pagine ripristinate con l’inventario e usate Sync separatamente se desiderate aggiornare i collegamenti. Se una versione fa riferimento a una scheda che non potete vedere, non potete visualizzare in anteprima né ripristinare quella versione. Se il vostro accesso alle schede è limitato, lo stesso vale quando non è possibile verificare i riferimenti. Il disegno corrente rimane invariato.
 
 Ogni salvataggio che modifica la tela viene conservato come versione del diagramma: l'intero file, tutte le pagine, insieme alla vista a colori, ai campi mostrati sulle schede e alla notazione. Vengono conservate le **ultime 20 versioni**; quando un salvataggio ne crea una 21ª, la più vecchia viene eliminata. Modificare solo il nome, la descrizione o le schede collegate non crea una versione. Non la crea neppure modificare solo la vista a colori o i campi mostrati sulle schede, ma quello stato non va perso: il salvataggio o il ripristino successivo lo conserva prima come versione a sé, senza nome accanto. Anche i salvataggi effettuati da un assistente IA tramite il [server MCP](../admin/mcp.md) sono versioni e mostrano un chip **MCP**.
 

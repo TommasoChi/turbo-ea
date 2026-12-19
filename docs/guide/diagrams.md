@@ -194,7 +194,7 @@ The toolbar Sync button shows a pulsing "N unsynced" pill whenever pending work 
 
 ### Version history {: #version-history }
 
-Restoring a Draw.io version changes the drawing only. Compare the restored pages with the inventory and use Sync separately if you want to update the links.
+Restoring a Draw.io version changes the drawing only. Compare the restored pages with the inventory and use Sync separately if you want to update the links. If a version refers to a card you cannot see, you cannot preview or restore that version. If your card access is restricted, the same applies when the references cannot be checked. The current drawing stays unchanged.
 
 Every save that changes the canvas is kept as a version of the diagram — the whole file, every page, together with its colour view, the fields shown on cards and its notation. The **last 20 versions** are kept; when a save makes a 21st, the oldest goes. Changing only the name, the description or the linked cards does not make a version. Neither does changing only the colour view or the fields shown on cards, but that state is not lost: the next save or restore first keeps it as a version of its own, with no name next to it. Saves made by an AI assistant through the [MCP server](../admin/mcp.md) are versions too, and show an **MCP** chip.
 

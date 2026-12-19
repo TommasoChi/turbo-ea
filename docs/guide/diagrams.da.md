@@ -193,7 +193,7 @@ ArchiMate® er et registreret varemærke tilhørende The Open Group.
 
 ### Versionshistorik {: #version-history }
 
-Gendannelse af en Draw.io-version ændrer kun tegningen. Sammenlign de gendannede sider med inventaret, og brug Sync separat, hvis du vil opdatere forbindelserne.
+Gendannelse af en Draw.io-version ændrer kun tegningen. Sammenlign de gendannede sider med inventaret, og brug Sync separat, hvis du vil opdatere forbindelserne. Hvis en version henviser til et kort, du ikke kan se, kan du ikke forhåndsvise eller gendanne versionen. Hvis din adgang til kort er begrænset, gælder det samme, når henvisningerne ikke kan kontrolleres. Den aktuelle tegning forbliver uændret.
 
 Hver gemning, der ændrer lærredet, gemmes som en version af diagrammet — hele filen, alle sider, sammen med dens farvevisning, de felter, der vises på kort, og dens notation. De **seneste 20 versioner** gemmes; når en gemning giver en 21., forsvinder den ældste. Hvis kun navnet, beskrivelsen eller de tilknyttede kort ændres, oprettes der ingen version. Det gør en ændring af kun farvevisningen eller de felter, der vises på kort, heller ikke, men den tilstand går ikke tabt: den næste gemning eller gendannelse gemmer den først som en version for sig, uden navn ved siden af. Gemninger foretaget af en AI-assistent via [MCP-serveren](../admin/mcp.md) er også versioner og vises med en **MCP**-chip.
 

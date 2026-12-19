@@ -272,10 +272,12 @@ async def get_version(
     """One version of this diagram, or ``None`` (a version of another diagram
     included)."""
     return await db.scalar(
-        select(DiagramVersion).where(
+        select(DiagramVersion)
+        .where(
             DiagramVersion.id == version_id,
             DiagramVersion.diagram_id == diagram_id,
         )
+        .execution_options(populate_existing=True)
     )
 
 

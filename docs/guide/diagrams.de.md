@@ -193,7 +193,7 @@ ArchiMate® ist eine eingetragene Marke von The Open Group.
 
 ### Versionsverlauf {: #version-history }
 
-Das Wiederherstellen einer Draw.io-Version ändert nur die Zeichnung. Vergleichen Sie die wiederhergestellten Seiten mit dem Inventar und verwenden Sie Sync separat, wenn Sie die Verknüpfungen aktualisieren möchten.
+Das Wiederherstellen einer Draw.io-Version ändert nur die Zeichnung. Vergleichen Sie die wiederhergestellten Seiten mit dem Inventar und verwenden Sie Sync separat, wenn Sie die Verknüpfungen aktualisieren möchten. Wenn eine Version auf eine Karte verweist, die Sie nicht sehen können, können Sie diese Version weder ansehen noch wiederherstellen. Ist Ihr Kartenzugriff eingeschränkt, gilt dasselbe, wenn die Verweise nicht geprüft werden können. Die aktuelle Zeichnung bleibt unverändert.
 
 Jede Speicherung, die die Zeichenfläche ändert, wird als Version des Diagramms aufbewahrt — die gesamte Datei, alle Seiten, zusammen mit der Farbansicht, den auf Karten angezeigten Feldern und der Notation. Die **letzten 20 Versionen** bleiben erhalten; entsteht durch eine Speicherung eine 21., entfällt die älteste. Wird nur der Name, die Beschreibung oder werden nur die verknüpften Karten geändert, entsteht keine Version. Auch eine Änderung nur der Farbansicht oder der auf Karten angezeigten Felder erzeugt keine, doch dieser Zustand geht nicht verloren: Die nächste Speicherung oder Wiederherstellung bewahrt ihn zuerst als eigene Version ohne Namen auf. Speicherungen eines KI-Assistenten über den [MCP-Server](../admin/mcp.md) sind ebenfalls Versionen und zeigen einen **MCP**-Chip.
 

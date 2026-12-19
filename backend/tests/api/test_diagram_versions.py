@@ -641,7 +641,7 @@ async def test_interrupted_restore_rolls_back_canvas_and_history(client, db, env
     diagram_id, before = d.id, d.data
     rows = await _list(client, admin, diagram_id)
 
-    async def interrupt(*args, **kwargs):
+    async def interrupt(*_args, **_kwargs):
         raise RuntimeError("interrupted restore")
 
     monkeypatch.setattr(event_bus, "publish", interrupt)
@@ -754,3 +754,226 @@ async def test_history_notation_comes_from_each_revision(client, db, env, legacy
     )
     assert detail.status_code == 200
     assert detail.json() == {**baseline, "data": original}
+
+
+@pytest.mark.parametrize("action", ["preview", "restore"])
+@pytest.mark.parametrize("source", ["xml", "single_quote", "later_page", "card_refs", "opaque"])
+async def test_restricted_revision_rejects_protected_inventory_content(
+    client, db, env, action, source
+):
+    await create_role(db, key="designer", permissions={"diagrams.manage": True})
+    designer = await create_user(db, role="designer")
+    card_type = await create_card_type(db)
+    card = await create_card(db)
+    if source == "single_quote":
+        xml = f"<mxGraphModel><object cardId = '{card.id}'/></mxGraphModel>"
+    elif source == "later_page":
+        xml = (
+            "<mxfile><diagram><mxGraphModel/></diagram><diagram><mxGraphModel>"
+            f'<object cardId="{card.id}"/></mxGraphModel></diagram></mxfile>'
+        )
+    elif source == "opaque":
+        xml = "<mxfile><diagram><![CDATA[encoded-private-canvas]]></diagram></mxfile>"
+    else:
+        xml = (
+            f'<mxGraphModel><object cardId="{card.id}"/></mxGraphModel>'
+            if source == "xml"
+            else PAGE_A
+        )
+    initial = {"xml": xml, "card_refs": [str(card.id)] if source == "card_refs" else []}
+    diagram = await create_diagram(db, data=initial)
+    await _patch(client, env["admin"], diagram.id, data={"xml": PAGE_B})
+    revision = (await _versions(db, diagram.id))[0]
+    card_type.role_permissions = {"designer": {"inventory.view": False}}
+    await db.flush()
+    from app.services.permission_service import PermissionService
+
+    PermissionService.invalidate_type_permission_cache()
+    before = dict(diagram.data)
+    count = len(await _versions(db, diagram.id))
+    url = f"/api/v1/diagrams/{diagram.id}/versions/{revision.id}"
+    response = await (
+        client.get(url, headers=auth_headers(designer))
+        if action == "preview"
+        else client.post(url + "/restore", headers=auth_headers(designer))
+    )
+    assert response.status_code == 404, response.text
+    assert str(card.id) not in response.text
+    await db.refresh(diagram)
+    assert diagram.data == before
+    assert len(await _versions(db, diagram.id)) == count
+
+
+@pytest.mark.parametrize("action", ["preview", "restore"])
+@pytest.mark.parametrize("source", ["deleted", "pending", "visible", "unrestricted_opaque"])
+async def test_revision_guard_preserves_readable_deleted_and_draft_content(
+    client, db, env, action, source
+):
+    await create_role(db, key="designer", permissions={"diagrams.manage": True})
+    designer = await create_user(db, role="designer")
+    await create_card_type(db, role_permissions={"designer": {"inventory.view": True}})
+    await create_card_type(
+        db, key="Private", role_permissions={"designer": {"inventory.view": False}}
+    )
+    card = await create_card(db)
+    ref = (
+        str(uuid.uuid4())
+        if source == "deleted"
+        else "pending-local"
+        if source == "pending"
+        else str(card.id)
+    )
+    xml = f'<mxGraphModel><object cardId="{ref}"/></mxGraphModel>'
+    if source == "unrestricted_opaque":
+        xml = "<mxfile><diagram>opaque-private-canvas</diagram></mxfile>"
+    diagram = await create_diagram(db, data={"xml": xml})
+    await _patch(client, env["admin"], diagram.id, data={"xml": PAGE_B})
+    revision = (await _versions(db, diagram.id))[0]
+    caller = env["admin"] if source == "unrestricted_opaque" else designer
+    url = f"/api/v1/diagrams/{diagram.id}/versions/{revision.id}"
+    response = await (
+        client.get(url, headers=auth_headers(caller))
+        if action == "preview"
+        else client.post(url + "/restore", headers=auth_headers(caller))
+    )
+    assert response.status_code == 200, response.text
+    if action == "preview":
+        assert response.json()["data"]["xml"] == xml
+    else:
+        await db.refresh(diagram)
+        assert diagram.data["xml"] == xml
+
+
+@pytest.mark.parametrize("action", ["preview", "restore"])
+@pytest.mark.parametrize("change", ["revoke", "replace", "delete", "revoke_permission"])
+async def test_revision_rechecks_scope_and_stored_data_after_unlocked_parse(
+    client, db, env, monkeypatch, action, change
+):
+    from sqlalchemy import delete, update
+
+    from app.services import diagram_version_access
+    from app.services.permission_service import PermissionService
+
+    role = await create_role(db, key="designer", permissions={"diagrams.manage": True})
+    designer = await create_user(db, role="designer")
+    card_type = await create_card_type(db, role_permissions={"designer": {"inventory.view": True}})
+    await create_card_type(
+        db, key="Private", role_permissions={"designer": {"inventory.view": False}}
+    )
+    card = await create_card(db)
+    xml = f'<mxGraphModel><object cardId="{card.id}"/></mxGraphModel>'
+    diagram = await create_diagram(db, data={"xml": xml})
+    await _patch(client, env["admin"], diagram.id, data={"xml": PAGE_B})
+    revision = (await _versions(db, diagram.id))[0]
+    parse = diagram_version_access.run_in_threadpool
+
+    async def change_after_parse(function, data):
+        assert not db.in_transaction()
+        result = await parse(function, data)
+        if change == "revoke_permission":
+            role.permissions = {"diagrams.manage": False}
+            await db.flush()
+        elif change == "revoke":
+            card_type.role_permissions = {"designer": {"inventory.view": False}}
+            await db.flush()
+            PermissionService.invalidate_type_permission_cache()
+        elif change == "replace":
+            await db.execute(
+                update(DiagramVersion)
+                .where(DiagramVersion.id == revision.id)
+                .values(data={"xml": PAGE_B})
+                .execution_options(synchronize_session=False)
+            )
+        else:
+            await db.execute(
+                delete(DiagramVersion)
+                .where(DiagramVersion.id == revision.id)
+                .execution_options(synchronize_session=False)
+            )
+        return result
+
+    monkeypatch.setattr(diagram_version_access, "run_in_threadpool", change_after_parse)
+    url = f"/api/v1/diagrams/{diagram.id}/versions/{revision.id}"
+    response = await (
+        client.get(url, headers=auth_headers(designer))
+        if action == "preview"
+        else client.post(url + "/restore", headers=auth_headers(designer))
+    )
+    assert response.status_code == (403 if change == "revoke_permission" else 404), response.text
+    await db.refresh(diagram)
+    assert diagram.data["xml"] == PAGE_B
+
+
+def test_revision_parser_rejects_all_uninspectable_public_page_forms():
+    from app.services.diagram_version_access import revision_card_refs
+    from tests.api.test_diagrams_publish import OPAQUE_XML
+
+    for xml in OPAQUE_XML:
+        with pytest.raises(ValueError, match="Uninspectable revision"):
+            revision_card_refs({"xml": xml})
+
+
+@pytest.mark.parametrize("action", ["preview", "restore"])
+async def test_revision_permission_is_fresh_before_any_resource_lookup(client, db, env, action):
+    from app.services.permission_service import PermissionService
+
+    role = await create_role(db, key="designer", permissions={"diagrams.manage": True})
+    designer = await create_user(db, role="designer")
+    assert await PermissionService.has_app_permission(db, designer, "diagrams.manage")
+    role.permissions = {"diagrams.manage": False}
+    await db.flush()
+    url = f"/api/v1/diagrams/{uuid.uuid4()}/versions/{uuid.uuid4()}"
+    response = await (
+        client.get(url, headers=auth_headers(designer))
+        if action == "preview"
+        else client.post(url + "/restore", headers=auth_headers(designer))
+    )
+    assert response.status_code == 403, response.text
+
+
+@pytest.mark.parametrize("restricted", [False, True])
+@pytest.mark.parametrize("change", ["scope", "permission"])
+async def test_restore_revalidates_after_waiting_for_diagram_lock(
+    client, db, env, monkeypatch, restricted, change
+):
+    from app.services import diagram_version_access
+
+    role = await create_role(
+        db, key="designer", permissions={"diagrams.manage": True, "inventory.view": True}
+    )
+    designer = await create_user(db, role="designer")
+    card_type = await create_card_type(db)
+    if restricted:
+        await create_card_type(
+            db, key="Private", role_permissions={"designer": {"inventory.view": False}}
+        )
+    card = await create_card(db)
+    diagram = await create_diagram(
+        db, data={"xml": f'<mxGraphModel><object cardId="{card.id}"/></mxGraphModel>'}
+    )
+    await _patch(client, env["admin"], diagram.id, data={"xml": PAGE_B})
+    revision = (await _versions(db, diagram.id))[0]
+    get = diagram_version_access.versions.get_drawio
+    changed = False
+
+    async def revoke_on_lock(session, ident, *, for_write=False):
+        nonlocal changed
+        result = await get(session, ident, for_write=for_write)
+        if for_write and not changed:
+            changed = True
+            if change == "scope":
+                card_type.role_permissions = {"designer": {"inventory.view": False}}
+            else:
+                role.permissions = {"diagrams.manage": False, "inventory.view": True}
+            await session.flush()
+        return result
+
+    monkeypatch.setattr(diagram_version_access.versions, "get_drawio", revoke_on_lock)
+    response = await client.post(
+        f"/api/v1/diagrams/{diagram.id}/versions/{revision.id}/restore",
+        headers=auth_headers(designer),
+    )
+    assert changed
+    assert response.status_code == (404 if change == "scope" else 403), response.text
+    await db.refresh(diagram)
+    assert diagram.data["xml"] == PAGE_B
