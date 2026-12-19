@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Public Draw.io links withhold drawings whose pages cannot be checked for private metadata.
 - Spreadsheet previews run in a cancellable background worker. MCP limits sheet names and error details.
 
+## [2.247.2] - 2026-12-19
+
+### Security
+
+- The diagram editor sends the diagram only to the DrawIO frame's own address, not to whatever page that frame may hold.
+
 ## [2.247.1] - 2026-12-18
 
 ### Security

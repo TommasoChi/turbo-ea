@@ -219,6 +219,7 @@ function relationFlowFor(
 const _meta = import.meta as any;
 const DRAWIO_BASE_URL: string =
   _meta.env?.VITE_DRAWIO_URL || "/drawio/index.html";
+const DRAWIO_ORIGIN = new URL(DRAWIO_BASE_URL, window.location.origin).origin;
 
 // Default set of enabled Draw.io "More Shapes" libraries for a user who has
 // never customised them. Once a user enables "Remember this setting" in the
@@ -1197,7 +1198,7 @@ function DiagramEditorView({
   const postToDrawIO = useCallback((msg: Record<string, unknown>) => {
     const frame = iframeRef.current;
     if (frame?.contentWindow) {
-      frame.contentWindow.postMessage(JSON.stringify(msg), "*");
+      frame.contentWindow.postMessage(JSON.stringify(msg), DRAWIO_ORIGIN);
     }
   }, []);
 
