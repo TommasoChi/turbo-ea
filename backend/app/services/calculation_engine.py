@@ -370,13 +370,13 @@ async def build_shared_context(
 
     # Get all relation types that touch this card type
     rel_types_result = await db.execute(
-        select(RelationType).where(
+        select(RelationType.key).where(
             (RelationType.source_type_key == card.type)
             | (RelationType.target_type_key == card.type),
             RelationType.is_hidden == False,  # noqa: E712
         )
     )
-    rel_types = {rt.key: rt for rt in rel_types_result.scalars().all()}
+    rel_types = rel_types_result.scalars().all()
 
     # Initialise groups
     for rt_key in rel_types:
@@ -386,7 +386,7 @@ async def build_shared_context(
     wanted = (
         set(rel_types)
         if needs is None or needs.all_relation_types
-        else needs.relation_types & rel_types.keys()
+        else needs.relation_types.intersection(rel_types)
     )
 
     # Wrapper entries paired with the card they describe, so the PPM pass below

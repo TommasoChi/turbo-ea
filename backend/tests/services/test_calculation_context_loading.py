@@ -111,6 +111,36 @@ async def test_related_cards_are_read_in_one_query(db):
         await build_shared_context(db, card2, needs=ITC_ONLY)
     assert len(many) == 3
     assert len(few) == 3
+    assert not any("archimate_relation_mappings" in query for query in [*many, *few])
+
+
+async def test_versioned_relation_metadata_does_not_change_context(db):
+    from sqlalchemy import select
+
+    from app.models.archimate_relation_mapping import ArchimateRelationMapping
+    from app.models.relation_type import RelationType
+
+    card = await _landscape(db)
+    expected = await build_shared_context(db, card, needs=ITC_ONLY)
+    types = list(await db.scalars(select(RelationType)))
+    db.add_all(
+        [
+            ArchimateRelationMapping(
+                relation_type_id=row.id,
+                archimate_version=version,
+                relationship="Association",
+                inverse=True,
+            )
+            for row in types
+            for version in ("3.2", "4.0")
+        ]
+    )
+    await db.flush()
+    with count_queries(db) as seen:
+        actual = await build_shared_context(db, card, needs=ITC_ONLY)
+    assert actual == expected
+    assert len(seen) == 3
+    assert not any("archimate_relation_mappings" in query for query in seen)
 
 
 async def test_no_relation_type_named_reads_no_relation(db):
@@ -118,6 +148,7 @@ async def test_no_relation_type_named_reads_no_relation(db):
     with count_queries(db) as seen:
         ctx = await build_shared_context(db, card, needs=FormulaNeeds(data=True))
     assert len(seen) == 1
+    assert not any("archimate_relation_mappings" in query for query in seen)
     assert not any("FROM relations" in s for s in seen)
     assert ctx["relations"] == {"app_to_itc": [], "app_to_org": []}
     assert ctx["relation_count"] == {"app_to_itc": 0, "app_to_org": 0}
@@ -233,6 +264,7 @@ async def test_test_endpoint_context_uses_the_formula(db):
         assert await execute_calculation(db, calc, card) == (True, None)
     # apply_calculation then writes the card, so only the context statements are counted.
     assert len([s for s in seen if "FROM relation_types" in s]) == 1
+    assert not any("archimate_relation_mappings" in query for query in seen)
     assert not any("FROM relations" in s for s in seen)
     assert not any("cards.parent_id =" in s for s in seen)
 

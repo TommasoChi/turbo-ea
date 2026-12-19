@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import delete, select
 
+from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.card import Card
 from app.models.comment import Comment
 from app.models.relation import Relation
@@ -773,7 +774,22 @@ async def test_import_maps_both_new_and_conflicting_master_links_to_persisted_re
 async def test_a_user_with_a_role_this_instance_lacks_lands_as_a_viewer(db):
     from tests.conftest import create_role
 
-    await create_role(db, key="viewer", label="Viewer")
+    await create_role(
+        db,
+        key="viewer",
+        label="Viewer",
+        permissions=VIEWER_PERMISSIONS,
+        is_system=True,
+        is_default=False,
+    )
+    await create_role(
+        db,
+        key="local_default",
+        label="Local default",
+        permissions={},
+        is_system=False,
+        is_default=True,
+    )
     sr = applier.SectionResult(sheet="Users")
     bundle = _bundle(Users=[{"email": "ghost@example.com", "role": "superuser"}])
     await applier._apply_users(db, bundle, sr, False)

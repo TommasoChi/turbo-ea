@@ -17,6 +17,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.app_settings import AppSettings
 from app.models.bookmark import Bookmark, bookmark_shares
 from app.models.card_type import CardType
@@ -681,7 +682,14 @@ async def users_by_email(db):
 
 async def test_imported_users_land_deactivated_with_safe_defaults(db):
     await create_role(db, key="member", label="Member")
-    await create_role(db, key="viewer", label="Viewer")
+    await create_role(
+        db,
+        key="viewer",
+        label="Viewer",
+        permissions=VIEWER_PERMISSIONS,
+        is_system=True,
+        is_default=True,
+    )
     await create_user(db, email="existing@test.com")
     rows = [
         {
@@ -707,6 +715,9 @@ async def test_imported_users_land_deactivated_with_safe_defaults(db):
     assert (users["boss@x.com"].role, users["boss@x.com"].display_name) == ("viewer", "Boss")
     sso = users["sso@x.com"]
     assert (sso.auth_provider, sso.locale, sso.display_name) == ("sso", "de", "S")
+    assert sso.role == "viewer" and not sso.is_active
+    assert not users["boss@x.com"].is_active
+    assert users["existing@test.com"].is_active
     assert counts(sr) == (3, 0, 2, 0, 2)
     assert sr.skip_reasons == {"user_exists": 2}
     # Every created user is named as deactivated; a matched one is not (#1435).
@@ -714,12 +725,23 @@ async def test_imported_users_land_deactivated_with_safe_defaults(db):
 
 
 async def test_a_dry_run_counts_the_users_it_would_create_deactivated(db):
-    await create_role(db, key="viewer", label="Viewer")
+    await create_role(
+        db,
+        key="viewer",
+        label="Viewer",
+        permissions=VIEWER_PERMISSIONS,
+        is_system=True,
+        is_default=True,
+    )
     await create_user(db, email="here@test.com")
     rows = [{"email": "here@test.com"}, {"email": "new@x.com"}]
     sr = section()
     await applier._apply_users(db, bundle(schema.SHEET_USERS, rows), sr, True)
     assert sr.notes == {"users_deactivated": 1}
+    assert (sr.created, sr.skipped, sr.conflict) == (1, 1, 0)
+    users = await users_by_email(db)
+    assert users["new@x.com"].role == "viewer" and not users["new@x.com"].is_active
+    assert users["here@test.com"].is_active
 
 
 # ── settings ────────────────────────────────────────────────────────────────

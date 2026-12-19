@@ -18,6 +18,7 @@ import uuid
 import pytest
 from sqlalchemy import delete, select
 
+from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.bookmark import Bookmark
 from app.models.card import Card
 from app.models.comment import Comment
@@ -1505,7 +1506,14 @@ async def test_the_users_pass_maps_created_and_matched_users_even_in_a_dry_run(d
     from app.services.workspace_io.bundle import WorkspaceBundle
     from tests.conftest import create_role
 
-    await create_role(db, key="viewer", label="Viewer")
+    await create_role(
+        db,
+        key="viewer",
+        label="Viewer",
+        permissions=VIEWER_PERMISSIONS,
+        is_system=True,
+        is_default=True,
+    )
     known = await create_user(db, email="known@test.com")
     old_known, old_new = str(uuid.uuid4()), str(uuid.uuid4())
     rows = [
@@ -1520,6 +1528,8 @@ async def test_the_users_pass_maps_created_and_matched_users_even_in_a_dry_run(d
     from app.models.user import User
 
     fresh = (await db.execute(select(User).where(User.email == "fresh@test.com"))).scalar_one()
+    assert fresh.role == "viewer" and not fresh.is_active
+    assert known.is_active
     assert ids.users == {old_known: str(known.id), old_new: str(fresh.id)}
     assert (sr.created, sr.skip_reasons) == (2, {"user_exists": 1})
 

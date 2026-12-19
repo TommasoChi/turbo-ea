@@ -165,16 +165,22 @@ async def test_committed_switch_revokes_all_inherited_paths_without_clearing_rea
                     assert effective["effective"]["can_edit"] is allowed
 
             await assert_paths(False)
-            reader_caches = {
-                key: getattr(PermissionService, key)
-                for key in ("_role_cache", "_srd_cache", "_type_perm_cache", "_all_type_perm_cache")
-            }
-            assert role_key in reader_caches["_role_cache"]
-            assert (app_type, "editor") in reader_caches["_srd_cache"]
-            assert app_type in reader_caches["_type_perm_cache"]
-            assert reader_caches["_all_type_perm_cache"] is not None
 
             async def commit_switch(enabled):
+                # Approval checks can refresh the reader's type overrides between switches.
+                reader_caches = {
+                    key: getattr(PermissionService, key)
+                    for key in (
+                        "_role_cache",
+                        "_srd_cache",
+                        "_type_perm_cache",
+                        "_all_type_perm_cache",
+                    )
+                }
+                assert role_key in reader_caches["_role_cache"]
+                assert (app_type, "editor") in reader_caches["_srd_cache"]
+                assert app_type in reader_caches["_type_perm_cache"]
+                assert reader_caches["_all_type_perm_cache"] is not None
                 with monkeypatch.context() as isolated_worker:
                     for key in reader_caches:
                         isolated_worker.setattr(

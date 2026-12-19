@@ -257,13 +257,17 @@ class TestListAndGet:
     async def test_non_admin_list_exact_keys(self, client, db):
         _, vh = await _viewer(db)
         resp = await client.get("/api/v1/roles", headers=vh)
-        assert set(resp.json()[0]) == {
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body[0]["is_automatic"] is True
+        assert set(body[0]) == {
             "id",
             "key",
             "label",
             "description",
             "is_system",
             "is_default",
+            "is_automatic",
             "is_archived",
             "color",
             "sort_order",
