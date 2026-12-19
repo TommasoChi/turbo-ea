@@ -358,7 +358,7 @@ export default function PublicDiagramPage() {
                 partition, so this frame stays locked — the copy says so. */}
             <Button
               component="a"
-              href={`/embed/diagram/${slug}`}
+              href={`/embed/diagram/${encodeURIComponent(slug)}`}
               target="_blank"
               rel="noopener"
               variant="outlined"

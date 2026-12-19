@@ -13,7 +13,9 @@ WORKDIR /app
 # Every runtime dependency comes from uv.lock: one exact version each, and pip
 # refuses a download whose hash is not the one listed. `--locked` fails the
 # build when pyproject.toml changed and the lock was not regenerated (`uv lock`,
-# from backend/). Dependabot keeps the lock current. The lock does not cover
+# from backend/). Dependabot keeps the lock current. `--only-binary :all:`:
+# wheels only, so no library's setup script runs and the stage needs no
+# compiler; a locked version without a musllinux wheel fails here. The lock does not cover
 # build tools: `pip install .` below fetches setuptools without a hash check.
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
@@ -1054,7 +1056,8 @@ COPY mcp-server/ ./
 # restores pip for debugging.
 # Same self-verifying `import pip` check as the backend stage — see there.
 # Runtime dependencies come from uv.lock (exact versions, checked hashes), as
-# in the backend stage, build tools excepted; `--locked` fails the build on a
+# in the backend stage, build tools excepted, wheels only (`--only-binary`);
+# `--locked` fails the build on a
 # stale lock, `pip check` on a missing dependency.
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv export --locked --no-dev --no-emit-project --format requirements-txt \

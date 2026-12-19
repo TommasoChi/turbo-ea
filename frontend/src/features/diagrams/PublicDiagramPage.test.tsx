@@ -56,9 +56,9 @@ function mockLockedThen(after: () => Promise<unknown> = () => Promise.resolve(DI
   });
 }
 
-function renderPage() {
+function renderPage(slug = SLUG) {
   return render(
-    <MemoryRouter initialEntries={[`/embed/diagram/${SLUG}`]}>
+    <MemoryRouter initialEntries={[`/embed/diagram/${encodeURIComponent(slug)}`]}>
       <Routes>
         <Route path="/embed/diagram/:slug" element={<PublicDiagramPage />} />
       </Routes>
@@ -224,6 +224,42 @@ describe("PublicDiagramPage — framed, SSO-gated", () => {
     expect(link).toHaveAttribute("rel", "noopener");
     // The button stays usable for a second try once popups are allowed.
     expect(screen.getByRole("button", { name: /sign in/i })).toBeVisible();
+  });
+
+  it("encodes a traversal slug in the new-tab link", async () => {
+    const slug = "../../x";
+    publicGet.mockImplementation((path: string) =>
+      path.endsWith("/gate") ? Promise.resolve(GATE) : Promise.reject(locked()),
+    );
+    vi.mocked(window.open).mockReturnValue(null);
+    renderPage(slug);
+    await userEvent.click(await screen.findByRole("button", { name: /sign in/i }));
+
+    const link = await screen.findByRole("link", { name: /open the diagram in a new tab/i });
+    expect(link).toHaveAttribute("href", "/embed/diagram/..%2F..%2Fx");
+  });
+
+  it("encodes a traversal slug in the code exchange and the reload after it", async () => {
+    const slug = "../../x";
+    const diagramPath = "/diagrams/public/..%2F..%2Fx";
+    publicGet.mockImplementation((path: string) => {
+      if (path.endsWith("/gate")) return Promise.resolve(GATE);
+      if (publicGet.mock.calls.filter(([p]) => p === diagramPath).length <= 1) {
+        return Promise.reject(locked());
+      }
+      return Promise.resolve(DIAGRAM);
+    });
+    publicPost.mockResolvedValue({ ok: true });
+    renderPage(slug);
+    await userEvent.click(await screen.findByRole("button", { name: /sign in/i }));
+
+    relay({ slug });
+
+    await waitFor(() =>
+      expect(publicPost).toHaveBeenCalledWith(`${diagramPath}/sso/callback`, expect.anything()),
+    );
+    expect(await screen.findByTitle("Landscape")).toBeInTheDocument();
+    expect(publicGet.mock.calls.filter(([p]) => p === diagramPath)).toHaveLength(2);
   });
 
   it("re-enables the button when the popup is closed without signing in", async () => {
