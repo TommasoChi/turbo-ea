@@ -295,6 +295,46 @@ class TestRunJobCounting:
         assert state["status"] == "cancelled" and state["finished_at"]
 
 
+class TestRunJobLogging:
+    async def test_an_ordinary_failure_is_logged_with_the_language(
+        self, db, job, monkeypatch, caplog
+    ):
+        await job(Llm({"1": "Appel"}))
+
+        async def boom(*args, **kwargs):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(tr, "_references", boom)
+        with caplog.at_level("ERROR", logger="turboea.custom_locales"):
+            await tr.run_job("nl", "Dutch", items(("common", "a")), AI)
+        assert [r.getMessage() for r in caplog.records] == ["Translation job for nl failed"]
+
+    async def test_a_failed_end_record_on_cancel_is_logged_with_the_language(
+        self, db, job, monkeypatch, caplog
+    ):
+        entered = asyncio.Event()
+
+        async def hang(*args, **kwargs):
+            entered.set()
+            await asyncio.Event().wait()
+
+        await job(hang)
+
+        async def broken_update(*args, **kwargs):
+            raise RuntimeError("db gone")
+
+        task = tr.launch("nl", "Dutch", items(("common", "a")), AI)
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        monkeypatch.setattr(tr, "_update_job", broken_update)
+        with caplog.at_level("ERROR", logger="turboea.custom_locales"):
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert [r.getMessage() for r in caplog.records] == [
+            "Could not record the end of the translation job for nl"
+        ]
+
+
 class TestJobHelpersOnTheDatabase:
     async def test_update_and_merge_answer_false_for_a_deleted_language(
         self, db, patched_async_session, monkeypatch

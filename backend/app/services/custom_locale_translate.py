@@ -380,10 +380,15 @@ async def run_job(
         try:
             await asyncio.shield(_update_job(code, status=status, finished_at=_now()))
         except Exception:  # best effort: the loop may be shutting down
-            logger.exception("Could not record the end of the translation job for %s", code)
+            # Sonar S5145: code is the code of a stored custom language, which only
+            # holds letters and hyphens, so it cannot carry a line break into the log.
+            logger.exception(  # NOSONAR
+                "Could not record the end of the translation job for %s", code
+            )
         raise
     except Exception as exc:
-        logger.exception("Translation job for %s failed", code)
+        # Sonar S5145: see above.
+        logger.exception("Translation job for %s failed", code)  # NOSONAR
         await _update_job(
             code,
             status="failed",

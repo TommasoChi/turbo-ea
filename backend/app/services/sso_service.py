@@ -318,7 +318,9 @@ async def exchange_code_for_claims(
     try:
         claims = verify_id_token(id_token, client_id, jwks_uri, issuer)
     except jwt.InvalidIssuerError as exc:
-        unverified = jwt.decode(id_token, options={"verify_signature": False})
+        # Sonar S5659: the token was already refused; it is read only to say
+        # which issuer it carried.
+        unverified = jwt.decode(id_token, options={"verify_signature": False})  # NOSONAR
         actual_issuer = unverified.get("iss", "unknown")
         logger.error(
             "SSO id_token issuer mismatch (%s): expected=%s actual=%s",
@@ -332,7 +334,9 @@ async def exchange_code_for_claims(
             f"got {actual_issuer!r}. Check issuer URL in SSO settings.",
         ) from exc
     except jwt.InvalidAudienceError as exc:
-        unverified = jwt.decode(id_token, options={"verify_signature": False})
+        # Sonar S5659: the token was already refused; it is read only to say
+        # which audience it carried.
+        unverified = jwt.decode(id_token, options={"verify_signature": False})  # NOSONAR
         actual_aud = unverified.get("aud", "unknown")
         logger.error(
             "SSO id_token audience mismatch (%s): expected=%s actual=%s",

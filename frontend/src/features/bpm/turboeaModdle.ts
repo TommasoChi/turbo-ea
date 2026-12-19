@@ -21,7 +21,8 @@
  * and participants are not flow nodes, which is exactly the population the
  * steps table links.
  */
-export const TURBO_NS = "http://turbo-ea.io/schema/bpmn/1.0";
+// Sonar S5332: this is the name of the BPMN XML namespace, not a connection.
+export const TURBO_NS = "http://turbo-ea.io/schema/bpmn/1.0"; // NOSONAR
 
 export const TURBOEA_MODDLE = {
   name: "TurboEA",

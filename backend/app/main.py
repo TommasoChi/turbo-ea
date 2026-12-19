@@ -1351,100 +1351,103 @@ async def lifespan(app: FastAPI):
     yield
 
     # Cancel background tasks on shutdown
+    # Sonar S7497: the code cancels a background task it started itself and
+    # waits for it to stop. CancelledError is the answer it expects, not a
+    # cancellation to pass on.
     for ext_task in extension_job_tasks:
         ext_task.cancel()
     for ext_task in extension_job_tasks:
         try:
             await ext_task
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # NOSONAR
             pass
     purge_task.cancel()
     try:
         await purge_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     batch_purge_task.cancel()
     try:
         await batch_purge_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     image_purge_task.cancel()
     try:
         await image_purge_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     audit_purge_task.cancel()
     try:
         await audit_purge_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     kpi_task.cancel()
     try:
         await kpi_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     cost_rollover_task.cancel()
     try:
         await cost_rollover_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     calculation_fill_task.cancel()
     try:
         await calculation_fill_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     relation_sweep_task.cancel()
     try:
         await relation_sweep_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     calculation_sweep_task.cancel()
     try:
         await calculation_sweep_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     promote_task.cancel()
     try:
         await promote_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     license_refresh_task.cancel()
     try:
         await license_refresh_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     update_check_task.cancel()
     try:
         await update_check_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     extension_store_task.cancel()
     try:
         await extension_store_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     ops_access_task.cancel()
     try:
         await ops_access_task
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         pass
     if not dq_rescore_task.done():
         dq_rescore_task.cancel()
         try:
             await dq_rescore_task
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # NOSONAR
             pass
     if not upgrade_announce_task.done():
         upgrade_announce_task.cancel()
         try:
             await upgrade_announce_task
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # NOSONAR
             pass
     if ollama_task and not ollama_task.done():
         ollama_task.cancel()
         try:
             await ollama_task
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # NOSONAR
             pass
 
 

@@ -95,7 +95,10 @@ Pass test paths relative to `backend/`, such as `tests/services/test_example.py`
 a throwaway Postgres. Add `--serial` for a fixed order. When `backend/` changed, refresh the venv to what CI installs
 (`pip install -e ".[dev]" --upgrade --upgrade-strategy eager` from `backend/`) and run
 `python -m mypy app/`: CI's Backend Type Check runs it, ruff and pytest never cover it, and a venv
-behind CI's dependencies reports errors CI does not see. Traps that have already cost a CI run:
+behind CI's dependencies reports errors CI does not see. After changing a dependency in
+`backend/pyproject.toml`, run `./scripts/lock-deps.sh` (it needs `uv`) and report `backend/uv.lock`
+among the changed files: the image installs from the lock, and Backend Security Scan fails when the
+two disagree. Traps that have already cost a CI run:
 
 - **No random value in an assertion about digits or text**: a UUID can contain "678". Exclude `id`
   from a "no amount leaks" scan.
