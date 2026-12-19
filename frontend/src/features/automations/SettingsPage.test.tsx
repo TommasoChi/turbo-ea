@@ -106,6 +106,21 @@ describe("SettingsPage", () => {
     expect(screen.getByText(/used when a rule must hand something to a person/i)).toBeInTheDocument();
   });
 
+  it("shows the refusal to change the fallback at the fallback person, not in the list", async () => {
+    mockApi.fail("put", PATH, 422, { problems: [{ code: "fallback_grant_required", path: "fallback_user_id", params: {} }] });
+    const { user } = renderWithProviders(<SettingsPage />);
+    const field = await limit();
+    await screen.findByText("Ada Lovelace");
+    await user.clear(field);
+    await user.type(field, "500");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const words = "You are not allowed to change the fallback person, because that person can receive stakeholder roles.";
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toHaveAccessibleDescription(words);
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(field).toHaveValue("500");
+  });
+
   it("shows another refused problem in a list, in words", async () => {
     mockApi.fail("put", PATH, 422, { problems: [{ code: "actions_required", path: "actions", params: {} }] });
     const { user } = renderWithProviders(<SettingsPage />);

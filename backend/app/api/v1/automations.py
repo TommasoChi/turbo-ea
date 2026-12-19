@@ -425,6 +425,7 @@ async def run_rule_now(
     if not row["enabled"]:
         raise HTTPException(409, detail={"error": "rule_paused"})
     try:
+        rule_service.require_full_read_scope(scope)
         await rule_service.ensure_runnable(
             row,
             can_grant_roles=await _can_grant_roles(db, user),
@@ -542,10 +543,13 @@ async def put_settings(
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
     before = await automation_settings.load(db)
+    wanted = str(body.fallback_user_id) if body.fallback_user_id else None
+    if wanted != before.fallback_user_id and not await _can_grant_roles(db, user):
+        raise _refused([model.fallback_grant_problem()])
     try:
         after = await automation_settings.save(
             {
-                "fallback_user_id": str(body.fallback_user_id) if body.fallback_user_id else None,
+                "fallback_user_id": wanted,
                 "max_cards_per_scan": body.max_cards_per_scan,
             },
             db=db,

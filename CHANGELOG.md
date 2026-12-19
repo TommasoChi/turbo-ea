@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Three permissions, held by the Admin role by default: `automations.view`, `automations.manage` and `automations.grant_roles`.
 - A card's History tab now shows when a to-do on the card is created, changed, completed, activated or deleted.
 
+### Security
+
+- A to-do on a card you are not allowed to read no longer carries the link to that card.
+
 ## [2.247.1] - 2026-12-18
 
 ### Security

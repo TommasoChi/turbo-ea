@@ -138,6 +138,15 @@ describe("RunNowDialog", () => {
     expect(await screen.findByText(/not allowed to set up an action that assigns or removes stakeholder roles/)).toBeInTheDocument();
   });
 
+  it("says some cards are hidden when a person who cannot read every card is refused", async () => {
+    mockApi.fail("post", "/automations/rules/r1/run", 422, {
+      problems: [{ code: "read_scope_restricted", path: "", params: {} }],
+    });
+    const { user } = renderDialog();
+    await user.click(screen.getByRole("button", { name: "Run now" }));
+    expect(await screen.findByText(/Some cards are hidden from you/)).toBeInTheDocument();
+  });
+
   it("words a cost field the caller may not change when Run now is refused", async () => {
     mockApi.fail("post", "/automations/rules/r1/run", 422, {
       problems: [{ code: "cost_edit_required", path: "actions[0]", params: {} }],

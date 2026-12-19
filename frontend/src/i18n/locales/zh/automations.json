@@ -688,5 +688,6 @@
   "settings.loadFailed": "无法加载设置。",
   "notice.settingsSaved": "设置已保存。",
   "notice.settingsFailed": "无法保存设置：{{error}}",
-  "problems.fallback_user_invalid": "无法将此人员设为备用人员。请选择处于活动状态的人员。"
+  "problems.fallback_user_invalid": "无法将此人员设为备用人员。请选择处于活动状态的人员。",
+  "problems.fallback_grant_required": "您无权更改备用人员，因为该人员可能获得利益相关方角色。"
 }

@@ -291,6 +291,7 @@ async def run_rule(
     batch: ScanBatches | None = None,
     held: set[str] | None = None,
     in_scan: bool = False,
+    scope: CardReadScope | None = None,
 ) -> RunOutcome:
     """Evaluate and, when matched, execute ``rule`` for ``subject``.
 
@@ -298,7 +299,8 @@ async def run_rule(
     message of an event trigger. ``batch`` is the scan's: a real run joins it instead of
     opening its own. ``held`` is the set of subjects the rule holds, read once by a scan;
     ``in_scan`` says the subject came from a scan, which must not end the episodes of a rule
-    whose conditions read a change.
+    whose conditions read a change. ``scope`` is a person's read scope (a test run): the
+    related card an action looks for is one that person may read.
     """
     definition = _definition(rule)
     rule_id = str(rule["id"])
@@ -328,6 +330,7 @@ async def run_rule(
         event=event or {},
         dry_run=dry_run,
         fire_key=episodes.fire_key(rule_id, subject_id, episode),
+        scope=scope,
     )
     run_id = await _perform(
         rule,
@@ -524,6 +527,7 @@ async def scan(
                     batch=None if dry_run else batches,
                     held=held,
                     in_scan=True,
+                    scope=scope,
                 )
             except Exception:  # noqa: BLE001 - one card's crash must not end the scan
                 logger.exception(

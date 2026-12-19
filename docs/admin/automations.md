@@ -40,7 +40,7 @@ By default only the **Admin** role holds them.
 
 Two limits apply to a person who holds `automations.manage` without seeing everything:
 
-- **Hidden cards.** If your role hides some cards from you, you can read rules, test them, turn them off and delete them, but you cannot save a rule, turn one on, let one act again or change the settings: a rule runs on every card of its type, including the cards you cannot see.
+- **Hidden cards.** If your role hides some cards from you, you can read rules, test them, turn them off and delete them, but you cannot save a rule, turn one on, run one now, let one act again or change the settings: a rule runs on every card of its type, including the cards you cannot see.
 - **Costs.** A condition on a cost field needs the permission to see costs. An action that writes a cost field needs the permission to change costs as well. Without them you can still read such a rule, turn it off or delete it, but you cannot save, test, turn on or run it.
 
 A rule keeps running when its author loses the permission or leaves: the permission decides who may write rules, not whether a stored rule runs. The same holds when you later hide cards from a role: the rules its members saved before stay on and keep running on every card. Review those rules when you restrict a role.
@@ -140,7 +140,7 @@ From then on the rule runs by itself: when its event happens, or at its schedule
 
 **Run now** makes a rule check all cards of its type immediately. The rule must be on. Before it starts, Turbo EA says what it will do and asks whether to **include cards it already acted on**.
 
-Like a test run, a run you start covers only the cards you can read and counts only the relations to them. Scheduled runs and runs started by an event cover every card and count every relation.
+Run now covers every card of the rule's type and counts every relation, like a scheduled run or a run started by an event. That is why you cannot use it when your role hides some cards from you; a test run stays available.
 
 ## Let it act again
 
@@ -189,7 +189,7 @@ The **Settings** tab (needs `automations.manage`):
 
 | Setting | Meaning | Default |
 |---------|---------|---------|
-| **Fallback person** | Who receives a to-do, a role or the ownership of a risk when the rule points at nobody | None |
+| **Fallback person** | Who receives a to-do, a role or the ownership of a risk when the rule points at nobody. Because this person can receive roles, changing it also needs `automations.grant_roles` | None |
 | **Cards per scheduled scan** | The most cards of one type a scheduled run reads before it stops (100 to 20,000) | 2,000 |
 
 The settings belong to this instance: a [workspace transfer](workspace-transfer.md) does not carry them.

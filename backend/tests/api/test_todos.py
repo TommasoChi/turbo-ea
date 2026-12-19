@@ -249,6 +249,40 @@ class TestListAllTodos:
         assert len(data) >= 1
 
 
+class TestTodoLinkOfAHiddenCard:
+    async def _todo_for_viewer(self, db, env, card):
+        db.add(
+            Todo(
+                card_id=card.id,
+                description="Look at it",
+                link=f"/cards/{card.id}",
+                is_system=True,
+                assigned_to=env["viewer"].id,
+            )
+        )
+        await db.flush()
+
+    async def test_a_todo_on_a_hidden_card_carries_no_link(self, client, db, todos_env):
+        card = todos_env["card"]
+        await self._todo_for_viewer(db, todos_env, card)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        resp = await client.get("/api/v1/todos", headers=auth_headers(todos_env["viewer"]))
+        assert resp.status_code == 200
+        (item,) = resp.json()
+        assert item["description"] == "Look at it" and item["link"] is None
+        assert str(card.id) not in resp.text and "Todo App" not in resp.text
+
+    async def test_a_todo_on_a_readable_card_keeps_its_link(self, client, db, todos_env):
+        card = todos_env["card"]
+        await self._todo_for_viewer(db, todos_env, card)
+        resp = await client.get("/api/v1/todos", headers=auth_headers(todos_env["viewer"]))
+        (item,) = resp.json()
+        assert item["link"] == f"/cards/{card.id}" and item["card_id"] == str(card.id)
+
+
 # ---------------------------------------------------------------
 # origin + creator_name (computed fields on every todo payload)
 # ---------------------------------------------------------------

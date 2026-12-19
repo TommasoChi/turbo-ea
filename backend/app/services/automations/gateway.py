@@ -984,10 +984,12 @@ async def create_related_card(
     subtype: str | None = None,
     description: str | None = None,
     dry_run: bool,
+    scope: CardReadScope | None = None,
 ) -> tuple[CardData, bool]:
     """A card of ``type`` related to the subject, as ``(card, created)`` — in ONE transaction, so
     a refused relation takes the new card with it. When the subject already has ``relation_type``
-    to an active card of ``type`` named ``name``, that card is returned and nothing is written."""
+    to an active card of ``type`` named ``name`` (one ``scope`` may read, when given), that card
+    is returned and nothing is written."""
     subject = _required_uuid(subject_id, "subject_id")
 
     async def op(db: AsyncSession, pending: list[dict]) -> tuple[CardData, bool]:
@@ -1006,6 +1008,7 @@ async def create_related_card(
                     other.type == type,
                     other.status == "ACTIVE",
                     other.name == name,
+                    *(scope.where(other, mode="module") if scope is not None else ()),
                 )
                 .order_by(other.created_at.asc(), other.id.asc())
                 .limit(1)

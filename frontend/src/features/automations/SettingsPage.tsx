@@ -17,7 +17,7 @@ import { UserInput } from "./ValueInput";
 /** The cards-per-scan range the server accepts. */
 const LIMIT = { min: 100, max: 20000 };
 type Notice = { severity: "success" | "error"; text: string };
-const FALLBACK_INVALID = "fallback_user_invalid";
+const FALLBACK_CODES = ["fallback_user_invalid", "fallback_grant_required"];
 
 /** The Automations settings: the person who gets what a rule cannot place, and how many cards a scheduled scan reads. */
 export default function SettingsPage() {
@@ -45,9 +45,9 @@ export default function SettingsPage() {
 
   const form = { ...data, ...edit };
   const limitOk = form.max_cards_per_scan !== "";
-  const fallbackProblems = problems.filter((p) => p.code === FALLBACK_INVALID);
+  const fallbackProblems = problems.filter((p) => FALLBACK_CODES.includes(p.code));
   // The refused problems that belong to no field.
-  const otherProblems = problems.filter((p) => p.code !== FALLBACK_INVALID);
+  const otherProblems = problems.filter((p) => !FALLBACK_CODES.includes(p.code));
   const range = { min: LIMIT.min.toLocaleString(i18n.language), max: LIMIT.max.toLocaleString(i18n.language) };
 
   // A refusal that names its problem shows it at its field; any other failure is a notice.
@@ -87,7 +87,7 @@ export default function SettingsPage() {
           value={form.fallback_user_id ?? ""}
           onChange={(id) => {
             setEdit((e) => ({ ...e, fallback_user_id: id === "" ? null : String(id) }));
-            setProblems((ps) => ps.filter((p) => p.code !== FALLBACK_INVALID));
+            setProblems((ps) => ps.filter((p) => !FALLBACK_CODES.includes(p.code)));
           }}
         />
         <FormHelperText id="settings-fallback-help" error={fallbackProblems.length > 0} role={fallbackProblems.length > 0 ? "alert" : undefined}>

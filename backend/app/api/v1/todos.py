@@ -24,12 +24,13 @@ def _todo_to_dict(t: Todo, read_scope: CardReadScope | None = None) -> dict:
     """A todo as the caller sees it.
 
     A todo on a card hidden from the caller keeps everything that is the
-    caller's own (description, status, due date) but loses the card reference.
+    caller's own (description, status, due date) but loses the card reference and its link.
     """
     card = t.card
     if card is not None and read_scope is not None:
         if not read_scope.readable(card.id, card.type, mode="module", subtype=card.subtype):
             card = None
+    card_visible = card is not None or t.card is None
     return {
         "id": str(t.id),
         "card_id": str(card.id) if card else None,
@@ -37,7 +38,7 @@ def _todo_to_dict(t: Todo, read_scope: CardReadScope | None = None) -> dict:
         "card_type": card.type if card else None,
         "description": t.description,
         "status": t.status,
-        "link": t.link,
+        "link": t.link if card_visible else None,
         "is_system": t.is_system,
         "assigned_to": str(t.assigned_to) if t.assigned_to else None,
         "assignee_name": t.assignee.display_name if t.assignee else None,

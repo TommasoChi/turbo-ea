@@ -688,5 +688,6 @@
   "settings.loadFailed": "No se pudieron cargar los ajustes.",
   "notice.settingsSaved": "Ajustes guardados.",
   "notice.settingsFailed": "No se pudieron guardar los ajustes: {{error}}",
-  "problems.fallback_user_invalid": "Esta persona no puede ser la persona de respaldo. Elija a alguien activo."
+  "problems.fallback_user_invalid": "Esta persona no puede ser la persona de respaldo. Elija a alguien activo.",
+  "problems.fallback_grant_required": "No tiene permiso para cambiar la persona de respaldo, porque esa persona puede recibir roles de partes interesadas."
 }

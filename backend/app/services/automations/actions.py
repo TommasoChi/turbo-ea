@@ -21,6 +21,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.services.card_costs import DERIVED_KEY
+from app.services.card_read_scope import CardReadScope
 from app.services.cost_field_filter import strip_change_keys
 
 from . import conditions, gateway, model, settings, templating
@@ -67,6 +68,8 @@ class RunContext:
     dry_run: bool
     #: ``<rule id>:<card id>:<episode>``: hashed by the gateway, never stored.
     fire_key: str
+    #: a person's read scope (a test run); ``None`` for the scheduler and events.
+    scope: CardReadScope | None = None
     counters: dict[str, int] = field(default_factory=dict)
     _template_ctx: dict | None = None
     _parent_holders: dict[str, list[dict[str, str]]] = field(default_factory=dict)
@@ -409,6 +412,7 @@ async def act_create_related_card(a: dict, ctx: RunContext) -> ActionResult:
         subtype=a.get("subtype") or None,
         description=description or None,
         dry_run=ctx.dry_run,
+        scope=ctx.scope,
     )
     params = {"relation_type": a["relation_type"]}
     if not is_new:

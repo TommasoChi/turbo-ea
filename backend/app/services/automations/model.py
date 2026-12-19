@@ -293,6 +293,7 @@ _NUMBER_OPS = ("eq", "ne", "gt", "gte", "lt", "lte")
 PROBLEM_CODES = frozenset(
     {
         "fallback_user_invalid",
+        "fallback_grant_required",
         "rule_not_object",
         "name_required",
         "name_too_long",
@@ -384,6 +385,11 @@ def read_scope_restricted_problem() -> Problem:
 def fallback_user_problem() -> Problem:
     """The settings refuse a fallback person who is unknown or not active."""
     return _p("fallback_user_invalid", "fallback_user_id")
+
+
+def fallback_grant_problem() -> Problem:
+    """Naming or clearing the fallback person needs ``automations.grant_roles``."""
+    return _p("fallback_grant_required", "fallback_user_id")
 
 
 @dataclass(frozen=True)

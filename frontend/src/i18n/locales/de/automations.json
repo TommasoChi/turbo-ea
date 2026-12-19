@@ -688,5 +688,6 @@
   "settings.loadFailed": "Die Einstellungen konnten nicht geladen werden.",
   "notice.settingsSaved": "Einstellungen gespeichert.",
   "notice.settingsFailed": "Die Einstellungen konnten nicht gespeichert werden: {{error}}",
-  "problems.fallback_user_invalid": "Diese Person kann nicht die Ersatzperson sein. Wählen Sie jemanden, der aktiv ist."
+  "problems.fallback_user_invalid": "Diese Person kann nicht die Ersatzperson sein. Wählen Sie jemanden, der aktiv ist.",
+  "problems.fallback_grant_required": "Sie dürfen die Ersatzperson nicht ändern, da diese Person Stakeholder-Rollen erhalten kann."
 }

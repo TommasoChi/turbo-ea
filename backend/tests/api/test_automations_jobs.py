@@ -363,7 +363,7 @@ async def test_run_paused_rule_is_409(client, world):
     assert resp.json()["detail"] == {"error": "rule_paused"}
 
 
-async def test_run_now_covers_only_the_cards_the_caller_can_read(client, world, db):
+async def test_run_now_is_refused_to_a_caller_who_cannot_read_every_card(client, world, db):
     await create_card(db, card_type="Secret", name="Vault")
     rule = await make_rule(
         client,
@@ -373,14 +373,17 @@ async def test_run_now_covers_only_the_cards_the_caller_can_read(client, world, 
         enabled=True,
     )
     await hide_secret_from(db, "manager")
-    manager = world.headers["manager"]
-    job = await finished(
-        client,
-        manager,
-        await client.post(f"{URL}/rules/{rule['id']}/run", json={}, headers=manager),
+    entries = (await db.execute(select(AuditLogEntry))).scalars().all()
+    resp = await client.post(
+        f"{URL}/rules/{rule['id']}/run", json={}, headers=world.headers["manager"]
     )
-    assert job["result"]["scanned"] == 0
+    assert resp.status_code == 422
+    assert resp.json() == {
+        "detail": {"problems": [{"code": "read_scope_restricted", "path": "", "params": {}}]}
+    }
+    assert jobs.registry._jobs == {}
     assert (await db.execute(select(AutomationRun))).scalars().all() == []
+    assert len((await db.execute(select(AuditLogEntry))).scalars().all()) == len(entries)
 
 
 async def test_run_now_needs_manage_a_known_rule_and_a_boolean(client, world):

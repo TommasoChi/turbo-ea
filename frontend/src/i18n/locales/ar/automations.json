@@ -688,5 +688,6 @@
   "settings.loadFailed": "تعذّر تحميل الإعدادات.",
   "notice.settingsSaved": "تم حفظ الإعدادات.",
   "notice.settingsFailed": "تعذّر حفظ الإعدادات: {{error}}",
-  "problems.fallback_user_invalid": "لا يمكن أن يكون هذا الشخص الشخص الاحتياطي. اختر شخصًا نشطًا."
+  "problems.fallback_user_invalid": "لا يمكن أن يكون هذا الشخص الشخص الاحتياطي. اختر شخصًا نشطًا.",
+  "problems.fallback_grant_required": "ليست لديك صلاحية لتغيير الشخص الاحتياطي، لأن هذا الشخص قد يحصل على أدوار أصحاب المصلحة."
 }

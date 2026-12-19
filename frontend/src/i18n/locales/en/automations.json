@@ -688,5 +688,6 @@
   "settings.loadFailed": "The settings could not be loaded.",
   "notice.settingsSaved": "Settings saved.",
   "notice.settingsFailed": "Could not save the settings: {{error}}",
-  "problems.fallback_user_invalid": "This person cannot be the fallback. Choose someone who is active."
+  "problems.fallback_user_invalid": "This person cannot be the fallback. Choose someone who is active.",
+  "problems.fallback_grant_required": "You are not allowed to change the fallback person, because that person can receive stakeholder roles."
 }

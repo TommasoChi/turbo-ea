@@ -688,5 +688,6 @@
   "settings.loadFailed": "Não foi possível carregar as definições.",
   "notice.settingsSaved": "Definições guardadas.",
   "notice.settingsFailed": "Não foi possível guardar as definições: {{error}}",
-  "problems.fallback_user_invalid": "Esta pessoa não pode ser a pessoa de recurso. Escolha alguém ativo."
+  "problems.fallback_user_invalid": "Esta pessoa não pode ser a pessoa de recurso. Escolha alguém ativo.",
+  "problems.fallback_grant_required": "Não tem permissão para alterar a pessoa de recurso, porque essa pessoa pode receber papéis de partes interessadas."
 }

@@ -688,5 +688,6 @@
   "settings.loadFailed": "Non è stato possibile caricare le impostazioni.",
   "notice.settingsSaved": "Impostazioni salvate.",
   "notice.settingsFailed": "Impossibile salvare le impostazioni: {{error}}",
-  "problems.fallback_user_invalid": "Questa persona non può essere la persona di riserva. Scegli qualcuno attivo."
+  "problems.fallback_user_invalid": "Questa persona non può essere la persona di riserva. Scegli qualcuno attivo.",
+  "problems.fallback_grant_required": "Non puoi cambiare la persona di riserva, perché quella persona può ricevere ruoli di stakeholder."
 }

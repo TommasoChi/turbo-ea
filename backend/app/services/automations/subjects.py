@@ -166,7 +166,7 @@ async def build_subject(
     cid = card.id
     if scope is not None and data.get("parent_id"):
         if not await gateway.get_cards([data["parent_id"]], include_archived=True, scope=scope):
-            data["parent_id"] = None
+            data["parent_id"] = data["parent_label"] = None
     tags = await gateway.get_card_tags(cid) if "tags" in need else []
     stakeholders = (
         [{"user_id": s.user_id, "role": s.role} for s in await gateway.get_stakeholders_for([cid])]

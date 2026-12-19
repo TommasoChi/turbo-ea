@@ -688,5 +688,6 @@
   "settings.loadFailed": "Indstillingerne kunne ikke indlæses.",
   "notice.settingsSaved": "Indstillingerne er gemt.",
   "notice.settingsFailed": "Indstillingerne kunne ikke gemmes: {{error}}",
-  "problems.fallback_user_invalid": "Denne person kan ikke være reserveperson. Vælg en aktiv person."
+  "problems.fallback_user_invalid": "Denne person kan ikke være reserveperson. Vælg en aktiv person.",
+  "problems.fallback_grant_required": "Du har ikke tilladelse til at ændre reservepersonen, fordi denne person kan få interessentroller."
 }

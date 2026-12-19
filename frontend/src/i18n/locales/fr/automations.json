@@ -688,5 +688,6 @@
   "settings.loadFailed": "Les paramètres n'ont pas pu être chargés.",
   "notice.settingsSaved": "Paramètres enregistrés.",
   "notice.settingsFailed": "Impossible d'enregistrer les paramètres : {{error}}",
-  "problems.fallback_user_invalid": "Cette personne ne peut pas être la personne de repli. Choisissez quelqu'un d'actif."
+  "problems.fallback_user_invalid": "Cette personne ne peut pas être la personne de repli. Choisissez quelqu'un d'actif.",
+  "problems.fallback_grant_required": "Vous n'êtes pas autorisé à modifier la personne de repli, car elle peut recevoir des rôles de parties prenantes."
 }

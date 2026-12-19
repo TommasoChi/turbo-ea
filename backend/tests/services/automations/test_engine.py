@@ -1218,6 +1218,16 @@ async def test_a_parent_the_caller_cannot_read_counts_as_no_parent(db, world):
         ]
 
 
+async def test_a_parent_the_caller_cannot_read_loses_its_label_too(db, world):
+    parent = await create_card(db, name="Parent")
+    child = await create_card(db, name="Child", parent_id=parent.id, parent_label="commercial")
+    scope = _scope(denied={"Application"}, readable_ids={child.id})
+    data = await gateway.get_card(str(child.id))
+    assert data.parent_label == "commercial"
+    subject = await subjects.build_subject(data, need=set(), scope=scope)
+    assert (subject.card["parent_id"], subject.card["parent_label"]) == (None, None)
+
+
 async def test_a_parent_the_caller_can_read_stays_the_parent(db, world):
     parent = await create_card(db, name="Parent")
     child = await create_card(db, name="Child", parent_id=parent.id)
@@ -1226,3 +1236,46 @@ async def test_a_parent_the_caller_can_read_stays_the_parent(db, world):
         await gateway.get_card(str(child.id)), need=set(), scope=readable
     )
     assert subject.card["parent_id"] == str(parent.id)
+
+
+# --- a person's test run does not reveal a related card the person cannot read --------------
+
+
+async def _app_with_a_related_server(db, world):
+    app = await create_card(db, name="Billing")
+    # Under a parent, so only the lookup (not the sibling-name check at the root) sees it.
+    parent = await create_card(db, card_type="ITComponent", name="Rack")
+    server = await create_card(db, card_type="ITComponent", name="Server", parent_id=parent.id)
+    await create_relation(db, source_id=app.id, target_id=server.id)
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        actions_=[
+            {
+                "kind": "create_related_card",
+                "card_type": "ITComponent",
+                "relation_type": "app_to_itc",
+                "name_template": "Server",
+            }
+        ],
+    )
+    return rule, app, server
+
+
+async def test_a_related_card_the_caller_cannot_read_is_not_reported_as_existing(db, world):
+    rule, app, server = await _app_with_a_related_server(db, world)
+    scope = _scope(denied={"ITComponent"}, readable_ids={app.id})
+    hidden_id = str(server.id)
+    scoped = await engine.scan(rule, trigger_kind="schedule", dry_run=True, scope=scope)
+    (action,) = scoped.reports[0]["actions"]
+    assert action["code"] == "related_card_created"
+    assert hidden_id not in str(scoped.reports)
+
+
+async def test_a_related_card_the_caller_can_read_or_no_person_reads_is_reported_as_existing(
+    db, world
+):
+    rule, app, server = await _app_with_a_related_server(db, world)
+    for scope in (None, _scope(unrestricted=True)):
+        seen = await engine.scan(rule, trigger_kind="schedule", dry_run=True, scope=scope)
+        assert seen.reports[0]["actions"][0]["code"] == "related_card_exists"

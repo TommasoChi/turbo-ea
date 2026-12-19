@@ -558,7 +558,7 @@ async def test_a_card_that_no_longer_exists_reads_as_a_token(client, world, db):
 
 async def test_settings_round_trip(client, world, db):
     user = await create_user(db, display_name="Fallback Person")
-    headers = world.headers["manager"]
+    headers = world.headers["granter"]
     first = await client.get(f"{URL}/settings", headers=headers)
     assert first.json() == {"fallback_user_id": None, "max_cards_per_scan": 2000}
     resp = await client.put(
@@ -608,6 +608,68 @@ async def test_settings_refuse_an_inactive_or_unknown_fallback_user(client, worl
                 {"code": "fallback_user_invalid", "path": "fallback_user_id", "params": {}}
             ]
         }
+
+
+FALLBACK_GRANT_REFUSED = {
+    "detail": {
+        "problems": [{"code": "fallback_grant_required", "path": "fallback_user_id", "params": {}}]
+    }
+}
+
+
+async def test_settings_changing_the_fallback_needs_grant_roles(client, world, db):
+    person = await create_user(db, display_name="Fallback Person")
+    manager = world.headers["manager"]
+    entries = len(await audit_actions(db))
+    for fallback in (str(person.id), str(world.users["manager"].id)):
+        resp = await client.put(
+            f"{URL}/settings",
+            json={"fallback_user_id": fallback, "max_cards_per_scan": 500},
+            headers=manager,
+        )
+        assert resp.status_code == 422 and resp.json() == FALLBACK_GRANT_REFUSED
+    assert await stored_settings(client, world) == {
+        "fallback_user_id": None,
+        "max_cards_per_scan": 2000,
+    }
+    assert len(await audit_actions(db)) == entries
+
+
+async def test_settings_clearing_the_fallback_needs_grant_roles(client, world, db):
+    person = await create_user(db, display_name="Fallback Person")
+    granter = world.headers["granter"]
+    body = {"fallback_user_id": str(person.id), "max_cards_per_scan": 500}
+    assert (await client.put(f"{URL}/settings", json=body, headers=granter)).status_code == 200
+    resp = await client.put(
+        f"{URL}/settings",
+        json={"fallback_user_id": None, "max_cards_per_scan": 500},
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 422 and resp.json() == FALLBACK_GRANT_REFUSED
+    assert (await stored_settings(client, world))["fallback_user_id"] == str(person.id)
+
+
+async def test_settings_a_manager_keeps_the_fallback_and_changes_the_cap(client, world, db):
+    person = await create_user(db, display_name="Fallback Person")
+    body = {"fallback_user_id": str(person.id), "max_cards_per_scan": 500}
+    await client.put(f"{URL}/settings", json=body, headers=world.headers["granter"])
+    resp = await client.put(
+        f"{URL}/settings",
+        json={**body, "max_cards_per_scan": 700},
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"fallback_user_id": str(person.id), "max_cards_per_scan": 700}
+
+
+async def test_settings_a_holder_of_grant_roles_changes_the_fallback(client, world, db):
+    person = await create_user(db, display_name="Fallback Person")
+    resp = await client.put(
+        f"{URL}/settings",
+        json={"fallback_user_id": str(person.id), "max_cards_per_scan": 500},
+        headers=world.headers["granter"],
+    )
+    assert resp.status_code == 200 and resp.json()["fallback_user_id"] == str(person.id)
 
 
 # --- the Security & admin log ------------------------------------------------------------
