@@ -79,7 +79,11 @@ UNMAPPED_PARAMS = {
         "card 404 is covered by tests/api/test_card_costs_api.py::test_hidden_card_is_404"
     ),
     "install_id": "extension admin",
-    "job_id": "in-memory job, readable by its starter only",
+    "job_id": (
+        "in-memory job, readable by its starter only; its result is scoped and scrubbed, covered "
+        "by test_automations_jobs.py::test_test_run_lists_only_readable_cards and "
+        "::test_job_of_another_user_is_404"
+    ),
     "mapping_id": "ServiceNow admin",
     "organization_id": (
         "BPM reverse lookup — no Organization seeded; its scope is covered by "

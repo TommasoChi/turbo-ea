@@ -106,7 +106,10 @@ APP_PERMISSIONS: dict[str, dict] = {
                 "Create, change, test, run and delete automation rules. "
                 "A rule can change any card it matches, whatever its author can see"
             ),
-            "automations.grant_roles": "Write rules that assign or remove a stakeholder role",
+            "automations.grant_roles": (
+                "Write rules that assign or remove a stakeholder role, giving people that "
+                "role's card permissions (cost access included)"
+            ),
         },
     },
     "bpm": {

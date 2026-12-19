@@ -31,7 +31,7 @@ Three permissions, set in **Admin > Users & Roles**:
 |------------|----------------|
 | `automations.view` | See the rules and the **Activity** page |
 | `automations.manage` | Create, edit, test, turn on, run and delete rules; change the settings |
-| `automations.grant_roles` | Write rules that assign or remove a stakeholder role |
+| `automations.grant_roles` | Write rules that assign or remove a stakeholder role, giving people that role's card permissions (cost access included) |
 
 By default only the **Admin** role holds them.
 
@@ -162,7 +162,7 @@ In a card's **History** tab, a change made by a rule is shown as **Automation: _
 
 ## What starts rules, and what does not
 
-A rule reacts to a change whoever makes it: a person in the app, an Excel import, a catalogue import, the ServiceNow sync, an AI assistant through the MCP server, or a program through the API.
+A rule reacts to a change whoever makes it: a person in the app, an Excel import, a catalogue import, the ServiceNow sync, an AI assistant through the MCP server, or a program through the API. A workspace import and a platform migration count too: every card they create starts the rules that react to a created card, so pause those rules first when you do not want them to act on imported cards.
 
 A rule's **own changes never start rules** — neither itself nor another rule. This is what prevents rules from triggering each other in a loop. If you need two things to happen, put both actions in one rule.
 
