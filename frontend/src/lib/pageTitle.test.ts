@@ -141,7 +141,7 @@ describe("composeTitle", () => {
     // No bidi control characters: they would leak into copied bookmark titles.
     const out = composeTitle(["الحوكمة", "المخاطر"], "تيربو");
     expect(out).toBe("الحوكمة · المخاطر | تيربو");
-    expect(out).not.toMatch(/[‎‏‪-‮⁦-⁩]/);
+    expect(out).not.toMatch(/[‎‏\u202A-\u202E\u2066-\u2069]/);
   });
 });
 

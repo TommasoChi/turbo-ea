@@ -7,8 +7,9 @@ import {
 import { withReservedDefinitions } from "./reservedProperties";
 
 const XSI_NS = "http://www.w3.org/2001/XMLSchema-instance";
+// Sonar S5332: these are the names of the ArchiMate XML namespace and schema, not connections.
 const SCHEMA_LOCATION =
-  "http://www.opengroup.org/xsd/archimate/3.0/ http://www.opengroup.org/xsd/archimate/3.1/archimate3_Diagram.xsd";
+  "http://www.opengroup.org/xsd/archimate/3.0/ http://www.opengroup.org/xsd/archimate/3.1/archimate3_Diagram.xsd"; // NOSONAR
 
 // XML 1.0 forbids these control characters and U+FFFE/U+FFFF, even escaped; a lone surrogate cannot be
 // encoded as UTF-8. The second alternative matches a valid pair (kept by the replace callback), the third

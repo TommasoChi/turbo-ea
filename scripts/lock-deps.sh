@@ -1,29 +1,24 @@
 #!/usr/bin/env bash
-# Generate a pinned lockfile from pyproject.toml using pip-compile.
+# Regenerate the two uv.lock files the backend and mcp-server images install from.
 #
 # Usage:
-#   ./scripts/lock-deps.sh            # Generate backend/requirements.lock
-#   ./scripts/lock-deps.sh --upgrade  # Upgrade all deps to latest compatible
+#   ./scripts/lock-deps.sh            # Relock after a change to a pyproject.toml
+#   ./scripts/lock-deps.sh --upgrade  # Move every dependency to its newest allowed version
 #
-# The lockfile should be committed. CI can validate it hasn't drifted by running:
-#   pip-compile --quiet --strip-extras -o /tmp/fresh.lock backend/pyproject.toml
-#   diff backend/requirements.lock /tmp/fresh.lock
+# Commit both files. The image build fails when a uv.lock no longer matches
+# its pyproject.toml.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
-if ! command -v pip-compile &>/dev/null; then
-    echo "pip-compile not found. Install it: pip install pip-tools"
+if ! command -v uv &>/dev/null; then
+    echo "uv not found. Install it: https://docs.astral.sh/uv/getting-started/installation/"
     exit 1
 fi
 
-pip-compile \
-    --quiet \
-    --strip-extras \
-    --output-file "$PROJECT_ROOT/backend/requirements.lock" \
-    "$@" \
-    "$PROJECT_ROOT/backend/pyproject.toml"
+for dir in backend mcp-server; do
+    uv lock --project "$PROJECT_ROOT/$dir" "$@"
+done
 
-echo "Lockfile written to backend/requirements.lock"
-echo "Commit this file to ensure reproducible builds."
+echo "Lockfiles written to backend/uv.lock and mcp-server/uv.lock"

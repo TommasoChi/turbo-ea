@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.248.0] - 2026-12-18
+## [2.248.0] - 2026-12-19
 
 ### Added
 
@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A test run shows what a rule would do without writing anything, **Run now** checks every card of the rule's type at once, and the **Activity** tab lists what each rule did, with a link to roll a run back.
 - Three permissions, held by the Admin role by default: `automations.view`, `automations.manage` and `automations.grant_roles`.
 - A card's History tab now shows when a to-do on the card is created, changed, completed, activated or deleted.
+
+## [2.247.1] - 2026-12-18
+
+### Security
+
+- The backend and MCP server images install their Python libraries from a lock file with exact versions and checked hashes, and the frontend build no longer runs the install scripts of its dependencies.
+- The log line written when applying a survey response fails shows the response id in its standard form instead of the text the caller sent.
 
 ## [2.247.0] - 2026-12-17
 

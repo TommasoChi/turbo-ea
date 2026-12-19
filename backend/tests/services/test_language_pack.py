@@ -195,7 +195,7 @@ class TestValidator:
         for text in (HEBREW, HINDI, THAI):
             assert lp.validate_value("Hello {{name}}", text) is None
 
-    @pytest.mark.parametrize("mark", ["‍", "‌", "‎", "‏", "⁦", "⁩"])
+    @pytest.mark.parametrize("mark", ["‍", "‌", "‎", "‏", "\u2066", "\u2069"])
     def test_format_characters_pass(self, mark):
         assert lp.validate_value("Save", f"Sa{mark}ve") is None
 
@@ -203,7 +203,7 @@ class TestValidator:
     def test_controls_are_refused(self, char):
         assert lp.validate_value("Save", f"Sa{char}ve") == lp.CONTROL_CHARS
 
-    @pytest.mark.parametrize("char", ["‭", "‮"])
+    @pytest.mark.parametrize("char", ["\u202d", "\u202e"])
     def test_bidi_overrides_are_refused(self, char):
         assert lp.validate_value("Save", f"{char}evaS") == lp.CONTROL_CHARS
 

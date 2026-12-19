@@ -114,11 +114,12 @@ build: ## Build frontend for production
 
 # ── Dependencies ────────────────────────────────────────────────────────
 
-lock-deps: ## Generate backend/requirements.lock via pip-compile
+lock-deps: ## Regenerate backend/uv.lock and mcp-server/uv.lock
 	./scripts/lock-deps.sh
 
 audit: ## Run security audits on all dependencies
-	pip-compile --quiet --strip-extras -o /tmp/requirements.txt backend/pyproject.toml && \
+	uv export --locked --no-dev --no-emit-project --project backend \
+		--format requirements-txt -o /tmp/requirements.txt && \
 		pip-audit --strict --desc -r /tmp/requirements.txt
 	cd frontend && npm audit --omit=dev
 

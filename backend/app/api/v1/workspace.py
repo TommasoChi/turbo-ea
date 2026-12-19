@@ -438,10 +438,13 @@ async def _run_workspace_job(
     try:
         await job(transfer_id_str, user_id_str, context)
     finally:
+        # Sonar S7497: the code cancels a background task it started itself and
+        # waits for it to stop. CancelledError is the answer it expects, not a
+        # cancellation to pass on.
         heartbeat.cancel()
         try:
             await heartbeat
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # NOSONAR
             pass
 
 

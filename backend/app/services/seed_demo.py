@@ -2757,7 +2757,9 @@ IT_COMPONENTS = [
         attrs={
             "technicalSuitability": "inappropriate",
             "resourceClassification": "declined",
-            "version": "11.2.0.4",
+            # Sonar S1313: a constant of the demo data, the version number of an
+            # Oracle database, not an IP address.
+            "version": "11.2.0.4",  # NOSONAR
             "costTotalAnnual": 46000,
             "licenseType": "Oracle Standard Edition",
         },
