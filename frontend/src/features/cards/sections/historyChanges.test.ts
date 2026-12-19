@@ -477,6 +477,12 @@ describe("eventDetailModel", () => {
     });
     expect(eventDetailModel("comment.created", { id: "c" }, null)).toBeNull();
   });
+  it("keeps the summary of a non-to-do event even when its data carries a description", () => {
+    expect(eventDetailModel("stakeholder.added", { description: "Some text" }, "Ann · Owner")).toEqual({
+      kind: "plain",
+      text: "Ann · Owner",
+    });
+  });
 });
 
 describe("attributeLabels", () => {
