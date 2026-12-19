@@ -309,6 +309,13 @@ const BUS = makeCard({
   attributes: { grade: "a", zones: ["n"], memo: "see https://fleet.example", site: "https://bus.example", pct: 40 },
 });
 const SHIP = makeCard({ type: "Vessel", name: "Ship", attributes: {} });
+/** A Bus child, so the fleet's Path column has an ancestor path to sample. */
+const BUS_ANNEX = makeCard({
+  type: "Vehicle",
+  name: "Bus annex",
+  parent_id: BUS.id,
+  attributes: {},
+});
 
 const STAKEHOLDER_ROLES: Record<string, { key: string; label: string }[]> = {
   Application: [
@@ -419,6 +426,21 @@ function renderInventory(path = "/inventory") {
 }
 
 /** Mount a cell renderer's JSX on its own, with the router the Name cell needs. */
+/** Hover `el` while its text fits, then while the column cuts it: `title`
+ * must be absent first and `text` second. */
+function expectTitleOnlyWhenCut(el: HTMLElement, text: string) {
+  const measure = (scrollWidth: number, clientWidth: number) => {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  };
+  measure(100, 100);
+  fireEvent.mouseEnter(el);
+  expect(el).not.toHaveAttribute("title");
+  measure(300, 100);
+  fireEvent.mouseEnter(el);
+  expect(el).toHaveAttribute("title", text);
+}
+
 function mount(ui: ReactElement) {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
 }
@@ -922,8 +944,10 @@ describe("InventoryPage indent children under parents", () => {
     );
     const frame = container.querySelector<HTMLElement>("[style*='padding-inline-start']")!;
     expect(frame.style.paddingInlineStart).toBe("20px");
+    // The ancestor chain shows on hover only when the column cuts it.
     const crumb = screen.getByText("ERP Core /");
-    expect(crumb).toHaveAttribute("title", "ERP Core");
+    expect(crumb).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(crumb, "ERP Core");
     // The card's own link and preview button are still there.
     expect(screen.getByRole("link", { name: "HR Portal" })).toHaveAttribute("href", `/cards/${HR.id}`);
     const chevron = screen.getByRole("button", { name: /Hide children of HR Portal/ });
@@ -947,7 +971,9 @@ describe("InventoryPage indent children under parents", () => {
       toggleParentCollapse: vi.fn(),
     };
     const { container } = mount(name.cellRenderer({ data: ERP, value: ERP.name, context }));
-    expect(screen.getByText("… / CRM Cloud /")).toHaveAttribute("title", "… / CRM Cloud");
+    const cutCrumb = screen.getByText("… / CRM Cloud /");
+    expect(cutCrumb).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(cutCrumb, "… / CRM Cloud");
     expect(screen.getByRole("button", { name: /Show children of ERP Core/ })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -968,7 +994,19 @@ describe("InventoryPage indent children under parents", () => {
     await waitForRows(3);
     await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
     await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
-    expect(gridStub.colDef("core_name").cellRenderer).toBeUndefined();
+    // Plain text — no link, no preview button — in a span that shows the full
+    // name on hover when the column cuts it.
+    const plainRenderer = gridStub.colDef("core_name").cellRenderer;
+    const plain = mount(plainRenderer({ data: HR, value: "HR Portal" }));
+    expect(within(plain.container).getByTestId("truncated-text")).toHaveTextContent(
+      /^HR Portal$/,
+    );
+    expect(within(plain.container).queryByRole("link")).toBeNull();
+    expect(within(plain.container).queryByRole("button")).toBeNull();
+    plain.unmount();
+    const empty = mount(plainRenderer({ data: HR, value: null }));
+    expect(within(empty.container).getByTestId("truncated-text")).toHaveTextContent(/^$/);
+    empty.unmount();
 
     await user.click(groupByButton());
     await user.click(
@@ -976,11 +1014,22 @@ describe("InventoryPage indent children under parents", () => {
         name: "Parent",
       }),
     );
-    await waitFor(() => expect(gridStub.colDef("core_name").cellRenderer).toBeDefined());
+    await waitFor(() => expect(gridStub.colDef("core_name").cellRenderer).not.toBe(plainRenderer));
     const renderer = gridStub.colDef("core_name").cellRenderer;
-    // Without tree info (a header row, say) the plain value comes back.
-    expect(renderer({ data: HR, value: "HR Portal", context: {} })).toBe("HR Portal");
-    expect(renderer({ data: undefined, value: undefined })).toBe("");
+    // Without tree info (a header row, say) the plain value comes back, in the
+    // same TruncatedText as its siblings so a cut name still shows on hover.
+    const noTree = mount(renderer({ data: HR, value: "HR Portal", context: {} }));
+    const noTreeSpan = within(noTree.container).getByTestId("truncated-text");
+    expect(noTreeSpan).toHaveTextContent(/^HR Portal$/);
+    Object.defineProperty(noTreeSpan, "scrollWidth", { configurable: true, value: 300 });
+    Object.defineProperty(noTreeSpan, "clientWidth", { configurable: true, value: 100 });
+    fireEvent.mouseEnter(noTreeSpan);
+    expect(noTreeSpan).toHaveAttribute("title", "HR Portal");
+    expect(within(noTree.container).queryByRole("link")).toBeNull();
+    noTree.unmount();
+    const noData = mount(renderer({ data: undefined, value: undefined }));
+    expect(within(noData.container).getByTestId("truncated-text")).toHaveTextContent(/^$/);
+    noData.unmount();
     const toggle = vi.fn();
     mount(
       renderer({
@@ -1220,76 +1269,177 @@ describe("InventoryPage client-side filters", () => {
 // ---------------------------------------------------------------------------
 
 describe("InventoryPage mass edit — approval status", () => {
-  it("reports mandatory-field blockers per card and keeps the dialog open", async () => {
+  const full = ["approve", "reject", "reset"] as const;
+  const apps = [ERP, CRM, HR].map((c) => ({ ...c, approval_actions: [...full] }));
+
+  beforeEach(() => {
+    scriptCards(apps);
+    mockApi.on("get", /\/approval-readiness$/, { can_approve: true });
+  });
+
+  async function chooseStatus(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await chooseField(user, "Approval Status");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name }));
+  }
+
+  it.each([false, true])("counts eligible, skipped and revoked independently (reverse %s)", async (reverse) => {
+    const rows = Array.from({ length: 10 }, (_, i) => makeCard({
+      id: 'org-' + i, name: 'Unit ' + i, type: "Organization",
+      data_quality: i === 4 ? 74 : 92, approval_status: "DRAFT",
+      approval_actions: [2, 7].includes(i) ? [] : ["approve"],
+    }));
+    scriptCards(reverse ? rows.reverse() : rows);
+    mockApi.on("get", "/cards/org-4/approval-readiness", {
+      can_approve: false, code: "approval_blocked_policy",
+      blockers: { data_quality: { score: 74, minimum: 80 } },
+    });
     mockApi.on("post", /\/approval-status\?action=approve$/, {});
-    mockApi.fail("post", `/cards/${CARD_IDS.crm}/approval-status?action=approve`, 400, {
+    mockApi.fail("post", "/cards/org-0/approval-status?action=approve", 403);
+    const { user } = renderInventory();
+    await waitForRows(10);
+    const dialog = await openMassEdit(user);
+    await chooseField(user, "Approval Status");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    await user.click(screen.getByRole("option", { name: "Approved" }));
+    expect(await screen.findByText("Selected 10 · Eligible 7 · Skipped 3")).toBeInTheDocument();
+    expect(mockApi.callsOf("get", /\/approval-readiness$/)).toHaveLength(8);
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+    expect(screen.getAllByText("No permission")).toHaveLength(2);
+    expect(screen.getByText("Data quality 74%, minimum 80%")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve 7 cards" }));
+    expect(await screen.findByText("Approved 6 · Skipped 3 · Revoked 1")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Unit 0/ })).toHaveTextContent("Permission revoked");
+    expect(screen.getByRole("row", { name: /Unit 1/ })).toHaveTextContent("Approved");
+    expect(mockApi.callsOf("post").map((c) => c.path).sort()).toEqual(
+      [0, 1, 3, 5, 6, 8, 9].map((i) => '/cards/org-' + i + '/approval-status?action=approve'),
+    );
+    expect(screen.queryByRole("button", { name: /Approve .*cards/ })).toBeNull();
+  });
+
+  it("omits the field altogether without any explicit actions", async () => {
+    scriptCards([ERP]);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(1);
+    const dialog = await openMassEdit(user);
+    await user.click(within(dialog).getByRole("combobox"));
+    expect(screen.queryByRole("option", { name: "Approval Status" })).toBeNull();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+
+  it("masks unavailable cards even when previously deselected", async () => {
+    mockApi.fail("get", "/cards/" + ERP.id + "/approval-readiness", 404);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const dialog = await openMassEdit(user);
+    await chooseStatus(user, "Rejected");
+    await user.click(await screen.findByRole("checkbox", { name: ERP.name }));
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: "Approved" }));
+    await screen.findByText("Selected 2 · Eligible 2 · Skipped 0");
+    expect(screen.queryByRole("link", { name: ERP.name })).toBeNull();
+    expect(screen.getByText("No longer available")).toBeInTheDocument();
+  });
+
+  it("keeps a denied read when switching before another readiness check finishes", async () => {
+    mockApi.fail("get", "/cards/" + ERP.id + "/approval-readiness", 403);
+    let resolve!: (response: unknown) => void;
+    mockApi.on("get", "/cards/" + CRM.id + "/approval-readiness", () =>
+      new Promise((finish) => { resolve = finish; }),
+    );
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const dialog = await openMassEdit(user);
+    await chooseStatus(user, "Approved");
+    await waitFor(() => expect(mockApi.callsOf("get", /\/approval-readiness$/)).toHaveLength(3));
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: "Rejected" }));
+    await act(async () => resolve({ can_approve: true }));
+    expect(screen.queryByRole("link", { name: ERP.name })).toBeNull();
+    expect(screen.getByText("Selected 3 · Eligible 2 · Skipped 1")).toBeInTheDocument();
+  });
+
+  it("keeps denied reads out of reject and reset after an action switch", async () => {
+    mockApi.fail("get", "/cards/" + ERP.id + "/approval-readiness", 403);
+    mockApi.fail("get", "/cards/" + CRM.id + "/approval-readiness", 404);
+    mockApi.on("post", /\/approval-status/, {});
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const dialog = await openMassEdit(user);
+    await chooseStatus(user, "Approved");
+    await screen.findByText("Selected 3 · Eligible 1 · Skipped 2");
+    expect(screen.getAllByText("No longer available")).toHaveLength(2);
+    for (const name of ["Draft", "Rejected"]) {
+      await user.click(within(dialog).getAllByRole("combobox")[1]);
+      await user.click(await screen.findByRole("option", { name }));
+      await screen.findByText("Selected 3 · Eligible 1 · Skipped 2");
+      expect(screen.queryByRole("link", { name: ERP.name })).toBeNull();
+      expect(screen.queryByRole("link", { name: CRM.name })).toBeNull();
+    }
+    await apply(user);
+    expect(mockApi.callsOf("post").map((c) => c.path)).toEqual([
+      "/cards/" + HR.id + "/approval-status?action=reject",
+    ]);
+  });
+
+  it("shows a new quality refusal and a hidden card separately after confirmation", async () => {
+    mockApi.on("post", /\/approval-status\?action=approve$/, {});
+    mockApi.fail("post", "/cards/" + ERP.id + "/approval-status?action=approve", 404);
+    mockApi.fail("post", "/cards/" + CRM.id + "/approval-status?action=approve", 400, {
       code: "approval_blocked_mandatory_missing",
-      missing_relations: [{ label: "supports Business Capability" }],
-      missing_tag_groups: [{ name: "Hosting" }],
+      missing_relations: [{ key: "missing", side: "source", label: "supports Business Capability" }],
+      missing_tag_groups: [{ id: "tg", name: "Hosting" }],
+      missing_required_fields: [{ key: "unknown", label: "Custodian" }],
     });
     const { user } = renderInventory("/inventory?type=Application");
     await waitForRows(3);
     const before = cardsCalls().length;
     await openMassEdit(user);
-    await chooseField(user, "Approval Status");
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getAllByRole("combobox")[1]);
-    await user.click(await screen.findByRole("option", { name: "Approved" }));
-    await apply(user);
-
-    expect(
-      await screen.findByText("2 updated, 1 blocked. Resolve the items below and retry."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/missing relation: supports Business Capability; missing tag group: Hosting/),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "CRM Cloud" })).toHaveAttribute(
-      "href",
-      `/cards/${CARD_IDS.crm}`,
-    );
-    // Every approve ran, and the grid reloaded regardless.
+    await chooseStatus(user, "Approved");
+    await user.click(await screen.findByRole("button", { name: "Approve 3 cards" }));
+    expect(await screen.findByText("Approved 1 · Skipped 0 · Revoked 0 · Failed 2")).toBeInTheDocument();
+    expect(screen.getByText("No longer available")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: ERP.name })).toBeNull();
+    expect(screen.getByText(/supports Business Capability/)).toBeInTheDocument();
+    expect(screen.getByText(/Tag group: Hosting/)).toBeInTheDocument();
+    expect(screen.getByText(/Required field: Custodian/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "CRM Cloud" })).toHaveAttribute("href", "/cards/" + CRM.id);
     expect(mockApi.callsOf("post", /\/approval-status/)).toHaveLength(3);
-    expect(cardsCalls().length).toBeGreaterThan(before);
-
-    // Dismissing the summary clears it without closing the dialog.
-    const alert = screen.getByText(/2 updated, 1 blocked/).closest(".MuiAlert-root")!;
-    await user.click(within(alert).getByRole("button", { name: /close/i }));
-    await waitFor(() => expect(screen.queryByText(/2 updated, 1 blocked/)).toBeNull());
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await waitFor(() => expect(cardsCalls().length).toBeGreaterThan(before));
   });
 
-  it("reports any other failure by its message", async () => {
-    mockApi.on("post", /\/approval-status\?action=reject$/, {});
-    mockApi.fail("post", `/cards/${CARD_IDS.erp}/approval-status?action=reject`, 500, "boom");
+  it("skips an unavailable readiness check and honors deselection", async () => {
+    mockApi.fail("get", "/cards/" + ERP.id + "/approval-readiness", 404);
+    mockApi.fail("get", "/cards/" + CRM.id + "/approval-readiness", 500);
     const { user } = renderInventory("/inventory?type=Application");
     await waitForRows(3);
-    await openMassEdit(user, [ERP, CRM]);
-    await chooseField(user, "Approval Status");
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getAllByRole("combobox")[1]);
-    await user.click(await screen.findByRole("option", { name: "Rejected" }));
-    await apply(user);
-
-    expect(await screen.findByText(/1 updated, 1 blocked/)).toBeInTheDocument();
-    expect(
-      screen.getByText(new RegExp(`POST /cards/${CARD_IDS.erp}/approval-status\\?action=reject failed`)),
-    ).toBeInTheDocument();
+    await openMassEdit(user);
+    await chooseStatus(user, "Approved");
+    expect(await screen.findByText("Selected 3 · Eligible 1 · Skipped 2")).toBeInTheDocument();
+    expect(screen.getByText("No longer available")).toBeInTheDocument();
+    expect(screen.getByText("Could not check readiness")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: HR.name }));
+    expect(screen.getByText("Selected 2 · Eligible 0 · Skipped 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve 0 cards" })).toBeDisabled();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
   });
 
-  it("closes the dialog when every card went through", async () => {
-    mockApi.on("post", /\/approval-status\?action=reset$/, {});
+  it.each([["Draft", "reset"], ["Rejected", "reject"]])("only sends authorized %s without checking readiness", async (name, action) => {
+    scriptCards([apps[0], { ...apps[1], approval_actions: ["approve"] }]);
+    mockApi.fail("post", /\/approval-status/, 500, "boom");
     const { user } = renderInventory("/inventory?type=Application");
-    await waitForRows(3);
-    await openMassEdit(user, [ERP]);
-    await chooseField(user, "Approval Status");
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getAllByRole("combobox")[1]);
-    await user.click(await screen.findByRole("option", { name: "Draft" }));
+    await waitForRows(2);
+    await openMassEdit(user);
+    await chooseStatus(user, name);
+    expect(screen.getByText("Selected 2 · Eligible 1 · Skipped 1")).toBeInTheDocument();
     await apply(user);
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(mockApi.callsOf("post", /\/approval-status/).map((c) => c.path)).toEqual([
-      `/cards/${CARD_IDS.erp}/approval-status?action=reset`,
+    expect(await screen.findByText("Update failed")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Failed 1");
+    expect(mockApi.callsOf("get", /\/approval-readiness$/)).toHaveLength(0);
+    expect(mockApi.callsOf("post").map((c) => c.path)).toEqual([
+      "/cards/" + ERP.id + "/approval-status?action=" + action,
     ]);
   });
 });
@@ -2145,18 +2295,27 @@ describe("InventoryPage column definitions", () => {
 
     const notes = gridStub.colDef("attr_notes");
     expect(notes.cellRenderer({ value: "" })).toBeNull();
-    mount(notes.cellRenderer({ value: HR.attributes!.notes }));
+    const notesCell = mount(notes.cellRenderer({ value: HR.attributes!.notes }));
     expect(screen.getByRole("link", { name: "https://wiki.example/ledger" })).toHaveAttribute(
       "target",
       "_blank",
     );
+    // Free text sits in TruncatedText: the whole note on hover when cut.
+    const notesSpan = within(notesCell.container).getByTestId("truncated-text");
+    expect(notesSpan).toHaveTextContent(HR.attributes!.notes as string);
+    expect(within(notesSpan).getByRole("link")).toBeInTheDocument();
     expect(notes.cellEditor).toBe("agLargeTextCellEditor");
 
     const docs = gridStub.colDef("attr_docsUrl");
     expect(docs.cellRenderer({ value: null })).toBeNull();
-    expect(docs.cellRenderer({ value: "not a url" })).toBe("not a url");
-    mount(docs.cellRenderer({ value: "https://docs.example/hr" }));
+    const plainUrl = mount(docs.cellRenderer({ value: "not a url" }));
+    expect(within(plainUrl.container).getByTestId("truncated-text")).toHaveTextContent(
+      /^not a url$/,
+    );
+    expect(within(plainUrl.container).queryByRole("link")).toBeNull();
+    const urlCellMount = mount(docs.cellRenderer({ value: "https://docs.example/hr" }));
     const link = screen.getByRole("link", { name: "https://docs.example/hr" });
+    expect(within(urlCellMount.container).getByTestId("truncated-text")).toContainElement(link);
     expect(link).toHaveAttribute("href", "https://docs.example/hr");
     // A single click follows the link; the second click of a double-click
     // edits the cell instead of opening a second tab. jsdom would try to
@@ -2167,7 +2326,8 @@ describe("InventoryPage column definitions", () => {
     try {
       const single = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
       const seen: boolean[] = [];
-      link.parentElement!.addEventListener("click", (e) => seen.push(e.defaultPrevented));
+      // On the React root, after the renderer's own (delegated) handler.
+      urlCellMount.container.addEventListener("click", (e) => seen.push(e.defaultPrevented));
       link.dispatchEvent(single);
       const twice = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 });
       link.dispatchEvent(twice);
@@ -2205,7 +2365,9 @@ describe("InventoryPage column definitions", () => {
     expect(screen.getByText("x")).toBeInTheDocument();
 
     expect(gridStub.colDef("attr_memo").cellRenderer({ value: "" })).toBeNull();
-    expect(gridStub.colDef("attr_site").cellRenderer({ value: "plain" })).toBe("plain");
+    const site = mount(gridStub.colDef("attr_site").cellRenderer({ value: "plain" }));
+    expect(within(site.container).getByTestId("truncated-text")).toHaveTextContent(/^plain$/);
+    expect(within(site.container).queryByRole("link")).toBeNull();
     expect(gridStub.colDef("attr_pct").valueFormatter({ value: 40 })).toBe("40%");
     // A shared boolean gets the boolean column too, not AG Grid's inference.
     const fleetOk = gridStub.colDef("attr_fleetOk");
@@ -2256,9 +2418,9 @@ describe("InventoryPage column definitions", () => {
     it("filters on the extension's text in a single-type view", async () => {
       registerGadget(true);
       withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
-      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      scriptCards([...ALL_CARDS, BUS, BUS_ANNEX, SHIP]);
       renderInventory("/inventory?type=Vehicle");
-      await waitForRows(1);
+      await waitForRows(2);
       const gadget = gridStub.colDef("attr_gadget");
       expect(gadget.valueFormatter({ value: "w1" })).toBe("w1 gadgets");
       expect(gadget.filterValueGetter({ data: fleetGadget })).toBe("w1 gadgets");
@@ -2284,9 +2446,9 @@ describe("InventoryPage column definitions", () => {
         ],
       });
       withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
-      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      scriptCards([...ALL_CARDS, BUS, BUS_ANNEX, SHIP]);
       renderInventory("/inventory?type=Vehicle");
-      await waitForRows(1);
+      await waitForRows(2);
       const gadget = gridStub.colDef("attr_gadget");
       expect(gadget.filterValueGetter({ data: fleetGadget })).toBe("w1 stars");
       const { container } = render(gadget.cellRenderer({ value: "w1" }));
@@ -2533,6 +2695,7 @@ describe("InventoryPage column definitions", () => {
       lifecycle: ERP.lifecycle,
       tags: ERP.tags,
       description: "Route 7, see https://fleet.example/7",
+      alias: "Line 7",
       created_by: MEMBER_USER.id,
       updated_by: ADMIN_USER.id,
       created_via: "mcp",
@@ -2562,6 +2725,7 @@ describe("InventoryPage column definitions", () => {
       extraRows: [
         {
           ...ERP,
+          alias: "General Ledger",
           attributes: { ...ERP.attributes, alias: "General Ledger" },
           created_via: "mcp",
           updated_via: "ext",
@@ -2572,11 +2736,11 @@ describe("InventoryPage column definitions", () => {
 
   it("holds the display-text contract on the common-field columns of a multi-type view", async () => {
     withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
-    scriptCards([...ALL_CARDS, BUS, SHIP]);
+    scriptCards([...ALL_CARDS, BUS, BUS_ANNEX, SHIP]);
     const { user } = renderInventory();
-    await waitForRows(ALL_CARDS.filter((c) => c.status !== "ARCHIVED").length + 2);
+    await waitForRows(ALL_CARDS.filter((c) => c.status !== "ARCHIVED").length + 3);
     await applyFilters(user, { types: ["Vehicle", "Vessel"] });
-    await waitForRows(2);
+    await waitForRows(3);
     await waitFor(() => expect(gridStub.colDef("attr_grade")).toBeDefined());
     // The fleet types have no stakeholder roles, so nothing is skipped.
     expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
@@ -2940,6 +3104,82 @@ describe("InventoryPage column definitions", () => {
     await waitFor(() => expect(screen.queryByTestId("relation-popover")).toBeNull());
   });
 
+  it("shows a relation cell's names on hover only when the column cuts them", async () => {
+    mockApi.on("get", /^\/relations\?card_type=/, [REL_ERP_PG]);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await waitFor(() => expect(gridStub.cellValue("rel_relAppToITC__out", ERP)).toBe("PostgreSQL"));
+    const readOnly = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "PostgreSQL", data: ERP }),
+    );
+    const names = within(readOnly.container).getByText("PostgreSQL");
+    expect(names).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(names, "PostgreSQL");
+    readOnly.unmount();
+
+    await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
+    await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
+    const editing = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "PostgreSQL", data: ERP }),
+    );
+    const editNames = within(editing.container).getByText("PostgreSQL");
+    expect(editNames).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(editNames, "PostgreSQL");
+    editing.unmount();
+  });
+
+  it("says a grid-edit relation cell is still loading, whatever its width", async () => {
+    mockApi.on("get", /^\/relations\?card_type=/, () => new Promise(() => {}));
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
+    await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
+    const { container } = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "", data: CRM }),
+    );
+    const cell = container.querySelector<HTMLElement>("[title]")!;
+    expect(cell).toHaveAttribute("title", "Loading relations…");
+    expect(cell).toHaveTextContent("…");
+    Object.defineProperty(cell, "scrollWidth", { configurable: true, value: 100 });
+    Object.defineProperty(cell, "clientWidth", { configurable: true, value: 100 });
+    fireEvent.mouseEnter(cell);
+    expect(cell).toHaveAttribute("title", "Loading relations…");
+  });
+
+  it("says «loading» only on a grid-edit relation cell with nothing to show", async () => {
+    mockApi.on("get", /^\/relations\?card_type=/, () => new Promise(() => {}));
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
+    await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
+    // Still loading, but the cell already holds names: those are what it shows,
+    // on hover too once the column cuts them.
+    const loading = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "PostgreSQL", data: ERP }),
+    );
+    const names = within(loading.container).getByText("PostgreSQL");
+    expect(names).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(names, "PostgreSQL");
+  });
+
+  it("never says «loading» on a loaded grid-edit relation cell with no relation", async () => {
+    mockApi.on("get", /^\/relations\?card_type=/, [REL_ERP_PG]);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await waitFor(() => expect(gridStub.cellValue("rel_relAppToITC__out", ERP)).toBe("PostgreSQL"));
+    await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
+    await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
+    const empty = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "", data: CRM }),
+    );
+    const cell = within(empty.container).getByText("Click to edit").parentElement!;
+    expect(cell).not.toHaveAttribute("title");
+    Object.defineProperty(cell, "scrollWidth", { configurable: true, value: 300 });
+    Object.defineProperty(cell, "clientWidth", { configurable: true, value: 100 });
+    fireEvent.mouseEnter(cell);
+    expect(cell).not.toHaveAttribute("title");
+  });
+
   it("builds one column per relation-type side, headed by its verb, each with its own cell", async () => {
     withMetamodel(CARD_TYPES, [...RELATION_TYPES, REL_APP_TO_ITC_HOSTS]);
     mockApi.on("get", /^\/relations\?card_type=/, [REL_ERP_PG, REL_ERP_HOSTED_LINUX, REL_ERP_TO_CRM]);
@@ -3037,7 +3277,14 @@ describe("InventoryPage column definitions", () => {
     expect(saved.columnFilterModel).toEqual({ rel_relAppToBC__out: bcFilter });
     // The grid receives the translated layout and filters, never the stale ones.
     expect(gridStub.api().getFilterModel()).toEqual({ rel_relAppToBC__out: bcFilter });
-    expect(gridStub.api().getColumnState()).toEqual(translatedState);
+    // The snapshot hands the grid the sort; the width rides on the colDefs,
+    // carried over into the width preference and translated with it.
+    expect(gridStub.api().getColumnState()).toEqual(
+      translatedState.map(({ width: _width, ...rest }) => rest),
+    );
+    expect(saved.columnWidths).toEqual(Object.fromEntries(ITC_COLUMNS.map((id) => [id, 250])));
+    expect(gridStub.colDef("rel_relAppToITC__out").width).toBe(250);
+    expect(gridStub.colDef("rel_relAppToITCHosts__out").width).toBe(250);
     expect(gridStub.colDef("rel_relAppToITC__out").hide).toBe(false);
     expect(gridStub.colDef("rel_relAppToITCHosts__out").hide).toBe(false);
     expect(gridStub.colDef("rel_relAppToBC__out").hide).toBe(true);
@@ -3128,11 +3375,13 @@ describe("InventoryPage column definitions", () => {
       expect(prefs().columnState).toEqual([{ colId: "rel_relAppToBC__out", width: 310 }]),
     );
     expect(prefs().columns).not.toContain("rel_BusinessCapability");
-    // The translated width reaches the grid.
+    // The translated width reaches the grid, on the column def.
+    await waitFor(() => expect(gridStub.colDef("rel_relAppToBC__out").width).toBe(310));
+    expect(prefs().columnWidths).toEqual({ rel_relAppToBC__out: 310 });
     await act(async () => {
       gridStub.fire("gridReady");
     });
-    expect(gridStub.api().getColumnState()).toEqual([{ colId: "rel_relAppToBC__out", width: 310 }]);
+    expect(gridStub.api().getColumnState()).toEqual([{ colId: "rel_relAppToBC__out" }]);
   });
 
   it("switches grid-edit mode off when the faceted type may not be edited", async () => {
@@ -3215,9 +3464,11 @@ describe("InventoryPage grid handlers", () => {
     act(() => {
       gridStub.fire("gridReady");
     });
-    await waitFor(() =>
-      expect(gridStub.api().getColumnState()).toEqual([{ colId: "core_name", width: 333 }]),
-    );
+    // The snapshot no longer carries width onto the grid: a legacy layout's
+    // width seeds the width preference, which the column def carries.
+    await waitFor(() => expect(gridStub.api().getColumnState()).toEqual([{ colId: "core_name" }]));
+    expect(gridStub.colDef("core_name").width).toBe(333);
+    expect(gridStub.colDef("core_name").flex).toBeNull();
     expect(gridStub.api().getFilterModel()).toEqual({
       core_name: { filterType: "text", type: "contains", filter: "ERP" },
     });

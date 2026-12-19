@@ -39,6 +39,7 @@ Cliccate su **+ Nuovo tipo** per creare un tipo di card personalizzato. Configur
 | **Icona** | Nome dell'icona Google Material Symbol |
 | **Colore** | Colore del brand per il tipo (utilizzato nell'inventario, nei report e nei diagrammi) |
 | **Categoria** | Il livello architetturale in cui è raggruppato il tipo: scegliete una categoria esistente o digitate un nuovo nome per crearne una (vedi [Categorie](#categorie-livelli-architetturali)) |
+| **Elemento ArchiMate** | Facoltativo: l'elemento ArchiMate con cui le card di questo tipo sono disegnate nei diagrammi ArchiMate (vedi [Mappatura ArchiMate®](#archimate-mapping)) |
 | **Ha gerarchia** | Se le card di questo tipo possono avere relazioni genitore/figlio |
 
 ### Modifica di un tipo
@@ -47,7 +48,7 @@ Cliccate su qualsiasi tipo per aprire il **Cassetto dettaglio tipo**. Qui potete
 
 #### Colore del tipo { #type-color }
 
-Ogni tipo di scheda — inclusi quelli predefiniti — ha un colore personalizzabile usato nell'inventario, nei report, nelle viste delle dipendenze e nei diagrammi. Questo consente di allineare Turbo EA alle convenzioni visive della propria organizzazione (ad esempio le palette TOGAF/ArchiMate: elementi di business in giallo/arancione, applicazioni in blu).
+Ogni tipo di card — compresi quelli integrati — ha un colore personalizzabile usato nell'inventario, nei report, nelle viste delle dipendenze e nei diagrammi. Questo consente di allineare Turbo EA alle convenzioni visive della vostra organizzazione. Per colorare in un solo passaggio tutti i tipi di card associati in base al loro livello ArchiMate®, usate **Applica i colori ArchiMate** (vedere [Colori ArchiMate](#archimate-colours)).
 
 - Scegliere un colore con il campione di colore nel pannello. Un avviso appare quando il colore scelto ha un contrasto molto basso su sfondi chiari o scuri.
 - I tipi predefiniti mostrano un pulsante di **ripristino** accanto al campione di colore quando il colore differisce dal valore predefinito di Turbo EA, così è sempre possibile tornare alla palette standard.
@@ -123,11 +124,29 @@ Il pannello elenca i cinque **fattori integrati** — **Descrizione**, **Ciclo d
 
 Il fattore **Ruoli stakeholder** ottiene il suo peso quando ogni ruolo obbligatorio ha un titolare assegnato direttamente, con account attivo e non scaduto. Il dettaglio della scheda elenca i ruoli mancanti, che incidono solo sul peso di questo fattore. Senza ruoli obbligatori basta un'assegnazione a un ruolo che **Conta per la qualità dei dati**.
 
-Una barra di **composizione del punteggio** in cima al pannello mostra la quota di ciascun fattore sul punteggio massimo possibile, per vedere a colpo d'occhio quali fattori dominano. Nel layout della card della scheda **Generale**, ogni campo — e le sezioni integrate Descrizione, Ciclo di vita e Relazioni — mostra un piccolo badge con il livello attuale, per vedere la ponderazione senza lasciare quella scheda.
+Una barra di **composizione del punteggio**, sotto i [requisiti di approvazione](#approval-requirements), mostra la quota di ciascun fattore sul punteggio massimo possibile, per vedere a colpo d'occhio quali fattori dominano. Nel layout della card della scheda **Generale**, ogni campo — e le sezioni integrate Descrizione, Ciclo di vita e Relazioni — mostra un piccolo badge con il livello attuale, per vedere la ponderazione senza lasciare quella scheda.
 
 Gli utenti vedono il risultato fattore per fattore sulla card stessa: passando il cursore sull'anello della qualità dei dati compaiono gli elementi che aumenterebbero di più il punteggio, e un clic apre il dettaglio completo (vedere [Dettaglio card](../guide/card-details.md#intestazione-della-card)).
 
 La modifica di qualsiasi importanza ricalcola immediatamente il punteggio di ogni card esistente di quel tipo. I nuovi campi sono *Normale* per impostazione predefinita e quindi contano per il punteggio non appena li aggiungi.
+
+#### Requisiti di approvazione { #approval-requirements }
+
+Gli approvatori devono avere il permesso sulla scheda. Una relazione obbligatoria pianificata è valida; una terminata lo è solo se la scheda stessa ha raggiunto il suo End of Life. Una card può sempre essere approvata solo quando le sue **relazioni obbligatorie** e i suoi **gruppi di tag obbligatori** sono presenti. Altre due regole possono essere attivate per tipo di card, nel blocco **Requisiti di approvazione** in cima alla scheda **Qualità dei dati** dell'editor del tipo di card. Entrambe sono **disattivate per impostazione predefinita**. Ogni modifica viene salvata non appena viene fatta — un interruttore quando lo si attiva o disattiva, il punteggio minimo quando si esce dal campo o si preme Invio — quindi non c'è alcun pulsante **Salva** da premere.
+
+- **I campi obbligatori devono essere compilati** — una card non può essere approvata finché uno dei suoi campi obbligatori è vuoto. Obbligatorio indica l'impostazione **Obbligatorio** del campo (vedi [Campi](#campi)); i campi nascosti per il sottotipo della card, i campi sì/no e i campi di sola lettura non contano mai. Un campo obbligatorio vuoto porta già a **0** il punteggio di qualità dei dati della card, che quindi non raggiunge nemmeno alcun punteggio minimo descritto sotto.
+- **Qualità dei dati minima** — una card non può essere approvata finché il suo punteggio è inferiore alla percentuale impostata in **Punteggio minimo** (1–100), il campo che compare quando l'interruttore è attivo. Il confronto usa il punteggio come gli utenti lo vedono sulla card, arrotondato alla percentuale intera: con un minimo di 70, una card che mostra 70% passa e una che mostra 69% no.
+
+Le regole si applicano **solo nel momento in cui una card viene approvata**:
+
+- Le card già approvate restano approvate. Attivare una regola, alzare il minimo o un punteggio che in seguito scende non revoca alcuna approvazione. Modificare una card approvata la porta comunque a **Interrotto**, come prima, e la card deve allora rispettare le regole per essere approvata di nuovo.
+- I controlli di completezza bloccano solo l’approvazione. Rifiutare una scheda o riportarla in bozza richiede comunque il permesso per la relativa azione.
+- Lo stesso controllo vale ovunque una card possa essere approvata: l'azione **Approva** sulla card, l'approvazione di più card con la [Modifica massiva](../guide/inventory.md#mass-edit), la creazione di card in blocco tramite l'API e il [server MCP](mcp.md). Quando manca qualcosa, gli utenti vedono l'azione **Approva** disattivata con un elenco di ciò che manca, e ogni voce li porta dove si compila (vedi [Workflow di approvazione](../guide/card-details.md#workflow-di-approvazione)).
+
+**Scegliere tra le due regole.** Usate i **campi obbligatori** per le poche informazioni che devono essere note prima che qualcuno approvi — un responsabile, una criticità di business, un tipo di hosting. Usate un **punteggio minimo** quando ciò che conta è che la card sia completa nel complesso, senza insistere su un singolo campo. Le due regole si possono combinare. Un minimo ha senso solo se ogni card del tipo può raggiungerlo: un elemento che non si applica ad alcune card non dovrebbe contare contro di esse. Assegnategli l'importanza *Ignora* (vedi [Punteggio di qualità dei dati](#punteggio-di-qualita-dei-dati)), nascondete il campo per i sottotipi a cui non si addice, oppure contrassegnate una relazione obbligatoria come non richiesta per un sottotipo (vedi [Sottotipi](#sottotipi-sotto-modelli)).
+
+!!! warning "Non rendete obbligatorio un campo che nessuno può compilare a mano"
+    Un campo che non è di sola lettura ma viene impostato solo da un'estensione installata o dal modulo PPM non può essere compilato dalla card. Se un campo del genere è contrassegnato come **Obbligatorio** mentre **I campi obbligatori devono essere compilati** è attivo, le card in cui quel campo è ancora vuoto non possono essere approvate finché l'estensione o il PPM non lo compila. Lasciate facoltativi questi campi.
 
 #### Sottotipi (Sotto-modelli)
 
@@ -303,7 +322,7 @@ Cliccate su **+ Nuovo tipo di relazione** per creare una relazione, o cliccate s
 
 Ogni riga di relazione porta inoltre gli interruttori **Visibile** e **Obbligatorio** per *ciascuna* delle due estremità, con il nome del tipo di card a cui si applicano: Visibile decide se la relazione compare nella pagina di dettaglio di quel tipo, Obbligatorio se deve essere compilata. Un tipo di relazione le cui due estremità sono la stessa card riceve una coppia di interruttori per direzione, così il lato entrante si configura separatamente da quello uscente.
 
-Attivate **Traccia il ciclo di vita** nella riga del tipo di relazione nell'elenco, o nella sua finestra di creazione o modifica — compresi i tipi integrati — per dare alle relazioni di quel tipo un proprio ciclo di vita — le cinque fasi del ciclo di vita di una scheda — così che una relazione possa essere pianificata, attiva o terminata indipendentemente dalle due schede che collega. Nel dettaglio della scheda, un orologio su ogni relazione di quel tipo ne imposta o cancella le date. È così che si modella, ad esempio, la stessa applicazione usata da più organizzazioni a partire da date diverse: una relazione per organizzazione, ciascuna con il proprio periodo. Una relazione pianificata o terminata non conta più nei report, negli indicatori, nei campi calcolati e nel punteggio di qualità dei dati, ma resta elencata sulla scheda (vedi [Quando si applica una relazione](../guide/card-details.md#when-a-relation-applies)). L'interruttore si trova su ogni riga dell'elenco delle relazioni — la scheda **Relazioni** e la scheda Relazioni propria di un tipo di card — dopo gli interruttori Visibile e Obbligatorio, così si vede quali tipi lo tracciano e lo si può cambiare senza aprire la finestra. È un'unica impostazione per l'intero tipo di relazione: le due righe di un tipo i cui due estremi sono lo stesso tipo di card mostrano e cambiano lo stesso valore. L'interruttore decide solo se il ciclo di vita può essere modificato sulla scheda: le date che una relazione già possiede — da un'importazione, dall'API o da un'estensione — sono mostrate e conteggiate in ogni caso, e disattivarlo non cancella alcuna data. Una coppia di schede ha una relazione per tipo di relazione, quindi ogni relazione ha un solo periodo. La modifica dell'interruttore viene registrata nel log di sicurezza e amministrazione.
+Attivate **Traccia il ciclo di vita** nella riga del tipo di relazione nell'elenco, o nella sua finestra di creazione o modifica — compresi i tipi integrati — per dare alle relazioni di quel tipo un proprio ciclo di vita — le cinque fasi del ciclo di vita di una scheda — così che una relazione possa essere pianificata, attiva o terminata indipendentemente dalle due schede che collega. Nel dettaglio della scheda, un orologio su ogni relazione di quel tipo ne imposta o cancella le date. È così che si modella, ad esempio, la stessa applicazione usata da più organizzazioni a partire da date diverse: una relazione per organizzazione, ciascuna con il proprio periodo. Una relazione pianificata o terminata non conta più nei report, negli indicatori e nei campi calcolati, ma resta elencata sulla scheda; una relazione pianificata soddisfa comunque una relazione obbligatoria (e quindi conta nel punteggio di qualità dei dati), una terminata solo quando la scheda stessa ha raggiunto il suo Fine vita (vedi [Quando si applica una relazione](../guide/card-details.md#when-a-relation-applies)). L'interruttore si trova su ogni riga dell'elenco delle relazioni — la scheda **Relazioni** e la scheda Relazioni propria di un tipo di card — dopo gli interruttori Visibile e Obbligatorio, così si vede quali tipi lo tracciano e lo si può cambiare senza aprire la finestra. È un'unica impostazione per l'intero tipo di relazione: le due righe di un tipo i cui due estremi sono lo stesso tipo di card mostrano e cambiano lo stesso valore. L'interruttore decide solo se il ciclo di vita può essere modificato sulla scheda: le date che una relazione già possiede — da un'importazione, dall'API o da un'estensione — sono mostrate e conteggiate in ogni caso, e disattivarlo non cancella alcuna data. Una coppia di schede ha una relazione per tipo di relazione, quindi ogni relazione ha un solo periodo. La modifica dell'interruttore viene registrata nel log di sicurezza e amministrazione.
 
 ![Elenco delle relazioni con l'interruttore Traccia il ciclo di vita su un tipo di relazione](../assets/img/it/104_admin_relazione_traccia_ciclo_vita.png)
 
@@ -342,7 +361,7 @@ I valori integrati (Proprietario, Utente, Stakeholder, i valori della direzione 
 
 ## Mappatura ArchiMate { #archimate-mapping }
 
-Perché l'[editor ArchiMate](../guide/archimate.md) possa collegare i diagrammi alle card, il metamodello associa tipi di card e tipi di relazione ai concetti di ArchiMate 3.
+Scegliete un profilo per ogni mappatura. **3.2** controlla i [diagrammi Studio nativi](../guide/archimate.md), **4.0** la [notazione Draw.io](../guide/diagrams.md#archimate-notation). Modificare un profilo preserva l’altro. Il report Dipendenze e la scheda usano il profilo selezionato per la vista.
 
 **I tipi di card e i sottotipi** si mappano in **Architecture Studio → Mappatura delle schede**, tramite [Oggetti aziendali](../guide/archimate.md#enterprise-objects). Un tipo di card può essere associato a più elementi. Una mappatura può valere per l'intero tipo di card o per un solo sottotipo; una card di un sottotipo può essere collegata agli elementi di entrambi. Una mappatura verso un Oggetto aziendale personalizzato o nascosto non conta quando si collega una card. Il campo precedente `archimate_type` compare ancora sui tipi di card nell'API del metamodello (`/metamodel/types`), ma nulla lo legge e una scrittura lo ignora.
 
@@ -354,13 +373,13 @@ Con il modulo ArchiMate attivo, gli amministratori del metamodello possono anche
 
 ![La stessa impostazione predefinita nella mappatura delle card](../assets/img/it/archimate_mappatura_card_condivisa.png)
 
-**Mappatura delle schede** e **Catalogo delle viste** condividono un selettore della versione in Architecture Studio. Uscendo da Studio torna a **3.2**. Seleziona **4.0** per verificarne la disponibilità. Il catalogo non è ancora disponibile, quindi non puoi modificare forme, mappature o viste per la 4.0. In **Tipi di scheda** puoi comunque modificare gli altri campi. Seleziona **Torna alla 3.2** per rivedere le impostazioni esistenti.
+**Mappatura delle schede** e **Catalogo delle viste** in Studio usano il catalogo nativo 3.2. L’anteprima Studio 4.0 non modifica i modelli nativi. In **Tipi di scheda** impostate l’elemento Draw.io 4.0 del tipo o sostituitelo per un sottotipo. Cancellare la sostituzione ripristina la mappatura del tipo.
 
 ![Messaggio di disponibilità della 4.0 e pulsante per tornare alla 3.2](../assets/img/it/123_archimate_anteprima_catalogo.png)
 
 Se cambiando versione o scheda rischi di perdere modifiche ArchiMate non salvate, scegli **Continua a modificare** per completarle. **Scarta e cambia** elimina solo la bozza ArchiMate interessata. Gli altri campi mantengono i loro valori.
 
-**I tipi di relazione** portano da sé la propria mappatura. Modificatela in **Relazioni → Tipi di relazione**, nella finestra di modifica del tipo di relazione:
+**Tipi di relazione.** In **Relazioni → Tipi di relazione**, selezionate la versione prima di modificare relazione o direzione. Per 4.0 usate relazione Draw.io, inversione e modalità Access. Una relazione può procedere in senso opposto al verbo dell’inventario senza modificarlo. I campi seguenti sono per la 3.2:
 
 | Campo nella finestra | Campo API | Significato |
 |----|-------|---------|
@@ -368,7 +387,11 @@ Se cambiando versione o scheda rischi di perdere modifiche ArchiMate non salvate
 | **Direzione ArchiMate invertita (destinazione → origine)** | `archimate_reversed` | Se impostato, la relazione ArchiMate va dalla card di destinazione alla card di origine; quindi «Organizzazione *usa* Applicazione» è un *Serving* dall'applicazione all'organizzazione |
 | **Tipo di accesso** | `archimate_access` | Solo per `Access`: `Access`, `Read`, `Write`, `ReadWrite` o `crud` (segue i flag Create/Read/Update/Delete della relazione stessa) |
 
-I nomi di elementi e relazioni sono quelli del formato di scambio dell'Open Group. I valori predefiniti provengono dal seed; le tabelle complete sono in [La mappatura](../guide/archimate.md#mapping).
+Per **Access** in 3.2 gli estremi restano fissi. Una lettura punta verso l’elemento attivo, una scrittura verso l’oggetto dati e ReadWrite in entrambe le direzioni. Access generico non ha punte di freccia. CRUD ricava la modalità da ogni relazione salvata.
+
+### Colori ArchiMate { #archimate-colours }
+
+Esaminate e confermate i colori proposti per i tipi di scheda prima di applicarli. Il colore del tipo è condiviso nell’inventario. Selezionare una mappatura non ricolora le schede. Se un colore cambia durante l’anteprima, aggiornate prima di confermare.
 
 <div id="elementi-di-costo" markdown="1">
 

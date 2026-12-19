@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => ({
@@ -13,6 +13,7 @@ import { initExtensionHost, resetExtensionHost, useExtensionSavedReport } from "
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   resetExtensionHost();
   delete window.TurboEA;
 });
@@ -104,6 +105,53 @@ describe("SDK saved-report participation (SDK 1.6)", () => {
     expect(api.get).not.toHaveBeenCalled();
   });
 
+  it("resetSavedReport leaves the saved report and restores the auto-save without deleting it", async () => {
+    const reportType = "ext:daaf:reset";
+    const storageKey = `turboea-report:${reportType}`;
+    const autoSave = { subtype: "local" };
+    localStorage.setItem(storageKey, JSON.stringify(autoSave));
+    vi.mocked(api.get).mockResolvedValue({
+      id: "r1",
+      name: "Shared",
+      config: { subtype: "shared" },
+    });
+    const { result } = renderHook(
+      () => ({ saved: useExtensionSavedReport(reportType), location: useLocation() }),
+      {
+        wrapper: ({ children }) => (
+          <MemoryRouter initialEntries={["/ext/daaf/reset?saved_report_id=r1&keep=yes"]}>
+            {children}
+          </MemoryRouter>
+        ),
+      },
+    );
+    await waitFor(() => expect(result.current.saved.name).toBe("Shared"));
+    act(() => expect(result.current.saved.consumeConfig()).toEqual({ subtype: "shared" }));
+    act(() => result.current.saved.resetSavedReport());
+    expect(result.current.saved.config).toBeNull();
+    expect(result.current.saved.savedReportId).toBeNull();
+    expect(result.current.saved.name).toBeNull();
+    expect(result.current.location.search).toBe("?keep=yes");
+    act(() => expect(result.current.saved.consumeConfig()).toEqual(autoSave));
+    expect(localStorage.getItem(storageKey)).toBe(JSON.stringify(autoSave));
+    localStorage.removeItem(storageKey);
+  });
+
+  it("exposes loadFailed and clears it when leaving an unavailable saved report", async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error("unavailable"));
+    const { result } = renderHook(() => useExtensionSavedReport("ext:daaf:missing"), {
+      wrapper: ({ children }) => (
+        <MemoryRouter initialEntries={["/ext/daaf/missing?saved_report_id=missing"]}>
+          {children}
+        </MemoryRouter>
+      ),
+    });
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+    expect(result.current.config).toBeNull();
+    act(() => result.current.resetSavedReport());
+    await waitFor(() => expect(result.current.loadFailed).toBe(false));
+  });
+
   it("the SDK SaveReportDialog POSTs the namespaced report_type", async () => {
     const user = userEvent.setup();
     vi.mocked(api.post).mockResolvedValue({ id: "new-1" });
@@ -140,5 +188,62 @@ describe("SDK saved-report participation (SDK 1.6)", () => {
         visibility: "private",
       }),
     );
+  });
+});
+
+describe("SDK saved-report leave (SDK 1.46)", () => {
+  const STORAGE_KEY = "turboea-report:ext:daaf:quadrant";
+  const OWN_LAYOUT = JSON.stringify({ xAxis: "cost" });
+
+  function Probe() {
+    const saved = useExtensionSavedReport("ext:daaf:quadrant");
+    const location = useLocation();
+    return (
+      <div>
+        <div data-testid="state">
+          {saved.savedReportId ?? "none"}|{saved.name ?? "none"}|
+          {saved.config ? String(saved.config.xAxis) : "none"}|{location.search || "no-query"}
+        </div>
+        <button onClick={saved.resetSavedReport}>leave</button>
+        <button onClick={saved.resetAll}>reset-all</button>
+      </div>
+    );
+  }
+
+  function renderOpenedSavedReport() {
+    localStorage.setItem(STORAGE_KEY, OWN_LAYOUT);
+    vi.mocked(api.get).mockResolvedValue({
+      id: "r1",
+      name: "Saved Quadrant",
+      report_type: "ext:daaf:quadrant",
+      config: { xAxis: "criticality" },
+    });
+    render(
+      <MemoryRouter initialEntries={["/ext/daaf/quadrant?saved_report_id=r1"]}>
+        <Probe />
+      </MemoryRouter>,
+    );
+  }
+
+  it("resetSavedReport leaves the saved report and keeps the viewer's auto-save", async () => {
+    const user = userEvent.setup();
+    renderOpenedSavedReport();
+    expect(await screen.findByText("r1|Saved Quadrant|criticality|?saved_report_id=r1")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "leave" }));
+
+    expect(await screen.findByText("none|none|none|no-query")).toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(OWN_LAYOUT);
+  });
+
+  it("resetAll, in contrast, also deletes the viewer's auto-save", async () => {
+    const user = userEvent.setup();
+    renderOpenedSavedReport();
+    expect(await screen.findByText("r1|Saved Quadrant|criticality|?saved_report_id=r1")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "reset-all" }));
+
+    expect(await screen.findByText("none|none|none|no-query")).toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 });

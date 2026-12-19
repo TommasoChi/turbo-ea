@@ -22,11 +22,13 @@ import {
 } from "echarts/charts";
 import {
   AriaComponent,
+  GeoComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
   MarkLineComponent,
   RadarComponent,
+  CalendarComponent,
   TitleComponent,
   TooltipComponent,
   VisualMapComponent,
@@ -46,6 +48,9 @@ echarts.use([
   ScatterChart,
   // The Building cost report's radar views: a `radar` coordinate system with its polygons.
   RadarChart,
+  // The dashboard's map chart: a scatter series on the geo coordinate system
+  // over the bundled world outline (`worldMap.ts`).
+  GeoComponent,
   GridComponent,
   TooltipComponent,
   LegendComponent,
@@ -59,6 +64,7 @@ echarts.use([
   MarkAreaComponent,
   AriaComponent,
   RadarComponent,
+  CalendarComponent,
   CanvasRenderer,
 ]);
 

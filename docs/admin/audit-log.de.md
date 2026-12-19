@@ -24,7 +24,7 @@ Die Unterregisterkarte **Änderungen** ist das Register der Mutations-Batches. J
 | **KI-Werkzeug** | Ein KI-Assistent, der über den [MCP-Server](mcp.md) verbunden ist |
 | **Erweiterung** | Eine installierte [Erweiterung](extensions.md), aufgezeichnet als `ext:<key>`-Batch |
 
-Klicken Sie auf einen Batch, um seine Seitenleiste zu öffnen: Der Diff pro Ereignis zeigt den alten und neuen Wert jedes Felds, und **Rollback** nimmt die Schreibvorgänge an Karten, Beziehungen, Risiken, Stakeholder-Rollen, Tags und Entscheidungsentwürfen zurück, die er vorgenommen hat, und löscht ein Diagramm, das er angelegt hat (es sei denn, das Diagramm wurde seither veröffentlicht). Eine Beziehung, die der Batch gelöscht hat, wird mit ihren Attributen, ihrer Beschreibung und ihren Datumsangaben wiederhergestellt; eine Beziehung, die vor Version 2.231.0, in einem Massenvorgang (Tabellenimport, KI-Assistent) oder durch eine Umfrage gelöscht wurde, wird als nicht umkehrbar aufgeführt. Bearbeitungen und Löschungen von Diagrammen werden ebenfalls aufgeführt, lassen sich aber nicht zurücknehmen: Die bisherige Zeichenfläche wird nicht aufbewahrt. Ein Diagramm-Ereignis hält fest, welche Kartenverknüpfungen sich geändert haben und wie groß die Zeichenfläche ist, nie aber die Zeichnung selbst.
+Klicken Sie auf einen Batch, um seine Seitenleiste zu öffnen: Der Diff pro Ereignis zeigt den alten und neuen Wert jedes Felds, und **Rollback** nimmt die Schreibvorgänge an Karten, Beziehungen, Risiken, Stakeholder-Rollen, Tags und Entscheidungsentwürfen zurück, die er vorgenommen hat, und löscht ein Diagramm, das er angelegt hat (es sei denn, das Diagramm wurde seither veröffentlicht). Eine Beziehung, die der Batch gelöscht hat, wird mit ihren Attributen, ihrer Beschreibung und ihren Datumsangaben wiederhergestellt; eine Beziehung, die vor Version 2.231.0, in einem Massenvorgang (Tabellenimport, KI-Assistent) oder durch eine Umfrage gelöscht wurde, wird als nicht umkehrbar aufgeführt. Bearbeitungen und Löschungen von Diagrammen werden ebenfalls aufgeführt, lassen sich aber hier nicht zurücknehmen. Eine frühere Version eines Draw.io-Diagramms kann stattdessen aus dem [Versionsverlauf](../guide/diagrams.md#version-history) wiederhergestellt werden; ein gelöschtes Diagramm lässt sich nicht rekonstruieren. Ein Diagramm-Ereignis hält fest, welche Kartenverknüpfungen sich geändert haben und wie groß die Zeichenfläche ist, nie aber die Zeichnung selbst.
 
 Jeder Aufruf, den ein KI-Werkzeug über den MCP-Server ausführt, ist hier ein Batch, einschließlich seiner **Trockenläufe**: Eine Vorschau erscheint als Batch vom Typ *Trockenlauf*, sodass Sie sehen, was ein Agent vorgeschlagen hat und was er übernommen hat.
 
@@ -61,7 +61,7 @@ Die Unterregisterkarte **Sicherheit & Administration** listet einen Eintrag pro 
 | **Herkunft** | Woher die Anfrage kam: Web, API, KI-Werkzeug, Erweiterung, Ops oder System |
 | **Übernommene Rolle** | Wenn eine Administratorin die App als andere Rolle betrachtete, diese Rolle. Akteur bleibt die tatsächliche Administratorin |
 
-Spalten lassen sich wie in jeder anderen Datentabelle ein- und ausblenden, umsortieren und fixieren; **Wann** und **Aktion** werden immer angezeigt.
+Spalten lassen sich wie in jeder anderen Datentabelle ein- und ausblenden, umsortieren, fixieren und in der Breite ändern; **Wann** und **Aktion** werden immer angezeigt. Eine Spalte behält die Breite, die Sie ihr geben, **Zurücksetzen** → **Breiten zurücksetzen** in der Registerkarte **Spalten** der Seitenleiste setzt jede Spalte auf ihre Standardbreite zurück, und eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text.
 
 ### Filter
 
@@ -131,6 +131,7 @@ Die Leiste bietet keine Aktionen. Einträge können weder bearbeitet noch gelös
 | `no_subject` | Der Identitätsanbieter hat keine Subjektkennung zurückgegeben |
 | `local_account` | Ein lokales Passwortkonto verwendet diese E-Mail-Adresse bereits |
 | `no_account` | Es gibt kein Konto, und Konten werden nicht automatisch angelegt |
+| `default_role_unavailable` | Für die automatische Zuweisung ist keine geeignete Rolle verfügbar. Prüfen Sie die Standardrolle und Viewer in den Rolleneinstellungen. |
 | `exchange_failed` | Der Identitätsanbieter hat die Anmeldung nicht abgeschlossen |
 | `unauthenticated` | Der Reverse-Proxy hat die Anfrage nicht authentifiziert |
 | `identity_rejected` | Die weitergereichte Identität wurde abgelehnt (Domäne oder unbestätigte E-Mail) |

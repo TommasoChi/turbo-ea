@@ -39,6 +39,7 @@ Clique em **+ Novo Tipo** para criar um tipo de card personalizado. Configure:
 | **Ícone** | Nome do ícone Google Material Symbol |
 | **Cor** | Cor da marca para o tipo (usada no inventário, relatórios e diagramas) |
 | **Categoria** | A camada de arquitetura em que o tipo é agrupado — escolha uma categoria existente ou escreva um novo nome para criar uma (consulte [Categorias](#categorias-camadas-de-arquitetura)) |
+| **Elemento ArchiMate** | Opcional: o elemento ArchiMate como o qual os cards deste tipo são desenhados nos diagramas ArchiMate (ver [Mapeamento ArchiMate®](#archimate-mapping)) |
 | **Possui Hierarquia** | Se cards deste tipo podem ter relacionamentos pai/filho |
 
 ### Editando um Tipo
@@ -47,7 +48,7 @@ Clique em qualquer tipo para abrir o **Painel de Detalhe do Tipo**. Aqui você p
 
 #### Cor do tipo { #type-color }
 
-Cada tipo de cartão — incluindo os nativos — tem uma cor personalizável usada no inventário, nos relatórios, nas vistas de dependências e nos diagramas. Isso permite alinhar o Turbo EA às convenções visuais da sua organização (por exemplo, paletas TOGAF/ArchiMate: elementos de negócio em amarelo/laranja, aplicações em azul).
+Cada tipo de ficha — incluindo os integrados — tem uma cor personalizável, usada no inventário, nos relatórios, nas vistas de dependências e nos diagramas. Isto permite alinhar o Turbo EA com as convenções visuais da sua organização. Para colorir todos os tipos de ficha mapeados pela respetiva camada ArchiMate® num só passo, use **Aplicar cores ArchiMate** (consulte [Cores ArchiMate](#archimate-colours)).
 
 - Escolha uma cor com a amostra de cor no painel. Um aviso aparece quando a cor escolhida tem contraste muito baixo sobre fundos claros ou escuros.
 - Os tipos nativos mostram um botão de **redefinir** ao lado da amostra de cor sempre que a cor difere do padrão do Turbo EA, para que seja sempre possível voltar à paleta padrão.
@@ -123,11 +124,29 @@ O painel apresenta os cinco **fatores integrados** — **Descrição**, **Ciclo 
 
 O fator **Papéis das partes interessadas** recebe o seu peso quando cada papel obrigatório tem um titular diretamente atribuído com conta ativa e não expirada. O detalhe do card indica os papéis em falta, que afetam apenas este fator. Sem papéis obrigatórios basta uma atribuição a um papel que **Conta para a qualidade dos dados**.
 
-Uma barra de **composição da pontuação** no topo do painel mostra a parcela de cada fator na pontuação máxima possível, para ver rapidamente quais fatores dominam. No layout do card da aba **Principal**, cada campo — e as seções integradas Descrição, Ciclo de vida e Relações — mostra um pequeno selo com o seu nível atual, para ver a ponderação sem sair dessa aba.
+Uma barra de **composição da pontuação**, abaixo dos [requisitos de aprovação](#approval-requirements), mostra a parcela de cada fator na pontuação máxima possível, para ver rapidamente quais fatores dominam. No layout do card da aba **Principal**, cada campo — e as seções integradas Descrição, Ciclo de vida e Relações — mostra um pequeno selo com o seu nível atual, para ver a ponderação sem sair dessa aba.
 
 Os usuários veem o resultado fator por fator no próprio card: passar o cursor pelo anel de qualidade dos dados lista os itens que mais aumentariam a pontuação, e um clique abre o detalhamento completo (veja [Detalhe do Card](../guide/card-details.md#cabecalho-do-card)).
 
 Alterar qualquer importância recalcula imediatamente a pontuação de todos os cards existentes desse tipo. Os campos novos são *Normal* por padrão, portanto contam para a pontuação assim que você os adiciona.
+
+#### Requisitos de aprovação { #approval-requirements }
+
+Os aprovadores têm de ter permissão na ficha. Uma relação obrigatória planeada é válida; uma terminada só é válida se a própria ficha tiver atingido o fim de vida. Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** no topo da aba **Qualidade dos dados** do editor do tipo de card. Ambas estão **desativadas por omissão**. Cada alteração é guardada assim que é feita — um interruptor quando o ativa ou desativa, a pontuação mínima quando sai do campo ou prime Enter —, pelo que não há nenhum botão **Salvar** para premir.
+
+- **Os campos obrigatórios têm de estar preenchidos** — um card não pode ser aprovado enquanto algum dos seus campos obrigatórios estiver vazio. Obrigatório refere-se à definição **Obrigatório** do campo (ver [Campos](#campos)); os campos ocultos para o subtipo do card, os campos sim/não e os campos só de leitura nunca contam. Um campo obrigatório vazio já fixa a pontuação de qualidade dos dados do card em **0**, pelo que também falha qualquer pontuação mínima descrita abaixo.
+- **Qualidade dos dados mínima** — um card não pode ser aprovado enquanto a sua pontuação estiver abaixo da percentagem definida em **Pontuação mínima** (1–100), o campo que aparece quando o interruptor está ativo. A comparação usa a pontuação tal como os utilizadores a veem no card, arredondada à percentagem inteira: com um mínimo de 70, um card que mostra 70% passa e um que mostra 69% não.
+
+As regras aplicam-se **apenas no momento em que um card é aprovado**:
+
+- Os cards já aprovados continuam aprovados. Ativar uma regra, subir o mínimo ou uma pontuação que desça mais tarde não revoga nenhuma aprovação. Editar um card aprovado continua a mudá-lo para **Quebrado**, como antes, e ele tem então de cumprir as regras para voltar a ser aprovado.
+- As verificações de requisitos apenas bloqueiam a aprovação. Rejeitar uma ficha ou repô-la em rascunho continua a exigir a respetiva permissão.
+- A mesma verificação aplica-se em todo o lado onde um card pode ser aprovado: a ação **Aprovar** no card, a aprovação de vários cards com a [Edição em massa](../guide/inventory.md#mass-edit), a criação de cards em lote através da API e o [servidor MCP](mcp.md). Quando falta algo, os utilizadores veem a ação **Aprovar** desativada com uma lista do que falta, e cada entrada leva-os ao sítio onde se preenche (ver [Fluxo de aprovação](../guide/card-details.md#fluxo-de-aprovacao)).
+
+**Escolher entre as duas regras.** Use os **campos obrigatórios** para as poucas coisas que têm de ser conhecidas antes de alguém aprovar — um responsável, uma criticidade de negócio, um tipo de alojamento. Use uma **pontuação mínima** quando o que importa é que o card esteja completo no geral, sem insistir num campo em particular. Podem ser combinadas. Um mínimo só faz sentido se todos os cards do tipo o puderem atingir: um elemento que não se aplica a alguns cards não deve contar contra eles. Dê-lhe a importância *Ignorar* (ver [Pontuação de qualidade dos dados](#pontuacao-de-qualidade-dos-dados)), oculte o campo para os subtipos a que não se aplica, ou marque uma relação obrigatória como não exigida para um subtipo (ver [Subtipos](#subtipos-sub-modelos)).
+
+!!! warning "Não torne obrigatório um campo que ninguém pode preencher à mão"
+    Um campo que não é só de leitura, mas que só é definido por uma extensão instalada ou pelo módulo PPM, não pode ser preenchido a partir do card. Se um campo assim estiver marcado como **Obrigatório** enquanto **Os campos obrigatórios têm de estar preenchidos** estiver ativo, os cards cujo campo ainda esteja vazio não podem ser aprovados até que a extensão ou o PPM o preencha. Deixe esses campos opcionais.
 
 #### Subtipos (Sub-modelos)
 
@@ -303,7 +322,7 @@ Clique em **+ Novo Tipo de Relacionamento** para criar um relacionamento, ou cli
 
 Cada linha de relação tem ainda os interruptores **Visível** e **Obrigatório** para *cada* uma das suas duas extremidades, indicando o tipo de card a que se aplicam: Visível decide se a relação aparece na página de detalhe desse tipo, Obrigatório se tem de ser preenchida. Um tipo de relação cujas duas extremidades são o mesmo card recebe um par de interruptores por direção, pelo que o lado de entrada se configura separadamente do de saída.
 
-Ative **Acompanhar o ciclo de vida** na linha do tipo de relação na lista, ou na sua caixa de diálogo de criação ou edição — incluindo os tipos integrados — para dar às relações desse tipo o seu próprio ciclo de vida — as cinco fases do ciclo de vida de um card — para que uma relação possa estar planeada, ativa ou terminada independentemente dos dois cards que liga. No detalhe do card, um relógio em cada relação desse tipo define ou limpa as suas datas. É assim que se modela, por exemplo, a mesma aplicação usada por várias organizações a partir de datas diferentes: uma relação por organização, cada uma com o seu próprio período. Uma relação planeada ou terminada deixa de contar nos relatórios, nos indicadores, nos campos calculados e na pontuação de qualidade dos dados, mas continua listada no card (ver [Quando uma relação se aplica](../guide/card-details.md#when-a-relation-applies)). O interruptor está em todas as linhas da lista de relações — o separador **Relações** e o separador Relações próprio de um tipo de card — depois dos interruptores Visível e Obrigatório, para que veja que tipos o acompanham e o possa alterar sem abrir a caixa de diálogo. É uma única definição para todo o tipo de relação: as duas linhas de um tipo cujas duas extremidades são o mesmo tipo de card mostram e alteram o mesmo valor. O interruptor só decide se o ciclo de vida pode ser editado no card: as datas que uma relação já tem — de uma importação, da API ou de uma extensão — são mostradas e contadas independentemente dele, e desativá-lo não apaga nenhuma data. Um par de cards tem uma relação por tipo de relação, pelo que cada relação tem um único período. A alteração do interruptor fica registada no registo de segurança e administração.
+Ative **Acompanhar o ciclo de vida** na linha do tipo de relação na lista, ou na sua caixa de diálogo de criação ou edição — incluindo os tipos integrados — para dar às relações desse tipo o seu próprio ciclo de vida — as cinco fases do ciclo de vida de um card — para que uma relação possa estar planeada, ativa ou terminada independentemente dos dois cards que liga. No detalhe do card, um relógio em cada relação desse tipo define ou limpa as suas datas. É assim que se modela, por exemplo, a mesma aplicação usada por várias organizações a partir de datas diferentes: uma relação por organização, cada uma com o seu próprio período. Uma relação planeada ou terminada deixa de contar nos relatórios, nos indicadores e nos campos calculados, mas continua listada no card; uma relação planeada continua a cumprir uma relação obrigatória (e, por isso, conta na pontuação de qualidade dos dados), uma terminada só depois de o próprio card ter atingido o seu Fim de vida (ver [Quando uma relação se aplica](../guide/card-details.md#when-a-relation-applies)). O interruptor está em todas as linhas da lista de relações — o separador **Relações** e o separador Relações próprio de um tipo de card — depois dos interruptores Visível e Obrigatório, para que veja que tipos o acompanham e o possa alterar sem abrir a caixa de diálogo. É uma única definição para todo o tipo de relação: as duas linhas de um tipo cujas duas extremidades são o mesmo tipo de card mostram e alteram o mesmo valor. O interruptor só decide se o ciclo de vida pode ser editado no card: as datas que uma relação já tem — de uma importação, da API ou de uma extensão — são mostradas e contadas independentemente dele, e desativá-lo não apaga nenhuma data. Um par de cards tem uma relação por tipo de relação, pelo que cada relação tem um único período. A alteração do interruptor fica registada no registo de segurança e administração.
 
 ![Lista de relações com o interruptor Acompanhar o ciclo de vida num tipo de relação](../assets/img/pt/104_admin_relacao_acompanhar_ciclo_vida.png)
 
@@ -342,7 +361,7 @@ Os valores integrados (Proprietário, Utilizador, Parte interessada, os valores 
 
 ## Mapeamento do ArchiMate { #archimate-mapping }
 
-Para que o [editor ArchiMate](../guide/archimate.md) possa associar diagramas a cards, o metamodelo associa tipos de card e tipos de relacionamento a conceitos do ArchiMate 3.
+Escolha um perfil para cada mapeamento. **3.2** controla os [diagramas nativos do Studio](../guide/archimate.md) e **4.0** a [notação Draw.io](../guide/diagrams.md#archimate-notation). Alterar um perfil preserva o outro. O relatório de dependências e a ficha usam o perfil escolhido para a vista.
 
 **Os tipos de card e os subtipos** são mapeados em **Architecture Studio → Mapeamento de fichas**, através de [Objetos empresariais](../guide/archimate.md#enterprise-objects). Um tipo de card pode ser mapeado para vários elementos. Um mapeamento pode aplicar-se ao tipo de card inteiro ou a um subtipo; um card de um subtipo pode ser associado aos elementos de ambos. Um mapeamento para um Objeto empresarial personalizado ou oculto não conta quando um card é associado. O campo antigo `archimate_type` ainda aparece nos tipos de card da API do metamodelo (`/metamodel/types`), mas nada o lê e uma gravação o ignora.
 
@@ -354,13 +373,13 @@ Com o módulo ArchiMate ativo, os administradores do metamodelo também podem es
 
 ![A mesma predefinição no mapeamento de cartões](../assets/img/pt/archimate_mapeamento_cartao_partilhado.png)
 
-**Mapeamento de fichas** e **Catálogo de vistas** partilham um seletor de versão no Architecture Studio. Ao sair do Studio, este regressa a **3.2**. Selecione **4.0** para verificar a disponibilidade. O catálogo ainda não está disponível, pelo que não pode alterar formas, mapeamentos ou vistas para 4.0. Em **Tipos de ficha** pode continuar a editar outros campos. Selecione **Voltar à 3.2** para ver as suas definições existentes.
+O **mapeamento de fichas** e o **catálogo de viewpoints** no Studio usam o catálogo nativo 3.2. A pré-visualização Studio 4.0 não altera modelos nativos. Em **Tipos de ficha**, defina o elemento Draw.io 4.0 de um tipo ou substitua-o num subtipo. Limpar a substituição repõe o mapeamento do tipo.
 
 ![ArchiMate 4.0](../assets/img/pt/123_archimate_previsualizacao_catalogo.png)
 
 Se mudar de versão ou separador ocultar alterações ArchiMate não guardadas, escolha **Continuar a editar** para as concluir. **Descartar e mudar** elimina apenas o rascunho ArchiMate afetado. Os restantes campos mantêm os seus valores.
 
-**Os tipos de relacionamento** trazem o seu próprio mapeamento. Edite-o em **Relações → Tipos de relação**, no diálogo de edição do tipo de relacionamento:
+**Tipos de relação.** Em **Relações → Tipos de relação**, selecione a versão antes de alterar a relação ou direção. Para 4.0 use a relação Draw.io, a inversão e o modo Access. Uma relação pode seguir no sentido oposto ao verbo do inventário sem o alterar. Os campos seguintes são para 3.2:
 
 | Campo no diálogo | Campo da API | Significado |
 |----|-------|---------|
@@ -368,7 +387,11 @@ Se mudar de versão ou separador ocultar alterações ArchiMate não guardadas, 
 | **Direção ArchiMate invertida (destino → origem)** | `archimate_reversed` | Quando definido, o relacionamento ArchiMate vai do card de destino para o card de origem; assim, «Organização *usa* Aplicação» é um *Serving* da aplicação para a organização |
 | **Tipo de acesso** | `archimate_access` | Apenas para `Access`: `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (segue as flags Create/Read/Update/Delete do próprio relacionamento) |
 
-Os nomes de elementos e relacionamentos são os do formato de intercâmbio da Open Group. Os valores predefinidos vêm do seed; as tabelas completas estão em [O mapeamento](../guide/archimate.md#mapping).
+Para **Access** em 3.2, os extremos permanecem fixos. A leitura aponta para o elemento ativo, a escrita para o objeto de dados e ReadWrite em ambos os sentidos. Access genérico não tem pontas de seta. CRUD deriva o modo de cada relação guardada.
+
+### Cores ArchiMate { #archimate-colours }
+
+Pré-visualize e confirme as cores propostas dos tipos de ficha antes de aplicar. A cor do tipo é partilhada no inventário. Escolher um mapeamento não altera por si só a cor das fichas. Se uma cor mudar durante a pré-visualização, atualize antes de confirmar.
 
 <div id="itens-de-custo" markdown="1">
 

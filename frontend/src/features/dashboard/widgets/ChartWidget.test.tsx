@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
+import { useState } from "react";
 import i18n from "@/i18n";
-import type { DashboardWidget } from "@/types";
+import type { DashboardPointsResult, DashboardWidget } from "@/types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- option trees are plain JSON here */
 
@@ -650,5 +651,414 @@ describe("ChartWidget — relation-aware and module charts", () => {
     mockApi.on("get", "/reports/bpm/dashboard", { total_processes: 0, by_maturity: {} });
     renderChart(chart({ source: "bpm_dashboard", series: "by_maturity", chart: "pie" }));
     expect(await screen.findByText(tc("emptyStates.noData"))).toBeInTheDocument();
+  });
+});
+
+describe("ChartWidget — radar, stacked bars and area", () => {
+  it("stacks bars by the second grouping, folds past the limit and drills a segment by its bar", async () => {
+    mockApi.on("get", "/dashboards/query?group_by=type&group_by_2=lifecycle_phase", {
+      dimension: "type",
+      dimension_2: "lifecycle_phase",
+      rows: [
+        { x: "Application", y: "active", value: 3 },
+        { x: "ITComponent", y: "active", value: 2 },
+        { x: "BusinessCapability", y: "phaseOut", value: 1 },
+      ],
+      total: 6,
+    });
+    renderChart(
+      chart({ query: { group_by: "type", group_by_2: "lifecycle_phase" }, chart: "stacked_bar", drill: true, max: 2 }),
+    );
+    await screen.findByTestId("echart");
+    const o = echart.last!.option;
+    // The largest bar stays; the rest fold into Other.
+    expect(o.yAxis.data).toEqual(["Application", tc("dashboard.query.other")]);
+    expect(o.series.map((x: { name: string }) => x.name)).toEqual([tc("lifecycle.active"), tc("lifecycle.phaseOut")]);
+    expect(o.series[0].itemStyle.color).toBe(STATUS_COLORS.success);
+    expect(o.series[1].data.map((d: { value: number }) => d.value)).toEqual([0, 1]);
+    expect(series().cursor).toBe("pointer");
+    click({ key: "Application", key2: "active" });
+    expect(await screen.findByText("inventory page")).toBeInTheDocument();
+  });
+
+  it("draws a KPI's history as an area", async () => {
+    mockApi.on("get", "/dashboards/kpi-history?card_type=Application&days=90", {
+      points: [
+        { date: "2026-10-01", value: 3 },
+        { date: "2026-10-02", value: 5 },
+      ],
+    });
+    renderChart(chart({ query: { card_type: "Application" }, chart: "area", series: "kpi_history" }));
+    await screen.findByTestId("echart");
+    expect(echart.last!.option.xAxis.data).toEqual(["Oct 1", "Oct 2"]);
+    expect(series().type).toBe("line");
+    expect(series().areaStyle).toEqual({ color: CHART_CATEGORICAL.light[0], opacity: 0.12 });
+  });
+
+  it("draws the data quality of each type as one radar polygon on 0–100, and never drills", async () => {
+    mockApi.on("get", "/dashboards/query?group_by=type&metric=avg&metric_field=%40data_quality", {
+      dimension: "type",
+      dimension_2: null,
+      rows: [
+        { key: "Application", value: 72 },
+        { key: "ITComponent", value: 40 },
+        { key: "BusinessCapability", value: 55 },
+      ],
+      total: 3,
+    });
+    renderChart(
+      chart({
+        query: { group_by: "type", metric: "avg", metric_field: "@data_quality" },
+        chart: "radar",
+        drill: true,
+        title_key: "dashboard.preset.qualityByType",
+      }),
+    );
+    expect(await screen.findByTestId("echart")).toHaveAttribute("aria-label", tc("dashboard.preset.qualityByType"));
+    const o = echart.last!.option;
+    expect(o.radar.indicator).toEqual([
+      { name: "Application", min: 0, max: 100 },
+      { name: "Business Capability", min: 0, max: 100 },
+      { name: "IT Component", min: 0, max: 100 },
+    ]);
+    expect(series().data[0].value).toEqual([72, 55, 40]);
+    expect(series().data[0].name).toBe(tc("dashboard.query.metric.avg"));
+    expect(series().cursor).toBe("default");
+    click({ key: "Application" });
+    expect(screen.queryByText("inventory page")).toBeNull();
+    expect(screen.getByTestId("echart")).toBeInTheDocument();
+  });
+
+  it("puts a count radar on a nice ceiling and keeps every axis unless a limit is set", async () => {
+    const rows = ["a", "b", "c", "d", "e"].map((key, i) => ({ key, value: 10 - i }));
+    mockApi.on("get", "/dashboards/query?group_by=created_month", {
+      dimension: "subtype",
+      dimension_2: null,
+      rows,
+      total: 40,
+    });
+    const { unmount } = renderChart(chart({ query: { group_by: "created_month" }, chart: "radar" }));
+    await screen.findByTestId("echart");
+    expect(echart.last!.option.radar.indicator).toHaveLength(5);
+    expect(echart.last!.option.radar.indicator[0].max).toBe(10);
+    unmount();
+    renderChart(chart({ query: { group_by: "created_month" }, chart: "radar", max: 3 }));
+    await screen.findByTestId("echart");
+    // A count folds the tail into Other.
+    expect(echart.last!.option.radar.indicator.map((i: { name: string }) => i.name)).toEqual([
+      "a",
+      "b",
+      tc("dashboard.query.other"),
+    ]);
+  });
+
+  it("draws one radar polygon per second-dimension value, coloured and named by it", async () => {
+    mockApi.on("get", "/dashboards/query?group_by=type&group_by_2=lifecycle_phase", {
+      dimension: "type",
+      dimension_2: "lifecycle_phase",
+      rows: [
+        { x: "Application", y: "active", value: 3 },
+        { x: "ITComponent", y: "active", value: 2 },
+        { x: "BusinessCapability", y: "active", value: 1 },
+        { x: "Application", y: "phaseOut", value: 5 },
+        { x: "ITComponent", y: "phaseOut", value: 4 },
+      ],
+      total: 15,
+    });
+    renderChart(chart({ query: { group_by: "type", group_by_2: "lifecycle_phase" }, chart: "radar" }));
+    await screen.findByTestId("echart");
+    const o = echart.last!.option;
+    expect(o.radar.indicator.map((i: { name: string }) => i.name)).toEqual(["Application", "IT Component", "Business Capability"]);
+    expect(series().data.map((d: { name: string }) => d.name)).toEqual([tc("lifecycle.phaseOut"), tc("lifecycle.active")]);
+    expect(series().data[0].lineStyle.color).toBe(STATUS_COLORS.warning);
+    expect(series().data[1].lineStyle.color).toBe(STATUS_COLORS.success);
+    expect(o.legend.data).toHaveLength(2);
+  });
+
+  it("draws a radar of one or two categories as bars, never drilling, and stacked bars for a grid", async () => {
+    mockApi.on("get", "/dashboards/query?group_by=approval_status", {
+      dimension: "approval_status",
+      dimension_2: null,
+      rows: [
+        { key: "APPROVED", value: 4 },
+        { key: "DRAFT", value: 2 },
+      ],
+      total: 6,
+    });
+    const { unmount } = renderChart(chart({ query: { group_by: "approval_status" }, chart: "radar", drill: true }));
+    await screen.findByTestId("echart");
+    let o = echart.last!.option;
+    expect(o).not.toHaveProperty("radar");
+    expect(series().type).toBe("bar");
+    expect(series().data.map((d: { value: number }) => d.value).sort()).toEqual([2, 4]);
+    // A radar has no click-through, drawn as bars or not.
+    expect(series().cursor).toBe("default");
+    click({ key: "APPROVED" });
+    expect(screen.queryByText("inventory page")).toBeNull();
+    unmount();
+    mockApi.on("get", "/dashboards/query?group_by=type&group_by_2=lifecycle_phase", {
+      dimension: "type",
+      dimension_2: "lifecycle_phase",
+      rows: [
+        { x: "Application", y: "active", value: 3 },
+        { x: "ITComponent", y: "phaseOut", value: 2 },
+      ],
+      total: 5,
+    });
+    renderChart(chart({ query: { group_by: "type", group_by_2: "lifecycle_phase" }, chart: "radar" }));
+    await screen.findByTestId("echart");
+    o = echart.last!.option;
+    expect(o).not.toHaveProperty("radar");
+    expect(o.series.every((s: { type: string; stack: string }) => s.type === "bar" && s.stack)).toBe(true);
+    expect(o.series.map((s: { name: string }) => s.name)).toEqual([tc("lifecycle.active"), tc("lifecycle.phaseOut")]);
+  });
+
+  it("still says there is no data when a radar's grouping is empty", async () => {
+    mockApi.on("get", "/dashboards/query?group_by=subtype", { dimension: "subtype", dimension_2: null, rows: [], total: 0 });
+    renderChart(chart({ query: { group_by: "subtype" }, chart: "radar" }));
+    expect(await screen.findByText(tc("emptyStates.noData"))).toBeInTheDocument();
+    expect(screen.queryByTestId("echart")).toBeNull();
+  });
+
+  it.each([0, -7])("draws a small grid radar with real %i values as horizontal stacks", async (value) => {
+    mockApi.on("get", "/dashboards/query?group_by=type&group_by_2=lifecycle_phase", {
+      dimension: "type",
+      dimension_2: "lifecycle_phase",
+      rows: [{ x: "Application", y: "active", value }, { x: "ITComponent", y: "active", value }],
+      total: 2,
+    });
+    renderChart(chart({ query: { group_by: "type", group_by_2: "lifecycle_phase" }, chart: "radar", drill: true }));
+    await screen.findByTestId("echart");
+    expect(series()).toMatchObject({ type: "bar", stack: "total", cursor: "default", data: [{ value }, { value }] });
+  });
+
+  it.each(["radar", "area"])("limits %s regulation scores without adding percentages together", async (kind) => {
+    mockApi.on("get", "/compliance/overview", { compliance_scores: { a: 90, b: 80, c: 70, d: 60 } });
+    renderChart(chart({ source: "compliance_overview", series: "scores", chart: kind, max: 3 }));
+    await screen.findByTestId("echart");
+    if (kind === "radar") {
+      expect(series().data[0].value).toEqual([90, 80, 70]);
+      expect(echart.last!.option.radar.indicator).toMatchObject([
+        { min: 0, max: 100 }, { min: 0, max: 100 }, { min: 0, max: 100 },
+      ]);
+      expect(echart.last!.option.tooltip.formatter({ dataIndex: 0 })).toContain("90%");
+    } else {
+      expect(series().data).toMatchObject([{ value: 90 }, { value: 80 }, { value: 70 }]);
+    }
+  });
+
+  it("draws a two-key module series on a radar as bars, not as nothing", async () => {
+    mockApi.on("get", "/compliance/overview", { compliance_scores: { gdpr: 90, custom_reg: 70 } });
+    renderChart(chart({ source: "compliance_overview", series: "scores", chart: "radar" }));
+    await screen.findByTestId("echart");
+    expect(screen.queryByText(tc("emptyStates.noData"))).toBeNull();
+    expect(echart.last!.option).not.toHaveProperty("radar");
+    expect(series().type).toBe("bar");
+    expect(series().data.map((d: { value: number }) => d.value).sort()).toEqual([70, 90]);
+  });
+});
+
+describe("ChartWidget — bubble", () => {
+  const QUERY = {
+    card_type: "Application",
+    group_by: "card",
+    metric: "sum",
+    metric_field: "costTotalAnnual",
+    group_by_2: "subtype",
+  };
+  const PATH =
+    "/dashboards/points?card_type=Application&group_by=card&group_by_2=subtype&metric=sum" +
+    "&metric_field=costTotalAnnual&y=%40data_quality&size=vendorScore&top=50";
+  const ANSWER = {
+    dimension_2: "subtype",
+    points: [
+      { card: "app-1", x: 1200, y: 80, size: 9, color: "businessApplication" },
+      { card: "app-2", x: 300, y: 35, size: 1, color: "microservice" },
+      { card: "app-3", x: 50, y: 60, size: 4, color: "businessApplication" },
+    ],
+    labels: { "app-1": "CRM", "app-2": "Billing", "app-3": "Portal" },
+    total: 7,
+    folded: { top: 50, cards: 4 },
+    fiscal_year: 2026,
+    fiscal_year_start: 1,
+  };
+  const bubble = (over: Record<string, unknown> = {}) =>
+    chart({ query: QUERY, chart: "bubble", y_field: "@data_quality", size_field: "vendorScore", max: 50, drill: true, ...over }, "Portfolio");
+
+  it("plots the cards on their two measures, named axes, coloured by the colour dimension", async () => {
+    mockApi.on("get", PATH, ANSWER);
+    renderChart(bubble());
+    await screen.findByTestId("echart");
+    expect(mockApi.callsOf("get", "/dashboards/points*")).toHaveLength(1);
+    const o = echart.last!.option;
+    expect(o.xAxis.name).toBe("Total Annual Cost");
+    expect(o.yAxis.name).toBe(tc("dashboard.query.measure.data_quality"));
+    // The data quality is a rate: its axis runs 0–100; the cost gets a nice ceiling.
+    expect(o.yAxis).toMatchObject({ min: 0, max: 100 });
+    expect(o.xAxis).toMatchObject({ min: 0, max: 2000 });
+    // The colour series, then the dividers' own unnamed series, kept off the legend.
+    expect(o.series.map((s: any) => s.name)).toEqual(["Business Application", "Microservice", undefined]);
+    expect(o.legend.data).toEqual(["Business Application", "Microservice"]);
+    expect(o.series[0].itemStyle.color).toBe(CHART_CATEGORICAL.light[0]);
+    expect(o.series[1].itemStyle.color).toBe(CHART_CATEGORICAL.light[1]);
+    expect(o.series[0].data.map((d: any) => d.name)).toEqual(["CRM", "Portal"]);
+    expect(o.series[0].data[0]).toMatchObject({ card: "app-1", value: [1200, 80, 9], symbolSize: 40 });
+    expect(o.series[0].cursor).toBe("pointer");
+    expect(o.series[2].markLine.data).toEqual([{ xAxis: 1000 }, { yAxis: 50 }]);
+    expect(o.series[0]).not.toHaveProperty("markLine");
+    expect(o.tooltip.formatter({ name: "CRM", value: [1200, 80, 9] })).toContain("Vendor Score: 9");
+  });
+
+  it("opens the card a bubble is", async () => {
+    mockApi.on("get", PATH, ANSWER);
+    renderChart(bubble());
+    await screen.findByTestId("echart");
+    click({ card: "app-1" });
+    expect(await screen.findByText("card page")).toBeInTheDocument();
+  });
+
+  it("opens nothing with drill off, or from a click that names no card", async () => {
+    mockApi.on("get", PATH, ANSWER);
+    const { unmount } = renderChart(bubble({ drill: false }));
+    await screen.findByTestId("echart");
+    expect(series().cursor).toBe("default");
+    click({ card: "app-1" });
+    expect(screen.queryByText("card page")).toBeNull();
+    unmount();
+    renderChart(bubble());
+    await screen.findByTestId("echart");
+    click({ key: "app-1" });
+    click(undefined);
+    expect(screen.queryByText("card page")).toBeNull();
+  });
+
+  it("says how many cards the limit left out, with the fiscal year a cost counts", async () => {
+    mockApi.on("get", PATH, ANSWER);
+    renderChart(bubble());
+    const caption = await screen.findByTestId("chart-caption");
+    expect(caption).toHaveTextContent("Showing the 50 largest cards; 4 more are not shown");
+    expect(caption).toHaveTextContent("Costs counted for FY 2026 · Showing the 50 largest cards");
+  });
+
+  it("draws one series in the card type's colour without a colour dimension or size", async () => {
+    const query = { card_type: "Application", group_by: "card", metric: "sum", metric_field: "vendorScore" };
+    mockApi.on(
+      "get",
+      "/dashboards/points?card_type=Application&group_by=card&metric=sum&metric_field=vendorScore&y=coverage&top=100",
+      {
+        dimension_2: null,
+        points: [{ card: "app-1", x: 3, y: 40, size: null, color: null }],
+        labels: { "app-1": "CRM" },
+        total: 1,
+      },
+    );
+    renderChart(chart({ query, chart: "bubble", y_field: "coverage" }));
+    await screen.findByTestId("echart");
+    const o = echart.last!.option;
+    // One series of bubbles, and the dividers' own.
+    expect(o.series).toHaveLength(2);
+    expect(o.series[1]).toMatchObject({ data: [], silent: true });
+    expect(o.series[1].markLine.data).toEqual([{ xAxis: 2.5 }, { yAxis: 50 }]);
+    expect(o.series[0].itemStyle.color).toBe(APPLICATION_TYPE.color);
+    expect(o.series[0].data[0].symbolSize).toBe(14);
+    expect(o.legend).toBeUndefined();
+    // A percentage field is a rate too.
+    expect(o.yAxis.max).toBe(100);
+    expect(o.xAxis.max).toBe(5);
+    expect(screen.queryByTestId("chart-caption")).toBeNull();
+  });
+
+  it("says when no card has both measures, and asks nothing without a Y measure", async () => {
+    mockApi.on("get", PATH, { dimension_2: "subtype", points: [], labels: {}, total: 0 });
+    const { unmount } = renderChart(bubble());
+    expect(await screen.findByText(tc("dashboard.chart.noPoints"))).toBeInTheDocument();
+    unmount();
+    mockApi.reset();
+    renderChart(bubble({ y_field: undefined }));
+    expect(await screen.findByText(tc("dashboard.chart.noPoints"))).toBeInTheDocument();
+    expect(mockApi.callsOf("get")).toEqual([]);
+  });
+
+  it("says what the server refused", async () => {
+    mockApi.fail("get", PATH, 403, { code: "points_color_dimension" });
+    renderChart(bubble());
+    expect(await screen.findByRole("alert")).toHaveTextContent(tc("dashboard.config.problem.pointsColorDimension"));
+  });
+  it.each(["success", "failure"])("discards the previous points while a changed query is pending, then handles %s", async (outcome) => {
+    mockApi.on("get", PATH, ANSWER);
+    let resolve!: (value: DashboardPointsResult) => void;
+    let reject!: (reason: Error) => void;
+    const pending = new Promise<DashboardPointsResult>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    const nextPath = PATH.replace("y=%40data_quality", "y=coverage");
+    mockApi.on("get", nextPath, () => pending);
+    function Harness() {
+      const [y, setY] = useState("@data_quality");
+      return (
+        <>
+          <button type="button" onClick={() => setY("coverage")}>Change measure</button>
+          <ChartWidget widget={bubble({ y_field: y })} />
+        </>
+      );
+    }
+    const { user } = renderWithProviders(<Harness />);
+    await screen.findByTestId("echart");
+    await user.click(screen.getByRole("button", { name: "Change measure" }));
+    expect(screen.queryByTestId("echart")).toBeNull();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    await act(async () => {
+      if (outcome === "failure") reject(new Error("New points unavailable"));
+      else resolve({
+        ...ANSWER,
+        points: [{ card: "new-app", x: 0, y: 0, size: 0, color: "businessApplication" }],
+        labels: { "new-app": "New application" },
+      });
+    });
+    if (outcome === "failure") {
+      expect(await screen.findByRole("alert")).toHaveTextContent("New points unavailable");
+      expect(screen.queryByTestId("echart")).toBeNull();
+    } else {
+      await screen.findByTestId("echart");
+      expect(echart.last!.option.yAxis.name).toBe("Test Coverage");
+      expect(series().data.map((d: { card: string }) => d.card)).toEqual(["new-app"]);
+    }
+  });
+});
+
+
+describe("calendar widget", () => {
+  const answer = { dimension: "date", dimension_2: null, rows: [{ key: "2026-12-14", value: 0 }, { key: "2026-12-15", value: 2 }], total: 2, days: 92 };
+  it("draws the complete empty window and distinct total without drill-through", async () => {
+    const rows = Array.from({ length: 92 }, (_, i) => ({ key: new Date(Date.UTC(2026, 8, 18 + i)).toLocaleDateString("sv-SE", { timeZone: "UTC" }), value: 0 }));
+    mockApi.on("get", "/dashboards/calendar", { ...answer, rows, total: 0 });
+    renderChart(chart({ chart: "calendar", query: {}, drill: true }));
+    await screen.findByTestId("echart");
+    expect(series().data).toHaveLength(92);
+    expect(echart.last!.onClick).toBeUndefined();
+    expect(screen.getByTestId("chart-caption")).toHaveTextContent(tc("dashboard.chart.calendarTotal", { count: 0 }));
+  });
+  it("clears old data during a type change and ignores an earlier pending reply", async () => {
+    let resolveOld!: (value: typeof answer) => void;
+    let resolveNew!: (value: typeof answer) => void;
+    mockApi.on("get", "/dashboards/calendar", answer);
+    mockApi.on("get", "/dashboards/calendar?card_type=Application", () => new Promise<typeof answer>((resolve) => { resolveOld = resolve; }));
+    mockApi.on("get", "/dashboards/calendar?card_type=ITComponent", () => new Promise<typeof answer>((resolve) => { resolveNew = resolve; }));
+    function Harness() {
+      const [type, setType] = useState<string | undefined>();
+      return <><button type="button" onClick={() => setType("Application")}>Application</button><button type="button" onClick={() => setType("ITComponent")}>IT Component</button><ChartWidget widget={chart({ chart: "calendar", query: { card_type: type } })} /></>;
+    }
+    const { user } = renderWithProviders(<Harness />);
+    await screen.findByTestId("echart");
+    await user.click(screen.getByRole("button", { name: "Application" }));
+    expect(screen.queryByTestId("echart")).toBeNull();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "IT Component" }));
+    await act(async () => resolveNew({ ...answer, rows: [{ key: "2026-12-16", value: 3 }], total: 3 }));
+    await screen.findByTestId("echart");
+    await act(async () => resolveOld(answer));
+    expect(echart.last!.option.calendar.range).toEqual(["2026-12-16", "2026-12-16"]);
+    expect(screen.getByTestId("chart-caption")).toHaveTextContent(tc("dashboard.chart.calendarTotal", { count: 3 }));
   });
 });

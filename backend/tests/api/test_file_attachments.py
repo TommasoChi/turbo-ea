@@ -11,8 +11,10 @@ import pytest
 from sqlalchemy import select
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
+from app.models.card_type import CardType
 from app.models.event import Event
 from app.services.attachment_validation import MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB
+from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -578,6 +580,53 @@ class TestDownloadFile:
             headers=auth_headers(viewer),
         )
         assert resp.status_code == 200
+
+    @pytest.mark.parametrize("revocation", ["permission", "type", "subtype"])
+    async def test_reopening_rechecks_access_with_uploads_disabled(
+        self, client, db, file_env, revocation
+    ):
+        admin = file_env["admin"]
+        viewer = file_env["viewer"]
+        card = file_env["card"]
+        card.subtype = "private"
+        await db.flush()
+        attachment_id = await _upload(client, admin, card)
+        path = f"/api/v1/file-attachments/{attachment_id}/download"
+        headers = auth_headers(viewer)
+        toggle = await client.patch(
+            "/api/v1/settings/file-uploads-enabled",
+            json={"enabled": False},
+            headers=auth_headers(admin),
+        )
+        assert toggle.status_code == 200
+        first = await client.get(path, headers=headers)
+        assert first.status_code == 200
+        assert first.content == PDF
+
+        if revocation == "permission":
+            changed = await client.patch(
+                "/api/v1/roles/viewer",
+                json={"permissions": {**VIEWER_PERMISSIONS, "documents.view": False}},
+                headers=auth_headers(admin),
+            )
+            assert changed.status_code == 200, changed.text
+            expected_status = 403
+        else:
+            card_type = await db.scalar(select(CardType).where(CardType.key == card.type))
+            cell = False if revocation == "type" else {"value": False, "subtypes": ["private"]}
+            card_type.role_permissions = {"viewer": {"inventory.view": cell}}
+            await db.flush()
+            PermissionService.invalidate_type_permission_cache()
+            expected_status = 404
+
+        reopened = await client.get(path, headers=headers)
+        assert reopened.status_code == expected_status
+        assert PDF not in reopened.content
+        listed = await client.get(f"/api/v1/cards/{card.id}/file-attachments", headers=headers)
+        assert listed.status_code == expected_status
+        still_authorized = await client.get(path, headers=auth_headers(admin))
+        assert still_authorized.status_code == 200
+        assert still_authorized.content == PDF
 
     async def test_download_serves_the_canonical_mime(self, client, db, file_env):
         """What is stored is what is served — and always as an attachment."""

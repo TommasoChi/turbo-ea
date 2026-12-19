@@ -25,6 +25,7 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import APP_VERSION
@@ -44,13 +45,16 @@ NOTIFICATION_TYPE = "app_updated"
 
 
 async def _get_or_create_row(db: AsyncSession) -> AppSettings:
-    result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
-    row = result.scalar_one_or_none()
-    if row is None:
-        row = AppSettings(id="default", email_settings={}, general_settings={})
-        db.add(row)
-        await db.flush()
-    return row
+    # Serialize the decision with other announcements and the one-shot DQ rescore.
+    # An identity cached before the wait may lack their committed markers.
+    await db.execute(insert(AppSettings).values(id="default").on_conflict_do_nothing())
+    result = await db.execute(
+        select(AppSettings)
+        .where(AppSettings.id == "default")
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one()
 
 
 def _store(row: AppSettings, **values: str | None) -> None:

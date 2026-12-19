@@ -400,12 +400,14 @@ _NGINX_PINNED_RE = re.compile(r"^nginx:(\d+)\.(\d+)\.(\d+)-alpine$")
 # TLS 1.3 with ``ssl_early_data``), fixed in 1.30.8 and 1.31.10, which moved
 # both floors. Neither nginx config here turns ``ssl_early_data`` on.
 #
-# On 2026-12-09 nginx.org published CVE-2026-137663 (use-after-free discarding
-# a request body), CVE-2026-141128 (TLS 1.3 keepalive segfault),
-# CVE-2026-141132 (``underscores_in_headers`` buffer overflow),
-# CVE-2026-141133 (``$document_root`` memory disclosure), CVE-2026-141135
-# (HTTP/3 with OCSP use-after-free) and CVE-2026-141138 (mp4 module buffer
-# overflow), fixed in 1.30.9 and 1.31.11, which moved both floors again.
+# On 2026-12-09 nginx.org published CVE-2026-137663 (use-after-free when a
+# subrequest is created while discarding a request body), CVE-2026-141128
+# (TLS 1.3 keepalive segfault with a pending write), CVE-2026-141132
+# (``underscores_in_headers`` buffer overflow proxying to FastCGI, SCGI or
+# uwsgi), CVE-2026-141133 (memory disclosure via ``$document_root`` when
+# ``root`` / ``alias`` use variables), CVE-2026-141135 (HTTP/3 use-after-free
+# with OCSP) and CVE-2026-141138 (``ngx_http_mp4_module`` buffer overflow),
+# fixed in 1.30.9 and 1.31.11, which moved both floors.
 _NGINX_FIRST_FIXED = {(1, 30): 9, (1, 31): 11}
 
 

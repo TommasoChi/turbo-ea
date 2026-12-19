@@ -37,7 +37,9 @@ async def test_fresh_install_uses_reviewed_defaults_and_preserves_alternatives(d
     }
     for (type_key, subtype_key), element in expected.items():
         assert resolve_ldv_shape(type_key, subtype_key, scopes).element_type == element
-    rows = (await db.scalars(select(EnterpriseObjectCardMapping))).all()
+    rows = (
+        await db.scalars(select(EnterpriseObjectCardMapping).filter_by(archimate_version="3.2"))
+    ).all()
     assert {(r.enterprise_object_key, r.card_type_key, r.card_subtype_key) for r in rows} >= {
         ("Grouping", "Platform", None),
         ("BusinessActor", "Organization", None),
@@ -57,7 +59,9 @@ async def test_fresh_install_uses_reviewed_defaults_and_preserves_alternatives(d
 
 async def test_subtypes_without_a_factory_override_inherit_parent_changes(db):
     await seed.seed_metamodel(db)
-    rows = (await db.scalars(select(EnterpriseObjectCardMapping))).all()
+    rows = (
+        await db.scalars(select(EnterpriseObjectCardMapping).filter_by(archimate_version="3.2"))
+    ).all()
     application = next(r for r in rows if r.card_type_key == "Application")
     application.enterprise_object_key = "ApplicationService"
     await db.flush()
@@ -71,7 +75,9 @@ async def test_subtypes_without_a_factory_override_inherit_parent_changes(db):
 
 async def test_restart_preserves_changed_and_cleared_preferences(db):
     await seed.seed_metamodel(db)
-    rows = (await db.scalars(select(EnterpriseObjectCardMapping))).all()
+    rows = (
+        await db.scalars(select(EnterpriseObjectCardMapping).filter_by(archimate_version="3.2"))
+    ).all()
     platform = next(
         r
         for r in rows
@@ -95,8 +101,10 @@ async def test_restart_preserves_changed_and_cleared_preferences(db):
 
 async def test_deleted_subtype_mapping_inherits_changed_parent_after_restart(db):
     await seed.seed_metamodel(db)
-    platform = select(EnterpriseObjectCardMapping).where(
-        EnterpriseObjectCardMapping.card_type_key == "Platform"
+    platform = (
+        select(EnterpriseObjectCardMapping)
+        .filter_by(archimate_version="3.2")
+        .where(EnterpriseObjectCardMapping.card_type_key == "Platform")
     )
     technical = platform.where(EnterpriseObjectCardMapping.card_subtype_key == "technical")
     await db.delete((await db.scalars(technical)).one())
@@ -124,13 +132,17 @@ async def test_existing_factory_install_keeps_legacy_mappings_and_no_preference(
         await seed.seed_metamodel(db)
     before = {
         (r.enterprise_object_key, r.card_type_key, r.card_subtype_key, r.is_ldv_default)
-        for r in await db.scalars(select(EnterpriseObjectCardMapping))
+        for r in await db.scalars(
+            select(EnterpriseObjectCardMapping).filter_by(archimate_version="3.2")
+        )
     }
     assert before and not any(r[3] for r in before)
     await seed.seed_metamodel(db)
     after = {
         (r.enterprise_object_key, r.card_type_key, r.card_subtype_key, r.is_ldv_default)
-        for r in await db.scalars(select(EnterpriseObjectCardMapping))
+        for r in await db.scalars(
+            select(EnterpriseObjectCardMapping).filter_by(archimate_version="3.2")
+        )
     }
     assert after == before
 
@@ -140,6 +152,8 @@ async def test_existing_type_without_mapping_markers_is_not_a_fresh_install(db):
 
     await create_card_type(db, key="CustomExisting")
     await seed.seed_metamodel(db)
-    rows = (await db.scalars(select(EnterpriseObjectCardMapping))).all()
+    rows = (
+        await db.scalars(select(EnterpriseObjectCardMapping).filter_by(archimate_version="3.2"))
+    ).all()
     assert rows and not any(r.is_ldv_default for r in rows)
     assert not any(r.card_type_key == "CustomExisting" for r in rows)

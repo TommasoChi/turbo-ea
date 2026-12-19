@@ -30,6 +30,9 @@ CARD_IDS_CHUNK = 200
 # case, so a mutated spelling of the literal could never fail a test.
 _CONTENT_TYPE = "content-type"
 
+# Error diagnostics have their own budget, independent of the requested file size.
+_MAX_ERROR_BODY_BYTES = 8192
+
 
 def chunked[T](items: Sequence[T], size: int) -> list[list[T]]:
     """Split ``items`` into consecutive lists of at most ``size``."""
@@ -69,6 +72,14 @@ class RefreshUnavailableError(Exception):
     """The backend could not be asked to refresh a JWT (unreachable, or a 5xx).
 
     Distinct from a refusal: the session behind the token is still good."""
+
+
+class ResponseTooLargeError(Exception):
+    """A download was stopped because it passed the caller's ``max_bytes``."""
+
+    def __init__(self, max_bytes: int) -> None:
+        super().__init__(f"The response is larger than {max_bytes} bytes.")
+        self.max_bytes = max_bytes
 
 
 class TurboEAClient:
@@ -182,21 +193,46 @@ class TurboEAClient:
         """POST a single file as multipart/form-data."""
         return await self.post_multipart(path, file=(filename, content, mime), field=field)
 
-    async def get_bytes(self, path: str, params: dict | None = None) -> tuple[bytes, str]:
+    async def get_bytes(
+        self, path: str, params: dict | None = None, max_bytes: int | None = None
+    ) -> tuple[bytes, str]:
         """GET a binary artefact, returning ``(content, content_type)``.
 
-        ``get()`` JSON-decodes, which is wrong for the image endpoints. The
-        content type comes back with the bytes so a caller needs no second
-        request to learn what it received.
+        ``get()`` JSON-decodes, which is wrong for the image and file
+        endpoints. The content type comes back with the bytes so a caller
+        needs no second request to learn what it received.
+
+        The body is read as a stream, and with ``max_bytes`` the read stops
+        with ``ResponseTooLargeError`` at the first byte past it, so a caller
+        that will refuse a large answer never holds one.
         """
+        method = "GET"  # pragma: no mutate, httpx upper-cases the method: "get" sends GET too
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.get(
+            async with client.stream(
+                method,
                 f"{self._base}{path}",
                 headers=self._headers(),
                 params=params,
-            )
-            _raise_for_status_with_detail(resp)
-            return resp.content, resp.headers.get(_CONTENT_TYPE, "").split(";")[0].strip()
+            ) as resp:
+                chunks: list[bytes] = []
+                received = 0
+                limit = max_bytes if resp.is_success else _MAX_ERROR_BODY_BYTES
+                async for chunk in resp.aiter_bytes():
+                    received += len(chunk)
+                    if limit is not None and received > limit:
+                        # Keep the HTTP refusal, but never expose an incomplete error body.
+                        resp.raise_for_status()
+                        raise ResponseTooLargeError(limit)
+                    chunks.append(chunk)
+                content = b"".join(chunks)
+                if not resp.is_success:
+                    diagnostic = httpx.Response(
+                        resp.status_code, content=content, request=resp.request
+                    )
+                    # Bytes are already decoded; attach headers after construction.
+                    diagnostic.headers = resp.headers
+                    _raise_for_status_with_detail(diagnostic)
+                return content, resp.headers.get(_CONTENT_TYPE, "").split(";")[0].strip()
 
     async def put(self, path: str, json: dict | None = None) -> dict | list:
         async with httpx.AsyncClient(timeout=30.0) as client:

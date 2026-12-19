@@ -140,6 +140,7 @@ const PERMS = {
 };
 
 const CARD = {
+  approval_actions: ["approve", "reject", "reset"],
   id: "c1",
   name: "CRM",
   type: "Application",

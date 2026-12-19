@@ -139,6 +139,7 @@ const PERMS = {
 };
 
 const CARD = {
+  approval_actions: ["approve", "reject", "reset"],
   id: "c1",
   name: "CRM",
   type: "Application",
@@ -152,7 +153,7 @@ const CARD = {
 } as unknown as Card;
 const C2 = { ...CARD, id: "c2", name: "ERP", reference: "APP-0008" } as unknown as Card;
 
-const BLOCKED = "Cannot approve — missing mandatory items";
+const BLOCKED = "Cannot approve yet";
 
 function blocked() {
   return new ApiError("blocked", 400, {
@@ -219,6 +220,23 @@ describe("CardDetail — mandatory items blocking approval", () => {
 });
 
 describe("CardDetail — a failed subtype save", () => {
+  it("discards a late subtype response before approving the next card", async () => {
+    let finish!: (card: Card) => void;
+    mockApi.on("patch", "/cards/c1", () => new Promise<Card>((resolve) => { finish = resolve; }));
+    mockApi.on("post", "/cards/c2/approval-status?action=approve", {});
+    const { user } = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Change subtype" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Microservice" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByText("go-c2"));
+    await screen.findByRole("heading", { name: "ERP" });
+    await act(async () => finish({ ...CARD, subtype: "microservice" }));
+    expect(screen.getByRole("heading", { name: "ERP" })).toBeInTheDocument();
+    await user.click(screen.getByText("approval-approve"));
+    expect(mockApi.callsOf("post").map((c) => c.path)).toEqual(["/cards/c2/approval-status?action=approve"]);
+  });
+
+
   it("keeps the card on screen and shows the error beside it", async () => {
     mockApi.fail("patch", "/cards/c1", 500);
     const { user } = renderPage();
@@ -299,7 +317,7 @@ describe("CardDetail — the verb of a missing mandatory relation", () => {
   });
 
   it("is said in the user's language, from the end the card sits on", async () => {
-    withMetamodel([APP, ITC], [USES, SUPPLIES]);
+    withMetamodel([APP, ITC, makeCardType({ key: "Provider", label: "Provider" })], [USES, SUPPLIES]);
     mockApi.on("post", /^\/cards\/c1\/approval-status/, () => {
       // The backend names the verb in its own (untranslated) words.
       throw new ApiError("blocked", 400, {

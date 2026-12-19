@@ -80,6 +80,30 @@ Las fichas pueden pasar por un ciclo de aprobación:
 
 Cuando una ficha aprobada es editada, su estado cambia automáticamente a **Roto** para indicar que necesita re-revisión. Archivar la ficha principal produce el mismo efecto en las fichas hijas aprobadas que se desplazan en la jerarquía. Se notifica a todas las personas con un rol de parte interesada en la ficha — salvo a quien realizó el cambio — y el cambio queda registrado en la pestaña **Historial** de la ficha. Una acción que rompe varias fichas, como una edición masiva, envía a cada persona un único resumen en lugar de una notificación por ficha.
 
+**¿Quién puede aprobar?** Un administrador o un responsable efectivo con permiso de aprobación puede aprobar una ficha que pueda leer. El responsable de una organización solo puede aprobarla; rechazarla o devolverla a borrador requiere un administrador. Otros aprobadores predeterminados dependen del tipo.
+
+| Ficha | Aprobador adicional |
+| --- | --- |
+| Application o IT Component | Technical Application Owner o Technical Component Owner asignado |
+| Initiative | Director de proyecto asignado directamente |
+| Business Process o Business Context de subtipo Process o Value Stream | BPM Admin |
+| Business Context de subtipo Customer Journey o Business Product (Service) | Business Owner asignado |
+
+El menú muestra las acciones disponibles para usted. Cumplir los requisitos no concede permisos de aprobación.
+
+#### Qué puede bloquear la aprobación { #what-can-block-approval }
+
+Una ficha solo puede aprobarse cuando está lo bastante completa para su tipo de ficha:
+
+- Las **relaciones obligatorias** y los **grupos de etiquetas obligatorios** deben estar siempre presentes. Una relación planificada cumple una relación obligatoria; una finalizada, solo en una ficha que haya llegado ella misma a su Fin de Vida (consulte [Cuándo se aplica una relación](#when-a-relation-applies)).
+- Cuando su administrador las ha activado para el tipo de ficha (consulte [Requisitos de aprobación](../admin/metamodel.md#approval-requirements)), todos los **campos obligatorios** deben estar completos y la **puntuación de calidad de datos** debe alcanzar un porcentaje mínimo.
+
+Si falta algo, **Aprobar** se desactiva y el menú indica relaciones, grupos de etiquetas, campos obligatorios o puntos de calidad que faltan. Cada entrada lleva al lugar correspondiente. Al cumplir los requisitos, los usuarios autorizados pueden aprobar. **Rechazar** y **Restablecer a borrador** no comprueban la integridad, pero cada acción sigue requiriendo permiso.
+
+Cuando el tipo de ficha tiene una puntuación mínima y la ficha está por debajo, el [desglose de la calidad de datos](#encabezado-de-la-ficha) muestra una línea adicional que indica qué requiere la aprobación y cuántos puntos faltan todavía (por ejemplo *La aprobación requiere 70% (faltan 12 puntos)*).
+
+Estos requisitos solo se comprueban en el momento de aprobar. Una ficha aprobada sigue aprobada si su puntuación baja después o si su administrador endurece los requisitos. Editar una ficha aprobada sigue cambiándola a **Roto**, como se describe arriba, y entonces debe cumplir los requisitos para volver a aprobarse.
+
 ## Pestaña Detalle (Principal)
 
 La pestaña de detalle está organizada en **secciones** que pueden ser reordenadas y configuradas por un administrador para cada tipo de ficha (consulte [Editor de Disposición de Fichas](../admin/metamodel.es.md#editor-de-disposicion-de-fichas)).
@@ -218,13 +242,15 @@ Una relación puede tener su propio **ciclo de vida**: las mismas cinco fases qu
 - **Hasta**: una relación vigente cuya fecha de **Fin de Vida** aún está por llegar muestra *Hasta …* con esa fecha.
 - **Finalizada**: cuando llega la fecha de **Fin de Vida**, la relación ha finalizado. Las relaciones finalizadas siguen registradas pero se ocultan: cada grupo ofrece **Mostrar finalizadas (N)** para listarlas, con una etiqueta *Finalizada el …*.
 
-Solo cuentan las relaciones **vigentes hoy**. Una relación planificada o finalizada no cuenta en los informes, el indicador de huérfana, los paneles, los campos calculados ni la puntuación de calidad de datos, y una relación obligatoria que solo tiene relaciones planificadas o finalizadas sigue marcándose como ausente; el grupo lo indica. El recuento junto al título de la sección también cuenta solo las relaciones vigentes. Nada se recalcula a mano: cuando llega la fecha de inicio o de fin de una relación, las fichas de ambos extremos se actualizan durante la noche.
+Los informes, el indicador de huérfana, los paneles, los campos calculados y el recuento junto al título de la sección solo cuentan las relaciones **vigentes hoy**. Una relación obligatoria es la excepción: la cumple una relación vigente **o planificada**, de modo que una relación planificada no bloquea la aprobación y cuenta en la puntuación de calidad de datos para esa relación obligatoria. En una ficha que ha llegado ella misma a su Fin de Vida, una relación finalizada también cumple la relación obligatoria: su historial es el registro completo. En una ficha todavía en uso, una relación obligatoria cuyas relaciones han finalizado todas se marca como ausente; el grupo lo indica. Nada se recalcula a mano: cuando llega la fecha de inicio o de fin de una relación, las fichas de ambos extremos se actualizan durante la noche, al igual que una ficha cuya propia fecha de Fin de Vida llega.
 
 Las fechas de una relación se muestran vengan de donde vengan —una importación de LeanIX, una transferencia de espacio de trabajo, la API, un asistente de IA o una extensión— aunque el tipo de relación no ofrezca el reloj. Un par de fichas tiene una relación por tipo de relación, así que una relación tiene un único periodo: una organización que deja de usar una aplicación y la adopta de nuevo más tarde no puede representarse como dos periodos en la misma relación. Los cambios en las fechas de una relación aparecen en la pestaña **Historial** de ambas fichas, bajo la relación a la que pertenecen. Para ver las relaciones con fechas de una ficha en un eje temporal, abra su sección de **Ciclo de vida** (véase [Sección de Ciclo de Vida](#lifecycle-section)) o el [Informe de Ciclo de Vida](reports.md#lifecycle-report), que lista bajo cada ficha sus relaciones con fechas.
 
 ### Sección de Dependencias
 
 Una [Layered Dependency View](reports.md) de la ficha y de todo lo que está a un salto de distancia, agrupado en las cuatro capas de arquitectura. Mayús-clic en una ficha para volver a centrar la vista y recorrer el panorama sin salir de la página.
+
+Elija Estándar, Studio 3.2 cuando esté habilitado o Draw.io 4.0 en las [opciones de vista](reports.md#archimate-notation). Puede crear un diagrama desde la vista actual. Studio requiere la vista detallada.
 
 El icono **abrir en una pestaña nueva** de la barra de herramientas abre el [informe de dependencias](reports.md) completo en una pestaña nueva, centrado en la ficha en la que la vista esté centrada en ese momento — es decir, la ficha a la que ha navegado, no necesariamente la de partida. Útil cuando necesita lo que el informe añade alrededor de la misma imagen: el viaje en el tiempo, las marcas de transición, la vista de tabla y guardar la vista como informe.
 
@@ -243,6 +269,17 @@ La pestaña de **Recursos** consolida todos los materiales de apoyo de una ficha
 - **Archivos Adjuntos** — Cargue y gestione archivos (documentos, hojas de cálculo, presentaciones, archivos OpenDocument y de Office heredados, imágenes, archivos comprimidos, mensajes de Outlook y correo electrónico, CSV, Markdown, JSON y XML: hasta 20 MB). Al cargar, seleccione una **categoría de documento** entre: Arquitectura, Seguridad, Compliance, Operaciones, Notas de Reunión, Diseño u Otro. La categoría aparece como un chip junto a cada archivo. Use el icono de reemplazo junto a un archivo para cargar una nueva versión en su lugar (la entrada pasa a fecharse y atribuirse como una carga nueva, y la versión anterior solo se conserva en la pestaña Historial de la tarjeta) y el icono de lápiz para renombrarlo o cambiar su categoría; la extensión debe mantenerse.
 - **Enlaces de Documentos** — Referencias de documentos basadas en URL. Al agregar un enlace, seleccione un **tipo de enlace** entre: Documentación, Seguridad, Compliance, Arquitectura, Operaciones, Soporte u Otro. El tipo de enlace aparece como un chip junto a cada enlace, y el icono cambia según el tipo seleccionado. Use el icono de lápiz junto a un enlace para cambiar su nombre, URL o tipo de enlace; la URL debe comenzar por `http://`, `https://` o `mailto:`, y cada cambio queda registrado en la pestaña Historial de la tarjeta.
 - **Diagramas** — Vincule [diagramas](diagrams.es.md) existentes a esta ficha. Los diagramas vinculados se muestran como vistas previas en miniatura que puede hacer clic para abrir en el editor de diagramas. Use el botón **Vincular Diagrama** para buscar y adjuntar un diagrama existente, o haga clic en el icono de desvincular para eliminar la asociación. También se listan los [diagramas ArchiMate](archimate.es.md) que hacen referencia a la ficha mediante uno de sus elementos, marcados como **ArchiMate**, y se abren en el Architecture Studio; sus vínculos proceden del modelo, por lo que aquí no se pueden vincular ni desvincular, y solo ve los de las capas que puede ver.
+
+#### Vista previa de archivos {: #file-preview }
+
+Haga clic en el nombre de un archivo, o en el icono de ojo junto a él, para verlo sin descargarlo. La vista previa se abre en un cuadro de diálogo con un botón **Descargar**:
+
+- **Imágenes** — PNG, JPEG, GIF, WebP y SVG.
+- **PDF** — todas las páginas en una vista con desplazamiento, con acercar, alejar y **Ajustar al ancho**. Los PDF protegidos con contraseña y los PDF de más de 300 páginas solo están disponibles para descargar.
+- **Texto** — TXT, Markdown, JSON y XML, mostrados tal como están escritos (el Markdown no se interpreta; el JSON se vuelve a sangrar). De un archivo largo solo se muestra el primer megabyte.
+- **Hojas de cálculo** — CSV, XLSX, XLS y ODS como una cuadrícula de solo lectura, una pestaña por hoja, limitada a las primeras 1000 filas y 100 columnas de cada hoja. El navegador carga una hoja a la vez. Si un libro tiene más de 64 hojas, tarda más de 10 segundos en abrirse o supera los límites de la vista previa, aún puedes descargar el archivo original.
+
+Cualquier otro formato — Word, PowerPoint, texto OpenDocument, archivos comprimidos, mensajes de correo — no tiene icono de ojo, y al hacer clic en su nombre se descarga. Una vista previa requiere el mismo permiso que una descarga, y el archivo nunca sale de Turbo EA: se dibuja en su navegador.
 
 ### Sección EOL
 

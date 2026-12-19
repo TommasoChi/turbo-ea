@@ -33,6 +33,10 @@ const base: ConfigDraft = {
   relationPresence: { rt: null, has: true },
   sparkline: false,
   secondary: "",
+  yField: "",
+  sizeField: "",
+  locationField: "",
+  beneath: "",
 };
 
 const w = (type: "kpi" | "chart", config: Record<string, unknown>): DashboardWidget => ({
@@ -97,6 +101,9 @@ describe("SourceForm", () => {
     expect(kinds).toContain(tc("dashboard.query.chart.bar"));
     expect(kinds).not.toContain(tc("dashboard.query.chart.gauge"));
     expect(kinds).not.toContain(tc("dashboard.query.chart.stacked_column"));
+    expect(kinds).not.toContain(tc("dashboard.query.chart.stacked_bar"));
+    expect(kinds).toContain(tc("dashboard.query.chart.radar"));
+    expect(kinds).toContain(tc("dashboard.query.chart.area"));
     await user.click(within(listbox).getByRole("option", { name: tc("dashboard.query.chart.bar") }));
     await waitFor(() => expect(last().chart).toBe("bar"));
   });

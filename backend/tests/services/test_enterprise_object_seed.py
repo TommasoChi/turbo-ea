@@ -17,7 +17,8 @@ _OTHER_SECTION_KEYS = ("Grouping", "Location", "AndJunction", "OrJunction")
 async def _mapping_rows_for(db, enterprise_object_key: str):
     result = await db.execute(
         select(EnterpriseObjectCardMapping).where(
-            EnterpriseObjectCardMapping.enterprise_object_key == enterprise_object_key
+            EnterpriseObjectCardMapping.archimate_version == "3.2",
+            EnterpriseObjectCardMapping.enterprise_object_key == enterprise_object_key,
         )
     )
     return result.scalars().all()
@@ -142,6 +143,7 @@ async def test_native_default_exists_without_changing_legacy_type_mapping(db):
     await seed.seed_metamodel(db)
     result = await db.execute(
         select(EnterpriseObjectCardMapping).where(
+            EnterpriseObjectCardMapping.archimate_version == "3.2",
             EnterpriseObjectCardMapping.card_type_key == "BusinessContext",
             EnterpriseObjectCardMapping.card_subtype_key.is_(None),
         )
@@ -155,7 +157,11 @@ async def test_native_default_exists_without_changing_legacy_type_mapping(db):
 async def test_card_mappings_seed_is_idempotent(db):
     await seed.seed_metamodel(db)
     await seed.seed_metamodel(db)
-    result = await db.execute(select(func.count()).select_from(EnterpriseObjectCardMapping))
+    result = await db.execute(
+        select(func.count())
+        .select_from(EnterpriseObjectCardMapping)
+        .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
+    )
     expected = {
         (element, key, None)
         for defaults in (dm.CARD_TYPE_DEFAULTS, dm.LDV_CARD_TYPE_DEFAULTS)
@@ -228,6 +234,7 @@ async def test_new_default_mapping_triple_lands_on_existing_install(db, monkeypa
 
     result = await db.execute(
         select(EnterpriseObjectCardMapping).where(
+            EnterpriseObjectCardMapping.archimate_version == "3.2",
             EnterpriseObjectCardMapping.card_type_key == "BusinessContext",
             EnterpriseObjectCardMapping.card_subtype_key.is_(None),
         )

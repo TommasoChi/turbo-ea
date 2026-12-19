@@ -1304,6 +1304,173 @@
         "title": "ApplyInstallIn",
         "type": "object"
       },
+      "ApprovalBlockers": {
+        "description": "What stops a card being approved (discussion #1494). All four keys are\nalways present; nothing blocks when every list is empty and\n``data_quality`` is null.",
+        "properties": {
+          "data_quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalScoreShortfall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_relations": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingRelation"
+            },
+            "title": "Missing Relations",
+            "type": "array"
+          },
+          "missing_required_fields": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingField"
+            },
+            "title": "Missing Required Fields",
+            "type": "array"
+          },
+          "missing_tag_groups": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingTagGroup"
+            },
+            "title": "Missing Tag Groups",
+            "type": "array"
+          }
+        },
+        "title": "ApprovalBlockers",
+        "type": "object"
+      },
+      "ApprovalMissingField": {
+        "description": "A visible required field that is empty (the scorer's definition).",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "ApprovalMissingField",
+        "type": "object"
+      },
+      "ApprovalMissingRelation": {
+        "description": "A mandatory relation side the card does not hold (metamodel keys only).",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "other_type_key": {
+            "title": "Other Type Key",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "side",
+          "other_type_key"
+        ],
+        "title": "ApprovalMissingRelation",
+        "type": "object"
+      },
+      "ApprovalMissingTagGroup": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ApprovalMissingTagGroup",
+        "type": "object"
+      },
+      "ApprovalReadiness": {
+        "description": "``GET /cards/{id}/approval-readiness``: whether the gate would let the\ncard be approved now. Says nothing about the caller's permission.",
+        "properties": {
+          "blockers": {
+            "$ref": "#/components/schemas/ApprovalBlockers"
+          },
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          }
+        },
+        "required": [
+          "can_approve",
+          "blockers"
+        ],
+        "title": "ApprovalReadiness",
+        "type": "object"
+      },
+      "ApprovalScoreShortfall": {
+        "description": "The card's displayed score is below its type's approval minimum.",
+        "properties": {
+          "minimum": {
+            "title": "Minimum",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score",
+          "minimum"
+        ],
+        "title": "ApprovalScoreShortfall",
+        "type": "object"
+      },
       "ArchimateEnabledPayload": {
         "properties": {
           "enabled": {
@@ -4352,6 +4519,62 @@
         "title": "CardArchiveResponse",
         "type": "object"
       },
+      "CardBulkApprovalBlocked": {
+        "description": "Why a created card was stored as DRAFT instead of the status asked for:\n``approval_permission_missing`` (no approval permission for this row, the\nfour blocker keys empty) or an approval-gate code with its blockers.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "data_quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalScoreShortfall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_relations": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingRelation"
+            },
+            "title": "Missing Relations",
+            "type": "array"
+          },
+          "missing_required_fields": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingField"
+            },
+            "title": "Missing Required Fields",
+            "type": "array"
+          },
+          "missing_tag_groups": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingTagGroup"
+            },
+            "title": "Missing Tag Groups",
+            "type": "array"
+          },
+          "requested": {
+            "enum": [
+              "DRAFT",
+              "APPROVED",
+              "BROKEN",
+              "REJECTED"
+            ],
+            "title": "Requested",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested",
+          "code"
+        ],
+        "title": "CardBulkApprovalBlocked",
+        "type": "object"
+      },
       "CardBulkArchiveRequest": {
         "properties": {
           "card_ids": {
@@ -4457,6 +4680,12 @@
           "approval_status": {
             "anyOf": [
               {
+                "enum": [
+                  "DRAFT",
+                  "APPROVED",
+                  "BROKEN",
+                  "REJECTED"
+                ],
                 "type": "string"
               },
               {
@@ -4615,6 +4844,11 @@
       },
       "CardBulkCreateResponse": {
         "properties": {
+          "approval_downgraded": {
+            "default": 0,
+            "title": "Approval Downgraded",
+            "type": "integer"
+          },
           "created": {
             "title": "Created",
             "type": "integer"
@@ -4645,8 +4879,29 @@
         "type": "object"
       },
       "CardBulkCreateResult": {
-        "description": "Per-row outcome. `id` is set on success, `error` on failure.",
+        "description": "Per-row outcome. `id` is set on success, `error` on failure.\n\nOn a created row `approval_status` is the status the card was stored with\nand `approval_blocked` is set when that is not the one requested.",
         "properties": {
+          "approval_blocked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardBulkApprovalBlocked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approval_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Status"
+          },
           "error": {
             "anyOf": [
               {
@@ -5806,6 +6061,13 @@
               }
             ],
             "title": "Alias"
+          },
+          "approval_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Approval Actions",
+            "type": "array"
           },
           "approval_status": {
             "title": "Approval Status",
@@ -8272,6 +8534,88 @@
         "title": "CustomLocaleUpdate",
         "type": "object"
       },
+      "DashboardBranch": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "path"
+        ],
+        "title": "DashboardBranch",
+        "type": "object"
+      },
+      "DashboardCalendarResponse": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "dimension": {
+            "const": "date",
+            "title": "Dimension",
+            "type": "string"
+          },
+          "dimension_2": {
+            "title": "Dimension 2",
+            "type": "null"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardCalendarRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dimension",
+          "rows",
+          "total",
+          "days"
+        ],
+        "title": "DashboardCalendarResponse",
+        "type": "object"
+      },
+      "DashboardCalendarRow": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "DashboardCalendarRow",
+        "type": "object"
+      },
       "DashboardCreate": {
         "additionalProperties": false,
         "properties": {
@@ -8346,6 +8690,262 @@
           }
         },
         "title": "DashboardDuplicate",
+        "type": "object"
+      },
+      "DashboardPlace": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceCard"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lng": {
+            "title": "Lng",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "precision": {
+            "enum": [
+              "city",
+              "country"
+            ],
+            "title": "Precision",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "country",
+          "lat",
+          "lng",
+          "precision",
+          "value",
+          "count",
+          "cards"
+        ],
+        "title": "DashboardPlace",
+        "type": "object"
+      },
+      "DashboardPlacesResponse": {
+        "properties": {
+          "fiscal_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Year"
+          },
+          "fiscal_year_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Year Start"
+          },
+          "no_location": {
+            "title": "No Location",
+            "type": "integer"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardPlace"
+            },
+            "title": "Places",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unplaced": {
+            "$ref": "#/components/schemas/UnplacedCards"
+          }
+        },
+        "required": [
+          "places",
+          "unplaced",
+          "no_location",
+          "total"
+        ],
+        "title": "DashboardPlacesResponse",
+        "type": "object"
+      },
+      "DashboardPoint": {
+        "properties": {
+          "card": {
+            "title": "Card",
+            "type": "string"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Y"
+          }
+        },
+        "required": [
+          "card",
+          "x",
+          "y",
+          "size",
+          "color"
+        ],
+        "title": "DashboardPoint",
+        "type": "object"
+      },
+      "DashboardPointsResponse": {
+        "properties": {
+          "dimension_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimension 2"
+          },
+          "fiscal_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Year"
+          },
+          "fiscal_year_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Year Start"
+          },
+          "folded": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FoldedPoints"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dimension_2",
+          "points",
+          "labels",
+          "total"
+        ],
+        "title": "DashboardPointsResponse",
         "type": "object"
       },
       "DashboardUpdate": {
@@ -8452,6 +9052,7 @@
         "properties": {
           "config": {
             "additionalProperties": true,
+            "description": "PATCH keeps an omitted map branch. Set beneath to null to clear it.",
             "title": "Config",
             "type": "object"
           },
@@ -8464,6 +9065,17 @@
           },
           "layout": {
             "$ref": "#/components/schemas/WidgetLayout"
+          },
+          "map_unavailable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map Unavailable"
           },
           "title": {
             "anyOf": [
@@ -9043,6 +9655,7 @@
                 "type": "null"
               }
             ],
+            "description": "Canvas and view settings. Draw.io accepts optional data.notation 'standard' (default) or 'archimate' (ArchiMate 4.0). Omit notation for native diagrams.",
             "title": "Data"
           },
           "description": {
@@ -9129,6 +9742,63 @@
         "title": "DiagramPublishRequest",
         "type": "object"
       },
+      "DiagramRestoreResult": {
+        "properties": {
+          "card_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Card Ids",
+            "type": "array"
+          },
+          "created_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created Via"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated Via"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "card_ids",
+          "created_via",
+          "updated_via",
+          "version_no"
+        ],
+        "title": "DiagramRestoreResult",
+        "type": "object"
+      },
       "DiagramSave": {
         "properties": {
           "bpmn_xml": {
@@ -9202,6 +9872,7 @@
                 "type": "null"
               }
             ],
+            "description": "Canvas and view settings. Draw.io accepts optional data.notation 'standard' (default) or 'archimate' (ArchiMate 4.0). Omit notation for native diagrams.",
             "title": "Data"
           },
           "description": {
@@ -9255,6 +9926,229 @@
           }
         },
         "title": "DiagramUpdate",
+        "type": "object"
+      },
+      "DiagramVersionAuthor": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "DiagramVersionAuthor",
+        "type": "object"
+      },
+      "DiagramVersionDetail": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": true,
+            "description": "Canvas and view settings. Draw.io accepts optional data.notation 'standard' (default) or 'archimate' (ArchiMate 4.0). Omit notation for native diagrams.",
+            "title": "Data",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "save",
+              "baseline",
+              "restore"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "notation": {
+            "description": "Draw.io notation for this revision. 'archimate' means ArchiMate 4.0.",
+            "enum": [
+              "standard",
+              "archimate"
+            ],
+            "title": "Notation",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "saved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramVersionAuthor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saved_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Via"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          },
+          "xml_chars": {
+            "title": "Xml Chars",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version_no",
+          "kind",
+          "restored_from",
+          "created_at",
+          "saved_by",
+          "saved_via",
+          "page_count",
+          "xml_chars",
+          "notation",
+          "is_current",
+          "data"
+        ],
+        "title": "DiagramVersionDetail",
+        "type": "object"
+      },
+      "DiagramVersionSummary": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "save",
+              "baseline",
+              "restore"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "notation": {
+            "description": "Draw.io notation for this revision. 'archimate' means ArchiMate 4.0.",
+            "enum": [
+              "standard",
+              "archimate"
+            ],
+            "title": "Notation",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "saved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramVersionAuthor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saved_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Via"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          },
+          "xml_chars": {
+            "title": "Xml Chars",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version_no",
+          "kind",
+          "restored_from",
+          "created_at",
+          "saved_by",
+          "saved_via",
+          "page_count",
+          "xml_chars",
+          "notation",
+          "is_current"
+        ],
+        "title": "DiagramVersionSummary",
         "type": "object"
       },
       "DocumentCreate": {
@@ -9324,6 +10218,65 @@
           }
         },
         "title": "DocumentUpdate",
+        "type": "object"
+      },
+      "DrawioElement": {
+        "additionalProperties": false,
+        "properties": {
+          "archimate_element": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Element"
+          }
+        },
+        "required": [
+          "archimate_element"
+        ],
+        "title": "DrawioElement",
+        "type": "object"
+      },
+      "DrawioRelation": {
+        "additionalProperties": false,
+        "properties": {
+          "archimate_access_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access Mode"
+          },
+          "archimate_inverse": {
+            "title": "Archimate Inverse",
+            "type": "boolean"
+          },
+          "archimate_relationship": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Relationship"
+          }
+        },
+        "required": [
+          "archimate_relationship",
+          "archimate_access_mode",
+          "archimate_inverse"
+        ],
+        "title": "DrawioRelation",
         "type": "object"
       },
       "DuplicateClusterOut": {
@@ -11515,6 +12468,24 @@
         "title": "FiscalYearStartPayload",
         "type": "object"
       },
+      "FoldedPoints": {
+        "properties": {
+          "cards": {
+            "title": "Cards",
+            "type": "integer"
+          },
+          "top": {
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "top",
+          "cards"
+        ],
+        "title": "FoldedPoints",
+        "type": "object"
+      },
       "ForgotPasswordRequest": {
         "properties": {
           "email": {
@@ -11859,6 +12830,7 @@
         "title": "InstanceOut",
         "type": "object"
       },
+      "JsonValue": {},
       "LdvBounds": {
         "additionalProperties": false,
         "properties": {
@@ -13878,6 +14850,189 @@
         "title": "MetamodelDefaultConflict",
         "type": "object"
       },
+      "MetamodelRelationCreateRequest": {
+        "additionalProperties": true,
+        "properties": {
+          "archimate_access": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access"
+          },
+          "archimate_access_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Access",
+                  "Read",
+                  "Write",
+                  "ReadWrite",
+                  "crud"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access Mode"
+          },
+          "archimate_inverse": {
+            "default": false,
+            "title": "Archimate Inverse",
+            "type": "boolean"
+          },
+          "archimate_relationship": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Relationship"
+          },
+          "archimate_reversed": {
+            "default": false,
+            "title": "Archimate Reversed",
+            "type": "boolean"
+          },
+          "archimate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Type"
+          }
+        },
+        "title": "MetamodelRelationCreateRequest",
+        "type": "object"
+      },
+      "MetamodelRelationPatchRequest": {
+        "additionalProperties": true,
+        "properties": {
+          "archimate_access": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access"
+          },
+          "archimate_access_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Access",
+                  "Read",
+                  "Write",
+                  "ReadWrite",
+                  "crud"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access Mode"
+          },
+          "archimate_inverse": {
+            "default": false,
+            "title": "Archimate Inverse",
+            "type": "boolean"
+          },
+          "archimate_relationship": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Relationship"
+          },
+          "archimate_reversed": {
+            "default": false,
+            "title": "Archimate Reversed",
+            "type": "boolean"
+          },
+          "archimate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Type"
+          },
+          "expected_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Fields"
+          },
+          "expected_mappings": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NativeRelation"
+                      },
+                      {
+                        "$ref": "#/components/schemas/DrawioRelation"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "const": "relation"
+                  },
+                  "type": "object"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "3.2",
+                    "4.0"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Mappings"
+          }
+        },
+        "title": "MetamodelRelationPatchRequest",
+        "type": "object"
+      },
       "MetamodelTypeConflict": {
         "properties": {
           "detail": {
@@ -13906,8 +15061,51 @@
           ]
         },
         "properties": {
+          "approval_min_data_quality": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Min Data Quality"
+          },
+          "approval_requires_fields": {
+            "default": false,
+            "title": "Approval Requires Fields",
+            "type": "boolean"
+          },
+          "archimate_element": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Element"
+          },
           "archimate_shape_choice": {
             "$ref": "#/components/schemas/ArchimateShapeChoice"
+          },
+          "subtypes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SubtypeEdit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtypes"
           }
         },
         "title": "MetamodelTypeCreateRequest",
@@ -13921,6 +15119,35 @@
           ]
         },
         "properties": {
+          "approval_min_data_quality": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Min Data Quality"
+          },
+          "approval_requires_fields": {
+            "default": false,
+            "title": "Approval Requires Fields",
+            "type": "boolean"
+          },
+          "archimate_element": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Element"
+          },
           "archimate_shape_choice": {
             "$ref": "#/components/schemas/ArchimateShapeChoice"
           },
@@ -13928,6 +15155,64 @@
             "pattern": "^#[0-9A-Fa-f]{6}$",
             "title": "Expected Color",
             "type": "string"
+          },
+          "expected_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Fields"
+          },
+          "expected_mappings": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NativePreference"
+                      },
+                      {
+                        "$ref": "#/components/schemas/DrawioElement"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "3.2",
+                    "4.0"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Mappings"
+          },
+          "subtypes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SubtypeEdit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtypes"
           }
         },
         "title": "MetamodelTypePatchRequest",
@@ -15120,6 +16405,66 @@
         "title": "MutationBatchOut",
         "type": "object"
       },
+      "NativePreference": {
+        "additionalProperties": false,
+        "properties": {
+          "default_mapping_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Mapping Id"
+          }
+        },
+        "required": [
+          "default_mapping_id"
+        ],
+        "title": "NativePreference",
+        "type": "object"
+      },
+      "NativeRelation": {
+        "additionalProperties": false,
+        "properties": {
+          "archimate_access": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Access"
+          },
+          "archimate_reversed": {
+            "title": "Archimate Reversed",
+            "type": "boolean"
+          },
+          "archimate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Type"
+          }
+        },
+        "required": [
+          "archimate_type",
+          "archimate_access",
+          "archimate_reversed"
+        ],
+        "title": "NativeRelation",
+        "type": "object"
+      },
       "NavbarStylePayload": {
         "properties": {
           "navbar_bg": {
@@ -15318,6 +16663,24 @@
           "enabled"
         ],
         "title": "OrganizationConeSettingsUpdate",
+        "type": "object"
+      },
+      "PlaceCard": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PlaceCard",
         "type": "object"
       },
       "PmlCalculation": {
@@ -19667,6 +21030,28 @@
             ],
             "title": "Due Date"
           },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
           "priority": {
             "default": "medium",
             "enum": [
@@ -19795,6 +21180,28 @@
             ],
             "title": "Due Date"
           },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -19907,6 +21314,28 @@
               }
             ],
             "title": "Due Date"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
           },
           "priority": {
             "anyOf": [
@@ -20050,6 +21479,28 @@
             ],
             "title": "End Date"
           },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
           "is_milestone": {
             "default": false,
             "title": "Is Milestone",
@@ -20152,6 +21603,28 @@
               }
             ],
             "title": "End Date"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
           },
           "id": {
             "title": "Id",
@@ -20276,6 +21749,28 @@
               }
             ],
             "title": "End Date"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
           },
           "is_milestone": {
             "anyOf": [
@@ -25537,6 +27032,24 @@
         "title": "SubmitResponse",
         "type": "object"
       },
+      "SubtypeEdit": {
+        "additionalProperties": true,
+        "properties": {
+          "archimate_element": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archimate Element"
+          }
+        },
+        "title": "SubtypeEdit",
+        "type": "object"
+      },
       "SurveyCreate": {
         "properties": {
           "description": {
@@ -27305,6 +28818,27 @@
           }
         },
         "title": "UiPreferencesUpdate",
+        "type": "object"
+      },
+      "UnplacedCards": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "samples"
+        ],
+        "title": "UnplacedCards",
         "type": "object"
       },
       "UpdateCheckEnabledPayload": {
@@ -36785,7 +38319,7 @@
     },
     "/api/v1/cards/bulk-create": {
       "post": {
-        "description": "Batched card creation for the spreadsheet importer.\n\nEach row carries its own `row_index` so the caller can pair the\nresponse back to its spreadsheet row. Parents may be referenced by\nUUID (`parent_id`) or by `(parent_path, parent_name)` \u2014 the server\nresolves names server-side against the existing inventory and against\nother rows in the same request (which may not exist yet).\n\nRows are processed in topological order: parents come before children\nso FK constraints never fire. If a row's parent cannot be resolved\neven after every other row has been placed, it fails with a clear\n`parent_not_resolved` error instead of producing an orphan card.\n\nSingle transaction per request \u2014 partial failures still roll back\nsucceeded rows in the same batch. Permission: `inventory.create`.",
+        "description": "Batched card creation for the spreadsheet importer.\n\nEach row carries its own `row_index` so the caller can pair the\nresponse back to its spreadsheet row. Parents may be referenced by\nUUID (`parent_id`) or by `(parent_path, parent_name)` \u2014 the server\nresolves names server-side against the existing inventory and against\nother rows in the same request (which may not exist yet).\n\nRows are processed in topological order: parents come before children\nso FK constraints never fire. If a row's parent cannot be resolved\neven after every other row has been placed, it fails with a clear\n`parent_not_resolved` error instead of producing an orphan card.\n\nCreation requires inventory.create on every requested type and subtype.\nA denied creation aborts the batch. Otherwise each row reports its outcome.\nA refused initial status falls back to DRAFT with an approval_blocked reason.\nOnly APPROVED requires quality checks. A dry run persists nothing.",
         "operationId": "bulk_create_cards_api_v1_cards_bulk_create_post",
         "requestBody": {
           "content": {
@@ -37446,8 +38980,53 @@
         ]
       }
     },
+    "/api/v1/cards/{card_id}/approval-readiness": {
+      "get": {
+        "description": "Report the quality checks that would currently block approval.\n\nUses the card detail read permissions. A hidden or unknown card returns 404.\nThe card's approval_actions list separately describes the caller's authority.",
+        "operationId": "get_approval_readiness_api_v1_cards__card_id__approval_readiness_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalReadiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Approval Readiness",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
     "/api/v1/cards/{card_id}/approval-status": {
       "post": {
+        "description": "Apply one authorized action to the current card.\n\nA denied action returns 403. Approve also returns 400 with the readiness\nblockers when requirements are unmet. Reject and reset skip this check.",
         "operationId": "update_approval_status_api_v1_cards__card_id__approval_status_post",
         "parameters": [
           {
@@ -41273,6 +42852,69 @@
         ]
       }
     },
+    "/api/v1/dashboards/calendar": {
+      "get": {
+        "description": "Distinct readable cards changed per UTC day, zero-filled oldest first.\n\nTotal counts distinct cards across the whole period, including archived cards.",
+        "operationId": "dashboard_calendar_api_v1_dashboards_calendar_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "card_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 92,
+              "maximum": 366,
+              "minimum": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardCalendarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dashboard Calendar",
+        "tags": [
+          "dashboards"
+        ]
+      }
+    },
     "/api/v1/dashboards/kpi": {
       "get": {
         "description": "One KPI value and, for an unrestricted reader, its trend; ``base`` for\na narrowed count, the fiscal year for a cost.",
@@ -41782,6 +43424,738 @@
           }
         },
         "summary": "Dashboard Leaderboard",
+        "tags": [
+          "dashboards"
+        ]
+      }
+    },
+    "/api/v1/dashboards/places": {
+      "get": {
+        "description": "Group visible cards by city or country, optionally beneath a named path.\n\nA numeric size sums placed cards without a sized placed descendant.\nCosts require costs.view and are limited to the current fiscal year.\nSaved branches use exact_path=true to disable fallback by name.",
+        "operationId": "dashboard_places_api_v1_dashboards_places_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "location",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Location",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            }
+          },
+          {
+            "in": "query",
+            "name": "beneath",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Beneath"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exact_path",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Exact Path",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "card_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by_2",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By 2"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "count",
+              "maxLength": 10,
+              "title": "Metric",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric_field",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric Field"
+            }
+          },
+          {
+            "in": "query",
+            "name": "approval_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lifecycle_phase",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lifecycle Phase"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subtype",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subtype"
+            }
+          },
+          {
+            "in": "query",
+            "name": "relation_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Relation Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "flags",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flags"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardPlacesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dashboard Places",
+        "tags": [
+          "dashboards"
+        ]
+      }
+    },
+    "/api/v1/dashboards/places/branches": {
+      "get": {
+        "description": "Up to 50 unique readable branch paths for the dashboard map editor.",
+        "operationId": "dashboard_branches_api_v1_dashboards_places_branches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "location",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Location",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 300,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "card_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by_2",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By 2"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "count",
+              "maxLength": 10,
+              "title": "Metric",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric_field",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric Field"
+            }
+          },
+          {
+            "in": "query",
+            "name": "approval_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lifecycle_phase",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lifecycle Phase"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subtype",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subtype"
+            }
+          },
+          {
+            "in": "query",
+            "name": "relation_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Relation Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "flags",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flags"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DashboardBranch"
+                  },
+                  "title": "Response Dashboard Branches Api V1 Dashboards Places Branches Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dashboard Branches",
+        "tags": [
+          "dashboards"
+        ]
+      }
+    },
+    "/api/v1/dashboards/points": {
+      "get": {
+        "description": "The bubble chart: one point per card of ``card_type`` (``group_by=card``,\n``metric=sum``) with a number on the query's ``metric_field`` (``x``) and\non ``y``, an optional ``size`` measure and a colour key on ``group_by_2``.\n``{dimension_2, points: [{card, x, y, size, color}], labels, total}``,\nthe ``top`` largest kept (``folded`` \u2014 ``{top, cards}`` \u2014 when any was\ncut) and ``fiscal_year`` / ``fiscal_year_start`` when a measure is a cost,\nwhich needs ``costs.view``.",
+        "operationId": "dashboard_points_api_v1_dashboards_points_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "y",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Y",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            }
+          },
+          {
+            "in": "query",
+            "name": "top",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Top",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "card_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by_2",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By 2"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "count",
+              "maxLength": 10,
+              "title": "Metric",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric_field",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric Field"
+            }
+          },
+          {
+            "in": "query",
+            "name": "approval_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lifecycle_phase",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lifecycle Phase"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subtype",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subtype"
+            }
+          },
+          {
+            "in": "query",
+            "name": "relation_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Relation Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "flags",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flags"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardPointsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dashboard Points",
         "tags": [
           "dashboards"
         ]
@@ -43568,6 +45942,157 @@
           }
         },
         "summary": "Publish Diagram",
+        "tags": [
+          "diagrams"
+        ]
+      }
+    },
+    "/api/v1/diagrams/{diagram_id}/versions": {
+      "get": {
+        "description": "The diagram's saved versions, newest first \u2014 never their content.",
+        "operationId": "list_diagram_versions_api_v1_diagrams__diagram_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagram_id",
+            "required": true,
+            "schema": {
+              "title": "Diagram Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DiagramVersionSummary"
+                  },
+                  "title": "Response List Diagram Versions Api V1 Diagrams  Diagram Id  Versions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Diagram Versions",
+        "tags": [
+          "diagrams"
+        ]
+      }
+    },
+    "/api/v1/diagrams/{diagram_id}/versions/{version_id}": {
+      "get": {
+        "description": "One version with its ``data`` (every page), for the read-only preview.",
+        "operationId": "get_diagram_version_api_v1_diagrams__diagram_id__versions__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagram_id",
+            "required": true,
+            "schema": {
+              "title": "Diagram Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramVersionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Diagram Version",
+        "tags": [
+          "diagrams"
+        ]
+      }
+    },
+    "/api/v1/diagrams/{diagram_id}/versions/{version_id}/restore": {
+      "post": {
+        "description": "Put a version's canvas back. The canvas it replaces stays a version, and\nthe restore is recorded as a new one, so a restore can itself be undone.",
+        "operationId": "restore_diagram_version_api_v1_diagrams__diagram_id__versions__version_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagram_id",
+            "required": true,
+            "schema": {
+              "title": "Diagram Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramRestoreResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Diagram Version",
         "tags": [
           "diagrams"
         ]
@@ -47016,9 +49541,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/MetamodelRelationCreateRequest"
               }
             }
           },
@@ -47156,9 +49679,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/MetamodelRelationPatchRequest"
               }
             }
           },
@@ -61312,6 +63833,47 @@
         "summary": "Resolve Soaw Thread",
         "tags": [
           "document-collaboration"
+        ]
+      }
+    },
+    "/api/v1/soaw/{soaw_id}/duplicate": {
+      "post": {
+        "description": "Copy a SoAW in any status to an independent draft at revision 1.\n\nThe copy keeps the initiative, sections and document information. It starts\nwithout a parent, version history, signatories or review outcome.",
+        "operationId": "duplicate_soaw_api_v1_soaw__soaw_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "soaw_id",
+            "required": true,
+            "schema": {
+              "title": "Soaw Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Soaw",
+        "tags": [
+          "soaw"
         ]
       }
     },

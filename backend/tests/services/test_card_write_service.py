@@ -736,3 +736,35 @@ class TestChangeIsBuiltBeforeTheServiceWritesLevels:
         await svc.update_card(db, calc_env["actor"], card, {"name": "P"})
         assert card.attributes["hierarchyLevel"] == 1
         assert engine_calls == []
+
+
+async def test_bulk_approval_reuses_rules_but_scores_each_new_card(db, env):
+    from app.models.card import Card
+    from app.models.card_type import CardType
+    from tests.conftest import create_role
+
+    await create_role(db)
+    kind = await db.scalar(select(CardType).filter_by(key="Application"))
+    kind.approval_requires_fields = True
+    kind.fields_schema = [{"section": "Who", "fields": [{"key": "owner", "required": True}]}]
+    kind.section_config = {"__dataQuality": {"relations": 0, "tags": 0}}
+    await db.flush()
+    bulk = svc.BulkCardApprovals()
+    incomplete = Card(type="Application", attributes={})
+    ready = Card(type="Application", attributes={"owner": "Ops"})
+    reason = await bulk.apply(db, env["user"], incomplete, "APPROVED")
+    assert incomplete.approval_status == "DRAFT"
+    assert reason["code"] == "approval_blocked_policy"
+    assert incomplete.data_quality == 0
+    assert await bulk.apply(db, env["user"], ready, "APPROVED") is None
+    assert ready.approval_status == "APPROVED"
+    assert ready.data_quality > 0
+
+    relation = await create_relation_type(
+        db, key="required", source_type_key="Application", target_type_key="ITComponent"
+    )
+    relation.source_mandatory = True
+    await db.flush()
+    reason = await svc.BulkCardApprovals().apply(db, env["user"], ready, "APPROVED")
+    assert reason["code"] == "approval_blocked_mandatory_missing"
+    assert ready.approval_status == "DRAFT"

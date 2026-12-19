@@ -64,6 +64,7 @@ function relationStateStroke(state: "planned" | "ended"): LdvStroke {
 function nativeStroke(line: { dashArray: string | null }, state: "planned" | "ended" | undefined): LdvStroke {
   return {
     strokeDasharray: line.dashArray ?? undefined,
+    ...(line.dashArray === "1 4" ? { strokeLinecap: "round" } : {}),
     ...(state ? { strokeOpacity: state === "planned" ? 0.7 : 0.5 } : {}),
   };
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 // Mock the api module
 vi.mock("@/api/client", () => ({
@@ -18,6 +18,16 @@ describe("useMetamodel", () => {
   beforeEach(() => {
     vi.mocked(api.get).mockReset();
     vi.resetModules();
+  });
+
+  it("reports failed discovery and clears the error after a successful retry", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("offline")).mockResolvedValue([]);
+    const { useMetamodel } = await import("./useMetamodel");
+    const { result } = renderHook(() => useMetamodel());
+    await waitFor(() => expect(result.current.error).toBe(true));
+    await act(async () => result.current.invalidateCache());
+    expect(result.current.error).toBe(false);
+    expect(api.get).toHaveBeenCalledTimes(4);
   });
 
   it("fetches types and relation types on mount", async () => {

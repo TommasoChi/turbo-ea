@@ -276,7 +276,8 @@ async def provision(db, **overrides):
         "honour_invitation": True,
     }
     args.update(overrides)
-    return await auth._provision_federated_user(db, **args)
+    user, _ = await auth._provision_federated_user(db, **args)
+    return user
 
 
 @pytest.fixture
@@ -351,7 +352,7 @@ async def test_a_new_user_gets_the_default_role(db, roles):
     assert (created.email, created.display_name, created.role) == (
         "fed@example.com",
         "Fed User",
-        "member",
+        "viewer",
     )
     assert created.auth_provider == "sso"
     assert created.sso_subject_id == "sub-1"
@@ -364,18 +365,18 @@ async def test_a_new_user_without_a_name_is_named_after_the_mailbox(db, roles):
 
 
 async def test_the_admin_configured_default_role_is_used(db, roles):
-    viewer = (await db.execute(select(Role).where(Role.key == "viewer"))).scalar_one()
-    viewer.is_default = True
-    await db.flush()
-    assert (await provision(db)).role == "viewer"
-
-
-async def test_an_archived_default_role_falls_back_to_member(db, roles):
-    viewer = (await db.execute(select(Role).where(Role.key == "viewer"))).scalar_one()
-    viewer.is_default = True
-    viewer.is_archived = True
+    member = (await db.execute(select(Role).where(Role.key == "member"))).scalar_one()
+    member.is_default = True
     await db.flush()
     assert (await provision(db)).role == "member"
+
+
+async def test_an_archived_default_role_falls_back_to_viewer(db, roles):
+    member = (await db.execute(select(Role).where(Role.key == "member"))).scalar_one()
+    member.is_default = True
+    member.is_archived = True
+    await db.flush()
+    assert (await provision(db)).role == "viewer"
 
 
 async def test_an_invitation_sets_the_role_and_is_consumed(db, roles):
@@ -388,14 +389,14 @@ async def test_an_invitation_sets_the_role_and_is_consumed(db, roles):
 async def test_an_invitation_is_ignored_when_not_honoured(db, roles):
     db.add(SsoInvitation(email="fed@example.com", role="admin"))
     await db.flush()
-    assert (await provision(db, honour_invitation=False)).role == "member"
+    assert (await provision(db, honour_invitation=False)).role == "viewer"
     assert len((await db.execute(select(SsoInvitation))).scalars().all()) == 1
 
 
 async def test_an_invitation_for_another_address_is_ignored(db, roles):
     db.add(SsoInvitation(email="someone@example.com", role="admin"))
     await db.flush()
-    assert (await provision(db)).role == "member"
+    assert (await provision(db)).role == "viewer"
 
 
 # ── _is_bootstrap_admin / _resolve_proxy_role ───────────────────────────────
@@ -467,12 +468,12 @@ async def test_a_mapped_role_is_returned(db, roles, role_map):
 
 
 async def test_an_unmatched_value_falls_back_to_the_default_role(db, roles, role_map):
-    assert await auth._resolve_proxy_role(db, identity("unknown-group")) == "member"
+    assert await auth._resolve_proxy_role(db, identity("unknown-group")) == "viewer"
 
 
 async def test_an_undefined_target_falls_back_and_says_so(db, roles, role_map, caplog):
     with caplog.at_level("WARNING", logger=auth.logger.name):
-        assert await auth._resolve_proxy_role(db, identity("ea-gone")) == "member"
+        assert await auth._resolve_proxy_role(db, identity("ea-gone")) == "viewer"
     assert [r.getMessage() for r in caplog.records if r.name == auth.logger.name] == [
         "TURBO_EA_PROXY_AUTH_ROLE_MAP points at role 'retired', which is not defined. "
         "Falling back to the default role."
@@ -485,7 +486,7 @@ async def test_an_archived_target_falls_back_and_says_so(db, roles, role_map, ca
     retired.is_archived = True
     await db.flush()
     with caplog.at_level("WARNING", logger=auth.logger.name):
-        assert await auth._resolve_proxy_role(db, identity("ea-gone")) == "member"
+        assert await auth._resolve_proxy_role(db, identity("ea-gone")) == "viewer"
     assert [r.getMessage() for r in caplog.records if r.name == auth.logger.name] == [
         "TURBO_EA_PROXY_AUTH_ROLE_MAP points at role 'retired', which is archived. "
         "Falling back to the default role."
@@ -508,20 +509,20 @@ async def test_mapped_role_returns_the_first_match_in_map_order(db, roles):
 
 
 async def test_mapped_role_without_a_match_is_the_default_role(db, roles):
-    assert await auth._resolve_mapped_role(db, ("nobody",), SSO_MAP, source="M") == "member"
+    assert await auth._resolve_mapped_role(db, ("nobody",), SSO_MAP, source="M") == "viewer"
 
 
 async def test_mapped_role_honours_the_configured_default(db, roles):
-    viewer = (await db.execute(select(Role).where(Role.key == "viewer"))).scalar_one()
-    viewer.is_default = True
+    member = (await db.execute(select(Role).where(Role.key == "member"))).scalar_one()
+    member.is_default = True
     await db.flush()
-    assert await auth._resolve_mapped_role(db, ("nobody",), SSO_MAP, source="M") == "viewer"
+    assert await auth._resolve_mapped_role(db, ("nobody",), SSO_MAP, source="M") == "member"
 
 
 async def test_mapped_role_names_its_source_when_the_target_is_undefined(db, roles, caplog):
     with caplog.at_level("WARNING", logger=auth.logger.name):
         role = await auth._resolve_mapped_role(db, ("ea-gone",), SSO_MAP, source="The SSO role map")
-    assert role == "member"
+    assert role == "viewer"
     assert [r.getMessage() for r in caplog.records if r.name == auth.logger.name] == [
         "The SSO role map points at role 'retired', which is not defined. "
         "Falling back to the default role."
@@ -532,7 +533,9 @@ async def test_mapped_role_falls_back_from_an_archived_target(db, roles):
     viewer = (await db.execute(select(Role).where(Role.key == "viewer"))).scalar_one()
     viewer.is_archived = True
     await db.flush()
-    assert await auth._resolve_mapped_role(db, ("ea-readers",), SSO_MAP, source="M") == "member"
+    with pytest.raises(HTTPException) as exc:
+        await auth._resolve_mapped_role(db, ("ea-readers",), SSO_MAP, source="M")
+    assert exc.value.status_code == 503
 
 
 # ── _apply_directory_role ───────────────────────────────────────────────────
@@ -671,3 +674,14 @@ async def test_local_login_is_available_only_with_an_active_local_account(db, ro
     local.is_active = True
     await db.flush()
     assert await auth._local_login_available(db) is True
+
+
+async def test_no_eligible_role_preserves_pending_invitation(db, member_role):
+    invitation = SsoInvitation(email="fed@example.com", role="retired")
+    db.add(invitation)
+    await db.flush()
+    with pytest.raises(HTTPException) as exc:
+        await provision(db)
+    assert exc.value.status_code == 503
+    assert await db.scalar(select(User)) is None
+    assert await db.scalar(select(SsoInvitation)) is invitation

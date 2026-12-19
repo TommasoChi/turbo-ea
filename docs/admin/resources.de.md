@@ -50,14 +50,15 @@ Die linke Seitenleiste entspricht der des Inventar-Grids. Filtern, Sortieren und
 | **Archivierte Karten** | **Alle** (Standard), nur **Aktiv** oder nur **Archiviert** |
 | **Hinzugefügt am** | Ein einschließender Von/Bis-Zeitraum |
 
-Der Reiter **Spalten** der Seitenleiste blendet Grid-Spalten ein und aus. Ihre Filter, Spaltenauswahl, Seitenleistenbreite und Seitengröße werden in Ihrem Browser gespeichert.
+Der Reiter **Spalten** der Seitenleiste blendet Grid-Spalten ein und aus, und sein **Zurücksetzen** → **Breiten zurücksetzen** setzt jede in der Größe geänderte Spalte auf ihre Standardbreite zurück. Ihre Filter, Spaltenauswahl, Spaltenbreiten, Seitenleistenbreite und Seitengröße werden in Ihrem Browser gespeichert, und eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text.
 
 !!! tip "Archivierte Karten sind standardmäßig enthalten"
     Das Archivieren einer Karte löscht ihre Ressourcen nicht, und deren Dateien belegen weiterhin Datenbankspeicher. Sie werden daher standardmäßig gelistet — andernfalls würde **Belegter Speicher** den tatsächlichen Verbrauch zu niedrig ausweisen. Zeilen auf einer archivierten Karte tragen einen Chip **Archiviert**.
 
 ## Arbeiten mit Ressourcen
 
-- **Eine Datei herunterladen** — klicken Sie auf ihren Namen oder nutzen Sie die Download-Schaltfläche in der Spalte Aktionen.
+- **Eine Datei in der Vorschau ansehen** — klicken Sie auf ihren Namen oder auf die Augen-Schaltfläche in der Spalte Aktionen. Bilder, PDFs, Textdateien und Tabellen öffnen sich in einem Dialog; Formate und Grenzen siehe [Dateien in der Vorschau ansehen](../guide/card-details.md#file-preview).
+- **Eine Datei herunterladen** — nutzen Sie die Download-Schaltfläche in der Spalte Aktionen oder **Herunterladen** in der Vorschau. Ein Klick auf den Namen einer Datei, die sich nicht in der Vorschau ansehen lässt, lädt sie herunter.
 - **Einen Link öffnen** — klicken Sie auf seinen Namen, um die URL in einem neuen Tab zu öffnen.
 - **Zur Karte springen** — klicken Sie auf den Kartennamen, um sie auf ihrem Ressourcen-Reiter zu öffnen.
 - **Eine einzelne Ressource löschen** — die Löschen-Schaltfläche in der Spalte Aktionen, mit Bestätigung.
@@ -73,7 +74,7 @@ Die Seite verwendet dieselben Berechtigungen wie der Ressourcen-Reiter einer Kar
 | Aktion | Erfordert |
 |--------|-----------|
 | Den Reiter erreichen | `admin.settings` (er liegt innerhalb von Admin → Einstellungen) |
-| Liste und Statistik ansehen sowie herunterladen | `documents.view` |
+| Liste und Statistik ansehen, Vorschau und Download | `documents.view` |
 | Löschen, einzeln oder als Massenaktion | `documents.manage` **oder** die kartenbezogene Berechtigung `card.manage_documents` auf genau dieser Karte |
 
 Das Massenlöschen wird **pro Zeile** geprüft. Enthält Ihre Auswahl Ressourcen auf Karten, die Sie nicht verwalten dürfen, werden diese Zeilen übersprungen, statt den gesamten Vorgang scheitern zu lassen, und eine Warnung listet genau auf, welche und warum.

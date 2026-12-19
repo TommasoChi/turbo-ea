@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.card_type import CardType
 from app.models.diagram import Diagram, diagram_cards
+from app.models.diagram_version import DiagramVersion
 from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.services.permission_service import PermissionService
@@ -205,6 +206,57 @@ class TestUpdateDiagram:
         )
         assert resp.status_code == 200
 
+    async def test_notation_round_trips_through_patch_and_get(self, client, diagrams_env):
+        headers = auth_headers(diagrams_env["admin"])
+        data = {
+            "xml": "<mxGraphModel><root/></mxGraphModel>",
+            "notation": "standard",
+            "hideRelationLabels": True,
+        }
+        created = await client.post(
+            "/api/v1/diagrams", json={"name": "ArchiMate", "data": data}, headers=headers
+        )
+        assert created.status_code == 201, created.text
+        url = f"/api/v1/diagrams/{created.json()['id']}"
+        for notation in ("archimate", "standard"):
+            data["notation"] = notation
+            updated = await client.patch(url, json={"data": data}, headers=headers)
+            assert updated.status_code == 200, updated.text
+            fetched = await client.get(url, headers=headers)
+            assert fetched.status_code == 200
+            drawing = fetched.json()
+            assert drawing["kind"] == "drawio"
+            assert "archimate_version" not in drawing
+            assert drawing["data"] == {**data, "card_refs": []}
+
+    async def test_metadata_patch_keeps_drawio_notation_and_settings(self, client, diagrams_env):
+        headers = auth_headers(diagrams_env["admin"])
+        data = {"xml": "<mxGraphModel/>", "notation": "archimate", "hideRelationLabels": True}
+        created = await client.post(
+            "/api/v1/diagrams", json={"name": "Original", "data": data}, headers=headers
+        )
+        assert created.status_code == 201
+        url = f"/api/v1/diagrams/{created.json()['id']}"
+        renamed = await client.patch(url, json={"name": "Renamed"}, headers=headers)
+        assert renamed.status_code == 200
+        saved = (await client.get(url, headers=headers)).json()
+        assert saved["name"] == "Renamed"
+        assert saved["data"] == data
+
+    async def test_permissions_precede_notation_validation(self, client, diagrams_env):
+        headers = auth_headers(diagrams_env["viewer"])
+        invalid = {"name": "Blocked", "data": {"notation": "archimate-3.2"}}
+        assert (
+            await client.post("/api/v1/diagrams", json=invalid, headers=headers)
+        ).status_code == 403
+        created = await client.post(
+            "/api/v1/diagrams",
+            json={"name": "Protected"},
+            headers=auth_headers(diagrams_env["admin"]),
+        )
+        url = f"/api/v1/diagrams/{created.json()['id']}"
+        assert (await client.patch(url, json=invalid, headers=headers)).status_code == 403
+
     async def test_update_nonexistent_returns_404(self, client, db, diagrams_env):
         admin = diagrams_env["admin"]
         fake_id = str(uuid.uuid4())
@@ -337,6 +389,7 @@ class TestDiagramDryRun:
         a = cards_env["a"]
         xml = _xml(a)
         before = await _diagram_count(db)
+        revisions_before = await db.scalar(select(func.count()).select_from(DiagramVersion))
         resp = await client.post(
             DIAGRAMS,
             json={"name": "Preview", "data": {"xml": xml}, "card_ids": [a], "dry_run": True},
@@ -352,6 +405,7 @@ class TestDiagramDryRun:
             "xml_chars": len(xml),
         }
         assert await _diagram_count(db) == before
+        assert await db.scalar(select(func.count()).select_from(DiagramVersion)) == revisions_before
         assert await _diagram_events(db) == []
 
     async def test_update_dry_run_returns_the_diff_and_changes_nothing(self, client, db, cards_env):
@@ -363,6 +417,7 @@ class TestDiagramDryRun:
         )
         did = created.json()["id"]
         events_before = len(await _diagram_events(db))
+        revisions_before = await db.scalar(select(func.count()).select_from(DiagramVersion))
 
         new_xml = _xml(b)
         resp = await client.patch(
@@ -389,6 +444,7 @@ class TestDiagramDryRun:
         assert got["card_ids"] == [a]
         assert got["data"] == {"xml": "<x/>"}
         assert len(await _diagram_events(db)) == events_before
+        assert await db.scalar(select(func.count()).select_from(DiagramVersion)) == revisions_before
 
     async def test_create_dry_run_still_404s_on_a_hidden_card(self, client, db, cards_env):
         await _hide_applications_from_members(db)
@@ -455,6 +511,16 @@ class TestDiagramEvents:
             headers=in_batch,
         )
         assert updated.status_code == 200, updated.text
+        visible = await client.get(
+            f"/api/v1/mutation-batches/{batch_id}/events", headers=auth_headers(admin)
+        )
+        assert visible.status_code == 200, visible.text
+        visible_events = visible.json()["events"]
+        assert len(visible_events) == 2
+        assert {e["event_type"] for e in visible_events} == {
+            "diagram.created",
+            "diagram.updated",
+        }
         deleted = await client.delete(f"{DIAGRAMS}/{did}", headers=in_batch)
         assert deleted.status_code == 204
 
@@ -462,8 +528,26 @@ class TestDiagramEvents:
             f"/api/v1/mutation-batches/{batch_id}/events", headers=auth_headers(admin)
         )
         assert history.status_code == 200, history.text
-        by_type = {e["event_type"]: e for e in history.json()["events"]}
+        assert history.json()["events"] == []
+        stored = await _diagram_events(db)
+        assert len(stored) == 3
+        assert all(e.batch_id == uuid.UUID(batch_id) for e in stored)
+        by_type = {
+            e.event_type: {
+                "data": e.data,
+                "card_id": e.card_id,
+                "user_id": str(e.user_id),
+            }
+            for e in stored
+        }
         assert set(by_type) == {"diagram.created", "diagram.updated", "diagram.deleted"}
+        assert {e["event_type"]: e["data"] for e in visible_events} == {
+            "diagram.created": {"id": did, "name": "Landscape"},
+            "diagram.updated": {"id": did, "name": "Landscape", "xml_changed": True},
+        }
+        for event in visible_events:
+            assert event["card_id"] is None
+            assert event["user_id"] == str(admin.id)
         assert by_type["diagram.created"]["data"] == {
             "id": did,
             "name": "Landscape",

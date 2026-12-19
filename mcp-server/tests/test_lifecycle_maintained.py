@@ -253,6 +253,35 @@ class TestTransitionCardLifecycle:
             "order with the dates an installed extension sets automatically on this card."
         )
 
+    @pytest.mark.asyncio
+    async def test_approval_is_independent_of_maintained_lifecycle(self, fake_token):
+        post, calls = _batch_post()
+        card = {
+            "id": "c1",
+            "approval_actions": ["approve"],
+            "lifecycle_maintained": {"ext": "acme-sync", "phases": ["active"]},
+        }
+        patch_mock = AsyncMock()
+        with (
+            patch.object(
+                server.TurboEAClient,
+                "get",
+                AsyncMock(
+                    side_effect=[
+                        card,
+                        {"can_approve": False, "code": "approval_blocked_policy", "blockers": {}},
+                    ]
+                ),
+            ),
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", patch_mock),
+        ):
+            out = json.loads(await server.transition_card_lifecycle(card_id="c1", target="approve"))
+        assert out["error"] == "approval_refused"
+        assert out["detail"]["code"] == "approval_blocked_policy"
+        patch_mock.assert_not_called()
+        assert len(calls) == 2
+
 
 class TestClampToMaintained:
     def test_an_undated_maintained_phase_sets_no_bound(self):

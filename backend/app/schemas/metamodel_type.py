@@ -1,12 +1,24 @@
 """Additive commands for legacy metamodel type writers."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from fastapi import HTTPException
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StrictBool,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
+from app.schemas.archimate_catalogue import CatalogueCommand
 from app.schemas.archimate_ldv import LdvScope
 from app.schemas.archimate_version import VersionInput
+from app.services.approval_gate import ApprovalPolicyError, validate_policy
 
 ScopeKey = Annotated[str, Field(strict=True, min_length=1, max_length=100)]
 HexColor = Annotated[str, Field(strict=True, pattern=r"^#[0-9A-Fa-f]{6}$")]
@@ -26,8 +38,65 @@ class ArchimateShapeChoice(VersionInput):
     expected_default_mapping_id: UUID | None
 
 
-class _MetamodelTypeRequest(VersionInput):
-    model_config = ConfigDict(extra="allow")
+class _Original(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class NativePreference(_Original):
+    default_mapping_id: UUID | None
+
+
+class DrawioElement(_Original):
+    archimate_element: str | None
+
+
+class NativeRelation(_Original):
+    archimate_type: str | None
+    archimate_access: str | None
+    archimate_reversed: StrictBool
+
+
+class DrawioRelation(_Original):
+    archimate_relationship: str | None
+    archimate_access_mode: str | None
+    archimate_inverse: StrictBool
+
+
+class _MappingFields(BaseModel, extra="allow"):
+    @model_validator(mode="before")
+    @classmethod
+    def reject_misplaced_mapping(cls, data):
+        if isinstance(data, dict):
+            for key in data:
+                if key in {"expected_mappings", "expected_fields"} or key.startswith("archimate_"):
+                    if key not in cls.model_fields and not (
+                        key == "archimate_type" and "archimate_element" in cls.model_fields
+                    ):
+                        raise ValueError(f"{key} does not apply to this resource")
+        return data
+
+
+class SubtypeEdit(_MappingFields):
+    archimate_element: str | None = None
+
+
+class _MetamodelTypeRequest(VersionInput, _MappingFields):
+    approval_requires_fields: StrictBool = False
+    approval_min_data_quality: Annotated[int, Field(strict=True, ge=1, le=100)] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_approval_policy(cls, data):
+        # Keep the upstream 400 detail for malformed policy values.
+        if isinstance(data, dict):
+            try:
+                validate_policy(data)
+            except ApprovalPolicyError as exc:
+                raise HTTPException(400, str(exc)) from exc
+        return data
+
+    archimate_element: str | None = None
+    subtypes: list[SubtypeEdit] | None = None
 
     archimate_shape_choice: ArchimateShapeChoice | None = Field(
         default=None, json_schema_extra=_omit_default
@@ -74,6 +143,10 @@ class MetamodelTypePatchRequest(_MetamodelTypeRequest):
         json_schema_extra={"dependentRequired": {"expected_color": ["color"]}}
     )
 
+    expected_fields: dict[str, JsonValue] | None = None
+    expected_mappings: (
+        dict[Literal["3.2", "4.0"], dict[str, NativePreference | DrawioElement]] | None
+    ) = None
     expected_color: HexColor | None = Field(default=None, json_schema_extra=_omit_default)
 
     @field_validator("expected_color", mode="before", json_schema_input_type=HexColor)
@@ -99,6 +172,36 @@ class MetamodelTypePatchRequest(_MetamodelTypeRequest):
                 ],
             )
         return data
+
+
+class MetamodelRelationCreateRequest(CatalogueCommand, _MappingFields):
+    archimate_type: str | None = None
+    archimate_access: str | None = None
+    archimate_reversed: StrictBool = False
+    archimate_relationship: str | None = None
+    archimate_inverse: StrictBool = False
+    archimate_access_mode: Literal["Access", "Read", "Write", "ReadWrite", "crud"] | None = None
+
+    def validated_body(self) -> dict:
+        # Keep the native client's string errors after the authorization check.
+        if self._command_error:
+            error = self._command_error.errors()[0]
+            value = error["input"]
+            if error["loc"] == ("archimate_type",):
+                raise HTTPException(422, f"Unknown ArchiMate relationship type: {value!r}")
+            if error["loc"] == ("archimate_access",):
+                raise HTTPException(422, f"Unknown ArchiMate access type: {value!r}")
+            if error["loc"] == ("archimate_reversed",):
+                raise HTTPException(422, f"archimate_reversed must be a boolean, got {value!r}")
+        return super().validated_body()
+
+
+class MetamodelRelationPatchRequest(MetamodelRelationCreateRequest):
+    expected_fields: dict[str, JsonValue] | None = None
+    expected_mappings: (
+        dict[Literal["3.2", "4.0"], dict[Literal["relation"], NativeRelation | DrawioRelation]]
+        | None
+    ) = None
 
 
 class MetamodelWriteError(BaseModel):

@@ -7,6 +7,8 @@
  */
 import { RAG_COLORS } from "@/theme/tokens";
 import type { PpmRisk } from "@/types";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
 
 /** A translator bound to the `ppm` namespace (the caller hands in its own `t`). */
 type Translate = (key: string) => string;
@@ -277,12 +279,12 @@ export const DEFAULT_VISIBLE_RISK_COLUMNS: readonly string[] = RISK_GRID_COLUMN_
   (id) => id !== "probability" && id !== "impact",
 );
 
-/** True when `visible` is anything but the default column set. */
-export function riskColumnsDifferFromDefault(visible: ReadonlySet<string>): boolean {
-  return (
-    visible.size !== DEFAULT_VISIBLE_RISK_COLUMNS.length ||
-    DEFAULT_VISIBLE_RISK_COLUMNS.some((id) => !visible.has(id))
-  );
+/** Compare only permitted columns with their default visibility. */
+export function riskColumnsDifferFromDefault(
+  visible: ReadonlySet<string>,
+  permitted: readonly string[] = RISK_GRID_COLUMN_IDS,
+): boolean {
+  return permitted.some((id) => visible.has(id) !== DEFAULT_VISIBLE_RISK_COLUMNS.includes(id));
 }
 
 // ── Group by ───────────────────────────────────────────────────────────────
@@ -311,6 +313,8 @@ export interface RiskGridPrefs {
   columnOrder: string[];
   sortModel: RiskGridSort[];
   groupBy: RiskGroupAxis | null;
+  /** colId → px the user sized, owned by `useColumnWidths` (#1514). */
+  columnWidths: ColumnWidths;
 }
 
 /** Highest score first until the user picks a sort of their own. */
@@ -326,6 +330,7 @@ export function defaultRiskGridPrefs(): RiskGridPrefs {
     columnOrder: [],
     sortModel: [],
     groupBy: null,
+    columnWidths: {},
   };
 }
 
@@ -382,6 +387,8 @@ export function loadRiskGridPrefs(): RiskGridPrefs {
       groupBy: (RISK_GROUP_AXES as readonly unknown[]).includes(o.groupBy)
         ? (o.groupBy as RiskGroupAxis)
         : null,
+      // Not filtered by the column list: the width hook ignores ids not on screen.
+      columnWidths: sanitizeWidths(o.columnWidths) ?? {},
     };
   } catch {
     return d;

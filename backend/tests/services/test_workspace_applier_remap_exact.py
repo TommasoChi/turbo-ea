@@ -770,12 +770,15 @@ async def test_import_maps_both_new_and_conflicting_master_links_to_persisted_re
     assert sr.errors == ["Imported the Application link and kept the target's existing Master"]
 
 
-async def test_a_user_with_a_role_this_instance_lacks_lands_as_a_member(db):
+async def test_a_user_with_a_role_this_instance_lacks_lands_as_a_viewer(db):
+    from tests.conftest import create_role
+
+    await create_role(db, key="viewer", label="Viewer")
     sr = applier.SectionResult(sheet="Users")
     bundle = _bundle(Users=[{"email": "ghost@example.com", "role": "superuser"}])
     await applier._apply_users(db, bundle, sr, False)
     ghost = (await db.execute(select(User).where(User.email == "ghost@example.com"))).scalar_one()
-    assert (ghost.role, ghost.is_active, sr.created) == ("member", False, 1)
+    assert (ghost.role, ghost.is_active, sr.created) == ("viewer", False, 1)
 
 
 def _cards_bundle(*rows) -> WorkspaceBundle:

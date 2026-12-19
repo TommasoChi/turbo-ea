@@ -124,6 +124,18 @@ class TestCanViewCosts:
 
 
 class TestCardIdsWithCostAccess:
+    @pytest.mark.parametrize("type_override", [False, True])
+    async def test_large_candidate_set_fits_one_bulk_check(self, db, roles, type_override):
+        """Both type overrides and direct grants must fit asyncpg's bind limit."""
+        user = await _viewer(db)
+        if type_override:
+            await _deny_view(db, "Application", "viewer")
+        owned = await create_card(db)
+        await _make_stakeholder(db, user=user, card=owned)
+        candidates = {uuid.UUID(int=i) for i in range(32768)}
+        candidates.add(owned.id)
+        assert await PermissionService.card_ids_with_cost_access(db, user, candidates) == {owned.id}
+
     async def test_global_perm_returns_all(self, db, app_card_type):
         await create_role(db, key="cost_role", permissions={"costs.view": True})
         user = await create_user(db, role="cost_role")
@@ -371,10 +383,18 @@ class TestCanEditCosts:
 
 
 class TestShippedDefaults:
-    def test_every_built_in_role_shows_costs_except_observer(self):
+    def test_every_built_in_role_shows_costs_except_observer_and_business_owner(self):
         from app.core.permissions import DEFAULT_CARD_PERMISSIONS_BY_ROLE
 
-        shows = {k: v["card.view_costs"] for k, v in DEFAULT_CARD_PERMISSIONS_BY_ROLE.items()}
+        assert DEFAULT_CARD_PERMISSIONS_BY_ROLE["businessOwner"] == {
+            "card.view": True,
+            "card.approval_status": True,
+        }
+        shows = {
+            k: v["card.view_costs"]
+            for k, v in DEFAULT_CARD_PERMISSIONS_BY_ROLE.items()
+            if k != "businessOwner"
+        }
         assert shows.pop("observer") is False
         assert shows and all(v is True for v in shows.values())
 

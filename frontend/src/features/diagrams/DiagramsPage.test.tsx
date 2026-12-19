@@ -369,8 +369,24 @@ describe("DiagramsPage", () => {
     });
   });
 
+  it("hides creation and editing for Draw.io viewers", async () => {
+    renderPage({ "diagrams.view": true });
+    const card = (await screen.findByText("Architecture Overview")).closest(".MuiCard-root") as HTMLElement;
+    expect(screen.queryByText("New Diagram")).not.toBeInTheDocument();
+    expect(within(card).queryByText("more_vert")).not.toBeInTheDocument();
+  });
+
+  it("does not grant native edits to a Draw.io manager with native read-only access", async () => {
+    const row = { ...diagrams[0], kind: "archimate", native_access: "full", viewpoint_key: "vp-biz" };
+    setupApi([row]);
+    renderPage({ "diagrams.manage": true, "archimatediagrams.business.view": true }, "business");
+    const card = (await screen.findByText(row.name)).closest(".MuiCard-root") as HTMLElement;
+    expect(within(card).queryByText("more_vert")).not.toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
   it("renders New Diagram button", () => {
-    renderPage();
+    renderPage({ "diagrams.view": true, "diagrams.manage": true });
     expect(screen.getByText("New Diagram")).toBeInTheDocument();
   });
 
@@ -401,7 +417,7 @@ describe("DiagramsPage", () => {
   });
 
   it("brightens the star and menu buttons' white backing on hover", async () => {
-    renderPage();
+    renderPage({ "diagrams.view": true, "diagrams.manage": true });
     await waitFor(() => expect(screen.getByText(/Ada Admin/)).toBeInTheDocument());
     const rules = Array.from(document.querySelectorAll("style"))
       .map((el) => el.textContent ?? "")
@@ -433,7 +449,7 @@ describe("DiagramsPage", () => {
 
   it("shows empty state when no diagrams", async () => {
     setupApi([]);
-    renderPage();
+    renderPage({ "diagrams.view": true, "diagrams.manage": true });
     await waitFor(() => {
       expect(screen.getByText("No diagrams yet. Create one to get started.")).toBeInTheDocument();
     });
@@ -441,7 +457,7 @@ describe("DiagramsPage", () => {
 
   it("opens create dialog and creates diagram", async () => {
     vi.mocked(api.post).mockResolvedValue({ id: "new-id" } as never);
-    renderPage();
+    renderPage({ "diagrams.view": true, "diagrams.manage": true });
 
     await userEvent.click(screen.getByText("New Diagram"));
     expect(screen.getByText("New Diagram", { selector: "h2" })).toBeInTheDocument();
@@ -548,7 +564,7 @@ describe("DiagramsPage", () => {
     });
     vi.mocked(api.put).mockResolvedValue({} as never);
 
-    renderPage();
+    renderPage({ "diagrams.view": true, "diagrams.manage": true });
     await screen.findByText("Architecture Overview");
     // "Domain A" appears once (the sidebar entry); no gallery group yet.
     expect(screen.getAllByText("Domain A").length).toBe(1);
@@ -596,10 +612,13 @@ describe("DiagramsPage", () => {
     await userEvent.click(moreButtons[0]);
 
     expect(screen.getByText("Share / embed…")).toBeInTheDocument();
+    expect(screen.queryByText("Delete")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rename / Edit")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add to groups…")).not.toBeInTheDocument();
   });
 
   it("opens delete dialog and deletes from the context menu", async () => {
-    renderPage();
+    renderPage({ "diagrams.view": true, "diagrams.manage": true });
     await waitFor(() => {
       expect(screen.getByText("Architecture Overview")).toBeInTheDocument();
     });

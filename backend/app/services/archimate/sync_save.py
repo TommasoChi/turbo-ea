@@ -28,7 +28,9 @@ from app.services.card_read_scope import CardReadScope
 async def require_creation_viewpoint(db: AsyncSession, viewpoint_key: str | None) -> None:
     if (
         await db.scalar(
-            select(ArchimateViewpoint.key).where(
+            select(ArchimateViewpoint.key)
+            .where(ArchimateViewpoint.archimate_version == "3.2")
+            .where(
                 ArchimateViewpoint.key == viewpoint_key,
                 ArchimateViewpoint.is_hidden.is_(False),
             )

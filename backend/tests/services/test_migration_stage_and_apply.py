@@ -90,7 +90,7 @@ def source_for(snapshot, **kw) -> InMemorySource:
 @pytest.fixture
 async def env(db):
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
-    # The user pass creates ``member`` accounts.
+    await create_role(db, key="viewer", label="Viewer", permissions={})
     await create_role(db, key="member", label="Member", permissions={})
     admin = await create_user(db, email="admin@test.com", role="admin")
     mm = await migration_metamodel(db)
@@ -670,7 +670,7 @@ class TestApply:
         assert owner_rel.attributes == {"usageType": "owner"}
 
         owner = await _one(db, User, email="owner@example.com")
-        assert owner.is_active is False and owner.role == "member"
+        assert (owner.role, owner.is_active, owner.auth_provider) == ("viewer", False, "local")
         assert owner.display_name == "Owner" and owner.auth_provider == "local"
         observer = await _one(db, User, email="a@example.com")
         stakes = {

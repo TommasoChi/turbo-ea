@@ -29,7 +29,7 @@ Una barra lateral de dos pestañas (**Filtros** y **Columnas**) se sitúa a la i
 - **Solo configuración de contraseña pendiente** — interruptor rápido para encontrar usuarios invitados que aún no han completado el onboarding.
 - Pestaña **Columnas** — mostrar/ocultar columnas individuales.
 
-El estado del filtro, las columnas visibles, el ancho de la barra lateral y su estado plegado se persisten **por usuario** en `localStorage` bajo la clave `turboea_usersAdmin` — sobreviven a cierres de sesión y recargas de página.
+El estado del filtro, las columnas visibles, el ancho de las columnas, el ancho de la barra lateral y su estado plegado se persisten **por usuario** en `localStorage` bajo la clave `turboea_usersAdmin` — sobreviven a cierres de sesión y recargas de página. **Restablecer** → **Restablecer anchos** en la pestaña **Columnas** devuelve todas las columnas a su ancho predeterminado, y una celda cuyo texto está cortado muestra todo al pasar el cursor por encima.
 
 #### Crear un Usuario
 
@@ -118,7 +118,7 @@ La pestaña **Roles** permite gestionar los roles a nivel de aplicación. Cada r
 | **Administrador** | Acceso total a todas las funciones y administración |
 | **BPM Admin** | Permisos completos de BPM más acceso al inventario, sin configuración de administración |
 | **Miembro** | Crear, editar y gestionar fichas, relaciones y comentarios. No puede gestionar partes interesadas. Sin acceso de administración |
-| **Visor** | Acceso de solo lectura en todas las áreas |
+| **Visor** | Rol de sistema predeterminado para usuarios ordinarios. No se puede archivar ni eliminar. Las asignaciones en fichas individuales pueden conceder acciones específicas, incluida la aprobación. |
 | **PPM Manager** | Los derechos de solo lectura del Visor más `ppm.manage`. El perfil de los jefes de proyecto y los controladores de costes: lo que pueden hacer en una ficha procede de su rol de parte interesada en ella |
 
 **Miembro** y **BPM Admin** no tienen `ppm.manage`, `costs.view` ni `stakeholders.manage` (Gestionar partes interesadas; conservan `ppm.view`), en las instalaciones nuevas y, tras la actualización, en las existentes. Los roles personalizados no cambian. Un jefe de proyecto que tenía un rol de Miembro necesita el rol **PPM Manager** para seguir gestionando iniciativas, y un usuario que necesite el informe de costes requiere `costs.view` o un rol de parte interesada que muestre los costes. Solo los roles que aún tienen `stakeholders.manage` (Admin y los roles personalizados a los que se lo conceda) pueden asignar partes interesadas, incluido el controlador de costes; un rol de parte interesada con **card.manage_stakeholders** lo hace en sus propias fichas. Ningún rol predeterminado tiene `costs.edit`; la edición de costes procede de un rol de parte interesada con **card.edit_costs** (véase [Metamodelo](metamodel.md#stakeholder-roles)).

@@ -93,10 +93,8 @@ async def get_card_type_mapping(db: AsyncSession, card_types: list[dict]) -> lis
             EnterpriseObjectCardMapping.card_type_key,
             EnterpriseObjectCardMapping.card_subtype_key,
         )
-        .join(
-            EnterpriseObject,
-            EnterpriseObject.key == EnterpriseObjectCardMapping.enterprise_object_key,
-        )
+        .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
+        .join(EnterpriseObject)
         .where(EnterpriseObject.is_hidden == False)  # noqa: E712
     )
     mappings: list[MappingRow] = [(r[0], r[1], r[2]) for r in result.all()]

@@ -246,6 +246,34 @@ class TestPermissions:
         resp = await client.get(f"{URL}/{adr['id']}/files/{row['id']}/download", headers=headers)
         assert resp.status_code == 403
 
+    async def test_reopening_rechecks_view_after_revocation_with_uploads_disabled(
+        self, client, env
+    ):
+        admin = env["admin"]
+        adr = await _create(client, admin)
+        row = (await _upload(client, admin, adr["id"])).json()
+        path = f"{URL}/{adr['id']}/files/{row['id']}/download"
+        headers = auth_headers(env["viewer"])
+        await _disable_uploads(client, admin)
+        first = await client.get(path, headers=headers)
+        assert first.status_code == 200
+        assert first.content == PDF
+
+        changed = await client.patch(
+            "/api/v1/roles/viewer",
+            json={"permissions": {**VIEWER_PERMISSIONS, "adr.view": False}},
+            headers=auth_headers(admin),
+        )
+        assert changed.status_code == 200, changed.text
+        reopened = await client.get(path, headers=headers)
+        assert reopened.status_code == 403
+        assert PDF not in reopened.content
+        listed = await client.get(f"{URL}/{adr['id']}/files", headers=headers)
+        assert listed.status_code == 403
+        still_authorized = await client.get(path, headers=auth_headers(admin))
+        assert still_authorized.status_code == 200
+        assert still_authorized.content == PDF
+
     async def test_a_decision_in_review_is_locked(self, client, env):
         admin = env["admin"]
         adr = await _create(client, admin)

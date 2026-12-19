@@ -1,0 +1,8 @@
+# Simulate an upgrade reusing MCP values from before file content support.
+publicUrl: https://area.example.invalid
+existingSecret: synthetic-db
+postgresql:
+  host: db.example.invalid
+mcp:
+  enabled: true
+  fileContent: null

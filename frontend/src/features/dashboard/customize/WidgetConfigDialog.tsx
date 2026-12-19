@@ -9,7 +9,7 @@
  * dashboard will show. Save is offered only for a draft the backend accepts
  * (`widgetConfigModel.draftProblem`).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -23,14 +23,19 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { hasPermission } from "@/components/RequirePermission";
 import { useOptionalAuthUser } from "@/hooks/AuthContext";
+import { hasSecondDimension } from "../widgets/chartConfig";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useReadableCardTypes } from "@/hooks/useReadableCardTypes";
-import type { DashboardQuery, DashboardWidget } from "@/types";
+import type { CardType, DashboardQuery, DashboardWidget } from "@/types";
 import { DashboardSourcesProvider } from "../DashboardSources";
 import { useDashboardModules } from "../useDashboardModules";
 import { WIDGET_REGISTRY } from "../widgets/registry";
 import WidgetFrame from "../widgets/WidgetFrame";
+import BubbleSection from "./sections/BubbleSection";
+import CalendarSection from "./sections/CalendarSection";
 import FiltersSection from "./sections/FiltersSection";
+import MapSection from "./sections/MapSection";
+import { defaultLocationField } from "./sections/mapFields";
 import LeaderboardSection from "./sections/LeaderboardSection";
 import PresentationSection from "./sections/PresentationSection";
 import QuerySection from "./sections/QuerySection";
@@ -53,7 +58,9 @@ import {
   gaugeIsPercent,
   gaugeMeasureOptions,
   keepsFlag,
+  locationFields,
   measureOptions,
+  needsGrouping,
   readableRelationTypes,
   relationPresenceOptions,
   sankeySideOptions,
@@ -114,8 +121,12 @@ function ConfigForm({
 
   const query = draft.query;
   const isChart = kind === "chart";
-  const isSankey = isChart && draft.chart === "sankey";
-  const isGauge = isChart && draft.chart === "gauge";
+  const chart = isChart ? draft.chart : null;
+  const isSankey = chart === "sankey";
+  const isBubble = chart === "bubble";
+  const isCalendar = chart === "calendar";
+  const isGauge = chart === "gauge";
+  const isMap = chart === "map";
   const selectedType = cardTypes.find((ct) => ct.key === query.card_type);
   const dimensions = chartDimensionOptions(dimensionOptions(selectedType, relations), draft.chart);
   // A gauge measures a rate or a total against a target, never any average.
@@ -127,10 +138,17 @@ function ConfigForm({
   const sankeyRt = isSankey ? relations.find((rt) => rt.key === query.relation_type) : undefined;
 
   // Drop a choice the new card type, relation or chart kind no longer offers.
+  const typeBefore = useRef(query.card_type);
+  const chartBefore = useRef(draft.chart);
   useEffect(() => {
+    const typeChanged = typeBefore.current !== query.card_type;
+    typeBefore.current = query.card_type;
+    const becameMap = draft.chart === "map" && chartBefore.current !== draft.chart;
+    chartBefore.current = draft.chart;
     setDraft((d) => {
       const q = { ...d.query };
-      let changed = false;
+      const compatible = pruneCardFields(d, (field) => measures.includes(field), selectedType, typeChanged, becameMap);
+      let changed = compatible !== d;
       const clear = (key: keyof DashboardQuery) => {
         if (q[key]) {
           q[key] = null;
@@ -158,7 +176,7 @@ function ConfigForm({
         relationPresence = { rt: null, has: true };
         changed = true;
       }
-      return changed ? { ...d, query: q, flags, relationPresence } : d;
+      return changed ? { ...compatible, query: q, flags, relationPresence } : d;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on the inputs the option lists derive from
   }, [query.card_type, query.relation_type, query.metric, draft.chart, canViewCosts, relations, types]);
@@ -210,18 +228,24 @@ function ConfigForm({
 
             {isSankey && <SankeySection {...draftProps} relations={relations} types={types} />}
 
-            {showQuery && !isSankey && (
+            {isBubble && (
+              <BubbleSection {...draftProps} cardTypes={cardTypes} measures={measures} colorDimensions={dimensions} />
+            )}
+            {isCalendar && <CalendarSection {...draftProps} cardTypes={cardTypes} />}
+            {isMap && <MapSection {...draftProps} cardTypes={cardTypes} measures={measures} />}
+
+            {showQuery && !isSankey && !isBubble && !isCalendar && !isMap && (
               <QuerySection
                 {...draftProps}
                 cardTypes={cardTypes}
                 dimensions={dimensions}
                 measures={measures}
-                grouping={isChart && !isGauge}
-                secondGrouping={draft.chart === "heatmap" || draft.chart === "stacked_column"}
+                grouping={isChart && needsGrouping(draft.chart, widget.config?.series)}
+                secondGrouping={hasSecondDimension(draft.chart)}
               />
             )}
 
-            {showQuery && (
+            {showQuery && !isCalendar && (
               <FiltersSection
                 {...draftProps}
                 flagOptions={isSankey ? sankeyFlags : flagsOffered}
@@ -314,4 +338,24 @@ function ConfigForm({
 function PreviewBody({ widget }: { widget: DashboardWidget }) {
   const Component = WIDGET_REGISTRY[widget.type].Component;
   return <Component widget={widget} />;
+}
+
+function pruneCardFields(
+  draft: ConfigDraft,
+  offered: (field: string) => boolean,
+  type: CardType | undefined,
+  typeChanged: boolean,
+  becameMap: boolean,
+): ConfigDraft {
+  const available = (field: string) => offered(field) ? field : "";
+  const yField = available(draft.yField);
+  const sizeField = available(draft.sizeField);
+  const beneath = typeChanged ? "" : draft.beneath;
+  let locationField = draft.locationField;
+  if (type && !locationFields(type).some((field) => field.key === locationField)) locationField = "";
+  if (becameMap && !locationField) locationField = defaultLocationField(type);
+  if (yField === draft.yField && sizeField === draft.sizeField && locationField === draft.locationField && beneath === draft.beneath) {
+    return draft;
+  }
+  return { ...draft, yField, sizeField, locationField, beneath };
 }

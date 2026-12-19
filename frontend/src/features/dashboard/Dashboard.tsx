@@ -261,7 +261,8 @@ export default function Dashboard() {
     setSaving(true);
     setSaveError(null);
     try {
-      const result = await api.patch<DashboardModel>(`/dashboards/${active.id}`, { widgets: draft });
+      const submitted = draft.map(({ map_unavailable: _availability, ...widget }) => widget);
+      const result = await api.patch<DashboardModel>(`/dashboards/${active.id}`, { widgets: submitted });
       setSaved((s) => ({ ...s, [active.id]: result ?? { ...active, widgets: draft } }));
       stopEditing();
       refetch();

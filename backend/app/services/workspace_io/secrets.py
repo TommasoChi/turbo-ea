@@ -64,6 +64,8 @@ EMAIL_SECRET_PATHS: tuple[tuple[str, ...], ...] = (
 # ``AI_PORTABLE_KEYS``.
 INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
     {
+        "archimate4DefaultsApplied",
+        "approvalDefaultsApplied230",
         RELATION_SWEEP_MARKER_KEY,
         CALCULATION_SWEEP_MARKER_KEY,
         UPDATE_CHECK_KEY,
@@ -152,7 +154,9 @@ def portable_general_settings(general_settings: dict[str, Any] | None) -> dict[s
     general = {
         k: v
         for k, v in general.items()
-        if not is_extension_secret_key(k) and k not in INSTANCE_LOCAL_GENERAL_KEYS
+        if not is_extension_secret_key(k)
+        and k not in INSTANCE_LOCAL_GENERAL_KEYS
+        and not k.startswith("dataQualityCanonicalRescoreDone")
     }
     ai = general.pop(AI_BLOCK, None)
     if isinstance(ai, dict):

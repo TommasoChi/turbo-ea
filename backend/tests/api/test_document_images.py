@@ -223,6 +223,37 @@ class TestFetch:
         assert resp.headers["content-type"] == "image/png"
         assert resp.content == PNG
 
+    @pytest.mark.parametrize("kind", ["adr", "soaw"])
+    async def test_reopening_rechecks_view_with_uploads_disabled(self, client, db, env, kind):
+        editor = env[f"{kind}_editor"]
+        await create_role(db, key="reader", permissions={f"{kind}.view": True})
+        reader = await create_user(db, role="reader")
+        body = await _uploaded(client, editor, kind)
+        changed = await client.patch(
+            "/api/v1/settings/file-uploads-enabled",
+            json={"enabled": False},
+            headers=auth_headers(env["admin"]),
+        )
+        assert changed.status_code == 200
+        assert (await _upload(client, editor, kind)).status_code == 403
+        headers = auth_headers(reader)
+        first = await client.get(body["src"], headers=headers)
+        assert first.status_code == 200
+        assert first.content == PNG
+
+        changed = await client.patch(
+            "/api/v1/roles/reader",
+            json={"permissions": {f"{kind}.view": False}},
+            headers=auth_headers(env["admin"]),
+        )
+        assert changed.status_code == 200, changed.text
+        reopened = await client.get(body["src"], headers=headers)
+        assert reopened.status_code == 403
+        assert PNG not in reopened.content
+        still_authorized = await client.get(body["src"], headers=auth_headers(editor))
+        assert still_authorized.status_code == 200
+        assert still_authorized.content == PNG
+
     async def test_anonymous_is_refused(self, client, env):
         body = await _uploaded(client, env["adr_editor"])
         assert (await client.get(body["src"])).status_code == 401

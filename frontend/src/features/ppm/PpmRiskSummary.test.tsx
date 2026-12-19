@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ThemeProvider, getContrastRatio } from "@mui/material/styles";
+import { buildTheme } from "@/theme";
+import { RAG_COLORS } from "@/theme/tokens";
 import type { PpmRisk } from "@/types";
 import PpmRiskSummary from "./PpmRiskSummary";
 
@@ -69,6 +72,41 @@ beforeEach(() => {
 });
 
 describe("PpmRiskSummary", () => {
+  it.each(["light", "dark"] as const)("keeps chart fills distinct and visible on flat and elevated %s paper", (mode) => {
+    const theme = buildTheme(mode);
+    const { rerender } = render(<ThemeProvider theme={theme}><PpmRiskSummary risks={RISKS} /></ThemeProvider>);
+    const backgrounds = mode === "light" ? ["#ffffff"] : ["#1e1e1e", "#292929"];
+    const fills = (chart: ChartProps): string[] => chart.option.series[0].data.map(
+      (entry: { itemStyle: { color: string } }) => entry.itemStyle.color,
+    );
+    const bands = fills(donut());
+    const statuses = fills(chartTitled("Where do the risks stand?"));
+    for (const color of [...bands, ...statuses]) {
+      for (const background of backgrounds) {
+        expect(getContrastRatio(color, background)).toBeGreaterThanOrEqual(3);
+      }
+    }
+    const originalBands = [RAG_COLORS.red, RAG_COLORS.amber, RAG_COLORS.green];
+    const originalStatuses = [theme.palette.error.main, theme.palette.warning.main,
+      theme.palette.success.main, theme.palette.grey[600], theme.palette.info.main];
+    for (const [colors, originals] of [[bands, originalBands], [statuses, originalStatuses]]) {
+      expect(new Set(colors).size).toBe(originals.length);
+      originals.forEach((original, index) => {
+        if (backgrounds.every((background) => getContrastRatio(original, background) >= 3)) {
+          expect(colors[index]).toBe(original);
+        }
+      });
+    }
+    expect(lastMatrix().risks).toEqual(RISKS.slice(0, 3));
+    expect(lastMatrix().size).toBe("compact");
+    const before = [donut().option, chartTitled("Where do the risks stand?").option];
+    rerender(<ThemeProvider theme={buildTheme(mode === "light" ? "dark" : "light")}>
+      <PpmRiskSummary risks={RISKS} />
+    </ThemeProvider>);
+    expect(donut().option).not.toBe(before[0]);
+    expect(chartTitled("Where do the risks stand?").option).not.toBe(before[1]);
+  });
+
   it("shows Total, Open and High open from the active risks", () => {
     render(<PpmRiskSummary risks={RISKS} />);
     expect(tile("Total")).toHaveTextContent("5");

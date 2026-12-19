@@ -435,11 +435,9 @@ Drei weitere Prüfungen laufen ohne Ihr Zutun:
 
 ## Die Ergebnisse einer manuellen Ausführung lesen
 
-Eine Berechnung aus der Liste auszuführen wertet sie für jede Karte des Zieltyps aus und
-berichtet, was passiert ist — nicht nur, wie viele Karten berührt wurden. Es werden nur **aktive**
-Berechnungen ausgeführt: **Neu berechnen** ist in der Zeile einer inaktiven nicht verfügbar, und eine
-Ausführung für einen Kartentyp ohne aktive Berechnung meldet, dass nichts neu berechnet wurde, statt ein
-Ergebnis anzuzeigen. **Details anzeigen** im Ergebnisbanner öffnet die Aufschlüsselung:
+Eine manuelle Ausführung berechnet aktive Regeln für die Ihnen verfügbaren Karten. Für eine inaktive Berechnung gibt es keine Aktion **Neu berechnen**. Sind keine aktiven Karten im Umfang, meldet das Ergebnis, dass keine verfügbar waren. Wurde keine Formel ausgeführt, prüfen Sie, ob Regeln aktiv sind und ihre Zielfelder noch gefüllt werden müssen. Eine Regel, die nur leere Felder füllt, kann alle Karten überspringen, wenn diese Felder bereits Werte enthalten.
+
+Nur durch eine Formel geänderte Karten benötigen eine neue Datenqualitätsbewertung. Wählen Sie **Details anzeigen** im Ergebnisbanner für die Aufschlüsselung.
 
 * **Ein Block pro Berechnung**, mit der Anzahl fehlerfrei berechneter und fehlgeschlagener
   Karten. Alle aktiven Berechnungen des Typs laufen gemeinsam, daher zeigt dies, welche davon

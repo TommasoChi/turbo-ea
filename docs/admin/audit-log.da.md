@@ -24,7 +24,7 @@ Underfanen **Ændringer** er registret over mutationsbatches. Hver ændrende skr
 | **AI-værktøj** | En AI-assistent forbundet via [MCP-serveren](mcp.md) |
 | **Udvidelse** | En installeret [udvidelse](extensions.md), registreret som et `ext:<key>`-batch |
 
-Klik på et batch for at åbne dets panel: diffen pr. hændelse viser hvert felts gamle og nye værdi, og **Rul tilbage** omgør de skrivninger på kort, relationer, risici, interessentroller, tags og beslutningsudkast, som batchet foretog, og sletter et diagram, det oprettede (medmindre diagrammet er blevet publiceret siden). En relation, som batchet slettede, genoprettes med sine attributter, sin beskrivelse og sine datoer; en relation slettet før version 2.231.0, i bulk (regnearksimport, AI-assistent) eller af en undersøgelse anføres som ikke reversibel. Redigeringer og sletninger af diagrammer er også anført, men kan ikke rulles tilbage: det tidligere lærred gemmes ikke. En diagramhændelse registrerer, hvilke kortlinks der er ændret, og lærredets størrelse, aldrig selve tegningen.
+Klik på et batch for at åbne dets panel: diffen pr. hændelse viser hvert felts gamle og nye værdi, og **Rul tilbage** omgør de skrivninger på kort, relationer, risici, interessentroller, tags og beslutningsudkast, som batchet foretog, og sletter et diagram, det oprettede (medmindre diagrammet er blevet publiceret siden). En relation, som batchet slettede, genoprettes med sine attributter, sin beskrivelse og sine datoer; en relation slettet før version 2.231.0, i bulk (regnearksimport, AI-assistent) eller af en undersøgelse anføres som ikke reversibel. Redigeringer og sletninger af diagrammer er også anført, men kan ikke rulles tilbage herfra. En tidligere version af et Draw.io-diagram kan i stedet gendannes fra [versionshistorikken](../guide/diagrams.md#version-history); et slettet diagram kan ikke genskabes. En diagramhændelse registrerer, hvilke kortlinks der er ændret, og lærredets størrelse, aldrig selve tegningen.
 
 Hvert kald, et AI-værktøj foretager gennem MCP-serveren, er et batch her, også dets **dry-runs**: en forhåndsvisning vises som et *Dry run*-batch, så du kan se både det, en agent foreslog, og det, den committede.
 
@@ -61,7 +61,7 @@ Underfanen **Sikkerhed og administration** viser én post pr. sikkerhedsrelevant
 | **Oprindelse** | Hvor anmodningen kom fra: web, API, AI-værktøj, udvidelse, ops eller system |
 | **Overtaget rolle** | Når en administrator så appen som en anden rolle, den rolle. Aktøren er stadig den egentlige administrator |
 
-Kolonner kan vises, skjules, omarrangeres og fastfryses som i enhver anden datatabel; **Hvornår** og **Handling** vises altid.
+Kolonner kan vises, skjules, omarrangeres, fastfryses og ændres i bredden som i enhver anden datatabel; **Hvornår** og **Handling** vises altid. En kolonne bevarer den bredde, du giver den, **Nulstil** → **Nulstil bredder** under fanen **Kolonner** i sidepanelet sætter alle kolonner tilbage til standardbredden, og en celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den.
 
 ### Filtre
 
@@ -131,6 +131,7 @@ Panelet har ingen handlinger. Poster kan hverken redigeres eller slettes.
 | `no_subject` | Identitetsudbyderen returnerede intet subjekt-id |
 | `local_account` | En lokal adgangskodekonto bruger allerede den e-mail |
 | `no_account` | Der findes ingen konto, og konti oprettes ikke automatisk |
+| `default_role_unavailable` | Ingen egnet rolle er tilgængelig til automatisk tildeling. Kontrollér standardrollen og Viewer i rolleindstillingerne. |
 | `exchange_failed` | Identitetsudbyderen fuldførte ikke login |
 | `unauthenticated` | Den omvendte proxy godkendte ikke anmodningen |
 | `identity_rejected` | Den videresendte identitet blev afvist (domæne eller ubekræftet e-mail) |

@@ -14,10 +14,8 @@ from app.services.permission_service import PermissionService
 async def viewpoint_tabs(db: AsyncSession, viewpoint_key: str) -> set[str]:
     rows = await db.execute(
         select(EnterpriseObject.layer)
-        .join(
-            ArchimateViewpointObject,
-            ArchimateViewpointObject.enterprise_object_key == EnterpriseObject.key,
-        )
+        .where(EnterpriseObject.archimate_version == "3.2")
+        .join(ArchimateViewpointObject)
         .where(ArchimateViewpointObject.viewpoint_key == viewpoint_key)
     )
     layers = {layer for layer in rows.scalars().all() if layer}

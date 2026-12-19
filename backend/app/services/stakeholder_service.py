@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.permissions import DEFAULT_CARD_PERMISSIONS_BY_ROLE
+from app.core.permissions import default_stakeholder_permissions
 from app.core.user_eligibility import eligible_stakeholder_user
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -404,6 +404,7 @@ async def ensure_role_definitions(
             )
         ).scalars()
     )
+    built_in = await db.scalar(select(CardType.built_in).where(CardType.key == type_key))
     added: list[str] = []
     for idx, role in enumerate(roles):
         if not isinstance(role, dict):
@@ -418,7 +419,9 @@ async def ensure_role_definitions(
                 card_type_key=type_key,
                 key=key,
                 label=label[:200],
-                permissions=dict(DEFAULT_CARD_PERMISSIONS_BY_ROLE.get(key, {})),
+                permissions=default_stakeholder_permissions(
+                    type_key, key, built_in=built_in is True
+                ),
                 sort_order=idx,
                 counts_for_quality=key not in _NON_COUNTING_ROLES,
                 translations={},

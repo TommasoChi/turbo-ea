@@ -38,6 +38,8 @@ const TYPES = [
     ],
   },
   { key: "Organization", label: "Organization", fields_schema: [] },
+  { key: "Gated", label: "Gated", fields_schema: [], approval_min_data_quality: 70 },
+  { key: "Strict", label: "Strict", fields_schema: [], approval_min_data_quality: 100 },
 ] as unknown as CardType[];
 
 const RELATION_TYPES = [
@@ -441,5 +443,66 @@ describe("DataQualityBreakdownContent", () => {
         relation: { type: "relOrgToApp", side: "target" },
       });
     });
+  });
+});
+
+describe("DataQualityBreakdownContent — the approval minimum (#1494)", () => {
+  const line = () => screen.queryByTestId("data-quality-approval-minimum");
+
+  it("says how far off approval is one point below the minimum", () => {
+    renderContent({ cardType: "Gated", value: 100, breakdown: state({ score: 69.4 }) });
+    expect(line()).toHaveTextContent("Approval needs 70% (1 point to go)");
+  });
+
+  it("counts the points to go", () => {
+    renderContent({ cardType: "Gated", value: 33, breakdown: state({ score: 33 }) });
+    expect(line()).toHaveTextContent("Approval needs 70% (37 points to go)");
+  });
+
+  it("skips the minimum when the card has no weighted factors", () => {
+    renderContent({
+      cardType: "Gated",
+      value: 0,
+      breakdown: state({ score: 0, total_weight: 0, filled_weight: 0, factors: [] }),
+    });
+    expect(line()).toBeNull();
+  });
+
+  it.each([true, false])("waits for weighted data before warning (loading %s)", (loading) => {
+    renderContent({
+      cardType: "Strict",
+      value: 99,
+      breakdown: state({}, { data: undefined, loading, error: loading ? null : new Error("failed") }),
+    });
+    expect(screen.getByText("99% data quality")).toBeInTheDocument();
+    expect(line()).toBeNull();
+  });
+
+  it("shows the current score when the stored score predates an ended relation", () => {
+    renderContent({
+      cardType: "Gated",
+      value: 100,
+      breakdown: state({ score: 0, ungated_score: 0, total_weight: 1, filled_weight: 0 }),
+    });
+    expect(screen.getByText("0% data quality")).toBeInTheDocument();
+    expect(line()).toHaveTextContent("Approval needs 70% (70 points to go)");
+  });
+
+  it.each([69.5, 71])("does not warn when the current score %s rounds to the minimum or above", (score) => {
+    renderContent({ cardType: "Gated", value: 0, breakdown: state({ score }) });
+    expect(line()).toBeNull();
+  });
+
+  it("says nothing when the type sets no minimum, or no type is known", () => {
+    const { rerender } = render(
+      <DataQualityBreakdownContent value={10} cardType="Application" breakdown={state()} />,
+    );
+    expect(line()).toBeNull();
+    rerender(<DataQualityBreakdownContent value={10} breakdown={state()} />);
+    expect(line()).toBeNull();
+    // A type the metamodel does not describe (e.g. just deleted) reads as no minimum.
+    rerender(<DataQualityBreakdownContent value={10} cardType="Gone" breakdown={state()} />);
+    expect(line()).toBeNull();
+    expect(screen.getByText("40% data quality")).toBeInTheDocument();
   });
 });

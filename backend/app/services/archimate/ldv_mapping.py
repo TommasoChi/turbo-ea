@@ -46,9 +46,10 @@ async def load_ldv_scopes(
 async def _mapping_rows(
     db: AsyncSession, scope: LdvDefaultUpdate | None = None
 ) -> Sequence[tuple[EnterpriseObjectCardMapping, EnterpriseObject]]:
-    statement = select(EnterpriseObjectCardMapping, EnterpriseObject).join(
-        EnterpriseObject,
-        EnterpriseObject.key == EnterpriseObjectCardMapping.enterprise_object_key,
+    statement = (
+        select(EnterpriseObjectCardMapping, EnterpriseObject)
+        .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
+        .join(EnterpriseObject)
     )
     if scope is not None:
         statement = statement.where(
@@ -120,10 +121,8 @@ async def replace_ldv_default(
     if body.mapping_id is not None:
         obj = await db.scalar(
             select(EnterpriseObject)
-            .join(
-                EnterpriseObjectCardMapping,
-                EnterpriseObjectCardMapping.enterprise_object_key == EnterpriseObject.key,
-            )
+            .where(EnterpriseObject.archimate_version == "3.2")
+            .join(EnterpriseObjectCardMapping)
             .where(EnterpriseObjectCardMapping.id == body.mapping_id)
             .with_for_update(of=EnterpriseObject, key_share=True)
             .execution_options(populate_existing=True)
@@ -173,15 +172,9 @@ async def replace_ldv_default(
     return scope, audit
 
 
-async def apply_type_shape_choice(
-    db: AsyncSession, actor: User, card_type: CardType, choice: ArchimateShapeChoice
-) -> list[dict]:
-    """Apply one exact-tier choice in the caller's transaction; never commit."""
-    await db.flush()
-    if choice.subtype_key is not None and not any(
-        s.get("key") == choice.subtype_key for s in card_type.subtypes or []
-    ):
-        raise HTTPException(422, "Unknown card subtype")
+async def check_shape_default(
+    db: AsyncSession, card_type: CardType, choice: ArchimateShapeChoice
+) -> tuple[LdvDefaultUpdate, LdvScope]:
     body = LdvDefaultUpdate(
         card_type_key=card_type.key,
         card_subtype_key=choice.subtype_key,
@@ -205,10 +198,24 @@ async def apply_type_shape_choice(
     )
     if scope.default_mapping_id != expected:
         raise HTTPException(409, scope.model_dump())
+    return body, scope
+
+
+async def apply_type_shape_choice(
+    db: AsyncSession, actor: User, card_type: CardType, choice: ArchimateShapeChoice
+) -> list[dict]:
+    """Apply one exact-tier choice in the caller's transaction; never commit."""
+    await db.flush()
+    if choice.subtype_key is not None and not any(
+        s.get("key") == choice.subtype_key for s in card_type.subtypes or []
+    ):
+        raise HTTPException(422, "Unknown card subtype")
+    body, scope = await check_shape_default(db, card_type, choice)
     audits = []
     if choice.element_key is not None:
         obj = await db.scalar(
             select(EnterpriseObject)
+            .where(EnterpriseObject.archimate_version == "3.2")
             .where(EnterpriseObject.key == choice.element_key)
             .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
@@ -221,11 +228,10 @@ async def apply_type_shape_choice(
             or obj.key in CONNECTOR_TYPES
         ):
             raise HTTPException(422, "Choose an eligible ArchiMate shape")
-        # The generic association writer does not take the type lock. The unique
-        # constraint waits for its insert; ON CONFLICT reuses its committed row.
         inserted_id = await db.scalar(
             insert(EnterpriseObjectCardMapping)
             .values(
+                archimate_version="3.2",
                 enterprise_object_key=obj.key,
                 card_type_key=card_type.key,
                 card_subtype_key=choice.subtype_key,
@@ -234,7 +240,9 @@ async def apply_type_shape_choice(
             .returning(EnterpriseObjectCardMapping.id)
         )
         mapping_id = inserted_id or await db.scalar(
-            select(EnterpriseObjectCardMapping.id).where(
+            select(EnterpriseObjectCardMapping.id)
+            .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
+            .where(
                 EnterpriseObjectCardMapping.enterprise_object_key == obj.key,
                 EnterpriseObjectCardMapping.card_type_key == card_type.key,
                 EnterpriseObjectCardMapping.card_subtype_key == choice.subtype_key,

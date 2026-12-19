@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.models.app_settings import AppSettings
+from app.models.archimate_relation_mapping import ArchimateRelationMapping
 from app.models.archimate_sync_submission import ArchimateSyncSubmission
 from app.models.archimate_viewpoint import ArchimateViewpoint, ArchimateViewpointObject
 from app.models.card import Card
@@ -62,11 +63,13 @@ from app.services.archimate.sync_exchange import SyncSnapshot, check_sync_limits
 from app.services.archimate.sync_preview import (
     PreparedSyncReview,
     SyncDocument,
+    SyncFacts,
     SyncPlan,
     SyncReadChangedError,
     _diagram_change,
     build_review,
     canonical_hash,
+    operation_id,
     parse_review_document,
     prepare_sync_review,
     read_sync_document,
@@ -309,6 +312,7 @@ async def _dependency_vector(
     types = select(Card.type).where(Card.id.in_(ids))
     mapping = EnterpriseObjectCardMapping
     relevant_mapping = and_(
+        mapping.archimate_version == "3.2",
         mapping.card_type_key.in_(types),
         or_(
             mapping.card_subtype_key.is_(None),
@@ -325,7 +329,9 @@ async def _dependency_vector(
     relevant_objects = or_(
         EnterpriseObject.key.in_(select(mapping.enterprise_object_key).where(relevant_mapping)),
         EnterpriseObject.key.in_(
-            select(vp.enterprise_object_key).where(vp.viewpoint_key == diagram.viewpoint_key)
+            select(vp.enterprise_object_key).where(
+                vp.archimate_version == "3.2", vp.viewpoint_key == diagram.viewpoint_key
+            )
         ),
     )
     role = writer.WriteActor.from_user(user).effective_role
@@ -359,12 +365,15 @@ async def _dependency_vector(
             mapping.is_ldv_default,
         ).where(relevant_mapping),
         select(EnterpriseObject.key, EnterpriseObject.is_hidden, EnterpriseObject.layer).where(
-            relevant_objects
+            EnterpriseObject.archimate_version == "3.2", relevant_objects
         ),
         select(ArchimateViewpoint.key, ArchimateViewpoint.is_hidden).where(
-            ArchimateViewpoint.key == diagram.viewpoint_key
+            ArchimateViewpoint.archimate_version == "3.2",
+            ArchimateViewpoint.key == diagram.viewpoint_key,
         ),
-        select(vp.enterprise_object_key).where(vp.viewpoint_key == diagram.viewpoint_key),
+        select(vp.enterprise_object_key).where(
+            vp.archimate_version == "3.2", vp.viewpoint_key == diagram.viewpoint_key
+        ),
         select(
             RelationType.key,
             RelationType.label,
@@ -373,10 +382,12 @@ async def _dependency_vector(
             RelationType.cardinality,
             RelationType.attributes_schema,
             RelationType.is_hidden,
-            RelationType.archimate_type,
-            RelationType.archimate_reversed,
-            RelationType.archimate_access,
-        ).where(RelationType.source_type_key.in_(types), RelationType.target_type_key.in_(types)),
+            ArchimateRelationMapping.relationship,
+            ArchimateRelationMapping.inverse,
+            ArchimateRelationMapping.access_mode,
+        )
+        .outerjoin(RelationType.native_mapping)
+        .where(RelationType.source_type_key.in_(types), RelationType.target_type_key.in_(types)),
         direct,
         inherited,
         select(
@@ -429,6 +440,35 @@ async def read_apply_preflight(db, user, diagram_id, body) -> ApplyPreflight:
     )
 
 
+def _relation_option_changed(
+    snapshot: SyncSnapshot,
+    facts: SyncFacts,
+    discovery: SyncPlan,
+    body: ArchimateSyncApplyRequest,
+) -> bool:
+    """A remap can remove a candidate or switch between creating and linking."""
+    ids = {operation_id(facts.diagram_id, c.subject_id, c.action) for c in body.choices}
+    if len(ids) != len(body.choices) or ids != set(body.selected_operation_ids):
+        return False
+    available = {
+        (op.subject_id, candidate.relation_type_key): op.action
+        for op in discovery.operations
+        for candidate in op.relation_candidates
+    }
+    changed = False
+    for choice in body.choices:
+        if choice.action not in ("create_relation", "link_existing"):
+            continue
+        native = snapshot.relationships.get(choice.subject_id)
+        rt = facts.relation_types.get(choice.relation_type_key or "")
+        if native is None or rt is None:
+            return False
+        current = available.get((choice.subject_id, rt.key))
+        if rt.archimate_type != native.type or (current is not None and current != choice.action):
+            changed = True
+    return changed
+
+
 async def _prepare_apply_review(db, user, diagram_id, body, prepared):
     diagram, snapshot, facts, discovery = await prepare_sync_review(
         db, user, diagram_id, body.model_copy(update={"choices": []}), prepared
@@ -436,21 +476,21 @@ async def _prepare_apply_review(db, user, diagram_id, body, prepared):
     try:
         plan = build_review(snapshot, facts, body.choices)
     except HTTPException as exc:
-        appeared = any(
-            choice.action == "create_relation"
-            and any(
-                op.subject_id == choice.subject_id
-                and op.action == "link_existing"
-                and any(
-                    c.relation_type_key == choice.relation_type_key for c in op.relation_candidates
-                )
-                for op in discovery.operations
-            )
-            for choice in body.choices
-        )
-        if exc.status_code == 422 and appeared:
+        if (
+            exc.status_code == 422
+            and exc.detail == "sync_invalid_operation"
+            and _relation_option_changed(snapshot, facts, discovery, body)
+        ):
             raise HTTPException(409, "sync_review_stale") from exc
         raise
+    # A parallel relation can keep the requested action available for a
+    # different type. The selected candidate is still stale in that case.
+    if (
+        plan.review_fingerprint != body.review_fingerprint
+        and any(issue.code == "relation_type_choice_required" for issue in plan.issues)
+        and _relation_option_changed(snapshot, facts, plan, body)
+    ):
+        raise HTTPException(409, "sync_review_stale")
     return diagram, snapshot, facts, plan
 
 

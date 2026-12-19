@@ -8,7 +8,7 @@
  * closures, so the tests render one cell at a time through `renderCell` and
  * drive it the way a user would.
  */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -69,6 +69,8 @@ vi.mock("./UsersFilterSidebar", async () => {
       <button type="button" data-testid="sb-columns" onClick={() => p.onSelectedColumnsChange(new Set(["name", "email"]))} />
       <button type="button" data-testid="sb-reset-columns" onClick={() => p.onResetColumns?.()} />
       <button type="button" data-testid="sb-width" onClick={() => p.onWidthChange(333)} />
+      <button type="button" data-testid="sb-reset-widths" onClick={() => p.onResetColumnWidths?.()} />
+      <span data-testid="sb-custom-widths">{String(p.hasCustomColumnWidths)}</span>
       <button type="button" data-testid="sb-freeze-email" onClick={() => p.onToggleFrozen("email")} />
       <span data-testid="sb-frozen">{Array.from(p.frozenColumns).join(",")}</span>
       <span data-testid="sb-order">{p.columnOrderItems.map((c) => c.colId).join(",")}</span>
@@ -147,6 +149,7 @@ function role(overrides: Partial<AppRole> & { key: string; label: string }): App
     is_system: false,
     is_default: false,
     is_archived: false,
+    is_automatic: false,
     color: "#1976d2",
     permissions: {},
     sort_order: 0,
@@ -156,7 +159,7 @@ function role(overrides: Partial<AppRole> & { key: string; label: string }): App
 
 const ROLES: AppRole[] = [
   role({ key: "admin", label: "Admin", color: "#d32f2f", is_system: true }),
-  role({ key: "member", label: "Member", color: "#1976d2", is_default: true }),
+  role({ key: "member", label: "Member", color: "#1976d2", is_default: true, is_automatic: true }),
   role({ key: "viewer", label: "Viewer", color: "#9e9e9e" }),
   role({ key: "legacy", label: "Legacy", color: "#795548", is_archived: true }),
 ];
@@ -883,7 +886,6 @@ describe("UsersAdmin — create user", () => {
       email: "new@test.local",
       display_name: "New Person",
       password: "s3cret",
-      role: "member",
       send_email: true,
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -912,23 +914,134 @@ describe("UsersAdmin — create user", () => {
     return { shown, body: mockApi.callsOf("post", "/users")[0].body as { role: string } };
   }
 
-  it("pre-selects the role flagged as default and posts it (#1388)", async () => {
+  it("shows the server-selected automatic role but lets the server resolve it", async () => {
     const { shown, body } = await createWithUntouchedRole([
       role({ key: "admin", label: "Admin", is_system: true }),
       role({ key: "member", label: "Member" }),
-      role({ key: "viewer", label: "Viewer", is_default: true }),
+      role({ key: "viewer", label: "Viewer", is_default: true, is_automatic: true }),
     ]);
-    expect(shown).toBe("Viewer");
-    expect(body.role).toBe("viewer");
+    expect(shown).toContain("Viewer");
+    expect(body).not.toHaveProperty("role");
   });
 
-  it("pre-selects member when no role is flagged as default", async () => {
+  it("avoids a wildcard Member default and shows the server-selected Viewer", async () => {
     const { shown, body } = await createWithUntouchedRole([
-      role({ key: "member", label: "Member" }),
-      role({ key: "viewer", label: "Viewer" }),
+      role({ key: "member", label: "Member", is_default: true, permissions: { "*": true } }),
+      role({ key: "viewer", label: "Viewer", is_automatic: true }),
     ]);
-    expect(shown).toBe("Member");
-    expect(body.role).toBe("member");
+    expect(shown).toContain("Viewer");
+    expect(body).not.toHaveProperty("role");
+  });
+
+  it.each([{ roles: [] }, { roles: [role({ key: "viewer", label: "Viewer", is_archived: true })] }])(
+    "reports a configuration problem when no active roles exist (%j)",
+    async ({ roles }) => {
+      mockApi.on("get", "/roles", roles);
+      const { user } = renderPage();
+      await loaded();
+      const dialog = await openCreate(user);
+      expect(within(dialog).getByText(t("admin:users.create.noActiveRoles"))).toBeInTheDocument();
+      expect(within(dialog).getByRole("combobox")).toHaveAttribute("aria-disabled", "true");
+      expect(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) })).toBeDisabled();
+      expect(mockApi.callsOf("post", "/users")).toHaveLength(0);
+    },
+  );
+
+  it.each([undefined, false])("requires an explicit choice when the automatic marker is %s", async (is_automatic) => {
+    mockApi.on("get", "/roles", [
+      role({ key: "member", label: "Member", is_default: true, permissions: { "*": true }, is_automatic }),
+      role({ key: "viewer", label: "Viewer", is_automatic }),
+    ]);
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/Display Name/), "Explicit Person");
+    await user.type(within(dialog).getByLabelText(/^Email/), "explicit@test.local");
+    const submit = within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) });
+    expect(submit).toBeDisabled();
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("Choose a role");
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(0);
+    mockApi.on("post", "/users", (_p, body) => ({ ...MEMBER_USER, ...(body as object) }));
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: "Member" }));
+    await user.click(submit);
+    await waitFor(() => expect(mockApi.callsOf("post", "/users")).toHaveLength(1));
+    expect(mockApi.callsOf("post", "/users")[0].body).toMatchObject({ role: "member" });
+  });
+
+  it("clears stale roles on a failed reload and blocks creation until Retry succeeds", async () => {
+    const { user } = renderPage();
+    await loaded();
+    mockApi.fail("get", "/roles");
+    await user.click(screen.getByRole("tab", { name: t("admin:users.tabs.roles") }));
+    await user.click(screen.getByTestId("roles-changed"));
+    await user.click(screen.getByRole("tab", { name: t("admin:users.tabs.users") }));
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/Display Name/), "Retry Person");
+    await user.type(within(dialog).getByLabelText(/^Email/), "retry@test.local");
+    const submit = within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) });
+    expect(submit).toBeDisabled();
+    expect(within(dialog).getByRole("combobox")).toHaveAttribute("aria-disabled", "true");
+    expect(within(dialog).getByRole("combobox")).not.toHaveTextContent(t("admin:users.create.noRoles"));
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(0);
+    mockApi.on("get", "/roles", ROLES);
+    mockApi.on("post", "/users", (_p, body) => ({ ...VIEWER_USER, ...(body as object) }));
+    await user.click(within(dialog).getByRole("button", { name: t("common:actions.retry") }));
+    await waitFor(() => expect(submit).toBeEnabled());
+    await user.click(submit);
+    await waitFor(() => expect(mockApi.callsOf("post", "/users")).toHaveLength(1));
+    expect(mockApi.callsOf("post", "/users")[0].body).not.toHaveProperty("role");
+  });
+
+  it("shows loading and prevents creation until the role request settles", async () => {
+    let resolveRoles!: (roles: AppRole[]) => void;
+    mockApi.on("get", "/roles", () => new Promise<AppRole[]>((resolve) => { resolveRoles = resolve; }));
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openCreate(user);
+    expect(within(dialog).getByText(t("admin:users.create.rolesLoading"))).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox")).not.toHaveTextContent(t("admin:users.create.noRoles"));
+    expect(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) })).toBeDisabled();
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(0);
+    await act(async () => resolveRoles(ROLES));
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("Automatic (Member)");
+    expect(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) })).toBeEnabled();
+  });
+
+  it("retains a role archived between display and submit without assigning a replacement", async () => {
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openCreate(user);
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: "Viewer" }));
+    // The creation can fail because the displayed role has since been archived.
+    mockApi.fail("post", "/users", 400, "Role is archived");
+    await user.type(within(dialog).getByLabelText(/Display Name/), "Archived Person");
+    await user.type(within(dialog).getByLabelText(/^Email/), "archived@test.local");
+    await user.click(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) }));
+    expect(await within(dialog).findByText("POST /users failed")).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("Viewer");
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(1);
+    expect(mockApi.callsOf("post", "/users")[0].body).toMatchObject({ role: "viewer" });
+    await loaded();
+  });
+
+  it.each([400, 403, 503])("preserves an explicit choice on HTTP %s without granting a fallback", async (status) => {
+    mockApi.fail("post", "/users", status, "Role unavailable");
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/Display Name/), "Keep Person");
+    await user.type(within(dialog).getByLabelText(/^Email/), "keep@test.local");
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: "Viewer" }));
+    await user.click(within(dialog).getByRole("button", { name: named(t("admin:users.createUser")) }));
+    expect(await within(dialog).findByText("POST /users failed")).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("Viewer");
+    expect(within(dialog).getByLabelText(/^Email/)).toHaveValue("keep@test.local");
+    expect(mockApi.callsOf("post", "/users")).toHaveLength(1);
+    expect(mockApi.callsOf("post", "/users")[0].body).toMatchObject({ role: "viewer" });
+    await loaded();
   });
 
   it("sends a null password and no email when the boxes are left blank / unticked", async () => {
@@ -1431,6 +1544,240 @@ describe("UsersAdmin — filters, columns and persisted prefs", () => {
 
     await user.click(screen.getByTestId("sb-collapse"));
     await waitFor(() => expect(screen.queryByTestId("users-sidebar")).not.toBeInTheDocument());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Column widths (#1514) and cut-off name hover
+// ---------------------------------------------------------------------------
+
+/** A finished resize the grid reports, from `source`, of one column to `width`. */
+function resize(colId: string, width: number, source = "uiColumnResized", extra: Record<string, unknown> = {}) {
+  const column = { getColId: () => colId, getActualWidth: () => width };
+  act(() => {
+    gridStub.fire("columnResized", { source, finished: true, columns: [column], ...extra });
+  });
+  return column;
+}
+
+const storedPrefs = () => JSON.parse(localStorage.getItem(LS_KEY)!);
+
+describe("UsersAdmin — column widths", () => {
+  it("test_width_after_rebuild", async () => {
+    const hidden = { ...MEMBER_USER, email: null };
+    mockApi.on("get", USERS_PATH, () => [hidden]);
+    const first = renderPage();
+    await loaded(1);
+    gridStub.fire("gridReady");
+    const start = mockApi.calls.length;
+    resize("email", 216);
+    const resizeWrites = mockApi.calls.slice(start).filter((call) => call.method !== "get").length;
+    act(() => {
+      gridStub.api().applyColumnState({ state: [{ colId: "role", sort: "asc" }] });
+      gridStub.fire("sortChanged");
+    });
+    await first.user.click(screen.getByTestId("sb-columns"));
+    await waitFor(() => expect(gridStub.colDef("role").hide).toBe(true));
+    const afterSort = gridStub.colDef("email");
+    first.unmount();
+    gridStub.reset();
+    renderPage();
+    await loaded(1);
+    const afterReopen = gridStub.colDef("email");
+    const row = rowById(hidden.id)!;
+    renderCell("display_name", row);
+    const hiddenEmailRendered = Boolean(gridStub.cellValue("email", row, { formatted: true })) ||
+      screen.getByTestId("cell-display_name").textContent!.includes(MEMBER_USER.email!);
+    expect([afterSort.width, afterReopen.width, resizeWrites, hiddenEmailRendered]).toEqual([
+      216, 216, 0, false,
+    ]);
+  });
+
+  it("stamps a user resize onto the colDef and stores it under the grid's colId", async () => {
+    renderPage();
+    await loaded();
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+
+    // The chooser calls this column `status`; the grid, and the width, `is_active`.
+    resize("is_active", 210);
+    await waitFor(() => expect(gridStub.colDef("is_active").width).toBe(210));
+    expect(gridStub.colDef("is_active").flex).toBeNull();
+    expect(storedPrefs().columnWidths).toEqual({ is_active: 210 });
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("true");
+
+    // A flex column stops flexing at the width the user gave it.
+    resize("email", 260);
+    await waitFor(() => expect(gridStub.colDef("email").width).toBe(260));
+    expect(gridStub.colDef("email").flex).toBeNull();
+    expect(storedPrefs().columnWidths).toEqual({ is_active: 210, email: 260 });
+  });
+
+  it("records a double-click auto-size too", async () => {
+    renderPage();
+    await loaded();
+    resize("locale", 95, "autosizeColumns");
+    await waitFor(() => expect(storedPrefs().columnWidths).toEqual({ locale: 95 }));
+  });
+
+  it.each(["flex", "api", "sizeColumnsToFit"])("records nothing for a %s resize", async (source) => {
+    renderPage();
+    await loaded();
+    resize("email", 260, source);
+    await act(async () => {});
+    expect(gridStub.colDef("email").flex).toBe(1.2);
+    expect(gridStub.colDef("email").width).toBeUndefined();
+    expect(storedPrefs().columnWidths).toEqual({});
+  });
+
+  it("records nothing for a flexing neighbour a keyboard resize reflowed", async () => {
+    renderPage();
+    await loaded();
+    const email = { getColId: () => "email", getActualWidth: () => 300 };
+    const role = { getColId: () => "role", getActualWidth: () => 220 };
+    act(() => {
+      gridStub.fire("columnResized", {
+        source: "uiColumnResized",
+        finished: true,
+        columns: [role, email],
+        flexColumns: [email],
+      });
+    });
+    await waitFor(() => expect(storedPrefs().columnWidths).toEqual({ role: 220 }));
+    // Read the neighbour from the rebuild that stamped `role`, not the colDefs before it.
+    await waitFor(() => {
+      expect(gridStub.colDef("role").width).toBe(220);
+      expect(gridStub.colDef("email").flex).toBe(1.2);
+    });
+  });
+
+  it("applies a stored width on mount, keeps it across a remount, and leaves every other pref as stored", async () => {
+    const prefs = {
+      filters: { search: "", roles: [], statuses: [], authMethods: [], invited: false },
+      columns: ["name", "email", "role", "status", "locale"],
+      frozenColumns: ["display_name", "email"],
+      // The full set, as `useColumnOrder` stores it once reconciled.
+      columnOrder: [
+        "display_name",
+        "role",
+        "auth_provider",
+        "email",
+        "is_active",
+        "last_login",
+        "created_at",
+        "locale",
+        "pending_setup",
+      ],
+      columnWidths: { email: 240, is_active: 175 },
+      sidebarWidth: 310,
+      sidebarCollapsed: true,
+    };
+    localStorage.setItem(LS_KEY, JSON.stringify(prefs));
+    const first = renderPage();
+    await loaded();
+    expect(gridStub.colDef("email").width).toBe(240);
+    expect(gridStub.colDef("email").flex).toBeNull();
+    expect(gridStub.colDef("is_active").width).toBe(175);
+    // An untouched flex column keeps flexing.
+    expect(gridStub.colDef("display_name").flex).toBe(1);
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("true");
+    await waitFor(() => expect(storedPrefs()).toEqual(prefs));
+
+    first.unmount();
+    gridStub.reset();
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("email").width).toBe(240);
+    expect(gridStub.colDef("is_active").width).toBe(175);
+    expect(storedPrefs()).toEqual(prefs);
+  });
+
+  it("drops a malformed stored widths value before it reaches the grid", async () => {
+    localStorage.setItem(
+      LS_KEY,
+      JSON.stringify({ columnWidths: { email: "wide", locale: -3, role: 222, "ag-Grid-SelectionColumn": 50 } }),
+    );
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("role").width).toBe(222);
+    expect(gridStub.colDef("email").width).toBeUndefined();
+    expect(gridStub.colDef("email").flex).toBe(1.2);
+    expect(gridStub.colDef("locale").width).toBe(100);
+    await waitFor(() => expect(storedPrefs().columnWidths).toEqual({ role: 222 }));
+  });
+
+  it("reads a widths value that is not a map as no widths", async () => {
+    localStorage.setItem(LS_KEY, JSON.stringify({ columnWidths: [300, 400] }));
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("email").flex).toBe(1.2);
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+    await waitFor(() => expect(storedPrefs().columnWidths).toEqual({}));
+  });
+
+  it("keeps a width through a column toggle, a roles reload and an invitations reload", async () => {
+    const { user } = renderPage();
+    await loaded();
+    resize("email", 260);
+    await waitFor(() => expect(gridStub.colDef("email").width).toBe(260));
+
+    await user.click(screen.getByTestId("sb-columns"));
+    await waitFor(() => expect(gridStub.colDef("role").hide).toBe(true));
+    expect(gridStub.colDef("email").width).toBe(260);
+    expect(gridStub.colDef("email").flex).toBeNull();
+
+    await user.click(screen.getByTestId("sb-reset-columns"));
+    await waitFor(() => expect(gridStub.colDef("role").hide).toBe(false));
+    expect(gridStub.colDef("email").width).toBe(260);
+
+    // A new users list rebuilds the invitation lookup and every row action.
+    await user.click(screen.getByTestId("sb-role-member"));
+    await loaded(2);
+    expect(gridStub.colDef("email").width).toBe(260);
+    expect(storedPrefs().columnWidths).toEqual({ email: 260 });
+  });
+
+  it("resets every width from the sidebar and puts the columns back to their colDefs", async () => {
+    localStorage.setItem(LS_KEY, JSON.stringify({ columnWidths: { email: 240, role: 222 } }));
+    const { user } = renderPage();
+    await loaded();
+    gridStub.fire("gridReady");
+
+    await user.click(screen.getByTestId("sb-reset-widths"));
+    await waitFor(() => expect(gridStub.colDef("email").flex).toBe(1.2));
+    expect(gridStub.colDef("email").width).toBeUndefined();
+    expect(gridStub.colDef("role").width).toBe(180);
+    expect(storedPrefs().columnWidths).toEqual({});
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+    expect(gridStub.api().getColumnState()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ colId: "email", flex: 1.2 }),
+        expect.objectContaining({ colId: "role", width: 180, flex: null }),
+      ]),
+    );
+  });
+});
+
+describe("UsersAdmin — cut-off name hover", () => {
+  function measure(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  }
+
+  it("titles the name only while the column cuts it, and shows the same words", async () => {
+    renderPage();
+    await loaded();
+    renderCell("display_name", MEMBER_USER);
+    const name = screen.getByText(MEMBER_USER.display_name);
+    expect(name).toHaveTextContent(new RegExp(`^${MEMBER_USER.display_name}$`));
+    expect(name).not.toHaveAttribute("title");
+
+    measure(name, 120, 120);
+    fireEvent.mouseEnter(name);
+    expect(name).not.toHaveAttribute("title");
+
+    measure(name, 300, 120);
+    fireEvent.mouseEnter(name);
+    expect(name).toHaveAttribute("title", MEMBER_USER.display_name);
   });
 });
 

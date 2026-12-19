@@ -191,6 +191,7 @@ const PERMS = {
 };
 
 const CARD = {
+  approval_actions: ["approve", "reject", "reset"],
   id: "c1",
   name: "CRM",
   type: "Application",
@@ -242,8 +243,9 @@ beforeEach(() => {
   mockApi.reset();
   local.ai = { enabled: false, configured: false, enabled_types: [], running_models: [] };
   local.retention = 30;
-  withMetamodel([APP, INITIATIVE]);
+  withMetamodel([APP, INITIATIVE, makeCardType({ key: "ITComponent", label: "IT Component" })]);
   routeCard();
+  mockApi.on("get", "/cards/c1/approval-readiness", { can_approve: true });
   mockApi.on("get", "/cards/c1/my-permissions", { effective: PERMS });
   mockApi.on("get", "/favorites", []);
   mockApi.on("get", "/cards/c1/me/observe", { is_observer: false, observer_role_available: false });
@@ -459,12 +461,15 @@ describe("CardDetail — overflow actions", () => {
       await user.click(screen.getByRole("link", { name: "Next card" }));
       expect(await screen.findByRole("heading", { name: "ERP" })).toBeInTheDocument();
     } else {
+      mockApi.on("get", "/cards/c1", { ...CARD, name: "New-session CRM" });
       await user.click(screen.getByRole("button", { name: "Switch account role" }));
+      expect(await screen.findByRole("heading", { name: "New-session CRM" })).toBeInTheDocument();
+      expect(mockApi.callsOf("get", "/cards/c1")).toHaveLength(3);
       await waitFor(() => expect(mockApi.callsOf("get", "/cards/c1/me/observe")).toHaveLength(2));
     }
 
     await act(async () => { release({ ...CARD, name: "Stale CRM" }); });
-    expect(screen.getByRole("heading", { name: context === "card" ? "ERP" : "CRM" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: context === "card" ? "ERP" : "New-session CRM" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Stale CRM" })).not.toBeInTheDocument();
     const currentMenu = await openActions(user);
     const observe = await within(currentMenu).findByRole("menuitem", { name: /Observe this card/ });
@@ -690,34 +695,34 @@ describe("CardDetail — approval", () => {
     const { user } = renderPage();
 
     await pickApproval(user, /Approve/);
-    expect(await screen.findByText("Cannot approve — missing mandatory items")).toBeInTheDocument();
-    expect(screen.getByText("Relation: runs on (ITComponent)")).toBeInTheDocument();
+    expect(await screen.findByText("Cannot approve yet")).toBeInTheDocument();
+    expect(screen.getByText("Relation: runs on (IT Component)")).toBeInTheDocument();
     expect(screen.getByText("Tag group: Criticality")).toBeInTheDocument();
     // Still a draft.
     expect(screen.getByText("Draft")).toBeInTheDocument();
 
-    const alert = screen.getByText("Cannot approve — missing mandatory items").closest("[role=alert]") as HTMLElement;
+    const alert = screen.getByText("Cannot approve yet").closest("[role=alert]") as HTMLElement;
     await user.click(within(alert).getByRole("button", { name: /close/i }));
-    expect(screen.queryByText("Cannot approve — missing mandatory items")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cannot approve yet")).not.toBeInTheDocument();
   });
 
   it("says why a transition failed for any other reason, and clears it once one goes through", async () => {
     let calls = 0;
     mockApi.on("post", /^\/cards\/c1\/approval-status/, () => {
       calls += 1;
-      if (calls === 1) throw new ApiError("You may not approve this card", 403, "forbidden");
+      if (calls === 1) throw new ApiError("Temporarily unavailable", 503, "unavailable");
       return {};
     });
     const { user } = renderPage();
 
     await pickApproval(user, /Approve/);
-    expect(await screen.findByRole("alert")).toHaveTextContent("You may not approve this card");
-    expect(screen.queryByText("Cannot approve — missing mandatory items")).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Temporarily unavailable");
+    expect(screen.queryByText("Cannot approve yet")).not.toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
 
     await pickApproval(user, /Approve/);
     expect(await screen.findByText("Approved")).toBeInTheDocument();
-    expect(screen.queryByText("You may not approve this card")).not.toBeInTheDocument();
+    expect(screen.queryByText("Temporarily unavailable")).not.toBeInTheDocument();
   });
 
   it("dismisses a failed transition's error", async () => {

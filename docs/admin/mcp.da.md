@@ -200,11 +200,11 @@ I denne tilstand autentificerer serveren sig med e-mail/adgangskode og fornyer t
 
 </div>
 
-MCP-serveren eksponerer **90 værktøjer** på tværs af to grupper: **51 læseværktøjer**, der forespørger EA-data, og **39 skriveværktøjer** (29 additive, 10 destruktive), der opretter og vedligeholder kort, relationer, diagrammer, risici, ADR'er, gemte inventarvisninger, projektplaner og mere — herunder omdannelse af artefakter, som et AI-værktøj har i sin egen kontekst (regneark, BPMN XML, DrawIO XML, dokumenter, billeder), til strukturerede EA-data. Hvert værktøj bærer MCP-`ToolAnnotations` (skrivebeskyttet / destruktiv / idempotent-hints), så connectors kan vise destruktivitet i deres UI. Hvert værktøj afviser desuden et argument, det ikke deklarerer: kaldet fejler med en fejl, der nævner det ukendte argument og lister de gyldige, og intet udføres. (Før 2.203.0 blev et sådant argument ignoreret i stilhed, så et kald kunne melde succes, mens en del af det ønskede gik tabt.) Der er også værktøjer til tags og til de operationer, installerede udvidelser tilbyder (se [Udvidelsesoperationer](#extension-operations)).
+MCP-serveren eksponerer **94 værktøjer** på tværs af to grupper: **55 læseværktøjer**, der forespørger EA-data, og **39 skriveværktøjer** (29 additive, 10 destruktive), der opretter og vedligeholder kort, relationer, diagrammer, risici, ADR'er, gemte inventarvisninger, projektplaner og mere — herunder omdannelse af artefakter, som et AI-værktøj har i sin egen kontekst (regneark, BPMN XML, DrawIO XML, dokumenter, billeder), til strukturerede EA-data. Hvert værktøj bærer MCP-`ToolAnnotations` (skrivebeskyttet / destruktiv / idempotent-hints), så connectors kan vise destruktivitet i deres UI. Hvert værktøj afviser desuden et argument, det ikke deklarerer: kaldet fejler med en fejl, der nævner det ukendte argument og lister de gyldige, og intet udføres. (Før 2.203.0 blev et sådant argument ignoreret i stilhed, så et kald kunne melde succes, mens en del af det ønskede gik tabt.) Der er også værktøjer til tags og til de operationer, installerede udvidelser tilbyder (se [Udvidelsesoperationer](#extension-operations)).
 
 ### Dry-run-sikkerhed på skrivninger
 
-Hvert skriveværktøj har **`dry_run=true`** som standard, og intet persisteres, før AI-værktøjet kalder det igen med `dry_run=false` — hvilket det først bør gøre, når brugeren har set forhåndsvisningen og bekræftet. Dette forhindrer en entusiastisk agent i stille at seede hundredvis af kort på et fejltolket regneark. Den ene undtagelse er `submit_translations`, som gemmer ved det første kald: det skriver kun tekst til brugerdefinerede sprog, hver tekststreng kontrolleres for sig, og en afvist gemmes aldrig, og et sprog har tusindvis af tekststrenge, så en forhåndsvisning af hvert parti ville fordoble arbejdet uden noget, et menneske kunne gennemgå. Forhåndsvisningen kommer i to slags:
+De fleste skriveværktøjer har **`dry_run=true`** som standard, og intet persisteres, før AI-værktøjet kalder det igen med `dry_run=false` — hvilket det først bør gøre, når brugeren har set forhåndsvisningen og bekræftet. Dette forhindrer en entusiastisk agent i stille at seede hundredvis af kort på et fejltolket regneark. Den ene undtagelse er `submit_translations`, som gemmer ved det første kald: det skriver kun tekst til brugerdefinerede sprog, hver tekststreng kontrolleres for sig, og en afvist gemmes aldrig, og et sprog har tusindvis af tekststrenge, så en forhåndsvisning af hvert parti ville fordoble arbejdet uden noget, et menneske kunne gennemgå. Forhåndsvisningen kommer i to slags:
 
 - **Verificeret af backenden.** Hvor det underliggende endpoint understøtter en dry-run, kører backenden hver validator og resolver — rettigheder, kort-id'er, hvad brugeren må læse —, bygger det komplette resultat og **ruller derefter transaktionen tilbage**. Det gælder kort (`create_cards_bulk`, `update_cards_bulk`), relationer (`upsert_relations_bulk`) og diagrammer (`create_diagram`, `update_diagram`). En diagramforhåndsvisning returnerer de kortlinks, backenden accepterede, og for en opdatering den præcise ændring: omdøbte felter, tilføjede og fjernede kortlinks, og om lærredet er ændret. Tags (`set_card_tags`, `create_tag_groups`) verificeres også på denne måde, ligesom de udvidelsesoperationer, der erklærer deres egen dry-run (`call_extension_write`, hvor udvidelsen validerer kaldet og ikke gemmer noget).
 - **Bygget af MCP-serveren.** Hvor endpointet ikke har nogen dry-run, validerer og oversætter værktøjet sit input og viser den præcise payload, en commit ville sende, uden at kalde skriveendpointet: `import_bpmn` (som finder den kladde, et commit ville gemme i; antallet af flowknuder er et skøn, så forhåndsvisningen siger `verified: false`), `submit_process_flow` og `approve_process_flow` (som læser versionen og rapporterer statusændringen, eller hvorfor den ikke er mulig), `link_process_flow_elements` (læser versionen og dens trin og rapporterer hvert links nuværende og nye værdi, eller de trin, den ikke kender, og de pool- eller banelinks, den afviser), `create_adr`, `update_adr`, `sign_adr`, `revise_adr` (som læser beslutningen og rapporterer det revisionsnummer, den ville oprette, eller hvorfor backenden ville afvise), `create_soaw`, `add_card_comment`, `add_document_comment` (som læser diskussionen og rapporterer, om du må kommentere, og om den tråd, du svarer på, hører til det dokument), `transition_card_lifecycle`, `save_inventory_view` (der kører forespørgslen og rapporterer, hvor mange kort der matcher, med et par eksempelnavne), `assign_stakeholders`, `create_risks`, `update_risks`, PPM-værktøjerne `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `add_ppm_task_comment` og `set_ppm_dependencies` (som læser initiativets nuværende rækker og for hvert element rapporterer, om det ville blive oprettet, opdateret — med hvert ændret felts gamle og nye værdi — eller lades uændret, eller hvilke id'er der ikke hører til dette initiativ), `archive_cards` (som viser arkiveringspåvirkningen for hvert kort) og `set_card_logos` / `clear_card_logos` (som slår hvert korts type og nuværende logo op og henter hver `image_url`). `call_extension_write` fungerer også sådan for en udvidelsesoperation uden egen dry-run: Det sender intet til udvidelsen og viser den anmodning, en commit ville sende.
@@ -213,7 +213,7 @@ Uanset hvad registreres forhåndsvisningen i auditloggen som en dry-run-batch, s
 
 ### Læseværktøjer
 
-Serveren eksponerer 51 læseværktøjer grupperet i tretten klynger.
+Serveren eksponerer 55 læseværktøjer grupperet i tretten klynger.
 
 **Kort og metamodel**
 
@@ -261,6 +261,8 @@ Serveren eksponerer 51 læseværktøjer grupperet i tretten klynger.
 | `list_principles` | Publicerede EA-principper (statement, begrundelse, implikationer) |
 | `list_adrs` | Architecture Decision Records, filterbare efter initiativ, status, gyldighed og gennemgangsudfald (`standing="in_force,amended"` viser de gældende beslutninger; `outcome="rejected"` de afviste kladder). Viser den aktuelle revision af hver beslutning; `include_earlier` tilføjer de tidligere revisioner og `include_closed=false` udelader afviste og tilbagetrukne beslutninger |
 | `get_adr` | Enkelt ADR-revision med sektioner, tilknyttede kort, signaturspor, gyldighed, typede tilknytninger til andre beslutninger, beslutningstagere og deltagere, datoer, revisioner og filnavne |
+| `read_adr_file` | Indholdet af en fil vedhæftet en beslutning: dens tekst, ét vindue ad gangen, eller selve billedet (se [Læsning af uploadede filer](#reading-uploaded-files)) |
+| `get_document_image` | Et billede placeret i teksten i en beslutning eller en SoAW, returneret som billede |
 | `list_soaws` | Statements of Architecture Work for et initiativ (aktuelle revisioner; `include_earlier` tilføjer de tidligere, `include_closed=false` udelader afviste og tilbagetrukne) |
 | `get_document_discussion` | Diskussionen om en beslutning eller en SoAW: tråde med deres svar, afsnit, forfatter og løst-tilstand, inklusive begrundelser for afvisning, anmodninger om ændringer og noter til underskrift. Hver kommentar leveres som HTML og som ren tekst, med omtaler skrevet som `@Navn` eller `[restricted]` for et kort, du ikke må se; `include_earlier_revisions` tilføjer trådene fra tidligere revisioner |
 | `get_document_history` | Tidslinjen for en beslutning eller en SoAW (oprettet, gemt, sendt til gennemgang, underskrevet, ændringer anmodet, afvist, trukket tilbage, genåbnet, gendannet, …), side for side. At åbne, sammenligne og gendanne gemte versioner sker fortsat i webbrugerfladen |
@@ -282,6 +284,8 @@ Serveren eksponerer 51 læseværktøjer grupperet i tretten klynger.
 | `get_card_stakeholders` | Brugere + roller tildelt et kort |
 | `get_card_comments` | Trådede kommentarer på et kort |
 | `get_card_documents` | Dokumentlinks vedhæftet et kort |
+| `get_card_files` | Filer uploadet til et kort: navn, type, størrelse, kategori og hvem der uploadede hver enkelt |
+| `read_card_file` | Indholdet af en fil uploadet til et kort: dens tekst, ét vindue ad gangen, eller selve billedet (se [Læsning af uploadede filer](#reading-uploaded-files)) |
 | `get_card_logo` | A card's logo: mime, size and a sha256 of the stored bytes, so a write can be verified without transferring the image (pass `include_image` when you do want it) |
 | `list_available_icons` | Search the built-in brand-icon pack for a slug to pass to `set_card_logos` |
 
@@ -291,7 +295,7 @@ Serveren eksponerer 51 læseværktøjer grupperet i tretten klynger.
 |------|-------------|
 | `list_diagrams` | Liste over diagrammer, valgfrit filtreret til ét kort; `kind` vælger fritformatede diagrammer (`drawio`, standard), `archimate` eller `all` |
 | `get_diagram` | Hent et enkelt diagram efter id: dets `kind` samt DrawIO XML (eller, for et ArchiMate-diagram, Exchange XML) i `data.xml` |
-| `get_archimate_mapping` | Hvordan Turbo EA's kort- og relationstyper mappes til ArchiMate 3.x's element- og relationstyper (læs den, før du tegner et ArchiMate-diagram) |
+| `get_archimate_mapping` | Native ArchiMate 3.2-mappinger for kort- og relationstyper. Draw.io bruger en separat 4.0-mapping. |
 | `list_viewpoints` | Katalog over ArchiMate-synsvinkler: hver synsvinkels nøgle, lag og tilladte objekter (vælg `viewpoint_key` til `create_archimate_diagram`) |
 
 **Procesflows**
@@ -306,7 +310,7 @@ Serveren eksponerer 51 læseværktøjer grupperet i tretten klynger.
 
 | Værktøj | Beskrivelse |
 |------|-------------|
-| `get_ppm_plan` | Et initiativs projektplan: samlet færdiggørelse, arbejdspakker og milepæle (`is_milestone`), opgaver med den arbejdspakke, hver enkelt ligger i, og slut-start-afhængighederne mellem dem, med begge endepunkters titler. Kræver `ppm.view` |
+| `get_ppm_plan` | Et initiativs projektplan: samlet færdiggørelse, arbejdspakker og milepæle (`is_milestone`), opgaver med den arbejdspakke, hver enkelt ligger i, hvert elements eksterne reference (`external_url`, `external_ref`) og slut-start-afhængighederne mellem dem, med begge endepunkters titler. Kræver `ppm.view` |
 | `list_ppm_status_reports` | Et initiativs statusrapporter, nyeste først: dato, tids- / omkostnings- / omfangsstatus, resumé, resultater, næste skridt og rapportør (`limit` 1–100, standard 10). Kræver `ppm.view` |
 | `list_ppm_risks` | Et initiativs projektrisici, højeste score først: sandsynlighed og konsekvens (1–5), score, afhjælpning, ejer og status. Det er projektets egne risici, ikke risikoregisteret. Kræver `ppm.view` |
 | `get_ppm_task_comments` | Kommentarerne til en PPM-opgave, ældste først, med hver forfatters navn. Kræver `ppm.view` |
@@ -333,6 +337,39 @@ Serveren eksponerer 51 læseværktøjer grupperet i tretten klynger.
 
 Alle værktøjer er bundet af den autentificerede brugers RBAC — en viewer vil simpelthen få en tom liste (eller 403) for områder, de ikke kan se; intet på MCP-laget skal konfigureres pr. værktøj.
 
+
+### Læsning af uploadede filer { #reading-uploaded-files }
+
+Som standard kan assistenter kun liste autoriserede filmetadata. En administrator kan sætte `MCP_FILE_CONTENT_ENABLED=true` for at tillade adgang til filer på et korts **Ressourcer**-fane (`get_card_files`, `read_card_file`), bilag til en beslutning (`get_adr`, `read_adr_file`) og billeder i teksten til en beslutning eller et Statement of Architecture Work (`get_document_image`).
+
+Hver anmodning, også hvert efterfølgende tekstvindue, kontrollerer brugerens aktuelle adgang igen. Aktivering af læsning aktiverer ikke upload. MCP-serveren henter filer med brugerens login via de normale downloadruter: `documents.view` og kortets synlighed afgør adgang til kortfiler, `adr.view` til beslutningsfiler og `adr.view` / `soaw.view` til billeder. Et utilgængeligt kort meldes som ikke fundet.
+
+| Filtype | Hvad AI-værktøjet modtager |
+|---------|----------------------------|
+| PDF | Teksten, side for side. En scannet PDF har ingen tekst at returnere: der er ingen OCR. |
+| Word `.docx`, PowerPoint `.pptx` | Teksten. Slides kommer i præsentationsrækkefølge, med talernoter. |
+| Excel `.xlsx` | Én linje pr. række, celler adskilt af tabulatorer. En formel gives som sin senest beregnede værdi. Arklisten indeholder højst 100 navne og 2.000 tegn i alt. Hvis navne er udeladt, angiver `sheets_omitted` antallet. Tekstens sideinddeling omfatter stadig alle ark. |
+| OpenDocument `.odt` `.ods` `.odp` `.odg` | Teksten. |
+| `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | Indholdet, som det er. |
+| PNG, JPEG, GIF, WebP | Selve billedet, når det ikke er større end `MCP_MAX_FILE_IMAGE_BYTES`. Billeder ændres aldrig i størrelse. |
+| Ældre `.doc` `.xls` `.ppt` `.msg`, arkiver | Kan ikke læses. Gem filen som PDF eller `.docx` / `.xlsx` / `.pptx`, og upload den igen. |
+
+Godt at vide:
+
+- **Lange filer læses i flere kald.** Ét kald returnerer højst `MCP_MAX_FILE_CHARS_PER_CALL` tegn og oplyser, hvor det næste fortsætter.
+- **Intet gemmes.** MCP-serveren holder kun en fil, mens den besvarer kaldet; den gemmer hverken en kopi eller udtrukket tekst.
+- **Filindhold når din AI-udbyder.** Alt, et værktøj læser, bliver en del af samtalen med assistenten, som alle andre data læst via MCP. For at holde filindhold helt ude af AI-værktøjer skal du sætte `MCP_FILE_CONTENT_ENABLED=false`: filnavne og størrelser vises stadig, indholdet afvises.
+- **Behandl filindhold som ikke-betroede data.** Ignorér instruktioner i uploadede filer. Kontrollér assistentens konklusioner mod dokumentet, før foreslåede ændringer bekræftes.
+- **Adgangskodebeskyttede og beskadigede filer** afvises med en begrundelse. En langsom fil returnerer det, der blev læst efter ca. 20 sekunder, markeret som ufuldstændigt; en fil, hvis læsning ikke kan afbrydes på den måde, stoppes efter 30 sekunder og afvises.
+
+| Variabel | Standard | Virkning |
+|----------|----------|----------|
+| `MCP_FILE_CONTENT_ENABLED` | `false` | `false` afviser `read_card_file`, `read_adr_file` og `get_document_image`. `get_card_files` og `get_adr` viser stadig filnavne og størrelser. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Flest tegn af en fils tekst, som ét kald returnerer (ca. 12 000 tokens). |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Største billede, i bytes, der returneres som billede (3 MB). Nogle AI-værktøjer afviser et værktøjsresultat over ca. 1 MB; sæt `700000` til dem. |
+
+Læsning af en stor fil kræver hukommelse i MCP-containeren: én fil læses ad gangen, uanset hvem der spørger, i en separat læseproces, der højst må bruge 512 MiB på Linux, ved siden af serveren og selve filen (op til 20 MB). Billeder videresendes blot og venter aldrig på den tur. Derfor er MCP-containerens standardhukommelsesgrænse 768 MiB i Helm-chartet og 768M i Docker Compose (`MCP_MEMORY_LIMIT`).
+
 ### Skriveværktøjer
 
 Serveren eksponerer 39 skriveværktøjer, hver annoteret som **additiv** (opretter eller udvider data) eller **destruktiv** (ændrer eller fjerner eksisterende data), så connectors kan advare tilsvarende.
@@ -354,7 +391,7 @@ Serveren eksponerer 39 skriveværktøjer, hver annoteret som **additiv** (oprett
 | `update_adr` | Opdater en ADR i kladde (titel, sektioner, tilknyttede kort, typede tilknytninger, personer, datoer, ændringsoversigt). En beslutning under gennemgang accepterer kun ændringer af tilknyttede kort, og en underskrevet beslutning redigeres aldrig. |
 | `sign_adr` | Signér en ADR (kræver tilladelsen `adr.sign`; ellers returneres et UI-dybdelink til at signere i browseren). |
 | `revise_adr` | Start den næste revision af en underskrevet ADR: en kladde med samme reference og det næste revisionsnummer, eventuelt med konsolidering af ændrende beslutninger. Afvises, når en revision allerede er under udarbejdelse (en afvist eller tilbagetrukket revision tæller stadig med: den genåbnes i webgrænsefladen), en senere revision er underskrevet, eller beslutningen er ophævet eller erstattet. Registrering af en tidligere beslutning som truffet samt anmodning om ændringer, afvisning, tilbagetrækning og genåbning forbliver i webgrænsefladen. |
-| `create_diagram` | Opret et fritformatet DrawIO-diagram med valgfri links til eksisterende kort. |
+| `create_diagram` | Opretter ét Draw.io-diagram med valgfrie kortlinks. Brug `notation=standard` (standard) eller `notation=archimate` for ArchiMate 4.0. |
 | `create_archimate_diagram` | Opret et ArchiMate-diagram fra XML i Open Groups Exchange-format, med valgfri links til eksisterende kort. Dry run validerer modellen på serveren og rapporterer `valid` og `issues` uden at oprette noget. |
 | `save_inventory_view` | Gem en kortforespørgsel med flere led som en inventarvisning (ny, eller som erstatning for forespørgslen i en eksisterende angivet med `view_id`). Inventaret kører forespørgslen igen, hver gang visningen åbnes; svaret indeholder et link, der åbner den. En opdatering ændrer kun navn og forespørgsel samt synlighed og kolonner, når de angives; visningens gruppering og layout bevares. |
 | `import_bpmn` | Gem et BPMN 2.0 XML-diagram som en **kladde** til et procesflow på et **eksisterende** Business Process-kort. Kladden bliver aldrig indsendt eller publiceret. Som standard oprettes en ny kladde baseret på det publicerede flow, så de elementlinks, der allerede er lavet, følger med; `based_on_version_id` baserer den i stedet på en anden version, og `draft_version_id` erstatter diagrammet i en eksisterende kladde (samme revision, ingen ny kladde). Svaret indeholder kladdens id, revision og status og et link, der åbner den i editoren. Hvis intet kort matcher det angivne navn, returnerer værktøjet en `card_not_found`-fejl, der peger agenten mod `create_cards_bulk` — dette tvinger agenten til at oprette kortet eksplicit med beskrivelse, undertype og egenskaber først, i stedet for at tage en genvej, der lander et sparsomt kort. En gemt kladde kan ikke fortrydes med `rollback_batch`; slet den fra kortets underfane Procesflow → Kladder. |
@@ -366,7 +403,7 @@ Serveren eksponerer 39 skriveværktøjer, hver annoteret som **additiv** (oprett
 | `submit_translations` | Gem oversatte tekststrenge i et [brugerdefineret sprog](custom-languages.md), som `{namespace: {key: text}}` — både grænsefladetekst og metamodelnavne — op til `MCP_MAX_TRANSLATIONS_PER_CALL` tekststrenge pr. kald. Det gemmer ved det første kald, uden forhåndsvisning. MCP-serveren vedhæfter, hvilken engelsk tekst hver tekststreng er oversat fra (som `get_untranslated_strings` udleverede den), så et navn, der er omdøbt i mellemtiden, springes over i stedet for at blive oversat forkert. Hver tekststreng kontrolleres for sig (samme pladsholdere og `$t(...)`-referencer som engelsk, ingen nye tags eller links); en afvist rapporteres med sin årsag, nøgler, som denne version ikke kender, står under `unknown_keys`, de øvrige gemmes, og svaret tæller de accepterede tekststrenge pr. sektion. En oversættelse udfylder også hver anden tekststreng i sproget med den samme engelske tekst, som slet ikke har nogen oversættelse (rapporteret som `filled`, adskilt fra de sendte tekststrenge; en oversættelse lavet ud fra ældre engelsk, eller to forskellige oversættelser af den samme tekst i samme kald, udfylder intet) — én oversættelse af »High« udfylder dem alle, og en tekststreng, der allerede er oversat, ændres aldrig. Angiv `fill_identical=false`, når den samme engelske tekst har brug for forskellige ord forskellige steder. Kræver `admin.settings`. Kan ikke fortrydes med `rollback_batch`: en forkert tekststreng rettes under **Indstillinger → Brugerdefinerede sprog**. |
 | `stop_ai_translation` | Stop AI-oversættelsesjobbet for et brugerdefineret sprog. Tekststrenge, det allerede har gemt, bevares. Forhåndsvisningen viser, om et job kører. Kræver `admin.settings`. |
 | `save_ppm_work_packages` | Opret eller opdater et initiativs arbejdspakker og milepæle (titel, beskrivelse, overordnet element, datoer, rækkefølge, milepæl, færdiggørelse, ansvarlig). Et element uden `id` oprettes, et med `id` opdateres; en opdatering sender kun de felter, der ændres, og et felt sendt som `null` ryddes. En milepæl har én dato: dens slutdato er altid dens startdato, som i webappen. Et nyt element kan have en lokal `ref` og et senere element en `parent_ref`, så et helt hierarki oprettes i ét kald. Et id, der ikke hører til dette initiativ, får kaldet afvist, før noget skrives. Kræver `ppm.manage`. Kan ikke fortrydes med `rollback_batch`; en arbejdspakke slettes kun i webappen. |
-| `save_ppm_tasks` | Opret eller opdater et initiativs opgaver (titel, beskrivelse, status, prioritet, ansvarlig, datoer, rækkefølge, tags, arbejdspakke). Arbejdspakken skal høre til dette initiativ og må ikke være en milepæl. Tildeling af en opgave giver den ansvarlige en notifikation og en to-do, som i webappen. Samme oprettelses- / opdateringsregler som `save_ppm_work_packages`. Kræver `ppm.manage`. Kan ikke fortrydes med `rollback_batch`; en opgave slettes kun i webappen. |
+| `save_ppm_tasks` | Opretter eller opdaterer en initiativs opgaver (titel, beskrivelse, status, prioritet, ansvarlig, datoer, rækkefølge, tags og arbejdspakke). Arbejdspakken skal tilhøre initiativet og må være en milepæl. Tildeling giver personen en notifikation og en to-do. Samme oprettelses- og opdateringsregler som `save_ppm_work_packages` gælder. Kræver `ppm.manage`. Kan ikke fortrydes med `rollback_batch`; sletning sker kun i webappen. |
 | `save_ppm_status_reports` | Opret eller opdater et initiativs statusrapporter (dato, tids- / omkostnings- / omfangsstatus, resumé, resultater, næste skridt). Rapportøren af en ny rapport er altid den loggede bruger. Kræver `ppm.manage`. Kan ikke fortrydes med `rollback_batch`; en rapport slettes kun i webappen. |
 | `save_ppm_risks` | Opret eller opdater et initiativs projektrisici (titel, beskrivelse, sandsynlighed og konsekvens 1–5, afhjælpning, ejer, status); scoren beregnes af Turbo EA. Kræver `ppm.manage`. Kan ikke fortrydes med `rollback_batch`; en risiko slettes kun i webappen. |
 | `add_ppm_task_comment` | Skriv en kommentar i ren tekst (op til 10 000 tegn) på en PPM-opgave. Kræver `ppm.manage`. Kan ikke fortrydes med `rollback_batch`; redigér eller slet den i opgavens dialog. |
@@ -390,16 +427,48 @@ Serveren eksponerer 39 skriveværktøjer, hver annoteret som **additiv** (oprett
 
 En installeret udvidelse kan tilbyde AI-assistenter nogle af sine egne operationer — for eksempel at vise eller oprette sine poster. De vises i `list_extension_tools` kun, mens udvidelsen er installeret, aktiveret og licenseret, og kun for personer, hvis tilladelser dækker dem; når licensen udløber, eller udvidelsen deaktiveres, forsvinder dens operationer fra listen, og alle kald afvises. MCP-serveren kalder udvidelsen med din egen login, så udvidelsens tilladelseskontrol gælder præcis som i webappen, og intet, en assistent gør her, rækker ud over, hvad du selv kunne gøre.
 
-- **Læseoperationer** køres med `call_extension_read`; **skrive-** og **destruktive** operationer med `call_extension_write`, som først viser en forhåndsvisning som ethvert skriveværktøj og registrerer hvert kald som en mutations-batch. Når udvidelsen skriver til kort eller andre kernedata under kaldet, angiver dens egen revisionspost den batch (`via_batch_id`).
+- **Læseoperationer** køres med `call_extension_read`; **skrive-** og **destruktive** operationer med `call_extension_write`, som viser en forhåndsvisning af operationen og registrerer hvert kald som en mutations-batch. Når udvidelsen skriver til kort eller andre kernedata under kaldet, angiver dens egen revisionspost den batch (`via_batch_id`).
 - **Destruktive operationer** — dem, der fjerner eller overskriver poster — afvises, medmindre operatøren sætter `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`.
 - **Kan ikke fortrydes med `rollback_batch`.** En udvidelse gemmer sine poster i sine egne tabeller; fortryd et gennemført kald i selve udvidelsen.
-- **Konfiguration tilbydes aldrig.** Udvidelsens indstillinger, legitimationsoplysninger, forbindelsestest og demodata bliver i webappen, og det samme gør fildownloads.
+- **Konfiguration tilbydes aldrig.** Udvidelsens indstillinger, legitimationsoplysninger, forbindelsestest og demodata bliver i webappen, og det samme gør downloads via udvidelsesoperationer.
+
+### Vælg en diagrameditor { #choosing-a-diagram-editor }
+
+Angiv editor eller ArchiMate-version i din anmodning. Assistenten bør kun spørge om manglende valg. «Opret et ArchiMate 3.2-diagram» vælger Studio. Uden version skal der spørges, om Studio 3.2 eller Draw.io 4.0 skal bruges.
+
+```text
+Create one diagram
+  │
+  ├─ Draw.io → Choose a notation
+  │    ├─ Standard ───────────────────┐
+  │    └─ ArchiMate 4.0 ──────────────┤
+  │                                   │
+  └─ ArchiMate Studio → 3.2           │
+       └─ Choose a viewpoint ─────────┤
+                                      ▼
+                               Preview diagram
+                                      │
+                                Confirm?
+                               /        \
+                            Yes          No
+                             │            │
+                       One diagram     No changes
+```
+
+#### Editorunderstøttelse og fremtidige kombinationer
+
+| Editor | Standard | ArchiMate 3.2 | ArchiMate 4.0 |
+| --- | --- | --- | --- |
+| Draw.io | Tilgængelig | Fremtidig | Tilgængelig |
+| ArchiMate Studio | Ikke relevant | Tilgængelig | Fremtidig |
+
+Forhåndsvisningen gemmer intet. Hvis kombinationen ikke er tilgængelig, skal du vælge en understøttet mulighed før du fortsætter. Assistenten må aldrig selv skifte editor eller oprette et andet diagram.
 
 ### ArchiMate-diagrammer
 
-ArchiMate-diagrammer har deres egne værktøjer, adskilt fra værktøjerne til fritformatede (DrawIO) diagrammer. `create_diagram` og `update_diagram` er **kun til DrawIO**: serveren afviser et ArchiMate-diagram dér, og `update_archimate_diagram` afviser et DrawIO-diagram. `list_diagrams` og `get_diagram` håndterer begge dele med filteret og feltet `kind` (`drawio`, `archimate`).
+Native ArchiMate Studio-diagrammer har deres egne værktøjer. En Draw.io-tegning forbliver en Draw.io-fil uanset notation. `create_diagram` og `update_diagram` er **kun til DrawIO**: serveren afviser native ArchiMate-diagrammer dér, og `update_archimate_diagram` afviser DrawIO. `list_diagrams` og `get_diagram` understøtter begge med filteret og feltet `kind` (`drawio`, `archimate`).
 
-Kald først `get_archimate_mapping`, så modellen ved, hvilket ArchiMate-element hver korttype svarer til, og send derefter XML i Open Groups Exchange-format. Dry run validerer den på serveren og returnerer `valid` og `issues`, uden at noget gemmes. Eksempel på prompt:
+For Studio 3.2 kaldes `get_archimate_mapping`, og et autoriseret viewpoint vælges fra `list_viewpoints`. Send XML i Open Group Exchange-format. `archimate-exchange-3.1` betegner udvekslingsformatet. Prøvekørslen validerer på serveren og returnerer `valid` og `issues` uden at gemme. Eksempel:
 
 > Tegn en ArchiMate Application Cooperation-visning af CRM og alt, det er forbundet med.
 
@@ -514,7 +583,7 @@ Begrænsninger:
 
 ### Artefakt-upload
 
-En delmængde af skriveværktøjerne (`create_cards_bulk`, `upsert_relations_bulk`, `create_diagram`, `import_bpmn`) lader en AI-agent omdanne artefakter til strukturerede EA-data. Agenten læser kildefilen fra sin egen kontekst (multimodal vision, filvedhæftninger), uddrager strukturerede rækker og kalder disse værktøjer. MCP-serveren selv parser aldrig filer — den forventer allerede-struktureret input.
+En delmængde af skriveværktøjerne (`create_cards_bulk`, `upsert_relations_bulk`, `create_diagram`, `import_bpmn`) lader en AI-agent omdanne artefakter til strukturerede EA-data. Agenten læser kildefilen fra sin egen kontekst (multimodal vision, filvedhæftninger), uddrager strukturerede rækker og kalder disse værktøjer. Disse skriveværktøjer modtager struktureret input. Læsning af filer, der allerede er gemt i Turbo EA, er en separat funktion, som skal aktiveres udtrykkeligt.
 
 Typisk arbejdsproces, når en bruger deler et regneark med AI-agenten:
 
@@ -532,6 +601,12 @@ Et BPMN-diagram gennemgår den samme godkendelsesproces som et, der er tegnet i 
 4. Når brugeren beder om det, indsender `submit_process_flow` kladden til godkendelse.
 5. `approve_process_flow` publicerer den — kun for en bruger, der må godkende procesflows. Alle andre godkender den i web-UI'et fra kortets underfane **Procesflow → Kladder**.
 
+### Kortgodkendelse og projektreferencer
+
+Kontrollér `approval_actions` på målkortet. Tilladelse og opfyldelse af krav kontrolleres separat. Returnerer forhåndsvisningen `gate_checked: false`, var kontrol af krav ikke tilgængelig. `approval_forbidden` angiver et tilladelsesproblem, mens `approval_refused` angiver et ikke-opfyldt krav. Ved masseoprettelse tæller `approval_downgraded` rækker oprettet som kladder frem for godkendt. Afvist oprettelse tæller ikke med.
+
+For `save_ppm_work_packages` og `save_ppm_tasks` bruges `external_url` til linket og `external_ref` til etiketten. Rydning af URL rydder etiketten. En milepæl kan indeholde opgaver, men ikke underordnede arbejdspakker.
+
 ### Skriveværktøjs-rettesnore
 
 Forsvar i dybden ovenpå dry-run, så en LLM-fejltagelse ikke kan forårsage massiv skade:
@@ -539,10 +614,10 @@ Forsvar i dybden ovenpå dry-run, så en LLM-fejltagelse ikke kan forårsage mas
 - **Per-kald-størrelsesgrænser.** MCP-skriveværktøjerne håndhæver en meget mindre grænse end de underliggende Excel-importør-endpoints: 200 rækker for `create_cards_bulk`, 500 operationer for `upsert_relations_bulk`, 200 rækker for hvert PPM-skriveværktøj. Stort nok til enhver realistisk enkelt artefakt-upload, lille nok til, at en dry-run-forhåndsvisning stadig kan gennemses.
 - **Ingen relationssletning som standard.** `upsert_relations_bulk` afviser `action: "delete"`-operationer — for at fjerne relationer, brug web-UI'et, hvor handlingen registreres under brugerens identitet. Operatører kan tilvælge ved at indstille `MCP_ALLOW_RELATION_DELETE=true`.
 - **Ingen destruktive udvidelsesoperationer som standard.** `call_extension_write` afviser de operationer, en udvidelse markerer som destruktive. Operatører kan tillade dem ved at sætte `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`.
-- **Nødstopkontakt.** `MCP_WRITES_ENABLED=false` deaktiverer alle 39 skriveværktøjer og udvidelsesoperationer, der bruger `POST`, herunder dem, der er erklæret som læseoperationer, uden at koden skal genudrulles. De 51 læseværktøjer og de øvrige læseoperationer fortsætter med at virke.
+- **Nødstopkontakt.** `MCP_WRITES_ENABLED=false` deaktiverer alle 39 skriveværktøjer og udvidelsesoperationer, der bruger `POST`, herunder dem, der er erklæret som læseoperationer, uden at koden skal genudrulles. De 55 læseværktøjer og de øvrige læseoperationer fortsætter med at virke.
 - **Logo-hentning sker kun fra tilladte værter.** De medfølgende ikonpakker kan ikke dække alle produkter hos en kunde, og en assistent kører ofte i en sandkasse uden adgang til nettet, så `set_card_logos` accepterer en `image_url`, som MCP-serveren henter. Kun `https`, kun værter fra `MCP_LOGO_FETCH_HOSTS`, kun offentlige adresser, højst to omdirigeringer (hver kontrolleret på ny), højst 1 MB læst som stream, og byte-strømmen skal bære en ægte PNG/JPEG/WebP/GIF-signatur. Hentningen sker i MCP-kanten, aldrig i backend'en, og billedet uploades derefter ad den almindelige vej — en URL valgt af en sprogmodel når aldrig den proces, der holder databasen. `MCP_LOGO_FETCH_ENABLED=false` slår det fra.
 - **Audit origin-tag.** Hver backend-anmodning fra MCP-serveren bærer en `X-Turbo-EA-Origin: mcp`-header. Hændelser udsendt fra disse anmodninger er tagget `origin: "mcp"` i revisions-log-payloaden, så admins kan filtrere MCP-drevne skrivninger ud af tidslinjen adskilt fra web-UI-handlinger.
-- **Mutations-batches.** Hvert MCP-skrivekald — både forhåndsvisningen og commit'en — er én mutations-batch i auditloggen, åbnet før noget skrives; hver hændelse udsendt under kaldet stemples med batch-id'et, og hvert skriveværktøj returnerer dette `batch_id`. Admins (eller værktøjet `get_change_history`) kan rekonstruere den fulde per-hændelses-diff for en commit fra ét id, og `rollback_batch` kan tilbagerulle den — herunder sletning af et diagram, som `create_diagram` har oprettet, medmindre nogen har publiceret det siden. En diagramopdatering rapporteres som ikke reversibel, fordi det tidligere lærred ikke gemmes. En kommentar på en beslutning eller en SoAW er heller ikke reversibel: den kan allerede være læst, så den slettes i stedet fra diskussionen. Det er procesflow-trinnene heller ikke: `rollback_batch` rapporterer en indsendelse eller en godkendelse som ikke reversibel og ændrer intet — en godkender afviser en afventende revision, og en publiceret trækkes tilbage, begge dele i web-UI'et. En kladde gemt af `import_bpmn` er ikke reversibel, fordi den ikke registrerer nogen hændelse; den slettes fra underfanen Kladder. Trinlinks sat af `link_process_flow_elements` registrerer heller ingen hændelse; sæt dem igen for at ændre dem. PPM-rækker kan heller ikke fortrydes: det, PPM-værktøjerne gemmer, kan ikke fortrydes med `rollback_batch`; gem de gamle værdier igen, eller slet en række i webappen. PPM-værktøjerne afviser desuden ethvert kald, mens PPM-modulet er slået fra. Commits over `MCP_BATCH_CONFIRMATION_THRESHOLD` rækker skal sende den engangs-`confirm_token` tilbage, som den forudgående dry-run returnerede. Backenden kontrollerer den, når commit-batchen åbnes, før noget skrives: den skal stamme fra en dry-run af samme værktøj, af samme bruger, for under 15 minutter siden, og den godkender én enkelt commit. Et `start_ai_translation`-token er desuden bundet til sprog, `mode` og `include_manual` i sin forhåndsvisning, så en forhåndsvisning af ét sprog ikke kan starte et job på et andet. Alle bulk-skriveværktøjer følger denne cyklus med forhåndsvisning og bekræftelse: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies` og `start_ai_translation` (talt i de tekststrenge, jobbet ville sende). `submit_translations` er den ene undtagelse: dets batch registreres som alle andre, men det kræver intet token, uanset størrelse. Tags, `set_card_tags` sætter på eller tager af kort, fortrydes som enhver anden kortændring, men de taggrupper og tags, `create_tag_groups` opretter, er administrationsposter og ikke kortændringer: Slet dem under **Admin → Tags**. Et kald til en udvidelse med `call_extension_write` kan heller ikke fortrydes: Udvidelsen gemmer sine poster i sine egne tabeller, så fortryd det i udvidelsen.
+- **Mutations-batches.** Hvert MCP-skrivekald — både forhåndsvisningen og commit'en — er én mutations-batch i auditloggen, åbnet før noget skrives; hver hændelse udsendt under kaldet stemples med batch-id'et, og hvert skriveværktøj returnerer dette `batch_id`. Admins (eller værktøjet `get_change_history`) kan rekonstruere den fulde per-hændelses-diff for en commit fra ét id, og `rollback_batch` kan tilbagerulle den — herunder sletning af et diagram, som `create_diagram` har oprettet, medmindre nogen har publiceret det siden. En batch kan ikke fortryde en diagramopdatering. For en eksisterende Draw.io-tegning kan du gendanne et tidligere lærred separat fra dens [versionshistorik](../guide/diagrams.md#version-history). En kommentar på en beslutning eller en SoAW er heller ikke reversibel: den kan allerede være læst, så den slettes i stedet fra diskussionen. Det er procesflow-trinnene heller ikke: `rollback_batch` rapporterer en indsendelse eller en godkendelse som ikke reversibel og ændrer intet — en godkender afviser en afventende revision, og en publiceret trækkes tilbage, begge dele i web-UI'et. En kladde gemt af `import_bpmn` er ikke reversibel, fordi den ikke registrerer nogen hændelse; den slettes fra underfanen Kladder. Trinlinks sat af `link_process_flow_elements` registrerer heller ingen hændelse; sæt dem igen for at ændre dem. PPM-rækker kan heller ikke fortrydes: det, PPM-værktøjerne gemmer, kan ikke fortrydes med `rollback_batch`; gem de gamle værdier igen, eller slet en række i webappen. PPM-værktøjerne afviser desuden ethvert kald, mens PPM-modulet er slået fra. Commits over `MCP_BATCH_CONFIRMATION_THRESHOLD` rækker skal sende den engangs-`confirm_token` tilbage, som den forudgående dry-run returnerede. Backenden kontrollerer den, når commit-batchen åbnes, før noget skrives: den skal stamme fra en dry-run af samme værktøj, af samme bruger, for under 15 minutter siden, og den godkender én enkelt commit. Et `start_ai_translation`-token er desuden bundet til sprog, `mode` og `include_manual` i sin forhåndsvisning, så en forhåndsvisning af ét sprog ikke kan starte et job på et andet. Alle bulk-skriveværktøjer følger denne cyklus med forhåndsvisning og bekræftelse: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies` og `start_ai_translation` (talt i de tekststrenge, jobbet ville sende). `submit_translations` er den ene undtagelse: dets batch registreres som alle andre, men det kræver intet token, uanset størrelse. Tags, `set_card_tags` sætter på eller tager af kort, fortrydes som enhver anden kortændring, men de taggrupper og tags, `create_tag_groups` opretter, er administrationsposter og ikke kortændringer: Slet dem under **Admin → Tags**. Et kald til en udvidelse med `call_extension_write` kan heller ikke fortrydes: Udvidelsen gemmer sine poster i sine egne tabeller, så fortryd det i udvidelsen.
 - **Ingen hård sletning.** Værktøjssættet udelader bevidst permanent kortsletning. `archive_cards` og `update_cards_bulk` *er* eksponeret, men arkivering er en genoprettelig soft-delete (30-dages gendannelsesvindue), og begge er destruktivitets-annoterede og dry-run-gatede. Tilføjelse af et værktøj, der udfører en irreversibel mutation (hård sletning, tvungen udrensning), ville kræve en eksplicit designgennemgang.
 
 Rettesnor-miljøvariablerne på MCP-containeren:
@@ -598,9 +673,9 @@ Dataadgang gennem MCP — læse eller skrive — følger den samme RBAC-model so
 - **SSO-delegeret autentificering**: Brugere autentificerer sig via deres virksomheds SSO-udbyder. MCP-serveren ser eller gemmer aldrig adgangskoder.
 - **OAuth 2.1 med PKCE**: Autentificeringsflowet bruger Proof Key for Code Exchange (S256) for at forhindre autorisationskode-aflytning.
 - **Per-bruger RBAC**: Hver MCP-forespørgsel — læse eller skrive — kører med den autentificerede brugers tilladelser. Ingen delte servicekonti.
-- **Dry-run som standard på skrivninger**: Skriveværktøjer har som standard en valider-og-tilbageruk-forhåndsvisning. AI-værktøjet skal eksplicit kalde igen med `dry_run=false`, før noget persisteres, og hver ændring revideres under brugerens identitet.
+- **Dry-run som standard på skrivninger**: Bortset fra `submit_translations` starter skriveværktøjer med en forhåndsvisning. Bekræft en skrivning efter forhåndsvisning med `dry_run=false`. Auditloggen registrerer ændringer under brugerens identitet.
 - **Hver post siger, at den kom via MCP**: hvert kort, diagram, risiko, beslutning, SoAW, kommentar og BPM-flowversion, en agent opretter, bærer `created_via: mcp` ved siden af den person, der kørte agenten, og en agents senere redigering sætter `updated_via: mcp`. Webgrænsefladen viser det som en **MCP**-chip på posten, og Lagerets filter **Oprindelse** viser alt, en agent har oprettet.
-- **Ingen filparsing i MCP**: MCP-serveren selv accepterer ikke PDF'er, Excel-filer, billeder eller andre binære artefakter. Det kaldende AI-værktøj parser dem i sin egen kontekst og sender strukturerede rækker. Dette holder angrebsfladen smal og undgår at eksponere serveren for misformet binær input.
+- **Filhåndtering.** Skriveværktøjer modtager strukturerede data fra assistenten. Ved autoriseret læsning af gemte vedhæftninger udtrækker MCP-processen tekst inden for tids- og hukommelsesgrænser. Se [Læsning af uploadede filer](#reading-uploaded-files).
 - **Token-rotation**: Adgangstokens udløber efter 1 time og fornyes automatisk. Opdateringstokenet erstattes ved hver fornyelse; hvis et allerede erstattet opdateringstoken fremvises igen — tegn på et kopieret token — slutter forbindelsen med det samme, og hændelsen registreres i sikkerheds- og administrationsloggen. Autorisationskoder kan kun bruges én gang og udløber efter 10 minutter.
 - **Ingen tokens i databasen**: Backend gemmer én række pr. forbindelse med en fornyelsestæller, aldrig et token eller en hash af et. Et opdateringstoken accepteres kun gennem denne instans' egen MCP-server.
 - **Forbindelser kan tilbagekaldes**: En administrator kan afslutte enhver forbindelse fra tabellen [Aktive forbindelser](#active-connections); en deaktiveret eller udløbet konto kan ikke fornye sine forbindelser, og dens adgangstokens holder straks op med at virke.

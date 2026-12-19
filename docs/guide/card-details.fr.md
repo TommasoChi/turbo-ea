@@ -78,6 +78,30 @@ Les fiches peuvent passer par un cycle d'approbation :
 
 Lorsqu'une fiche approuvée est modifiée, son statut passe automatiquement à **Cassé** pour indiquer qu'elle nécessite un réexamen. L'archivage d'une fiche parente produit le même effet sur les fiches enfants approuvées qu'il déplace dans la hiérarchie. Toutes les personnes ayant un rôle de partie prenante sur la fiche sont averties — sauf celle qui a fait la modification — et le changement est consigné dans l'onglet **Historique** de la fiche. Une action qui casse plusieurs fiches, comme une modification en masse, envoie à chacun un récapitulatif unique plutôt qu'une notification par fiche.
 
+**Qui peut approuver ?** Un administrateur ou un responsable effectif disposant du droit d’approbation peut approuver une fiche lisible. Le responsable d’une organisation peut seulement l’approuver ; son rejet ou sa remise en brouillon exige un administrateur. Les autres approbateurs par défaut dépendent du type.
+
+| Fiche | Approbateur supplémentaire |
+| --- | --- |
+| Application ou IT Component | Technical Application Owner ou Technical Component Owner affecté |
+| Initiative | Chef de projet directement affecté |
+| Business Process ou Business Context de sous-type Process ou Value Stream | BPM Admin |
+| Business Context de sous-type Customer Journey ou Business Product (Service) | Business Owner affecté |
+
+Le menu affiche les actions auxquelles vous avez droit. Remplir les conditions ne donne pas le droit d’approuver.
+
+#### Ce qui peut bloquer l'approbation { #what-can-block-approval }
+
+Une fiche ne peut être approuvée que lorsqu'elle est suffisamment complète pour son type de fiche :
+
+- Les **relations obligatoires** et les **groupes de tags obligatoires** doivent toujours être en place. Une relation planifiée satisfait une relation obligatoire ; une relation terminée, seulement sur une fiche qui a elle-même atteint sa Fin de vie (voir [Quand une relation s'applique](#when-a-relation-applies)).
+- Lorsque votre administrateur les a activés pour le type de fiche (voir [Exigences d'approbation](../admin/metamodel.md#approval-requirements)), chaque **champ obligatoire** doit être rempli et le **score de qualité des données** doit atteindre un pourcentage minimal.
+
+Si une condition manque, **Approuver** est désactivé et le menu indique les relations, groupes de tags, champs obligatoires ou points de qualité manquants. Chaque entrée mène à l’endroit concerné. Une fois les conditions remplies, les personnes autorisées peuvent approuver. **Rejeter** et **Remettre en brouillon** ne vérifient pas la complétude, mais chaque action exige toujours une autorisation.
+
+Lorsque le type de fiche a un score minimal et que la fiche est en dessous, le [détail de la qualité des données](#en-tete-de-la-fiche) affiche une ligne supplémentaire indiquant ce qu'exige l'approbation et combien de points manquent encore (par exemple *L'approbation exige 70 % (encore 12 points)*).
+
+Ces exigences ne sont vérifiées qu'au moment de l'approbation. Une fiche approuvée le reste si son score baisse ensuite ou si son administrateur durcit les exigences. Modifier une fiche approuvée la fait toujours passer à **Rompu**, comme décrit ci-dessus, et elle doit alors respecter les exigences pour être de nouveau approuvée.
+
 ## Onglet Détail (Principal)
 
 L'onglet détail est organisé en **sections** qui peuvent être réorganisées et configurées par un administrateur par type de fiche (voir [Éditeur de mise en page des fiches](../admin/metamodel.md#card-layout-editor)).
@@ -216,13 +240,15 @@ Une relation peut porter son propre **cycle de vie** — les cinq mêmes phases 
 - **Jusqu'au** — une relation en vigueur dont la date de **Fin de vie** est encore à venir affiche *Jusqu'au …* avec cette date.
 - **Terminée** — dès que la date de **Fin de vie** arrive, la relation est terminée. Les relations terminées restent enregistrées mais sont mises à l'écart : chaque groupe propose **Afficher les terminées (N)** pour les lister, avec une pastille *Terminée le …*.
 
-Seules les relations **en vigueur aujourd'hui** comptent. Une relation planifiée ou terminée ne compte pas dans les rapports, l'indicateur d'orphelin, les tableaux de bord, les champs calculés ni le score de qualité des données, et une relation obligatoire qui n'a que des relations planifiées ou terminées est toujours signalée comme manquante — le groupe l'indique. Le nombre à côté du titre de la section compte lui aussi les relations en vigueur. Rien n'est recalculé à la main : lorsque la date de début ou de fin d'une relation arrive, les fiches aux deux extrémités sont actualisées pendant la nuit.
+Les rapports, l'indicateur d'orphelin, les tableaux de bord, les champs calculés et le nombre à côté du titre de la section ne comptent que les relations **en vigueur aujourd'hui**. Une relation obligatoire fait exception : elle est satisfaite par une relation en vigueur **ou planifiée**, de sorte qu'une relation planifiée ne bloque pas l'approbation et compte dans le score de qualité des données pour cette relation obligatoire. Sur une fiche qui a elle-même atteint sa Fin de vie, une relation terminée satisfait aussi la relation obligatoire : son historique constitue le dossier complet. Sur une fiche encore en usage, une relation obligatoire dont toutes les relations sont terminées est signalée comme manquante — le groupe l'indique. Rien n'est recalculé à la main : lorsque la date de début ou de fin d'une relation arrive, les fiches aux deux extrémités sont actualisées pendant la nuit, de même qu'une fiche dont la propre date de Fin de vie arrive.
 
 Les dates d'une relation sont affichées quelle que soit leur origine — import LeanIX, transfert d'espace de travail, API, assistant IA ou extension — même si le type de relation ne propose pas l'horloge. Une paire de fiches a une relation par type de relation, donc une relation n'a qu'une seule période : une organisation qui cesse d'utiliser une application puis la réadopte plus tard ne peut pas être représentée par deux périodes sur la même relation. Les modifications des dates d'une relation apparaissent dans l'onglet **Historique** des deux fiches, sous la relation concernée. Pour voir les relations datées d'une fiche sur un axe temporel, ouvrez sa section **Cycle de vie** (voir [Section Cycle de vie](#lifecycle-section)), ou le [Rapport Cycle de vie](reports.md#lifecycle-report), qui liste sous chaque fiche ses relations datées.
 
 ### Section Dépendances
 
 Une [Layered Dependency View](reports.md) de la fiche et de tout ce qui se trouve à un lien de distance, regroupé selon les quatre couches d'architecture. Maj-cliquez sur une fiche pour recentrer la vue et parcourir le paysage sans quitter la page.
+
+Choisissez Standard, Studio 3.2 lorsqu’il est activé ou Draw.io 4.0 dans les [options de vue](reports.md#archimate-notation). Vous pouvez créer un diagramme depuis la vue actuelle. Studio exige la vue détaillée.
 
 L'icône **ouvrir dans un nouvel onglet** de la barre d'outils ouvre le [rapport Dépendances](reports.md) complet dans un nouvel onglet, centré sur la fiche sur laquelle la vue est centrée à cet instant — donc la fiche vers laquelle vous avez navigué, pas nécessairement celle de départ. Utile lorsque vous avez besoin de ce que le rapport ajoute autour de la même image : le voyage dans le temps, les repères de transition, la vue tableau et l'enregistrement de la vue comme rapport.
 
@@ -241,6 +267,17 @@ L'onglet **Ressources** regroupe tous les documents de support d'une fiche :
 - **Pièces jointes** -- Téléchargez et gérez des fichiers (documents, feuilles de calcul, présentations, fichiers OpenDocument et Office hérités, images, archives, messages Outlook et e-mails, CSV, Markdown, JSON et XML — jusqu'à 20 Mo). Lors du téléchargement, sélectionnez une **catégorie de document** parmi : Architecture, Sécurité, Conformité, Opérations, Notes de réunion, Design ou Autre. La catégorie s'affiche sous forme de puce à côté de chaque fichier. Utilisez l'icône de remplacement à côté d'un fichier pour téléverser une nouvelle version à sa place — l'entrée est alors datée et attribuée comme un nouvel envoi, et la version précédente ne subsiste que dans l'onglet Historique de la fiche — et l'icône crayon pour le renommer ou changer sa catégorie ; l'extension doit rester la même.
 - **Liens de documents** -- Références de documents basées sur des URL. Lors de l'ajout d'un lien, sélectionnez un **type de lien** parmi : Documentation, Sécurité, Conformité, Architecture, Opérations, Support ou Autre. Le type de lien s'affiche sous forme de puce à côté de chaque lien, et l'icône change en fonction du type sélectionné. Utilisez l'icône crayon à côté d'un lien pour modifier son nom, son URL ou son type de lien ; l'URL doit commencer par `http://`, `https://` ou `mailto:`, et chaque modification est consignée dans l'onglet Historique de la fiche.
 - **Diagrammes** -- Liez des [diagrammes](diagrams.fr.md) existants à cette fiche. Les diagrammes liés s'affichent sous forme de miniatures que vous pouvez cliquer pour ouvrir dans l'éditeur de diagrammes. Utilisez le bouton **Lier un diagramme** pour rechercher et attacher un diagramme existant, ou cliquez sur l'icône de déliaison pour supprimer l'association. Les [diagrammes ArchiMate](archimate.fr.md) qui référencent la fiche par l'un de leurs éléments sont aussi listés, marqués **ArchiMate**, et s'ouvrent dans l'Architecture Studio ; leurs liens proviennent du modèle, on ne peut donc ni les lier ni les délier ici, et vous ne voyez que ceux des couches que vous pouvez consulter.
+
+#### Aperçu des fichiers {: #file-preview }
+
+Cliquez sur le nom d’un fichier, ou sur l’icône en forme d’œil à côté, pour le consulter sans le télécharger. L’aperçu s’ouvre dans une boîte de dialogue avec un bouton **Télécharger** :
+
+- **Images** — PNG, JPEG, GIF, WebP et SVG.
+- **PDF** — toutes les pages dans une vue défilante, avec zoom avant, zoom arrière et **Ajuster à la largeur**. Les PDF protégés par mot de passe et les PDF de plus de 300 pages sont disponibles uniquement au téléchargement.
+- **Texte** — TXT, Markdown, JSON et XML, affichés tels qu’écrits (le Markdown n’est pas interprété ; le JSON est ré-indenté). Seul le premier mégaoctet d’un long fichier est affiché.
+- **Tableurs** — CSV, XLSX, XLS et ODS sous forme de grille en lecture seule, un onglet par feuille, limitée aux 1 000 premières lignes et 100 premières colonnes de chaque feuille. Le navigateur charge une feuille à la fois. Si un classeur contient plus de 64 feuilles, prend plus de 10 secondes à s’ouvrir ou dépasse les limites de l’aperçu, vous pouvez toujours télécharger le fichier d’origine.
+
+Tous les autres formats — Word, PowerPoint, texte OpenDocument, archives, messages e-mail — n’ont pas d’icône en forme d’œil, et un clic sur leur nom les télécharge. Un aperçu exige la même permission qu’un téléchargement, et le fichier ne quitte jamais Turbo EA : il est affiché dans votre navigateur.
 
 ### Section EOL
 

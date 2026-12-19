@@ -9,6 +9,8 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 
+import type { CalculationRunReport } from "../src/types";
+
 import { BASE_URL, STORAGE_STATE, expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
 import { Scratch, requireDisposableStack } from "./ppm-support";
@@ -83,7 +85,7 @@ test("a fill-when-empty rule fills an empty field on Run and leaves the field ed
   await expect(page.getByText(t("cards:attributes.calculated"), { exact: true })).toHaveCount(0);
 });
 
-test("Run tells how many cards the fill rules filled", async ({ page }) => {
+test("Run tells how many cards the fill rules filled", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await scratch.card("Initiative", `E2E empty effort ${randomUUID().slice(0, 8)}`);
   const name = `${calcName} api`;
@@ -96,11 +98,123 @@ test("Run tells how many cards the fill rules filled", async ({ page }) => {
 
   await gotoApp(page, "/admin/metamodel");
   await page.getByRole("tab", { name: t("admin:metamodel.tabs.calculations") }).click();
+  const runResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/calculations/recalculate/Initiative") && response.request().method() === "POST",
+  );
   await page.getByRole("row").filter({ hasText: name })
     .getByRole("button", { name: t("admin:calculations.recalculateTooltip") }).click();
   await expect(page.getByText(/Processed \d+ cards/)).toBeVisible();
-  // A run that only fills (no ordinary calculation ran) must still say how many cards it filled, in the result alert.
-  // One or several cards: the count is whatever the demo's empty Initiatives add up to.
-  const filled = [1, 7].map((n) => t("admin:calculations.runCardsFilled", { count: n }).replace(String(n), "\\d+"));
-  await expect(page.getByText(new RegExp(filled.join("|")))).toBeVisible();
+  const response = await runResponse;
+  expect(response.ok()).toBeTruthy();
+  const report = await response.json() as CalculationRunReport;
+  expect(report.cards_filled).toBeGreaterThan(0);
+  const banner = page.getByRole("alert").filter({ hasText: t("admin:calculations.recalcResult", {
+    cards: report.cards_processed, succeeded: report.calculations_succeeded, failed: report.calculations_failed,
+  }) });
+  await expect(banner.getByText(t("admin:calculations.runCardsFilled", { count: report.cards_filled ?? 0 }))).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("fill-run-result-desktop.png"), fullPage: true });
+});
+
+// Synthetic run responses exercise feedback without changing the shared seeded cards or rules.
+const outcomes: { name: string; report: CalculationRunReport | null; message: string }[] = [
+  {
+    name: "no accessible active cards",
+    report: { cards_processed: 0, calculations_succeeded: 0, calculations_failed: 0, cards_filled: 0, calculations: [] },
+    message: "admin:calculations.recalcNoCards",
+  },
+  {
+    name: "populated fill targets with no evaluations",
+    report: { cards_processed: 2, calculations_succeeded: 0, calculations_failed: 0, cards_filled: 0, calculations: [] },
+    message: "admin:calculations.recalcNoActive",
+  },
+  {
+    name: "fill-only success",
+    report: { cards_processed: 2, calculations_succeeded: 0, calculations_failed: 0, cards_filled: 1, calculations: [] },
+    message: "admin:calculations.recalcResult",
+  },
+  {
+    name: "partial errors alongside a fill",
+    report: {
+      cards_processed: 2, calculations_succeeded: 1, calculations_failed: 1, cards_filled: 1,
+      calculations: [{
+        calculation_id: "e2e-outcome", name: "E2E outcome", target_field: FIELD, succeeded: 1, failed: 1,
+        failures: [{ error: "E2E synthetic formula error", count: 1,
+          cards: [{ id: "e2e-card", name: "E2E synthetic card" }], cards_truncated: false }],
+      }],
+    },
+    message: "admin:calculations.recalcResult",
+  },
+  { name: "request failure without a report", report: null, message: "E2E synthetic request failure" },
+];
+
+for (const outcome of outcomes) {
+  test(`Run feedback: ${outcome.name}`, async ({ page }, testInfo) => {
+    await page.route("**/api/v1/calculations", (route) => route.fulfill({ json: [{
+      id: "e2e-outcome", name: "E2E outcome", target_type_key: "Initiative", target_field_key: FIELD,
+      formula: '"low"', is_active: true, execution_order: 0, only_when_empty: true,
+    }] }));
+    await page.route("**/api/v1/calculations/recalculate/Initiative", (route) => route.fulfill(
+      outcome.report ? { json: outcome.report } : { status: 500, json: { detail: outcome.message } },
+    ));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        writeText: async (value: string) => { (window as Window & { e2eCopiedReport?: string }).e2eCopiedReport = value; },
+      } });
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await gotoApp(page, "/admin/metamodel");
+    await page.getByRole("tab", { name: t("admin:metamodel.tabs.calculations") }).click();
+    await page.getByRole("row").filter({ hasText: "E2E outcome" })
+      .getByRole("button", { name: t("admin:calculations.recalculateTooltip") }).click();
+    const report = outcome.report;
+    const message = report ? t(outcome.message, {
+      cards: report.cards_processed, succeeded: report.calculations_succeeded, failed: report.calculations_failed,
+    }) : outcome.message;
+    const banner = page.getByRole("alert").filter({ hasText: message });
+    await expect(banner).toBeVisible();
+    if (report?.cards_filled) {
+      await expect(banner).toContainText(t("admin:calculations.runCardsFilled", { count: report.cards_filled }));
+    }
+    if (!report) {
+      await expect(banner).not.toContainText(t("admin:calculations.recalcNoCards"));
+      await expect(banner).not.toContainText(t("admin:calculations.recalcNoActive"));
+      await expect(banner.getByRole("button", { name: t("admin:calculations.recalcViewDetails") })).toHaveCount(0);
+    }
+    for (const viewport of [{ name: "desktop", width: 1600, height: 1000 }, { name: "mobile", width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await expect(banner).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`run-${viewport.name}.png`), fullPage: true });
+    }
+    if (report?.calculations.length) {
+      await banner.getByRole("button", { name: t("admin:calculations.recalcViewDetails") }).click();
+      const dialog = page.getByRole("dialog", { name: t("admin:calculations.recalcDialogTitle", { type: "Initiative" }) });
+      await expect(dialog.getByText("E2E synthetic formula error", { exact: true })).toBeVisible();
+      await expect(dialog.getByText("E2E synthetic card", { exact: true })).toBeVisible();
+      await dialog.getByRole("button", { name: t("admin:calculations.recalcCopy") }).click();
+      await expect(dialog.getByRole("button", { name: t("admin:calculations.recalcCopied") })).toBeVisible();
+      const copied = await page.evaluate(() => (window as Window & { e2eCopiedReport?: string }).e2eCopiedReport);
+      expect(copied).toContain("1 card filled by fill-when-empty rules");
+      expect(copied).toContain("1 succeeded, 1 failed");
+      expect(copied).toContain("E2E synthetic formula error");
+      expect(copied).toContain("E2E synthetic card");
+      await page.screenshot({ path: testInfo.outputPath("partial-run-details-mobile.png"), fullPage: true });
+    }
+  });
+}
+
+test("an inactive rule explains why Run is disabled", async ({ page }, testInfo) => {
+  await page.route("**/api/v1/calculations", (route) => route.fulfill({ json: [{
+    id: "e2e-inactive", name: "E2E inactive outcome", target_type_key: "Initiative", target_field_key: FIELD,
+    formula: '"low"', is_active: false, execution_order: 0, only_when_empty: true,
+  }] }));
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await gotoApp(page, "/admin/metamodel");
+  await page.getByRole("tab", { name: t("admin:metamodel.tabs.calculations") }).click();
+  const row = page.getByRole("row").filter({ hasText: "E2E inactive outcome" });
+  const button = row.getByRole("button", { name: t("admin:calculations.recalculateInactiveTooltip") });
+  await expect(button).toBeDisabled();
+  // MUI attaches the tooltip to the span because disabled buttons receive no pointer events.
+  await button.locator("..").hover();
+  await expect(page.getByRole("tooltip")).toHaveText(t("admin:calculations.recalculateInactiveTooltip"));
+  await page.screenshot({ path: testInfo.outputPath("inactive-run-tooltip-desktop.png"), fullPage: true });
 });

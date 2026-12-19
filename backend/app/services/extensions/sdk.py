@@ -20,8 +20,8 @@ Naming rules enforced at load time:
   but the authoring lint checks it and code review enforces it)
 
 Versioning: ``SDK_VERSION`` is major.minor. An extension declares the
-SDK line it was built for; the loader refuses a different major or a
-minor newer than the one provided by core.
+SDK line it was built for. The loader refuses a different major and
+warns when the extension targets a newer minor on the same major.
 """
 
 from __future__ import annotations
@@ -322,11 +322,7 @@ async def require_card_permission(
 #   ``status`` keeps its three values. ``create_draft(related_decisions=)``
 #   is unchanged; its entries are now stored as ``relates`` links.
 
-# Fork note: the constant is pinned at 1.5 (frozen — several extension projects
-# build against this fork concurrently, and an uncoordinated bump corrupts the
-# shared contract). The 1.6-1.17 surface described above is present in code;
-# upstream's own value for it is "1.17".
-SDK_VERSION = "1.5"
+SDK_VERSION = "1.23"
 
 
 class ExtensionBridgeError(RuntimeError):

@@ -178,6 +178,30 @@ describe("DiagramSyncPanel", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("blocks inventory writes until a restored drawing can be compared but keeps retry and close available", () => {
+    renderPanel({
+      pendingCards: [CARD],
+      pendingRels: [REL],
+      pendingRelRemovals: [REMOVAL],
+      pendingParentChanges: [ATTACH],
+      comparisonError: "Offline",
+    });
+    expect(screen.getByRole("button", { name: /Push all/ })).toBeDisabled();
+    for (const button of screen.getAllByRole("button", { name: "Push to inventory" })) {
+      expect(button).toBeDisabled();
+    }
+    expect(screen.getByRole("button", { name: "Delete from inventory now" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Apply hierarchy change" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Check updates/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "close" })).toBeEnabled();
+  });
+
+  it("keeps ordinary sync available during a background check", () => {
+    renderPanel({ pendingCards: [CARD], checkingUpdates: true });
+    expect(screen.getByRole("button", { name: /Push all/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Push to inventory" })).toBeEnabled();
+  });
+
   it("disables the action buttons while syncing or checking", () => {
     renderPanel({ pendingCards: [CARD], syncing: true, checkingUpdates: true });
     expect(screen.getByRole("button", { name: /Push all \(1\)/ })).toBeDisabled();

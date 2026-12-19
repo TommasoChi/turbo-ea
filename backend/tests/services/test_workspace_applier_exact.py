@@ -117,6 +117,7 @@ def test_an_apply_result_totals_its_sections():
     assert result.as_dict() == {
         "dry_run": True,
         "sections": [a.as_dict(), b.as_dict()],
+        "missing_extensions": [],
         "totals": {"created": 17, "updated": 34, "skipped": 3, "conflict": 68, "failed": 136},
     }
     assert applier.ApplyResult(dry_run=False).as_dict()["totals"] == {
@@ -703,7 +704,7 @@ async def test_imported_users_land_deactivated_with_safe_defaults(db):
     new = users["New@X.com"]
     assert (new.display_name, new.role, new.is_active) == ("New@X.com", "viewer", False)
     assert (new.auth_provider, new.locale, new.password_hash) == ("local", "en", None)
-    assert (users["boss@x.com"].role, users["boss@x.com"].display_name) == ("member", "Boss")
+    assert (users["boss@x.com"].role, users["boss@x.com"].display_name) == ("viewer", "Boss")
     sso = users["sso@x.com"]
     assert (sso.auth_provider, sso.locale, sso.display_name) == ("sso", "de", "S")
     assert counts(sr) == (3, 0, 2, 0, 2)
@@ -713,7 +714,7 @@ async def test_imported_users_land_deactivated_with_safe_defaults(db):
 
 
 async def test_a_dry_run_counts_the_users_it_would_create_deactivated(db):
-    await create_role(db, key="member", label="Member")
+    await create_role(db, key="viewer", label="Viewer")
     await create_user(db, email="here@test.com")
     rows = [{"email": "here@test.com"}, {"email": "new@x.com"}]
     sr = section()

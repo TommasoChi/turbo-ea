@@ -4,7 +4,7 @@ import Chip from "@mui/material/Chip";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import LinkifiedText from "@/components/LinkifiedText";
-import { alpha, useTheme } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import MaterialSymbol from "@/components/MaterialSymbol";
@@ -30,7 +30,9 @@ import {
   parseChanges,
   type EventDetail,
 } from "@/features/cards/sections/historyChanges";
+import { opaqueTint } from "@/lib/color";
 import { STATUS_COLORS } from "@/theme/tokens";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 // ── Tab: History ────────────────────────────────────────────────
 function getFieldLabels(t: (key: string) => string): Record<string, string> {
@@ -71,6 +73,7 @@ interface EventDetailViewProps {
 /** Renders the one-liner `eventDetailModel` decided on (relations, risks,
  *  documents, files, flow approvals, or the plain summary). */
 function EventDetailView({ detail, typeIconFor, t }: EventDetailViewProps) {
+  const readable = useReadableColor();
   if (!detail) return null;
   if (detail.kind === "plain") return <PlainSummary text={detail.text} />;
 
@@ -120,7 +123,7 @@ function EventDetailView({ detail, typeIconFor, t }: EventDetailViewProps) {
               height: 18,
               fontSize: "0.7rem",
               bgcolor: levelColor ? levelColor + "22" : undefined,
-              color: levelColor,
+              color: levelColor ? readable(levelColor, 0x22 / 255) : undefined,
               textTransform: "capitalize",
             }}
           />
@@ -167,6 +170,16 @@ function PlainSummary({ text }: { text: string }) {
 function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
   const { t } = useTranslation(["cards", "common"]);
   const theme = useTheme();
+  const readable = useReadableColor();
+  const changeStyle = (hue: string) => ({
+    color: readable(hue, 0.1),
+    bgcolor: opaqueTint(theme.palette.background.paper, hue, 0.1),
+    borderRadius: 0.5,
+    px: 0.75,
+    py: 0.125,
+  });
+  const oldStyle = changeStyle(theme.palette.error.main);
+  const newStyle = changeStyle(theme.palette.success.main);
   const { formatDateTime } = useDateFormat();
   const fieldLabels = getFieldLabels(t);
   const phaseLabels = getPhaseLabels(t);
@@ -303,7 +316,7 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
                           <Typography
                             variant="caption"
                             sx={{
-                              color: theme.palette.error.main, bgcolor: alpha(theme.palette.error.main, 0.1), borderRadius: 0.5, px: 0.75, py: 0.125,
+                              ...oldStyle,
                               textDecoration: "line-through", maxWidth: 250, overflow: "hidden",
                               textOverflow: "ellipsis", whiteSpace: "nowrap",
                             }}
@@ -315,7 +328,7 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
                         <Typography
                           variant="caption"
                           sx={{
-                            color: theme.palette.success.main, bgcolor: alpha(theme.palette.success.main, 0.1), borderRadius: 0.5, px: 0.75, py: 0.125,
+                            ...newStyle,
                             fontWeight: 500, maxWidth: 250, overflow: "hidden",
                             textOverflow: "ellipsis", whiteSpace: "nowrap",
                           }}

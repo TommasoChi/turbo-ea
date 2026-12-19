@@ -712,3 +712,9 @@ describe("LdvNode hierarchy markers", () => {
     expect(svg?.getAttribute("stroke")).toBe("#0f7eb5");
   });
 });
+
+it("draws the 4.0 stencil instead of a logo and the native body", () => {
+  const { container } = renderNode({ archimateElement: "application-component", logoUrl: "/logo" });
+  expect(container.querySelector('[data-archimate-element="application-component"]')).toBeTruthy();
+  expect(container.querySelector("[data-native-body], img, .ldv-type-icon")).toBeNull();
+});

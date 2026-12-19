@@ -35,7 +35,7 @@ from typing import Any, cast
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import exists, or_, select
+from sqlalchemy import Select, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +47,7 @@ from app.core.permissions import (
     with_legacy_license_grant,
 )
 from app.models.app_settings import AppSettings
+from app.models.archimate_relation_mapping import ArchimateRelationMapping
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.architecture_decision_link import ArchitectureDecisionLink
 from app.models.calculation import Calculation
@@ -55,6 +56,7 @@ from app.models.card_type import CardType
 from app.models.card_type_category import CardTypeCategory
 from app.models.diagram import Diagram, diagram_cards
 from app.models.diagram_group import DiagramGroup, diagram_group_members
+from app.models.enterprise_object import EnterpriseObjectCardMapping
 from app.models.license_metric import LicenseMetric
 from app.models.license_type import LicenseType
 from app.models.relation import Relation
@@ -69,7 +71,8 @@ from app.schemas.licenses import (
     LicenseTypeCreate,
     LicenseTypeUpdate,
 )
-from app.services import card_reference, card_type_categories, decision_links_legacy
+from app.services import approval_gate, card_reference, card_type_categories, decision_links_legacy
+from app.services.archimate import mapping_profiles
 from app.services.attachment_validation import (
     MAX_BRANDING_IMAGE_BYTES,
     SNIFF_BYTES,
@@ -90,6 +93,7 @@ from app.services.card_write_service import lock_bo_relation_writes
 from app.services.licensing_migration import LICENSING_TYPES, MODEL_KEY, without_model_field
 from app.services.lifecycle import normalize_relation_lifecycle
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
+from app.services.permission_service import permissions_allow_automatic_role
 from app.services.principle_service import ensure_principle_references
 from app.services.relation_orientation import oriented
 from app.services.retired_application_fields import (
@@ -116,11 +120,6 @@ from app.services.workspace_io.sections import (
     SHEET_DIAGRAM_CARDS,
     SHEET_DIAGRAM_GROUP_MEMBERS,
 )
-
-# Roles a synthetic (auto-created) user may take. Anything else falls back to
-# ``member`` so an export from a customised role set can't grant elevated
-# access on the target.
-_SAFE_SYNTHETIC_ROLE = "member"
 
 
 @dataclass
@@ -187,6 +186,7 @@ class SectionResult:
 class ApplyResult:
     dry_run: bool
     sections: list[SectionResult] = field(default_factory=list)
+    missing_extensions: list[str] = field(default_factory=list)
     native_revisions: dict[str, str] = field(default_factory=dict, repr=False)
 
     @property
@@ -201,6 +201,7 @@ class ApplyResult:
         return {
             "dry_run": self.dry_run,
             "sections": [s.as_dict() for s in self.sections],
+            "missing_extensions": list(self.missing_extensions),
             "totals": {
                 "created": sum(s.created for s in self.sections),
                 "updated": sum(s.updated for s in self.sections),
@@ -231,7 +232,9 @@ def _coerce(row: dict[str, Any], columns: tuple[str, ...], json_cols: frozenset[
     return out
 
 
-def _update_if_changed(current: Any, data: dict[str, Any], cols, sr: SectionResult) -> None:
+def _update_if_changed(
+    current: Any, data: dict[str, Any], cols, sr: SectionResult, *, mapping_changed: bool = False
+) -> None:
     """Write only the columns that actually differ. Counts the row as
     ``updated`` when something changed and ``skipped`` when it's identical, so
     re-importing an unchanged export into the same instance is a true no-op."""
@@ -239,7 +242,7 @@ def _update_if_changed(current: Any, data: dict[str, Any], cols, sr: SectionResu
     changed = [c for c in cols if c in data and getattr(current, c) != data[c]]
     for col in changed:
         setattr(current, col, data[col])
-    if changed:
+    if changed or mapping_changed:
         sr.updated += 1
     else:
         sr.skip("identical")
@@ -267,6 +270,36 @@ async def apply_bundle(
 
 async def diff_bundle(db: AsyncSession, bundle: WorkspaceBundle, user: User) -> ApplyResult:
     return await _run(db, bundle, user, dry_run=True)
+
+
+async def missing_extensions(db: AsyncSession, bundle: WorkspaceBundle) -> list[str]:
+    """The extension keys the bundle's card types are stamped with that have
+    no install on this instance (no ``extensions`` row other than
+    ``removed``; a disabled or failed install still counts), sorted.
+
+    Only the whole-workspace import asks: a content pack's own stamps name the
+    extension being installed, so :func:`apply_selected` never reports them.
+    A cell that does not parse names nothing here — the card-types pass
+    reports it.
+    """
+    from app.models.extension import Extension
+    from app.services.extensions.contribution_guard import stamps_in
+
+    used: set[str] = set()
+    for row in bundle.rows(schema.SHEET_CARD_TYPES):
+        try:
+            data = _coerce(row, ("fields_schema", "subtypes"), exp.CARD_TYPE_JSON)
+        except ValueError:
+            continue
+        used |= stamps_in(data.get("fields_schema"), data.get("subtypes"))
+    if not used:
+        return []
+    # Every live install, not only the used keys: the table holds a handful of
+    # rows, and the set difference below is what keeps the answer to ``used``.
+    installed = set(
+        (await db.execute(select(Extension.key).where(Extension.status != "removed"))).scalars()
+    )
+    return sorted(used - installed)
 
 
 async def apply_selected(
@@ -760,6 +793,8 @@ async def _run(
     result = await _prepare_native_transfer(
         db, bundle, user, dry_run=dry_run, sheets=sheets, expected=native_revisions
     )
+    if sheets is None:
+        result.missing_extensions = await missing_extensions(db, bundle)
     if result.total_failed or result.total_conflict:
         return result
     from app.services.permission_service import effective_role_key
@@ -1617,6 +1652,69 @@ def _preserve_initiative_actual_dates(data: dict, current: CardType | None) -> N
             section["fields"].append(dict(original))
 
 
+def _retain_mapped_subtypes(
+    key: str, stored: list, incoming: list, mapped: set[tuple[str, str]], sr: SectionResult
+) -> None:
+    present = {
+        subtype["key"]
+        for subtype in incoming
+        if isinstance(subtype, dict) and isinstance(subtype.get("key"), str)
+    }
+    for local in stored:
+        if not isinstance(local, dict):
+            continue
+        sub = local.get("key")
+        if isinstance(sub, str) and sub not in present and (key, sub) in mapped:
+            incoming.append(local)
+            present.add(sub)
+            sr.errors.append(f"Card type {key!r}: kept mapped local subtype {sub!r}")
+
+
+async def _prepare_type_mapping(
+    db: AsyncSession,
+    data: dict,
+    current: CardType | None,
+    elements: mapping_profiles.Elements,
+    mapped: set[tuple[str, str]],
+    sr: SectionResult,
+) -> dict[str | None, str | None]:
+    """Pull 4.0 edits out of subtype JSON before comparing or storing the definition."""
+    key = data["key"]
+    edits: dict[str, Any] = {}
+    if "archimate_element" in data:
+        element = data.pop("archimate_element")
+        edits["archimate_element"] = None if element == "" else element
+
+    if "subtypes" in data and data["subtypes"] is None:
+        data["subtypes"] = []
+    incoming = data.get("subtypes")
+    stored = (current.subtypes or []) if current else []
+    if isinstance(incoming, list):
+        overrides = []
+        for subtype in incoming:
+            if not isinstance(subtype, dict):
+                continue
+            sub = subtype.get("key")
+            # A current sheet represents inheritance with a missing or blank
+            # override. Older sheets may still carry an explicit override.
+            specified = "archimate_element" in subtype or "archimate_element" in edits
+            value = subtype.pop("archimate_element", None)
+            if specified and not subtype.get("ext"):
+                overrides.append({"key": sub, "archimate_element": None if value == "" else value})
+        _retain_mapped_subtypes(key, stored, incoming, mapped, sr)
+        if overrides:
+            edits["subtypes"] = overrides
+    if not edits:
+        return {}
+    try:
+        return await mapping_profiles.prepare_elements(
+            db, edits, {"key": key, "subtypes": stored}, elements=elements
+        )
+    except HTTPException as exc:
+        sr.errors.append(f"Card type {key!r}: ignored 4.0 mapping: {exc.detail}")
+        return {}
+
+
 async def _apply_card_types(
     db,
     bundle: WorkspaceBundle,
@@ -1627,7 +1725,23 @@ async def _apply_card_types(
     reject_timeline: str | None = None,
     timeline_state: dict[str, bool] | None = None,
 ) -> None:
-    existing = {ct.key: ct for ct in (await db.execute(select(CardType))).scalars().all()}
+    if not bundle.rows(schema.SHEET_CARD_TYPES):
+        return
+    existing = {
+        ct.key: ct
+        for ct in (
+            await db.scalars(select(CardType).execution_options(populate_existing=True))
+        ).all()
+    }
+    elements: mapping_profiles.Elements = {}
+    mapped: set[tuple[str, str]] = set()
+    for link in await db.scalars(
+        select(EnterpriseObjectCardMapping).execution_options(populate_existing=True)
+    ):
+        if link.card_subtype_key:
+            mapped.add((link.card_type_key, link.card_subtype_key))
+        if link.archimate_version == "4.0" and link.is_ldv_default:
+            elements[link.card_type_key, link.card_subtype_key] = link.enterprise_object_key
     # A row replaces fields_schema / subtypes / section_config whole. What an
     # active extension contributed to a type on THIS instance is kept, by the
     # same guard a metamodel save runs — before the comparison, so a re-import
@@ -1661,6 +1775,9 @@ async def _apply_card_types(
             sr.failed += 1
             continue
         current = existing.get(key)
+        sr.errors.extend(
+            f"card type {key!r}: {message}" for message in approval_gate.clean_policy_row(data)
+        )
         if key == "Organization" and "role_permissions" in data:
             from app.core.permissions import normalize_organization_role_permissions
             from app.models.role import Role
@@ -1705,6 +1822,7 @@ async def _apply_card_types(
             mode="import",
             installed=contribution_guard.installed_contributions(str(key)),
         )
+        changes = await _prepare_type_mapping(db, data, current, elements, mapped, sr)
         _preserve_initiative_actual_dates(data, current)
         if current is None:
             ct = CardType(**{k: v for k, v in data.items()})
@@ -1715,7 +1833,18 @@ async def _apply_card_types(
             # Never flip a built-in type's identity; merge mutable schema only.
             # (The row was matched by key, so the key itself never differs.)
             cols = [c for c in exp.CARD_TYPE_COLUMNS if c != "built_in"]
-            _update_if_changed(current, data, cols, sr)
+            _update_if_changed(current, data, cols, sr, mapping_changed=bool(changes))
+        if changes:
+            if current is None:
+                await db.flush()
+            await mapping_profiles.save_elements(db, key, changes)
+            for sub, value in changes.items():
+                if value is None:
+                    elements.pop((key, sub), None)
+                else:
+                    elements[key, sub] = value
+                    if sub:
+                        mapped.add((key, sub))
     await db.flush()
     # A bundle older than the category registry (or a content pack that ships
     # no CardTypeCategories sheet) still names its layers: adopt any the
@@ -1797,10 +1926,60 @@ async def _apply_card_type_categories(
     await db.flush()
 
 
+def _apply_relation_mapping(
+    db: AsyncSession,
+    relation: RelationType,
+    body: dict,
+    mappings: dict[uuid.UUID, ArchimateRelationMapping],
+    sr: SectionResult,
+) -> bool:
+    """Apply the 4.0 cells as one edit. Invalid combinations leave the old mapping intact."""
+    from fastapi.exceptions import RequestValidationError
+
+    from app.schemas.metamodel_type import MetamodelRelationCreateRequest
+
+    if body.get("archimate_inverse") in (None, ""):
+        body.pop("archimate_inverse", None)
+    if not body:
+        return False
+    if body.get("archimate_relationship") == "":
+        body["archimate_relationship"] = None
+    if body.get("archimate_access_mode") == "":
+        body["archimate_access_mode"] = None
+    current = mappings.get(relation.id)
+    previous = mapping_profiles.relation_values(current)
+    try:
+        edit = MetamodelRelationCreateRequest.model_validate(body).validated_body()
+        if "archimate_relationship" in edit and edit["archimate_relationship"] is None:
+            edit["archimate_access_mode"] = None
+            edit["archimate_inverse"] = False
+        if all(previous[k] == v for k, v in edit.items()):
+            return False
+        result = mapping_profiles.apply_relation(db, relation, edit, current)
+    except (HTTPException, RequestValidationError) as exc:
+        reason = exc.detail if isinstance(exc, HTTPException) else exc.errors()[0]["loc"][-1]
+        sr.errors.append(f"Relation type {relation.key!r}: ignored 4.0 mapping: {reason}")
+        return False
+    if result is not None:
+        mappings[relation.id] = result
+    return previous != mapping_profiles.relation_values(result)
+
+
 async def _apply_relation_types(
     db, bundle: WorkspaceBundle, sr: SectionResult, dry_run: bool
 ) -> None:
-    existing = {rt.key: rt for rt in (await db.execute(select(RelationType))).scalars().all()}
+    from app.schemas.metamodel_type import DrawioRelation
+
+    keys = [r["key"] for r in bundle.rows(schema.SHEET_RELATION_TYPES) if r.get("key")]
+    if not bundle.rows(schema.SHEET_RELATION_TYPES):
+        return
+    query = select(RelationType).where(RelationType.key.in_(keys)).order_by(RelationType.key)
+    if not dry_run:
+        query = query.with_for_update()
+    existing = {
+        rt.key: rt for rt in await db.scalars(query.execution_options(populate_existing=True))
+    }
+    mappings = await mapping_profiles.relation_rows(db)
     # Relation types are keyed by ``key`` alone. Any number of them may share an
     # ordered (source, target) pair — the bundle is applied as authored, matching
     # what the API (metamodel.py) and the platform-migration importer accept.
@@ -1815,15 +1994,17 @@ async def _apply_relation_types(
             sr.failed += 1
             continue
         current = existing.get(key)
+        body = {k: data.pop(k) for k in DrawioRelation.model_fields if k in data}
         if current is None:
-            rt = RelationType(**{k: v for k, v in data.items()})
+            rt = RelationType(id=uuid.uuid4(), **data)
             db.add(rt)
             existing[key] = rt
             sr.created += 1
+            _apply_relation_mapping(db, rt, body, mappings, sr)
         else:
-            # Matched by key, so only the built-in flag needs keeping out.
+            changed = _apply_relation_mapping(db, current, body, mappings, sr)
             cols = [c for c in exp.RELATION_TYPE_COLUMNS if c != "built_in"]
-            _update_if_changed(current, data, cols, sr)
+            _update_if_changed(current, data, cols, sr, mapping_changed=changed)
     await db.flush()
 
 
@@ -1876,12 +2057,107 @@ def _switch_off_refused_formula(
     sr.errors.append(f"Calculation '{data.get('name')}' was imported switched off: {error}")
 
 
+def _approval_template(
+    key: str, card_type: str | None, built_in_types: set[str]
+) -> tuple[str, dict]:
+    from app.core.permissions import (
+        BPM_ADMIN_PERMISSIONS,
+        MEMBER_PERMISSIONS,
+        PPM_MANAGER_APP_PERMISSIONS,
+        default_stakeholder_permissions,
+    )
+
+    if card_type:
+        permission = "card.approval_status"
+        template = default_stakeholder_permissions(
+            card_type, key, built_in=card_type in built_in_types
+        )
+    else:
+        permission = "inventory.approval_status"
+        template = {
+            "member": MEMBER_PERMISSIONS,
+            "bpm_admin": BPM_ADMIN_PERMISSIONS,
+            "ppm_manager": PPM_MANAGER_APP_PERMISSIONS,
+        }.get(key, {})
+    return permission, template
+
+
+def _transfer_approval(
+    data: dict,
+    current: Role | StakeholderRoleDefinition | None,
+    built_in_types: set[str],
+    sr: SectionResult,
+) -> None:
+    """Compare normalized templates, retaining local decisions, including revoked grants."""
+    if "permissions" not in data:
+        return
+    key = data["key"]
+    incoming = data["permissions"]
+    if not isinstance(incoming, dict) or not all(isinstance(v, bool) for v in incoming.values()):
+        data.pop("permissions")
+        sr.errors.append(f"Role {key!r}: invalid permissions ignored")
+        return
+    card_type = data.get("card_type_key")
+    permission, template = _approval_template(key, card_type, built_in_types)
+    incoming = data["permissions"] = dict(incoming)
+    local = current.permissions if current and isinstance(current.permissions, dict) else {}
+    if not card_type:
+        if local.get("*"):
+            incoming["*"] = True
+        elif incoming.get("*"):
+            sr.errors.append(f"Role {key!r}: review wildcard grant; ignored")
+            incoming.pop("*")
+
+    # Legacy Member, BPM Admin and Process Owner templates differ in this one
+    # cell. A Technical Owner's previous factory value was false.
+    historical = key in {
+        "member",
+        "bpm_admin",
+        "processOwner",
+        "technicalApplicationOwner",
+        "technicalComponentOwner",
+    }
+    if (
+        historical
+        and template
+        and incoming == {**template, permission: not template.get(permission)}
+    ):
+        incoming[permission] = template.get(permission, False)
+    elif template and incoming.get(permission) and incoming != template:
+        sr.errors.append(f"Role {key!r}: review ambiguous {permission} grant")
+        incoming.pop(permission)
+    if permission in local:
+        incoming[permission] = local[permission]
+    elif current is not None and template:
+        incoming.pop(permission, None)
+
+
 def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
     async def _apply(db, bundle: WorkspaceBundle, sr: SectionResult, dry_run: bool) -> None:
-        existing_rows = (await db.execute(select(sec.model))).scalars().all()
+        query: Select = select(sec.model)
+        built_in_types: set[str] = set()
+        if sec.model in (Role, StakeholderRoleDefinition) and bundle.rows(sec.sheet):
+            query = query.order_by(sec.model.id).execution_options(populate_existing=True)
+            if not dry_run:
+                query = query.with_for_update()
+            if sec.model is StakeholderRoleDefinition:
+                built_in_types = set(
+                    await db.scalars(select(CardType.key).where(CardType.built_in))
+                )
+        existing_rows = (await db.execute(query)).scalars().all()
         index: dict[tuple, Any] = {
             tuple(getattr(r, k) for k in sec.natural_key): r for r in existing_rows
         }
+        if sec.model is Role and bundle.rows(sec.sheet):
+            viewer = index.get(("viewer",))
+            if (
+                viewer
+                and not viewer.is_archived
+                and permissions_allow_automatic_role(viewer.permissions)
+                and not any(role.is_default and not role.is_archived for role in existing_rows)
+            ):
+                viewer.is_default = True
+                sr.updated += 1
         predates_edit_costs = sec.model is StakeholderRoleDefinition and _predates_edit_costs(
             bundle
         )
@@ -1971,6 +2247,17 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
                 sr.failed += 1
                 continue
             current = index.get(nk)
+            if sec.model is Role:
+                if data["key"] == "viewer":
+                    sr.skip("instance_local")
+                    continue
+                # Registration and role lifecycle are controlled by this installation.
+                data.pop("is_default", None)
+                data.pop("is_system", None)
+                if current is not None:
+                    data.pop("is_archived", None)
+            if sec.model in (Role, StakeholderRoleDefinition):
+                _transfer_approval(data, current, built_in_types, sr)
             if (
                 sec.model is StakeholderRoleDefinition
                 and data.get("card_type_key") == "Organization"
@@ -2286,7 +2573,14 @@ async def _apply_users(
     the user ids inside rich text and signatory lists can follow (2.200.0).
     A bundle without ``source_id`` records nothing."""
     ids = id_map if id_map is not None else rm.IdMap()
-    valid_roles = {r for (r,) in (await db.execute(select(Role.key))).all()}
+    if not bundle.rows(schema.SHEET_USERS):
+        return
+    active = (
+        select(Role.key, Role.permissions).where(Role.is_archived.is_(False)).order_by(Role.key)
+    )
+    if not dry_run:
+        active = active.with_for_update(read=True)
+    valid_roles = dict((await db.execute(active)).all())
     existing = {u.email.lower(): u.id for u in (await db.execute(select(User))).scalars().all()}
     for row in bundle.rows(schema.SHEET_USERS):
         email = (row.get("email") or "").strip()
@@ -2299,7 +2593,15 @@ async def _apply_users(
             continue
         role = row.get("role")
         if role not in valid_roles:
-            role = _SAFE_SYNTHETIC_ROLE
+            if "viewer" not in valid_roles or not permissions_allow_automatic_role(
+                valid_roles["viewer"]
+            ):
+                sr.conflict += 1
+                sr.errors.append(
+                    f"Users: {email!r} has no active requested role and Viewer is unavailable"
+                )
+                continue
+            role = "viewer"
         user = User(
             id=uuid.uuid4(),
             email=email,

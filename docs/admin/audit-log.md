@@ -24,7 +24,7 @@ The **Changes** sub-tab is the mutation-batch ledger. Every mutating write lands
 | **AI tool** | An AI assistant connected through the [MCP server](mcp.md) |
 | **Extension** | An installed [extension](extensions.md), recorded as an `ext:<key>` batch |
 
-Click a batch to open its drawer: the per-event diff shows each field's old and new value, and **Rollback** reverts the card, relation, risk, stakeholder-role, tag and draft-decision writes it made, and deletes a diagram it created (unless the diagram has been published since). A relation the batch deleted is put back with its attributes, description and dates; one deleted before version 2.231.0, or in bulk (a spreadsheet import, an AI assistant) or by a survey, is listed as not reversible. Diagram edits and deletions are listed too, but cannot be rolled back: the previous canvas is not kept. A diagram event records which card links changed and how large the canvas is, never the drawing itself.
+Click a batch to open its drawer: the per-event diff shows each field's old and new value, and **Rollback** reverts the card, relation, risk, stakeholder-role, tag and draft-decision writes it made, and deletes a diagram it created (unless the diagram has been published since). A relation the batch deleted is put back with its attributes, description and dates; one deleted before version 2.231.0, or in bulk (a spreadsheet import, an AI assistant) or by a survey, is listed as not reversible. Diagram edits and deletions are listed too, but cannot be rolled back from here. An earlier version of a Draw.io diagram can be put back from its [version history](../guide/diagrams.md#version-history) instead; a deleted diagram cannot be rebuilt. A diagram event records which card links changed and how large the canvas is, never the drawing itself.
 
 Every call an AI tool makes through the MCP server is a batch here, including its **dry runs**: a preview appears as a *Dry run* batch, so you can see what an agent proposed as well as what it committed.
 
@@ -61,7 +61,7 @@ The **Security & admin** sub-tab lists one entry per security-relevant action, n
 | **Origin** | Where the request came from: web, API, AI tool, extension, ops or system |
 | **Impersonated role** | When an administrator was viewing the app as another role, that role. The real administrator stays the actor |
 
-Columns can be shown, hidden, reordered and frozen like on every other data table; **When** and **Action** are always shown.
+Columns can be shown, hidden, reordered, frozen and resized like on every other data table; **When** and **Action** are always shown. A column keeps the width you give it, **Reset** → **Reset widths** in the sidebar's **Columns** tab returns every column to its default width, and a cell whose text is cut off shows all of it when you hover it.
 
 ### Filters
 
@@ -131,6 +131,7 @@ The drawer has no actions. Entries cannot be edited or deleted.
 | `no_subject` | The identity provider returned no subject identifier |
 | `local_account` | A local password account already uses that email |
 | `no_account` | No account exists and accounts are not created automatically |
+| `default_role_unavailable` | No eligible role is available for automatic assignment. Check the default role and Viewer in the role settings. |
 | `exchange_failed` | The identity provider did not complete the sign-in |
 | `unauthenticated` | The reverse proxy did not authenticate the request |
 | `identity_rejected` | The forwarded identity was rejected (domain or unverified email) |

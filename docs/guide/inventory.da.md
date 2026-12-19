@@ -81,6 +81,8 @@ En **ændrings-indikator-prik** vises på Kolonner-fanens overskrift, når kolon
 
 Dit kolonnevalg, **kolonnelayout** (rækkefølge fra venstre til højre, bredder og fastgjorte kolonner), aktive filtre og sorteringsrækkefølge **gemmes automatisk** i din browser. Når du vender tilbage til lager-siden, gendannes din tidligere konfiguration. Gemte visninger (bogmærker) bevarer også dette fulde layout, så når du skifter mellem visninger, gendannes præcis de kolonner, du havde konfigureret — og i samme arrangement, hvilket er vigtigt, når du deler en organiseret visning med interessenter.
 
+**Kolonnebredder** huskes pr. kolonne. Træk i højre kant af en overskrift for at gøre en kolonne bredere eller smallere, eller dobbeltklik på kanten for at tilpasse kolonnen til indholdet; bredden bevares, når du skifter korttype, viser eller skjuler kolonner, slår redigeringstilstand for gitteret til, omarrangerer eller fastgør kolonner, og når du vender tilbage senere. En gemt visning gemmer kun de bredder, som dens forfatter har ændret fra en kolonnes standard: når den åbnes, anvendes de, og alle andre kolonner beholder din egen bredde. En visning, der blev gemt med en tidligere version, angiver bredden for hver kolonne; når den åbnes, anvendes kun dem, der afviger fra en kolonnes standardbredde. **Nulstil** → **Nulstil bredder** under fanen **Kolonner** (tilgængeligt, så snart du har ændret en kolonnes bredde) sætter alle kolonner tilbage til standardbredden.
+
 ### Hovedtabel
 
 Lageret bruger en **AG Grid**-datatabel med kraftfulde funktioner:
@@ -147,6 +149,8 @@ Tags, relationer og overordnet har hver en **tilføj / fjern**-knap, så du udvi
 Når du vælger **Tilføj link** for en relationstype med detaljer — strømningsretningen mellem to applikationer, hvordan en organisation bruger en applikation, opret- / læs- / opdatér- / slet-markeringerne på et dataobjekt — viser dialogen også de felter. Det, du angiver, gemmes på hvert link, der tilføjes. Kort, der allerede er linket til et valgt mål, får også detaljerne, så at køre **Tilføj link** igen er måden at opdatere detaljerne på eksisterende links; en detalje, du lader stå tom, ændres ikke.
 
 Værdifeltet retter sig efter felttypen: et multivalgsfelt viser sine valgmuligheder med afkrydsningsfelter, et ja/nej-felt en Ja/Nej-liste og et datofelt en datovælger. Lader du værdien stå tom – **Ingen** i et ja/nej-felt – ryddes feltet på alle de valgte kort. Felter, der beregnes af en formel, og omkostningsfelter, du ikke har tilladelse til at se eller redigere, tilbydes ikke. I gitteret kan omkostningsceller kun redigeres, hvis din rolle har tilladelsen **Rediger omkostninger**, og et kort, hvis omkostninger du ikke må redigere, beholder sin gemte værdi; en stakeholder-rolle, der redigerer omkostninger på ét kort, gør det fra kortsiden.
+
+Når godkendelsesstatus sættes til **Godkendt**, anvendes de samme kontroller som ved godkendelse af et enkelt kort (se [Hvad kan blokere godkendelse](card-details.md#what-can-block-approval)). Kun kort, du har tilladelse til at godkende, og som opfylder kravene, godkendes. For hvert andet kort forbliver dialogen åben og viser hindringen: manglende relationer eller taggrupper, tomme obligatoriske felter eller en datakvalitetsscore under korttypens minimum.
 
 ### Omstrukturering af hierarkiet { #mass-edit-parent }
 
@@ -319,7 +323,7 @@ Kort matches efter **navn**, når det er entydigt inden for deres type, ellers e
 
 Det samme prioritetsforhold styrer kort-opdaterings-matchning: rækker med en UUID i `id`-kolonnen opdaterer det kort; rækker uden et `id` matches efter `(type, parent_path, name)`; rækker, der ikke matcher noget, bliver til nye kort.
 
-Importen sammenligner filen med hele lageret, ikke med det, gitteret viser, så gitterets filter, søgning eller visning ændrer ikke, hvilke kort der registreres som eksisterende. Et arkiveret kort matches via sit `id` som alle andre og forbliver arkiveret; forhåndsvisningen advarer, når filen ændrer et sådant kort.
+Gitterfiltre, søgning og gemte visninger ændrer ikke importens matchning. Hvis et angivet kort-ID eller en angivet overordnet henviser til et kort, du ikke har adgang til, stopper hele Excel-importen, før en række gemmes. Et arkiveret kort matches efter sit `id` og forbliver arkiveret; forhåndsvisningen advarer, hvis filen ændrer det.
 
 #### Søskende-navne-entydighed
 
@@ -420,4 +424,4 @@ En Excel-celle rummer højst 32.767 tegn. Når en værdi er længere — en mege
 - At omdøbe et kort bryder den navn-baserede match. Hold `id`-kolonnen udfyldt, når du planlægger at omdøbe og re-importere i den samme projektmappe.
 - Nye kort, der refererer til hinanden (forælder-barn eller relation source-target), virker i begge rækkefølger — serveren topologisk-sorterer før anvendelse.
 - **Kun `name` og `type` kræves for at oprette et kort.** Felter, der er markeret som *påkrævede* i metamodellen (også på Provider eller enhver anden type), blokerer ikke importen — kortet oprettes alligevel, og mangler afspejles i dets datakvalitetsscore i stedet for at føre til et stille spring.
-- **En `/` i et korts egen `name`-kolonne skal ikke escapes.** Escaping (`\/` for en skråstreg, `\\` for en omvendt skråstreg) er kun nødvendig, når du *refererer* til kortet fra en `parent_path`-, `rel:<nøgle>`-, `source_ref`- eller `target_ref`-celle, hvor `/` er stiadskilleren — og selv dér læses en `/` uden escape som en del af navnet, når intet kort findes på den sti, den beskriver.
+- **En `/` i et korts egen `name`-kolonne skal ikke escapes.** Escaping (`\/` for en skråstreg, `\\` for en omvendt skråstreg) er kun nødvendig, når du *refererer* til kortet fra en `parent_path`-, `rel:<key>`-, `source_ref`- eller `target_ref`-celle, hvor `/` er stiadskilleren — og selv dér læses en `/` uden escape som en del af navnet, når intet kort findes på den sti, den beskriver.

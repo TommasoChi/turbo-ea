@@ -87,6 +87,10 @@
  * an optional `moves` (cards entering / leaving a view for another reason) —
  * plus `relationAtDate`, the planned / ended visibility rule. Every addition
  * is optional and omitting it reproduces the previous results exactly.
+ * Since SDK 1.45 the host exposes core's metamodel hook, type/relation/subtype
+ * labels, lifecycle-in-effect rule and PPM-managed cost-field helper.
+ * Since SDK 1.46 `useSavedReport` also returns `resetSavedReport`, which leaves
+ * an opened saved report while preserving the viewer's auto-saved layout.
  *
  * Since SDK 1.12 the preferred way to add a plug point is the GENERIC SLOT
  * registry, not a new named extension point. An extension declares
@@ -139,7 +143,21 @@ import * as tokens from "@/theme/tokens";
 // no code-split graph, and no cycle back through cardDetailUtils.
 import { OptionChip, SELECT_CHIP_BASE, chipWidthForField } from "@/components/OptionChip";
 import { readableTextColor } from "@/lib/color";
-import { fieldLabel, optionLabel, useFieldLabel, useOptionLabel } from "@/hooks/useResolveLabel";
+import {
+  fieldLabel,
+  optionLabel,
+  relationLabel,
+  subtypeLabel,
+  typeLabel,
+  useFieldLabel,
+  useOptionLabel,
+  useRelationLabel,
+  useSubtypeLabel,
+  useTypeLabel,
+} from "@/hooks/useResolveLabel";
+import { isAliveAtDate } from "@/lib/lifecycleAtDate";
+import { todayLifecycleMs } from "@/lib/relationLifecycle";
+import { isPpmCostField } from "@/lib/ppmCostFields";
 // SDK 1.20 - the workspace date format, and in-app navigation. Both are things
 // an extension can only otherwise approximate: a hand-rolled toLocaleDateString
 // ignores Admin -> Settings -> Date format, and an <a href> to a core route
@@ -156,6 +174,7 @@ import { DateField } from "@/components/DateField";
 // MUI-only leaf modules like FilterSelect, so static imports are safe: no
 // code-split graph is dragged into the eager bundle and no cycle back here.
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import { FilterCheckboxList, FilterSectionHeader } from "@/components/FilterSidebarSection";
 // SDK 1.25 — the card-detail lifecycle line, and gantt dependency-arrow
 // routing. `LifecycleSection` is props-driven (it commits through an `onSave`
@@ -202,7 +221,11 @@ import type {
 // (what the Inventory grid filters, sorts and exports); and cell-menu callbacks
 // from `useCellContextMenu` receive `CellMenuContext.rawValue` next to
 // `filterValue` (the stored value vs the text shown).
-export const UI_SDK_VERSION = "1.19"; // fork: pinned (frozen). The newer upstream surface is present.
+// SDK 1.44 skips non-editable rows during fill. SDK 1.45 exposes core
+// metamodel and lifecycle helpers. SDK 1.46 can leave a saved report.
+// SDK 1.47 adds width persistence and clipped text helpers to loadAgGrid()
+// and shares the column reset menu. Extensions opt in to width persistence.
+export const UI_SDK_VERSION = "1.47";
 
 /**
  * Core nav groups an extension route may request placement into (instead of the
@@ -1007,11 +1030,18 @@ export function ExtensionCreateCardDialog(props: {
  * `persistConfig(config)` on every change to auto-save, and `resetAll()` clears
  * both localStorage and the URL saved report. See any core report
  * (`CostReport.tsx`) for the canonical usage.
+ *
+ * SDK 1.46 adds `resetSavedReport` for ReportShell's leave-saved-report action:
+ * it clears the URL report and restores the viewer's auto-save without deleting
+ * it. `resetAll` also deletes that auto-save. `loadFailed` exposes core's failure
+ * state so extensions can distinguish an unavailable report from no selection.
  */
 export function useExtensionSavedReport(reportType: string): {
   config: Record<string, unknown> | null;
   savedReportId: string | null;
   name: string | null;
+  loadFailed: boolean;
+  resetSavedReport: () => void;
   consumeConfig: () => Record<string, unknown> | null;
   persistConfig: (config: Record<string, unknown>) => void;
   resetAll: () => void;
@@ -1021,6 +1051,8 @@ export function useExtensionSavedReport(reportType: string): {
     config: (saved.savedReport?.config as Record<string, unknown> | undefined) ?? null,
     savedReportId: saved.savedReport?.id ?? null,
     name: saved.savedReportName,
+    loadFailed: saved.loadFailed,
+    resetSavedReport: saved.resetSavedReport,
     consumeConfig: saved.consumeConfig,
     persistConfig: saved.persistConfig,
     resetAll: saved.resetAll,
@@ -1297,6 +1329,17 @@ export function initExtensionHost(): void {
       useFieldLabel,
       optionLabel,
       fieldLabel,
+      // SDK 1.45 — reuse core's metamodel, labels and lifecycle rules.
+      useMetamodel,
+      useTypeLabel,
+      typeLabel,
+      useRelationLabel,
+      relationLabel,
+      useSubtypeLabel,
+      subtypeLabel,
+      isAliveAtDate,
+      todayLifecycleMs,
+      isPpmCostField,
       // SDK 1.6 — saved-report participation (see useExtensionSavedReport).
       useSavedReport: useExtensionSavedReport,
       SaveReportDialog,
@@ -1452,6 +1495,11 @@ export function initExtensionHost(): void {
       // rule core grids apply: a column's `valueFormatter` becomes what its
       // header filter, quick filter and sort read (#1470), so an extension
       // grid filters on the text its cells show, not on keys or ids.
+      // Since SDK 1.47 it also resolves `useColumnWidths` (a width the user
+      // sets survives every column-defs rebuild: `applyWidths` before
+      // `applyFrozen`, `onColumnResized` wired) and
+      // `TruncatedText` / `titleWhenTruncated` for a renderer cell's full text
+      // on hover; a plain cell gets it from `useColumnFreeze`'s wrapper.
       loadAgGrid: () =>
         Promise.all([
           import("ag-grid-react"),
@@ -1461,7 +1509,10 @@ export function initExtensionHost(): void {
           import("@/components/grid/useCellContextMenu"),
           import("@/components/grid/useDragFill"),
           import("@/components/grid/displayColumns"),
-        ]).then(([agReact, setup, freeze, order, cellMenu, dragFill, display]) => ({
+          import("@/components/grid/useColumnWidths"),
+          import("@/components/grid/TruncatedText"),
+          import("@/components/grid/truncatedTitle"),
+        ]).then(([agReact, setup, freeze, order, cellMenu, dragFill, display, widths, truncated, title]) => ({
           AgGridReact: agReact.AgGridReact,
           gridThemeLight: setup.gridThemeLight,
           gridThemeDark: setup.gridThemeDark,
@@ -1470,6 +1521,9 @@ export function initExtensionHost(): void {
           useCellContextMenu: cellMenu.useCellContextMenu,
           useDragFill: dragFill.useDragFill,
           displayColumns: display.displayColumns,
+          useColumnWidths: widths.useColumnWidths,
+          TruncatedText: truncated.default,
+          titleWhenTruncated: title.titleWhenTruncated,
         })),
       CreateCardDialog: ExtensionCreateCardDialog,
       // SDK 1.21 — timeline + dependency-view + filter-sidebar reuse.
@@ -1523,6 +1577,10 @@ export function initExtensionHost(): void {
       FilterSectionHeader,
       FilterCheckboxList,
       ColumnFreezeToggle,
+      // SDK 1.47 — the Columns tab's Reset: a menu offering Reset columns
+      // (`canResetColumns` / `onResetColumns`) and Reset widths
+      // (`useColumnWidths().hasCustomWidths` / its `resetWidths`).
+      ColumnsResetMenu,
       // `loadReportExport` resolves core's own XLSX/PPTX report exporters.
       // An extension that wants a deck must NOT bundle a presentation
       // library: the engine that renders a core report to PowerPoint is the

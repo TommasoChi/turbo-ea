@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { useParams, useNavigate, Navigate } from "react-router";
+import { useLocation, useParams, useNavigate, Navigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -90,6 +90,7 @@ import {
   applyViewToGraph,
   setRelationLabelsHidden,
   applyCardTypeIcons,
+  applyDiagramNotation,
   applyCardLogos,
   applyCardLabels,
   attachCardLabelEditListener,
@@ -98,9 +99,15 @@ import {
   logoLookupFor,
   readCardCellBoxes,
   readCardName,
+  readFlowDirection,
+  restyleRelationEdge,
+  readEdgeArchimate,
+  edgeDirectionFromMarkers,
+  withRelationLabelHidden,
 } from "./drawio-shapes";
 import type {
   CardLogoLookup,
+  CardLook,
   HierarchyChild,
   ParentChangeEvent,
   PendingParentChange,
@@ -110,15 +117,41 @@ import type {
   CardDetailLine,
   ChildLayout,
   ExpandChildData,
+  RelationEdgeArchimate,
+  ApplyNotationOptions,
+  ScannedSyncedEdge,
   RelationFlowDirection,
   RemovedRelationTombstone,
 } from "./drawio-shapes";
-import { edgeIncoming, groupRelationsByOtherCard, relationsInEffect } from "./expandChildren";
-import { applyMemory, hasDeletions, recordCollapse, recordExpansion } from "./groupMemory";
+import {
+  drawnEdgeIncoming,
+  edgeIncoming,
+  groupRelationsByOtherCard,
+  relationsInEffect,
+} from "./expandChildren";
+import {
+  applyMemory,
+  forgetChildStyles,
+  hasDeletions,
+  recordCollapse,
+  recordExpansion,
+} from "./groupMemory";
 import type { GroupMemory } from "./groupMemory";
 import { relationCreatePayload, storedRelationReversed } from "./relationSync";
 import { cardCreatePayload, canSyncPendingCard, syncAllMessageKey } from "./cardSync";
+import { readDiagramDraft, writeDiagramDraft, discardDiagramDraft, isPartialDraft, isRestorableDraft, pageCount, pageModelXml } from "./diagramDraft";
+import {
+  cardTypeArchimateLook,
+  readDiagramNotation,
+  relationArchimate,
+  relationLabelHidden,
+  stripNotationLib,
+  withNotationLib,
+  type ArchimateCellLook,
+} from "./notation";
 import ExpandMenu from "./ExpandMenu";
+import DiagramVersionsDialog from "./DiagramVersionsDialog";
+import { editorOwnedWrite } from "./editorOwnedWrite";
 import type { ExpandMenuPick, ExpandMenuTarget } from "./ExpandMenu";
 import ColorBySelector from "./ColorBySelector";
 import ShowOnCardSelector from "@/components/cardDisplay/ShowOnCardSelector";
@@ -133,11 +166,12 @@ import {
 } from "./viewSource";
 import type { LegendSection } from "./DiagramViewLegend";
 import DiagramViewLegend from "./DiagramViewLegend";
+import { reseedSideTables } from "./pageSideTables";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { runsAgainstType } from "@/lib/relationSort";
 import { usePageSubject } from "@/hooks/usePageTitle";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useLatestRequest, type RequestCtx } from "@/hooks/useLatestRequest";
 import {
   relationLabel,
   useFieldLabel,
@@ -156,7 +190,7 @@ import {
 } from "@/lib/cardDisplayFields";
 import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
 import { useAuthContext } from "@/hooks/AuthContext";
-import type { Card, CardType, Relation, RelationType } from "@/types";
+import type { Card, CardType, DiagramNotation, Relation, RelationType } from "@/types";
 import {
   flowDirectionBadge,
   type RelationAttributes,
@@ -218,6 +252,30 @@ function buildDrawioUrlParams(libs: string): string {
 const EMPTY_DIAGRAM =
   '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
 
+/**
+ * Is a relation line's verb hidden? The diagram's own choice, or always for a
+ * line DRAWN as an ArchiMate relationship (its stamp, `readEdgeArchimate`) on an
+ * ArchiMate diagram. Decided from how the line is drawn, never from its relation
+ * type's current mapping: a mapping changed since, or a line the notation action
+ * left as it was, would otherwise lose (or keep) its verb wrongly.
+ */
+function verbHiddenAsDrawn(diagramHides: boolean, notation: DiagramNotation, style: string): boolean {
+  return relationLabelHidden(
+    diagramHides,
+    notation === "archimate" && readEdgeArchimate(style) !== undefined,
+  );
+}
+
+/** Two drawings of a line: the same ArchiMate relationship and inverse flag,
+ *  or both the standard line (undefined). */
+function sameEdgeDrawing(a?: RelationEdgeArchimate, b?: RelationEdgeArchimate): boolean {
+  if (!a || !b) return !a && !b;
+  return a.relationship === b.relationship && !!a.inverse === !!b.inverse && a.accessType === b.accessType;
+}
+
+/** A More-menu item's explanation under its label: wraps (a MenuItem does not). */
+const MENU_HINT_SX = { whiteSpace: "normal", maxWidth: 320 } as const;
+
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
@@ -239,6 +297,10 @@ interface DiagramData {
      *  setRelationLabelsHidden). Rides with the diagram so the viewer
      *  and any published embed match what the author arranged. */
     hideRelationLabels?: boolean;
+    /** How cards are drawn: house style or ArchiMate shapes. Read as
+     *  `notation ?? "standard"` (`readDiagramNotation`); chosen in the New
+     *  Diagram dialog or changed by the editor's notation actions. */
+    notation?: DiagramNotation;
   };
 }
 
@@ -359,6 +421,10 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
       const graph = editor?.graph;
       if (graph) {
         win.__turboGraph = graph;
+        // The editor UI itself: the local draft is written from its whole-file
+        // serialiser (every page, not just the model on screen) and only while
+        // its `editor.modified` flag says there are unsaved changes.
+        win.__turboUi = ui;
         // Make sure mxGraph re-parents card cells when the user drops
         // them onto a swimlane container. DrawIO loads with defaults
         // that don't always enable this — without it, drag-into-
@@ -644,10 +710,170 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
 /* ------------------------------------------------------------------ */
 
 export default function DiagramEditor() {
+  const { id } = useParams<{ id: string }>();
+  const { user } = useAuthContext();
+  return <EditorSession key={JSON.stringify([user?.id, id])} />;
+}
+
+function EditorSession() {
+  const { t } = useTranslation("diagrams");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const restoredFrom = location.state?.restoredFrom;
+  const [epoch, setEpoch] = useState(restoredFrom ? 1 : 0);
+  const [restoredNotice, setRestoredNotice] = useState(() =>
+    restoredFrom ? t("versions.restored", { version: restoredFrom }) : "",
+  );
+  useEffect(() => {
+    // Consume a viewer restore once, so Back or Refresh cannot replay it.
+    if (restoredFrom) navigate(location.pathname, { replace: true, state: null });
+  }, [restoredFrom, location.pathname, navigate]);
+  const onVersionRestored = useCallback(
+    (version: number) => {
+      setRestoredNotice(t("versions.restored", { version }));
+      setEpoch((e) => e + 1);
+    },
+    [t],
+  );
+  return (
+    <>
+      <DiagramEditorView
+        key={epoch}
+        reviewRestore={epoch > 0}
+        onVersionRestored={onVersionRestored}
+      />
+      <Snackbar
+        open={!!restoredNotice}
+        autoHideDuration={4000}
+        onClose={() => setRestoredNotice("")}
+        message={restoredNotice}
+      />
+    </>
+  );
+}
+
+function pageRootOf(frame: HTMLIFrameElement): object {
+  const win = frame.contentWindow as { __turboGraph?: { getModel(): { root: object } } } | null;
+  return win?.__turboGraph?.getModel()?.root ?? frame;
+}
+
+function currentPageId(frame: HTMLIFrameElement | null): string | null {
+  try {
+    const win = frame?.contentWindow as { __turboUi?: { currentPage?: { getId(): unknown } } } | null;
+    const id = win?.__turboUi?.currentPage?.getId?.();
+    return typeof id === "string" ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+async function notationInventory(
+  target: DiagramNotation, cardIds: string[], synced: ScannedSyncedEdge[], types: RelationType[],
+) {
+  const ids = [...new Set([...cardIds, ...synced.flatMap(edge => [edge.sourceCardId, edge.targetCardId])])]
+    .filter(id => id && !id.startsWith("pending-"));
+  const cards = new Map<string, Card>();
+  const linked = new Map<string, Relation>();
+  const incomingByEdge = new Map<string, boolean>();
+  if (!ids.length) return { cards, linked, incomingByEdge };
+  if (target === "standard" && !synced.length) {
+    for (const card of await fetchCardsByIds(ids)) cards.set(card.id, card);
+    return { cards, linked, incomingByEdge };
+  }
+  const inventory = await fetchInventoryState(ids);
+  for (const edge of synced) {
+    const relation = inventory.relationById.get(edge.relationId);
+    if (!relation) continue;
+    const rt = types.find(type => type.key === relation.type);
+    const runsAgainst = runsAgainstType(rt, relation.source?.type, relation.target?.type);
+    linked.set(edge.edgeCellId, relation);
+    incomingByEdge.set(edge.edgeCellId, drawnEdgeIncoming(edge, relation, runsAgainst));
+  }
+  return { cards: inventory.cardById, linked, incomingByEdge };
+}
+
+type RedrawEdge = Parameters<NonNullable<ApplyNotationOptions["edgeStyle"]>>[0];
+
+function notationDirection(
+  { cell, style }: RedrawEdge, incoming: boolean | undefined, type: RelationType | undefined,
+  drawnAs?: RelationEdgeArchimate, next?: RelationEdgeArchimate,
+) {
+  const flow = readFlowDirection(cell.value.getAttribute("flowDirection"));
+  const reversed = cell.value.getAttribute("reversed") === "1";
+  if (cell.value.getAttribute("pending") === "1") return { incoming: reversed, flow };
+  if (incoming !== undefined) return { incoming, flow };
+  if (reversed) return { incoming: true, flow };
+  // Older exports have neither an inventory ID nor a direction stamp.
+  const typeHasFlow = type
+    ? (type.attributes_schema ?? []).some(f => f.key === "flowDirection")
+    : drawnAs?.relationship === "flow";
+  return edgeDirectionFromMarkers(style, { drawnAs, next, flow, typeHasFlow });
+}
+
+function redrawLine(
+  edge: RedrawEdge, target: DiagramNotation, type: RelationType | undefined, hides: boolean,
+  incoming: boolean | undefined, archimate: RelationEdgeArchimate | undefined,
+) {
+  const { cell, style } = edge;
+  const drawnAs = readEdgeArchimate(style);
+  if (target === "archimate" && !type) return { style: null, skipped: !drawnAs };
+  if (!archimate && !drawnAs) return { style: withRelationLabelHidden(style, hides), skipped: false };
+  const direction = notationDirection(edge, incoming, type, drawnAs, archimate);
+  if (!direction) {
+    return {
+      skipped: !sameEdgeDrawing(archimate, drawnAs),
+      style: withRelationLabelHidden(style, verbHiddenAsDrawn(hides, target, style)),
+    };
+  }
+  return {
+    skipped: false,
+    style: restyleRelationEdge(style, {
+      ...direction,
+      pending: cell.value.getAttribute("pending") === "1",
+      hideLabel: relationLabelHidden(hides, archimate !== undefined),
+      archimate,
+    }),
+  };
+}
+
+function notationMessage(
+  t: ReturnType<typeof useTranslation>["t"], target: DiagramNotation, reapplied: boolean,
+  counts: { cards: number; lines: number; left: number },
+) {
+  if (target === "standard") {
+    return counts.left ? t("editor.notation.appliedStandardWithLeft", counts) : t("editor.notation.appliedStandard", counts);
+  }
+  if (reapplied) {
+    return counts.left ? t("editor.notation.updatedArchimateWithLeft", counts) : t("editor.notation.updatedArchimate", counts);
+  }
+  return counts.left ? t("editor.notation.appliedArchimateWithLeft", counts) : t("editor.notation.appliedArchimate", counts);
+}
+
+function DiagramEditorView({
+  reviewRestore,
+  onVersionRestored,
+}: {
+  reviewRestore: boolean;
+  /** A version was restored on the server: reload the editor from it. */
+  onVersionRestored: (version: number) => void;
+}) {
   const { t, i18n } = useTranslation(["diagrams", "common"]);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, refreshUser } = useAuthContext();
+  const ownerId = user?.id;
+  const activeSession = useRef(true);
+  useEffect(() => {
+    activeSession.current = true;
+    const saveBatch = saves.current;
+    return () => {
+      activeSession.current = false;
+      const queued = saveBatch.queue[saveBatch.queue.length - 1];
+      if (id && queued?.data?.xml) writeDiagramDraft(id, ownerId, {
+        xml: queued.data.xml, notation: queued.data.notation, savedAt: queued.savedAt,
+      });
+    };
+  }, [id, ownerId]);
   // Build the Draw.io `libs` param ONCE at mount from the user's remembered
   // libraries. Deliberately a lazy initial state (not reactive): persisting a
   // change calls refreshUser(), which mutates `user.ui_preferences` — if the
@@ -659,6 +885,13 @@ export default function DiagramEditor() {
   // Last value we persisted (or loaded), to skip redundant PATCHes when the
   // `librariesChanged` watcher re-fires with an unchanged set.
   const lastPersistedLibsRef = useRef<string>(libsParam);
+  // What the iframe actually opens with: the user's set plus the ArchiMate 4
+  // library on an ArchiMate-notation diagram. Fixed when the diagram loads (the
+  // iframe only mounts after that) so applying a notation later never reloads
+  // the editor, and never written back to the user's preference.
+  const [drawioLibs, setDrawioLibs] = useState(libsParam);
+  const drawioLibsRef = useRef(libsParam);
+  drawioLibsRef.current = drawioLibs;
   const canManage = useMemo(() => {
     const perms = user?.permissions;
     if (!perms) return false;
@@ -677,7 +910,15 @@ export default function DiagramEditor() {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   // Metamodel
-  const { types: fsTypes, relationTypes } = useMetamodel();
+  const { types: fsTypes, relationTypes, loading: metamodelLoading } = useMetamodel();
+  // The notation actions redraw from the card types: without them every card
+  // would read as unmapped and turn into a standard box. Built-in card types
+  // can be hidden, never deleted, so a finished load with none means it
+  // failed. Relation types are not required — every one may be hidden, and a
+  // line of a type that is not loaded follows its own rules.
+  const metamodelReady = !metamodelLoading && fsTypes.length > 0;
+  const metamodelReadyRef = useRef(metamodelReady);
+  metamodelReadyRef.current = metamodelReady;
   const typeLabel = useTypeLabel();
   const fieldLabel = useFieldLabel();
   const optionLabel = useOptionLabel();
@@ -697,11 +938,14 @@ export default function DiagramEditor() {
   relTypesRef.current = relationTypes;
 
   // Refs
-  const pendingSaveXmlRef = useRef<string | null>(null);
-  // DrawIO's "Save & Exit" button fires a `save` event with `exit: true` (not an
-  // `exit` event). Remember the request across the async save → export chain so we
-  // can navigate away once the diagram is persisted.
-  const exitAfterSaveRef = useRef(false);
+  // The head stays in the queue until its PATCH settles. An exit carrying
+  // its own XML must also wait for earlier saves still awaiting a thumbnail.
+  const saves = useRef({
+    queue: [] as { data: DiagramData["data"]; awaitingExport: boolean; savedAt: string }[],
+    writing: false,
+    exit: false,
+    failed: false,
+  });
   const contextInsertPosRef = useRef<{ x: number; y: number } | null>(null);
 
   // What each expanded group remembers between one expansion and the next:
@@ -771,11 +1015,17 @@ export default function DiagramEditor() {
   const [createOpen, setCreateOpen] = useState(false);
   const [relPickerOpen, setRelPickerOpen] = useState(false);
   const pendingEdgeRef = useRef<EdgeEndpoints | null>(null);
-  // Attributes captured in the relation picker for not-yet-synced edges.
-  // Keyed by edgeCellId, drained by handleSyncRel on backend creation.
-  const pendingEdgeAttributesRef = useRef<Map<string, Record<string, unknown>>>(
-    new Map(),
-  );
+  // Edge IDs can repeat across pages. Private fields stay in memory, scoped to the page root.
+  const pendingByRoot = useRef(new WeakMap<object, Map<string, RelationAttributes>>());
+  const pendingAttributes = useCallback((frame: HTMLIFrameElement) => {
+    const root = pageRootOf(frame);
+    let attributes = pendingByRoot.current.get(root);
+    if (!attributes) {
+      attributes = new Map<string, RelationAttributes>();
+      pendingByRoot.current.set(root, attributes);
+    }
+    return attributes;
+  }, []);
 
   // Sync panel
   const [syncOpen, setSyncOpen] = useState(false);
@@ -868,18 +1118,35 @@ export default function DiagramEditor() {
   const [hideRelationLabels, setHideRelationLabels] = useState(false);
   const hideRelationLabelsRef = useRef(false);
   hideRelationLabelsRef.current = hideRelationLabels;
+  // How cards are drawn on this diagram. A ref mirrors it for the same reason
+  // as `hideRelationLabelsRef`: the insert / sync / expand callbacks that build
+  // card cells are declared long before and would close over a stale value.
+  const [notation, setNotation] = useState<DiagramNotation>("standard");
+  const notationRef = useRef<DiagramNotation>("standard");
+  notationRef.current = notation;
+  // The notation change waiting on the user's confirmation.
+  const [notationConfirm, setNotationConfirm] = useState<DiagramNotation | null>(null);
   const [activeTypeKeys, setActiveTypeKeys] = useState<string[]>([]);
 
   // Local autosave restore prompt
   const [restoreBanner, setRestoreBanner] = useState<{
     xml: string;
     savedAt: string;
+    /** The notation the draft was drawn in; absent in a draft saved before
+     *  it was recorded, which then restores in the diagram's own. */
+    notation?: DiagramNotation;
   } | null>(null);
   const restoreCheckedRef = useRef(false);
   // True while DrawIO is mid-replace from a restored draft. CELLS_REMOVED
   // fires for every cell on the old canvas during this window — we must
   // not file tombstones for them; the user didn't ask to delete anything.
   const restoreInProgressRef = useRef(false);
+  // Bumped each time DrawIO shows another page (its model root is swapped).
+  // The side tables are re-seeded synchronously in the listener; the passes
+  // that need later callbacks (overlays, view, stale check, sync panel) run
+  // in an effect keyed on this counter.
+  const notationRequest = useRef(0);
+  const [shownPageEpoch, setShownPageEpoch] = useState(0);
 
   /* ---------- Load diagram ---------- */
   useEffect(() => {
@@ -887,6 +1154,7 @@ export default function DiagramEditor() {
     api
       .get<DiagramData>(`/diagrams/${id}`)
       .then((d) => {
+        if (!activeSession.current) return;
         // An ArchiMate diagram (Exchange XML) belongs to the ArchiMate editor; this DrawIO editor
         // reports it like any diagram it cannot load.
         if ((d.kind ?? "drawio") !== "drawio") throw new Error("not a DrawIO diagram");
@@ -896,19 +1164,41 @@ export default function DiagramEditor() {
         if (d.data?.view) setView(normaliseViewSource(d.data.view));
         if (d.data?.cardLabels) setCardLabels(d.data.cardLabels);
         setHideRelationLabels(Boolean(d.data?.hideRelationLabels));
+        const stored = readDiagramNotation(d.data);
+        setNotation(stored);
+        setDrawioLibs(withNotationLib(libsParam, stored));
         // Check for a newer locally-autosaved draft once per mount.
         if (!restoreCheckedRef.current) {
           restoreCheckedRef.current = true;
           try {
-            const raw = localStorage.getItem(`turbo-ea-diagram-draft-${id}`);
+            const raw = readDiagramDraft(id, ownerId);
             if (raw) {
-              const draft = JSON.parse(raw) as { xml: string; savedAt: string };
-              // Only prompt when the autosave is non-trivially different from
-              // what's already persisted on the server.
-              if (draft.xml && draft.xml !== d.data?.xml) {
-                setRestoreBanner({ xml: draft.xml, savedAt: draft.savedAt });
+              const draft = JSON.parse(raw) as {
+                xml: string;
+                savedAt: string;
+                notation?: unknown;
+              };
+              const draftNotation =
+                draft.notation === undefined ? undefined : readDiagramNotation(draft);
+              // Only prompt when the draft differs from what's saved on the
+              // server, page by page, or in its notation — and never for a
+              // draft that holds one page of a multi-page diagram (drafts
+              // written before #1526 did): restoring it drops every other page.
+              const xml = typeof draft.xml === "string" ? draft.xml : "";
+              if (
+                isRestorableDraft(xml, d.data?.xml) ||
+                (pageCount(xml) > 0 &&
+                  !isPartialDraft(xml, d.data?.xml) &&
+                  draftNotation !== undefined &&
+                  draftNotation !== stored)
+              ) {
+                setRestoreBanner({
+                  xml,
+                  savedAt: draft.savedAt,
+                  ...(draftNotation ? { notation: draftNotation } : {}),
+                });
               } else {
-                localStorage.removeItem(`turbo-ea-diagram-draft-${id}`);
+                discardDiagramDraft(id, ownerId);
               }
             }
           } catch {
@@ -918,62 +1208,96 @@ export default function DiagramEditor() {
       })
       .catch(() => setSnackMsg(t("editor.errors.loadFailed")))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, libsParam, ownerId]);
 
   const postToDrawIO = useCallback((msg: Record<string, unknown>) => {
+    if (!activeSession.current) return;
     const frame = iframeRef.current;
     if (frame?.contentWindow) {
       frame.contentWindow.postMessage(JSON.stringify(msg), DRAWIO_ORIGIN);
     }
   }, []);
 
-  const saveDiagram = useCallback(
-    async (xml: string, thumbnail?: string) => {
+  /** A view or card-label choice made in the toolbar is the user's change to
+   *  `data`, saved by the next Save. The repaint it causes is the editor's
+   *  own write (`editorOwnedWrite`, which leaves DrawIO's flag alone), so the
+   *  change is marked unsaved here, with the status DrawIO shows for an edit. */
+  const markUserChange = useCallback(() => {
+    postToDrawIO({ action: "status", messageKey: "unsavedChanges", modified: true });
+  }, [postToDrawIO]);
+  const changeView = useCallback(
+    (next: ViewSource) => {
+      setView(next);
+      markUserChange();
+    },
+    [markUserChange],
+  );
+  const changeCardLabels = useCallback(
+    (next: CardLabelSettings) => {
+      setCardLabels(next);
+      markUserChange();
+    },
+    [markUserChange],
+  );
+
+  // Capture the drawing and its settings at Save, even if the user undoes
+  // a notation change before Draw.io responds to the export request.
+  const queueSave = useCallback(
+    (xml: string, awaitingExport: boolean, exit: boolean) => {
       if (!diagram) return;
+      const data = {
+        ...diagram.data, xml, view, cardLabels, hideRelationLabels, notation: notationRef.current,
+      };
+      saves.current.queue.push({ data, awaitingExport, savedAt: new Date().toISOString() });
+      saves.current.exit ||= exit;
       setSaving(true);
-      try {
-        const payload: Record<string, unknown> = {
-          data: {
-            ...diagram.data,
-            xml,
-            ...(thumbnail ? { thumbnail } : {}),
-            view,
-            cardLabels,
-            hideRelationLabels,
-          },
-        };
-        await api.patch(`/diagrams/${diagram.id}`, payload);
-        setDiagram((prev) =>
-          prev
-            ? {
-                ...prev,
-                data: {
-                  ...prev.data,
-                  xml,
-                  ...(thumbnail ? { thumbnail } : {}),
-                  view,
-                  cardLabels,
-                  hideRelationLabels,
-                },
-              }
-            : prev,
-        );
-        // Persisted on the server — drop the local autosave snapshot so we
-        // don't keep prompting to restore an older draft on reload.
-        try {
-          localStorage.removeItem(`turbo-ea-diagram-draft-${diagram.id}`);
-        } catch {
-          // localStorage may be disabled — non-fatal.
-        }
-        setSnackMsg(t("editor.saved"));
-      } catch {
-        setSnackMsg(t("editor.errors.saveFailed"));
-      } finally {
-        setSaving(false);
-      }
     },
     [diagram, view, cardLabels, hideRelationLabels],
   );
+
+  const saveDiagram = useCallback(async () => {
+    const batch = saves.current;
+    if (!activeSession.current || !diagramId || batch.writing || !batch.queue.length) return;
+    // Serialize writes in Save order. A delayed older PATCH must never
+    // replace a newer drawing or land after the viewer has restored it.
+    while (batch.queue.length) {
+      if (!activeSession.current) return;
+      const entry = batch.queue[0];
+      if (entry.awaitingExport) return;
+      batch.writing = true;
+      const { data } = entry;
+      try {
+        await api.patch(`/diagrams/${diagramId}`, { data });
+        if (!activeSession.current) return;
+        setDiagram((prev) => prev ? { ...prev, data } : prev);
+      } catch {
+        batch.failed = true;
+      }
+      batch.queue.shift();
+      batch.writing = false;
+    }
+
+    if (!activeSession.current) return;
+    const { failed, exit } = batch;
+    batch.failed = false;
+    batch.exit = false;
+    setSaving(false);
+    if (failed) {
+      // Draw.io cleared its modified flag on Save. Keep the draft and
+      // cancel the exit even if another request in this batch succeeded.
+      postToDrawIO({ action: "status", modified: true });
+      setSnackMsg(t("editor.errors.saveFailed"));
+      return;
+    }
+    discardDiagramDraft(diagramId, ownerId);
+    setSnackMsg(t("editor.saved"));
+    if (exit && iframeRef.current) navigate(`/diagrams/${diagramId}`);
+  }, [diagramId, postToDrawIO, t, navigate, ownerId]);
+
+  const requestExit = useCallback(() => {
+    if (saves.current.queue.length) saves.current.exit = true;
+    else navigate(`/diagrams/${id}`);
+  }, [id, navigate]);
 
   /* ---------- Expand / collapse ---------- */
 
@@ -1068,6 +1392,46 @@ export default function DiagramEditor() {
     [],
   );
 
+  /** The ArchiMate relationship a relation of this type is drawn as on this
+   *  diagram — undefined in standard notation and for a relation type with no
+   *  (known) mapping, which then keeps the standard line. Resolved from the
+   *  type key the edge is stamped with and the metamodel; never stored on the
+   *  edge. The one resolver behind every relation edge the editor styles. */
+  const edgeArchimate = useCallback(
+    (
+      relationTypeKey: string | null | undefined,
+      target: DiagramNotation = notationRef.current,
+      attributes?: RelationAttributes,
+    ): RelationEdgeArchimate | undefined => {
+      if (target !== "archimate") return undefined;
+      return relationArchimate(relTypesRef.current, relationTypeKey, {
+        create: attributes?.crudCreate === true,
+        read: attributes?.crudRead === true,
+        update: attributes?.crudUpdate === true,
+        delete: attributes?.crudDelete === true,
+      });
+    },
+    [],
+  );
+
+  /** Is this relation type's verb drawn hidden? The diagram's own
+   *  `hideRelationLabels` choice, or always when the edge is drawn as an
+   *  ArchiMate relationship (ArchiMate notation, mapped type) — an unmapped
+   *  relation keeps the standard line and its verb (`relationLabelHidden`).
+   *  The stored choice is never overwritten, so returning to standard notation
+   *  shows exactly what the user had. */
+  const labelsHiddenFor = useCallback(
+    (
+      relationTypeKey: string | null | undefined,
+      target: DiagramNotation = notationRef.current,
+    ): boolean =>
+      relationLabelHidden(
+        hideRelationLabelsRef.current,
+        edgeArchimate(relationTypeKey, target) !== undefined,
+      ),
+    [edgeArchimate],
+  );
+
   /** Verb + direction for an edge inserted by an expansion.
    *
    *  The verb is **always the forward label**, never the reverse one. An edge
@@ -1091,13 +1455,15 @@ export default function DiagramEditor() {
   const relationEdgeMeta = useCallback(
     (rel: Relation, expandedCardId: string) => {
       const rt = relTypesRef.current.find((x) => x.key === rel.type);
+      const relationArchimate = edgeArchimate(rel.type, undefined, rel.attributes);
       return {
         incoming: edgeIncoming(rel, expandedCardId, rt),
         flow: relationFlowFor(rt, rel.attributes as RelationAttributes | undefined),
         relationLabel: rt ? relationLabel(rt, i18n.language) : "",
+        ...(relationArchimate ? { relationArchimate } : {}),
       };
     },
-    [i18n.language],
+    [i18n.language, edgeArchimate],
   );
 
   /** Open the per-relation-type ExpandMenu for a card. Snapshots the
@@ -1122,16 +1488,40 @@ export default function DiagramEditor() {
     [openExpandMenu],
   );
 
-  /** Map a hierarchy reference to the metamodel-derived colour we use for
-   *  drill-down / roll-up child cells. */
-  const colorForType = useCallback((typeKey: string): string => {
-    return fsTypesRef.current.find((tp) => tp.key === typeKey)?.color || DEFAULT_LAYER_COLOR;
-  }, []);
+  /** The ArchiMate element a card of this type (and subtype) is drawn as on
+   *  this diagram — undefined in standard notation and for an unmapped type,
+   *  which then keeps its house look. */
+  const archimateFor = useCallback(
+    (
+      type: CardType | undefined,
+      subtype?: string | null,
+      target: DiagramNotation = notationRef.current,
+    ): { archimate?: ArchimateCellLook } => {
+      if (target !== "archimate") return {};
+      const archimate = cardTypeArchimateLook(type, subtype);
+      return archimate ? { archimate } : {};
+    },
+    [],
+  );
 
-  /** Card-type icon name for drill-down / roll-up child cells. */
-  const iconForType = useCallback((typeKey: string): string | undefined => {
-    return fsTypesRef.current.find((tp) => tp.key === typeKey)?.icon;
-  }, []);
+  /** How a card of this type (and subtype) is drawn: the card-type colour and
+   *  icon, plus the ArchiMate element on an ArchiMate-notation diagram. The one
+   *  resolver behind every card cell the editor builds. */
+  const lookForType = useCallback(
+    (
+      typeKey: string,
+      subtype?: string | null,
+      target: DiagramNotation = notationRef.current,
+    ): CardLook => {
+      const tp = fsTypesRef.current.find((x) => x.key === typeKey);
+      return {
+        color: tp?.color || DEFAULT_LAYER_COLOR,
+        icon: tp?.icon,
+        ...archimateFor(tp, subtype, target),
+      };
+    },
+    [archimateFor],
+  );
 
   /** Resolve a relation-type key (e.g. "appUsesItc") to its human-readable
    *  label (e.g. "uses") for the delete-confirmation dialog. Falls back
@@ -1210,8 +1600,7 @@ export default function DiagramEditor() {
             id: other.id,
             name: other.name,
             type: other.type,
-            color: colorForType(other.type),
-            icon: iconForType(other.type),
+            ...lookForType(other.type, other.subtype),
             relationType: primary.type,
             relationId: primary.id,
             ...relationEdgeMeta(primary, target.cardId),
@@ -1238,6 +1627,7 @@ export default function DiagramEditor() {
             target.cellId,
             visible,
             "right",
+            // The diagram's own choice; each mapped line hides its verb itself.
             hideRelationLabelsRef.current,
           );
           pristineChildLayoutRef.current.set(
@@ -1341,8 +1731,7 @@ export default function DiagramEditor() {
             id: c.id,
             name: c.name,
             type: c.type,
-            color: colorForType(c.type),
-            icon: iconForType(c.type),
+            ...lookForType(c.type, c.subtype),
           }));
         if (hChildren.length === 0) {
           setSnackMsg(t("editor.allChildrenAlreadyOnCanvas"));
@@ -1351,8 +1740,9 @@ export default function DiagramEditor() {
         // drillDownInto re-parents nothing (children are fresh
         // first-sight cells), but we wrap anyway so any future move
         // hooks DrawIO adds don't surprise us.
+        // The container takes the card type's colour, not a stencil's fill.
         const inserted = withSuppressedHierarchy(() =>
-          drillDownInto(frame, target.cellId, hChildren),
+          drillDownInto(frame, target.cellId, hChildren, (type) => lookForType(type).color),
         );
         if (inserted.length === 0) {
           setSnackMsg(t("editor.noChildren"));
@@ -1389,7 +1779,8 @@ export default function DiagramEditor() {
           setSnackMsg(t("editor.parentAlreadyOnCanvas"));
           return;
         }
-        const parentColor = colorForType(pick.parent.type);
+        // The container stays a swimlane in both notations: colour only.
+        const parentColor = lookForType(pick.parent.type).color;
         // Partition the parent's children into two buckets:
         //   - already on the canvas as a top-level cell → RE-PARENT the
         //     existing cell into the new container (keeps its identity so
@@ -1402,13 +1793,7 @@ export default function DiagramEditor() {
         const selectedIds = new Set(pick.siblings.map((s) => s.id));
         const siblings: Array<{
           cellId: string | null;
-          card: {
-            id: string;
-            name: string;
-            type: string;
-            color: string;
-            icon?: string;
-          };
+          card: HierarchyChild;
         }> = [];
         for (const s of pick.allSiblings) {
           const existingId = findExistingCardCellId(frame, s.id);
@@ -1416,8 +1801,7 @@ export default function DiagramEditor() {
             id: s.id,
             name: s.name,
             type: s.type,
-            color: colorForType(s.type),
-            icon: iconForType(s.type),
+            ...lookForType(s.type, s.subtype),
           };
           if (existingId) {
             // Only re-parent top-level cells. A sibling already nested in
@@ -1465,7 +1849,7 @@ export default function DiagramEditor() {
         applyViewRef.current();
       }
     },
-    [t, requestCollapseGroup, colorForType, registerCellId],
+    [t, requestCollapseGroup, lookForType, registerCellId, relationEdgeMeta, registerEdgeRelation, openExpandMenu, humanRelationLabel, withSuppressedHierarchy],
   );
 
   /** The orange `!` on a group that leaves something out: forget what the user
@@ -1781,6 +2165,25 @@ export default function DiagramEditor() {
         onIncidentalEdgeRemoval: (edgeCellId) => {
           edgeRelationMapRef.current.delete(edgeCellId);
         },
+        // Another page on screen: the tables describe the page shown, so
+        // they are re-seeded from it. Without this every card of a page
+        // other than the one shown at load read as a paste to the scan
+        // below and was unlinked into a grey stub.
+        onRootChanged: () => {
+          const f = iframeRef.current;
+          if (!f) return;
+          reseedSideTables(
+            registeredCellIdsRef.current,
+            edgeRelationMapRef.current,
+            {
+              cardCellIds: collectExistingCardCellIds(f),
+              edges: collectExistingEdgeRelations(f),
+            },
+            humanRelationLabel,
+          );
+          notationRequest.current++;
+          setShownPageEpoch((n) => n + 1);
+        },
       });
       // Parent-change listener: catches drag-into-container /
       // drag-out-of-container gestures and routes them through the
@@ -1894,6 +2297,7 @@ export default function DiagramEditor() {
           name: card.name,
           color: ct.color,
           icon: ct.icon,
+          ...archimateFor(ct, card.subtype),
         });
         if (ok) {
           const targetCellId = relinkTargetCellId;
@@ -1942,6 +2346,7 @@ export default function DiagramEditor() {
           name: c.name,
           color: ct.color,
           icon: ct.icon,
+          ...archimateFor(ct, c.subtype),
           // Compose here rather than waiting for the next view pass, so a
           // freshly inserted card doesn't sit blank next to its neighbours.
           detailLines: detailLinesForCardRef.current(c),
@@ -1967,7 +2372,7 @@ export default function DiagramEditor() {
         setSnackMsg(t("editor.insertedMany", { count: insertedCount }));
       }
     },
-    [relinkTargetCellId],
+    [relinkTargetCellId, archimateFor],
   );
 
   /* ---------- Unlink / Convert handlers (Phase 2) ---------- */
@@ -2071,6 +2476,7 @@ export default function DiagramEditor() {
         frame,
         cellId,
         t("editor.container.defaultName"),
+        (type) => lookForType(type).color,
       );
       if (ok) {
         setSnackMsg(t("editor.containerized"));
@@ -2078,7 +2484,7 @@ export default function DiagramEditor() {
         setSnackMsg(t("editor.errors.editorNotReady"));
       }
     },
-    [t],
+    [t, lookForType],
   );
 
   /* ---------- Sync panel helpers ---------- */
@@ -2153,6 +2559,8 @@ export default function DiagramEditor() {
           subtype: data.subtype,
           color,
           icon: typeInfo?.icon,
+          // A card created on the canvas has no subtype yet: type-level element.
+          ...archimateFor(typeInfo, data.subtype),
         });
         if (ok) {
           // The shape was previously a plain DrawIO vertex with no cardId,
@@ -2186,6 +2594,7 @@ export default function DiagramEditor() {
         subtype: data.subtype,
         color,
         icon: typeInfo?.icon,
+        ...archimateFor(typeInfo, data.subtype),
         x,
         y,
       });
@@ -2197,7 +2606,7 @@ export default function DiagramEditor() {
       }
       setCreateOpen(false);
     },
-    [refreshSyncPanel, convertTargetCellId],
+    [refreshSyncPanel, convertTargetCellId, archimateFor],
   );
 
   /* ---------- Relation picker result ---------- */
@@ -2226,14 +2635,16 @@ export default function DiagramEditor() {
         verb,
         reversed,
         true,
-        hideRelationLabelsRef.current,
+        labelsHiddenFor(relType.key),
         relationFlowFor(relType, attributes),
+        edgeArchimate(relType.key, undefined, attributes),
+        attributes,
       );
 
       if (attributes && Object.keys(attributes).length > 0) {
-        pendingEdgeAttributesRef.current.set(ep.edgeCellId, attributes);
+        pendingAttributes(frame).set(ep.edgeCellId, attributes);
       } else {
-        pendingEdgeAttributesRef.current.delete(ep.edgeCellId);
+        pendingAttributes(frame).delete(ep.edgeCellId);
       }
 
       setRelPickerOpen(false);
@@ -2241,8 +2652,7 @@ export default function DiagramEditor() {
       setSnackMsg(t("editor.relationAddedPending", { label: verb }));
       refreshSyncPanel();
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [refreshSyncPanel, i18n.language],
+    [refreshSyncPanel, i18n.language, edgeArchimate, labelsHiddenFor, t, pendingAttributes],
   );
 
   const handleRelationCancelled = useCallback(() => {
@@ -2251,11 +2661,11 @@ export default function DiagramEditor() {
     const ep = pendingEdgeRef.current;
     if (frame && ep) {
       removeDiagramCell(frame, ep.edgeCellId);
-      pendingEdgeAttributesRef.current.delete(ep.edgeCellId);
+      pendingAttributes(frame).delete(ep.edgeCellId);
     }
     setRelPickerOpen(false);
     pendingEdgeRef.current = null;
-  }, []);
+  }, [pendingAttributes]);
 
   const handleSyncFS = useCallback(
     async (cellId: string) => {
@@ -2271,7 +2681,16 @@ export default function DiagramEditor() {
         // The cell is the authority (it holds the description); the panel's
         // snapshot is the fallback should the cell have gone meanwhile.
         const resp = await api.post<Card>("/cards", cardCreatePayload(raw ?? item));
-        markCellSynced(frame, cellId, resp.id, item.typeColor);
+        markCellSynced(
+          frame,
+          cellId,
+          resp.id,
+          item.typeColor,
+          archimateFor(
+            fsTypesRef.current.find((tp) => tp.key === (raw?.type ?? item.type)),
+            resp.subtype,
+          ).archimate,
+        );
         // Attach chevron now that it has a real ID and the per-relation
         // expand menu can resolve its neighbours.
         addChevronOverlay(frame, cellId, (anchor) =>
@@ -2297,7 +2716,7 @@ export default function DiagramEditor() {
         setSyncing(false);
       }
     },
-    [pendingCards, refreshSyncPanel],
+    [pendingCards, refreshSyncPanel, archimateFor],
   );
 
   const handleSyncRel = useCallback(
@@ -2321,18 +2740,20 @@ export default function DiagramEditor() {
           return;
         }
 
+        const attributes = pendingAttributes(frame);
         const created = await api.post<Relation>(
           "/relations",
-          relationCreatePayload(rel, pendingEdgeAttributesRef.current.get(edgeCellId)),
+          relationCreatePayload(rel, attributes.get(edgeCellId) ?? rel.attributes),
         );
-        pendingEdgeAttributesRef.current.delete(edgeCellId);
+        attributes.delete(edgeCellId);
 
         markEdgeSynced(
           frame,
           edgeCellId,
           storedRelationReversed(rel, created),
           created.id,
-          hideRelationLabelsRef.current,
+          labelsHiddenFor(rel.relationType),
+          edgeArchimate(rel.relationType, undefined, created.attributes ?? rel.attributes),
         );
         // Mirror the new relation into the side-table so a later canvas
         // delete still reaches the confirm dialog. The endpoint cellIds,
@@ -2359,7 +2780,7 @@ export default function DiagramEditor() {
         setSyncing(false);
       }
     },
-    [refreshSyncPanel],
+    [refreshSyncPanel, edgeArchimate, labelsHiddenFor, pendingAttributes, humanRelationLabel, registerEdgeRelation, t],
   );
 
   const handleSyncAll = useCallback(async () => {
@@ -2375,7 +2796,13 @@ export default function DiagramEditor() {
         const typeInfo = fsTypesRef.current.find((t) => t.key === p.type);
         try {
           const resp = await api.post<Card>("/cards", cardCreatePayload(p));
-          markCellSynced(frame, p.cellId, resp.id, typeInfo?.color || DEFAULT_LAYER_COLOR);
+          markCellSynced(
+            frame,
+            p.cellId,
+            resp.id,
+            typeInfo?.color || DEFAULT_LAYER_COLOR,
+            archimateFor(typeInfo, resp.subtype).archimate,
+          );
           const insertedCellId = p.cellId;
           const insertedCardId = resp.id;
           addChevronOverlay(frame, insertedCellId, (anchor) =>
@@ -2398,17 +2825,19 @@ export default function DiagramEditor() {
         try {
           // Same body as a single-edge sync, attributes chosen in the picker
           // included — Sync all used to drop them (#1140).
+          const attributes = pendingAttributes(frame);
           const created = await api.post<Relation>(
             "/relations",
-            relationCreatePayload(r, pendingEdgeAttributesRef.current.get(r.edgeCellId)),
+            relationCreatePayload(r, attributes.get(r.edgeCellId) ?? r.attributes),
           );
-          pendingEdgeAttributesRef.current.delete(r.edgeCellId);
+          attributes.delete(r.edgeCellId);
           markEdgeSynced(
             frame,
             r.edgeCellId,
             storedRelationReversed(r, created),
             created.id,
-            hideRelationLabelsRef.current,
+            labelsHiddenFor(r.relationType),
+            edgeArchimate(r.relationType, undefined, created.attributes ?? r.attributes),
           );
           const endpoints = describeEdgeEndpoints(frame, r.edgeCellId);
           registerEdgeRelation(r.edgeCellId, {
@@ -2467,6 +2896,14 @@ export default function DiagramEditor() {
     }
   }, [
     refreshSyncPanel,
+    archimateFor,
+    edgeArchimate,
+    labelsHiddenFor,
+    pendingAttributes,
+    humanRelationLabel,
+    registerEdgeRelation,
+    openExpandMenu,
+    t,
     pendingRelRemovals,
     pendingParentChanges,
   ]);
@@ -2559,6 +2996,11 @@ export default function DiagramEditor() {
 
   /* ---------- Inventory-freshness check ---------- */
   const staleReq = useLatestRequest();
+  const reviewRestoredPage = useRef(reviewRestore);
+  const [comparisonError, setComparisonError] = useState("");
+  // A restored page must pass its own comparison, even if the drawer is
+  // opened before Draw.io finishes booting or just after a page switch.
+  const [comparedPage, setComparedPage] = useState<number | null>(null);
 
   /** Compare the canvas against the inventory: renamed, deleted, and
    *  archived cards plus relations deleted while still drawn. Runs
@@ -2573,7 +3015,7 @@ export default function DiagramEditor() {
       setCheckingUpdates(true);
       try {
         await staleReq.run(async ({ signal, isCurrent }) => {
-          const { syncedFS, syncedChildren } = scanDiagramItems(frame);
+          const { syncedFS, syncedChildren, pendingCards, pendingRels } = scanDiagramItems(frame);
           const cards = [...syncedFS, ...syncedChildren];
           const edges = scanSyncedRelationEdges(frame);
           const inventory = await fetchInventoryState(
@@ -2601,6 +3043,13 @@ export default function DiagramEditor() {
                 relation.target?.type,
               ),
           );
+          // Offer the same per-item review for a restore from either host. No writes.
+          if (reviewRestoredPage.current && (items.length || pendingCards.length || pendingRels.length)) {
+            setSyncOpen(true);
+          }
+          reviewRestoredPage.current = false;
+          setComparedPage(shownPageEpoch);
+          setComparisonError("");
           setStaleItems(items);
           setCheckingUpdates(false);
           if (opts?.announce && items.length === 0) {
@@ -2610,10 +3059,15 @@ export default function DiagramEditor() {
       } catch {
         // Only the current run rethrows (aborted / superseded runs are
         // swallowed by staleReq), so this is ours to clean up.
+        if (reviewRestore) {
+          setComparisonError(t("versions.comparisonFailed"));
+          if (reviewRestoredPage.current) setSyncOpen(true);
+          reviewRestoredPage.current = false;
+        }
         setCheckingUpdates(false);
       }
     },
-    [staleReq, humanRelationLabel, t],
+    [staleReq, humanRelationLabel, reviewRestore, shownPageEpoch, t],
   );
 
   const handleCheckUpdates = useCallback(() => {
@@ -2626,11 +3080,13 @@ export default function DiagramEditor() {
   // short delay lets the +200 ms bootstrap overlay pass finish so the
   // scan reads a fully populated model.
   useEffect(() => {
-    if (!drawioReady || !diagramId) return;
+    // A page switch starts its own comparison. Cancel this delayed first-page
+    // check so it cannot overwrite the result for a different page.
+    if (!drawioReady || !diagramId || shownPageEpoch !== 0) return;
     const timer = window.setTimeout(() => void runStaleCheck(), 600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawioReady, diagramId]);
+  }, [drawioReady, diagramId, shownPageEpoch]);
 
   const handleAcceptStale = useCallback(
     (cellId: string) => {
@@ -2681,16 +3137,22 @@ export default function DiagramEditor() {
       const frame = iframeRef.current;
       const item = staleItems.find((s) => s.cellId === cellId);
       if (!frame || !item || item.kind !== "relationFlowChanged") return;
+      // The stale item names the edge, not its relation type: read the type
+      // off the edge so the restyle keeps an ArchiMate line an ArchiMate line.
+      const relationType = scanSyncedRelationEdges(frame).find(
+        (e) => e.edgeCellId === cellId,
+      )?.relationType;
       applyEdgeFlowDirection(
         frame,
         cellId,
         item.newFlow,
         item.incoming,
-        hideRelationLabelsRef.current,
+        labelsHiddenFor(relationType),
+        edgeArchimate(relationType),
       );
       setStaleItems((prev) => prev.filter((s) => s.cellId !== cellId));
     },
-    [staleItems],
+    [staleItems, edgeArchimate, labelsHiddenFor],
   );
 
   /** Resolve every stale item at once with its kind's default action. */
@@ -2711,11 +3173,19 @@ export default function DiagramEditor() {
     handleRemoveStaleCard,
   ]);
 
+  /* ---------- Version history ---------- */
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  // Read when the dialog opens: whether a restore would discard anything.
+  const [versionsUnsaved, setVersionsUnsaved] = useState(false);
+  const versionRestoredRef = useRef(false);
+
   /* ---------- PostMessage handler ---------- */
   useEffect(() => {
     const handler = (e: MessageEvent) => {
       // The DrawIO iframe is same-origin; any other window could be a page that opened this one.
       if (e.origin !== window.location.origin) return;
+      // A late save/export can belong to the old canvas or the read-only preview.
+      if (versionRestoredRef.current || (e.source && e.source !== iframeRef.current?.contentWindow)) return;
       if (typeof e.data !== "string") return;
       let msg: DrawIOMessage;
       try {
@@ -2724,6 +3194,7 @@ export default function DiagramEditor() {
         return;
       }
 
+      if (versionsOpen && (msg.event === "save" || msg.event === "export" || msg.event === "exit")) return;
       switch (msg.event) {
         case "init":
           postToDrawIO({
@@ -2748,13 +3219,8 @@ export default function DiagramEditor() {
                     handleChevron,
                   );
                   attachLifecycleListenersOnce(iframeRef.current);
-                  // Self-heal: the setting normally rides in the saved cell
-                  // styles, but re-asserting it here keeps the stored flag and
-                  // the canvas in step if they ever diverge. A no-op when they
-                  // already agree — the helper skips cells in the right state.
-                  if (hideRelationLabelsRef.current) {
-                    setRelationLabelsHidden(iframeRef.current, true);
-                  }
+                  // The verb self-heal runs once DrawIO is ready: see the
+                  // effect on `drawioReady` below.
                   setDrawioReady(true);
                 }
               }, 200);
@@ -2766,9 +3232,7 @@ export default function DiagramEditor() {
 
         case "save":
           if (msg.xml) {
-            pendingSaveXmlRef.current = msg.xml;
-            // "Save & Exit" arrives as a `save` event carrying `exit: true`.
-            exitAfterSaveRef.current = !!msg.exit;
+            queueSave(msg.xml, true, !!msg.exit);
             postToDrawIO({
               action: "export",
               format: "svg",
@@ -2782,29 +3246,30 @@ export default function DiagramEditor() {
           }
           break;
 
-        case "export":
-          if (pendingSaveXmlRef.current) {
-            const xml = pendingSaveXmlRef.current;
-            pendingSaveXmlRef.current = null;
-            const shouldExit = exitAfterSaveRef.current;
-            exitAfterSaveRef.current = false;
-            saveDiagram(xml, msg.data).then(() => {
-              if (shouldExit) navigate(`/diagrams/${id}`);
-            });
+        case "export": {
+          const pending = saves.current.queue.find((entry) => entry.awaitingExport);
+          if (pending) {
+            if (msg.data) pending.data.thumbnail = msg.data;
+            pending.awaitingExport = false;
+            void saveDiagram();
           }
           break;
+        }
 
         case "exit":
           if (msg.modified && msg.xml) {
-            saveDiagram(msg.xml).then(() => navigate(`/diagrams/${id}`));
+            queueSave(msg.xml, false, true);
+            void saveDiagram();
           } else {
-            navigate(`/diagrams/${id}`);
+            requestExit();
           }
           break;
 
         case "librariesChanged":
           if (typeof msg.libraries === "string") {
-            const libs = msg.libraries;
+            // The library a diagram's notation added is display-only: never
+            // saved into the user's own preference.
+            const libs = stripNotationLib(msg.libraries, libsParam, drawioLibsRef.current);
             // Skip redundant writes when the watcher re-fires unchanged.
             if (libs !== lastPersistedLibsRef.current) {
               lastPersistedLibsRef.current = libs;
@@ -2883,14 +3348,17 @@ export default function DiagramEditor() {
   }, [
     diagram,
     postToDrawIO,
+    queueSave,
     saveDiagram,
-    navigate,
+    requestExit,
+    versionsOpen,
     handleUnlinkRequest,
     handleRelinkRequest,
     handleConvertRequest,
     handleContainerizeRequest,
     handleDetachRequest,
     refreshUser,
+    libsParam,
   ]);
 
   // Refresh sync panel counts whenever it opens
@@ -2904,6 +3372,8 @@ export default function DiagramEditor() {
     pendingRels.length +
     pendingRelRemovals.length +
     pendingParentChanges.length;
+  const totalPendingRef = useRef(totalPending);
+  totalPendingRef.current = totalPending;
 
   /** Sync one queued hierarchy change (PATCH /cards/{id} parent_id). */
   const handleSyncParentChange = useCallback(
@@ -2956,30 +3426,35 @@ export default function DiagramEditor() {
   useEffect(() => {
     if (!id) return;
     const intervalId = window.setInterval(() => {
+      if (!activeSession.current) return;
       const frame = iframeRef.current;
       if (!frame) return;
-      // Pull current XML from DrawIO via its event-driven export — but for a
-      // lightweight autosave we just read the serialised model directly via
-      // mxGraph's codec. This avoids round-tripping through postMessage.
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const win = frame.contentWindow as any;
-        if (!win?.__turboGraph || !win.mxUtils || !win.mxCodec) return;
-        const enc = new win.mxCodec();
-        const node = enc.encode(win.__turboGraph.getModel());
-        const xml = win.mxUtils.getXml(node);
-        if (!xml) return;
-        const draft = { xml, savedAt: new Date().toISOString() };
-        localStorage.setItem(
-          `turbo-ea-diagram-draft-${id}`,
-          JSON.stringify(draft),
-        );
+        const ui = (frame.contentWindow as any)?.__turboUi;
+        if (versionRestoredRef.current) return;
+        // Only while DrawIO reports unsaved changes: its Save clears the flag
+        // (and so does the `status` the save handler posts), so a saved
+        // diagram gets no draft until the next edit.
+        if (!ui?.editor?.modified || typeof ui.getFileData !== "function") return;
+        // The whole file, every page, exactly as DrawIO's own Save serialises
+        // it (`EditorUi.getFileData` → `getXmlFileData`, which takes the page
+        // on screen from the live model), uncompressed. Never the bare model
+        // of the page on screen: restoring that dropped every other page
+        // (#1526). Arguments: forceXml, forceSvg, forceHtml, embeddedCallback,
+        // ignoreSelection, currentPage, node, compact, file, uncompressed.
+        const xml: unknown = ui.getFileData(true, null, null, null, true, false, null, null, null, true);
+        if (typeof xml !== "string" || !xml) return;
+        // The notation is React state saved in `data`, not in the XML: it rides
+        // with the draft so a restored canvas is drawn and saved in it.
+        const draft = { xml, savedAt: new Date().toISOString(), notation: notationRef.current };
+        if (activeSession.current) writeDiagramDraft(id, ownerId, draft);
       } catch {
         // Editor not ready — try next tick
       }
     }, 5000);
     return () => window.clearInterval(intervalId);
-  }, [id]);
+  }, [id, ownerId]);
 
   /* ---------- Phase 5 — apply view perspective to the canvas ---------- */
 
@@ -3142,7 +3617,8 @@ export default function DiagramEditor() {
           composed.filter((e): e is readonly [string, string] => e !== null),
         );
         logoLookupRef.current = logoLookupFor(map);
-        applyCardLogos(frame, logoLookupRef.current, iconByType);
+        // Display state derived from the card record, not the user's edit.
+        editorOwnedWrite(frame, () => applyCardLogos(frame, logoLookupRef.current, iconByType));
       })();
     },
     [cardLabels],
@@ -3164,9 +3640,18 @@ export default function DiagramEditor() {
   }, [drawioReady, applyLogosFromCards]);
 
   const refreshCardDisplay = useCallback(
-    async (frame: HTMLIFrameElement, ids: string[], wantLabels: boolean) => {
-      const items = await fetchCardsByIds(ids);
-      applyCardLabels(frame, wantLabels ? buildLinesByCardId(items) : new Map());
+    async (
+      frame: HTMLIFrameElement,
+      ids: string[],
+      wantLabels: boolean,
+      { signal, isCurrent }: RequestCtx,
+    ) => {
+      const items = await fetchCardsByIds(ids, { signal });
+      // A newer pass (another page shown, another view) owns the canvas now.
+      if (!isCurrent()) return;
+      editorOwnedWrite(frame, () =>
+        applyCardLabels(frame, wantLabels ? buildLinesByCardId(items) : new Map()),
+      );
       applyLogosFromCards(frame, items);
     },
     [buildLinesByCardId, applyLogosFromCards],
@@ -3192,6 +3677,11 @@ export default function DiagramEditor() {
    *  AND re-renders its detail lines — deliberately one fetch, not two,
    *  since both need the same full card records. */
   const applyView = useCallback(async () => {
+    // Every pass supersedes the one before, whichever path it takes: a lookup
+    // still in flight for the page just left (or the view just replaced) must
+    // not land on the canvas, the legend or the count after this pass —
+    // including the early paths below that start no request of their own.
+    viewReq.cancel();
     const frame = iframeRef.current;
     if (!frame) return;
     const snapshot = collectCanvasCards();
@@ -3205,19 +3695,19 @@ export default function DiagramEditor() {
 
     if (view.kind === "card_type") {
       // Nothing to fetch: hand every view-managed cell back to its base colour.
-      const { restored } = applyViewToGraph(frame, new Map(), restore);
+      const { restored } = editorOwnedWrite(frame, () =>
+        applyViewToGraph(frame, new Map(), restore),
+      );
       setViewLegendSections([]);
       setViewAppliedCount(restored);
       if (snapshot.ids.length > 0) {
         // Fetched even when no label rows are switched on: a card's logo is
         // display state too, and `logo_updated_at` only comes with the payload.
-        await refreshCardDisplay(
-          frame,
-          snapshot.ids,
-          hasCardLabelLines(cardLabels),
+        await viewReq.run((ctx) =>
+          refreshCardDisplay(frame, snapshot.ids, hasCardLabelLines(cardLabels), ctx),
         );
       } else {
-        applyCardLabels(frame, new Map());
+        editorOwnedWrite(frame, () => applyCardLabels(frame, new Map()));
       }
       return;
     }
@@ -3260,8 +3750,13 @@ export default function DiagramEditor() {
         }
 
         if (!isCurrent()) return;
-        const { painted } = applyViewToGraph(frame, colorByCardId, restore);
-        applyCardLabels(frame, buildLinesByCardId(items));
+        // The editor's own repaint: a view picked in the toolbar is marked
+        // unsaved where it is picked (`changeView`), not by these writes.
+        const { painted } = editorOwnedWrite(frame, () => {
+          const result = applyViewToGraph(frame, colorByCardId, restore);
+          applyCardLabels(frame, buildLinesByCardId(items));
+          return result;
+        });
         applyLogosFromCards(frame, items);
 
         // One legend section per rule — shared with the read-only viewer.
@@ -3300,6 +3795,39 @@ export default function DiagramEditor() {
   const [moreMenuAnchor, setMoreMenuAnchor] = useState<null | HTMLElement>(
     null,
   );
+  const openVersions = useCallback(() => {
+    if (saves.current.queue.length) return;
+    setMoreMenuAnchor(null);
+    let modified = false;
+    try {
+      const frame = iframeRef.current?.contentWindow as { __turboUi?: { editor?: { modified?: boolean } } } | null;
+      const ui = frame?.__turboUi;
+      modified = Boolean(ui?.editor?.modified);
+    } catch {
+      // Frame not ready — nothing drawn yet, nothing to lose.
+    }
+    setVersionsUnsaved(modified || totalPendingRef.current > 0 || !!restoreBanner);
+    setVersionsOpen(true);
+  }, [restoreBanner]);
+  const handleVersionRestored = useCallback(
+    (_result: unknown, restoredFrom: number) => {
+      if (!activeSession.current) return;
+      // Stop the autosave first, then drop the local draft, so the reloaded
+      // editor shows the restored file and no draft banner fights it.
+      versionRestoredRef.current = true;
+      if (id) discardDiagramDraft(id, ownerId);
+      setVersionsOpen(false);
+      onVersionRestored(restoredFrom);
+    },
+    [id, onVersionRestored, ownerId],
+  );
+
+  /** Why the notation actions are unavailable, shown under each entry. */
+  const notationBlockedReason = metamodelReady
+    ? undefined
+    : metamodelLoading
+      ? t("editor.notation.needsMetamodel")
+      : t("editor.notation.metamodelFailed");
 
   /** Show / hide the relation verb on every relation edge. Display-only — the
    *  label value stays on the cell, so this is reversible and costs no data.
@@ -3309,7 +3837,11 @@ export default function DiagramEditor() {
     const frame = iframeRef.current;
     if (!frame) return;
     const next = !hideRelationLabelsRef.current;
-    const touched = setRelationLabelsHidden(frame, next);
+    // Per edge: on an ArchiMate diagram a line drawn as ArchiMate keeps its verb hidden.
+    const notationNow = notationRef.current;
+    const touched = setRelationLabelsHidden(frame, (_type, style) =>
+      verbHiddenAsDrawn(next, notationNow, style),
+    );
     setHideRelationLabels(next);
     setSnackMsg(
       next
@@ -3337,6 +3869,116 @@ export default function DiagramEditor() {
     );
   }, [t]);
 
+  // One model transaction for the confirmed switch, including the notation used on Save.
+  function redrawNotation(
+    frame: HTMLIFrameElement, target: DiagramNotation, inventory: Awaited<ReturnType<typeof notationInventory>>,
+  ) {
+    const { cards, linked, incomingByEdge } = inventory;
+    const from = notationRef.current;
+    const reapplied = target === from;
+    // Lines left as drawn although the diagram changes notation under them:
+    // their type is not loaded, or which way they run cannot be read.
+    let linesLeft = 0;
+    let previous = from;
+    const notationChange = reapplied ? undefined : {
+      execute() {
+        const current = notationRef.current;
+        notationRef.current = previous;
+        setNotation(previous);
+        previous = current;
+      },
+    };
+    const { converted, edges, leftUnloaded } = applyDiagramNotation(
+      frame,
+      target,
+      // A card type the loaded metamodel does not have (hidden by an admin)
+      // is not "unmapped": with no known colour or icon its cards are left
+      // exactly as drawn, in either direction, and the user is told.
+      ({ cardId, cardType, pending, subtype }) => {
+        const card = pending ? { type: cardType, subtype } : cards.get(cardId);
+        if (!card || !fsTypesRef.current.some(x => x.key === card.type)) return null;
+        return lookForType(card.type, card.subtype, target);
+      },
+      {
+        notationChange,
+        // The edge half: markers, dashes, the pending marker and the label
+        // visibility follow the notation; everything else on the edge stays.
+        edgeStyle: edge => {
+          const { id, value } = edge.cell;
+          const key = value.getAttribute("relationType");
+          const attributes = value.getAttribute("pending") === "1"
+            ? edge.attributes ?? pendingAttributes(frame).get(id)
+            : linked.get(id)?.attributes;
+          const line = redrawLine(
+            edge, target, relTypesRef.current.find(type => type.key === key),
+            hideRelationLabelsRef.current, incomingByEdge.get(id), edgeArchimate(key, target, attributes),
+          );
+          linesLeft += Number(line.skipped);
+          return line.style;
+        },
+      },
+    );
+    notationRef.current = target;
+    setNotation(target);
+    // A child re-expanded later is drawn in the new notation, not restored in
+    // the style it had before; where the user put it is still remembered.
+    for (const [cellId, memory] of groupMemoryRef.current) {
+      groupMemoryRef.current.set(cellId, forgetChildStyles(memory));
+    }
+    // The notation rides in `data`, not the XML: tell DrawIO the diagram has
+    // unsaved changes even when no cell needed redrawing.
+    postToDrawIO({ action: "status", modified: true });
+    // One whole-sentence message per action, with or without the note on
+    // what was left as drawn: no translated fragments joined in code.
+    const left = (leftUnloaded ?? 0) + linesLeft;
+    const counts = { cards: converted, lines: edges, left };
+    setSnackMsg(notationMessage(t, target, reapplied, counts));
+    // Logos and view colours follow the new shapes (a stencil cell takes no logo).
+    applyViewRef.current();
+  }
+
+  async function handleApplyNotation(target: DiagramNotation) {
+    setNotationConfirm(null);
+    const request = ++notationRequest.current;
+    const frame = iframeRef.current;
+    if (!frame) return;
+    const ready = () => {
+      if (metamodelReadyRef.current) return true;
+      setSnackMsg(t("editor.notation.metamodelMissing"));
+      return false;
+    };
+    if (!ready()) return;
+    const root = pageRootOf(frame);
+    const current = () => iframeRef.current === frame && request === notationRequest.current && root === pageRootOf(frame);
+    const inventory = await notationInventory(
+      target, collectCanvasCards()?.ids ?? [], scanSyncedRelationEdges(frame), relTypesRef.current,
+    ).catch(() => null);
+    if (!current() || !ready()) return;
+    if (!inventory) {
+      setSnackMsg(t("editor.notation.failed"));
+      return;
+    }
+    redrawNotation(frame, target, inventory);
+  }
+
+  /* Self-heal the relation verbs once DrawIO is ready: the setting normally
+     rides in the saved cell styles, but re-asserting it keeps the stored flag
+     and the canvas in step if they ever diverge (a no-op when they agree — the
+     helper skips cells in the right state). Decided per line from how it is
+     drawn (its ArchiMate stamp), so it needs no metamodel and cannot strip a
+     verb because the relation types have not arrived. */
+  useEffect(() => {
+    if (!drawioReady) return;
+    const frame = iframeRef.current;
+    if (!frame) return;
+    const hides = hideRelationLabelsRef.current;
+    const notationNow = notationRef.current;
+    if (!hides && notationNow !== "archimate") return;
+    editorOwnedWrite(frame, () =>
+      setRelationLabelsHidden(frame, (_type, style) => verbHiddenAsDrawn(hides, notationNow, style)),
+    );
+  }, [drawioReady]);
+
   // Re-apply the view when the diagram is first loaded or the user picks a new
   // perspective. Deliberately keyed on the diagram *id*, not the diagram object:
   // `saveDiagram` calls `setDiagram`, so depending on the object re-ran the whole
@@ -3358,9 +4000,26 @@ export default function DiagramEditor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagramId, drawioReady, view, cardLabels]);
 
+  // Another page on screen: hang the expand / collapse overlays on its cards,
+  // paint the view and card labels onto it, and check it and the sync panel
+  // against the inventory — the same passes the page shown at load gets.
+  const paintedPage = useRef(0);
+  useEffect(() => {
+    if (shownPageEpoch === paintedPage.current) return;
+    paintedPage.current = shownPageEpoch;
+    const f = iframeRef.current;
+    if (!f) return;
+    refreshCardOverlays(f, requestCollapseGroup, handleChevron);
+    refreshSyncPanel();
+    void runStaleCheck();
+    void applyView();
+  }, [shownPageEpoch, requestCollapseGroup, handleChevron, refreshSyncPanel, runStaleCheck, applyView]);
+
   /* ---------- Restore banner: replace the XML with the locally-saved draft ---------- */
   const acceptRestore = useCallback(() => {
     if (!restoreBanner) return;
+    notationRequest.current++;
+    pendingByRoot.current = new WeakMap();
     // First: wipe stale state from the previous canvas. Otherwise the
     // periodic edge-deletion diff scan would compare the draft's live
     // edges against a side-table still carrying entries from the
@@ -3376,10 +4035,16 @@ export default function DiagramEditor() {
     // synchronous CELLS_ADDED events fired by the load would see the
     // restored cards as "unregistered" and silently dedupe them into
     // grey unlinked stubs.
-    for (const id of extractCardCellIdsFromXml(restoreBanner.xml)) {
+    // Only the page DrawIO will show: it keeps the page on screen when the
+    // restored file has a page of that id, else it opens the first. Cells of
+    // the other pages are not in the live model, and an edge seeded from one
+    // would read as deleted to the diff scan.
+    const shownPageId = currentPageId(iframeRef.current);
+    const shownPage = pageModelXml(restoreBanner.xml, shownPageId) ?? "";
+    for (const id of extractCardCellIdsFromXml(shownPage)) {
       registeredCellIdsRef.current.add(id);
     }
-    for (const meta of extractEdgeRelationsFromXml(restoreBanner.xml)) {
+    for (const meta of extractEdgeRelationsFromXml(shownPage)) {
       edgeRelationMapRef.current.set(meta.edgeCellId, {
         relationId: meta.relationId,
         relationType: meta.relationType,
@@ -3395,6 +4060,10 @@ export default function DiagramEditor() {
     // CELLS_REMOVED for every old cell as it replaces the canvas, and
     // those aren't user-initiated deletes.
     restoreInProgressRef.current = true;
+    if (restoreBanner.notation) {
+      notationRef.current = restoreBanner.notation;
+      setNotation(restoreBanner.notation);
+    }
     postToDrawIO({ action: "load", xml: restoreBanner.xml, autosave: 0 });
     // 400 ms gives DrawIO enough time to complete the swap on slow
     // browsers while keeping the suppression tight enough that a real
@@ -3402,6 +4071,7 @@ export default function DiagramEditor() {
     // closes we re-seed from the LIVE model — pre-seed from the XML
     // is best-effort, this is the authoritative pass.
     window.setTimeout(() => {
+      if (!activeSession.current) return;
       const f = iframeRef.current;
       if (f) {
         for (const id of collectExistingCardCellIds(f)) {
@@ -3426,6 +4096,10 @@ export default function DiagramEditor() {
         refreshCardOverlays(f, requestCollapseGroup, handleChevron);
       }
       restoreInProgressRef.current = false;
+      // The restored file is not what the server holds: DrawIO's load
+      // cleared its modified flag, so set it again — Save is due, and the
+      // draft keeps being written until it happens.
+      postToDrawIO({ action: "status", modified: true });
     }, 400);
     setRestoreBanner(null);
     setSnackMsg(t("editor.restored"));
@@ -3436,9 +4110,10 @@ export default function DiagramEditor() {
   }, [restoreBanner, postToDrawIO, t]);
 
   const dismissRestore = useCallback(() => {
-    if (id) localStorage.removeItem(`turbo-ea-diagram-draft-${id}`);
+    if (!activeSession.current) return;
+    if (id) discardDiagramDraft(id, ownerId);
     setRestoreBanner(null);
-  }, [id]);
+  }, [id, ownerId]);
 
   /* ---------- Render ---------- */
   if (!canManage) {
@@ -3454,7 +4129,8 @@ export default function DiagramEditor() {
   if (!diagram)
     return <Typography color="error">{t("editor.notFound")}</Typography>;
 
-  const iframeSrc = `${DRAWIO_BASE_URL}?${buildDrawioUrlParams(libsParam)}`;
+  const canViewHistory = diagram.kind === "drawio" && diagram.id === id;
+  const iframeSrc = `${DRAWIO_BASE_URL}?${buildDrawioUrlParams(drawioLibs)}`;
 
   return (
     <Box
@@ -3469,7 +4145,7 @@ export default function DiagramEditor() {
         "@supports (height: 100dvh)": {
           height: "calc(100dvh - 64px)",
         },
-        m: -3,
+        m: { xs: -1.5, sm: -3 },
         display: "flex",
         flexDirection: "column",
       }}
@@ -3478,6 +4154,8 @@ export default function DiagramEditor() {
       <Box
         sx={{
           display: "flex",
+          flexWrap: { xs: "wrap", sm: "nowrap" },
+          flexShrink: 0,
           alignItems: "center",
           gap: 1,
           px: 1,
@@ -3487,7 +4165,7 @@ export default function DiagramEditor() {
           minHeight: 48,
         }}
       >
-        <IconButton size="small" onClick={() => navigate(`/diagrams/${id}`)}>
+        <IconButton size="small" disabled={saving} onClick={requestExit}>
           <MaterialSymbol icon="arrow_back" size={20} />
         </IconButton>
         <Typography
@@ -3515,12 +4193,69 @@ export default function DiagramEditor() {
           open={Boolean(moreMenuAnchor)}
           onClose={() => setMoreMenuAnchor(null)}
         >
-          <MenuItem onClick={handleApplyIcons}>
+          {/* Every direct child is a MenuItem, so MenuList's focus and arrow
+              keys reach them; a disabled item says why under its label (a
+              Tooltip would need a wrapper that takes the item's focus). */}
+          <MenuItem onClick={handleApplyIcons} disabled={notation === "archimate"}>
             <ListItemIcon>
               <MaterialSymbol icon="emoji_symbols" size={20} />
             </ListItemIcon>
-            <ListItemText>{t("editor.toolbar.applyIcons")}</ListItemText>
+            <ListItemText
+              primary={t("editor.toolbar.applyIcons")}
+              secondary={notation === "archimate" ? t("editor.notation.iconsDisabled") : undefined}
+              slotProps={{ secondary: { sx: MENU_HINT_SX } }}
+            />
           </MenuItem>
+          {/* Re-running the notation redraws mapped cards and lines to the
+              current mapping, after an admin changed it or a colour. */}
+          {notation === "archimate" && (
+            <MenuItem
+              disabled={!metamodelReady}
+              onClick={() => {
+                setMoreMenuAnchor(null);
+                setNotationConfirm("archimate");
+              }}
+            >
+              <ListItemIcon>
+                <MaterialSymbol icon="sync" size={20} />
+              </ListItemIcon>
+              <ListItemText
+                primary={t("editor.notation.updateArchimate")}
+                secondary={notationBlockedReason}
+                slotProps={{ secondary: { sx: MENU_HINT_SX } }}
+              />
+            </MenuItem>
+          )}
+          <MenuItem
+            disabled={!metamodelReady}
+            onClick={() => {
+              setMoreMenuAnchor(null);
+              setNotationConfirm(notation === "archimate" ? "standard" : "archimate");
+            }}
+          >
+            <ListItemIcon>
+              <MaterialSymbol icon="schema" size={20} />
+            </ListItemIcon>
+            <ListItemText
+              primary={
+                notation === "archimate"
+                  ? t("editor.notation.applyStandard")
+                  : t("editor.notation.applyArchimate")
+              }
+              secondary={notationBlockedReason}
+              slotProps={{ secondary: { sx: MENU_HINT_SX } }}
+            />
+          </MenuItem>
+          {canViewHistory && (
+            <MenuItem onClick={openVersions} disabled={saving || syncing}>
+              <ListItemIcon>
+                <MaterialSymbol icon="history" size={20} />
+              </ListItemIcon>
+              <ListItemText primary={t("versions.open")} />
+            </MenuItem>
+          )}
+          {/* In ArchiMate notation the control still governs the relations
+              without a mapping; a mapped relation never shows its verb. */}
           <MenuItem onClick={handleToggleRelationLabels}>
             <ListItemIcon>
               <MaterialSymbol
@@ -3528,11 +4263,17 @@ export default function DiagramEditor() {
                 size={20}
               />
             </ListItemIcon>
-            <ListItemText>
-              {hideRelationLabels
-                ? t("editor.toolbar.showRelationLabels")
-                : t("editor.toolbar.hideRelationLabels")}
-            </ListItemText>
+            <ListItemText
+              primary={
+                hideRelationLabels
+                  ? t("editor.toolbar.showRelationLabels")
+                  : t("editor.toolbar.hideRelationLabels")
+              }
+              secondary={
+                notation === "archimate" ? t("editor.notation.labelsMappedHidden") : undefined
+              }
+              slotProps={{ secondary: { sx: MENU_HINT_SX } }}
+            />
           </MenuItem>
         </Menu>
 
@@ -3545,14 +4286,14 @@ export default function DiagramEditor() {
           activeTypeKeys={activeTypeKeys}
           types={fsTypes}
           current={view}
-          onChange={setView}
+          onChange={changeView}
         />
         <ShowOnCardSelector
           onOpen={refreshActiveTypeKeys}
           activeTypeKeys={activeTypeKeys}
           types={fsTypes}
           labels={cardLabels}
-          onChange={setCardLabels}
+          onChange={changeCardLabels}
           // Offered here rather than as a shared row inside the picker: the
           // Layered Dependency View already carries the same switch in its own
           // View options, and a shared row would give that surface two
@@ -3563,7 +4304,7 @@ export default function DiagramEditor() {
               label: t("editor.showCardLogos"),
               checked: showsCardLogos(cardLabels),
               onSet: (checked) =>
-                setCardLabels({ ...cardLabels, showLogos: checked }),
+                changeCardLabels({ ...cardLabels, showLogos: checked }),
             },
           ]}
         />
@@ -3645,7 +4386,7 @@ export default function DiagramEditor() {
               when: new Date(restoreBanner.savedAt).toLocaleString(),
             })}
           </Typography>
-          <Button size="small" variant="contained" onClick={acceptRestore}>
+          <Button size="small" variant="contained" onClick={() => { if (activeSession.current) acceptRestore(); }}>
             {t("editor.restore.accept")}
           </Button>
           <Button size="small" onClick={dismissRestore}>
@@ -3674,13 +4415,22 @@ export default function DiagramEditor() {
             <DiagramViewLegend
               sections={viewLegendSections}
               appliedCount={viewAppliedCount}
-              onReset={() => setView({ kind: "card_type" })}
+              onReset={() => changeView({ kind: "card_type" })}
             />
           )}
         </Box>
       </Box>
 
       {/* Dialogs */}
+      {canViewHistory && (
+        <DiagramVersionsDialog
+          open={versionsOpen}
+          diagramId={diagram.id}
+          onClose={() => setVersionsOpen(false)}
+          onRestored={handleVersionRestored}
+          unsavedChanges={versionsUnsaved}
+        />
+      )}
       <InsertCardsDialog
         open={pickerOpen}
         // Change Linked Card / Link to Existing Card open this dialog with a
@@ -3728,6 +4478,8 @@ export default function DiagramEditor() {
         pendingRelRemovals={pendingRelRemovals}
         pendingParentChanges={pendingParentChanges}
         staleItems={staleItems}
+        comparisonError={comparisonError}
+        comparisonPending={reviewRestore && (checkingUpdates || comparedPage !== shownPageEpoch)}
         syncing={syncing}
         onSyncAll={handleSyncAll}
         onSyncFS={handleSyncFS}
@@ -3839,6 +4591,45 @@ export default function DiagramEditor() {
             autoFocus
           >
             {t("editor.deleteRelation.yes")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={notationConfirm !== null}
+        onClose={() => setNotationConfirm(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>
+          {notationConfirm === "archimate"
+            ? notation === "archimate"
+              ? t("editor.notation.confirmUpdateTitle")
+              : t("editor.notation.confirmArchimateTitle")
+            : t("editor.notation.confirmStandardTitle")}
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {notationConfirm === "archimate"
+              ? notation === "archimate"
+                ? t("editor.notation.confirmUpdateBody")
+                : t("editor.notation.confirmArchimateBody")
+              : t("editor.notation.confirmStandardBody")}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setNotationConfirm(null)}>
+            {t("common:actions.cancel")}
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              if (notationConfirm) void handleApplyNotation(notationConfirm);
+            }}
+          >
+            {notationConfirm === "archimate" && notation === "archimate"
+              ? t("editor.notation.confirmUpdate")
+              : t("editor.notation.confirm")}
           </Button>
         </DialogActions>
       </Dialog>

@@ -1,3 +1,4 @@
+import { expectReadableTint } from "@/test/expectReadableTint";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -112,14 +113,14 @@ describe("SavedReportsPage — tile colours", () => {
     });
     renderGallery();
     const chip = (await screen.findByText("Autonomy Quadrant")).closest(".MuiChip-root")!;
-    expect(chip).toHaveStyle({ color: EXTENSION_REPORT_COLOR });
+    expectReadableTint(chip, EXTENSION_REPORT_COLOR, 0x14 / 255);
     expect(chip).toHaveTextContent("scatter_plot");
   });
 
   it("colours a report of an unknown type grey, with the generic analytics icon", async () => {
     renderGallery();
     const chip = (await screen.findByText("ext:daaf:quadrant")).closest(".MuiChip-root")!;
-    expect(chip).toHaveStyle({ color: UNKNOWN_REPORT_COLOR });
+    expectReadableTint(chip, UNKNOWN_REPORT_COLOR, 0x14 / 255);
     expect(chip).toHaveTextContent("analytics");
   });
 

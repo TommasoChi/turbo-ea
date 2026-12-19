@@ -5,6 +5,9 @@ reference, title, the person who signed or rejected it. An activity feed shows
 such an event only to a reader who may open the document itself, so each feed
 that lists them adds :func:`document_event_read_filters` to its query.
 
+Diagram events need a per-diagram check in report_activity: Draw.io and native
+views have different permissions. A process_diagram event follows its card.
+
 The permission is read from the role cache the route's own permission check
 has already filled, so a reader who holds both view permissions costs the feed
 no extra query and gets no extra clause.

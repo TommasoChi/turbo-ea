@@ -25,6 +25,13 @@ export function formatRunReport(report: CalculationRunReport, typeName: string):
     `${report.cards_processed} cards processed, ` +
       `${report.calculations_succeeded} succeeded, ${report.calculations_failed} failed`,
   ];
+  const emptyRunMessages: Partial<Record<RunOutcome, string>> = {
+    noCards: "No active cards were available to you for this calculation.",
+    nothingActive:
+      "No formula ran on the available cards. Check whether rules are active and whether any target fields need filling.",
+  };
+  const emptyMessage = emptyRunMessages[runOutcome(report)];
+  if (emptyMessage) lines.push(emptyMessage);
   if (report.cards_filled) {
     const noun = report.cards_filled === 1 ? "card" : "cards";
     lines.push(`${report.cards_filled} ${noun} filled by fill-when-empty rules`);

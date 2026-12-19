@@ -29,7 +29,7 @@ Eine Seitenleiste mit zwei Reitern (**Filter** und **Spalten**) sitzt links nebe
 - **Nur ausstehende Passwort-Einrichtung** — schneller Schalter, um eingeladene Nutzer zu finden, die das Onboarding noch nicht abgeschlossen haben.
 - Reiter **Spalten** — einzelne Spalten ein-/ausblenden.
 
-Filterzustand, sichtbare Spalten, die Sidebar-Breite und ihr Eingeklappt-Zustand werden **pro Benutzer** im `localStorage` unter dem Schlüssel `turboea_usersAdmin` persistiert — sie überleben Abmeldungen und Seiten-Reloads.
+Filterzustand, sichtbare Spalten, Spaltenbreiten, die Sidebar-Breite und ihr Eingeklappt-Zustand werden **pro Benutzer** im `localStorage` unter dem Schlüssel `turboea_usersAdmin` persistiert — sie überleben Abmeldungen und Seiten-Reloads. **Zurücksetzen** → **Breiten zurücksetzen** auf dem Reiter **Spalten** setzt jede Spalte auf ihre Standardbreite zurück, und eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text.
 
 #### Einen Benutzer erstellen
 
@@ -122,7 +122,7 @@ Der **Rollen**-Tab ermöglicht die Verwaltung anwendungsweiter Rollen. Jede Roll
 | **Admin** | Vollständiger Zugriff auf alle Funktionen und Administration |
 | **BPM-Admin** | Vollständige BPM-Berechtigungen plus Inventarzugriff, keine Administrationseinstellungen |
 | **Mitglied** | Karten, Beziehungen und Kommentare erstellen, bearbeiten und verwalten. Kann keine Stakeholder verwalten. Kein Administratorzugriff |
-| **Betrachter** | Schreibgeschützter Zugriff über alle Bereiche |
+| **Betrachter** | Standard-Systemrolle für gewöhnliche Benutzer. Sie kann weder archiviert noch gelöscht werden. Zuweisungen auf einzelnen Karten können bestimmte Aktionen einschließlich Freigabe erlauben. |
 | **PPM Manager** | Die schreibgeschützten Rechte des Betrachters plus `ppm.manage`. Das Profil von Projektleitern und Kostencontrollern: Was sie auf einer Karte tun dürfen, ergibt sich aus ihrer Stakeholder-Rolle auf dieser Karte |
 
 **Mitglied** und **BPM-Admin** besitzen weder `ppm.manage`, `costs.view` noch `stakeholders.manage` (Stakeholder verwalten; sie behalten `ppm.view`), bei Neuinstallationen und nach dem Upgrade auch bei bestehenden. Benutzerdefinierte Rollen bleiben unverändert. Ein Projektleiter, der eine Mitglied-Rolle hatte, benötigt die Rolle **PPM Manager**, um weiterhin Initiativen zu verwalten, und ein Benutzer, der den Kostenbericht braucht, benötigt `costs.view` oder eine Stakeholder-Rolle, die Kosten anzeigt. Nur Rollen, die `stakeholders.manage` noch besitzen (Admin und benutzerdefinierte Rollen, denen Sie es gewähren), können Stakeholder zuweisen, auch den Kostencontroller; eine Stakeholder-Rolle mit **card.manage_stakeholders** tut dies auf ihren eigenen Karten. Keine Standardrolle besitzt `costs.edit`; das Bearbeiten von Kosten kommt aus einer Stakeholder-Rolle mit **card.edit_costs** (siehe [Metamodell](metamodel.md#stakeholder-roles)).

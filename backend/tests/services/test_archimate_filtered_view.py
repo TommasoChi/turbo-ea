@@ -126,8 +126,12 @@ def test_verified_native_flags_drive_only_permitted_markers(kind, attributes, ex
     snapshot = parse_sync_snapshot(snapshot.to_xml())
     types["serves"].archimate_type = kind
     types["serves"].archimate_access = expected.get("access_type")
+    if kind == "Access":
+        types["serves"].archimate_reversed = True
+        types["serves"].reverse_label = "Dormant reverse"
     projection = build_filtered_view(snapshot, refs, CardReadScope.everything(), types)
     assert len(projection.connections) == 1
+    assert projection.connections[0].label == "Approved serving"
     connection = projection.connections[0].model_dump(exclude_none=True)
     assert all(connection[key] == value for key, value in expected.items())
 

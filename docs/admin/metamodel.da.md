@@ -39,6 +39,7 @@ Klik på **+ Ny type** for at oprette en brugerdefineret korttype. Konfigurer:
 | **Ikon** | Google Material Symbol-ikonnavn |
 | **Farve** | Brandfarve for typen (bruges i lager, rapporter og diagrammer) |
 | **Kategori** | Det arkitekturlag, typen grupperes under — vælg en eksisterende kategori, eller skriv et nyt navn for at oprette en (se [Kategorier](#kategorier-arkitekturlag)) |
+| **ArchiMate-element** | Valgfrit: det ArchiMate-element, som kort af denne type tegnes som i ArchiMate-diagrammer (se [ArchiMate®-tilknytning](#archimate-mapping)) |
 | **Har hierarki** | Hvorvidt kort af denne type kan have forælder/barn-relationer |
 
 ### Redigering af en type
@@ -47,7 +48,7 @@ Klik på en hvilken som helst type for at åbne **Typedetaljepanelet**. Her kan 
 
 #### Typefarve { #type-color }
 
-Hver korttype — inklusive de indbyggede — har en farve, der kan tilpasses, og som bruges i inventaret, rapporter, afhængighedsvisninger og diagrammer. Det gør det muligt at tilpasse Turbo EA til organisationens visuelle konventioner (for eksempel TOGAF/ArchiMate-paletter: forretningselementer i gul/orange, applikationer i blå).
+Hver korttype — også de indbyggede — har en farve, der kan tilpasses, og som bruges i inventaret, rapporter, afhængighedsvisninger og diagrammer. Det lader dig afstemme Turbo EA efter din organisations visuelle konventioner. Hvis du vil farve alle tilknyttede korttyper efter deres ArchiMate®-lag i ét trin, så brug **Anvend ArchiMate-farver** (se [ArchiMate-farver](#archimate-colours)).
 
 - Vælg en farve med farveprøven i panelet. Der vises et hint, når den valgte farve har meget lav kontrast mod lyse eller mørke baggrunde.
 - Indbyggede typer viser en **nulstil**-knap ved siden af farveprøven, når farven afviger fra Turbo EA-standarden, så du altid kan vende tilbage til standardpaletten.
@@ -123,11 +124,29 @@ Panelet viser de fem **indbyggede faktorer** — **Beskrivelse**, **Livscyklus**
 
 Faktoren **Interessentroller** får sin vægt, når hver påkrævet rolle har en direkte tildelt indehaver med en aktiv og ikke udløbet konto. Kortets oversigt viser manglende roller, som kun påvirker denne faktor. Uden påkrævede roller er én tildeling til en rolle, der **Tæller med i datakvaliteten**, tilstrækkelig.
 
-En **scorens sammensætning**-bjælke øverst i panelet viser hver faktors andel af den maksimalt mulige score, så du med et blik kan se, hvilke faktorer der dominerer. I kortlayoutet på fanen **Generelt** viser hvert felt – og de indbyggede sektioner Beskrivelse, Livscyklus og Relationer – et lille mærke med sit aktuelle niveaunummer, så du kan se vægtningen uden at forlade fanen.
+En **scorens sammensætning**-bjælke under [godkendelseskravene](#approval-requirements) viser hver faktors andel af den maksimalt mulige score, så du med et blik kan se, hvilke faktorer der dominerer. I kortlayoutet på fanen **Generelt** viser hvert felt – og de indbyggede sektioner Beskrivelse, Livscyklus og Relationer – et lille mærke med sit aktuelle niveaunummer, så du kan se vægtningen uden at forlade fanen.
 
 Brugerne ser resultatet faktor for faktor på selve kortet: når man holder musen over datakvalitetsringen, vises de punkter, der ville hæve scoren mest, og et klik åbner den fulde opdeling (se [Kortdetaljer](../guide/card-details.md#kortets-sidehoved)).
 
 Ændring af en vigtighed genberegner straks scoren for alle eksisterende kort af den type. Nye felter er som standard *Normal* og tæller derfor med i scoren, så snart du tilføjer dem.
+
+#### Godkendelseskrav { #approval-requirements }
+
+Godkendere skal have tilladelse på kortet. En planlagt obligatorisk relation tæller; en afsluttet tæller kun, hvis kortet selv har nået End of Life. Et kort kan altid kun godkendes, når dets **obligatoriske relationer** og **obligatoriske tag-grupper** er på plads. To yderligere regler kan slås til pr. korttype, i blokken **Godkendelseskrav** øverst på fanen **Datakvalitet** i korttypeeditoren. Begge er **slået fra som standard**. Hver ændring gemmes, så snart den er foretaget — en kontakt, når du slår den til eller fra, minimumsscoren, når du forlader feltet eller trykker på Enter — så der er ingen knap **Gem** at trykke på.
+
+- **Påkrævede felter skal være udfyldt** — et kort kan ikke godkendes, så længe et af dets påkrævede felter er tomt. Påkrævet betyder feltets indstilling **Påkrævet** (se [Felter](#felter)); felter, der er skjult for kortets undertype, ja/nej-felter og skrivebeskyttede felter tæller aldrig. Et tomt påkrævet felt sætter allerede kortets datakvalitetsscore til **0**, så det fejler også ethvert minimum nedenfor.
+- **Mindste datakvalitet** — et kort kan ikke godkendes, så længe dets score ligger under den procentsats, du angiver i **Minimumsscore** (1–100), feltet der vises, når kontakten er slået til. Sammenligningen bruger scoren, som brugerne ser den på kortet, afrundet til en hel procent: med et minimum på 70 består et kort, der viser 70 %, mens et, der viser 69 %, ikke gør.
+
+Reglerne gælder **kun i det øjeblik, et kort godkendes**:
+
+- Kort, der allerede er godkendt, forbliver godkendt. At slå en regel til, hæve minimummet eller en score, der senere falder, tilbagekalder ingen godkendelse. Redigering af et godkendt kort ændrer det stadig til **Brudt** som hidtil, og det skal derefter opfylde reglerne for at blive godkendt igen.
+- Kravkontroller blokerer kun godkendelse. Afvisning eller tilbageførsel til kladde kræver stadig tilladelse til handlingen.
+- Den samme kontrol gælder overalt, hvor et kort kan godkendes: handlingen **Godkend** på kortet, godkendelse af flere kort med [Masseredigering](../guide/inventory.md#mass-edit), oprettelse af mange kort via API'et og [MCP-serveren](mcp.md). Når noget mangler, ser brugerne handlingen **Godkend** deaktiveret med en liste over det, der mangler, og hvert punkt fører dem derhen, hvor det udfyldes (se [Godkendelsesarbejdsproces](../guide/card-details.md#godkendelsesarbejdsproces)).
+
+**Valg mellem de to regler.** Brug **påkrævede felter** til de få ting, der skal være kendt, før nogen godkender — en ejer, en forretningskritikalitet, en hostingtype. Brug en **minimumsscore**, når det, der betyder noget, er at kortet er komplet samlet set, uden at insistere på et bestemt felt. De kan kombineres. Et minimum giver kun mening, hvis alle kort af typen kan nå det: et element, der ikke gælder for nogle kort, bør ikke tælle imod dem. Giv det vigtigheden *Ignorér* (se [Datakvalitetsscore](#datakvalitetsscore)), skjul feltet for de undertyper, det ikke passer til, eller markér en obligatorisk relation som ikke påkrævet for en undertype (se [Undertyper](#undertyper-sub-skabeloner)).
+
+!!! warning "Gør ikke et felt påkrævet, hvis ingen kan udfylde det manuelt"
+    Et felt, der ikke er skrivebeskyttet, men kun angives af en installeret udvidelse eller af PPM-modulet, kan ikke udfyldes fra kortet. Hvis et sådant felt er markeret som **Påkrævet**, mens **Påkrævede felter skal være udfyldt** er slået til, kan kort, hvor feltet stadig er tomt, ikke godkendes, før udvidelsen eller PPM udfylder det. Lad sådanne felter være valgfrie.
 
 #### Undertyper (sub-skabeloner)
 
@@ -303,7 +322,7 @@ Klik på **+ Ny relationstype** for at oprette en relation, eller klik på en ek
 
 Hver relationsrække har desuden kontakterne **Synlig** og **Obligatorisk** for *hver* af sine to ender, navngivet efter den korttype de gælder: Synlig afgør, om relationen vises på den types kortdetaljeside, Obligatorisk om den skal udfyldes. En relationstype, hvis to ender er samme korttype, får ét sæt kontakter pr. retning, så den indgående side kan konfigureres separat fra den udgående.
 
-Slå **Spor livscyklus** til på relationstypens række i listen eller i dens oprettelses- eller redigeringsdialog — også indbyggede typer — for at give relationer af den type deres egen livscyklus — de fem faser fra kortets livscyklus — så en relation kan være planlagt, aktiv eller afsluttet uafhængigt af de to kort, den forbinder. I kortets detaljer sætter eller rydder et ur på hver relation af den type dens datoer. Sådan modellerer du for eksempel den samme applikation, som flere organisationer bruger fra forskellige datoer: én relation pr. organisation, hver med sin egen periode. En relation, der er planlagt eller afsluttet, tæller ikke længere med i rapporter, flag, beregnede felter og datakvalitetsscoren, men står stadig på kortet (se [Hvornår en relation gælder](../guide/card-details.md#when-a-relation-applies)). Kontakten sidder på hver række i relationslisten — fanen **Relationer** og en korttypes egen Relationer-fane — efter kontakterne Synlig og Obligatorisk, så du kan se, hvilke typer der sporer den, og ændre den uden at åbne dialogen. Det er én indstilling for hele relationstypen: begge rækker for en type, hvis to ender er den samme korttype, viser og ændrer den samme værdi. Kontakten afgør kun, om livscyklussen kan redigeres på kortet: datoer, en relation allerede har — fra en import, API'et eller en udvidelse — vises og tælles uanset, og når den slås fra, slettes ingen datoer. Et kortpar har én relation pr. relationstype, så hver relation har én enkelt periode. Ændringen af kontakten logges i sikkerheds- og adminloggen.
+Slå **Spor livscyklus** til på relationstypens række i listen eller i dens oprettelses- eller redigeringsdialog — også indbyggede typer — for at give relationer af den type deres egen livscyklus — de fem faser fra kortets livscyklus — så en relation kan være planlagt, aktiv eller afsluttet uafhængigt af de to kort, den forbinder. I kortets detaljer sætter eller rydder et ur på hver relation af den type dens datoer. Sådan modellerer du for eksempel den samme applikation, som flere organisationer bruger fra forskellige datoer: én relation pr. organisation, hver med sin egen periode. En relation, der er planlagt eller afsluttet, tæller ikke længere med i rapporter, flag og beregnede felter, men står stadig på kortet; en planlagt relation opfylder stadig en obligatorisk relation (og tæller derfor med i datakvalitetsscoren), en afsluttet først når kortet selv har nået sit Udløb (se [Hvornår en relation gælder](../guide/card-details.md#when-a-relation-applies)). Kontakten sidder på hver række i relationslisten — fanen **Relationer** og en korttypes egen Relationer-fane — efter kontakterne Synlig og Obligatorisk, så du kan se, hvilke typer der sporer den, og ændre den uden at åbne dialogen. Det er én indstilling for hele relationstypen: begge rækker for en type, hvis to ender er den samme korttype, viser og ændrer den samme værdi. Kontakten afgør kun, om livscyklussen kan redigeres på kortet: datoer, en relation allerede har — fra en import, API'et eller en udvidelse — vises og tælles uanset, og når den slås fra, slettes ingen datoer. Et kortpar har én relation pr. relationstype, så hver relation har én enkelt periode. Ændringen af kontakten logges i sikkerheds- og adminloggen.
 
 ![Relationsliste med kontakten Spor livscyklus på en relationstype](../assets/img/da/104_admin_relation_track_lifecycle.png)
 
@@ -342,7 +361,7 @@ Indbyggede værdier (Ejer, Bruger, Interessent, flowretningsværdierne …) er *
 
 ## ArchiMate-mapping { #archimate-mapping }
 
-For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kort, knytter metamodellen korttyper og relationstyper til ArchiMate 3-begreber.
+Vælg en profil for hver mapping. **3.2** styrer [native Studio-diagrammer](../guide/archimate.md), **4.0** styrer [Draw.io-notation](../guide/diagrams.md#archimate-notation). Ændring af én profil bevarer den anden. Afhængighedsrapporten og kortet bruger den profil, der er valgt til visningen.
 
 **Korttyper og undertyper** mappes under **Architecture Studio → Kortmapping**, via [Enterprise Objects](../guide/archimate.md#enterprise-objects). En korttype kan mappes til flere elementer. En mapping kan gælde for hele korttypen eller for én undertype; et kort af en undertype kan knyttes til elementerne i begge. En mapping til et brugerdefineret eller skjult Enterprise Object tæller ikke, når et kort knyttes. Det ældre felt `archimate_type` vises stadig på korttyper i metamodel-API'et (`/metamodel/types`), men intet læser det, og en skrivning ignorerer det.
 
@@ -354,13 +373,13 @@ Når ArchiMate-modulet er aktiveret, kan metamodeladministratorer også vælge f
 
 ![Samme standard i kortmapping](../assets/img/da/archimate_shared_card_mapping.png)
 
-**Kortmapping** og **Viewpoint-katalog** deler en versionsvælger i Architecture Studio. Når du forlader Studio, nulstilles den til **3.2**. Vælg **4.0** for at kontrollere tilgængeligheden. Kataloget er endnu ikke klar, så du kan ikke ændre former, mappinger eller viewpoints for 4.0. Under **Korttyper** kan du stadig redigere andre felter. Vælg **Tilbage til 3.2** for at se dine eksisterende indstillinger.
+**Kortmapping** og **Viewpoint-katalog** i Studio bruger det native 3.2-katalog. Studio 4.0-forhåndsvisningen redigerer ikke native modeller. Brug **Korttyper** til at sætte Draw.io 4.0-elementet for en type eller tilsidesætte det for en undertype. Rydning af tilsidesættelsen gendanner typens mapping.
 
 ![ArchiMate 4.0](../assets/img/da/archimate_catalog_preview.png)
 
 Hvis skift af version eller fane vil skjule ikke-gemte ArchiMate-ændringer, skal du vælge **Fortsæt redigering** for at afslutte dem. **Kassér og skift** kasserer kun den berørte ArchiMate-klade. Andre formularfelter bevarer deres værdier.
 
-**Relationstyper** bærer selv deres mapping. Rediger den under **Relationer → Relationstyper** i relationstypens redigeringsdialog:
+**Relationstyper.** Vælg version under **Relationer → Relationstyper**, før relation eller retning ændres. For 4.0 bruges Draw.io-relation, vending og Access-tilstand. En relation kan løbe modsat inventarets verbum uden at ændre inventaret. Følgende felter gælder 3.2:
 
 | Felt i dialogen | API-felt | Betydning |
 |----|-------|---------|
@@ -368,7 +387,11 @@ Hvis skift af version eller fane vil skjule ikke-gemte ArchiMate-ændringer, ska
 | **ArchiMate-retning er omvendt (mål → kilde)** | `archimate_reversed` | Når det er sat, går ArchiMate-relationen fra målkortet til kildekortet; så «Organisation *bruger* Applikation» er et *Serving* fra applikationen til organisationen |
 | **Adgangstype** | `archimate_access` | Kun for `Access`: `Access`, `Read`, `Write`, `ReadWrite` eller `crud` (følger relationens egne Create/Read/Update/Delete-flag) |
 
-Element- og relationsnavnene er dem fra Open Groups udvekslingsformat. Standardværdierne kommer fra seed; de fulde standardtabeller findes i [Mappingen](../guide/archimate.md#mapping).
+For **Access** i 3.2 er endepunkterne faste. Læsning peger mod det aktive element, skrivning mod dataobjektet og ReadWrite begge veje. Generisk Access har ingen pilespidser. CRUD udleder tilstanden af hver gemt relation.
+
+### ArchiMate-farver { #archimate-colours }
+
+Forhåndsvis og bekræft de foreslåede korttypefarver før anvendelse. Typefarven deles i inventaret. Valg af mapping ændrer ikke i sig selv kortenes farver. Hvis en farve ændres under forhåndsvisningen, skal du opdatere før bekræftelse.
 
 <div id="omkostningsposter" markdown="1">
 

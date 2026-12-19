@@ -629,7 +629,9 @@ async def seed_viewpoints(db: AsyncSession) -> None:
     # ponytail: plain existing-rows check, not a durable marker -- revisit if
     # a later task adds an editor that lets an admin delete one of these rows.
     """
-    existing_result = await db.execute(select(ArchimateViewpoint.key))
+    existing_result = await db.execute(
+        select(ArchimateViewpoint.key).where(ArchimateViewpoint.archimate_version == "3.2")
+    )
     existing_keys = set(existing_result.scalars().all())
 
     for sort_order, vp in enumerate(_VIEWPOINT_DEFS):
@@ -660,7 +662,7 @@ async def seed_viewpoints(db: AsyncSession) -> None:
             ArchimateViewpointTabCard.viewpoint_key,
             ArchimateViewpointTabCard.tab_key,
             ArchimateViewpointTabCard.card_type_key,
-        )
+        ).where(ArchimateViewpointTabCard.archimate_version == "3.2")
     )
     existing_triples = {tuple(row) for row in existing_tc_result.all()}
 

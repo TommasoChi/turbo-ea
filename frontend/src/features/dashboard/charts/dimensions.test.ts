@@ -1,3 +1,4 @@
+import { calendarMonthName, calendarWeekdayName } from "./dimensions";
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import { fieldLabel, typeLabel } from "@/hooks/useResolveLabel";
@@ -267,5 +268,14 @@ describe("dimensionResolver — per side and new dimensions", () => {
   it("keeps the search over every type when no type is known", () => {
     expect(dimensionResolver("field:businessCriticality", {}, deps).label("missionCritical")).toBe("Mission Critical");
     expect(APPLICATION_TYPE.key).toBe("Application");
+  });
+});
+
+
+describe("calendar names", () => {
+  it("keeps day and month names fixed in UTC", () => {
+    expect(calendarMonthName("en", 0)).toBe("Jan");
+    expect(calendarWeekdayName("en", 0)).toBe("Sun");
+    expect(calendarWeekdayName("en", 1)).toBe("Mon");
   });
 });

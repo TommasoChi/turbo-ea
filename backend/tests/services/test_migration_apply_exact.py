@@ -48,7 +48,8 @@ def zero(**over) -> dict[str, int]:
 
 @pytest.fixture
 async def env(db):
-    await create_role(db, key="member", label="Member")
+    await create_role(db, key="viewer", label="Viewer", permissions={})
+    await create_role(db, key="member", label="Member", permissions={})
     await create_card_type(db, key="Application", label="Application", has_hierarchy=True)
     await create_card_type(db, key="ITComponent", label="IT Component")
     await create_relation_type(db, key="app_to_itc", label="runs on", reverse_label="hosts")
@@ -1581,7 +1582,7 @@ async def test_a_custom_relation_type_needs_both_ends(db, env):
 # ── users and stakeholders ──────────────────────────────────────────────────
 
 
-async def test_users_land_deactivated_members_and_are_mapped(db, env):
+async def test_users_land_deactivated_viewers_and_are_mapped(db, env):
     existing = await create_user(db, email="known@test.com")
     new = await stage(db, env, "user", "new@x.com", data={"email": "new@x.com"})
     named = await stage(
@@ -1599,7 +1600,7 @@ async def test_users_land_deactivated_members_and_are_mapped(db, env):
     created = users["new@x.com"]
     assert (created.display_name, created.role, created.is_active, created.auth_provider) == (
         "new@x.com",
-        "member",
+        "viewer",
         False,
         "local",
     )
@@ -1607,6 +1608,7 @@ async def test_users_land_deactivated_members_and_are_mapped(db, env):
     mapped = await identities(db, "user")
     assert mapped[("new@x.com", "inmem")].target_id == new.target_id == created.id
     assert mapped[("s@x.com", "inmem")].target_id == named.target_id
+    assert users["known@test.com"].role == "admin"
     assert mapped[("known@test.com", "inmem")].target_id == existing.id
     assert [s.status for s in (new, named, known, bad)] == ["applied"] * 4
     assert (broken.status, broken.error_message) == ("error", "'email'")
@@ -2991,3 +2993,27 @@ async def test_relation_preflight_sanitizes_attributes_before_authorizing_stored
     assert exc.value.status_code == 403
     assert calls == [(APPLICATION_RELATION, {"note": "incoming"})]
     assert relation.attributes == {"note": "stored"}
+
+
+@pytest.mark.parametrize("configured", [True, False])
+async def test_import_only_links_users_with_a_resolved_role(db, env, configured):
+    from app.models.role import Role
+
+    await db.execute(update(Role).where(Role.key == "viewer").values(is_archived=True))
+    if configured:
+        await create_role(db, key="architect", permissions={}, is_default=True)
+    email = "new@example.com"
+    row = await stage(db, env, "user", email, data={"email": email})
+    counts = await ap._apply_user_pass(db, env.m, env.admin)
+    created = await db.scalar(select(User).filter_by(email=email))
+    if configured:
+        assert counts == zero(created=1)
+        assert (created.role, created.is_active, created.auth_provider) == (
+            "architect",
+            False,
+            "local",
+        )
+    else:
+        assert counts == zero(errors=1)
+        assert row.status == "error" and "role" in row.error_message
+        assert created is None and row.target_id is None and not await identities(db, "user")

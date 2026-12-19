@@ -58,8 +58,14 @@ Unterhalb der Kacheln zeigt das Dashboard «Übersicht»:
 - **Nach Typ durchsuchen**: Jeder Kartentyp mit seiner Anzahl — ein Klick öffnet das [Inventar](inventory.md), vorgefiltert nach diesem Typ
 - **Letzte Aktivitäten**: Ein Feed der neuesten Änderungen — wer hat was wann bearbeitet
 - **Rangliste der Datenqualität**: Die Personen, die ihre Karten vollständig pflegen (siehe unten)
+- **Datenqualität nach Kartentyp**: Ein Radar der durchschnittlichen Datenqualität jedes Kartentyps, damit die schwächsten Typen auffallen
+- **Anwendungen nach TIME-Modell**: Ein Ring der Anwendungen nach ihrer TIME-Klassifizierung (Tolerate, Invest, Migrate, Eliminate) — ein Klick auf ein Segment öffnet diese Anwendungen im Inventar
+
+Bestehende Installationen behalten ihr Übersichtslayout. Fügen Sie die letzten beiden Widgets über **Widget hinzufügen** hinzu oder wählen Sie **Auf Standard zurücksetzen** (siehe [Dashboards verwalten](#managing-dashboards)). Anwendungen nach TIME-Modell entfällt, wenn der Anwendungstyp oder sein TIME-Feld nicht mehr vorhanden ist.
 
 **Letzte Aktivitäten** listet auch, was mit Entscheidungen und Statements of Architecture Work geschieht — eine Entscheidung erstellt oder mit einer Karte verknüpft, Unterschriften angefordert, unterzeichnet, zurückgerufen oder abgelehnt, ein Kommentar gepostet —, und zwar für Leser, die sie öffnen dürfen: Entscheidungsereignisse erfordern `adr.view`, SoAW-Ereignisse `soaw.view`. Prüfungsereignisse werden ab Version 2.200.0 aufbewahrt; frühere wurden nie gespeichert.
+
+Die jüngste Aktivität verlinkt [Diagramme](diagrams.md), die Sie öffnen dürfen. Sie verwendet den aktuellen Namen und überspringt gelöschte oder unzugängliche Diagramme. Ein natives ArchiMate-Diagramm erscheint nur, wenn Sie das gesamte Modell sehen dürfen.
 
 Ein Klick auf einen Balken oder ein Segment eines Diagramms öffnet, was dahintersteht: das [Inventar](inventory.md), gefiltert auf diese Karten, bei einem Kartentyp oder einem Genehmigungsstatus, den Lebenszyklusbericht bei einer Lebenszyklusphase, den Datenqualitätsbericht bei einer Vollständigkeitsstufe.
 
@@ -175,8 +181,14 @@ Neben einem Genehmigungsstatus und einer Lebenszyklusphase kann ein Diagramm ode
 |----------|---------------|
 | **Balken** / **Säulen** | Gruppen vergleichen, horizontal oder vertikal |
 | **Gestapelte Säulen** | Zwei Dimensionen als gestapelte Balken mit Legende — Kartentyp nach Lebenszyklusphase, Fähigkeitsebene nach Genehmigungsstatus |
+| **Gestapelte Balken** | Die horizontale Form gestapelter Säulen, für zwei Dimensionen, deren erste lange Namen hat — Anwendungen pro Organisation nach Lebenszyklusphase |
 | **Linie** | Einen Verlauf über die Zeit, etwa pro Monat erstellte Karten |
+| **Fläche** | Eine Linie mit gefüllter Fläche darunter — ein Verlauf über die Zeit, auch der Verlauf einer KPI |
 | **Kreis** / **Ring** | Anteile an einem Ganzen |
+| **Radar** | Mehrere Kategorien auf einer Form verglichen — die durchschnittliche Datenqualität jedes Kartentyps; mit einer zweiten Dimension eine Form pro Wert (siehe unten) |
+| **Blasen** | Die Karten eines Typs, platziert auf zwei Kennzahlen, mit einer optionalen dritten für die Größe jeder Blase (siehe unten) |
+| **Kalender-Heatmap** | Wie viele Karten an jedem Tag der letzten drei Monate geändert wurden (siehe unten) |
+| **Karte** | Wo sich Karten befinden: ein Punkt pro Stadt oder Land, gelesen aus einem Standortfeld – Organisationen nach Mitarbeiterzahl bemessen, jeweils eine Division (siehe unten) |
 | **Tachometer** | Eine Rate gegenüber einem Ziel: ein Anteil (die genehmigten Anwendungen), die durchschnittliche Datenqualität, ein Prozentfeld oder ein Compliance-Wert auf einer Skala von 0–100, oder eine Anzahl bzw. Summe gegenüber einem **Ziel**. Zwei Schwellenwerte (**Warnung ab**, **Gut ab**) teilen die Skala in rote, gelbe und grüne Bereiche, umgekehrt, wenn ein Anstieg schlecht ist; zwei vorgefertigte Tachometer, **Datenqualität** und **Genehmigte Anwendungen**, stehen im Katalog bereit |
 | **Heatmap** | Zwei Dimensionen gleichzeitig — zum Beispiel Lebenszyklusphase gegen Genehmigungsstatus; **Werte im Diagramm anzeigen** gibt den Wert in jeder Zelle aus |
 | **Treemap** | Anteile bei vielen Gruppen; **Werte im Diagramm anzeigen** gibt den Wert auf jeder Kachel aus |
@@ -184,11 +196,43 @@ Neben einem Genehmigungsstatus und einer Lebenszyklusphase kann ein Diagramm ode
 
 Ein Sankey nimmt einen Beziehungstyp und gruppiert **jedes Ende** für sich: nach Kartentyp, Untertyp, Genehmigungsstatus, Lebenszyklusphase, Datenqualität, einem Feld des Typs dieses Endes oder den **Karten selbst** — Organisation → Anwendung zeigt, welche Organisationen welche Anwendungen nutzen, wobei die zwanzig größten Karten an jedem Ende erhalten bleiben und der Rest unter *Sonstige* zusammengefasst wird; das Widget weist dann unter dem Diagramm darauf hin, und **Angezeigte Kategorien (höchstens)** hebt die Grenze an. Ein Klick auf einen Kartenknoten öffnet die Karte.
 
-Diagramme können auch einen Modulbericht darstellen: Risiken nach Stufe oder Status, Compliance-Scores nach Regulierung, Terminplan-Status im PML und BPM-Reifegrad stehen im Katalog, wenn das Modul aktiviert ist und Sie dessen Berechtigung besitzen. Tags können noch nicht als Dimension oder Filter verwendet werden.
+Ein **Radar** zeichnet eine Form über die Werte seiner Dimension auf einer gemeinsamen Skala (0–100 bei einem Prozentwert). **Dann nach** ist optional: Mit einer zweiten Dimension zeichnet es eine Form pro Wert davon, höchstens die sechs größten, jeweils in eigener Farbe mit Legende. Bei weniger als drei Kategorien wird es stattdessen als Balken gezeichnet — ein Radar über zwei Dimensionen als gestapelte Balken. Ein Klick auf ein Radar öffnet nichts.
 
-Vier vorgefertigte Diagramme stehen in der Familie **Diagramme** des Katalogs, jeweils angeboten, wenn Ihr Metamodell die nötigen Bausteine enthält: **Anwendungen pro Organisation**, **Lebensende-Kalender**, **Veraltete Karten nach Typ** und das Sankey **Organisation → Anwendung**.
+Kostenkennzahlen erfordern Zugriff auf Portfoliokosten und auf die Kosten jeder einbezogenen Karte. Der Geschäftsjahrfilter wählt berechtigte Karten aus. Für Initiativen verwenden Diagramme gespeichertes Budget und Ist-Werte, einschließlich null.
 
-Aktivieren Sie den Klick-Durchgriff, damit Leser das [Inventar](inventory.md) oder den Bericht hinter einem Balken oder Segment öffnen können (Balken-, Säulen-, gestapelte Säulen-, Linien-, Kreis-, Ring- und Treemap-Diagramme sowie die Kartenknoten eines Sankey). **Werte im Diagramm anzeigen** gibt den Wert auf jedem Balken, jeder Säule, Kachel oder Zelle aus (Balken-, Säulen-, gestapelte Säulen-, Treemap- und Heatmap-Diagramme). Eine Vorschau im Dialog zeigt das Diagramm so, wie es erscheinen wird.
+Ein **Blasen**diagramm zeigt jede Karte des gewählten **Kartentyps** als eine Blase, daher ist der Kartentyp erforderlich:
+
+- **Horizontale Achse (X)** und **Vertikale Achse (Y)**: die beiden Kennzahlen, die die Blase platzieren — ein Zahl-, Kosten- oder Prozentfeld, die Anzahl der Beziehungen eines Typs oder der Datenqualitätswert. Eine Karte ohne Wert für eine von beiden wird ausgelassen.
+- **Blasengröße** (optional): eine dritte Kennzahl; größere Werte ergeben größere Blasen. Ohne Angabe sind alle Blasen gleich groß.
+- **Einfärben nach** (optional): ein Wert, den jede Karte genau einmal hat — Untertyp, Genehmigungsstatus, Lebenszyklusphase, Datenqualität, EOL-Abdeckung oder ein Einfachauswahlfeld — mit Legende.
+- **Angezeigte Blasen (höchstens)**: Die Karten mit den größten Werten bleiben erhalten, standardmäßig 100 und bis zu 500 — nach Größe, wenn es eine Größenkennzahl gibt, sonst nach der horizontalen Kennzahl; das Widget nennt, wie viele weitere nicht angezeigt werden.
+
+Gestrichelte Linien markieren die Mitte jeder Achse (50 bei einem Prozentwert) und teilen das Diagramm in vier Quadranten — technische gegen funktionale Eignung, Kosten gegen Datenqualität. Beim Überfahren einer Blase erscheinen die Karte und ihre Werte; ist der Klick-Durchgriff aktiv, öffnet ein Klick die Karte. Die Filter des Diagramms grenzen die Karten wie bei jedem Diagramm ein. Eine Kostenkennzahl wird nur Benutzern angeboten, die Kosten sehen dürfen, und zählt nur Karten, die im aktuellen Geschäftsjahr aktiv sind, wie jedes Kostendiagramm.
+
+Eine **Kalender-Heatmap** hat eine Zelle pro Tag der letzten 92 Tage, schattiert danach, wie viele verschiedene Karten an diesem Tag geändert wurden; die Beschriftung darunter nennt die Zahl der im gesamten Zeitraum geänderten Karten. Sie wird aus dem Änderungsverlauf gezählt, sodass eine an drei verschiedenen Tagen bearbeitete Karte an jedem davon zählt. Als Änderung gilt, dass die Karte selbst erstellt, bearbeitet, archiviert oder wiederhergestellt wird, ihr Genehmigungsstatus, ihre Beziehungen, Tags, Stakeholder oder Dokumente; ein Kommentar, eine Aufgabe oder eine zur Karte versendete Umfrage zählt nicht. Ihre einzige Einstellung ist ein optionaler **Kartentyp**; sie zeigt nur Karten, die Sie sehen dürfen, und ein Klick auf einen Tag öffnet nichts. Die Tage werden in UTC gezählt.
+
+Eine **Karte** platziert die Karten eines **Kartentyps** auf einer Weltkarte, ein Punkt pro Ort, gelesen aus einem Textfeld der Karte:
+
+- **Standortfeld**: das Textfeld mit dem Standort jeder Karte, geschrieben als **Stadt, Land** – `Munich, Germany`, `Chicago, USA`. Ein Land allein (`Germany`), oder ein ausgeschriebenes Land hinter einem Ort, den die Liste nicht kennt (`Flaach, Switzerland`), setzt die Karte auf dieses Land, blasser dargestellt; ein Standort mit mehreren Städten (`Munich & Berlin, Germany`) verwendet die erste. Ein US-Bundesstaat, eine kanadische Provinz, ein australischer Bundesstaat oder eine britische Landesteil-Nation kann für das Land stehen (`Austin, TX`, `London, Ontario`, `Perth, Scotland`); kann der letzte Teil zwei Länder meinen (`CA` ist Kanada und Kalifornien), entscheidet die Stadt, und liegt sie in keinem von beiden, wird die Karte nicht platziert. Ein zwei- oder dreistelliger Code, den die Stadt nicht bestätigt, wird beiseitegelegt und nicht als Land gelesen, denn ein Kanton, Land oder eine Provinz teilt seine Buchstaben oft mit einem Land: `Genève, GE` ist Genf, nicht Georgien, und `Milano, MI` ist Mailand. Aus demselben Grund platziert ein Code hinter einem Ort, den die Liste nicht kennt, nichts (`Satigny, GE`, `Smalltown, US`): Die Karte wird als nicht platziert gezählt, bis das Land ausgeschrieben ist. `St.` wird als *Saint* oder *Sankt* gelesen (`St. Gallen`), und das chinesische, japanische und arabische Komma trennt die Teile wie das lateinische. Ein Platzhalter wie `NA` oder `APAC` oder ein Text mit mehr als 200 Zeichen wird nicht platziert. Orte werden offline mit einer mitgelieferten Liste der Städte der Welt ab 15.000 Einwohnern und aller Länder abgeglichen, auf Englisch und in gängigen lokalen Schreibweisen (`München`, `Köln`); eine Karte funktioniert daher ohne Internetverbindung, und nichts wird nach außen gesendet. Die Positionen der Städte stammen von [GeoNames](https://www.geonames.org/) und stehen unter CC BY 4.0. Nur Kartentypen mit einem Textfeld lassen sich darstellen.
+- **Punktgröße** (optional) verwendet eine Zahl, Kosten oder einen Prozentsatz. Ein lokales Elternelement trägt nur bei, wenn kein Nachfahre sowohl einen Ort als auch einen verwendbaren Wert hat. Meldet eine Abteilung 100 Personen und nur ein Kind mit 60 ist platzierbar, zeigt die Karte 60. Die übrigen 40 werden nicht geschätzt. Der Zählmodus umfasst alle geeigneten platzierten Karten.
+- **Nur unterhalb** (optional) beschränkt die Karte auf eine ausgewählte Karte und ihre Nachfahren. Wählen Sie den Zweig im eingerückten Baum. Wird der gespeicherte Pfad durch Verschiebung, Umbenennung oder Zugriffsänderung unzugänglich, verbirgt die Karte Pfad und Ergebnisse und erweitert die Suche niemals auf die gesamte Hierarchie. Berechtigte Bearbeiter können den Zweig erneut auswählen.
+
+Die Karte verwendet mitgelieferte Orte und eine lokale Weltkarte. Ohne Zugriff auf einen gespeicherten Zweig wird die Suche nicht auf die ganze Hierarchie erweitert. Die Weltkarte zoomt passend auf ihre Punkte; mit Ziehen verschieben Sie sie. Das Mausrad scrollt weiterhin das Dashboard und zoomt die Karte nicht. Beim Überfahren eines Punkts erscheinen der Ort, seine Größe und die dortigen Karten; ist der Klick-Durchgriff aktiv, öffnet ein Klick auf einen Punkt mit nur einer Karte diese. Unter der Weltkarte zählt das Widget die Karten, die es nicht platzieren konnte – fahren Sie über die Zahl, um die nicht erkannten Standorte zu sehen – sowie die Karten ganz ohne Standort. Die Filter des Diagramms schränken die Karten ein wie bei jedem Diagramm, und eine Kostengröße zählt nur die Karten, die im aktuellen Geschäftsjahr aktiv sind.
+
+Diagramme können auch einen Modulbericht darstellen: Risiken nach Stufe oder Status, Compliance-Scores nach Regulierung, Terminplan-Status im PPM und BPM-Reifegrad stehen im Katalog, wenn das Modul aktiviert ist und Sie dessen Berechtigung besitzen. Ein Modulbericht kann als jedes Diagramm mit einer Dimension dargestellt werden, auch als Radar und Fläche, aber nicht als Heatmap, gestapeltes Diagramm, Sankey, Blasen-, Kalender-Heatmap oder Karte. Tags können noch nicht als Dimension oder Filter verwendet werden.
+
+Vorgefertigte Diagramme stehen in der Familie **Diagramme** des Katalogs, jeweils angeboten, wenn Ihr Metamodell die nötigen Bausteine enthält:
+
+- **Anwendungen pro Organisation**, **Lebensende-Kalender**, **Veraltete Karten nach Typ** und das Sankey **Organisation → Anwendung**
+- **Anwendungen nach TIME-Modell**: ein Ring der Anwendungen nach TIME-Modell — angeboten, wenn der Typ Anwendung sein Feld TIME-Modell hat
+- **Funktionale vs. technische Eignung**: eine Heatmap der technischen gegen die funktionale Eignung der Anwendungen, mit der Anzahl in jeder Zelle — angeboten, wenn der Typ Anwendung beide Felder hat
+- **Datenqualität nach Kartentyp**: das Radar des Übersichts-Dashboards
+- **Karten pro Tag aktualisiert**: eine Kalender-Heatmap aller Kartentypen
+- **Organisationen auf einer Karte**: jede Organisation nach ihrem Standort platziert, nach Mitarbeiterzahl bemessen – angeboten, wenn der Organisationstyp ein Textfeld **location** (und für die Größe ein Zahlenfeld **headCount**) hat
+
+Aktivieren Sie den Klick-Durchgriff, damit Leser das [Inventar](inventory.md) oder den Bericht hinter einem Balken oder Segment öffnen können (Balken-, Säulen-, gestapelte Säulen-, gestapelte Balken-, Linien-, Flächen-, Kreis-, Ring- und Treemap-Diagramme, die Kartenknoten eines Sankey und die Blasen eines Blasendiagramms und die Einzelkarten-Punkte einer Karte). **Werte im Diagramm anzeigen** gibt den Wert auf jedem Balken, jeder Säule, Kachel oder Zelle aus (Balken-, Säulen-, gestapelte Säulen-, gestapelte Balken-, Treemap- und Heatmap-Diagramme). Eine Vorschau im Dialog zeigt das Diagramm so, wie es erscheinen wird.
+
+<a id="managing-dashboards"></a>
 
 ### Dashboards verwalten
 
@@ -204,6 +248,6 @@ Das Menü **⋮** neben den Tabs wirkt auf das aktuelle Dashboard:
 | **Auf Standard zurücksetzen** | Nur integrierte Dashboards: stellt die Widgets und das Layout wieder her, die Turbo EA mitliefert — und beim Admin-Dashboard die Rollen, die sein Zugriff auflistet |
 | **Löschen** | Nur benutzerdefinierte Dashboards: löscht das Dashboard für alle |
 
-Ein Upgrade von Turbo EA überschreibt nie ein von Ihnen geändertes Dashboard. Wenn ein Release ein integriertes Dashboard verbessert, bringt **Auf Standard zurücksetzen** die neue Version ein.
+Ein Upgrade von Turbo EA überschreibt nie ein von Ihnen geändertes Dashboard. Wenn ein Release ein integriertes Dashboard verbessert, bringt **Auf Standard zurücksetzen** die neue Version ein. Ein Standard-Widget, das auf einem Kartentyp oder Feld beruht, das Ihr Metamodell nicht mehr hat — Anwendungen nach TIME-Modell ohne das Feld TIME-Modell des Typs Anwendung —, bleibt beim Zurücksetzen außen vor.
 
 Jede Änderung an einem Dashboard — erstellt, bearbeitet, dupliziert, zurückgesetzt oder gelöscht, einschließlich der hinzugefügten oder entfernten Widgets — wird im [Audit-Log](../admin/audit-log.md#administrative-actions) aufgezeichnet. Dashboards werden bei einem [Workspace-Transfer](../admin/workspace-transfer.md) mitgenommen.

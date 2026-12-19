@@ -1503,7 +1503,9 @@ async def test_the_users_pass_maps_created_and_matched_users_even_in_a_dry_run(d
     from app.services.workspace_io import applier
     from app.services.workspace_io import remap as rm
     from app.services.workspace_io.bundle import WorkspaceBundle
+    from tests.conftest import create_role
 
+    await create_role(db, key="viewer", label="Viewer")
     known = await create_user(db, email="known@test.com")
     old_known, old_new = str(uuid.uuid4()), str(uuid.uuid4())
     rows = [

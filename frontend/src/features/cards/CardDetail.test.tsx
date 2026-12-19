@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import CardDetail from "./CardDetail";
 import { installIntersectionObserver } from "@/test/dom";
-import { alpha, createTheme } from "@mui/material/styles";
+import { alpha, createTheme, getContrastRatio, ThemeProvider } from "@mui/material/styles";
+import { readableTypeColor } from "@/lib/color";
+import { CARD_TYPE_COLORS } from "@/theme/tokens";
+import { buildTheme } from "@/theme";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -273,6 +276,59 @@ describe("CardDetail", () => {
     });
   });
 
+  it.each([
+    ["light", CARD_TYPE_COLORS.Organization],
+    ["dark", CARD_TYPE_COLORS.Organization],
+    ["light", CARD_TYPE_COLORS.BusinessProcess],
+    ["dark", CARD_TYPE_COLORS.BusinessProcess],
+  ] as const)("keeps type text above 4.5:1 on %s paper for %s", async (mode, color) => {
+    const theme = buildTheme(mode);
+    const type = { ...APPLICATION_TYPE, color };
+    vi.mocked(useMetamodel).mockReturnValue({
+      types: [type],
+      relationTypes: [],
+      loading: false,
+      getType: () => type,
+      getRelationsForType: () => [],
+      invalidateCache: vi.fn(),
+    } as unknown as ReturnType<typeof useMetamodel>);
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(path.includes("/my-permissions") ? mockPerms : mockCard),
+    );
+    render(
+      <ThemeProvider theme={theme}>
+        <MemoryRouter initialEntries={["/cards/card-1"]}>
+          <Routes>
+            <Route path="/cards/:id" element={<CardDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+    const ink = getComputedStyle(await screen.findByText("Application")).color;
+    expect(getContrastRatio(ink, theme.palette.background.paper)).toBeGreaterThanOrEqual(4.5);
+    expect(type.color).toBe(color);
+  });
+
+  it("uses readable type text on dark paper without changing the configured colour", async () => {
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(path.includes("/my-permissions") ? mockPerms : mockCard),
+    );
+    const original = APPLICATION_TYPE.color;
+    render(
+      <ThemeProvider theme={createTheme({ palette: { mode: "dark" } })}>
+        <MemoryRouter initialEntries={["/cards/card-1"]}>
+          <Routes>
+            <Route path="/cards/:id" element={<CardDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText("Application")).toHaveStyle({
+      color: readableTypeColor(original, true),
+    });
+    expect(APPLICATION_TYPE.color).toBe(original);
+  });
+
   it("renders card name and type label", async () => {
     vi.mocked(api.get).mockImplementation((path: string) => {
       if (path.includes("/my-permissions")) return Promise.resolve(mockPerms);
@@ -456,7 +512,7 @@ describe("CardDetail", () => {
   it("renders approval status badge as interactive chip when user has permission", async () => {
     vi.mocked(api.get).mockImplementation((path: string) => {
       if (path.includes("/my-permissions")) return Promise.resolve(mockPerms);
-      return Promise.resolve(mockCard);
+      return Promise.resolve({ ...mockCard, approval_actions: ["approve"] });
     });
 
     renderCardDetail();

@@ -79,6 +79,7 @@ import {
   relationLifecycleState,
   todayLifecycleMs,
 } from "@/lib/relationLifecycle";
+import { isRetiredByDate, type Lifecycle } from "@/lib/lifecycleAtDate";
 import { RelationLifecyclePopover, RelationPhaseChip } from "./RelationLifecycleControls";
 import { useTrackOwnCardWrite } from "@/features/cards/ownCardWrite";
 import { relationListSignature, useReportLiveList } from "@/features/cards/liveListChange";
@@ -189,10 +190,41 @@ function RelationAttrsPopover({
 }
 
 /* ── Relation Group ─────────────────────────────────────────── */
+type RequiredSides = { source: boolean; target: boolean };
+
+// Imported timestamps keep their written calendar day, as in parse_lifecycle_date.
+function retiredForRequirement(lifecycle: Lifecycle | null, todayMs: number) {
+  const end = lifecycle?.endOfLife;
+  if (typeof end !== "string" || Number.isNaN(Date.parse(end))) return false;
+  return isRetiredByDate({ endOfLife: end.split("T", 1)[0] }, todayMs);
+}
+
+// A shared BO heading still has two independent requirements.
+function requiredRelationHint(
+  rows: Relation[],
+  fsId: string,
+  todayMs: number,
+  retired: boolean,
+  mandatory: boolean,
+  combined?: RequiredSides,
+) {
+  if (!mandatory || !rows.length) return null;
+  const qualifies = (row: Relation) => retired || !retiredForRequirement(row.lifecycle, todayMs);
+  if (!combined) return rows.some(qualifies) ? null : "relations.allEndedMandatory";
+  if (combined.source && !rows.some((row) => row.source_id === fsId && qualifies(row))) {
+    return "relations.requiredOutgoing";
+  }
+  if (combined.target && !rows.some((row) => row.target_id === fsId && qualifies(row))) {
+    return "relations.requiredIncoming";
+  }
+  return null;
+}
+
 function RelationGroup({
   rt,
   isSource,
   mandatory,
+  combinedRequiredSides,
   rels: allRels,
   fsId,
   canManageRelations,
@@ -204,10 +236,12 @@ function RelationGroup({
   multiLinked,
   onRelationLifecycleUpdated,
   todayMs,
+  cardLifecycle,
 }: {
   rt: RelationType;
   isSource: boolean;
   mandatory: boolean;
+  combinedRequiredSides?: RequiredSides;
   rels: Relation[];
   fsId: string;
   canManageRelations: boolean;
@@ -224,6 +258,9 @@ function RelationGroup({
   onRelationLifecycleUpdated?: (updated: Relation) => void;
   /** The day the rows are read at — today, on the scale `todayLifecycleMs` uses. */
   todayMs: number;
+  /** The card's own lifecycle: once its End of Life has arrived, its ended
+   *  relations meet a required side. Absent reads as a card still in use. */
+  cardLifecycle?: Lifecycle | null;
 }) {
   const { t, i18n } = useTranslation(["cards", "common"]);
   const trackOwnWrite = useTrackOwnCardWrite();
@@ -240,17 +277,10 @@ function RelationGroup({
   const [lifecycleRelation, setLifecycleRelation] = useState<Relation | null>(null);
   const [showEnded, setShowEnded] = useState(false);
 
-  // A relation whose end date has arrived stays listed — it is history the
-  // person manages — but behind a per-group toggle, and it never counts: the
-  // counts and the mandatory hint below read the relations IN EFFECT, which is
-  // what the backend's completeness score, calculated fields and reports read.
-  // A planned relation stays in view with its chip, and does not count either.
+  // Counts stay active-only. A required side also accepts planned links,
+  // and accepts ended links from the card's own retirement date.
   const endedCount = useMemo(
     () => allRels.filter((r) => relationLifecycleState(r.lifecycle, todayMs) === "ended").length,
-    [allRels, todayMs],
-  );
-  const inEffectCount = useMemo(
-    () => allRels.filter((r) => relationLifecycleState(r.lifecycle, todayMs) === "inEffect").length,
     [allRels, todayMs],
   );
   const rels = useMemo(
@@ -260,6 +290,8 @@ function RelationGroup({
         : allRels.filter((r) => relationLifecycleState(r.lifecycle, todayMs) !== "ended"),
     [allRels, showEnded, todayMs],
   );
+  const cardRetired = retiredForRequirement(cardLifecycle, todayMs);
+  const hint = requiredRelationHint(allRels, fsId, todayMs, cardRetired, mandatory, combinedRequiredSides);
   const countInEffect = (list: Relation[]) =>
     list.filter((r) => relationLifecycleState(r.lifecycle, todayMs) === "inEffect").length;
 
@@ -753,12 +785,10 @@ function RelationGroup({
           </Typography>
         </Box>
       )}
-      {/* A required side whose relations are all planned or ended is still
-          unmet — the completeness score says so, and so does this. */}
-      {allRels.length > 0 && inEffectCount === 0 && mandatory && (
+      {hint && (
         <Box sx={{ px: 1.5, py: 1 }}>
           <Typography variant="body2" color="warning.main" sx={{ fontStyle: "italic" }}>
-            {t("relations.noneInEffectMandatory")}
+            {t(hint)}
           </Typography>
         </Box>
       )}
@@ -778,6 +808,7 @@ function RelationsSection({
   onCardUpdate,
   expandOn,
   editOn,
+  cardLifecycle,
 }: {
   fsId: string;
   cardTypeKey: string;
@@ -798,6 +829,10 @@ function RelationsSection({
   expandOn?: number;
   /** A data-quality jump: open the Add dialog for its relation type and side. */
   editOn?: SectionEditRequest;
+  /** The card's own lifecycle. A required side whose relations have all
+   *  ended is met once this card has reached its End of Life, as the backend's
+   *  approval gate and data-quality score read it. Absent: a card still in use. */
+  cardLifecycle?: Lifecycle | null;
 }) {
   const { t, i18n } = useTranslation(["cards", "common"]);
   const typeLabel = useTypeLabel();
@@ -1039,18 +1074,19 @@ function RelationsSection({
     if (combinedBoType) {
       const forward = effectiveSideFlags(combinedBoType, true, optionalSides);
       const reverse = effectiveSideFlags(combinedBoType, false, optionalSides);
+      const combinedRequiredSides = { source: forward.mandatory, target: reverse.mandatory };
       const mandatory = forward.mandatory || reverse.mandatory;
       const visible = forward.visible || reverse.visible;
       const rels = relations.filter(({ type }) => type === combinedBoType.key);
       return visible || mandatory || rels.length
-        ? [{ rt: combinedBoType, isSource: true, visible, mandatory, rels }]
+        ? [{ rt: combinedBoType, isSource: true, visible, mandatory, rels, combinedRequiredSides }]
         : [];
     }
     return sides
       .map(({ rt, isSource }) => {
         const { visible, mandatory } = effectiveSideFlags(rt, isSource, optionalSides);
         const rels = relations.filter((r) => onSide(r, rt.key, fsId, isSource));
-        return { rt, isSource, visible, mandatory, rels };
+        return { rt, isSource, visible, mandatory, rels, combinedRequiredSides: undefined };
       })
       .filter(({ visible, mandatory }) => visible || mandatory);
   }, [sides, relations, fsId, optionalSides, combinedBoType]);
@@ -1089,12 +1125,17 @@ function RelationsSection({
     if (addedCount > 0) reloadAll();
   };
 
-  // Read once per render, so every group and row classifies against one day.
-  const todayMs = todayLifecycleMs();
+  // A card can stay open across the UTC day boundary used by the server sweep.
+  const [todayMs, setTodayMs] = useState(todayLifecycleMs);
+  useEffect(() => {
+    const nextUtcDay = todayMs + 86_400_000;
+    const timer = window.setTimeout(() => setTodayMs(todayLifecycleMs()), nextUtcDay - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [todayMs]);
 
   // A relation's dates move what the card's data-quality score counts (a
-  // mandatory side met only by a planned or ended relation is unmet), so a
-  // date save refreshes the card as well as merging the row.
+  // mandatory side whose relations have all ended is unmet while the card is
+  // in use), so a date save refreshes the card as well as merging the row.
   const handleRelationLifecycleUpdated = useCallback(
     (updated: Relation) => {
       handleRelationUpdated(updated);
@@ -1104,8 +1145,7 @@ function RelationsSection({
   );
 
   // The header counts what counts: relations in effect today, as the backend's
-  // relation summary and completeness score do. Planned and ended rows stay
-  // listed below.
+  // relation summary does. Planned and ended rows stay listed below.
   const totalRelations = relations.length;
   const inEffectTotal = relations.filter(
     (r) => relationLifecycleState(r.lifecycle, todayMs) === "inEffect",
@@ -1144,12 +1184,13 @@ function RelationsSection({
         )}
 
         {/* Displayed relation type groups */}
-        {!loadError && displayedGroups.map(({ rt, isSource, mandatory, rels }) => (
+        {!loadError && displayedGroups.map(({ rt, isSource, mandatory, rels, combinedRequiredSides }) => (
           <RelationGroup
             key={sideKey(rt, isSource)}
             rt={rt}
             isSource={isSource}
             mandatory={mandatory}
+            combinedRequiredSides={combinedRequiredSides}
             rels={rels}
             fsId={fsId}
             canManageRelations={canManageRelations}
@@ -1159,6 +1200,7 @@ function RelationsSection({
             onRelationUpdated={handleRelationUpdated}
             onRelationLifecycleUpdated={handleRelationLifecycleUpdated}
             todayMs={todayMs}
+            cardLifecycle={cardLifecycle}
             rollupCount={rollup[`${rt.key}::${isSource ? "outgoing" : "incoming"}`] ?? 0}
             multiLinked={combinedBoType ? undefined : multiLinked}
           />

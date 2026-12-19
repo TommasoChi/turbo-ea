@@ -19,7 +19,7 @@ Header: `X-Ops-Timestamp` (Unix-Sekunden, ±5 Minuten), `X-Ops-Nonce` (einmalig 
 | GET | `/api/v1/ops/info` | Version, Anzahl Benutzer/Karten, Datenbankstatus |
 | POST | `/api/v1/ops/rescue-access` | Erstellt ein **zeitlich begrenztes** Operator-Administratorkonto |
 | DELETE | `/api/v1/ops/rescue-access` | Widerruft ein Rettungskonto sofort |
-| GET | `/api/v1/ops/export` | Streamt das bereinigte Workspace-Exportpaket ohne Geheimnisse |
+| GET | `/api/v1/ops/export` | Streamt das Workspace-Exportpaket (ohne Geheimnisse und Verbindungseinstellungen) |
 
 ## Rettungszugriff — Transparenzgarantien
 

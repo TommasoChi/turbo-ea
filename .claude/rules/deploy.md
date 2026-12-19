@@ -43,7 +43,7 @@ Production-only stack with PostgreSQL, backend, frontend, edge nginx, and option
 - **backend**: pulled from `ghcr.io/<owner>/turbo-ea/backend:${TURBO_EA_TAG}`, exposed only inside the compose network
 - **frontend**: pulled from `ghcr.io/<owner>/turbo-ea/frontend:${TURBO_EA_TAG}`, exposed only inside the compose network
 - **nginx**: pulled from `ghcr.io/<owner>/turbo-ea/nginx:${TURBO_EA_TAG}`, public entrypoint on `HOST_PORT`, proxies `/api`, `/mcp`, `/drawio`, and `/` to internal services
-- **mcp-server**: optional profile `mcp`, pulled from `ghcr.io/<owner>/turbo-ea/mcp-server:${TURBO_EA_TAG}`
+- **mcp-server**: optional profile `mcp`, pulled from `ghcr.io/<owner>/turbo-ea/mcp-server:${TURBO_EA_TAG}`. The default memory limit is 768M in Compose (`MCP_MEMORY_LIMIT`) and 768Mi in Helm. File content reads require explicit opt-in (`MCP_FILE_CONTENT_ENABLED=false` and `mcp.fileContent.enabled=false` by default).
 - **ollama**: optional profile `ai`, upstream's own `ollama/ollama:<release>` pinned in `docker-compose.yml` (not built, signed or scanned by this repo; bumped by Dependabot's `docker-compose` entry), persisted in the `ollama_models` volume
 
 ### dev/docker-compose.dev.yml

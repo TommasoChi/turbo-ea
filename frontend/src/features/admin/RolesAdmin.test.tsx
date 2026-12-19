@@ -292,6 +292,30 @@ describe("RolesAdmin", () => {
     expect(keyInput).toHaveValue("a".repeat(50));
   });
 
+  it("protects Viewer from archive without granting administrator-only controls", async () => {
+    const user = userEvent.setup();
+    renderRoles();
+    await user.click(await screen.findByText("Viewer"));
+    expect(screen.queryByRole("button", { name: /archive role/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /save changes/i })).toBeEnabled();
+    expect(screen.queryByText(/admin role has full access/i)).not.toBeInTheDocument();
+  });
+
+  it("allows an archived Viewer to be restored", async () => {
+    const archivedViewer = { ...MOCK_ROLES[2], is_archived: true };
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.includes("permissions-schema")) return Promise.resolve(MOCK_SCHEMA);
+      if (path === "/roles/viewer") return Promise.resolve(archivedViewer);
+      return Promise.resolve([archivedViewer]);
+    });
+    vi.mocked(api.post).mockResolvedValue({});
+    const user = userEvent.setup();
+    renderRoles();
+    await user.click(await screen.findByText("Viewer"));
+    await user.click(await screen.findByRole("button", { name: /^restore$/i }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/roles/viewer/restore"));
+  });
+
   it("shows Show archived toggle", async () => {
     renderRoles();
 

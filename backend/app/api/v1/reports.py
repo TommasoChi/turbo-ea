@@ -7,10 +7,10 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy.orm import aliased
 
 from app.api.deps import get_current_user, parse_uuid
 from app.database import get_db
@@ -36,6 +36,7 @@ from app.schemas.cost_report import (
     CostTreemapResponse,
 )
 from app.schemas.licenses import LicenseReportOut
+from app.services.archimate.reauthorization import reauthenticate_native
 from app.services.bo_relationship_constants import APPLICATION_RELATION, OWNERSHIP_KEY
 from app.services.card_costs import COST_EVENT, COST_ITEM_TYPES, DERIVED_KEY
 from app.services.card_flags import (
@@ -55,7 +56,6 @@ from app.services.card_licenses import LICENSE_EVENT, LICENSE_TYPES
 from app.services.card_logo_service import logo_updated_map
 from app.services.card_read_scope import (
     CardReadScope,
-    event_read_filters,
     require_card_readable,
     scrub_event_payloads,
 )
@@ -120,6 +120,7 @@ from app.services.portfolio_payload import (
     roadmap_rows,
 )
 from app.services.relation_attributes import public_relation_attributes
+from app.services.report_activity import ActivityRead, read_report_activity
 from app.services.stakeholder_filter_data import with_stakeholder_filter_data
 from app.services.value_chain_report import (
     STREAM_RELATED_CARD_TYPE,
@@ -163,11 +164,46 @@ def _current_lifecycle_phase(lifecycle: dict | None) -> str | None:
     return current_lifecycle_phase(lifecycle)
 
 
+async def _report_activity(
+    db: AsyncSession,
+    user: User,
+    request: Request,
+    *,
+    permission: str,
+    limit: int,
+    exclude_ops: bool,
+) -> tuple[ActivityRead, User]:
+    scope = await CardReadScope.load(db, user, include_subtype_denials=True)
+
+    async def reauthenticate():
+        nonlocal user
+        user = await reauthenticate_native(db, request, user)
+        if not await PermissionService.has_app_permission(db, user, permission, fresh=True):
+            raise HTTPException(403, "Insufficient permissions")
+
+    activity = await read_report_activity(
+        db,
+        user,
+        scope,
+        limit=limit,
+        exclude_ops=exclude_ops,
+        document_filters=await document_event_read_filters(db, user),
+        before_native_parse=db.commit,
+        after_native_parse=reauthenticate,
+    )
+    return activity, user
+
+
 @router.get("/dashboard")
-async def dashboard(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def dashboard(
+    request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+):
     await PermissionService.require_permission(db, user, "reports.ea_dashboard")
+    activity, user = await _report_activity(
+        db, user, request, permission="reports.ea_dashboard", limit=20, exclude_ops=True
+    )
     # Every aggregate below counts only the cards the caller may read.
-    read_scope = await CardReadScope.load(db, user, include_subtype_denials=True)
+    read_scope = activity.scope
     readable = read_scope.where(Card, mode="module")
     # Count by type
     type_counts = await db.execute(
@@ -234,23 +270,7 @@ async def dashboard(db: AsyncSession = Depends(get_db), user: User = Depends(get
     # don't include the card name in `data`, so we resolve names server-side
     # in a single batch lookup keyed on `card_id` to keep the dashboard's
     # Recent Activity panel readable without extra round-trips.
-    events_result = await db.execute(
-        select(Event)
-        # Recent Activity is landscape activity, card-less or not (a SoAW
-        # signature, a rollback). ``ops.*`` events are operator actions on the
-        # instance itself and would show a viewer what admins did, so they are
-        # the one family left out. Decision and SoAW events name the document,
-        # so they reach only a reader who may open it.
-        .where(
-            ~Event.event_type.startswith("ops.", autoescape=True),
-            *event_read_filters(read_scope),
-            *await document_event_read_filters(db, user),
-        )
-        .options(selectinload(Event.user))
-        .order_by(Event.created_at.desc())
-        .limit(20)
-    )
-    events_list = list(events_result.scalars().all())
+    events_list = activity.events
     referenced_card_ids = {e.card_id for e in events_list if e.card_id is not None}
     name_by_card_id: dict[uuid.UUID, str] = {}
     if referenced_card_ids:
@@ -260,14 +280,17 @@ async def dashboard(db: AsyncSession = Depends(get_db), user: User = Depends(get
         name_by_card_id = {cid: name for cid, name in card_rows.all()}
 
     def _resolve_name(e: Event) -> str | None:
-        data_name = (e.data or {}).get("name") if isinstance(e.data, dict) else None
+        data = activity.payload(e)
+        data_name = (data or {}).get("name")
         if isinstance(data_name, str) and data_name:
             return data_name
         if e.card_id is not None:
             return name_by_card_id.get(e.card_id)
         return None
 
-    payloads = await scrub_event_payloads(db, read_scope, [e.data for e in events_list])
+    payloads = await scrub_event_payloads(
+        db, read_scope, [activity.payload(e) for e in events_list]
+    )
     payloads = await redact_cost_events(db, user, events_list, payloads)
     recent_events = [
         {
@@ -429,6 +452,7 @@ async def my_workspace_summary(
 
 @router.get("/admin-dashboard")
 async def admin_dashboard_summary(
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -439,6 +463,10 @@ async def admin_dashboard_summary(
     user adoption, todo backlog, and approval pipeline health.
     """
     await PermissionService.require_permission(db, user, "admin.users")
+
+    activity, user = await _report_activity(
+        db, user, request, permission="admin.users", limit=50, exclude_ops=False
+    )
 
     now = datetime.now(timezone.utc)
     today = now.date()
@@ -653,18 +681,8 @@ async def admin_dashboard_summary(
     approval_pipeline.sort(key=lambda r: r["total"], reverse=True)
 
     # ---- Recent system activity (50 events) ------------------------------
-    activity_scope = await CardReadScope.load(db, user, include_subtype_denials=True)
-    sys_events_result = await db.execute(
-        select(Event)
-        .where(
-            *event_read_filters(activity_scope),
-            *await document_event_read_filters(db, user),
-        )
-        .options(selectinload(Event.user))
-        .order_by(Event.created_at.desc())
-        .limit(50)
-    )
-    sys_events_list = list(sys_events_result.scalars().all())
+    activity_scope = activity.scope
+    sys_events_list = activity.events
     sys_card_ids = {e.card_id for e in sys_events_list if e.card_id is not None}
     sys_name_by_card_id: dict[uuid.UUID, str] = {}
     if sys_card_ids:
@@ -672,14 +690,17 @@ async def admin_dashboard_summary(
         sys_name_by_card_id = {cid: name for cid, name in rows.all()}
 
     def _resolve_sys_name(e: Event) -> str | None:
-        data_name = (e.data or {}).get("name") if isinstance(e.data, dict) else None
+        data = activity.payload(e)
+        data_name = (data or {}).get("name")
         if isinstance(data_name, str) and data_name:
             return data_name
         if e.card_id is not None:
             return sys_name_by_card_id.get(e.card_id)
         return None
 
-    sys_payloads = await scrub_event_payloads(db, activity_scope, [e.data for e in sys_events_list])
+    sys_payloads = await scrub_event_payloads(
+        db, activity_scope, [activity.payload(e) for e in sys_events_list]
+    )
     sys_payloads = await redact_cost_events(db, user, sys_events_list, sys_payloads)
     recent_activity = [
         {

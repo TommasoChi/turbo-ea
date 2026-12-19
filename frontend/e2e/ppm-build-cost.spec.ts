@@ -11,6 +11,7 @@
  * cards and edits the PML financial fields for the Provider donut test.
  */
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { captureProfile } from "./archimate-profile-support";
 import { BASE_URL, expect, gotoApp, STORAGE_STATE, test, VIEWER_STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
 import {
@@ -136,27 +137,31 @@ test("opens on Building cost at /ppm and /ppm?tab=ea-delivery, and Portfolio wri
   await expect(heading(page)).toBeVisible();
 });
 
-test("lists Building Cost then Running Cost under Reports Cost & Licensing, and Building Cost opens its report", async ({
-  page,
-}) => {
-  await gotoApp(page, "/");
-  await page
-    .getByRole("button", { name: t("nav:reports") })
-    .first()
-    .click();
-  await page.getByRole("menuitem", { name: t("nav:reports.costLicensing") }).click();
-  const running = page.getByRole("menuitem", { name: t("nav:reports.cost") });
-  const build = page.getByRole("menuitem", { name: t("nav:reports.buildCost") });
-  await expect(running).toBeVisible();
-  await expect(build).toBeVisible();
-  expect(await precedes(build, running)).toBe(true);
-  await build.click();
-  await expect(page).toHaveURL(/\/reports\/build-cost$/);
-  await expect(heading(page)).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: t("ppm:buildCost.toolbar.scopeAll") }),
-  ).toBeVisible();
-});
+for (const mode of ["light", "dark"] as const) {
+  test(`lists Building Cost then Running Cost under Reports Cost & Licensing, and Building Cost opens its report in ${mode}`, async ({
+    page,
+  }, info) => {
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    await gotoApp(page, "/");
+    await page
+      .getByRole("button", { name: t("nav:reports") })
+      .first()
+      .click();
+    await page.getByRole("menuitem", { name: t("nav:reports.costLicensing") }).click();
+    const running = page.getByRole("menuitem", { name: t("nav:reports.cost") });
+    const build = page.getByRole("menuitem", { name: t("nav:reports.buildCost") });
+    await expect(running).toBeVisible();
+    await expect(build).toBeVisible();
+    expect(await precedes(build, running)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`reports-cost-licensing-menu-${mode}-desktop.png`) });
+    await build.click();
+    await expect(page).toHaveURL(/\/reports\/build-cost$/);
+    await expect(heading(page)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: t("ppm:buildCost.toolbar.scopeAll") }),
+    ).toBeVisible();
+  });
+}
 
 test("shows the tiles of a scoped Initiative as its lines add up", async ({ page }) => {
   await openReport(page);
@@ -241,104 +246,111 @@ test("changes the figures when the fiscal year is stepped back and forward", asy
   await expect(tile(page, t("ppm:buildCost.tiles.erp"))).toContainText(/6k/);
 });
 
-test("changes the parent-Provider donut's centre total when a legend entry is toggled", async ({
-  page,
-}) => {
-  const settings = "/api/v1/settings/pml/financial-fields";
-  const configs = await json<Record<"budget" | "cost_item", { fields: Record<string, unknown>[] }>>(
-    await api.get(settings),
-  );
-  const own = new Scratch(api);
-  let budgetChanged = false;
-  let costChanged = false;
-  try {
-    const first = await own.card("Provider", "E2E Alpha");
-    const second = await own.card("Provider", "E2E Beta");
-    const originKey = "e2eBuildCost" + first.replaceAll("-", "");
-    budgetChanged = true;
-    await json(
-      await api.put(`${settings}/budget`, {
-        data: {
-          ...configs.budget,
-          fields: [
-            ...configs.budget.fields,
-            {
-              key: originKey,
-              label: "E2E Build cost Provider",
-              kind: "card_reference",
-              card_type: "Provider",
-            },
-          ],
-        },
-      }),
+for (const mode of ["light", "dark"] as const) {
+  test(`changes the parent-Provider donut's centre total when a legend entry is toggled in ${mode}`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(120_000);
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    const settings = "/api/v1/settings/pml/financial-fields";
+    const configs = await json<Record<"budget" | "cost_item", { fields: Record<string, unknown>[] }>>(
+      await api.get(settings),
     );
-    costChanged = true;
-    await json(
-      await api.put(`${settings}/cost_item`, {
-        data: {
-          ...configs.cost_item,
-          provider_source: { budget_field_key: originKey, allow_child_selection: false },
-        },
-      }),
-    );
-    const served = await json<{ fiscal_year_start: number }>(
-      await api.get("/api/v1/reports/ppm/build-cost?page_size=1"),
-    );
-    const date = dateIn(current, served.fiscal_year_start);
-    const split = await own.initiative("Build cost providers");
-    const lines: [string, string, number][] = [
-      [first, "Alpha line", 6000],
-      [second, "Beta line", 4000],
-    ];
-    for (const [provider, description, actual] of lines) {
-      const budget = await json<{ id: string }>(
-        await api.post(`${apiBase(split.id)}/budgets`, {
+    const own = new Scratch(api);
+    let budgetChanged = false;
+    let costChanged = false;
+    try {
+      const first = await own.card("Provider", "E2E Alpha");
+      const second = await own.card("Provider", "E2E Beta");
+      const originKey = "e2eBuildCost" + first.replaceAll("-", "");
+      budgetChanged = true;
+      await json(
+        await api.put(`${settings}/budget`, {
           data: {
-            fiscal_year: current,
-            category: "capex",
-            description,
-            amount: 9000,
-            field_values: { [originKey]: provider },
+            ...configs.budget,
+            fields: [
+              ...configs.budget.fields,
+              {
+                key: originKey,
+                label: "E2E Build cost Provider",
+                kind: "card_reference",
+                card_type: "Provider",
+              },
+            ],
           },
         }),
       );
+      costChanged = true;
       await json(
-        await api.post(`${apiBase(split.id)}/costs`, {
-          data: { budget_line_id: budget.id, description, category: "capex", actual, date },
+        await api.put(`${settings}/cost_item`, {
+          data: {
+            ...configs.cost_item,
+            provider_source: { budget_field_key: originKey, allow_child_selection: false },
+          },
         }),
       );
-    }
+      const served = await json<{ fiscal_year_start: number }>(
+        await api.get("/api/v1/reports/ppm/build-cost?page_size=1"),
+      );
+      const date = dateIn(current, served.fiscal_year_start);
+      const split = await own.initiative("Build cost providers");
+      const lines: [string, string, number][] = [
+        [first, "Alpha line", 6000],
+        [second, "Beta line", 4000],
+      ];
+      for (const [provider, description, actual] of lines) {
+        const budget = await json<{ id: string }>(
+          await api.post(`${apiBase(split.id)}/budgets`, {
+            data: {
+              fiscal_year: current,
+              category: "capex",
+              description,
+              amount: 9000,
+              field_values: { [originKey]: provider },
+            },
+          }),
+        );
+        await json(
+          await api.post(`${apiBase(split.id)}/costs`, {
+            data: { budget_line_id: budget.id, description, category: "capex", actual, date },
+          }),
+        );
+      }
 
-    await installChartTextProbe(page);
-    await openReport(page);
-    await scopeTo(page, [split.name], split.name);
-    const title = t("ppm:buildCost.charts.parentTitle");
-    const donut = page.getByRole("img", { name: title });
-    const centre = async () =>
-      [...(await chartTexts(page, title))]
-        .reverse()
-        .find((hit) => /^[^\w\s]?\d+(\.\d+)?[kM]$/.test(hit.text))?.text;
-    await expect.poll(centre).toMatch(/10k$/);
-    // the legend truncates a long name to 120 px, so the providers carry short names
-    await clickChartText(page, donut, title, "E2E Alpha");
-    await expect.poll(centre).toMatch(/4k$/);
-    await clickChartText(page, donut, title, "E2E Alpha");
-    await expect.poll(centre).toMatch(/10k$/);
-  } finally {
-    try {
-      if (costChanged)
-        await json(await api.put(`${settings}/cost_item`, { data: configs.cost_item }));
+      await installChartTextProbe(page);
+      await openReport(page);
+      await scopeTo(page, [split.name], split.name);
+      const title = t("ppm:buildCost.charts.parentTitle");
+      const donut = page.getByRole("img", { name: title });
+      const centre = async () =>
+        [...(await chartTexts(page, title))]
+          .reverse()
+          .find((hit) => /^[^\w\s]?\d+(\.\d+)?[kM]$/.test(hit.text))?.text;
+      await expect.poll(centre).toMatch(/10k$/);
+      await captureProfile(page, info, `build-cost-donut-all-${mode}`, donut, { reveal: () => donut.scrollIntoViewIfNeeded() });
+      // the legend truncates a long name to 120 px, so the providers carry short names
+      await clickChartText(page, donut, title, "E2E Alpha");
+      await expect.poll(centre).toMatch(/4k$/);
+      await captureProfile(page, info, `build-cost-donut-legend-hidden-${mode}`, donut, { reveal: () => donut.scrollIntoViewIfNeeded() });
+      await clickChartText(page, donut, title, "E2E Alpha");
+      await expect.poll(centre).toMatch(/10k$/);
+      await captureProfile(page, info, `build-cost-donut-restored-${mode}`, donut, { reveal: () => donut.scrollIntoViewIfNeeded() });
     } finally {
       try {
-        // the budget field is populated until the scratch cards are gone, and the API refuses to drop a populated field
-        await own.dispose();
+        if (costChanged)
+          await json(await api.put(`${settings}/cost_item`, { data: configs.cost_item }));
       } finally {
-        if (budgetChanged)
-          await json(await api.put(`${settings}/budget`, { data: configs.budget }));
+        try {
+          // the budget field is populated until the scratch cards are gone, and the API refuses to drop a populated field
+          await own.dispose();
+        } finally {
+          if (budgetChanged)
+            await json(await api.put(`${settings}/budget`, { data: configs.budget }));
+        }
       }
     }
-  }
-});
+  });
+}
 
 /** The Radar view of the report, scoped to the two throwaway Initiatives. */
 async function openRadar(page: Page) {

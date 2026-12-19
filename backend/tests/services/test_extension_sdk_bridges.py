@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -10,7 +11,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
+from app.models.card_type import CardType
 from app.models.document import Document
 from app.models.event import Event
 from app.models.file_attachment import FileAttachment
@@ -18,6 +21,7 @@ from app.models.notification import Notification
 from app.models.process_element import ProcessElement, ProcessElementOrganization
 from app.models.relation import Relation
 from app.models.stakeholder import Stakeholder
+from app.models.user import User
 from app.services.extensions import bridges, sdk
 from app.services.extensions.bridges import build_request_context
 from app.services.extensions.sdk import CardRef, ExtensionBridgeError
@@ -700,6 +704,26 @@ async def test_product_context_query_merges_applications_with_provenance(db):
     assert by_id[env["both"].id].via_platform_ids == (env["platform"].id,)
 
 
+async def test_extension_compatibility_filters_candidates_for_the_request_actor(db):
+    env = await _product_context(db)
+    role = await create_role(db, key="analyst", permissions={"inventory.view": True})
+    actor = await create_user(db, role=role.key)
+    app_type = await db.scalar(select(CardType).where(CardType.key == "Application"))
+    app_type.role_permissions = {
+        role.key: {"inventory.view": {"value": False, "subtypes": ["hidden"]}}
+    }
+    env["direct"].subtype = env["via"].subtype = "hidden"
+    await db.flush()
+    context = await sdk.extension_context("swot-analysis")(db, actor)
+
+    candidates = await context.core_query.list_product_applications(
+        env["product"].id, [env["platform"].id]
+    )
+    assert context.actor.id == actor.id
+    assert {candidate.id for candidate in candidates} == {env["both"].id}
+    assert isinstance(candidates[0], sdk.ApplicationCandidate)
+
+
 async def test_product_context_rejects_platform_not_linked_to_product(db):
     env = await _product_context(db)
     context = build_request_context("swot-analysis", db, env["actor"])
@@ -1054,6 +1078,168 @@ async def test_notification_bridge_filters_recipients_and_is_in_app_only(db):
     assert rows[0].user_id == reviewer.id
     assert rows[0].actor_id == actor.id
     assert rows[0].is_emailed is False
+
+
+@pytest.fixture
+def bridge_inbox():
+    inbox = asyncio.Queue()
+    subscriber = bridges.event_bus._attach(inbox)
+    try:
+        yield inbox
+    finally:
+        bridges.event_bus._detach(subscriber)
+
+
+async def _publish_bridge_changes(context, recipient_id):
+    await context.audit.publish(
+        event_type="ext.swot-analysis.analysis.saved",
+        entity_type="ext.swot-analysis.analysis",
+        entity_id=uuid.uuid4(),
+        data={"status": "Draft"},
+    )
+    (receipt,) = await context.notifications.send_many(
+        notification_type="ext.swot-analysis.review.requested",
+        title="Review",
+        message="Draft available",
+        link=None,
+        data=None,
+        explicit_recipient_ids=[recipient_id],
+        required_permission=None,
+    )
+    return receipt.id
+
+
+@pytest.mark.parametrize("end", ["rollback", "close", "savepoint"])
+async def test_extension_compatibility_no_events_after_rollback_or_close(db, bridge_inbox, end):
+    await create_role(db)
+    actor = await create_user(db)
+    actor_id = actor.id
+    recipient_id = (await create_user(db)).id
+    await db.commit()
+    context = await sdk.extension_context("swot-analysis")(db, actor)
+    sp = await db.begin_nested() if end == "savepoint" else None
+    async with db.begin_nested():
+        dropped = await _publish_bridge_changes(context, recipient_id)
+    if end == "rollback":
+        await db.rollback()
+    elif end == "close":
+        await db.close()
+    elif sp is not None:
+        await sp.rollback()
+    assert bridge_inbox.empty()
+    assert await db.get(Notification, dropped) is None
+
+    # A retry must get its own audit batch and deliver only the committed pair.
+    actor = await db.get(User, actor_id)
+    retry = await sdk.extension_context("swot-analysis")(db, actor)
+    kept = await _publish_bridge_changes(retry, recipient_id)
+    await db.commit()
+    assert bridge_inbox.get_nowait()["event"] == "ext.swot-analysis.analysis.saved"
+    assert bridge_inbox.get_nowait()["data"]["id"] == str(kept)
+    assert bridge_inbox.empty()
+
+
+async def test_failed_first_audit_flush_does_not_leave_an_auto_batch(db, bridge_inbox):
+    await create_role(db)
+    actor = await create_user(db)
+    recipient = await create_user(db)
+    context = await sdk.extension_context("swot-analysis")(db, actor)
+    with pytest.raises(IntegrityError):
+        async with db.begin_nested():
+            await context.audit.publish(
+                event_type="ext.swot-analysis.analysis.saved",
+                entity_type="ext.swot-analysis.analysis",
+                entity_id=uuid.uuid4(),
+                related_card_id=uuid.uuid4(),  # Missing card trips the event FK.
+                data={},
+            )
+    await _publish_bridge_changes(context, recipient.id)
+    await db.commit()
+    assert bridge_inbox.get_nowait()["event"] == "ext.swot-analysis.analysis.saved"
+    assert bridge_inbox.get_nowait()["event"] == "notification.created"
+    assert bridge_inbox.empty()
+
+
+async def test_rolling_back_bridge_savepoint_preserves_caller_batch(db, bridge_inbox):
+    from app.services.event_bus import request_batch_id
+
+    await create_role(db)
+    actor = await create_user(db)
+    recipient = await create_user(db)
+    context = await sdk.extension_context("swot-analysis")(db, actor)
+    batch_id = await bridges.event_bus.open_auto_batch(
+        db, user_id=actor.id, event_type="ext.swot-analysis.opened"
+    )
+    sp = await db.begin_nested()
+    await _publish_bridge_changes(context, recipient.id)
+    await sp.rollback()
+    assert request_batch_id.get() == batch_id
+    await _publish_bridge_changes(context, recipient.id)
+    await db.commit()
+    assert bridge_inbox.get_nowait()["batch_id"] == str(batch_id)
+
+
+async def test_in_app_bridge_never_dispatches_to_external_channels(db, monkeypatch):
+    from app.services.extensions import notification_channels
+
+    await create_role(db)
+    context = await sdk.extension_context("swot-analysis")(db, await create_user(db))
+    recipient = await create_user(db)
+    deliveries = []
+    monkeypatch.setattr(notification_channels, "wanted_channels", lambda *_: ["external"])
+    monkeypatch.setattr(notification_channels, "dispatch", lambda msg, _: deliveries.append(msg))
+
+    await _publish_bridge_changes(context, recipient.id)
+    await db.commit()
+    assert deliveries == []
+
+
+async def test_bridge_audit_delivers_the_persisted_payload(db, bridge_inbox):
+    await create_role(db)
+    context = await sdk.extension_context("swot-analysis")(db, await create_user(db))
+    data = {"change": {"status": "Draft"}}
+    await context.audit.publish(
+        event_type="ext.swot-analysis.analysis.saved",
+        entity_type="ext.swot-analysis.analysis",
+        entity_id=uuid.uuid4(),
+        data=data,
+    )
+    data["change"]["status"] = "Discarded"
+    await db.commit()
+    assert bridge_inbox.get_nowait()["data"]["change"] == {"status": "Draft"}
+
+
+async def test_bridge_fanout_waits_for_outer_commit_and_drops_rolled_back_savepoints(
+    db, bridge_inbox
+):
+    await create_role(db)
+    actor = await create_user(db)
+    recipient = await create_user(db)
+    context = await sdk.extension_context("swot-analysis")(db, actor)
+    first = await _publish_bridge_changes(context, recipient.id)
+    discarded = await db.begin_nested()
+    async with db.begin_nested():
+        dropped = await _publish_bridge_changes(context, recipient.id)
+    await discarded.rollback()
+    async with db.begin_nested():
+        second = await _publish_bridge_changes(context, recipient.id)
+    assert bridge_inbox.empty()
+
+    await db.commit()
+    assert await db.get(Notification, dropped) is None
+    batches = set()
+    for notification_id in (first, second):
+        audit = bridge_inbox.get_nowait()
+        batches.add(audit["batch_id"])
+        assert audit["event"] == "ext.swot-analysis.analysis.saved"
+        assert audit["user_id"] == str(actor.id)
+        notification = bridge_inbox.get_nowait()
+        assert notification["event"] == "notification.created"
+        assert notification["data"]["id"] == str(notification_id)
+        assert notification["data"]["user_id"] == str(recipient.id)
+    assert len(batches) == 1 and None not in batches
+    await db.commit()
+    assert bridge_inbox.empty()
 
 
 async def test_mutating_bridges_never_commit_the_request_transaction(db):
@@ -1603,24 +1789,22 @@ async def test_read_organization_links_marks_partial_when_an_org_id_is_invisible
     assert result.partial is True
 
 
-@pytest.mark.xfail(
-    reason="tests landed without their implementation (WIP from another session); see merge notes",
-    strict=False,
-)
 async def test_read_organization_links_marks_partial_when_a_linked_card_is_invisible(db):
     env = await _organization_links_context(db)
-    context = build_request_context("organization", db, env["actor"])
+    role = await create_role(
+        db, key="org_reader", permissions={"inventory.view": True, "bpm.view": True}
+    )
+    actor = await create_user(db, role=role.key)
+    app_type = await db.scalar(select(CardType).where(CardType.key == "Application"))
+    app_type.role_permissions = {role.key: {"inventory.view": False}}
+    # No archived link to independently mark this result partial.
+    env["inactive_app"].status = "ACTIVE"
+    await db.flush()
+    context = build_request_context("organization", db, actor)
 
-    async def hide_app(_db, _user, _app, card_id, _card_permission):
-        return card_id != env["app"].id
+    result = await context.core_query.read_organization_links([env["org"].id])
 
-    with patch(
-        "app.services.extensions.bridges.PermissionService.check_permission",
-        side_effect=hide_app,
-    ):
-        result = await context.core_query.read_organization_links([env["org"].id])
-
-    assert env["app"].id not in {link.card.id for link in result.links}
+    assert {link.card.id for link in result.links} == {env["process"].id, env["data_obj"].id}
     assert result.partial is True
 
 

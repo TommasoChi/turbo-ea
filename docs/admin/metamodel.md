@@ -39,6 +39,7 @@ Click **+ New Type** to create a custom card type. Configure:
 | **Icon** | Google Material Symbol icon name |
 | **Color** | Brand color for the type (used in inventory, reports, and diagrams) |
 | **Category** | The architecture layer the type is grouped under — pick an existing category or type a new name to create one (see [Categories](#categories-architecture-layers)) |
+| **ArchiMate element** | Optional: the ArchiMate element cards of this type are drawn as on ArchiMate diagrams (see [ArchiMate® mapping](#archimate-mapping)) |
 | **Has Hierarchy** | Whether cards of this type can have parent/child relationships |
 
 ### Editing a Type
@@ -47,7 +48,7 @@ Click any type to open the **Type Detail Drawer**. Here you can configure:
 
 #### Type Color
 
-Every card type — including the built-in ones — has a customizable color used across the inventory, reports, dependency views, and diagrams. This lets you align Turbo EA with your organization's visual conventions (for example TOGAF/ArchiMate palettes: business elements in yellow/orange, applications in blue).
+Every card type — including the built-in ones — has a customizable color used across the inventory, reports, dependency views, and diagrams. This lets you align Turbo EA with your organization's visual conventions. To colour every mapped card type by its ArchiMate® layer in one step, use **Apply ArchiMate colours** (see [ArchiMate colours](#archimate-colours)).
 
 - Pick a color with the color swatch in the drawer. A hint appears when the chosen color has very low contrast against light or dark backgrounds.
 - Built-in types show a **reset** button next to the color swatch whenever the color differs from the Turbo EA default, so you can always return to the standard palette.
@@ -121,11 +122,29 @@ The panel lists the five **built-in factors** — **Description**, **Lifecycle**
 
 The **Stakeholder roles** factor earns its weight when every required role has a directly assigned holder whose account is active and unexpired. The card's breakdown lists missing roles. A missing role only affects this factor's weight. For types with no required role, one assignment to a role marked **Counts toward data quality** still fills the factor.
 
-A **score composition** bar at the top of the tab shows each factor's share of the maximum possible score, so you can see at a glance which factors dominate. In the **Main** tab's card layout, each field — and the built-in Description, Lifecycle and Relations sections — shows a small badge with its current tier number, so you can see the weighting without leaving that tab.
+A **score composition** bar, below the [approval requirements](#approval-requirements), shows each factor's share of the maximum possible score, so you can see at a glance which factors dominate. In the **Main** tab's card layout, each field — and the built-in Description, Lifecycle and Relations sections — shows a small badge with its current tier number, so you can see the weighting without leaving that tab.
 
 Users see the result factor by factor on the card itself: hovering the data quality ring lists the slots that would raise the score most, and clicking it opens the full breakdown (see [Card Details](../guide/card-details.md#card-header)).
 
 Changing any importance immediately re-scores every existing card of that type. New fields default to *Normal*, so they count toward the score as soon as you add them.
+
+#### Approval requirements
+
+Approvers must have permission on the card. The card must also meet its **mandatory relation** and **mandatory tag group** requirements. A planned relation qualifies. An ended relation qualifies only when that card has reached its own End of Life. Two further rules can be switched on per card type, in the **Approval requirements** block at the top of the card-type editor's **Data quality** tab. Both are **off by default**. Each change is saved as soon as it is made — a switch when you toggle it, the minimum score when you leave the field or press Enter — so there is no **Save** button to press.
+
+- **Required fields must be filled** — a card cannot be approved while any of its required fields is empty. Required means the field's **Required** setting (see [Fields](#fields)); fields hidden for the card's subtype, yes/no fields and read-only fields never count. An empty required field already pins the card's data quality score to **0**, so it also fails any minimum score below.
+- **Minimum data quality** — a card cannot be approved while its score is below the percentage you set in **Minimum score** (1–100), the field that appears once the switch is on. The comparison uses the score as users see it on the card, rounded to a whole percentage: with a minimum of 70, a card showing 70% passes and one showing 69% does not.
+
+The rules apply **only at the moment a card is approved**:
+
+- Cards that are already approved stay approved. Switching a rule on, raising the minimum, or a score that later drops does not revoke any approval. Editing an approved card still changes it to **Broken**, as before, and it then has to meet the rules to be approved again.
+- Readiness checks only block approval. Rejecting a card or returning it to Draft still requires permission for that action.
+- The same check applies everywhere a card can be approved: the **Approve** action on the card, approving several cards with [Mass Edit](../guide/inventory.md#mass-edit), creating cards in bulk through the API, and the [MCP server](mcp.md). When something is missing, users see the **Approve** action disabled with a list of what is missing, each entry taking them to where it is filled (see [Approval Workflow](../guide/card-details.md#approval-workflow)).
+
+**Choosing between the two rules.** Use **required fields** for the few things that must be known before anyone signs off — an owner, a business criticality, a hosting type. Use a **minimum score** when what matters is that the card is complete overall, without insisting on any single field. They can be combined. A minimum only makes sense if every card of the type can reach it: a slot that does not apply to some cards should not count against them. Give it an importance of *Ignore* (see [Data quality scoring](#data-quality-scoring)), hide the field for the subtypes it does not fit, or mark a mandatory relation as not required for a subtype (see [Subtypes](#subtypes-sub-templates)).
+
+!!! warning "Do not make a field required if nobody can fill it by hand"
+    A field that is not read-only but is set only by an installed extension or by the PPM module cannot be filled in from the card. If such a field is marked **Required** while **Required fields must be filled** is on, cards whose field is still empty cannot be approved until the extension or PPM fills it. Leave such fields optional.
 
 #### Subtypes (Sub-Templates)
 
@@ -301,7 +320,7 @@ Click **+ New Relation Type** to create a relation, or click an existing one to 
 
 Each relation row also carries **Visible** and **Mandatory** switches for *each* of its two ends, naming the card type they apply to: Visible decides whether the relation shows on that type's card detail page, Mandatory whether it must be filled in. A relation type whose two ends are the same card type gets one pair of switches per direction, so the incoming side can be configured separately from the outgoing one.
 
-Switch on **Track lifecycle** — on the relation type's row in the list, or in its create or edit dialog; built-in types included — to give relations of that type their own lifecycle — the card lifecycle's five phases — so a relation can be planned, active or ended independently of the two cards it connects. On card detail, a clock on each relation of that type sets or clears its dates. This is how you model, for example, the same application used by several organisations from different dates: one relation per organisation, each with its own period. A relation that is planned or has ended no longer counts in reports, flags, calculated fields and the data-quality score, but stays listed on the card (see [When a relation applies](../guide/card-details.md#when-a-relation-applies)). The switch sits on every row of the relation list — the Relations tab and a card type's own Relations tab — after the Visible and Mandatory switches, so you can see which types track it and change it without opening the dialog. It is one setting for the whole relation type: both rows of a type whose two ends are the same card type show and change the same value. The switch only decides whether the lifecycle can be edited on the card: dates a relation already carries — from an import, the API or an extension — are shown and counted whatever it says, and switching it off deletes no dates. A pair of cards has one relation per relation type, so each relation has a single period. Changing the switch is recorded in the Security & admin log.
+Switch on **Track lifecycle** — on the relation type's row in the list, or in its create or edit dialog; built-in types included — to give relations of that type their own lifecycle — the card lifecycle's five phases — so a relation can be planned, active or ended independently of the two cards it connects. On card detail, a clock on each relation of that type sets or clears its dates. This is how you model, for example, the same application used by several organisations from different dates: one relation per organisation, each with its own period. A relation that is planned or has ended no longer counts in reports, flags and calculated fields, but stays listed on the card; a planned relation still meets a mandatory relation (and so counts in the data-quality score), an ended one only once the card itself has reached its End of Life (see [When a relation applies](../guide/card-details.md#when-a-relation-applies)). The switch sits on every row of the relation list — the Relations tab and a card type's own Relations tab — after the Visible and Mandatory switches, so you can see which types track it and change it without opening the dialog. It is one setting for the whole relation type: both rows of a type whose two ends are the same card type show and change the same value. The switch only decides whether the lifecycle can be edited on the card: dates a relation already carries — from an import, the API or an extension — are shown and counted whatever it says, and switching it off deletes no dates. A pair of cards has one relation per relation type, so each relation has a single period. Changing the switch is recorded in the Security & admin log.
 
 ![Relation list with the Track lifecycle switch on a relation type](../assets/img/en/104_admin_relation_track_lifecycle.png)
 
@@ -340,7 +359,7 @@ Built-in values (Owner, User, Stakeholder, the flow-direction values, …) are *
 
 ## ArchiMate Mapping
 
-To let the [ArchiMate editor](../guide/archimate.md) link diagrams to cards, the metamodel maps card types and relation types onto ArchiMate 3 concepts.
+Choose a profile for each mapping. **3.2** controls [native Studio diagrams](../guide/archimate.md). **4.0** controls [Draw.io notation](../guide/diagrams.md#archimate-notation). Changing one profile preserves the other. The Dependencies report and card use the profile you select for the view.
 
 **Card types and subtypes** are mapped in **Architecture Studio → Card Mapping**, through [Enterprise Objects](../guide/archimate.md#enterprise-objects). A card type can be mapped to several elements. A mapping can apply to the whole card type or to one subtype; a card of a subtype can be linked to the elements of both. A mapping to a custom or hidden Enterprise Object does not count when a card is linked. The older `archimate_type` field still appears on card types in the metamodel API (`/metamodel/types`), but nothing reads it and a write ignores it.
 
@@ -352,13 +371,13 @@ With the ArchiMate module enabled, metamodel administrators can also choose the 
 
 ![The same default in Card Mapping](../assets/img/en/archimate_shared_card_mapping.png)
 
-**Card Mapping** and **Viewpoint Catalog** share a version selector while you are in Architecture Studio. Leaving Studio resets it to **3.2**. Select **4.0** to check availability. The catalog is still pending, so you cannot change shapes, mappings or viewpoints for 4.0. In **Card Types** you can still edit other fields. Select **Back to 3.2** to see your existing settings.
+**Card Mapping** and **Viewpoint Catalog** in Studio use the native 3.2 catalog. The Studio 4.0 preview does not edit native models. Use **Card Types** to set the Draw.io 4.0 element for a type or override it for one subtype. Clearing the override restores the type mapping. Select **Back to 3.2** to return to the native settings.
 
 ![The 4.0 availability message and the button to return to 3.2](../assets/img/en/123_archimate_catalog_preview.png)
 
 If switching versions or tabs would hide unsaved ArchiMate changes, choose **Keep editing** to finish them. **Discard and switch** drops only the affected ArchiMate draft. Other form fields keep their values.
 
-**Relation types** carry their mapping themselves. Edit it in **Relations → Relation types**, in the relation type's edit dialog:
+**Relation types.** In **Relations → Relation types**, select the version before changing a relationship or its direction. For 4.0, use the Draw.io relationship, inverse setting and Access mode. A relationship can run in the opposite direction to the inventory verb without changing the inventory. These are the fields for 3.2:
 
 | Field in the dialog | API field | Meaning |
 |----|-------|---------|
@@ -366,7 +385,11 @@ If switching versions or tabs would hide unsaved ArchiMate changes, choose **Kee
 | **ArchiMate direction is reversed (target → source)** | `archimate_reversed` | When set, the ArchiMate relationship runs from the target card to the source card, so "Organization *uses* Application" is a *Serving* from the application to the organization |
 | **Access type** | `archimate_access` | Only for `Access`: `Access`, `Read`, `Write`, `ReadWrite`, or `crud` (follow the relation's own Create/Read/Update/Delete flags) |
 
-Element and relationship names are those of the Open Group exchange format. The defaults come from the seed (metamodel mapping migration); the full default tables are in [The mapping](../guide/archimate.md#mapping).
+For 3.2 **Access**, the endpoints stay fixed. A read points toward the active element, a write toward the data object, and ReadWrite points both ways. Generic Access has no arrowheads. Choose CRUD to derive the mode from each stored relation.
+
+### ArchiMate colours
+
+Preview the proposed card-type colours and confirm before applying them. The type colour is shared across the inventory. Selecting a mapping alone does not recolour cards. If a colour changes during the preview, refresh before confirming.
 
 ## Cost items { #cost-items }
 

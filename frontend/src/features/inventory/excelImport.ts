@@ -195,7 +195,7 @@ export interface ParsedWorkbook {
 
 // ---- Helpers -------------------------------------------------------------
 
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_APPROVAL_STATUSES = new Set(["DRAFT", "APPROVED", "BROKEN", "REJECTED"]);
 const LIFECYCLE_PHASES = ["plan", "phaseIn", "active", "phaseOut", "endOfLife"] as const;
@@ -355,6 +355,12 @@ function indexCardsByPath(
 function rowIdCell(raw: Record<string, unknown>): string {
   const id = str(raw["id"] ?? raw["Id"] ?? raw["ID"]);
   return UUID_RE.test(id) ? normalizeId(id) : "";
+}
+
+/** Look up and validate the same explicit cells, including legacy id headers. */
+export function rowReferenceIds(raw: Record<string, unknown>) {
+  const parent = str(raw.parent_id);
+  return { id: rowIdCell(raw), parent_id: UUID_RE.test(parent) ? normalizeId(parent) : "" };
 }
 
 function sameTagSet(a: string[], b: string[]): boolean {
@@ -1517,6 +1523,28 @@ export function validateImport(
 
 // ---- Multi-sheet validation ----------------------------------------------
 
+/** Only references the workbook supplies are blocking. Ancestors loaded
+ * solely to build paths are not workbook references. */
+function withheldReferenceErrors(parsed: ParsedWorkbook, withheldIds?: ReadonlySet<string>) {
+  const errors: ImportError[] = [];
+  if (!withheldIds?.size) return errors;
+  for (const { sheet, rows } of parsed.sheets) {
+    rows.forEach((raw, index) => {
+      // SheetJS omits blank rows but preserves the original zero-based index.
+      const row = typeof raw.__rowNum__ === "number" ? raw.__rowNum__ + 1 : index + 2;
+      for (const [column, id] of Object.entries(rowReferenceIds(raw))) {
+        if (!withheldIds.has(id)) continue;
+        errors.push({
+          row,
+          column,
+          message: `${sheet}: ${t("import.errors.referenceUnavailable", { row, column })}`,
+        });
+      }
+    });
+  }
+  return errors;
+}
+
 /**
  * Top-level validator for the new multi-sheet workbook format. Wraps the
  * legacy single-sheet `validateImport()` for each card sheet, then parses
@@ -1539,8 +1567,22 @@ export async function validateMultiSheet(
   calculatedFields: CalculatedFieldsMap = {},
   users: UserRef[] = [],
   stakeholderRolesByType: StakeholderRolesByType = {},
+  withheldIds?: ReadonlySet<string>,
 ): Promise<ImportReport> {
-  const errors: ImportError[] = [];
+  // Check all sheets before parent_path can override a denied parent_id or
+  // a missing card can become a cross-instance create.
+  const errors = withheldReferenceErrors(parsed, withheldIds);
+  if (errors.length > 0) {
+    return {
+      errors,
+      warnings: [],
+      creates: [],
+      updates: [],
+      skipped: 0,
+      totalRows: parsed.sheets.reduce((count, sheet) => count + sheet.rows.length, 0),
+      relationOps: [],
+    };
+  }
   const warnings: ImportWarning[] = [];
   const creates: ParsedRow[] = [];
   const updates: ParsedRow[] = [];

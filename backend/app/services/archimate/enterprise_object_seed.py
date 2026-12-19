@@ -432,7 +432,9 @@ async def seed_enterprise_objects(db: AsyncSession) -> None:
     for this reason: a seed that runs on every backend boot must not revert
     an admin's edit on the next deploy/restart.
     """
-    existing_result = await db.execute(select(EnterpriseObject.key))
+    existing_result = await db.execute(
+        select(EnterpriseObject.key).where(EnterpriseObject.archimate_version == "3.2")
+    )
     existing_keys = set(existing_result.scalars().all())
 
     all_keys = (*taxonomy.ELEMENT_TYPES, *_OTHER_SECTION_KEYS)
@@ -485,7 +487,11 @@ async def seed_card_mappings(db: AsyncSession, *, initialize_defaults: bool = Fa
 
     applied = await seed_markers.applied_card_mapping_defaults(db)
 
-    existing_result = await db.execute(select(EnterpriseObjectCardMapping))
+    existing_result = await db.execute(
+        select(EnterpriseObjectCardMapping).where(
+            EnterpriseObjectCardMapping.archimate_version == "3.2"
+        )
+    )
     existing = {
         (m.enterprise_object_key, m.card_type_key, m.card_subtype_key)
         for m in existing_result.scalars().all()

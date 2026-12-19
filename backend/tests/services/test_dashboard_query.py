@@ -1974,7 +1974,7 @@ class TestSqlFastPathParity:
             {"key": "false", "value": 7},
         ]
         totals = {
-            "orphaned": 2,
+            "orphaned": 3,  # apps[2] links only to a hidden type.
             "stale": 1,
             "with_stakeholders": 2,
             "without_stakeholders": 7,

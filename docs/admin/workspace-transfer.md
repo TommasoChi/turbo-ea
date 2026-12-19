@@ -40,6 +40,8 @@ The **StakeholderRoles** sheet carries each role's **Required** setting in `is_r
 
 ## What's never included
 
+Card types carry their approval requirements. Draw.io 4.0 mappings include subtype overrides, relationship direction and Access mode. Studio 3.2 viewpoints, Enterprise Objects and preferred shapes stay on the destination. An omitted mapped local subtype is preserved. Draw.io revision history and native submission receipts stay local.
+
 Each instance keeps the following data. Imports ignore these items even when an older bundle contains them.
 
 - **Personal choices** — favorite cards and diagrams, private saved reports and private inventory views.
@@ -80,6 +82,7 @@ The first import of a saved **BO Relationship** drawing can fill a target that h
 ## After importing
 
 - On a new instance, configure sign-in, email and AI connections and choose whether to enable MCP and self-registration.
+- Existing accounts keep their roles. New accounts use the requested active role or fall back to Viewer. If no active fallback exists, the affected account is skipped and reported. Import preserves the destination Viewer’s system and archive status.
 - Users the target does not have yet are created **deactivated**, because passwords are never transferred. The preview and the import result say how many; activate them under **Admin → Users** as needed.
 - **Ownership follows the user's email address.** Check the matching account for assigned tasks and new private copies of public or shared reports and views. Each user keeps their existing favorites, private reports and private views on the destination.
 

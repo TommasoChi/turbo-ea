@@ -249,12 +249,12 @@ export function buildLdvAggregateFlow(
     (e) => nodeIdSet.has(e.source) && nodeIdSet.has(e.target) && e.source !== e.target,
   );
 
-  /* ---- One line per relation type between the same pair (as buildLdvFlow) ---- */
+  // Stored records keep their identity. Only synthetic summaries dedupe by pair and type.
   const seen = new Set<string>();
   const dedupedEdges: GEdge[] = [];
   for (const e of validEdges) {
     const [lo, hi] = e.source < e.target ? [e.source, e.target] : [e.target, e.source];
-    const key = `${lo}||${hi}||${e.type ?? ""}`;
+    const key = e.id ?? `${lo}||${hi}||${e.type ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
     dedupedEdges.push(e);
@@ -625,6 +625,11 @@ export function buildLdvAggregateFlow(
       const tP = absCard.get(e.target);
       const valueSuffix = relValueResolver?.(e) ?? "";
       return {
+        id: e.id,
+        crudCreate: e.crudCreate,
+        crudRead: e.crudRead,
+        crudUpdate: e.crudUpdate,
+        crudDelete: e.crudDelete,
         source: e.source,
         target: e.target,
         relType: e.type,
@@ -668,7 +673,7 @@ export function buildLdvAggregateFlow(
     oriented.forEach((e, i) => {
       const severed = relationSevered(changeStateById, e.source, e.target);
       rfEdges.push({
-        id: `ldve-${i}`,
+        id: e.id ?? `ldve-${i}`,
         source: e.source,
         target: e.target,
         sourceHandle: routes[i].sourceHandle,
@@ -676,6 +681,10 @@ export function buildLdvAggregateFlow(
         type: "ldvEdge",
         label: e.relLabel,
         data: {
+          crudCreate: e.crudCreate,
+          crudRead: e.crudRead,
+          crudUpdate: e.crudUpdate,
+          crudDelete: e.crudDelete,
           relType: e.relType,
           relLabel: e.relLabel,
           flowDirection: e.flowDirection,

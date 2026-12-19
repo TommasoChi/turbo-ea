@@ -1,3 +1,4 @@
+import { focusMapping } from "./metamodel/mappingDrafts";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import { resolveLdvShape } from "@/features/archimate/mapping/resolveLdvShape";
@@ -121,7 +122,7 @@ export default function MetamodelAdmin() {
   const [manageLicenseTypesOpen, setManageLicenseTypesOpen] = useState(false);
   const [newType, setNewType] = useState<NewTypeDraft>(() => emptyNewType(null));
   const createVersion = useArchimateVersion("3.2");
-  const shape = useArchimateShapeForm("", null, createTypeOpen, createVersion.version);
+  const shape = useArchimateShapeForm("", null, createTypeOpen);
   const [palettePreset, setPalettePreset] = useState<PalettePreset | null>(null);
   const [paletteMenu, setPaletteMenu] = useState<HTMLElement | null>(null);
   const paletteScopes = useArchimateLdvScopes(shape.visible);
@@ -208,12 +209,22 @@ export default function MetamodelAdmin() {
     };
     const failed = (err: unknown) => {
       if (identityRef.current !== savedIdentity) return;
-      if (shape.choice && archimateDefaultConflict(err)) { shape.conflict(); return; }
+      focusMapping(
+        err,
+        shape.field,
+        (next) => createVersion.requestVersion(next, false, false, () => {}),
+        !!shape.choice && !!archimateDefaultConflict(err),
+      );
+      if (shape.choice && archimateDefaultConflict(err)) {
+        shape.conflict();
+        return;
+      }
       setCreateTypeError(versionError(err, t) ?? categoryErrorMessage(err, t));
     };
     try {
       await api.post("/metamodel/types", {
         ...newType,
+        ...shape.drawFields,
         fields_schema: [],
         built_in: false,
         ...(shape.choice ? { archimate_shape_choice: shape.choice } : {}),
@@ -623,8 +634,10 @@ export default function MetamodelAdmin() {
           types={types}
           layerByTypeKey={layerByTypeKey}
           skipped={types.length - layerByTypeKey.size}
-          loading={loading || paletteScopes.loading || paletteRegistry.loading}
-          error={loadError || paletteScopes.error || paletteRegistry.error}
+          loading={loading}
+          nativeLoading={paletteScopes.loading || paletteRegistry.loading}
+          error={loadError}
+          nativeError={paletteScopes.error || paletteRegistry.error}
           onRetry={() => { invalidateArchimateShapeData(); void fetchData().catch(() => undefined); }}
           onClose={() => setPalettePreset(null)}
           onApplied={async () => {

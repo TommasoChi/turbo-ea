@@ -226,3 +226,29 @@ class TestRolesForTypeLegacyFallback:
 
         roles = await stakeholder_service.roles_for_type(db, "Application")
         assert [r["key"] for r in roles] == ["lead"]
+
+
+async def test_custom_type_even_with_builtin_key_has_no_implicit_owner_approval(db):
+    from sqlalchemy import select
+
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+
+    await create_card_type(db, key="Application", built_in=False)
+    explicit = await create_stakeholder_role_def(
+        db,
+        card_type_key="Application",
+        key="businessOwner",
+        permissions={"card.approval_status": True},
+    )
+    roles = [{"key": key} for key in ("businessOwner", "technicalApplicationOwner", "responsible")]
+    added = await stakeholder_service.ensure_role_definitions(db, "Application", roles)
+    assert added == ["technicalApplicationOwner", "responsible"]
+    permissions = {
+        row.key: row.permissions
+        for row in await db.scalars(
+            select(StakeholderRoleDefinition).filter_by(card_type_key="Application")
+        )
+    }
+    assert permissions["businessOwner"] == explicit.permissions == {"card.approval_status": True}
+    assert permissions["responsible"]["card.approval_status"]
+    assert not permissions["technicalApplicationOwner"].get("card.approval_status")

@@ -3,6 +3,7 @@
  * `/ai/suggest` response carried, lets the user edit the description and
  * override extra field suggestions, and hands the result to `onApply`.
  */
+import { expectReadableTint } from "@/test/expectReadableTint";
 import { describe, it, expect, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -266,9 +267,9 @@ describe("AiSuggestPanel — details", () => {
       },
       fieldsSchema: SCHEMA,
     });
-    expect(screen.getByLabelText("Confidence: 80%")).toHaveStyle({ color: STATUS_COLORS.success });
-    expect(screen.getByLabelText("Confidence: 50%")).toHaveStyle({ color: STATUS_COLORS.warning });
-    expect(screen.getByLabelText("Confidence: 49%")).toHaveStyle({ color: STATUS_COLORS.error });
+    expectReadableTint(screen.getByLabelText("Confidence: 80%"), STATUS_COLORS.success, 0x20 / 255);
+    expectReadableTint(screen.getByLabelText("Confidence: 50%"), STATUS_COLORS.warning, 0x20 / 255);
+    expectReadableTint(screen.getByLabelText("Confidence: 49%"), STATUS_COLORS.error, 0x20 / 255);
   });
 
   it("forwards extra suggestions without editors when no schema is given", async () => {

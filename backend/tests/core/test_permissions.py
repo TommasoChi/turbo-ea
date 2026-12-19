@@ -855,3 +855,20 @@ class TestValidationMessages:
 def test_nothing_to_migrate_returns_the_very_same_map():
     perms = {"inventory.view": True}
     assert migrate_legacy_app_permissions(perms) is perms
+
+
+def test_approval_default_maps_are_independent(monkeypatch):
+    roles = DEFAULT_CARD_PERMISSIONS_BY_ROLE
+    approval = "card.approval_status"
+    assert MEMBER_PERMISSIONS["inventory.approval_status"] is False
+    assert BPM_ADMIN_PERMISSIONS["inventory.approval_status"] is False
+    assert roles["processOwner"][approval] is False
+    assert roles["processOwner"]["card.bpm_approve"] is True
+    assert roles["technicalApplicationOwner"][approval] is True
+    assert roles["technicalComponentOwner"][approval] is True
+    assert roles["processDesign"][approval] is False
+    monkeypatch.setitem(roles["technicalApplicationOwner"], approval, False)
+    assert roles["technicalComponentOwner"][approval] is True
+    monkeypatch.setitem(roles["processDesign"], "card.edit", False)
+    assert roles["technicalApplicationOwner"]["card.edit"]
+    assert roles["technicalComponentOwner"]["card.edit"]

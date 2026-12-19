@@ -22,10 +22,13 @@ import {
 } from "@mui/material";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink } from "react-router";
 
 import { primeBootstrap, resetBootstrap } from "@/api/bootstrap";
 import { api, ApiError } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { useOptionalAuthUser } from "@/hooks/AuthContext";
+import { canAccessPath } from "@/lib/routePermissions";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
 import { invalidateCache as invalidateMetamodel } from "@/hooks/useMetamodel";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -52,6 +55,7 @@ interface SectionResult {
 interface TransferReport {
   dry_run: boolean;
   sections: SectionResult[];
+  missing_extensions?: string[];
   totals: {
     created: number;
     updated: number;
@@ -413,6 +417,7 @@ function ReportTable({ report, t }: { report: TransferReport; t: Translate }) {
   );
   return (
     <Box>
+      <MissingExtensionsAlert keys={report.missing_extensions ?? []} t={t} />
       {deactivated > 0 && (
         <Alert severity="info" sx={{ mb: 2 }}>
           {report.dry_run
@@ -469,6 +474,31 @@ function ReportTable({ report, t }: { report: TransferReport; t: Translate }) {
         </TableBody>
       </Table>
     </Box>
+  );
+}
+
+function MissingExtensionsAlert({ keys, t }: { keys: string[]; t: Translate }) {
+  const user = useOptionalAuthUser();
+  if (keys.length === 0) return null;
+  const canManage = canAccessPath(user?.permissions, "/admin/extensions");
+  return (
+    <Alert
+      severity="warning"
+      sx={{ mb: 2 }}
+      action={
+        canManage ? (
+          <Button color="inherit" size="small" component={RouterLink} to="/admin/extensions">
+            {t("workspaceTransfer.report.missingExtensionsLink", "Open Extensions")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {t(
+        "workspaceTransfer.report.missingExtensions",
+        "Extensions used by this workspace but not installed on this instance: {{keys}}. Their fields and values are imported, but their pages and automatic behaviour are unavailable until they are installed under Admin → Extensions.",
+        { keys: keys.join(", ") },
+      )}
+    </Alert>
   );
 }
 

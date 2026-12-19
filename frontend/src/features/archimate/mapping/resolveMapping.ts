@@ -40,6 +40,10 @@ export function accessFromCrud(flags: CrudFlags = {}): AccessType {
   return read ? "Read" : "Access";
 }
 
+export function resolveAccessMode(mode: string | null | undefined, flags?: CrudFlags): AccessType {
+  return mode === "crud" ? accessFromCrud(flags) : (ACCESS_TYPES.find((a) => a === mode) ?? "Access");
+}
+
 export function resolveRelation(
   rt: RelationType,
   flags?: CrudFlags,
@@ -53,11 +57,7 @@ export function resolveRelation(
       reversed: rt.archimate_reversed === true,
     };
   }
-  const fixed = rt.archimate_access;
-  const access =
-    fixed === "crud"
-      ? accessFromCrud(flags)
-      : (ACCESS_TYPES.find((a) => a === fixed) ?? "Access");
+  const access = resolveAccessMode(rt.archimate_access, flags);
   // Access always runs active element -> passive object, whatever the flag says.
   return { relationship, access, reversed: false };
 }

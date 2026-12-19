@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,7 +38,13 @@ from app.services.data_quality import (
 )
 from app.services.derived_writes import derived_maintenance
 from app.services.extensions import notification_channels, notification_types
-from app.services.permission_service import PermissionService, effective_role_key
+from app.services.permission_service import (
+    PermissionService,
+    automatic_role_key,
+    effective_role_key,
+    role_can_be_automatic,
+)
+from app.services.reauthorization import reauthorize_after_lock
 from app.services.sso_service import get_sso_config
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -783,11 +789,76 @@ async def get_user(
 INVITE_ALLOWED_ROLES: set[str] = {"member", "viewer"}
 
 
+async def _invitation_authority_after_lock(
+    db: AsyncSession, request: Request, user: User
+) -> tuple[User, bool]:
+    user = await reauthorize_after_lock(db, request, user)
+    is_admin = await PermissionService.check_permission(db, user, "admin.users", fresh=True)
+    if not is_admin and not await PermissionService.check_permission(
+        db, user, "users.invite", fresh=True
+    ):
+        raise HTTPException(403, "Insufficient permissions")
+    return user, is_admin
+
+
+async def _creation_role(
+    db: AsyncSession, requested: str | None, *, request: Request, user: User
+) -> str:
+    from app.api.v1.auth import _default_role_key
+
+    if requested is None:
+        role_key = await _default_role_key(db)
+        await _invitation_authority_after_lock(db, request, user)
+        return role_key
+    role = await db.scalar(
+        select(Role)
+        .where(Role.key == requested)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    user, is_admin = await _invitation_authority_after_lock(db, request, user)
+    if role is None or role.is_archived:
+        raise HTTPException(400, f"Unknown or archived role '{requested}'")
+    if not is_admin and not role_can_be_automatic(role):
+        raise HTTPException(403, f"Inviting users with role '{requested}' requires admin.users")
+    if is_admin or requested in INVITE_ALLOWED_ROLES:
+        return requested
+    # Delegated inviters may also select the role available to ordinary sign-ups.
+    candidates = list(
+        await db.scalars(
+            select(Role)
+            .where(
+                Role.is_archived.is_(False),
+                Role.is_default.is_(True) | Role.key.in_(INVITE_ALLOWED_ROLES),
+            )
+            .order_by(Role.sort_order, Role.key)
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
+    )
+    user, is_admin = await _invitation_authority_after_lock(db, request, user)
+    default_role = automatic_role_key(candidates)
+    if not is_admin and requested != default_role:
+        allowed = {
+            role.key
+            for role in candidates
+            if role.key in INVITE_ALLOWED_ROLES and role_can_be_automatic(role)
+        } | ({default_role} if default_role else set())
+        raise HTTPException(
+            403,
+            f"Inviting users with role '{requested}' requires admin.users. "
+            f"Allowed delegated roles: {sorted(allowed)}",
+        )
+    return requested
+
+
 @router.post("", status_code=201)
 async def create_user(
     body: UserCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    *,
+    request: Request,
 ):
     # admin.users grants full create-any-role power; users.invite is the
     # delegated variant for stakeholder/owner pickers and is gated to
@@ -799,30 +870,7 @@ async def create_user(
     if not can_invite:
         raise HTTPException(403, "Insufficient permissions")
 
-    # No role given means the admin-configured default role — the same one
-    # self-registration and SSO provisioning hand out (#1388). Imported here
-    # for the same reason as ``generate_setup_token`` below.
-    from app.api.v1.auth import _default_role_key
-
-    default_role = await _default_role_key(db)
-    role_key = body.role or default_role
-
-    # Validate role key exists in roles table
-    role_result = await db.execute(select(Role).where(Role.key == role_key))
-    if not role_result.scalar_one_or_none():
-        raise HTTPException(400, f"Unknown role '{role_key}'")
-
-    # Privilege-escalation guard: a users.invite holder without admin.users
-    # may only create users with non-privileged roles. The default role counts
-    # as one: every self-registered or SSO-provisioned account already gets
-    # it, and a wildcard role can never be made the default (``roles.py``).
-    delegated_roles = INVITE_ALLOWED_ROLES | {default_role}
-    if not is_admin and role_key not in delegated_roles:
-        raise HTTPException(
-            403,
-            f"Inviting users with role '{role_key}' requires admin.users. "
-            f"Allowed delegated roles: {sorted(delegated_roles)}",
-        )
+    role_key = await _creation_role(db, body.role, request=request, user=current_user)
 
     email = body.email.lower().strip()
 

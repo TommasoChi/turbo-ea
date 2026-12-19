@@ -445,6 +445,30 @@ describe("CalculationsAdmin recalculate", () => {
     expect(within(dialog).queryByText(/more/)).not.toBeInTheDocument();
   });
 
+  it("keeps failures and filled counts together in the warning and copied report", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      ...MIXED_REPORT,
+      cards_filled: 1,
+    });
+    const { user } = await renderPage();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveClass("MuiAlert-standardWarning");
+    expect(alert).toHaveTextContent("Processed 2 cards: 1 succeeded, 1 failed");
+    expect(alert).toHaveTextContent("1 card filled by fill-when-empty rules");
+    await user.click(within(alert).getByRole("button", { name: "View details" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /Copy report$/ }));
+    expect(writeText).toHaveBeenLastCalledWith(
+      expect.stringContaining("1 card filled by fill-when-empty rules"),
+    );
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("1 succeeded, 1 failed"));
+    expect(within(dialog).getByRole("link", { name: "CRM Cloud" })).toBeInTheDocument();
+  });
+
   it("locks the rows of the type being recalculated, with a progress indicator, until the run ends", async () => {
     let finish: (report: CalculationRunReport) => void = () => {};
     mockApi.on(
@@ -511,15 +535,14 @@ describe("CalculationsAdmin recalculate", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveClass("MuiAlert-standardWarning");
     expect(alert).toHaveTextContent(
-      "Application: Nothing was recalculated: no calculation for this card type is active. " +
-        "Switch one on with the Active toggle first.",
+      "Application: No formula ran on the available cards. Check whether rules are active and whether any target fields need filling.",
     );
     // "0 succeeded, 0 failed" is what read as a run that had worked.
     expect(alert).not.toHaveTextContent("Processed");
     expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
   });
 
-  it("says a type has no cards when a run found none", async () => {
+  it("reports that no active cards were available to the caller when a run found none", async () => {
     mockApi.on("post", "/calculations/recalculate/Application", {
       ...NOTHING_RAN_REPORT,
       cards_processed: 0,
@@ -533,7 +556,7 @@ describe("CalculationsAdmin recalculate", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveClass("MuiAlert-standardInfo");
     expect(alert).toHaveTextContent(
-      "Application: Nothing to recalculate: this card type has no active cards.",
+      "Application: No active cards were available to you for this calculation.",
     );
     expect(alert).not.toHaveTextContent("Processed");
     expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();

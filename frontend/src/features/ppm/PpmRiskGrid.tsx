@@ -41,6 +41,7 @@ import { useCellContextMenu } from "@/components/grid/useCellContextMenu";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
 import { useFacetColumnSync } from "@/components/grid/useFacetColumnSync";
 import { GroupByMenuButton, useRowGrouping } from "@/components/grid/useRowGrouping";
 import { useIsRtl } from "@/hooks/useIsRtl";
@@ -164,7 +165,10 @@ export default function PpmRiskGrid({
     saveRiskGridPrefs(merged);
     // Stryker disable next-line ArrayDeclaration: any constant dependency list keeps the callback stable; it reads the latest prefs through prefsRef
   }, []);
-  const visibleColumns = useMemo(() => new Set(prefs.visibleColumns), [prefs.visibleColumns]);
+  const visibleColumns = useMemo(
+    () => new Set(prefs.visibleColumns.filter((id) => !readOnly || id !== "actions")),
+    [prefs.visibleColumns, readOnly],
+  );
 
   // ── Filters ──────────────────────────────────────────────────────────
   const [filters, setFilters] = useState<PpmRiskFilters>(EMPTY_RISK_FILTERS);
@@ -262,6 +266,12 @@ export default function PpmRiskGrid({
   const columnOrder = useColumnOrder<Row>(gridRef, {
     order: prefs.columnOrder,
     onOrderChange: (columnOrder) => persist({ columnOrder }),
+  });
+  // Widths the user sets by dragging a header edge: their own pref, stamped
+  // onto the colDefs on every build so a rebuild never resets them (#1514).
+  const columnWidths = useColumnWidths<Row>(gridRef, {
+    widths: prefs.columnWidths,
+    onWidthsChange: (next) => persist({ columnWidths: next }),
   });
   // One drag can move a column and pin it; capture both when it ends.
   const handleDragStopped = useCallback(() => {
@@ -405,13 +415,15 @@ export default function PpmRiskGrid({
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          displayColumns(
-            columnDefs.filter((c) => !readOnly || colIdOf(c) !== "actions"),
-            { locale: i18n.language },
-          ).map((c) => ({ ...c, hide: !visibleColumns.has(colIdOf(c)) })),
+          columnWidths.applyWidths(
+            displayColumns(
+              columnDefs.filter((c) => !readOnly || colIdOf(c) !== "actions"),
+              { locale: i18n.language },
+            ).map((c) => ({ ...c, hide: !visibleColumns.has(colIdOf(c)) })),
+          ),
         ),
       ),
-    [columnDefs, readOnly, visibleColumns, columnFreeze, columnOrder, i18n.language],
+    [columnDefs, readOnly, visibleColumns, columnFreeze, columnOrder, columnWidths, i18n.language],
   );
 
   // The Columns tab's order list: the columns on screen, from the grid's own defs.
@@ -481,13 +493,20 @@ export default function PpmRiskGrid({
     owners,
     visibleColumns,
     onVisibleColumnsChange: (next: Set<string>) =>
-      persist({ visibleColumns: RISK_GRID_COLUMNS.map((c) => c.id).filter((id) => next.has(id)) }),
+      persist({
+        // A reader's layout edits must preserve the editor-only preference.
+        visibleColumns: RISK_GRID_COLUMNS.map((c) => c.id).filter((id) =>
+          readOnly && id === "actions" ? prefsRef.current.visibleColumns.includes(id) : next.has(id),
+        ),
+      }),
     frozenColumns: columnFreeze.frozenColumns,
     onToggleFrozen: columnFreeze.toggleFrozen,
     columnOrderItems,
     columnOrder: columnOrder.orderedIds,
     onColumnOrderChange: (columnOrder: string[]) => persist({ columnOrder }),
     onResetColumnOrder: columnOrder.resetOrder,
+    hasCustomColumnWidths: columnWidths.hasCustomWidths,
+    onResetColumnWidths: columnWidths.resetWidths,
   };
 
   return (
@@ -615,6 +634,7 @@ export default function PpmRiskGrid({
             initialState={initialState}
             onSortChanged={onSortChanged}
             onDragStopped={handleDragStopped}
+            onColumnResized={columnWidths.onColumnResized}
             onFilterChanged={grouping.handleFilterChanged}
             onModelUpdated={grouping.handleModelUpdated}
             overlayNoRowsTemplate={`<span>${escapeHtml(t("noRisks"))}</span>`}

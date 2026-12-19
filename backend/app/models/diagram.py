@@ -2,7 +2,16 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, String, Table, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    ForeignKey,
+    ForeignKeyConstraint,
+    String,
+    Table,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,9 +40,15 @@ diagram_cards = Table(
 class Diagram(Base, UUIDMixin, TimestampMixin, ProvenanceMixin):
     __tablename__ = "diagrams"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["archimate_version", "viewpoint_key"],
+            ["archimate_viewpoints.archimate_version", "archimate_viewpoints.key"],
+            name="fk_diagrams_archimate_viewpoints",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "(kind = 'archimate' AND archimate_version IS NOT NULL AND archimate_version = '3.2') "
-            "OR (kind <> 'archimate' AND archimate_version IS NULL)",
+            "OR (kind <> 'archimate' AND archimate_version IS NULL AND viewpoint_key IS NULL)",
             name="ck_diagrams_archimate_version",
         ),
     )
@@ -50,7 +65,6 @@ class Diagram(Base, UUIDMixin, TimestampMixin, ProvenanceMixin):
     # before the Viewpoint Catalog existed.
     viewpoint_key: Mapped[str | None] = mapped_column(
         String(64),
-        ForeignKey("archimate_viewpoints.key", ondelete="RESTRICT"),
         nullable=True,
     )
     # Instance-local write authority; excluded from workspace transfer.

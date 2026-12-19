@@ -15,6 +15,9 @@
  *   where it is filled (`jumpTargetFor`); whether the host closes first is the
  *   host's call.
  * - **Already counted** lists the slots in place, behind a toggle.
+ * - When the card's type sets an approval minimum (#1494) and the score is
+ *   below it, one line says how far off approval is. Pure client: the
+ *   current breakdown takes precedence over the stored card score.
  */
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,10 +30,17 @@ import Collapse from "@mui/material/Collapse";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { useMetamodel } from "@/hooks/useMetamodel";
 import { jumpTargetFor, type DataQualityJumpTarget } from "@/features/cards/dataQualityJump";
-import { factorKey, unlocksScore, useFactorText } from "./dataQualityFactors";
+import { breakdownScore, factorKey, unlocksScore, useFactorText } from "./dataQualityFactors";
 import type { DataQualityBreakdownState } from "./useDataQualityBreakdown";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
+
+function useApprovalMinimum(cardType?: string, totalWeight = 0) {
+  const { getType } = useMetamodel();
+  if (!cardType || totalWeight <= 0) return 0;
+  return getType(cardType)?.approval_min_data_quality ?? 0;
+}
 
 export function DataQualityBreakdownContent({
   value,
@@ -39,7 +49,7 @@ export function DataQualityBreakdownContent({
   onJump,
   action,
 }: {
-  /** The score shown in the headline, already rounded. */
+  /** Stored score to show until the breakdown is available. */
   value: number;
   /** The card's type key, to name its fields. */
   cardType?: string;
@@ -58,7 +68,10 @@ export function DataQualityBreakdownContent({
       : text.action(factor);
   const [showCounted, setShowCounted] = useState(false);
   const { data, loading, error, blocked, unmet, met } = breakdown;
-  const headline = t("utils.dataQuality", { value });
+  const score = breakdownScore(data, value);
+  const minimum = useApprovalMinimum(cardType, data?.total_weight);
+  const shortBy = minimum - score;
+  const headline = t("utils.dataQuality", { value: score });
 
   return (
     <>
@@ -71,6 +84,17 @@ export function DataQualityBreakdownContent({
         </Typography>
         {action}
       </Box>
+      {shortBy > 0 && (
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          data-testid="data-quality-approval-minimum"
+          // Stryker disable next-line ObjectLiteral: presentation only
+          sx={{ mb: 1 }}
+        >
+          {t("dataQuality.approvalNeeds", { minimum, count: shortBy })}
+        </Typography>
+      )}
       {loading && !data && <CircularProgress size={20} />}
       {error && !data && <Alert severity="error">{t("dataQuality.loadError")}</Alert>}
       {data && (

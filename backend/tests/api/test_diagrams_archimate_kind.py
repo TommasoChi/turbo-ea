@@ -84,6 +84,12 @@ async def test_drawio_diagram_does_not_need_a_viewpoint(client, env):
     assert r.status_code == 201
 
 
+@pytest.mark.parametrize("viewpoint", ["organization", "missing", ""])
+async def test_drawio_rejects_viewpoint_without_catalogue_lookup(client, env, viewpoint):
+    r = await _create(client, env, name="d", kind="drawio", viewpoint_key=viewpoint)
+    assert r.status_code == 422
+
+
 async def test_archimate_diagram_with_unknown_viewpoint_is_rejected(client, env):
     r = await _create(client, env, name="a", kind="archimate", data=AM, viewpoint_key="nope")
     assert r.status_code == 404
@@ -148,6 +154,35 @@ async def test_patch_checks_the_data_shape_against_the_kind(client, env):
     ok = await client.patch(f"/api/v1/diagrams/{a}", json={"data": new}, headers=h)
     assert ok.status_code == 200
     assert (await client.get(f"/api/v1/diagrams/{a}", headers=h)).json()["data"] == new
+
+
+@pytest.mark.parametrize(
+    ("kind", "notation"),
+    [
+        ("drawio", "archimate-3.2"),
+        ("drawio", "archimate-4.0"),
+        ("drawio", None),
+        ("drawio", ["archimate"]),
+        ("archimate", "standard"),
+        ("archimate", "archimate"),
+    ],
+)
+async def test_no_conversion(client, env, kind, notation):
+    original = AM if kind == "archimate" else {"xml": "<mxGraphModel/>"}
+    invalid = {**original, "notation": notation}
+    rejected = await _create(client, env, name="Invalid", kind=kind, data=invalid)
+    assert rejected.status_code == 422
+    headers = auth_headers(env["admin"])
+    assert (await client.get("/api/v1/diagrams?kind=all", headers=headers)).json() == []
+
+    created = await _create(client, env, name="Original", kind=kind, data=original)
+    assert created.status_code == 201
+    url = f"/api/v1/diagrams/{created.json()['id']}"
+    updated = await client.patch(url, json={"data": invalid}, headers=headers)
+    assert updated.status_code == 422
+    saved = (await client.get(url, headers=headers)).json()
+    assert saved["kind"] == kind
+    assert saved["data"] == original
 
 
 async def test_kind_cannot_be_changed(client, env):

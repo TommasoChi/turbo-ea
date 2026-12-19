@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AREA · Approvazioni e metamodello</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172a42;--nav:#191a2d;--blue:#125ead;--muted:#51647a;--line:#dbe3ec;--pale:#eaf3ff;--green:#116748;--orange:#914b09}
+body{margin:0;color:var(--ink);background:#f3f6fa;font:15px/1.48 "Segoe UI",Arial,sans-serif}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}h1{font-size:26px;line-height:1.25;letter-spacing:-.6px}h2{font-size:18px;letter-spacing:-.25px}
+button,input,select{font:inherit;color:inherit;accent-color:var(--blue)}
+button,select,input[type=text]{min-height:40px;padding:8px 14px;border:1px solid #9aacc2;border-radius:6px;background:white}
+button,select,input[type=checkbox],label:has(input[type=checkbox]){cursor:pointer;flex-wrap:nowrap}input[type=checkbox]{flex-shrink:0}
+button{color:var(--blue);font-weight:600;font-size:14px}
+button:hover,a:hover{background:var(--pale)}button.primary{color:white;background:var(--blue);border-color:transparent}
+button.primary:hover{background:#0e4b89}button:disabled{color:#59697b;background:#e6ebf0;cursor:default}
+:focus-visible{outline:3px solid #2086e2;outline-offset:3px}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;vertical-align:middle}
+.wrap{width:min(1060px,93%);margin:auto}
+.row,.split,.tools,nav,a,button,.mark,.pill,.color{display:flex;align-items:center;gap:10px}
+.row,.split,.tools{flex-wrap:wrap}.split{justify-content:space-between}.tools{justify-content:end}
+header{background:var(--nav);color:white}
+header .wrap{min-height:60px;padding:8px 0}
+.brand{font-size:20px;letter-spacing:1.2px;font-weight:700}
+.brand svg{color:#89bcff;width:30px;height:30px}
+header span{font-size:14px;color:#d4deed}
+header button{background:transparent;color:white;border:1px solid #596375;min-height:36px}
+header button:hover{background:#303652}
+nav{gap:4px}nav a{padding:16px 19px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:3px solid transparent}
+a[aria-current]{color:var(--blue);border-color:currentColor;background:#f2f7ff}
+.tabs{background:white;border-bottom:1px solid var(--line)}
+main{padding:28px 0 42px}
+.crumb,small,.muted,footer{color:var(--muted);font-size:14px}
+.crumb{margin-bottom:13px}.crumb span{margin:0 7px;color:#7a8ba1}
+.box,dialog,.menu{border:1px solid var(--line);border-radius:10px;background:white;box-shadow:0 2px 6px #263e5c08}
+.pad,footer{padding:20px 24px}
+.top{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line)}
+.sub{color:var(--muted);margin-top:5px}
+.mark{width:48px;height:48px;border-radius:9px;justify-content:center;color:var(--blue);background:var(--pale)}
+.mark svg{width:27px;height:27px}
+.pill{display:inline-flex;font-size:13px;line-height:1.3;font-weight:600;padding:5px 10px;border-radius:18px;background:#edf1f7;color:#41576b;gap:5px}
+.good{color:var(--green);background:#e5f6ee}.warn{color:var(--orange);background:#fff1df}
+.info{background:var(--pale);color:#144f8e}.note{border-radius:6px;padding:12px 16px;font-size:14px}
+.gap{margin-top:18px}.stack{display:grid;gap:14px}
+.grid{display:grid;grid-template-columns:1.38fr 1fr}
+.grid>div+div{border-left:1px solid var(--line)}
+.summary{margin:18px 0 0;display:grid;gap:14px;grid-template-columns:1fr 1fr}
+dt{color:var(--muted);font-size:14px}dd{margin:3px 0 0;font-weight:600}
+.tree{background:#f5f8fc;display:grid;justify-items:center;padding:18px;border-radius:8px}
+.node{background:white;border:1px solid #b9c9dc;padding:8px 16px;border-radius:6px;font-size:14px;text-align:center}
+.node.active{background:#e5f0ff;border-color:#629bd5;color:#114d88;font-weight:600}
+.tree i{height:16px;border-left:2px solid #acbed3}
+.status{position:relative}#badge{min-height:34px;border-radius:18px;color:var(--ink);padding:4px 12px}
+#badge.neutral:disabled{color:var(--ink);background:#edf1f7;border-color:var(--line)}#badge:disabled{color:var(--green);border-color:#9aceb4;background:#e5f6ee}
+.menu{position:absolute;right:0;top:calc(100% + 5px);padding:5px;z-index:1;box-shadow:0 5px 18px #162b4624}
+.menu button{color:var(--green);border:0;min-width:166px}
+.check{border-bottom:1px solid var(--line);padding:13px 0}.check b{font-size:14px;color:var(--green)}
+.track{background:#e0e8ef;border-radius:5px;height:7px;margin:9px 0}.track div{height:100%;border-radius:5px;background:#218365;width:94%}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:9px 22px;border-bottom:1px solid var(--line)}
+th{font-size:13px;font-weight:600;color:var(--muted);background:#f6f8fc}
+tr:last-child td{border-bottom:none}tbody tr:hover{background:#f7faff}
+input[type=checkbox]{width:17px;height:17px;vertical-align:middle;margin:0}
+.panel{padding:14px 24px;background:#f7faff;border-bottom:1px solid var(--line)}
+.segment{display:flex}.segment button{border-radius:0;color:var(--muted);padding:8px 16px}
+.segment button:first-child{border-radius:6px 0 0 6px}.segment button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.segment button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:var(--pale);z-index:1}
+.color{font:14px Consolas,monospace}.color i{width:26px;height:26px;border-radius:5px;border:1px solid #172a4226}
+label.field{display:grid;gap:5px;font-weight:600;font-size:14px}
+.field>*{width:100%;min-width:0;font-weight:400}
+dialog{padding:0;width:min(530px,94%);color:inherit;box-shadow:0 12px 52px #15243b40}
+dialog::backdrop{background:#101f3d63}
+dialog h2{font-size:21px}dialog footer{gap:6px}
+button.flat{border:0;background:transparent}button.flat:hover{background:var(--pale)}
+button.discard{color:#a03928}
+.demo{margin-top:16px;color:var(--muted);font-size:14px;gap:18px}
+.notice:empty{display:none}.notice{margin:16px 0 0}
+@media(max-width:800px){
+nav{display:grid;grid-template-columns:1fr 1fr;gap:0}nav a{padding:10px 6px;font-size:14px;gap:6px}
+.grid{grid-template-columns:1fr}.grid>div+div{border-left:0;border-top:1px solid var(--line)}
+.pad,footer,.panel{padding:16px}main{padding:17px 0 30px}
+h1{font-size:21px}header span{font-size:0}header span::after{content:"Demo";font-size:13px}.summary{grid-template-columns:1fr}
+table,tbody,td{display:block}tr{display:grid;grid-template-columns:1fr 1fr;padding:12px 16px;gap:6px 12px;border-bottom:1px solid var(--line)}
+thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+td{padding:0;border:0}td:first-child,td:nth-child(2){grid-column:span 2}
+td[data-col]::before{content:attr(data-col);display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+#inventory td:last-child{grid-column:span 2}
+.menu{position:static;margin-top:6px}.menu button{min-width:0}
+.status{width:100%}.tools{gap:6px}dialog footer button{width:100%;justify-content:center}
+}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="org" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M12 8v4H5v4m7-4h7v4"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol>
+<symbol id="paint" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20c4 0-1-6 3-6h3c6 0 4-14-6-14Z"/><circle cx="7" cy="12" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="16" cy="8" r="1"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><circle cx="10" cy="7" r="4"/><path d="M2 21a8 8 0 0 1 13-6m0 4 2 2 5-6"/></symbol>
+<symbol id="tick" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+</defs></svg>
+<header><div class="wrap split">
+<div class="row"><b class="brand row"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 27 16 4l13 23H17l-5-8h10M3 27h8" stroke-width="3"/></svg>AREA</b><span> / &nbsp; Prototipo interattivo · Dati fittizi</span></div>
+<button id="reset">↺ &nbsp; Ricomincia</button>
+</div></header>
+<div class="tabs"><nav class="wrap" aria-label="Schermate">
+<a href="#organization"><svg aria-hidden="true"><use href="#org"/></svg>Organization</a>
+<a href="#inventory"><svg aria-hidden="true"><use href="#list"/></svg>Inventory</a>
+<a href="#palette"><svg aria-hidden="true"><use href="#paint"/></svg>Colori ArchiMate</a>
+<a href="#roles"><svg aria-hidden="true"><use href="#user"/></svg>Ruoli stakeholder</a>
+</nav></div>
+<main class="wrap">
+<section id="organization">
+<p class="crumb">Inventory <span>›</span> Organization <span>›</span> ORG-014</p>
+<article class="box">
+<div class="split pad top">
+<div class="row"><div class="mark"><svg aria-hidden="true"><use href="#org"/></svg></div>
+<div><h1>Servizi digitali</h1><small>Unità organizzativa · ORG-014</small></div></div>
+<div class="status">
+<button id="badge" aria-expanded="true" aria-controls="actions">Bozza &nbsp; ▾</button>
+<div class="menu" id="actions"><button id="approve"><svg aria-hidden="true"><use href="#tick"/></svg>Approva</button></div>
+</div></div>
+<div class="grid">
+<div class="pad">
+<h2>Organizzazione</h2>
+<dl class="summary"><div><dt>Responsabile</dt><dd>Elena Riva &nbsp;<span class="pill info">Tu</span></dd></div><div><dt>Ruolo sulla scheda</dt><dd>Responsible</dd></div></dl>
+<div class="tree gap"><div class="node">Direzione operativa</div><i></i><div class="node active">Servizi digitali</div><i></i><div class="node">Assistenza clienti</div></div>
+</div>
+<div class="pad">
+<h2>Qualità dei dati</h2>
+<div class="split gap"><b>94%</b><small>Soglia minima 80%</small></div>
+<div class="track"><div></div></div>
+<div class="split check">Campi obbligatori <b>✓ Completi</b></div>
+<div class="split check">Relazioni obbligatorie <b>✓ Attive</b></div>
+<div class="split check">Gruppi di tag <b>✓ Completi</b></div>
+<p class="note good gap" id="ready" role="status">La scheda è pronta per l’approvazione.</p>
+</div></div>
+<footer>Come Responsible puoi approvare questa organizzazione. Solo un amministratore può rifiutarla o riportarla in bozza.</footer>
+</article>
+<label class="row demo"><input type="checkbox" id="revoke">Simula la revoca dell’incarico al momento dell’approvazione</label>
+</section>
+<section id="inventory" hidden>
+<p class="crumb">Inventory <span>›</span> Organization <span>›</span> Approvazione massiva</p>
+<article class="box">
+<div class="pad split top"><div><h1>Approva le schede selezionate</h1><p class="sub" id="totals" role="status"></p></div>
+<button class="primary" id="bulk"></button></div>
+<table aria-label="Verifica ed esito per organizzazione"><thead><tr><th>Organizzazione</th><th>Incarico</th><th>Qualità</th><th>Esito</th></tr></thead><tbody id="results"></tbody></table>
+<footer id="bulkHint">Soglia di qualità dell’80%. Le schede escluse restano in bozza.</footer>
+</article>
+<label class="row demo"><input type="checkbox" id="race">Simula la revoca di un incarico dopo la selezione</label>
+</section>
+<section id="palette" hidden>
+<p class="crumb">Amministrazione <span>›</span> Metamodello <span>›</span> Colori dei tipi di scheda</p>
+<article class="box">
+<div class="pad top"><h1>Colori ArchiMate</h1><p class="sub">Scegli da quale versione ricavare i colori. Ogni tipo mantiene un unico colore nell’Inventory.</p></div>
+<div class="panel split"><div class="row"><b>Origine</b>
+<div class="segment"><button id="v32" aria-pressed="true">3.2</button><button id="v40" aria-pressed="false">4.0</button></div><small id="source"></small></div>
+<label class="row"><input type="checkbox" id="shades">Distingui i tipi con tonalità diverse</label></div>
+<table aria-label="Confronto dei colori"><thead><tr><th>Tipo di scheda</th><th>Famiglia</th><th>Attuale</th><th>Proposto</th><th>Esito</th></tr></thead><tbody id="colors"></tbody></table>
+<footer class="split"><div id="count" role="status"></div><div class="tools"><button id="restore">Ripristina predefiniti</button><button id="apply" class="primary">Applica</button></div></footer>
+</article>
+<p role="status" id="paletteMsg" class="notice note"></p>
+<label class="row demo"><input type="checkbox" id="concurrent">Simula una modifica concorrente al primo colore da aggiornare</label>
+</section>
+<section id="roles" hidden>
+<p class="crumb">Amministrazione <span>›</span> Metamodello <span>›</span> Tipi di scheda</p>
+<article class="box">
+<div class="pad split top"><div><h1>Modifica tipo di scheda</h1><p class="sub">Application</p></div><button id="save" class="primary">Salva</button></div>
+<div class="grid">
+<div class="pad stack"><div class="split"><h2>Tipo e mapping</h2><span class="pill warn" id="typeFlag">Bozza</span></div>
+<label class="field">Nome del tipo<input type="text" id="typeName" value="Applicazione aziendale"></label>
+<div class="row"><b>ArchiMate</b><div class="segment" role="group" aria-label="Versione del mapping">
+<button id="map32" aria-pressed="true">3.2</button><button id="map40" aria-pressed="false">4.0</button>
+</div></div>
+<label class="field" id="mapping32">Enterprise Object · 3.2<select id="obj"><option>Application Component</option><option>Application Service</option></select></label>
+<label class="field" id="mapping40" hidden>Draw.io · 4.0<select id="shape"><option>Data Object</option><option>Business Object</option></select></label>
+</div>
+<div class="pad"><div class="split"><h2>Ruolo stakeholder</h2><span id="roleFlag" class="pill warn">Bozza</span></div>
+<label class="field gap">Nome del ruolo<input type="text" id="roleName" value="Referente applicativo"></label>
+<p class="sub" id="stored"></p><button class="gap" id="onlyRole">Salva ruolo</button>
+<p class="sub gap">Il salvataggio del ruolo è indipendente dal tipo e dai due mapping.</p>
+</div></div>
+<footer id="result" role="status">Salva per decidere come gestire le modifiche al ruolo.</footer>
+</article>
+<div class="demo row"><b>Simula al prossimo salvataggio</b>
+<label class="row"><input type="checkbox" id="roleError">Errore sul ruolo</label>
+<label class="row"><input type="checkbox" id="typeError">Conflitto sul tipo</label></div>
+</section>
+</main>
+<dialog id="prompt" aria-labelledby="question" aria-describedby="reason">
+<div class="pad stack"><h2 id="question">Salvare le modifiche al ruolo?</h2>
+<p id="reason">Hai modificato il ruolo <b id="pending"></b> insieme al tipo di scheda.</p>
+<p class="note info">Il tipo e i mapping ArchiMate 3.2 e 4.0 restano in bozza. Per confermarli dovrai premere di nuovo <b>Salva</b>.</p>
+</div>
+<footer class="tools"><button id="cancel" class="flat" autofocus>Annulla</button><button id="discard" class="flat discard">Scarta modifiche al ruolo</button><button id="commitRole" class="primary">Salva ruolo</button></footer>
+</dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+function message(id, text, tone='good') {
+  const box = byId(id);
+  box.textContent = text;
+  box.className = 'note notice ' + tone;
+}
+function showMenu(open) {
+  byId('actions').hidden = !open;
+  byId('badge').setAttribute('aria-expanded', String(open));
+}
+byId('badge').onclick = () => showMenu(byId('actions').hidden);
+byId('approve').onclick = () => {
+  const denied = byId('revoke').checked;
+  showMenu(false);
+  byId('badge').disabled = true;
+  if (denied) document.querySelector('#organization footer').textContent = 'Hai accesso in lettura a questa organizzazione.';
+  byId('revoke').disabled = true;
+  byId('badge').textContent = denied ? 'Bozza' : '✓ Approvata';
+  if (denied) {
+    byId('badge').className = 'neutral';
+    document.querySelectorAll('dd').forEach((el,i) => el.textContent = i ? 'Viewer' : 'Marco Serra');
+  }
+  message('ready', denied ? 'Incarico revocato. La scheda resta in bozza.' : 'Scheda approvata da Elena Riva.', denied ? 'warn' : 'good');
+};
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !byId('organization').hidden && !byId('actions').hidden) {
+    showMenu(false);
+    byId('badge').focus();
+  }
+});
+const units = ['Rete vendita','Business intelligence','Servizi generali','Acquisti','Logistica','Amministrazione','Ricerca e sviluppo','Comunicazione','Servizi al cliente','Gestione fornitori'];
+const scores = [92,96,98,85,74,90,93,88,91,100];
+const assigned = units.map((_,i) => i !== 2 && i !== 7);
+const eligible = i => assigned[i] && scores[i] >= 80;
+const selected = new Set(units.keys());
+function inventory(done=false) {
+  const allowed = [...selected].filter(eligible);
+  const revoked = done && byId('race').checked ? allowed[0] : -1;
+  const skipped = selected.size - allowed.length;
+  const success = allowed.length - Number(revoked >= 0);
+  byId('totals').textContent = done
+    ? 'Approvate ' + success + ' · Escluse ' + skipped + ' · Non approvate per revoca ' + Number(revoked >= 0)
+    : 'Selezionate ' + selected.size + ' · Approvabili ' + allowed.length + ' · Escluse ' + skipped;
+  byId('results').innerHTML = units.map((name,i) => {
+    const checked = selected.has(i);
+    const reason = !checked ? 'Fuori selezione' : !assigned[i] ? 'Senza permesso' : scores[i] < 80 ? 'Sotto soglia' :
+      i === revoked ? 'Incarico revocato' : done ? 'Approvata' : 'Approvabile';
+    const tone = !checked ? '' : eligible(i) && i !== revoked ? 'good' : 'warn';
+    return '<tr><td><label class="row"><input type="checkbox" value="'+i+'" '+(checked?'checked ':'')+(done?'disabled':'')+'>'+name+'</label></td>'+
+      '<td>'+(assigned[i] && i !== revoked ? 'Responsible' : 'Viewer')+'</td><td data-col="Qualità">'+scores[i]+'%</td>'+
+      '<td><span class="pill '+tone+'">'+reason+'</span></td></tr>';
+  }).join('');
+  byId('bulk').disabled = !allowed.length || done;
+  byId('bulk').textContent = done ? 'Operazione conclusa' : 'Approva '+allowed.length+' sched'+(allowed.length===1?'a':'e');
+  byId('race').disabled = done;
+}
+byId('results').onchange = e => {
+  const i = Number(e.target.value);
+  if (e.target.checked) selected.add(i); else selected.delete(i);
+  inventory();
+  byId('results').querySelector('input[value="'+i+'"]').focus();
+};
+byId('bulk').onclick = () => inventory(true);
+inventory();
+
+// Synthetic mappings, layer accents from frontend/src/theme/tokens.ts.
+const types = ['Applicazione','Oggetto dati','Servizio digitale','Componente IT','Progetto pilota'];
+const defaults = ['#4978c3','#b85b90','#9471c2','#518488','#808da0'];
+const saved = ['#546fc5','#bd6554','#9765b0','#537284','#697c90'];
+const accents = {Application:'#2f8aa6',Business:'#a99a1b',Technology:'#4f9132'};
+let version = '32', restoring = false, preview = [], conflict = -1;
+function swatch(hex) {
+  return '<span class="color"><i style="background:'+hex+'"></i>'+hex.toUpperCase()+'</span>';
+}
+function palette() {
+  const native = version === '32';
+  const layers = ['Application',native?'Application':'Business',native?'Business':'Application','Technology',null];
+  byId('source').textContent = restoring ? 'Colori predefiniti' : native ? 'Enterprise Object' : 'Catalogo Draw.io';
+  for (const v of ['32','40']) byId('v'+v).setAttribute('aria-pressed',String(!restoring && version===v));
+  byId('shades').disabled = restoring;
+  preview = layers.map((layer,i) => {
+    if (restoring) return defaults[i];
+    if (layer === 'Application' && byId('shades').checked) return i===0 ? '#2a7d96' : '#3497b6';
+    return accents[layer];
+  });
+  const changed = preview.filter((color,i) => color && color !== saved[i]).length;
+  byId('colors').innerHTML = types.map((type,i) => {
+    const color = preview[i];
+    const state = conflict===i ? 'Conflitto' : !color ? 'Mapping assente' : saved[i]===color ? 'Invariato' : 'Da aggiornare';
+    return '<tr><td><b>'+type+'</b></td><td>'+(restoring?'Predefinito':layers[i] || 'Non associato')+'</td>'+
+      '<td data-col="Attuale">'+swatch(saved[i])+'</td><td data-col="Proposto">'+(color?swatch(color):'—')+'</td>'+
+      '<td><span class="pill '+(conflict===i || !color?'warn':color===saved[i]?'':'info')+'">'+state+'</span></td></tr>';
+  }).join('');
+  byId('count').textContent = 'Da aggiornare '+changed+' · Esclusi '+preview.filter(c=>!c).length;
+  byId('apply').disabled = !changed;
+  byId('apply').textContent = conflict >= 0 ? 'Aggiorna anteprima' : restoring ? 'Conferma ripristino' : 'Applica';
+}
+function refresh(reset=false) {
+  restoring = reset;
+  conflict = -1;
+  message('paletteMsg','');
+  palette();
+}
+for (const v of ['32','40']) byId('v'+v).onclick = () => { version = v; refresh(); };
+byId('shades').onchange = () => refresh();
+byId('restore').onclick = () => refresh(true);
+byId('apply').onclick = () => {
+  if (conflict >= 0) return refresh(restoring);
+  let count = 0;
+  preview.forEach((color,i) => {
+    if (!color || color === saved[i]) return;
+    if (byId('concurrent').checked) {
+      conflict = i;
+      saved[i] = saved[i] === '#ad5085' ? '#984478' : '#ad5085';
+      byId('concurrent').checked = false;
+    } else {
+      saved[i] = color;
+      count++;
+    }
+  });
+  palette();
+  message('paletteMsg','Tipi aggiornati '+count+'. '+(conflict<0?'Colori salvati nella simulazione.':
+    types[conflict]+' ha mantenuto il colore modificato da un altro utente. Aggiorna l’anteprima prima di riprovare.'),conflict<0?'good':'warn');
+};
+palette();
+
+const modal = byId('prompt');
+for (const version of ['32','40']) {
+  byId('map'+version).onclick = () => {
+    for (const profile of ['32','40']) {
+      byId('mapping'+profile).hidden = profile !== version;
+      byId('map'+profile).setAttribute('aria-pressed',String(profile === version));
+    }
+  };
+}
+const fields = ['typeName','obj','shape'];
+const typeValues = () => fields.map(id => byId(id).value);
+let typeSaved = ['Applicazione','Application Service','Business Object'];
+let roleSaved = 'Referente';
+const dirtyType = () => typeValues().some((value,i) => value !== typeSaved[i]);
+const dirtyRole = () => byId('roleName').value !== roleSaved;
+function flags() {
+  for (const [id,dirty] of [['typeFlag',dirtyType()],['roleFlag',dirtyRole()]]) {
+    byId(id).textContent = dirty ? 'Bozza' : 'Salvato';
+    byId(id).className = 'pill '+(dirty?'warn':'good');
+  }
+  byId('stored').textContent = 'Nome salvato · '+roleSaved;
+  byId('onlyRole').disabled = !dirtyRole();
+  byId('save').disabled = !dirtyRole() && !dirtyType();
+}
+function feedback(text, error=false) {
+  flags();
+  byId('result').textContent = text;
+  byId('result').className = error ? 'warn' : 'good';
+}
+function saveRole(discard=false) {
+  modal.close();
+  const field = byId('roleName');
+  if (discard) field.value = roleSaved;
+  else if (!field.value.trim() || byId('roleError').checked) {
+    byId('roleError').checked = false;
+    feedback(field.value.trim() ? 'Errore nel salvataggio del ruolo. Le modifiche restano in bozza.' : 'Inserisci il nome del ruolo. Nessuna modifica salvata.',true);
+    field.focus();
+    return;
+  } else roleSaved = field.value;
+  feedback((discard?'Modifiche al ruolo scartate.':'Ruolo salvato.')+(dirtyType()?' Premi Salva per confermare il tipo e i mapping.':''));
+  if (dirtyType()) byId('save').focus();
+}
+function save() {
+  if (dirtyRole() && dirtyType()) {
+    byId('pending').textContent = byId('roleName').value.trim() || roleSaved;
+    modal.showModal();
+  } else if (dirtyRole()) saveRole();
+  else if (!byId('typeName').value.trim()) {
+    feedback('Inserisci il nome del tipo.',true);
+    byId('typeName').focus();
+  } else if (byId('typeError').checked) {
+    byId('typeError').checked = false;
+    feedback('Conflitto sul tipo. Tipo e mapping restano in bozza. Il ruolo salvato è invariato.',true);
+  } else {
+    typeSaved = typeValues();
+    feedback('Tipo e mapping salvati insieme. Il ruolo è invariato.');
+  }
+}
+for (const id of [...fields,'roleName']) byId(id).oninput = () => {
+  flags();
+  byId('result').className = '';
+  byId('result').textContent = dirtyRole() || dirtyType() ? 'Modifiche in bozza.' : 'Nessuna modifica in sospeso.';
+};
+byId('save').onclick = save;
+byId('onlyRole').onclick = byId('commitRole').onclick = () => saveRole();
+byId('discard').onclick = () => saveRole(true);
+byId('cancel').onclick = () => modal.close();
+flags();
+function navigate() {
+  modal.close();
+  const links = [...document.querySelectorAll('nav a')];
+  const current = links.find(a => a.hash===location.hash) || links[0];
+  for (const link of links) {
+    const page = byId(link.hash.slice(1));
+    page.hidden = link !== current;
+    if (page.hidden) link.removeAttribute('aria-current');
+    else link.setAttribute('aria-current','page');
+  }
+  window.scrollTo(0,0);
+  if (current.hash==='#roles' && dirtyType() && dirtyRole()) {
+    byId('save').focus();
+    save();
+  }
+}
+window.addEventListener('hashchange',navigate);
+byId('reset').onclick = () => location.reload();
+navigate();
+</script>
+</body>
+</html>

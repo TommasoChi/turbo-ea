@@ -786,6 +786,8 @@ async def apply_entity_section(
             if uid is None and not _nullable(model, col):
                 missing_user = f"{col} = {email!r}"
                 break
+            if uid is None and email and not content:
+                sr.errors.append(f"{section.sheet}: unresolved {col} for {email!r}")
             kwargs[col] = uid
         if content:
             kwargs[section.user_fk_columns[0]] = owner_id
@@ -1035,6 +1037,26 @@ async def apply_entity_section(
             sr.skip("already_present")
             continue
 
+        if section.sheet in {"PpmWbs", "PpmTasks"}:
+            from app.services import ppm_external_ref
+
+            try:
+                for column in ("external_url", "external_ref"):
+                    if kwargs.get(column) is not None and not isinstance(kwargs[column], str):
+                        raise ValueError(f"{column} must be text")
+                kwargs["external_url"] = ppm_external_ref.normalise_external_url(
+                    kwargs.get("external_url")
+                )
+                kwargs["external_ref"] = ppm_external_ref.normalise_external_ref(
+                    kwargs.get("external_ref")
+                )
+                ppm_external_ref.check_reference_pair(
+                    kwargs["external_url"], kwargs["external_ref"]
+                )
+            except ValueError as exc:
+                # Reject the link without dropping a parent needed by subsequent tasks.
+                sr.errors.append(f"{section.sheet}: external reference ignored: {exc}")
+                kwargs["external_url"] = kwargs["external_ref"] = None
         if rewrite is not None and remap is not None:
             sr.note_references(rewrite(kwargs, remap))
         await require_card_writes(kwargs)

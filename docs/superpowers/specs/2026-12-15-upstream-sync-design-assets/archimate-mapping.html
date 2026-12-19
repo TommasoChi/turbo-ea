@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AREA · ArchiMate 3.2 e 4.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f8;color:#182a40;font:15px/1.45 "Segoe UI",Arial,sans-serif}
+nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#191a2d;color:white;padding:13px 4vw}nav b{margin-right:20px}button,select{cursor:pointer;font:inherit;color:inherit;background:white;border:1px solid #9cadc1;border-radius:5px;padding:8px 14px;min-height:40px}nav button{background:transparent;color:#e5e9f4;border:none;font-size:14px}nav button[aria-pressed=true],.primary{color:white;background:#1265b0;border-color:#1265b0}
+:focus-visible{outline:3px solid #1180df;outline-offset:3px}main{max-width:760px;margin:26px auto;padding:0 16px}article{border:1px solid #d5deea;background:white;border-radius:10px;box-shadow:0 4px 12px #253d5e0b}
+header,section,footer{padding:21px 28px}header{border-bottom:1px solid #e0e6ee}footer{border-top:1px solid #e0e6ee;display:flex;gap:10px;align-items:center;justify-content:end;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:23px;font-weight:600;letter-spacing:-.3px}h2{font-size:17px;font-weight:600}small,.hint{display:block;color:#52637a;font-size:14px;margin-top:5px}
+.row,.line{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.segment{display:flex}.segment button{min-width:66px;border-radius:0;font-weight:600;color:#455972}
+.segment button:first-child{border-radius:5px 0 0 5px}.segment button:last-child{border-radius:0 5px 5px 0;margin-left:-1px}
+.segment [aria-pressed=true]{color:#145c9e;background:#e8f4ff;border-color:#1976d2;z-index:1}
+label.field{display:block;margin:18px 0;font-weight:600}select{width:100%;margin-top:6px;font-weight:400;padding:10px 12px}
+.line{justify-content:flex-start;gap:9px;min-height:38px;cursor:pointer}input{accent-color:#1265b0;width:17px;height:17px}
+input[role=switch]{appearance:none;flex:none;position:relative;width:38px;height:21px;background:#627589;border-radius:16px;margin:0}
+input[role=switch]:before{position:absolute;content:"";top:3px;left:3px;width:15px;height:15px;background:white;border-radius:50%}
+input[role=switch]:checked{background:#136ec5}input[role=switch]:checked:before{left:20px}input:disabled{opacity:.55}
+.preview{margin-top:18px;padding:14px 17px;border-left:3px solid #166dbd;background:#eef6ff;color:#113e68;overflow-wrap:anywhere}
+.preview b{font-size:17px;display:block;margin:4px 0}.flags{display:flex;gap:14px;flex-wrap:wrap}.flags label{display:flex;align-items:center;gap:3px}
+#status{margin-right:auto;color:#16604d;font-size:14px}button:disabled{opacity:.48;cursor:default}
+.versions{display:grid;gap:10px}.version{text-align:left}.version[aria-pressed=true]{background:#eef6ff;border-color:#136ec5}
+.caption{margin:12px 0;color:#586980;font-size:13px} [hidden]{display:none!important}
+@media(max-width:550px){main{margin:15px auto;padding:0 10px}header,section,footer{padding:16px}nav b{width:100%}nav{gap:2px}nav button{padding:6px 8px}h1{font-size:20px}.flags{gap:6px}#status{width:100%}.line span{flex:1}.row{gap:8px}}
+</style></head>
+<body>
+<nav aria-label="Esempi"><b>AREA</b><button>Relazioni</button><button>Tipi di card</button><button>Dipendenze</button><button>Storico Draw.io</button></nav>
+<main><p class="caption">Mockup interattivo con dati di esempio. Le modifiche restano in questa pagina.</p>
+<article><header><h1></h1><p class="hint" id="subtitle"></p></header>
+<section>
+<div class="row" id="profile"><h2>Versione ArchiMate</h2><div class="segment" role="group" aria-label="Versione ArchiMate"><button>3.2</button><button>4.0</button></div></div>
+<div id="relations">
+<label class="field">Relazione ArchiMate<select id="kind"><option value="">Nessuna</option><option>Access</option><option>Assignment</option><option>Serving</option><option>Flow</option><option>Association</option><option id="directed">Association (Directed)</option></select></label>
+<div id="mode"><label class="field">Modalità di accesso<select id="access"><option value="CRUD">CRUD della relazione</option><option>Access</option><option>Read</option><option>Write</option><option>ReadWrite</option></select></label></div>
+<label class="line"><input id="reverse" type="checkbox" role="switch"><span>Inverti direzione ArchiMate (destinazione → origine)</span></label>
+<p id="why" class="hint"></p>
+<div id="crud"><small style="margin:15px 0 6px">Simulazione CRUD su dati di esempio</small>
+<div class="flags"><label><input id="c" type="checkbox">Crea</label><label><input id="r" type="checkbox" checked>Legge</label><label><input id="u" type="checkbox" checked>Aggiorna</label><label><input id="d" type="checkbox">Elimina</label></div></div>
+</div>
+<div id="types"><label class="field"><span id="shapeLabel"></span><select id="shape"><option value="">Nessuna preferenza</option><option>Business Object</option><option>Data Object</option></select></label><p class="hint" id="explain"></p></div>
+<div id="dependencies"><label class="field">Vista<select id="view"><option value="standard">Standard</option><option value="native32">ArchiMate 3.2</option><option value="drawio40">ArchiMate 4.0</option></select></label>
+<label class="line"><input type="checkbox" id="aggregate">Vista aggregata</label>
+<label class="field">Crea diagramma<select id="destination" aria-describedby="groupNote">
+<option value="" disabled hidden>Scegli una destinazione</option>
+<option value="standard" selected>Draw.io Standard</option>
+<option value="drawio40">Draw.io ArchiMate 4.0</option>
+<option value="native32">ArchiMate Studio 3.2</option>
+</select></label>
+<p class="hint" id="groupNote"></p></div>
+<div id="history"><div class="versions">
+<button class="version">Revisione 12 · Attuale<small>15 dic · Ada · 3 pagine · ArchiMate 4.0</small></button>
+<button class="version">Revisione 11<small>14 dic · Luca · 2 pagine · ArchiMate 4.0</small></button>
+<button class="version">Revisione 10<small>12 dic · Ada · 2 pagine · Standard</small></button>
+</div></div>
+<div class="preview" aria-live="polite"><span id="label">Anteprima</span><b id="result"></b><span id="detail"></span><span id="endpoints" class="hint" hidden></span></div>
+</section>
+<footer><span id="status" role="status"></span><button id="cancel">Annulla</button><button class="primary" id="save">Salva</button></footer>
+</article></main>
+<script>
+const el=id=>document.getElementById(id);
+const nav=[...document.querySelectorAll('nav button')],versions=[...document.querySelectorAll('.segment button')],historyRows=[...document.querySelectorAll('.version')];
+let panel=0,version=0,revision=1;
+const state=[{kind:'Access',access:'CRUD',reverse:false,shape:'Business Object'},{kind:'Access',access:'Access',reverse:false,shape:'Data Object'}];
+let saved=structuredClone(state);
+function selected(items,index){items.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))}
+function render(){
+ const a=state[version],isAccess=a.kind==='Access',fixed=isAccess&&!version;
+ selected(nav,panel);selected(versions,version);selected(historyRows,revision);
+ document.querySelector('h1').textContent=['Modifica tipo di relazione','Modifica tipo di card','Dipendenze','Storico delle revisioni'][panel];
+ el('subtitle').textContent=['Application → Data Object','Data Object','Report e sezione della card','Draw.io · Fatturazione · Ultime 20 revisioni'][panel];
+ el('profile').hidden=panel>1;
+ ['relations','types','dependencies','history'].forEach((id,i)=>el(id).hidden=i!==panel);
+ el('save').disabled=false;
+ el('save').textContent=['Salva','Salva','Continua','Ripristina'][panel];
+ el('label').textContent='Anteprima';
+ el('endpoints').hidden=panel!==0||!a.kind;
+ if(panel===0){
+  el('directed').hidden=!version;el('directed').disabled=!version;el('kind').value=a.kind;el('mode').hidden=!isAccess;el('access').value=a.access;
+  el('reverse').disabled=!a.kind||fixed;el('reverse').checked=a.reverse&&!el('reverse').disabled;
+  el('why').textContent=!a.kind?'Scegli una relazione per impostarne il verso.':fixed?'Access 3.2 mantiene il verso applicazione → dato. La modalità indica chi legge o scrive.':a.kind==='Flow'&&version?'Se presente, la direzione del flusso ha precedenza.':'Il verso in inventario resta invariato.';
+  if(version&&(isAccess||a.kind==='Assignment'))el('why').textContent+=' Assignment può indicare il sistema di riferimento per il dato. Access descrive la lettura o la scrittura.';
+  el('crud').hidden=!(isAccess&&a.access==='CRUD');
+  const read=el('r').checked,write=['c','u','d'].some(k=>el(k).checked);
+  const mode=a.access==='CRUD'?(read?(write?'ReadWrite':'Read'):(write?'Write':'Access')):a.access;
+  const [source,target]=el('reverse').checked?['Data Object','Application']:['Application','Data Object'];
+  const accessArrow={Read:' ← ',Write:' → ',ReadWrite:' ↔ ',Access:version?' → ':' — '};
+  const arrow=isAccess?accessArrow[mode]:a.kind==='Association'?' — ':' → ';
+  el('result').textContent=!a.kind?'Nessuna mappatura':source+arrow+target;
+  el('endpoints').textContent='Origine: '+source+' · Destinazione: '+target;
+  el('detail').textContent=isAccess?'Access · '+mode:a.kind||'Aspetto standard';
+ }else if(panel===1){
+  el('shapeLabel').textContent=version?'Elemento Draw.io 4.0':'Forma preferita tra gli Enterprise Object';
+  el('shape').value=a.shape;el('shape').options[0].textContent=version?'Nessuna mappatura':'Nessuna preferenza';
+  el('explain').textContent=version?'La forma riguarda Draw.io e la vista 4.0.':'Le associazioni restano disponibili anche se rimuovi la preferenza.';
+  el('result').textContent=a.shape||(version?'Aspetto standard':'Due forme disponibili');
+  el('detail').textContent=version?'ArchiMate 4.0':'ArchiMate 3.2';
+ }else if(panel===2){
+  const agg=el('aggregate').checked,dest=el('destination');
+  dest.querySelector('[value="native32"]').disabled=agg;
+  if(agg && dest.value==='native32')dest.value='';
+  if(!agg && !dest.value)dest.value=el('view').value;
+  el('save').disabled=!dest.value;
+  el('groupNote').textContent=agg?'Per Studio 3.2 torna al dettaglio. Per esportare i gruppi scegli una destinazione Draw.io.':'La scelta del diagramma non cambia la vista.';
+  el('result').textContent=dest.selectedOptions[0].textContent;
+  el('detail').textContent=!dest.value?'Scegli una notazione Draw.io per continuare.':dest.value==='native32'?'Scegli il viewpoint e verifica le forme e le relazioni 3.2.':agg?'Conferma l’esportazione aggregata prima di assegnare il nome.':'Il disegno conserverà la notazione scelta.';
+ }else{
+  el('result').textContent=historyRows[revision].firstChild.textContent;
+  el('detail').textContent=revision?'Il ripristino crea una nuova revisione e conserva i collegamenti attuali. Le modifiche non salvate andranno perse.':'Revisione corrente';
+  el('save').disabled=revision===0;
+ }
+}
+nav.forEach((b,i)=>b.onclick=()=>{panel=i;el('status').textContent='';render()});
+versions.forEach((b,i)=>b.onclick=()=>{version=i;el('status').textContent='';render()});
+historyRows.forEach((b,i)=>b.onclick=()=>{revision=i;el('status').textContent='';render()});
+document.querySelector('section').onchange=e=>{
+ const a=state[version],id=e.target.id;
+ if(id==='kind'){a.kind=e.target.value;if(!a.kind||(a.kind==='Access'&&!version))a.reverse=false;if(a.kind!=='Access')a.access='Access'}
+ if(id==='reverse')a.reverse=e.target.checked;
+ if(id==='shape'||id==='access')a[id]=e.target.value;
+ if(id==='view')el('destination').value=e.target.value;
+ el('status').textContent='';render();
+};
+function keep(from,to){
+ for(const i of [0,1])for(const field of panel===0?['kind','reverse','access']:['shape'])to[i][field]=from[i][field];
+}
+el('save').onclick=()=>{
+ if(panel<2)keep(state,saved);
+ el('status').textContent=panel<2?'Modifiche salvate nel mockup':panel===2?'Passaggio successivo simulato':'Conferma richiesta prima del ripristino';
+};
+el('cancel').onclick=()=>{
+ if(panel<2)keep(saved,state);
+ if(panel===2)el('destination').value=el('view').value;
+ revision=1;el('status').textContent='Modifiche annullate';render()
+};
+render();
+</script></body></html>

@@ -74,6 +74,7 @@ from app.services.event_bus import event_bus
 from app.services.extensions import field_gate, lifecycle_gate
 from app.services.lifecycle import normalize_relation_lifecycle
 from app.services.migration.staging import import_relation_attributes
+from app.services.permission_service import active_default_role_key
 from app.services.relation_orientation import orient_endpoints
 from app.services.stakeholder_service import DEFAULT_STAKEHOLDER_ROLES, ensure_role_definitions
 
@@ -1505,6 +1506,11 @@ async def _apply_user_pass(
         .scalars()
         .all()
     )
+    role = (
+        await active_default_role_key(db)
+        if any(row.action not in {"skip", "conflict"} for row in rows)
+        else None
+    )
     for staged in rows:
         if staged.action == "conflict":
             # A malformed address the staging step flagged for the admin
@@ -1521,12 +1527,15 @@ async def _apply_user_pass(
                 continue
             payload = staged.source_data or {}
             email = payload["email"]
+            if role is None:
+                raise ValueError("No active default role or Viewer is available")
             new_user = User(
                 id=uuid.uuid4(),
                 email=email,
                 display_name=payload.get("display_name") or email,
                 is_active=False,  # deactivated until admin activates
-                # role and auth_provider take their defaults: "member", "local"
+                role=role,
+                auth_provider="local",
             )
             db.add(new_user)
             await db.flush()

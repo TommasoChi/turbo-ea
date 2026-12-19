@@ -77,6 +77,30 @@ Os cards podem passar por um ciclo de aprovação:
 
 Quando um card aprovado é editado, seu status muda automaticamente para **Quebrado** para indicar que precisa de nova revisão. Arquivar o card pai tem o mesmo efeito sobre os cards filhos aprovados que são deslocados na hierarquia. Todas as pessoas com um papel de parte interessada no card são notificadas — exceto quem fez a alteração — e a mudança fica registada na aba **Histórico** do card. Uma ação que quebra vários cards, como uma edição em massa, envia a cada pessoa um único resumo em vez de uma notificação por card.
 
+**Quem pode aprovar?** Um administrador ou responsável efetivo com permissão de aprovação pode aprovar uma ficha que possa ler. O responsável de uma organização apenas pode aprová-la; rejeitá-la ou repô-la em rascunho exige um administrador. Os restantes aprovadores predefinidos dependem do tipo.
+
+| Ficha | Aprovador adicional |
+| --- | --- |
+| Application ou IT Component | Technical Application Owner ou Technical Component Owner atribuído |
+| Initiative | Gestor de projeto diretamente atribuído |
+| Business Process ou Business Context do subtipo Process ou Value Stream | BPM Admin |
+| Business Context do subtipo Customer Journey ou Business Product (Service) | Business Owner atribuído |
+
+O menu mostra as ações disponíveis para si. Cumprir os requisitos não concede permissão de aprovação.
+
+#### O que pode bloquear a aprovação { #what-can-block-approval }
+
+Um card só pode ser aprovado quando está suficientemente completo para o seu tipo de card:
+
+- As **relações obrigatórias** e os **grupos de tags obrigatórios** têm de estar sempre presentes. Uma relação planeada cumpre uma relação obrigatória; uma terminada só num card que tenha ele próprio atingido o seu Fim de Vida (ver [Quando uma relação se aplica](#when-a-relation-applies)).
+- Quando o seu administrador as ativou para o tipo de card (ver [Requisitos de aprovação](../admin/metamodel.md#approval-requirements)), todos os **campos obrigatórios** têm de estar preenchidos e a **pontuação de qualidade dos dados** tem de atingir uma percentagem mínima.
+
+Se faltar algo, **Aprovar** fica desativado e o menu indica relações, grupos de etiquetas, campos obrigatórios ou pontos de qualidade em falta. Cada entrada leva ao local adequado. Cumpridos os requisitos, os utilizadores autorizados podem aprovar. **Rejeitar** e **Repor em rascunho** não verificam a completude, mas cada ação continua a exigir permissão.
+
+Quando o tipo de card tem uma pontuação mínima e o card está abaixo dela, o [detalhe da qualidade dos dados](#cabecalho-do-card) mostra uma linha adicional que indica o que a aprovação exige e quantos pontos ainda faltam (por exemplo *A aprovação exige 70% (faltam 12 pontos)*).
+
+Estes requisitos só são verificados no momento da aprovação. Um card aprovado continua aprovado se a sua pontuação descer mais tarde ou se o seu administrador tornar os requisitos mais exigentes. Editar um card aprovado continua a mudá-lo para **Quebrado**, como descrito acima, e ele tem então de cumprir os requisitos para voltar a ser aprovado.
+
 ## Aba de Detalhe (Principal)
 
 A aba de detalhe é organizada em **seções** que podem ser reordenadas e configuradas por um administrador por tipo de card (veja [Editor de Layout de Card](../admin/metamodel.md#card-layout-editor)).
@@ -215,13 +239,15 @@ Uma relação pode ter o seu próprio **ciclo de vida** — as mesmas cinco fase
 - **Até** — uma relação em vigor cuja data de **Fim de Vida** ainda está por chegar mostra *Até …* com essa data.
 - **Terminada** — quando chega a data de **Fim de Vida**, a relação terminou. As relações terminadas continuam registadas mas ficam recolhidas: cada grupo oferece **Mostrar terminadas (N)** para as listar, com um chip *Terminada em …*.
 
-Só contam as relações **em vigor hoje**. Uma relação planeada ou terminada não conta nos relatórios, no indicador de órfão, nos painéis, nos campos calculados nem na pontuação de qualidade dos dados, e uma relação obrigatória que só tem relações planeadas ou terminadas continua a ser assinalada como em falta — o grupo di-lo. A contagem junto ao título da secção também conta apenas as relações em vigor. Nada é recalculado à mão: quando chega a data de início ou de fim de uma relação, os cards nas duas pontas são atualizados durante a noite.
+Os relatórios, o indicador de órfão, os painéis, os campos calculados e a contagem junto ao título da secção só contam as relações **em vigor hoje**. Uma relação obrigatória é a exceção: é cumprida por uma relação em vigor **ou planeada**, pelo que uma relação planeada não bloqueia a aprovação e conta na pontuação de qualidade dos dados para essa relação obrigatória. Num card que tenha ele próprio atingido o seu Fim de Vida, uma relação terminada também cumpre a relação obrigatória: o seu histórico é o registo completo. Num card ainda em uso, uma relação obrigatória cujas relações terminaram todas é assinalada como em falta — o grupo di-lo. Nada é recalculado à mão: quando chega a data de início ou de fim de uma relação, os cards nas duas pontas são atualizados durante a noite, tal como um card cuja própria data de Fim de Vida chega.
 
 As datas de uma relação são mostradas seja qual for a origem — importação LeanIX, transferência de espaço de trabalho, API, assistente de IA ou extensão — mesmo que o tipo de relação não ofereça o relógio. Um par de cards tem uma relação por tipo de relação, pelo que uma relação tem um único período: uma organização que deixa de usar uma aplicação e a volta a adotar mais tarde não pode ser representada como dois períodos na mesma relação. As alterações às datas de uma relação aparecem no separador **Histórico** de ambos os cards, sob a relação a que pertencem. Para ver as relações com datas de um card num eixo temporal, abra a sua secção **Ciclo de vida** (ver [Seção de Ciclo de Vida](#lifecycle-section)) ou o [Relatório de Ciclo de Vida](reports.md#lifecycle-report), que lista sob cada card as suas relações com datas.
 
 ### Seção de Dependências
 
 Uma [Layered Dependency View](reports.md) do card e de tudo o que está a um salto de distância, agrupado nas quatro camadas de arquitetura. Shift-clique em um card para recentralizar a vista e percorrer o panorama sem sair da página.
+
+Escolha Padrão, Studio 3.2 quando ativo ou Draw.io 4.0 nas [opções de vista](reports.md#archimate-notation). Pode criar um diagrama a partir da vista atual. Studio exige a vista detalhada.
 
 O ícone **abrir em nova aba** na barra de ferramentas abre o [relatório de dependências](reports.md) completo em uma nova aba, centralizado no card em que a vista estiver centralizada naquele momento — ou seja, o card para o qual você navegou, não necessariamente o de partida. Útil quando você precisa do que o relatório acrescenta em torno da mesma imagem: viagem no tempo, as marcas de transição, a vista de tabela e salvar a vista como relatório.
 
@@ -236,6 +262,17 @@ A aba de **Recursos** consolida todos os materiais de apoio de um card:
 - **Anexos de Arquivos** — Carregue e gerencie arquivos (documentos, folhas de cálculo, apresentações, ficheiros OpenDocument e Office antigos, imagens, arquivos, mensagens do Outlook e e-mail, CSV, Markdown, JSON e XML — até 20 MB). Ao carregar, selecione uma **categoria de documento** entre: Arquitetura, Segurança, Conformidade, Operações, Notas de Reunião, Design ou Outro. A categoria aparece como um chip ao lado de cada arquivo. Use o ícone de substituição ao lado de um arquivo para carregar uma nova versão no seu lugar — a entrada passa a ser datada e atribuída como um novo envio, e a versão anterior permanece apenas na aba Histórico do card — e o ícone de lápis para renomeá-lo ou alterar a sua categoria; a extensão deve permanecer a mesma.
 - **Links de Documentos** — Referências de documentos baseadas em URL. Ao adicionar um link, selecione um **tipo de link** entre: Documentação, Segurança, Conformidade, Arquitetura, Operações, Suporte ou Outro. O tipo de link aparece como um chip ao lado de cada link, e o ícone muda de acordo com o tipo selecionado. Use o ícone de lápis ao lado de um link para alterar o seu nome, URL ou tipo de link; a URL deve começar por `http://`, `https://` ou `mailto:`, e cada alteração fica registada na aba Histórico do card.
 - **Diagramas** — Vincule [diagramas](diagrams.pt.md) existentes a este card. Os diagramas vinculados são exibidos como pré-visualizações em miniatura que você pode clicar para abrir no editor de diagramas. Use o botão **Vincular Diagrama** para pesquisar e anexar um diagrama existente, ou clique no ícone de desvincular para remover a associação. Os [diagramas ArchiMate](archimate.pt.md) que referenciam o card através de um dos seus elementos também são listados, marcados como **ArchiMate**, e abrem-se no Architecture Studio; as suas ligações vêm do modelo, pelo que não podem ser vinculadas nem desvinculadas aqui, e só vê os das camadas que pode consultar.
+
+#### Pré-visualizar ficheiros {: #file-preview }
+
+Clique no nome de um ficheiro, ou no ícone de olho junto a ele, para o ver sem o transferir. A pré-visualização abre-se numa caixa de diálogo com um botão **Transferir**:
+
+- **Imagens** — PNG, JPEG, GIF, WebP e SVG.
+- **PDF** — todas as páginas numa só vista com deslocação, com ampliar, reduzir e **Ajustar à largura**. Os PDF protegidos por palavra-passe e os PDF com mais de 300 páginas estão disponíveis apenas para transferência.
+- **Texto** — TXT, Markdown, JSON e XML, apresentados tal como estão escritos (o Markdown não é interpretado; o JSON é novamente indentado). De um ficheiro longo só é apresentado o primeiro megabyte.
+- **Folhas de cálculo** — CSV, XLSX, XLS e ODS como uma grelha só de leitura, um separador por folha, limitada às primeiras 1000 linhas e 100 colunas de cada folha. O navegador carrega uma folha de cada vez. Se um livro tiver mais de 64 folhas, demorar mais de 10 segundos a abrir ou exceder os limites da pré-visualização, pode continuar a transferir o ficheiro original.
+
+Qualquer outro formato — Word, PowerPoint, texto OpenDocument, arquivos comprimidos, mensagens de correio eletrónico — não tem ícone de olho, e clicar no seu nome transfere-o. Uma pré-visualização requer a mesma permissão que uma transferência, e o ficheiro nunca sai do Turbo EA: é desenhado no seu navegador.
 
 ### Seção EOL
 

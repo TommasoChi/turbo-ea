@@ -19,7 +19,7 @@ canonical = METHOD \n PATH_WITH_QUERY \n sha256(body) \n timestamp \n nonce
 | GET | `/api/v1/ops/info` | الإصدار، وعدد المستخدمين والبطاقات، وحالة قاعدة البيانات |
 | POST | `/api/v1/ops/rescue-access` | إنشاء حساب مسؤول للمشغّل **محدد المدة** |
 | DELETE | `/api/v1/ops/rescue-access` | إلغاء حساب الإنقاذ فورًا |
-| GET | `/api/v1/ops/export` | بث حزمة تصدير مساحة العمل بعد إزالة الأسرار |
+| GET | `/api/v1/ops/export` | بث حزمة تصدير مساحة العمل (من دون أسرار أو إعدادات اتصال) |
 
 ## وصول الإنقاذ — ضمانات الشفافية
 

@@ -29,7 +29,7 @@ Uma barra lateral de duas abas (**Filtros** e **Colunas**) fica à esquerda da g
 - **Apenas configuração de senha pendente** — interruptor rápido para encontrar usuários convidados que ainda não concluíram o onboarding.
 - Aba **Colunas** — mostrar/ocultar colunas individuais.
 
-O estado do filtro, colunas visíveis, largura da barra lateral e seu estado recolhido são persistidos **por usuário** em `localStorage` sob a chave `turboea_usersAdmin` — sobrevivem a logouts e recargas de página.
+O estado do filtro, colunas visíveis, largura das colunas, largura da barra lateral e seu estado recolhido são persistidos **por usuário** em `localStorage` sob a chave `turboea_usersAdmin` — sobrevivem a logouts e recargas de página. **Redefinir** → **Repor larguras** na aba **Colunas** devolve todas as colunas à largura predefinida, e uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor.
 
 #### Criando um Usuário
 
@@ -122,7 +122,7 @@ A aba de **Papéis** permite gerenciar papéis em nível de aplicação. Cada pa
 | **Admin** | Acesso total a todos os recursos e administração |
 | **BPM Admin** | Permissões completas de BPM mais acesso ao inventário, sem configurações de admin |
 | **Membro** | Criar, editar e gerenciar cards, relacionamentos e comentários. Não pode gerir partes interessadas. Sem acesso admin |
-| **Visualizador** | Acesso somente leitura em todas as áreas |
+| **Visualizador** | Papel de sistema predefinido para utilizadores comuns. Não pode ser arquivado nem eliminado. As atribuições em fichas individuais podem conceder ações específicas, incluindo aprovação. |
 | **PPM Manager** | Os direitos só de leitura do Visualizador mais `ppm.manage`. O perfil dos gestores de projeto e dos controladores de custos: o que podem fazer num cartão decorre do seu papel de parte interessada nele |
 
 **Membro** e **BPM Admin** não possuem `ppm.manage`, `costs.view` nem `stakeholders.manage` (Gerir partes interessadas; mantêm `ppm.view`), nas instalações novas e, após a atualização, nas existentes. Os papéis personalizados não são alterados. Um gestor de projeto que tinha um papel de Membro precisa do papel **PPM Manager** para continuar a gerir iniciativas, e um utilizador que precise do relatório de custos necessita de `costs.view` ou de um papel de parte interessada que mostre os custos. Só os papéis que ainda possuem `stakeholders.manage` (Admin e os papéis personalizados a que o conceda) podem atribuir partes interessadas, incluindo o controlador de custos; um papel de parte interessada com **card.manage_stakeholders** fá-lo nos seus próprios cartões. Nenhum papel predefinido possui `costs.edit`; a edição de custos vem de um papel de parte interessada com **card.edit_costs** (ver [Metamodelo](metamodel.md#stakeholder-roles)).

@@ -280,9 +280,9 @@ describe("tree spotlight on ghost cards", () => {
     await openTree("portal");
     fireEvent.click(tile("CRM Cloud"));
     await screen.findByText("Legacy Mainframe");
-    // At rest both retired cards are ghosted.
-    expect(style(tile("Legacy ERP")).opacity).toBe("0.6");
-    expect(style(tile("Legacy Mainframe")).opacity).toBe("0.6");
+    // The dashed outline distinguishes retired cards without fading the text.
+    expect(style(tile("Legacy ERP")).opacity).toBe("1");
+    expect(style(tile("Legacy Mainframe")).opacity).toBe("1");
 
     act(() => slider.props.onMilestoneClick(LEGACY_EOL, LEGACY_EOL));
     // Legacy ERP retires at the clicked mark: it is the one lit.

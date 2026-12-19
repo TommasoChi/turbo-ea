@@ -30,6 +30,12 @@ import {
   type LdvEdgeData,
   type LdvClusterData,
 } from "./layeredDependencyLayout";
+import {
+  cardArchimateLook,
+  relationArchimate,
+  type ArchimateCardTypeInput,
+  type ArchimateRelationTypeInput,
+} from "@/features/diagrams/notation";
 import { absolutePosition, exportRoute, type XY } from "./ldvEdgeRouting";
 import { boxSize } from "./ldvLaneSizing";
 
@@ -44,6 +50,7 @@ export interface DiagramInputs {
 }
 
 export interface CollectOptions {
+  recordIds?: ReadonlySet<string | undefined>;
   /** The "[Application]" row an LDV card renders separately from its
    *  `extraLines`; supplied by the caller (it needs i18n) when the view shows
    *  the type, omitted otherwise. */
@@ -124,6 +131,8 @@ export function collectDiagramInputs(
         ...(inBox ? { groupKey: n.parentId } : {}),
         marker:
           d.changeKind === "modified" ? "MODIFY" : d.changeKind === "removed" ? "REMOVE" : undefined,
+        // The subtype, so an ArchiMate export can draw a subtype's own element.
+        ...(d.subtypeKey ? { subtype: d.subtypeKey } : {}),
       });
       exported.add(n.id);
     } else if (n.type === "ldvGroup") {
@@ -180,6 +189,12 @@ export function collectDiagramInputs(
       continue;
     }
     rels.push({
+      ...(opts.recordIds?.has(e.id) && d?.relType && d.relType !== HIERARCHY_EDGE_TYPE
+        ? { relationId: e.id }
+        : {}),
+      ...(d && {
+        crud: { create: d.crudCreate, read: d.crudRead, update: d.crudUpdate, delete: d.crudDelete },
+      }),
       sourceCardId: e.source,
       targetCardId: e.target,
       // Each line IS one relation type (several may connect a card pair), so
@@ -193,4 +208,30 @@ export function collectDiagramInputs(
   }
 
   return { cards, rels, layers, groups, connectors, freeforms };
+}
+
+/**
+ * The ArchiMate half of an ArchiMate-notation export: each card whose type
+ * (or subtype) maps to an element gets that look, each line whose relation
+ * type maps to a relationship gets it — resolved by the same functions the
+ * diagram editor draws with (`notation.ts`). What maps to nothing is returned
+ * untouched, so it stays standard; lanes, group boxes and merged connectors
+ * (which stand for N relations and have no relation type) are not touched.
+ */
+export function withArchimateInputs(
+  inputs: DiagramInputs,
+  cardTypes: readonly ArchimateCardTypeInput[],
+  relationTypes: readonly ArchimateRelationTypeInput[],
+): DiagramInputs {
+  return {
+    ...inputs,
+    cards: inputs.cards.map((c) => {
+      const archimate = cardArchimateLook(cardTypes, c.cardType, c.subtype);
+      return archimate ? { ...c, archimate } : c;
+    }),
+    rels: inputs.rels.map((r) => {
+      const archimate = relationArchimate(relationTypes, r.relationType, r.crud);
+      return archimate ? { ...r, archimate } : r;
+    }),
+  };
 }

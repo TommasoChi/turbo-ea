@@ -1,3 +1,4 @@
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { SoAW, SoAWSectionData } from "@/types";
@@ -697,6 +698,22 @@ describe("SoAWEditor — signatures", () => {
     expect(await screen.findByText(t("editor.signatureRecorded"))).toBeInTheDocument();
     expect(mockApi.callsOf("post", "/soaw/s1/sign")[0].body).toEqual({ note: "Scope is right" });
     expect(screen.getByText(t("editor.signaturesProgress", { signed: 1, total: 2 }))).toBeInTheDocument();
+  });
+
+  it.each(["light", "dark"] as const)("keeps signature captions legible in %s mode", async (mode) => {
+    const theme = createTheme({ palette: { mode } });
+    mockApi.on("get", "/soaw/s1", {
+      ...SOAW,
+      status: "in_review",
+      signatories: [SIGNED_U2, { ...PENDING_U2, user_id: "u3", display_name: "Linus" }],
+    });
+    renderWithProviders(<ThemeProvider theme={theme}><SoAWEditor /></ThemeProvider>, {
+      route: "/ea-delivery/soaw/s1",
+      routes: [{ path: "/ea-delivery/soaw/:id" }],
+    });
+    const step = mode === "dark" ? "light" : "dark";
+    expect(await screen.findByText(t("editor.sigApproved"))).toHaveStyle({ color: theme.palette.success[step] });
+    expect(screen.getByText(t("editor.sigPending"))).toHaveStyle({ color: theme.palette.warning[step] });
   });
 
   it("tints a signed signatory's card with the theme's success colour and greys a pending one", async () => {

@@ -93,13 +93,15 @@ async def test_upgrade_exact_required_pairs_preserves_assignments_and_custom_rol
         **OBSERVER_CARD_PERMISSIONS,
         "card.view_costs": True,
     }
-    assert (
-        by_pair[("ITComponent", "technicalComponentOwner")].permissions
-        == TECH_APP_OWNER_CARD_PERMISSIONS
-    )
-    assert (
-        by_pair[("BusinessProcess", "processDesign")].permissions == TECH_APP_OWNER_CARD_PERMISSIONS
-    )
+    for type_key, key, allowed in (
+        ("Application", "technicalApplicationOwner", True),
+        ("ITComponent", "technicalComponentOwner", True),
+        ("BusinessProcess", "processDesign", False),
+    ):
+        assert by_pair[type_key, key].permissions == {
+            **TECH_APP_OWNER_CARD_PERMISSIONS,
+            "card.approval_status": allowed,
+        }
 
     def downgrade_upgrade(sync_connection):
         original = migration.op

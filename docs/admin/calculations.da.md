@@ -431,11 +431,9 @@ Tre andre kontroller kører uden at du beder om det:
 
 ## Sådan læser du resultatet af en manuel kørsel
 
-At køre en beregning fra listen evaluerer den for hvert kort af måltypen og rapporterer, hvad
-der skete — ikke bare hvor mange kort den berørte. Kun **aktive** beregninger kører: knappen
-**Genberegn** er utilgængelig på rækken for en inaktiv, og en kørsel på en korttype uden aktiv
-beregning siger, at intet blev genberegnet, i stedet for at rapportere et resultat. **Vis detaljer**
-i resultatbanneret åbner opdelingen:
+En manuel kørsel evaluerer aktive beregninger på de kort, du har adgang til. En inaktiv beregning har ingen **Genberegn**-handling. Hvis der ikke er aktive kort i området, oplyser resultatet, at ingen kort var tilgængelige. Hvis ingen formel blev kørt, skal du kontrollere, om reglerne er aktive, og om deres målfelter stadig skal udfyldes. En regel, der kun udfylder tomme felter, kan springe alle kort over, når felterne allerede har værdier.
+
+Kun kort, der er ændret af en formel, har brug for en ny datakvalitetsscore. Vælg **Vis detaljer** i resultatet for at se fordelingen.
 
 * **Én blok pr. beregning**, med antallet af kort der blev beregnet uden fejl og antallet der
   mislykkedes. Alle aktive beregninger på typen kører sammen, så det er her, du kan se hvilken

@@ -29,7 +29,7 @@ Une barre latérale à deux onglets (**Filtres** et **Colonnes**) se trouve à g
 - **Configuration de mot de passe en attente uniquement** — bascule rapide pour trouver les utilisateurs invités qui n'ont pas encore terminé leur onboarding.
 - Onglet **Colonnes** — afficher/masquer les colonnes individuelles.
 
-L'état des filtres, les colonnes visibles, la largeur de la barre latérale et son état réduit sont persistés **par utilisateur** dans `localStorage` sous la clé `turboea_usersAdmin` — ils survivent aux déconnexions et aux rechargements de page.
+L'état des filtres, les colonnes visibles, la largeur des colonnes, la largeur de la barre latérale et son état réduit sont persistés **par utilisateur** dans `localStorage` sous la clé `turboea_usersAdmin` — ils survivent aux déconnexions et aux rechargements de page. **Réinitialiser** → **Réinitialiser les largeurs** dans l'onglet **Colonnes** ramène chaque colonne à sa largeur par défaut, et une cellule dont le texte est tronqué l'affiche en entier au survol.
 
 #### Créer un utilisateur
 
@@ -118,7 +118,7 @@ L'onglet **Rôles** permet de gérer les rôles au niveau de l'application. Chaq
 | **Admin** | Accès complet à toutes les fonctionnalités et à l'administration |
 | **Admin BPM** | Toutes les permissions BPM plus l'accès à l'inventaire, sans paramètres d'administration |
 | **Membre** | Créer, modifier et gérer les fiches, relations et commentaires. Ne peut pas gérer les parties prenantes. Pas d'accès administrateur |
-| **Lecteur** | Accès en lecture seule dans tous les domaines |
+| **Lecteur** | Rôle système par défaut des utilisateurs ordinaires. Il ne peut être ni archivé ni supprimé. Les affectations sur des fiches individuelles peuvent accorder des actions précises, dont l’approbation. |
 | **PPM Manager** | Les droits en lecture seule du Lecteur plus `ppm.manage`. Le profil des chefs de projet et des contrôleurs de coûts : ce qu'ils peuvent faire sur une fiche découle de leur rôle de partie prenante sur celle-ci |
 
 **Membre** et **Admin BPM** ne détiennent ni `ppm.manage`, ni `costs.view`, ni `stakeholders.manage` (Gérer les parties prenantes ; ils gardent `ppm.view`), sur les nouvelles installations et, après la mise à niveau, sur les installations existantes. Les rôles personnalisés ne sont pas modifiés. Un chef de projet qui avait un rôle Membre a besoin du rôle **PPM Manager** pour continuer à gérer les initiatives, et un utilisateur qui a besoin du rapport de coûts doit avoir `costs.view` ou un rôle de partie prenante qui affiche les coûts. Seuls les rôles qui détiennent encore `stakeholders.manage` (Admin, et les rôles personnalisés auxquels vous l'accordez) peuvent attribuer des parties prenantes, y compris le contrôleur de coûts ; un rôle de partie prenante avec **card.manage_stakeholders** le fait sur ses propres fiches. Aucun rôle par défaut ne détient `costs.edit` ; la modification des coûts vient d'un rôle de partie prenante avec **card.edit_costs** (voir [Métamodèle](metamodel.md#stakeholder-roles)).

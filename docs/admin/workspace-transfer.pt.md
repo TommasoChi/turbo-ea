@@ -41,6 +41,8 @@ A folha **StakeholderRoles** inclui a definição **Obrigatório** em `is_requir
 
 ## O que nunca está incluído
 
+Os tipos de ficha incluem os respetivos requisitos de aprovação. Os mapeamentos Draw.io 4.0 incluem substituições de subtipo, direção da relação e modo Access. Os viewpoints Studio 3.2, Enterprise Objects e formas preferidas permanecem no destino. Um subtipo local mapeado mas omitido é preservado. O histórico de revisões Draw.io e os recibos de submissão nativos permanecem locais.
+
 Cada instância conserva os seguintes dados, mesmo ao importar ficheiros antigos.
 
 - **Preferências pessoais** — cartões e diagramas favoritos, relatórios privados e vistas privadas do inventário.
@@ -83,6 +85,7 @@ O desenho guardado de **Relações entre objetos de negócio** pode ser importad
 ## Após importar
 
 - Numa nova instância configure SSO, email e IA e escolha se ativa MCP e o registo autónomo.
+- As contas existentes mantêm os seus papéis. As novas usam o papel ativo solicitado ou, em alternativa, Viewer. Se não existir alternativa ativa, a conta afetada é ignorada e comunicada. A importação preserva os estados de sistema e arquivo de Viewer no destino.
 - Os usuários que o destino ainda não tem são criados **desativados**, porque as senhas nunca são transferidas. A pré-visualização e o resultado da importação indicam quantos são; ative-os em **Administração → Usuários** conforme necessário.
 - **A propriedade segue o endereço de email do utilizador.** Verifique a conta correspondente para as tarefas atribuídas e as novas cópias privadas de relatórios e vistas públicos ou partilhados. Cada utilizador mantém no destino os favoritos, relatórios privados e vistas privadas existentes.
 

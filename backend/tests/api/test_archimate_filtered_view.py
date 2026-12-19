@@ -346,7 +346,10 @@ async def test_invalid_card_filter_is_rejected(client, native_env):
     assert response.status_code == 422
 
 
-async def test_filtered_read_keeps_verified_edge_and_drops_incident_edge(client, db, native_env):
+@pytest.mark.parametrize("kind", ["Serving", "Access"])
+async def test_filtered_read_keeps_verified_edge_and_drops_incident_edge(
+    client, db, native_env, kind
+):
     from app.services.archimate.sync_exchange import SyncLink, parse_sync_snapshot, with_sync_link
     from tests.conftest import create_relation, create_relation_type
     from tests.services.test_archimate_filtered_view import A, B, R, projection_fixture
@@ -356,7 +359,11 @@ async def test_filtered_read_keeps_verified_edge_and_drops_incident_edge(client,
     rt = await create_relation_type(
         db, key="serves", label="Current approved verb", target_type_key="Application"
     )
-    rt.archimate_type = "Serving"
+    rt.archimate_type = kind
+    if kind == "Access":
+        rt.archimate_access = "Write"
+        rt.archimate_reversed = True
+        rt.reverse_label = "Dormant inverse"
     private_rt = await create_relation_type(db, key="private-serves", target_type_key="Private")
     private_rt.archimate_type = "Serving"
     safe = await create_relation(db, type_key="serves", source_id=visible.id, target_id=other.id)
@@ -364,6 +371,11 @@ async def test_filtered_read_keeps_verified_edge_and_drops_incident_edge(client,
         db, type_key="private-serves", source_id=visible.id, target_id=hidden.id
     )
     snapshot, _, _ = projection_fixture()
+    if kind == "Access":
+        from app.services.archimate.exchange_properties import XSI
+
+        snapshot.relationships["r"].xml.set(XSI, kind)
+        snapshot.elements["e1"].xml.set(XSI, "DataObject")
     xml = (
         snapshot.to_xml()
         .replace(str(A), str(visible.id))

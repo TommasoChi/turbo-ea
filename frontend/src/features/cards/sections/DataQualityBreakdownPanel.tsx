@@ -24,6 +24,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import type { DataQualityJumpTarget } from "@/features/cards/dataQualityJump";
 import { APP_BAR_OFFSET } from "@/features/cards/gamification/useHeaderOffscreen";
 import { DataQualityBreakdownContent } from "./DataQualityBreakdownContent";
+import { breakdownScore } from "./dataQualityFactors";
 import { useDataQualityBreakdown } from "./useDataQualityBreakdown";
 
 export const DATA_QUALITY_PANEL_WIDTH = 320;
@@ -73,7 +74,7 @@ export function DataQualityBreakdownPanel({
 }) {
   const { t } = useTranslation(["cards", "common"]);
   const breakdown = useDataQualityBreakdown(cardId, true, value, revision);
-  const v = Math.max(0, Math.min(100, Math.round(value)));
+  const v = breakdownScore(breakdown.data, value);
   const headline = t("utils.dataQuality", { value: v });
 
   return (
@@ -98,7 +99,7 @@ export function DataQualityBreakdownPanel({
       }}
     >
       <DataQualityBreakdownContent
-        value={v}
+        value={value}
         cardType={cardType}
         breakdown={breakdown}
         onJump={onJump}

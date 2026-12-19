@@ -39,6 +39,7 @@ import {
   FilterSectionHeader,
 } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -50,6 +51,7 @@ import {
   categoryColor,
   outcomeColor,
 } from "./SecurityLogTypes";
+import { useStateChipSx } from "@/components/filters/stateChipSx";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Types
@@ -146,6 +148,10 @@ interface Props {
   columnOrder: string[];
   onColumnOrderChange: (next: string[]) => void;
   onResetColumnOrder?: () => void;
+  /** Whether any column width is customised (`useColumnWidths().hasCustomWidths`). */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width (`useColumnWidths().resetWidths`). */
+  onResetColumnWidths?: () => void;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -177,6 +183,7 @@ function StateChips({
   selected: string;
   onToggle: (id: string) => void;
 }) {
+  const chipSx = useStateChipSx();
   return (
     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, my: 0.5, px: 0.5 }}>
       {options.map((o) => {
@@ -189,12 +196,7 @@ function StateChips({
             variant={on ? "filled" : "outlined"}
             aria-pressed={on}
             onClick={() => onToggle(o.id)}
-            sx={{
-              fontSize: 12,
-              ...(on
-                ? { bgcolor: o.color, color: "common.white", borderColor: o.color }
-                : { borderColor: o.color, color: o.color }),
-            }}
+            sx={{ fontSize: 12, ...chipSx(o.color, on) }}
           />
         );
       })}
@@ -272,6 +274,8 @@ export default function SecurityLogFilterSidebar({
   columnOrder,
   onColumnOrderChange,
   onResetColumnOrder,
+  hasCustomColumnWidths = false,
+  onResetColumnWidths,
 }: Props) {
   const { t } = useTranslation("admin");
   const [tab, setTab] = useState<0 | 1>(0);
@@ -659,16 +663,15 @@ export default function SecurityLogFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("securityLog.filters.selectedCount", { count: visibleColumns.size })}
                 </Typography>
-                {columnsChanged && onResetColumns && (
-                  <Button
-                    size="small"
-                    onClick={onResetColumns}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                    sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
-                  >
-                    {t("securityLog.filters.reset")}
-                  </Button>
-                )}
+                <ColumnsResetMenu
+                  label={t("securityLog.filters.reset")}
+                  canResetColumns={columnsChanged}
+                  onResetColumns={onResetColumns}
+                  hasCustomWidths={hasCustomColumnWidths}
+                  onResetWidths={onResetColumnWidths}
+                  iconSize={14}
+                  sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
+                />
               </Box>
               <FilterSectionHeader
                 label={t("securityLog.filters.columnsHint")}

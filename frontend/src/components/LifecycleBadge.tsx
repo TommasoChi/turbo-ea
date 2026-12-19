@@ -3,6 +3,7 @@ import Chip from "@mui/material/Chip";
 import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { labelInk } from "@/lib/color";
 import { todayIsoDate } from "@/lib/dates";
 
 export const PHASE_COLORS: Record<
@@ -59,10 +60,9 @@ export default function LifecycleBadge({ lifecycle, size = "small" }: Props) {
   const phase = getCurrentPhase(lifecycle);
   if (!phase) return null;
   const chipColor = PHASE_COLORS[phase] || "default";
-  const dotColor =
-    chipColor === "default"
-      ? theme.palette.text.secondary
-      : theme.palette[chipColor].main;
+  const ink = chipColor === "default"
+    ? theme.palette.text.secondary
+    : labelInk(theme.palette[chipColor].main, theme.palette.mode === "dark", theme.palette.background.default);
   const iconName = PHASE_ICONS[phase];
   return (
     <Chip
@@ -70,6 +70,7 @@ export default function LifecycleBadge({ lifecycle, size = "small" }: Props) {
       label={t(`lifecycle.${phase}`) || phase}
       color={chipColor}
       variant="outlined"
+      sx={{ color: ink }}
       icon={
         iconName ? (
           <Box
@@ -77,7 +78,7 @@ export default function LifecycleBadge({ lifecycle, size = "small" }: Props) {
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
-              color: dotColor,
+              color: ink,
             }}
           >
             <MaterialSymbol icon={iconName} size={size === "small" ? 16 : 18} />
@@ -88,7 +89,7 @@ export default function LifecycleBadge({ lifecycle, size = "small" }: Props) {
               width: 8,
               height: 8,
               borderRadius: "50%",
-              bgcolor: dotColor,
+              bgcolor: ink,
               flexShrink: 0,
             }}
           />

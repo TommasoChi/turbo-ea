@@ -1,3 +1,4 @@
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import { useNavigate } from "react-router";
@@ -291,6 +292,22 @@ describe("SoAWPreview — signatures", () => {
     expect(within(block).queryByText(t("editor.sigPending"))).not.toBeInTheDocument();
     // The second signatory carries no email, so only one address is listed.
     expect(within(block).getAllByText(/@example\.com$/)).toHaveLength(1);
+  });
+
+  it.each(["light", "dark"] as const)("keeps signature captions legible in %s mode", async (mode) => {
+    const theme = createTheme({ palette: { mode } });
+    mockApi.on("get", "/soaw/s1", {
+      ...SOAW,
+      status: "in_review",
+      signatories: [SIGNED_SIGNATORY, { ...PENDING_SIGNATORY, user_id: "u3", display_name: "Linus" }],
+    });
+    renderWithProviders(<ThemeProvider theme={theme}><SoAWPreview /></ThemeProvider>, {
+      route: "/ea-delivery/soaw/s1/preview",
+      routes: [{ path: "/ea-delivery/soaw/:id/preview" }],
+    });
+    const step = mode === "dark" ? "light" : "dark";
+    expect(await screen.findByText(t("editor.sigApproved"))).toHaveStyle({ color: theme.palette.success[step] });
+    expect(screen.getByText(t("editor.sigPending"))).toHaveStyle({ color: theme.palette.warning[step] });
   });
 
   it("tints a signed signatory's card with the theme's success colour and greys a pending one", async () => {

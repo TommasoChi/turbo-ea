@@ -1,5 +1,6 @@
 from app.models.app_settings import AppSettings
 from app.models.archimate_ldv_submission import ArchimateLdvSubmission
+from app.models.archimate_relation_mapping import ArchimateRelationMapping
 from app.models.archimate_sync_submission import ArchimateSyncSubmission
 from app.models.archimate_viewpoint import (
     ArchimateViewpoint,
@@ -37,6 +38,7 @@ from app.models.dashboard import Dashboard, DashboardKpiSnapshot
 from app.models.diagram import Diagram
 from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import DiagramGroup, diagram_group_members
+from app.models.diagram_version import DiagramVersion
 from app.models.document import Document
 from app.models.document_comment import DocumentComment
 from app.models.document_history import DocumentHistoryEntry
@@ -114,6 +116,7 @@ from app.models.web_portal import WebPortal
 from app.models.workspace_transfer import WorkspaceTransfer
 
 __all__ = [
+    "ArchimateRelationMapping",
     "ArchimateSyncSubmission",
     "ArchimateLdvSubmission",
     "TurboLensAnalysisRun",
@@ -170,6 +173,7 @@ __all__ = [
     "Diagram",
     "DiagramFavorite",
     "DiagramGroup",
+    "DiagramVersion",
     "diagram_group_members",
     "SoAW",
     "CatalogueCache",

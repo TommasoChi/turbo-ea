@@ -6,6 +6,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ARCHIMATE_STATE_DASH,
+  archimateOutline,
+  archimateOutlineFill,
+  archimatePaint,
+  crispOffset,
+  isStencilCard,
   CLICK_SLOP,
   DOT_BOX,
   DOT_INSET,
@@ -45,6 +51,9 @@ import {
   typeIconPlacement,
 } from "./ldvViewModel";
 import {
+  ARCHIMATE_STENCIL_STROKE,
+  ARCHIMATE_LAYER_FILL,
+  TIMELINE_COLORS,
   LIFECYCLE_PHASE_COLORS,
   SCREEN_INK,
   STATUS_COLORS,
@@ -690,5 +699,109 @@ describe("hover", () => {
   it("keeps the order when nothing is hovered", () => {
     const edges = [edge("e1", true), edge("e2")];
     expect(paintOrder(edges, null, null)).toBe(edges);
+  });
+});
+
+describe("archimateOutline", () => {
+  it("draws a card with no state as the stencil does: 1px ink, the stencil's own dash", () => {
+    expect(archimateOutline(null, true, false)).toEqual({
+      stroke: ARCHIMATE_STENCIL_STROKE,
+      strokeWidth: 1,
+      dash: null,
+    });
+    // Present or not makes no difference without a change colour.
+    expect(archimateOutline(null, false, false)).toEqual({
+      stroke: ARCHIMATE_STENCIL_STROKE,
+      strokeWidth: 1,
+      dash: null,
+    });
+  });
+
+  it("draws an arriving card solid in its change colour at 2px", () => {
+    expect(archimateOutline(TIMELINE_COLORS.future, true, false)).toEqual({
+      stroke: TIMELINE_COLORS.future,
+      strokeWidth: 2,
+      dash: "none",
+    });
+  });
+
+  it("draws a planned or retired card (not present) in the long state dash", () => {
+    expect(archimateOutline(TIMELINE_COLORS.future, false, false)).toEqual({
+      stroke: TIMELINE_COLORS.future,
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+    expect(archimateOutline(STATUS_COLORS.error, false, false)).toEqual({
+      stroke: STATUS_COLORS.error,
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+  });
+
+  it("draws a proposed card in ink with the state dash, unless a change colour wins", () => {
+    expect(archimateOutline(null, true, true)).toEqual({
+      stroke: ARCHIMATE_STENCIL_STROKE,
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+    expect(archimateOutline(TIMELINE_COLORS.future, true, true)).toEqual({
+      stroke: TIMELINE_COLORS.future,
+      strokeWidth: 2,
+      dash: "none",
+    });
+  });
+
+  it("uses a state dash nobody can confuse with Grouping's own 3 3", () => {
+    expect(ARCHIMATE_STATE_DASH).toBe("8 4");
+    expect(archimateOutline(TIMELINE_COLORS.future, true, false).dash).toBe("none");
+  });
+});
+
+describe("archimatePaint", () => {
+  it("paints each role from the tokens", () => {
+    expect(archimatePaint("layer", "application-component")).toBe(ARCHIMATE_LAYER_FILL.application);
+    expect(archimatePaint("layer", "business-actor")).toBe(ARCHIMATE_LAYER_FILL.business);
+    expect(archimatePaint("layer", "capability")).toBe(ARCHIMATE_LAYER_FILL.strategy);
+    expect(archimatePaint("ink", "application-component")).toBe(ARCHIMATE_STENCIL_STROKE);
+    expect(archimatePaint("none", "application-component")).toBe("none");
+  });
+
+  it("reads the layer role as paper on an element drawn without a fill", () => {
+    expect(archimatePaint("layer", "grouping")).toBe(SCREEN_INK.paper);
+    expect(archimatePaint("ink", "grouping")).toBe(ARCHIMATE_STENCIL_STROKE);
+    expect(archimatePaint("none", "grouping")).toBe("none");
+  });
+
+  it("backs a no-fill element's outline with opaque paper, every other one with its role", () => {
+    expect(archimateOutlineFill("none", "grouping")).toBe(SCREEN_INK.paper);
+    expect(archimateOutlineFill("layer", "grouping")).toBe(SCREEN_INK.paper);
+    expect(archimateOutlineFill("layer", "node")).toBe(ARCHIMATE_LAYER_FILL.technology);
+    expect(archimateOutlineFill("none", "node")).toBe("none");
+  });
+});
+
+describe("crispOffset", () => {
+  it("moves odd widths half a pixel and leaves even ones on the grid", () => {
+    expect(crispOffset(1)).toBe(0.5);
+    expect(crispOffset(3)).toBe(0.5);
+    expect(crispOffset(2)).toBe(0);
+    expect(crispOffset(0)).toBe(0);
+    expect(crispOffset(1.2)).toBe(0.5);
+    expect(crispOffset(1.6)).toBe(0);
+  });
+});
+
+describe("isStencilCard", () => {
+  const nodes = [
+    { id: "lane", type: "ldvGroup", data: { archimateElement: "capability" } },
+    { id: "a", type: "ldvNode", data: { archimateElement: "capability" } },
+    { id: "b", type: "ldvNode", data: { archimateElement: null } },
+    { id: "c", type: "ldvNode", data: {} },
+    { id: "d", type: "ldvNode", data: { archimateElement: "application-component" } },
+    { id: "box", type: "ldvCluster", data: {} },
+  ];
+  it("calls only a card with an element a stencil", () => {
+    expect(nodes.map(isStencilCard)).toEqual([false, true, false, false, true, false]);
+    expect(isStencilCard(undefined)).toBe(false);
   });
 });

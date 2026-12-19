@@ -31,6 +31,7 @@ import { useTheme } from "@mui/material/styles";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
 import { escapeHtml } from "@/lib/escapeHtml";
 import { api } from "@/api/client";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useThemeMode } from "@/hooks/useThemeMode";
 import { useIsRtl } from "@/hooks/useIsRtl";
@@ -39,6 +40,10 @@ import type { User, SsoInvitation, AppRole } from "@/types";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { displayColumns } from "@/components/grid/displayColumns";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
 import {
   AUTH_METHOD_LABEL_KEYS,
   USER_STATUS_LABEL_KEYS,
@@ -78,6 +83,7 @@ import {
 } from "./users/userRoleManaged";
 import { defaultRoleKey } from "./users/defaultRole";
 import { WARNING_STRONG_COLOR } from "@/theme/tokens";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 interface CreateUserFormState {
   email: string;
@@ -91,7 +97,7 @@ const EMPTY_CREATE_USER: CreateUserFormState = {
   email: "",
   display_name: "",
   password: "",
-  role: "member",
+  role: "",
   send_email: true,
 };
 
@@ -114,6 +120,8 @@ interface UsersAdminPrefs {
   frozenColumns?: string[];
   /** colId order, owned by `useColumnOrder` (header drag + Columns tab). */
   columnOrder?: string[];
+  /** colId → px for the columns the user sized, owned by `useColumnWidths`. */
+  columnWidths?: ColumnWidths;
   sidebarWidth?: number;
   sidebarCollapsed?: boolean;
 }
@@ -139,6 +147,7 @@ function savePrefs(prefs: UsersAdminPrefs) {
 }
 
 export default function UsersAdmin() {
+  const readable = useReadableColor();
   const { t, i18n } = useTranslation(["admin", "common"]);
   const { formatDate, formatDateTime } = useDateFormat();
   const { mode } = useThemeMode();
@@ -182,6 +191,8 @@ export default function UsersAdmin() {
 
   // Roles
   const [roles, setRoles] = useState<AppRole[]>([]);
+  const [rolesStatus, setRolesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const rolesRequest = useLatestRequest();
 
   // Pending invitations
   const [invitations, setInvitations] = useState<SsoInvitation[]>([]);
@@ -225,6 +236,17 @@ export default function UsersAdmin() {
     order: columnOrderIds,
     onOrderChange: setColumnOrderIds,
   });
+  // Widths the user set, keyed by the grid's colId (`is_active`, not the
+  // chooser's `status`). Its own pref: AG Grid re-applies a colDef's width on
+  // every column rebuild, and this grid rebuilds on roles, invitations and
+  // every column toggle. The stored value is hand-editable, so it is sanitised.
+  const [columnWidthsMap, setColumnWidthsMap] = useState<ColumnWidths>(
+    () => sanitizeWidths(savedPrefsRef.current?.columnWidths) ?? {},
+  );
+  const columnWidths = useColumnWidths<User>(gridApiRef, {
+    widths: columnWidthsMap,
+    onWidthsChange: setColumnWidthsMap,
+  });
   // One drag can move a column *and* pin it; capture both at drag end.
   const handleDragStopped = useCallback(() => {
     columnOrder.syncFromGrid();
@@ -238,6 +260,7 @@ export default function UsersAdmin() {
       columns: Array.from(selectedColumns),
       frozenColumns,
       columnOrder: columnOrderIds,
+      columnWidths: columnWidthsMap,
       sidebarWidth,
       sidebarCollapsed,
     });
@@ -246,18 +269,19 @@ export default function UsersAdmin() {
     selectedColumns,
     frozenColumns,
     columnOrderIds,
+    columnWidthsMap,
     sidebarWidth,
     sidebarCollapsed,
   ]);
 
-  const fetchRoles = useCallback(async () => {
-    try {
-      const data = await api.get<AppRole[]>("/roles");
-      setRoles(data);
-    } catch {
-      // Silently fail — roles are supplementary; table still works
-    }
-  }, []);
+  const fetchRoles = useCallback(() => rolesRequest.run(async ({ signal, isCurrent }) => {
+    if (!isCurrent()) return;
+    setRolesStatus("loading");
+    const data = await api.get<AppRole[]>("/roles", { signal }).catch(() => null);
+    if (!isCurrent()) return;
+    setRoles(data ?? []);
+    setRolesStatus(data ? "ready" : "error");
+  }), [rolesRequest]);
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -458,13 +482,13 @@ export default function UsersAdmin() {
 
   // --- Create-user dialog ---
   const openCreateUser = () => {
-    // Start on the role the admin flagged as default, not a fixed one (#1388).
-    setCreateUserForm({ ...EMPTY_CREATE_USER, role: defaultRoleKey(roles) });
+    setCreateUserForm({ ...EMPTY_CREATE_USER });
     setCreateUserError(null);
     setCreateUserOpen(true);
   };
 
   const handleCreateUser = async () => {
+    if (!canCreateWithRole) return;
     if (!createUserForm.email.trim() || !createUserForm.display_name.trim()) {
       setCreateUserError(t("users.create.requiredFields"));
       return;
@@ -481,7 +505,7 @@ export default function UsersAdmin() {
           email: createUserForm.email.trim(),
           display_name: createUserForm.display_name.trim(),
           password: createUserForm.password || null,
-          role: createUserForm.role,
+          ...(createUserForm.role ? { role: createUserForm.role } : {}),
           send_email: createUserForm.send_email,
         }
       );
@@ -619,6 +643,12 @@ export default function UsersAdmin() {
   const roleMap = useMemo(() => new Map(roles.map((r) => [r.key, r])), [roles]);
   const activeRoles = useMemo(() => roles.filter((r) => !r.is_archived), [roles]);
 
+  const automaticRoleKey = defaultRoleKey(roles);
+  const selectedCreateRoleActive = activeRoles.some((r) => r.key === createUserForm.role);
+  const canCreateWithRole = rolesStatus === "ready" && (
+    createUserForm.role ? selectedCreateRoleActive : automaticRoleKey !== null
+  );
+
   // Helper: render a role chip
   const renderRoleChip = useCallback(
     (roleKey: string) => {
@@ -630,7 +660,7 @@ export default function UsersAdmin() {
             label={role.label}
             sx={{
               bgcolor: role.color + "22",
-              color: role.color,
+              color: readable(role.color, 0x22 / 255),
               fontWeight: 600,
               border: `1px solid ${role.color}44`,
             }}
@@ -639,7 +669,7 @@ export default function UsersAdmin() {
       }
       return <Chip size="small" label={roleKey} variant="outlined" />;
     },
-    [roleMap],
+    [roleMap, readable],
   );
 
   // Map invitations by email so we can flag invited users in the main grid.
@@ -729,7 +759,7 @@ export default function UsersAdmin() {
                 variant="body2"
                 noWrap
                 sx={{ flex: 1, minWidth: 0 }}
-                title={p.value}
+                onMouseEnter={titleWhenTruncated(p.value)}
               >
                 {p.value}
               </Typography>
@@ -872,7 +902,7 @@ export default function UsersAdmin() {
                         label={r.label}
                         sx={{
                           bgcolor: r.color + "22",
-                          color: r.color,
+                          color: readable(r.color, 0x22 / 255),
                           fontWeight: 600,
                           border: `1px solid ${r.color}44`,
                           pointerEvents: "none",
@@ -890,7 +920,7 @@ export default function UsersAdmin() {
                         label={r.label}
                         sx={{
                           bgcolor: r.color + "22",
-                          color: r.color,
+                          color: readable(r.color, 0x22 / 255),
                           fontWeight: 600,
                           border: `1px solid ${r.color}44`,
                           pointerEvents: "none",
@@ -905,7 +935,7 @@ export default function UsersAdmin() {
                         label={roleMap.get(u.role)!.label}
                         sx={{
                           bgcolor: roleMap.get(u.role)!.color + "22",
-                          color: roleMap.get(u.role)!.color,
+                          color: readable(roleMap.get(u.role)!.color, 0x22 / 255),
                           fontWeight: 600,
                           border: `1px solid ${roleMap.get(u.role)!.color}44`,
                           pointerEvents: "none",
@@ -1078,15 +1108,18 @@ export default function UsersAdmin() {
       handleResendInvitationRow,
       handleDeleteInvitation,
       handleUnlock,
+      readable,
     ],
   );
 
   const columnDefs = useMemo<ColDef<User>[]>(
     () =>
       columnOrder.applyOrder(
-        columnFreeze.applyFrozen(displayColumns(rawColumnDefs, { locale: i18n.language })),
+        columnFreeze.applyFrozen(
+          columnWidths.applyWidths(displayColumns(rawColumnDefs, { locale: i18n.language })),
+        ),
       ),
-    [rawColumnDefs, columnFreeze, columnOrder, i18n.language],
+    [rawColumnDefs, columnFreeze, columnOrder, columnWidths, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section. NOTE the two id spaces:
@@ -1202,6 +1235,8 @@ export default function UsersAdmin() {
       frozenColumns={columnFreeze.frozenColumns}
       onToggleFrozen={columnFreeze.toggleFrozen}
       onResetColumns={handleResetColumns}
+      hasCustomColumnWidths={columnWidths.hasCustomWidths}
+      onResetColumnWidths={columnWidths.resetWidths}
       columnOrderItems={columnOrderItems}
       columnOrder={columnOrder.orderedIds}
       onColumnOrderChange={setColumnOrderIds}
@@ -1345,6 +1380,7 @@ export default function UsersAdmin() {
                   gridApiRef.current = params.api;
                 }}
                 onDragStopped={handleDragStopped}
+                onColumnResized={columnWidths.onColumnResized}
                 onSelectionChanged={(e: { api: GridApi<User> }) => {
                   const rows = e.api.getSelectedRows();
                   setSelectedIds(rows.map((r) => r.id));
@@ -1438,7 +1474,9 @@ export default function UsersAdmin() {
                   <InputLabel>{t("users.columns.role")}</InputLabel>
                   <Select
                     label={t("users.columns.role")}
-                    value={createUserForm.role}
+                    displayEmpty={rolesStatus === "ready"}
+                    value={selectedCreateRoleActive ? createUserForm.role : ""}
+                    disabled={rolesStatus !== "ready" || activeRoles.length === 0 || createUserSubmitting}
                     onChange={(e) =>
                       setCreateUserForm((p) => ({
                         ...p,
@@ -1446,6 +1484,11 @@ export default function UsersAdmin() {
                       }))
                     }
                   >
+                    <MenuItem value="" disabled={!automaticRoleKey}>
+                      {automaticRoleKey
+                        ? t("users.create.automaticRole", { role: roleMap.get(automaticRoleKey)?.label })
+                        : t(activeRoles.length === 0 ? "users.create.noRoles" : "users.create.chooseRole")}
+                    </MenuItem>
                     {activeRoles.map((r) => (
                       <MenuItem key={r.key} value={r.key}>
                         <Chip
@@ -1453,7 +1496,7 @@ export default function UsersAdmin() {
                           label={r.label}
                           sx={{
                             bgcolor: r.color + "22",
-                            color: r.color,
+                            color: readable(r.color, 0x22 / 255),
                             fontWeight: 600,
                             border: `1px solid ${r.color}44`,
                             pointerEvents: "none",
@@ -1463,6 +1506,25 @@ export default function UsersAdmin() {
                     ))}
                   </Select>
                 </FormControl>
+                {rolesStatus === "loading" && (
+                  <FormHelperText>{t("users.create.rolesLoading")}</FormHelperText>
+                )}
+                {rolesStatus === "error" && (
+                  <Alert severity="error" action={
+                    <Button color="inherit" size="small" onClick={fetchRoles}>
+                      {t("common:actions.retry")}
+                    </Button>
+                  }>
+                    {t("users.create.rolesLoadError")}
+                  </Alert>
+                )}
+                {rolesStatus === "ready" && !canCreateWithRole && (
+                  <Alert severity="warning">
+                    {activeRoles.length === 0
+                      ? t("users.create.noActiveRoles")
+                      : t("users.create.roleRequired")}
+                  </Alert>
+                )}
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -1490,7 +1552,7 @@ export default function UsersAdmin() {
               <Button
                 variant="contained"
                 onClick={handleCreateUser}
-                disabled={createUserSubmitting}
+                disabled={createUserSubmitting || !canCreateWithRole}
               >
                 {createUserSubmitting
                   ? t("users.create.creating")
@@ -1600,7 +1662,7 @@ export default function UsersAdmin() {
                           label={r.label}
                           sx={{
                             bgcolor: r.color + "22",
-                            color: r.color,
+                            color: readable(r.color, 0x22 / 255),
                             fontWeight: 600,
                             border: `1px solid ${r.color}44`,
                             pointerEvents: "none",
@@ -1615,7 +1677,7 @@ export default function UsersAdmin() {
                           label={roleMap.get(editForm.role)!.label}
                           sx={{
                             bgcolor: roleMap.get(editForm.role)!.color + "22",
-                            color: roleMap.get(editForm.role)!.color,
+                            color: readable(roleMap.get(editForm.role)!.color, 0x22 / 255),
                             fontWeight: 600,
                             border: `1px solid ${roleMap.get(editForm.role)!.color}44`,
                             pointerEvents: "none",

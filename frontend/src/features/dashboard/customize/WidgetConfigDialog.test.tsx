@@ -14,7 +14,7 @@ vi.mock("@/components/charts/EChart", () => ({
 }));
 
 import { mockApi } from "@/test/apiMock";
-import { CARD_TYPES, RELATION_TYPES } from "@/test/fixtures/metamodel";
+import { CARD_TYPES, RELATION_TYPES, makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { adminUser, renderWithProviders, userWith } from "@/test/render";
 import WidgetConfigDialog from "./WidgetConfigDialog";
@@ -78,6 +78,7 @@ const startsWith = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|
 
 beforeEach(() => {
   mockApi.reset();
+  mockApi.on("get", "/dashboards/places/branches?*", []);
   mockApi.lenient({ dimension: null, dimension_2: null, rows: [], total: 0 });
   hookState.reset();
   withMetamodel(CARD_TYPES, RELATION_TYPES);
@@ -208,7 +209,8 @@ describe("WidgetConfigDialog — chart", () => {
     withMetamodel(CARD_TYPES, []);
     const { user } = renderDialog(NEW_CHART);
     const kinds = await options(user, tc("dashboard.config.chartKind"));
-    expect(kinds).toHaveLength(9);
+    expect(kinds).toHaveLength(15);
+    expect(kinds).toContain(tc("dashboard.query.chart.bubble"));
     expect(kinds).not.toContain(tc("dashboard.query.chart.sankey"));
   });
 
@@ -303,6 +305,116 @@ describe("WidgetConfigDialog — chart", () => {
     await user.click(screen.getByRole("button", { name: tc("actions.cancel") }));
     expect(onClose).toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("builds a map from a card type, its location field and an optional dot size", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.map"));
+    expect(screen.getByTestId("config-map")).toBeInTheDocument();
+    // No grouping, metric or limit of its own; a dot opens its card.
+    for (const label of ["dashboard.config.dimension", "dashboard.config.metric"]) {
+      expect(screen.queryByRole("combobox", { name: startsWith(tc(label)) })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByTestId("config-max")).not.toBeInTheDocument();
+    expect(screen.getByTestId("config-drill")).toHaveTextContent(tc("dashboard.config.drillCard"));
+    // The filters still apply.
+    expect(screen.getByRole("button", { name: startsWith(tc("dashboard.config.filters")) })).toBeInTheDocument();
+    expect(problem()).toBe(tc("dashboard.config.problem.placesNeedCardType"));
+    expect(saveButton()).toBeDisabled();
+    // Only types with a text field; Application's only one is its alias.
+    expect(await options(user, tc("dashboard.config.cardType"))).toEqual(["Application", "IT Component"]);
+    await choose(user, tc("dashboard.config.cardType"), "Application");
+    expect(problem()).toBeNull();
+    await waitFor(() =>
+      expect(
+        mockApi.callsOf("get", "/dashboards/places?card_type=Application&group_by=card&location=alias"),
+      ).not.toHaveLength(0),
+    );
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config).toEqual({
+      query: { card_type: "Application", group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: "alias",
+    });
+  });
+
+  it("starts a chart switched to a map on its card type's location field", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const bar = widget("chart", { query: { card_type: "Application", group_by: "subtype" }, chart: "bar", drill: true });
+    const { user, onSave } = renderDialog(bar, { mode: "edit" });
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.map"));
+    await waitFor(() => expect(problem()).toBeNull());
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config).toEqual({
+      query: { card_type: "Application", group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: "alias",
+    });
+  });
+
+  it("keeps a stored parent on opening, and drops it when the card type changes under another kind", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const stored = widget("chart", {
+      chart: "map",
+      query: { card_type: "Application", group_by: "card" },
+      location_field: "alias",
+      beneath: "Group / Sales",
+    });
+    const { user, onSave } = renderDialog(stored, { mode: "edit" });
+    expect(await screen.findByTestId("config-beneath-chip")).toHaveTextContent("Group / Sales");
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.bar"));
+    await choose(user, tc("dashboard.config.cardType"), "IT Component");
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.map"));
+    await waitFor(() => expect(problem()).toBeNull());
+    expect(screen.queryByTestId("config-beneath-chip")).not.toBeInTheDocument();
+    await user.click(saveButton("edit"));
+    const saved = onSave.mock.calls[0][0].config;
+    expect(saved.query.card_type).toBe("ITComponent");
+    expect(saved.beneath).toBeNull();
+  });
+
+  it("keeps a stored location field that is one of the type's several text fields", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const site = makeCardType({
+      key: "Site",
+      label: "Site",
+      fields_schema: [
+        makeSection({
+          fields: [
+            makeField({ key: "address", label: "Address", type: "text" }),
+            makeField({ key: "city", label: "City", type: "text" }),
+          ],
+        }),
+      ],
+    });
+    withMetamodel([...CARD_TYPES, site], RELATION_TYPES);
+    const stored = widget("chart", {
+      chart: "map",
+      query: { card_type: "Site", group_by: "card" },
+      location_field: "city",
+    });
+    const { user, onSave } = renderDialog(stored, { mode: "edit" });
+    await waitFor(() =>
+      expect(mockApi.callsOf("get", "/dashboards/places?card_type=Site&group_by=card&location=city")).not.toHaveLength(0),
+    );
+    expect(problem()).toBeNull();
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config.location_field).toBe("city");
+  });
+
+  it("drops a stored location field the card type no longer has as text", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const stored = widget("chart", {
+      chart: "map",
+      query: { card_type: "Application", group_by: "card" },
+      location_field: "notes",
+    });
+    renderDialog(stored, { mode: "edit" });
+    await waitFor(() => expect(problem()).toBe(tc("dashboard.config.problem.mapNeedsLocationField")));
+    expect(saveButton("edit")).toBeDisabled();
   });
 });
 
@@ -670,4 +782,138 @@ describe("WidgetConfigDialog — inventory views", () => {
 it("renders nothing without a widget", () => {
   renderWithProviders(<WidgetConfigDialog open widget={null} mode="edit" onClose={() => {}} onSave={() => {}} />);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+describe("WidgetConfigDialog — radar, stacked bars and area", () => {
+  it.each(["stacked_bar", "radar"])("drops the second dimension when switching from %s to area", async (chart) => {
+    const query = { group_by: "type", group_by_2: "lifecycle_phase" };
+    const { user, onSave } = renderDialog(widget("chart", { chart, query }), { mode: "edit" });
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.area"));
+    expect(screen.queryByTestId("config-dimension-2")).toBeNull();
+    expect(problem()).toBeNull();
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config).toEqual({ chart: "area", query: { group_by: "type" }, drill: false });
+  });
+
+  it("reopens a KPI history area with its own time axis and no grouping", async () => {
+    const config = { query: { card_type: "Application" }, chart: "area", series: "kpi_history", drill: false };
+    const { user, onSave } = renderDialog(widget("chart", config), { mode: "edit" });
+    expect(problem()).toBeNull();
+    expect(screen.queryByTestId("config-dimension")).toBeNull();
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config).toEqual(config);
+  });
+
+
+  it("draws a radar with or without a second grouping", async () => {
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.radar"));
+    // One grouping is enough: the second is optional, and offers None.
+    expect(problem()).toBeNull();
+    expect(screen.getByText(tc("dashboard.config.radarSecondHelp"))).toBeInTheDocument();
+    const seconds = await options(user, tc("dashboard.config.secondDimension"));
+    expect(seconds[0]).toBe(tc("dashboard.config.optionNone"));
+    expect(seconds).not.toContain(tc("dashboard.query.dimension.type"));
+    expect(await options(user, tc("dashboard.config.dimension"))).not.toContain(tc("dashboard.query.dimension.card"));
+    await choose(user, tc("dashboard.config.secondDimension"), tc("dashboard.query.dimension.lifecycle_phase"));
+    expect(problem()).toBeNull();
+    // Click-through is not offered on a radar.
+    expect(screen.queryByLabelText(tc("dashboard.config.drill"))).not.toBeInTheDocument();
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config.query).toEqual({ group_by: "type", group_by_2: "lifecycle_phase" });
+    expect(onSave.mock.calls[0][0].config.chart).toBe("radar");
+    expect(onSave.mock.calls[0][0].config.drill).toBe(false);
+  });
+
+  it("needs a second grouping for stacked bars", async () => {
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.stacked_bar"));
+    expect(problem()).toBe(tc("dashboard.config.problem.stackedBarNeedsTwoDimensions"));
+    expect(saveButton()).toBeDisabled();
+    await choose(user, tc("dashboard.config.secondDimension"), tc("dashboard.query.dimension.approval_status"));
+    expect(problem()).toBeNull();
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config).toEqual({
+      query: { group_by: "type", group_by_2: "approval_status" },
+      chart: "stacked_bar",
+      drill: true,
+    });
+  });
+});
+
+describe("bubble editor integration", () => {
+  it("builds a bubble chart from a card type and two measures, sized and coloured", async () => {
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.bubble"));
+    expect(screen.getByTestId("config-bubble")).toBeInTheDocument();
+    // No grouping or metric of its own: a bubble is one card.
+    expect(screen.queryByRole("combobox", { name: startsWith(tc("dashboard.config.dimension")) })).not.toBeInTheDocument();
+    expect(problem()).toBe(tc("dashboard.config.problem.pointsNeedCardType"));
+    expect(saveButton()).toBeDisabled();
+    await choose(user, tc("dashboard.config.cardType"), "Application");
+    expect(problem()).toBe(tc("dashboard.config.problem.bubbleNeedsTwoMeasures"));
+    await choose(user, tc("dashboard.config.xMeasure"), "Total Annual Cost");
+    expect(problem()).toBe(tc("dashboard.config.problem.bubbleNeedsTwoMeasures"));
+    await choose(user, tc("dashboard.config.yMeasure"), tc("dashboard.query.measure.data_quality"));
+    expect(problem()).toBeNull();
+    const sizes = await options(user, tc("dashboard.config.sizeMeasure"));
+    expect(sizes[0]).toBe(tc("dashboard.config.optionNone"));
+    await choose(user, tc("dashboard.config.sizeMeasure"), "Vendor Score");
+    const colours = await options(user, tc("dashboard.config.colorBy"));
+    expect(colours[0]).toBe(tc("dashboard.config.optionNone"));
+    expect(colours).toContain(tc("dashboard.query.dimension.lifecycle_phase"));
+    expect(colours).not.toContain(tc("dashboard.query.dimension.type"));
+    expect(colours).not.toContain(tc("dashboard.query.dimension.card"));
+    await choose(user, tc("dashboard.config.colorBy"), tc("dashboard.query.dimension.lifecycle_phase"));
+    expect(screen.getByLabelText(startsWith(tc("dashboard.config.maxBubbles")))).toBeInTheDocument();
+    expect(screen.getByText(tc("dashboard.config.drillCard"))).toBeInTheDocument();
+    await user.click(saveButton());
+    const saved = onSave.mock.calls[0][0].config;
+    expect(saved.query).toEqual({
+      card_type: "Application",
+      group_by: "card",
+      group_by_2: "lifecycle_phase",
+      metric: "sum",
+      metric_field: "costTotalAnnual",
+    });
+    expect(saved).toMatchObject({ chart: "bubble", y_field: "@data_quality" });
+    expect(typeof saved.size_field).toBe("string");
+    expect(saved.size_field).not.toBe("");
+    // The preview reads the points endpoint.
+    await waitFor(() =>
+      expect(mockApi.calls.some((c) => c.method === "get" && c.path.startsWith("/dashboards/points?"))).toBe(true),
+    );
+  });
+
+});
+
+describe("bubble measure access", () => {
+  it("offers cost measures on neither axis nor size without portfolio cost rights", async () => {
+    const { user, onSave } = renderDialog(widget("chart", { chart: "bubble", query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "costTotalAnnual" }, y_field: "costTotalAnnual", size_field: "costTotalAnnual" }), { mode: "edit", user: userWith("reports.ea_dashboard", "admin.dashboards") });
+    for (const label of ["xMeasure", "yMeasure", "sizeMeasure"]) {
+      expect(await options(user, tc(`dashboard.config.${label}`))).not.toContain("Total Annual Cost");
+    }
+    expect(saveButton("edit")).toBeDisabled();
+    await choose(user, tc("dashboard.config.xMeasure"), "Vendor Score");
+    await choose(user, tc("dashboard.config.yMeasure"), "Test Coverage");
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config).toMatchObject({ y_field: "coverage", query: { metric_field: "vendorScore" } });
+    expect(onSave.mock.calls[0][0].config).not.toHaveProperty("size_field");
+  });
+});
+
+
+describe("calendar editor", () => {
+  it("offers only card type after switching from a filtered grouped chart", async () => {
+    const { user, onSave } = renderDialog(widget("chart", { chart: "bar", query: { card_type: "Application", group_by: "type", flags: "stale" }, drill: true, max: 5 }));
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.calendar"));
+    expect(screen.getByText(tc("dashboard.config.calendarHelp"))).toBeInTheDocument();
+    expect(screen.queryByTestId("config-max")).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${tc("dashboard.config.filters")}`) })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: tc("dashboard.config.drill") })).toBeNull();
+    expect(screen.getAllByRole("combobox")).toHaveLength(2);
+    expect(saveButton()).toBeEnabled();
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config).toEqual({ chart: "calendar", query: { card_type: "Application" }, drill: false });
+  });
 });

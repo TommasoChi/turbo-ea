@@ -22,7 +22,7 @@ export function connectionStyle(
     case "Serving": return s(null, null, "arrow-open");
     case "Access": {
       const a = opts.accessType;
-      return s(DOTTED, a === "Write" || a === "ReadWrite" ? "arrow-open" : null, a === "Read" || a === "ReadWrite" ? "arrow-open" : null);
+      return s(DOTTED, a === "Read" || a === "ReadWrite" ? "arrow-open" : null, a === "Write" || a === "ReadWrite" ? "arrow-open" : null);
     }
     case "Influence": return s(DASHED, null, "arrow-open");
     case "Triggering": return s(null, null, "arrow-filled");

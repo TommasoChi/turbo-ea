@@ -28,7 +28,9 @@ import { useState } from "react";
 import type { Node } from "@xyflow/react";
 import * as rf from "@xyflow/react";
 
+import { summarizeLdvRelations } from "./ldvArchimateSnapshot";
 import LayeredDependencyView from "./LayeredDependencyView";
+import DiagramViewer from "@/features/diagrams/DiagramViewer";
 import { LDV_NODE_W, type GNode, type GEdge } from "./layeredDependencyLayout";
 import { LANE_INSETS } from "./ldvLaneSizing";
 import {
@@ -44,6 +46,7 @@ import { createTheme } from "@mui/material/styles";
 import { invalidateCache } from "@/hooks/useMetamodel";
 import type { RelationType } from "@/types";
 
+vi.mock("@/components/CardDetailSidePanel", () => ({ default: () => null }));
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("html-to-image", () => ({ toBlob: vi.fn(), toSvg: vi.fn() }));
@@ -106,6 +109,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
     useUpdateNodeInternals: () => vi.fn(),
     useReactFlow: () => instance,
     __live: live,
+    __fit: instance.fitView,
   };
 });
 
@@ -173,30 +177,44 @@ function LocationProbe() {
 type ViewProps = ComponentProps<typeof LayeredDependencyView>;
 
 it("switches native notation without replacing dragged positions or fitting the viewport", async () => {
+  const drawioTypes = CARD_TYPES.map(type => ({ ...type, archimate_element: "device" }));
   function Host() {
-    const [notation, onNotationChange] = useState<"standard" | "archimate">("standard");
-    return <><button type="button" onClick={() => onNotationChange(notation === "standard" ? "archimate" : "standard")}>flip</button>
+    const [notation, onNotationChange] = useState<"standard" | "archimate-3.2" | "archimate-4.0">("standard");
+    return <><button type="button" onClick={() => onNotationChange(notation === "standard" ? "archimate-3.2" : notation === "archimate-3.2" ? "archimate-4.0" : "standard")}>flip</button>
       <LayeredDependencyView nodes={NODES} edges={notation === "standard" ? EDGES : EDGES.map((e, i) => ({ ...e, id: `row-${i}` }))}
-        types={CARD_TYPES} onNodeClick={vi.fn()} onHome={vi.fn()}
+        types={drawioTypes} onNodeClick={vi.fn()} onHome={vi.fn()}
         archimate={{ notation, onNotationChange, scopes: [{ card_type_key: "ITComponent", card_subtype_key: null, candidates: [{ mapping_id: "m", element_type: "Device" }], default_mapping_id: null }] }} /></>;
   }
   render(<MemoryRouter><Host /></MemoryRouter>);
   await screen.findByRole("button", { name: /PostgreSQL/ });
   const live = (rf as unknown as { __live: { nodes: Node[]; props: ComponentProps<typeof rf.ReactFlow> } }).__live;
+  const fit = (rf as unknown as { __fit: ReturnType<typeof vi.fn> }).__fit;
+  fit.mockClear();
+  const bends = () => live.props.edges?.map(e => [e.data?.waypoints, e.data?.centerY, e.data?.anchors]);
+  const originalBends = bends();
   act(() => live.props.onNodesChange?.([{ id: "itc-1", type: "position", position: { x: 345, y: 123 } }]));
   fireEvent.click(screen.getByText("flip"));
   await waitFor(() => expect(document.querySelector('[data-archimate-element="Device"]')).toBeTruthy());
   expect(live.nodes.find((n) => n.id === "itc-1")?.position).toEqual({ x: 345, y: 123 });
+  expect(bends()).toEqual(originalBends);
+  expect(fit).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("flip"));
-  await waitFor(() => expect(document.querySelector('[data-archimate-element="Device"]')).toBeNull());
+  await waitFor(() => expect(document.querySelector('[data-archimate-element="device"]')).toBeTruthy());
   expect(live.nodes.find((n) => n.id === "itc-1")?.position).toEqual({ x: 345, y: 123 });
+  expect(bends()).toEqual(originalBends);
+  expect(fit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("flip"));
+  await waitFor(() => expect(document.querySelector('[data-archimate-element]')).toBeNull());
+  expect(live.nodes.find((n) => n.id === "itc-1")?.position).toEqual({ x: 345, y: 123 });
+  expect(bends()).toEqual(originalBends);
+  expect(fit).not.toHaveBeenCalled();
 });
 
 it("allows Standard to replace the saved ArchiMate preference when mapping failed", async () => {
   const onNotationChange = vi.fn();
-  renderView({ archimate: { notation: "archimate", onNotationChange, scopes: [], error: true } });
+  renderView({ archimate: { notation: "archimate-3.2", onNotationChange, scopes: [], error: true } });
   fireEvent.click(screen.getByRole("button", { name: "View options" }));
-  const standard = await screen.findByRole("button", { name: "Standard notation" });
+  const standard = await screen.findByRole("button", { name: "Standard" });
   expect(standard).toHaveAttribute("aria-pressed", "false");
   fireEvent.click(standard);
   expect(onNotationChange).toHaveBeenCalledWith("standard");
@@ -273,11 +291,10 @@ beforeEach(() => {
 });
 
 const nativeContext = { host: "report" as const, effective_date: "2026-12-10", preview_planned: false, persist_retired: true, timeline_span: null };
-it.each(["standard", "archimate"] as const)("creates a native diagram from %s independently of DrawIO permissions and navigates only on success", async (notation) => {
-  setLdvSettings({ ...LDV_DEFAULT_SETTINGS, notation });
+it.each(["standard", "archimate-3.2", "archimate-4.0"] as const)("creates a native diagram from %s independently of DrawIO permissions and navigates only on success", async (notation) => {
   mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
   mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "native-1", kind: "archimate", archimate_version: "3.2" });
-  renderView({ nodes: [APP], edges: [], canCreateDiagram: false, nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
+  renderView({ archimate: { notation, scopes: [], onNotationChange: vi.fn() }, nodes: [APP], edges: [], canCreateDiagram: false, nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
   fireEvent.click(await screen.findByRole("button", { name: "Create native ArchiMate diagram" }));
   expect(screen.getByTestId("location")).toHaveTextContent("/reports/dependencies");
   const dialog = await screen.findByRole("dialog", { name: "Create native ArchiMate diagram" });
@@ -461,6 +478,131 @@ describe("LayeredDependencyView create diagram", () => {
     renderView({ canCreateDiagram: true, managedDiagramId: "d-1" });
     expect(screen.getByRole("button", { name: T.openDiagram })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: T.createDiagram })).toBeNull();
+  });
+
+  it("opens an existing managed drawing without creating a second copy", () => {
+    const onCreateDiagram = vi.fn();
+    renderView({ canCreateDiagram: true, managedDiagramId: "d-1", onCreateDiagram });
+    fireEvent.click(screen.getByRole("button", { name: T.openDiagram }));
+    expect(location()).toBe("/diagrams/d-1/edit");
+    expect(onCreateDiagram).not.toHaveBeenCalled();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+
+  it("never falls back to the API after an embedded create fails", async () => {
+    const onCreateDiagram = vi.fn().mockRejectedValue(new Error("not saved"));
+    renderView({ canCreateDiagram: true, onCreateDiagram });
+    openCreate();
+    fireEvent.keyDown(nameField(), { key: "Enter" });
+    expect(await screen.findByText(T.createError)).toBeInTheDocument();
+    expect(onCreateDiagram).toHaveBeenCalledTimes(1);
+    expect(onCreateDiagram).toHaveBeenCalledWith(expect.objectContaining({
+      cardIds: expect.arrayContaining(NODES.map(n => n.id)),
+      data: expect.objectContaining({ notation: "standard" }),
+    }));
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+
+  it("requires a Draw.io choice from 3.2 and keeps a proposed name and freeform without any inventory card", async () => {
+    const onCreateDiagram = vi.fn().mockResolvedValue({ id: "proposal" });
+    const onNotationChange = vi.fn();
+    renderView({ canCreateDiagram: true, nodes: [{ ...APP, proposed: true }], edges: [], onCreateDiagram,
+      archimate: { notation: "archimate-3.2", scopes: [], onNotationChange } });
+    openCreate();
+    fireEvent.change(nameField(), { target: { value: "Proposal" } });
+    fireEvent.keyDown(nameField(), { key: "Enter" });
+    expect(onCreateDiagram).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: T.createSubmit })).toBeDisabled();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Notation" }));
+    fireEvent.click(await screen.findByRole("option", { name: "ArchiMate 4.0 notation" }));
+    expect(nameField()).toHaveValue("Proposal");
+    fireEvent.click(screen.getByRole("button", { name: T.createSubmit }));
+    await waitFor(() => expect(location()).toBe("/diagrams/proposal/edit"));
+    expect(onCreateDiagram).toHaveBeenCalledTimes(1);
+    const draft = onCreateDiagram.mock.calls[0][0];
+    expect(draft).toMatchObject({ name: "Proposal", data: { notation: "archimate" }, cardIds: [] });
+    expect(draft.data.xml).toContain(APP.name);
+    expect(draft.data.xml).not.toContain('cardId="');
+    expect(onNotationChange).not.toHaveBeenCalled();
+  });
+
+  it.each(["standard", "archimate-4.0"] as const)("exports the chosen record set and Access markers from %s", async notation => {
+    const mapped = { key: "uses", label: "uses", source_type_key: APP.type, target_type_key: ITC.type,
+      archimate_relationship: "access", archimate_access_mode: "crud" } as RelationType;
+    withMetamodel(CARD_TYPES, [mapped]);
+    const row = { source: APP.id, target: ITC.id, type: mapped.key, label: "uses", crudRead: true };
+    const rows = [{ ...row, id: "r1" }, { ...row, id: "r2", crudCreate: true, description: "Both" }];
+    mockApi.on("post", "/diagrams", { id: "d" });
+    renderView({ canCreateDiagram: true, nodes: [APP, ITC], layoutEdges: rows,
+      edges: notation === "standard" ? summarizeLdvRelations(rows, [rows[1]]) : rows,
+      archimate: { notation, scopes: [], onNotationChange: vi.fn() } });
+    openCreate();
+    const select = screen.getByRole("combobox", { name: "Notation" });
+    expect(select).toHaveTextContent(notation === "standard" ? "Standard notation" : "ArchiMate 4.0 notation");
+    fireEvent.mouseDown(select);
+    fireEvent.click(await screen.findByRole("option", { name: notation === "standard" ? "ArchiMate 4.0 notation" : "Standard notation" }));
+    fireEvent.click(screen.getByRole("button", { name: T.createSubmit }));
+    await waitFor(() => expect(location()).toBe("/diagrams/d/edit"));
+    const [post] = mockApi.callsOf("post", "/diagrams");
+    const { card_ids, data } = post.body as { card_ids: string[]; data: { xml: string; notation: string } };
+    expect(new Set(card_ids)).toEqual(new Set([APP.id, ITC.id]));
+    const doc = new DOMParser().parseFromString(data.xml, "text/xml");
+    const lines = doc.querySelectorAll("object[relationId]");
+    if (notation === "standard") {
+      expect(lines).toHaveLength(2);
+      expect(data.notation).toBe("archimate");
+      expect(doc.querySelector('[relationId="r1"] mxCell')?.getAttribute("style")).toContain("turboAccess=Read;");
+      expect(doc.querySelector('[relationId="r2"] mxCell')?.getAttribute("style")).toContain("turboAccess=ReadWrite;");
+    } else {
+      expect(lines).toHaveLength(1);
+      expect(data.notation).toBe("standard");
+      expect(data.xml).not.toContain("turboArchimate");
+    }
+  });
+
+  it("test_no_conversion: reopens the saved line after a remap, with no Studio or inventory writes", async () => {
+    const mapped = { key: "uses", label: "uses", source_type_key: APP.type, target_type_key: ITC.type,
+      archimate_relationship: "access", archimate_access_mode: "Read" } as RelationType;
+    withMetamodel(CARD_TYPES, [mapped]);
+    const created: { name: string; data: Record<string, unknown> }[] = [];
+    const onCreateDiagram = async (draft: typeof created[number]) => {
+      created.push(draft);
+      return { id: "saved" };
+    };
+    const props = {
+      canCreateDiagram: true, onCreateDiagram, nodes: [APP, ITC],
+      edges: [{ id: "saved-edge", source: APP.id, target: ITC.id, type: mapped.key, label: "uses" }],
+      archimate: { notation: "archimate-4.0" as const, scopes: [], onNotationChange: vi.fn() },
+    };
+    const detailed = renderView(props);
+    openCreate();
+    fireEvent.click(screen.getByRole("button", { name: T.createSubmit }));
+    await waitFor(() => expect(location()).toBe("/diagrams/saved/edit"));
+    const line = (xml: string) => new DOMParser().parseFromString(xml, "text/xml")
+      .querySelector('object[relationId="saved-edge"]')?.outerHTML;
+    const originalEdge = line(String(created[0].data.xml));
+    expect(originalEdge).toContain("turboAccess=Read;");
+    detailed.unmount();
+
+    setLdvSettings({ aggregateBy: "type" });
+    mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2",
+      [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
+    const grouped = renderView({ ...props, nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
+    const native = await screen.findByRole("button", { name: "Create native ArchiMate diagram" });
+    const studioFromAggregate = !(native as HTMLButtonElement).disabled;
+    openCreate();
+    expect(screen.getByText(T.aggregatedTitle)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    grouped.unmount();
+
+    withMetamodel(CARD_TYPES, [{ ...mapped, archimate_relationship: "flow" }]);
+    mockApi.on("get", "/diagrams/saved", { id: "saved", ...created[0] });
+    render(<MemoryRouter><DiagramViewer diagramId="saved" embedded /></MemoryRouter>);
+    await waitFor(() => expect(document.querySelector("iframe")).not.toBeNull());
+    const savedEdgeAfterRemap = line(decodeURIComponent(document.querySelector("iframe")!.src.split("#R")[1]));
+    const inventoryWrites = mockApi.calls.filter(call => call.method !== "get").length;
+    expect([created.length, studioFromAggregate, inventoryWrites, savedEdgeAfterRemap])
+      .toEqual([1, false, 0, originalEdge]);
   });
 
   it("opens a name prompt pre-filled from the centred card, posting nothing yet", () => {
@@ -928,4 +1070,89 @@ describe("LayeredDependencyView lane growth", () => {
     );
     expect(laneWidths).toContain(grownW);
   });
+});
+
+it.each(["archimate-3.2", "archimate-4.0"] as const)("offers Retry without creating or changing %s", async (notation) => {
+  const onRetry = vi.fn();
+  const onNotationChange = vi.fn();
+  mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2", [{ key: "all", name: "All" }]);
+  renderView({
+    nativeCreation: { context: nativeContext, onRefresh: vi.fn() },
+    archimate: { notation, onNotationChange, scopes: [], error: true, onRetry },
+    canCreateDiagram: true,
+  });
+  const button = await screen.findByRole("button", { name: "Create native ArchiMate diagram" });
+  expect((button as HTMLButtonElement).disabled).toBe(notation === "archimate-3.2");
+  expect(screen.getByRole("button", { name: "Create diagram" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(onRetry).toHaveBeenCalledOnce();
+  expect(onNotationChange).not.toHaveBeenCalled();
+  expect(document.querySelector("[data-archimate-element]")).toBeNull();
+});
+
+it.each(["archimate-3.2", "archimate-4.0"] as const)("explains incoming Access without exchanging stored IDs in %s", notation => {
+  const mapped = {
+    key: "uses", label: "uses", source_type_key: APP.type, target_type_key: ITC.type,
+    archimate_type: "Access", archimate_reversed: true, archimate_access: "crud",
+    archimate_relationship: "access", archimate_inverse: true, archimate_access_mode: "crud",
+  } as RelationType;
+  withMetamodel(CARD_TYPES, [mapped]);
+  const scopes = [[APP.type, "ApplicationComponent"], [ITC.type, "DataObject"]].map(
+    ([card_type_key, element_type]) => ({
+      card_type_key, card_subtype_key: null, candidates: [{ mapping_id: card_type_key, element_type }], default_mapping_id: null,
+    }),
+  );
+  renderView({
+    centerId: ITC.id, nodes: [APP, ITC],
+    edges: [{ id: "row", source: ITC.id, target: APP.id, type: mapped.key, label: "uses",
+      description: "Customer records", crudRead: true }],
+    archimate: { notation, scopes, onNotationChange: vi.fn() },
+  });
+  const live = (rf as unknown as { __live: { props: ComponentProps<typeof rf.ReactFlow> } }).__live;
+  const edge = live.props.edges![0];
+  expect([edge.id, edge.source, edge.target]).toEqual(["row", APP.id, ITC.id]);
+  expect(edge.ariaLabel).toContain("uses");
+  expect(edge.ariaLabel).toContain("Customer records");
+  expect(edge.ariaLabel).toContain("Read");
+  const [source, target] = notation === "archimate-3.2" ? [APP, ITC] : [ITC, APP];
+  expect(edge.ariaLabel).toContain("Source: " + source.name);
+  expect(edge.ariaLabel).toContain("Target: " + target.name);
+  expect(edge.data?.archimateTitle).toBe(edge.ariaLabel);
+});
+
+it("keeps the route of S when Standard collapses a parallel record of R in the same lane", async () => {
+  const pair = [APP, { ...APP, id: "other", name: "Other" }];
+  const relation = { source: APP.id, target: "other", type: "R", label: "reads" };
+  const rows = [
+    { ...relation, id: "r1", description: "First" },
+    { ...relation, id: "s", type: "S", label: "serves" },
+    { ...relation, id: "r2", description: "Second" },
+  ];
+  const summary = summarizeLdvRelations(rows, [rows[2]]);
+  function Host() {
+    const [notation, onNotationChange] = useState<"standard" | "archimate-4.0">("standard");
+    return <>
+      <button type="button" onClick={() => onNotationChange(notation === "standard" ? "archimate-4.0" : "standard")}>switch</button>
+      <LayeredDependencyView nodes={pair} types={CARD_TYPES}
+        edges={notation === "standard" ? summary : rows} layoutEdges={rows}
+        archimate={{ notation, onNotationChange, scopes: [] }} onNodeClick={vi.fn()} onHome={vi.fn()} />
+    </>;
+  }
+  render(<MemoryRouter><Host /></MemoryRouter>);
+  const live = (rf as unknown as { __live: { props: ComponentProps<typeof rf.ReactFlow> } }).__live;
+  await screen.findByRole("button", { name: /Other/ });
+  const route = () => ["S", "R"].map(type => {
+    const edge = live.props.edges!.find(e => e.data?.relType === type && e.data.description !== "First")!;
+    return [edge.sourceHandle, edge.targetHandle, edge.data?.centerY, edge.data?.waypoints,
+      edge.data?.anchors, edge.data?.pathOffset];
+  });
+  expect(live.props.edges).toHaveLength(2);
+  expect(live.props.edges!.find(e => e.data?.relType === "R")?.data?.description).toBe("Second");
+  const original = route();
+  fireEvent.click(screen.getByText("switch"));
+  expect(live.props.edges!.map(edge => edge.id).sort()).toEqual(["r1", "r2", "s"]);
+  expect(route()).toEqual(original);
+  fireEvent.click(screen.getByText("switch"));
+  expect(live.props.edges).toHaveLength(2);
+  expect(route()).toEqual(original);
 });

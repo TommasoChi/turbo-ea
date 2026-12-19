@@ -193,6 +193,60 @@ class TestAffectedCards:
         assert sorted(ids) == sorted([app.id, itc.id, other.id])
 
 
+class TestCardsReachingTheirOwnEndOfLife:
+    """A card whose own End of Life arrives has its score moved with nobody
+    writing: its ended relations start to hold a mandatory side (#1429)."""
+
+    async def test_an_active_card_whose_own_end_of_life_fell_in_the_window_is_listed(self, land):
+        db = land
+        retiring = await create_card(
+            db, card_type="Application", name="retiring", lifecycle={"endOfLife": "2026-06-12"}
+        )
+        await create_card(
+            db, card_type="Application", name="on-marker", lifecycle={"endOfLife": "2026-06-10"}
+        )
+        await create_card(
+            db, card_type="Application", name="tomorrow", lifecycle={"endOfLife": "2026-06-16"}
+        )
+        await create_card(
+            db, card_type="Application", name="goes-live", lifecycle={"active": "2026-06-12"}
+        )
+        await create_card(
+            db,
+            card_type="Application",
+            name="archived",
+            status="ARCHIVED",
+            lifecycle={"endOfLife": "2026-06-12"},
+        )
+        assert await sweep.affected_card_ids(db, date(2026, 6, 10), DAY) == [retiring.id]
+
+    async def test_a_card_reached_both_ways_appears_once(self, land):
+        db = land
+        app, itc = await _link(db, "both", {"endOfLife": "2026-06-15"})
+        app.lifecycle = {"endOfLife": "2026-06-15"}
+        await db.flush()
+        ids = await sweep.affected_card_ids(db, date(2026, 6, 14), DAY)
+        assert ids == sorted([app.id, itc.id])
+
+
+class TestFlipCondition:
+    async def test_phases_narrows_the_dates_read(self, land):
+        db = land
+        both, _ = await _link(db, "active-flip", {"active": "2026-06-15"})
+        ended, _ = await _link(db, "eol-flip", {"endOfLife": "2026-06-15"})
+        both.lifecycle = {"active": "2026-06-15"}
+        ended.lifecycle = {"endOfLife": "2026-06-15"}
+        await db.flush()
+
+        async def names(**kw):
+            cond = sweep.flip_condition(Card, date(2026, 6, 14), DAY, **kw)
+            rows = await db.execute(select(Card.name).where(cond).order_by(Card.name))
+            return list(rows.scalars())
+
+        assert await names() == ["app-active-flip", "app-eol-flip"]
+        assert await names(phases=("endOfLife",)) == ["app-eol-flip"]
+
+
 # ── the marker ───────────────────────────────────────────────────────────────
 
 
@@ -546,3 +600,70 @@ async def test_the_relation_rows_themselves_are_not_rewritten(land):
         sa_event.remove(bind, "before_cursor_execute", _record)
     assert any(st.startswith("UPDATE CARDS") for st in statements)
     assert not any(st.startswith("UPDATE RELATIONS") for st in statements)
+
+
+@pytest.mark.parametrize("retire_source", [True, False], ids=["source", "target"])
+async def test_quality_boundaries(db, monkeypatch, retire_source, card_update_sql):
+    from app.services import lifecycle
+    from app.services.card_completeness import missing_mandatory
+
+    day = DAY - timedelta(days=1)
+    monkeypatch.setattr(lifecycle, "_utc_today", lambda: day)
+    dq = {"description": 0, "lifecycle": 0, "relations": 1, "tags": 0, "stakeholders": 0}
+    for key in ("Application", "ITComponent"):
+        await create_card_type(db, key=key, section_config={"__dataQuality": dq})
+    rt = await create_relation_type(db)
+    rt.source_mandatory = rt.target_mandatory = True
+    await db.flush()
+    peers = []
+    for name, window in [
+        ("planned", {"active": "2027-01-01"}),
+        ("active", {"active": "2025-01-01"}),
+        ("ended", {"endOfLife": "2026-06-14"}),
+    ]:
+        app = await create_card(db, name=name, approval_status="APPROVED")
+        itc = await create_card(db, card_type="ITComponent", name=name, approval_status="APPROVED")
+        await create_relation(db, source_id=app.id, target_id=itc.id, lifecycle=window)
+        retiring, later = (app, itc) if retire_source else (itc, app)
+        retiring.lifecycle = {"endOfLife": DAY.isoformat()}
+        later.lifecycle = {"endOfLife": "2026-06-16"}
+        peers.append((retiring, later))
+    await db.flush()
+    before_eol = [not (await missing_mandatory(db, card))["relations"] for card, _ in peers]
+    assert before_eol == [True, True, False]
+
+    from app.services.approval_gate import ApprovalPolicy, approval_blockers, evaluate
+    from app.services.data_quality import ScoreBreakdown
+
+    policy = ApprovalPolicy(min_data_quality=70)
+    scores_at_70 = [
+        not evaluate(policy, {}, ScoreBreakdown(score, score, 100, score, [], [])).blocked
+        for score in [69.5, 69.4]
+    ]
+    assert scores_at_70 == [True, False]
+    factory = session_factory_for(db)
+    await sweep.write_marker(db, day)
+    day = DAY
+    card_update_sql.clear()
+    assert await sweep.run_relation_lifecycle_sweep(factory, today=day) == 3
+    assert not card_update_sql.bumped()
+    assert not (await db.execute(select(Event.id))).all()
+    at_eol = []
+    for card, _ in peers:
+        await db.refresh(card)
+        assert card.approval_status == "APPROVED"
+        assert card.data_quality == await calc_data_quality(db, card) == 100
+        assert not (await missing_mandatory(db, card))["relations"]
+        at_eol.append(not (await approval_blockers(db, card, policy=policy)).blocked)
+    assert at_eol == [True, True, True]
+    later = peers[-1][1]
+    assert (await approval_blockers(db, later, policy=policy)).blocked
+    assert await calc_data_quality(db, later) == 0
+    day += timedelta(days=1)
+    assert await sweep.run_relation_lifecycle_sweep(factory, today=day) == 3
+    await db.refresh(later)
+    assert later.data_quality == 100
+    assert not (await approval_blockers(db, later, policy=policy)).blocked
+    card_update_sql.clear()
+    restart_updates = await sweep.run_relation_lifecycle_sweep(factory, today=day)
+    assert restart_updates == 0 and not card_update_sql.statements

@@ -81,6 +81,8 @@ A **change indicator dot** appears on the Columns tab header when the column sel
 
 Your column selection, **column layout** (left-to-right order, widths, and pinned columns), active filters, and sort order are **automatically persisted** in your browser. When you return to the inventory page, your previous configuration is restored. Saved views (bookmarks) preserve this full layout too, so switching between views restores exactly the columns you had configured — and in the same arrangement, which matters when sharing an organized view with stakeholders.
 
+**Column widths** are remembered per column. Drag a header's right edge to widen or narrow a column, or double-click that edge to fit the column to its content; the width then stays put when you switch card type, show or hide columns, turn on grid edit mode, reorder or freeze columns, and when you come back later. A saved view stores only the widths its author changed from a column's default: opening it applies those and leaves every other column at your own width. A view saved with an earlier version lists every column's width; opening it applies only the ones that differ from a column's default. **Reset** → **Reset widths** in the **Columns** tab (available once you have sized a column) returns every column to its default width.
+
 ### Main Table
 
 The inventory uses an **AG Grid** data table with powerful features:
@@ -108,6 +110,7 @@ The inventory uses an **AG Grid** data table with powerful features:
 - **Quick preview** — Use the eye icon next to any name to open the card detail in a side panel
 - **Open in new tab** — Ctrl/Cmd-click a name to open the card in a new browser tab; main-nav links also support this
 - **Column configuration** — Show, hide, and reorder columns (including the always-on default columns)
+- **See the full text** — When a column is too narrow for a name, path, alias, description or other text value, hover the cell to see the whole of it in a tooltip. Widen the column if you need it on screen: its width is remembered (see above)
 - **Freeze a column** — Hover a column header and click the pin icon to freeze that column to the left edge, so it stays in view while you scroll sideways. Click the pin again to release it. Every column also carries a pin in the **Columns** tab of the filter panel, so you can freeze one without hunting for its header. Your frozen columns are remembered per table, and the same control is available on every data table in Turbo EA (Risk Register, Decisions, Compliance findings, Users, Resources, Audit log, PML Risk Management).
 - **Reorder columns** — Drag a column header to move it, or open the **Column order** section at the top of the **Columns** tab and drag a row by its handle. That list *is* the table's order, so the two always agree, and frozen columns are grouped first because they always render at the leading edge — release a column's pin there if you want to move it out of that group. The handle also works with the keyboard (Space to pick a column up, arrow keys to move it, Space to drop it) and by touch, so the order can be changed on a phone. Your column order is remembered per table, on every data table in Turbo EA.
 
@@ -147,6 +150,8 @@ Tags, relations and parent each offer an **add / remove** toggle, so you extend 
 When you **Add link** for a relation type that carries details — the flow direction between two applications, how an organization uses an application, the create / read / update / delete flags on a data object — the dialog also shows those fields. What you set is saved on every link added. Cards already linked to a chosen target get the details too, so running **Add link** again is how you update the details of existing links; a detail you leave empty is not changed.
 
 The value control matches the field's type: a multi-select shows its options with checkboxes, a yes/no field a Yes / No list, a date field a date picker. Leaving the value empty — **None** on a yes/no field — clears the field on every selected card. Fields calculated by a formula, and cost fields you do not have permission to view or edit, are not offered. In the grid, cost cells are editable only if your role holds the **Edit costs** permission, and a card you may not edit costs on keeps its stored value; a stakeholder role that edits costs on one card does so from the card page.
+
+Setting the approval status to **Approved** applies the same checks as approving a single card (see [What can block approval](card-details.md#what-can-block-approval)). Only cards you are authorized to approve and that meet the requirements are approved. For each card that does not, the dialog stays open and lists what blocked it: missing relations, missing tag groups, empty required fields, or a data quality score below the card type's minimum.
 
 ### Restructuring the hierarchy { #mass-edit-parent }
 
@@ -319,7 +324,7 @@ Cards are matched by **name** when unambiguous within their type, otherwise by t
 
 The same precedence drives card-update matching: rows with a UUID in the `id` column update that card; rows without an `id` are matched by `(type, parent_path, name)`; rows that don't match anything become new cards.
 
-The import compares the file with the whole inventory, not with what the grid shows, so the grid's filter, search or view does not change which cards are detected as existing. An archived card is matched by its `id` like any other and stays archived; the preview warns when the file changes one.
+Grid filters, search and saved views do not change import matching. If an explicit card ID or parent references a card you are denied permission to access, the entire Excel import stops before any row is saved. An archived card is matched by its `id` like any other and stays archived; the preview warns when the file changes one.
 
 #### Sibling-name uniqueness
 

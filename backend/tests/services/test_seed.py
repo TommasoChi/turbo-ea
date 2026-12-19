@@ -56,8 +56,16 @@ async def test_required_roles_seed_exact_defaults_and_preserves_saved_flags(db):
         **OBSERVER_CARD_PERMISSIONS,
         "card.view_costs": True,
     }
-    for pair in [("ITComponent", "technicalComponentOwner"), ("BusinessProcess", "processDesign")]:
-        assert by_pair[pair].permissions == TECH_APP_OWNER_CARD_PERMISSIONS
+    for type_key, key, allowed in (
+        ("Application", "technicalApplicationOwner", True),
+        ("ITComponent", "technicalComponentOwner", True),
+        ("BusinessProcess", "processDesign", False),
+    ):
+        assert by_pair[type_key, key].permissions == {
+            **TECH_APP_OWNER_CARD_PERMISSIONS,
+            "card.approval_status": allowed,
+        }
+
     saved = by_pair[("Application", "responsible")]
     saved.is_required = False
     saved.is_archived = True
@@ -663,3 +671,35 @@ async def test_seed_does_not_re_add_cost_and_ownership_to_an_existing_applicatio
     assert "Cost & Ownership" not in sections
     assert sections.count("Cost") == 1
     assert application.fields_schema == before
+
+
+async def test_protected_viewer_and_scoped_business_owner_defaults(db):
+    await seed_metamodel(db)
+    roles = {r.key: r for r in await db.scalars(select(Role))}
+    assert {r.key for r in roles.values() if r.is_default} == {"viewer"}
+    assert roles["viewer"].is_system and not roles["viewer"].permissions.get("*")
+    owner = await db.scalar(
+        select(StakeholderRoleDefinition).filter_by(
+            card_type_key="BusinessContext", key="businessOwner"
+        )
+    )
+    assert owner.label == "Business Owner"
+    assert not owner.is_required
+    assert {k for k, v in owner.permissions.items() if v} == {"card.view", "card.approval_status"}
+    owner.permissions = {"card.view": True}
+    owner.label = "Local"
+    roles["viewer"].is_default = False
+    roles["viewer"].is_archived = True
+    roles["member"].is_default = True
+    await db.flush()
+    await seed_metamodel(db)
+    await db.refresh(owner)
+    assert owner.label == "Local" and owner.permissions == {"card.view": True}
+    assert roles["viewer"].is_archived and not roles["viewer"].is_default
+    assert roles["member"].is_default
+
+
+async def test_seed_missing_viewer_preserves_an_existing_default(db):
+    await create_role(db, key="local", permissions={}, is_default=True)
+    await seed_metamodel(db)
+    assert list(await db.scalars(select(Role.key).filter_by(is_default=True))) == ["local"]
