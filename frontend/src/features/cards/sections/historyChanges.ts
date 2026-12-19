@@ -149,6 +149,15 @@ export const EVENT_META: Record<string, EventMeta> = {
     icon: "assignment",
     color: brand.primary,
   },
+  "todo.created": { labelKey: "history.events.todoCreated", icon: "add_task", color: brand.primary },
+  "todo.updated": { labelKey: "history.events.todoUpdated", icon: "edit_note", color: brand.primary },
+  "todo.completed": {
+    labelKey: "history.events.todoCompleted",
+    icon: "task_alt",
+    color: STATUS_COLORS.success,
+  },
+  "todo.promoted": { labelKey: "history.events.todoPromoted", icon: "alarm_on", color: brand.primary },
+  "todo.deleted": { labelKey: "history.events.todoDeleted", icon: "delete", color: STATUS_COLORS.error },
 };
 
 /** The survey an event came from: a send, or an answer applied to the card. */
@@ -448,6 +457,10 @@ export function eventDetailModel(
     if (revision == null && !reason) return plain(summary);
     return { kind: "processFlow", revision, reason: reason || undefined };
   }
+
+  // A to-do event names the to-do by its text. Its `changes` are `{from, to}`
+  // pairs of raw columns, which `parseChanges` skips, so the text stays the line.
+  if (eventType.startsWith("todo.")) return plain(asText(data.description) ?? summary);
 
   // Stakeholder events, and any other, ship a clean summary already.
   return plain(summary);

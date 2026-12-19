@@ -169,6 +169,11 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
   { path: "/admin/surveys/:id/results", permission: "surveys.manage" },
   { path: "/admin/surveys/:id", permission: "surveys.manage" },
   { path: "/admin/turbolens", permission: "turbolens.manage" },
+  { path: "/admin/automations", permission: "automations.view" },
+  { path: "/admin/automations/activity", permission: "automations.view" },
+  { path: "/admin/automations/settings", permission: "automations.manage" },
+  { path: "/admin/automations/rules/new", permission: "automations.manage" },
+  { path: "/admin/automations/rules/:id", permission: "automations.view" },
 ];
 
 /**

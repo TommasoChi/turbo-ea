@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -24,12 +25,13 @@ def _todo_to_dict(t: Todo, read_scope: CardReadScope | None = None) -> dict:
     """A todo as the caller sees it.
 
     A todo on a card hidden from the caller keeps everything that is the
-    caller's own (description, status, due date) but loses the card reference.
+    caller's own (description, status, due date) but loses the card reference and its link.
     """
     card = t.card
     if card is not None and read_scope is not None:
         if not read_scope.readable(card.id, card.type, mode="module", subtype=card.subtype):
             card = None
+    card_visible = card is not None or t.card is None
     return {
         "id": str(t.id),
         "card_id": str(card.id) if card else None,
@@ -37,7 +39,7 @@ def _todo_to_dict(t: Todo, read_scope: CardReadScope | None = None) -> dict:
         "card_type": card.type if card else None,
         "description": t.description,
         "status": t.status,
-        "link": t.link,
+        "link": t.link if card_visible else None,
         "is_system": t.is_system,
         "assigned_to": str(t.assigned_to) if t.assigned_to else None,
         "assignee_name": t.assignee.display_name if t.assignee else None,
@@ -58,6 +60,13 @@ def _todo_to_dict(t: Todo, read_scope: CardReadScope | None = None) -> dict:
         "external_url": t.external_url,
         "external_source": t.external_source,
     }
+
+
+async def _todo_read_scope(db: AsyncSession, user: User, todos: Sequence[Todo]) -> CardReadScope:
+    scope = await CardReadScope.load(db, user)
+    return await scope.with_candidate_grants(
+        db, (t.card.id for t in todos if t.card is not None), mode="module"
+    )
 
 
 @router.get("/todos")
@@ -95,10 +104,7 @@ async def list_all_todos(
     q = q.options(selectinload(Todo.card), selectinload(Todo.assignee), selectinload(Todo.creator))
     result = await db.execute(q)
     todos = result.scalars().all()
-    read_scope = await CardReadScope.load(db, user)
-    read_scope = await read_scope.with_candidate_grants(
-        db, (todo.card.id for todo in todos if todo.card is not None), mode="module"
-    )
+    read_scope = await _todo_read_scope(db, user, todos)
     return [_todo_to_dict(todo, read_scope) for todo in todos]
 
 
@@ -217,7 +223,7 @@ async def update_todo(
         .execution_options(populate_existing=True)
     )
     todo = result.scalar_one()
-    return _todo_to_dict(todo)
+    return _todo_to_dict(todo, await _todo_read_scope(db, user, [todo]))
 
 
 @router.post("/todos/{todo_id}/promote")
@@ -258,7 +264,7 @@ async def promote_todo(
         .execution_options(populate_existing=True)
     )
     todo = result.scalar_one()
-    return _todo_to_dict(todo)
+    return _todo_to_dict(todo, await _todo_read_scope(db, user, [todo]))
 
 
 @router.delete("/todos/{todo_id}", status_code=204)

@@ -1,0 +1,1294 @@
+"""Rule model: field typing, operator tables, validation (coded problems), defaults."""
+
+from __future__ import annotations
+
+import inspect
+import re
+
+import pytest
+
+from app.services.automations import model
+
+MM = model.Metamodel(
+    card_types={
+        "Application": {
+            "subtypes": ["businessApplication", "microservice"],
+            "fields": {
+                "costTotalAnnual": "cost",
+                "hostingType": "single_select",
+                "regions": "multiple_select",
+                "goLive": "date",
+                "isCritical": "boolean",
+                "notes": "multiline_text",
+            },
+            "options": {"hostingType": [{"key": "cloud"}]},
+            "cost_fields": ["costTotalAnnual"],
+            "has_hierarchy": True,
+        },
+        "BusinessCapability": {"subtypes": [], "fields": {}, "has_hierarchy": True},
+    },
+    relation_types={
+        "relAppToCapability": {"source": "Application", "target": "BusinessCapability"},
+        "relOrgToApp": {"source": "Organization", "target": "Application"},
+    },
+    stakeholder_roles={"Application": ["owner", "architect"]},
+    tags={"t-finance": "g-domains", "t-gold": "g-tier"},
+)
+
+AV = {
+    "available_actions": model.RELEASED_ACTIONS,
+    "available_triggers": model.RELEASED_TRIGGERS,
+}
+
+
+def check(rule_: object, meta: model.Metamodel = MM, **kw: object) -> list[tuple[str, str]]:
+    problems = model.validate_rule(rule_, meta, **{**AV, **kw})  # type: ignore[arg-type]
+    return [(p.code, p.path) for p in problems]
+
+
+def rule(**overrides):
+    base = {
+        "name": "Unowned cost centre",
+        "subject_type": "Application",
+        "trigger": {"kind": "card.updated"},
+        "conditions": {
+            "mode": "all",
+            "members": [
+                {"field": "attributes.costTotalAnnual", "op": "gt", "value": 100000},
+                {"field": "stakeholders.owner", "op": "has_nobody"},
+            ],
+        },
+        "actions": [
+            {
+                "kind": "create_risk",
+                "title_template": "{{card.name}} has no owner",
+                "category": "financial",
+                "probability": "high",
+                "impact": "high",
+                "owner": {"kind": "role_holder", "role": "architect"},
+            }
+        ],
+    }
+    base.update(overrides)
+    return base
+
+
+def one_row(row):
+    return check(rule(conditions={"mode": "all", "members": [row]}))
+
+
+def one_action(action, **kw):
+    return check(rule(actions=[action]), **kw)
+
+
+class TestFieldType:
+    def test_card_fields_and_attributes(self):
+        assert model.field_type("name", "Application", MM) == "text"
+        assert model.field_type("lifecycle.phase", "Application", MM) == "phase"
+        assert model.field_type("lifecycle.endOfLife", "Application", MM) == "date"
+        assert model.field_type("attributes.costTotalAnnual", "Application", MM) == "number"
+        assert model.field_type("attributes.hostingType", "Application", MM) == "select"
+        assert model.field_type("attributes.regions", "Application", MM) == "multiselect"
+        assert model.field_type("attributes.isCritical", "Application", MM) == "boolean"
+        assert model.field_type("attributes.notes", "Application", MM) == "text"
+        assert model.field_type("attributes.nope", "Application", MM) is None
+        assert model.field_type("tags", "Application", MM) == "tags"
+
+    def test_relations_roles_and_changes(self):
+        assert model.field_type("relations.relAppToCapability", "Application", MM) == "relation"
+        assert model.field_type("relations.relOrgToApp", "Application", MM) == "relation"
+        assert model.field_type("relations.relOrgToApp", "BusinessCapability", MM) is None
+        assert model.field_type("stakeholders.owner", "Application", MM) == "stakeholder_role"
+        assert model.field_type("stakeholders.ceo", "Application", MM) is None
+        assert model.field_type("change.attributes.costTotalAnnual", "Application", MM) == "change"
+        assert model.field_type("change.attributes.nope", "Application", MM) is None
+        assert model.field_type("lifecycle.bogus", "Application", MM) is None
+
+    def test_change_operators_depend_on_the_inner_type(self):
+        assert "crossed_above" in model.change_operators("number")
+        assert "crossed_above" not in model.change_operators("text")
+        assert "entered_phase" in model.change_operators("phase")
+
+    def test_every_operator_is_classified(self):
+        every = {op for ops in model.OPERATORS.values() for op in ops}
+        assert model.NO_VALUE_OPS <= every
+        assert model.LIST_VALUE_OPS <= every
+        assert model.INT_VALUE_OPS <= every
+
+
+class TestValidate:
+    def test_valid_rule_has_no_problems(self):
+        assert check(rule()) == []
+
+    def test_reports_every_problem_at_once(self):
+        bad = rule(
+            name="",
+            conditions={
+                "mode": "all",
+                "members": [
+                    {"field": "attributes.nope", "op": "is", "value": "x"},
+                    {"field": "attributes.costTotalAnnual", "op": "contains", "value": "x"},
+                    {"field": "attributes.costTotalAnnual", "op": "gt"},
+                ],
+            },
+            actions=[{"kind": "fly"}],
+        )
+        assert check(bad) == [
+            ("name_required", "name"),
+            ("condition_field_unknown", "conditions.members[0].field"),
+            ("condition_operator_invalid", "conditions.members[1].op"),
+            ("condition_value_required", "conditions.members[2].value"),
+            ("action_unknown", "actions[0].kind"),
+        ]
+
+    def test_a_rule_must_be_an_object(self):
+        assert check("nope") == [("rule_not_object", "")]
+
+    def test_name_limit(self):
+        assert check(rule(name="x" * 200)) == []
+        (problem,) = model.validate_rule(rule(name="x" * 201), MM, **AV)
+        assert (problem.code, problem.path, problem.params) == (
+            "name_too_long",
+            "name",
+            {"max": 200},
+        )
+
+    def test_unknown_type_and_trigger_short_circuit(self):
+        assert check(rule(subject_type="Nope")) == [("card_type_unknown", "subject_type")]
+        assert check(rule(trigger={"kind": "sunrise"})) == [("trigger_invalid", "trigger.kind")]
+
+    def test_survey_subject_is_not_available_in_this_release(self):
+        assert model.SURVEY_SUBJECT_RELEASED is False
+        r = rule(
+            subject_type=model.SURVEY_SUBJECT, trigger={"kind": "schedule", "cron": "0 3 * * *"}
+        )
+        assert check(r) == [("not_available", "subject_type")]
+
+    def test_schedule_needs_a_valid_cron(self):
+        assert check(rule(trigger={"kind": "schedule"})) == [("cron_required", "trigger.cron")]
+        assert check(rule(trigger={"kind": "schedule", "cron": "  "})) == [
+            ("cron_required", "trigger.cron")
+        ]
+        assert check(rule(trigger={"kind": "schedule", "cron": "0 3 * *"})) == [
+            ("cron_invalid", "trigger.cron")
+        ]
+        assert check(rule(trigger={"kind": "schedule", "cron": "0 3 * * *"})) == []
+
+    def test_relation_trigger_must_reach_the_subject(self):
+        trig = {"kind": "relation.created", "relation_type": "relAppToCapability"}
+        assert check(rule(trigger=trig)) == []
+        far = {"kind": "relation.created", "relation_type": "gone"}
+        (problem,) = model.validate_rule(rule(trigger=far), MM, **AV)
+        assert (problem.code, problem.path) == ("relation_not_reaching", "trigger.relation_type")
+        assert problem.params == {"relation_type": "gone", "subject_type": "Application"}
+
+    def test_change_needs_update_trigger(self):
+        changed = rule(
+            trigger={"kind": "card.created"},
+            conditions={
+                "mode": "all",
+                "members": [{"field": "change.attributes.costTotalAnnual", "op": "changed"}],
+            },
+        )
+        assert check(changed) == [("change_needs_update_trigger", "conditions.members[0].field")]
+        crossed = rule(
+            conditions={
+                "mode": "all",
+                "members": [
+                    {
+                        "field": "change.attributes.costTotalAnnual",
+                        "op": "crossed_above",
+                        "value": 100000,
+                    }
+                ],
+            }
+        )
+        assert check(crossed) == []
+
+    def test_groups_nest_two_levels_and_not_three(self):
+        two = rule(
+            conditions={
+                "mode": "all",
+                "members": [
+                    {
+                        "mode": "any",
+                        "members": [
+                            {"field": "subtype", "op": "is", "value": "microservice"},
+                            {"field": "tags", "op": "has_any", "value": ["t-gold"]},
+                        ],
+                    }
+                ],
+            }
+        )
+        assert check(two) == []
+        three = rule(
+            conditions={
+                "mode": "all",
+                "members": [
+                    {
+                        "mode": "any",
+                        "members": [
+                            {"mode": "all", "members": [{"field": "name", "op": "is_empty"}]}
+                        ],
+                    }
+                ],
+            }
+        )
+        (problem,) = model.validate_rule(three, MM, **AV)
+        assert (problem.code, problem.path, problem.params) == (
+            "group_too_deep",
+            "conditions.members[0].members[0]",
+            {"max": 2},
+        )
+
+    def test_a_nested_row_has_a_nested_path(self):
+        nested = rule(
+            conditions={
+                "mode": "all",
+                "members": [{"mode": "any", "members": [{"field": "name", "op": "is"}]}],
+            }
+        )
+        assert check(nested) == [
+            ("condition_value_required", "conditions.members[0].members[0].value")
+        ]
+
+    def test_group_shape(self):
+        def groups(**g):
+            return check(rule(conditions={"mode": "all", "members": [], **g}))
+
+        assert groups(mode="some") == [("group_mode_invalid", "conditions.mode")]
+        assert groups(members="x") == [("group_members_not_list", "conditions.members")]
+        assert check(rule(conditions={"mode": "all", "members": ["x"]})) == [
+            ("condition_not_object", "conditions.members[0]")
+        ]
+        assert check(
+            rule(conditions={"mode": "all", "members": [{"mode": "any", "members": 3}]})
+        ) == [("group_members_not_list", "conditions.members[0].members")]
+
+    def test_member_limit(self):
+        rows = [{"field": "name", "op": "is_empty"}] * 50
+        assert check(rule(conditions={"mode": "all", "members": rows})) == []
+        (problem,) = model.validate_rule(
+            rule(conditions={"mode": "all", "members": [*rows, rows[0]]}), MM, **AV
+        )
+        assert (problem.code, problem.path, problem.params) == (
+            "too_many_members",
+            "conditions",
+            {"max": 50},
+        )
+
+    def test_value_shapes(self):
+        assert one_row({"field": "attributes.goLive", "op": "within_next_days", "value": 90}) == []
+        assert one_row({"field": "attributes.goLive", "op": "within_next_days", "value": -1}) == [
+            ("condition_value_not_count", "conditions.members[0].value")
+        ]
+        assert one_row(
+            {"field": "attributes.goLive", "op": "within_next_days", "value": "soon"}
+        ) == [("condition_value_not_count", "conditions.members[0].value")]
+        assert (
+            one_row({"field": "attributes.costTotalAnnual", "op": "between", "value": [1, 2]}) == []
+        )
+        # the editor reports a bad range as a missing value; so does the server
+        assert one_row({"field": "attributes.costTotalAnnual", "op": "between", "value": [1]}) == [
+            ("condition_value_required", "conditions.members[0].value")
+        ]
+        assert one_row({"field": "attributes.costTotalAnnual", "op": "gt", "value": "big"}) == [
+            ("condition_value_not_number", "conditions.members[0].value")
+        ]
+        assert one_row({"field": "attributes.regions", "op": "contains_any", "value": "eu"}) == [
+            ("condition_value_not_list", "conditions.members[0].value")
+        ]
+        assert one_row({"field": "attributes.regions", "op": "contains_any", "value": ["eu"]}) == []
+        assert one_row({"field": "tags", "op": "has_all", "value": ["t-gold", "t-nope"]}) == [
+            ("condition_tag_unknown", "conditions.members[0].value")
+        ]
+        assert one_row({"field": "subtype", "op": "is", "value": "mainframe"}) == [
+            ("condition_subtype_unknown", "conditions.members[0].value")
+        ]
+        assert one_row({"field": "lifecycle.phase", "op": "is", "value": "retired"}) == [
+            ("condition_phase_invalid", "conditions.members[0].value")
+        ]
+        assert one_row({"field": "lifecycle.phase", "op": "is", "value": "endOfLife"}) == []
+        assert one_row({"field": "attributes.isCritical", "op": "is_true"}) == []
+
+    def test_change_value_must_be_a_number_for_threshold_operators(self):
+        row = {"field": "change.attributes.costTotalAnnual", "op": "crossed_above", "value": "x"}
+        assert one_row(row) == [("condition_value_not_number", "conditions.members[0].value")]
+
+    def test_actions_required_and_limit(self):
+        assert check(rule(actions=[])) == [("actions_required", "actions")]
+        assert check(rule(actions="x")) == [("actions_required", "actions")]
+        stop = {"kind": "stop"}
+        assert check(rule(actions=[stop] * 25)) == []
+        (problem,) = model.validate_rule(rule(actions=[stop] * 26), MM, **AV)
+        assert (problem.code, problem.path, problem.params) == (
+            "too_many_actions",
+            "actions",
+            {"max": 25},
+        )
+
+    def test_a_missing_parameter_is_named(self):
+        (problem,) = model.validate_rule(
+            rule(actions=[{"kind": "set_field", "field": "hostingType"}]), MM, **AV
+        )
+        assert (problem.code, problem.path, problem.params) == (
+            "action_param_required",
+            "actions[0].value",
+            {"param": "value"},
+        )
+
+    def test_an_action_must_be_an_object(self):
+        assert check(rule(actions=["x"])) == [("action_not_object", "actions[0]")]
+
+    def test_actions(self):
+        assert one_action({"kind": "set_field", "field": "hostingType", "value": "cloud"}) == []
+        assert one_action({"kind": "set_field", "field": "nope", "value": "x"}) == [
+            ("action_field_unknown", "actions[0].field")
+        ]
+        assert one_action({"kind": "clear_field", "field": "nope"}) == [
+            ("action_field_unknown", "actions[0].field")
+        ]
+        assert one_action(
+            {"kind": "set_lifecycle_date", "phase": "nope", "date": "2026-01-01"}
+        ) == [("action_phase_invalid", "actions[0].phase")]
+        assert one_action({"kind": "set_subtype", "subtype": "nope"}) == [
+            ("action_subtype_unknown", "actions[0].subtype")
+        ]
+        assert one_action({"kind": "set_tags", "tag_ids": ["t-gold"], "mode": "add"}) == []
+        assert one_action({"kind": "set_tags", "tag_ids": ["t-nope"], "mode": "add"}) == [
+            ("action_tag_unknown", "actions[0].tag_ids")
+        ]
+        assert one_action({"kind": "set_tags", "tag_ids": ["t-gold"], "mode": "toggle"}) == [
+            ("tag_mode_invalid", "actions[0].mode")
+        ]
+        assert one_action({"kind": "archive_card", "confirm": True}) == []
+        assert one_action({"kind": "archive_card", "confirm": "yes"}) == [
+            ("archive_confirm_required", "actions[0].confirm")
+        ]
+        assert one_action({"kind": "stop"}) == []
+
+    def test_relation_actions(self):
+        related = {
+            "kind": "create_related_card",
+            "card_type": "BusinessCapability",
+            "name_template": "{{card.name}} capability",
+            "relation_type": "relAppToCapability",
+        }
+        assert one_action(related) == []
+        assert one_action({**related, "card_type": "Application"}) == [
+            ("relation_card_type_mismatch", "actions[0].card_type")
+        ]
+        assert one_action({**related, "relation_type": "gone"}) == [
+            ("relation_not_reaching", "actions[0].relation_type")
+        ]
+        link = {
+            "kind": "link_relation",
+            "relation_type": "relAppToCapability",
+            "target": {"kind": "card", "card_id": "abc"},
+        }
+        assert one_action(link) == []
+        assert one_action({**link, "target": {"kind": "card"}}) == [
+            ("card_ref_card_required", "actions[0].target.card_id")
+        ]
+        assert one_action({**link, "target": {"kind": "related"}}) == [
+            ("card_ref_relation_required", "actions[0].target.relation_type")
+        ]
+        assert one_action({**link, "target": {"kind": "moon"}}) == [
+            ("card_ref_invalid", "actions[0].target")
+        ]
+        # an unreachable relation does not hide a bad target
+        assert one_action({**link, "relation_type": "gone", "target": {"kind": "moon"}}) == [
+            ("relation_not_reaching", "actions[0].relation_type"),
+            ("card_ref_invalid", "actions[0].target"),
+        ]
+        assert one_action({"kind": "set_parent", "target": {"kind": "parent"}}) == []
+        assert one_action({"kind": "set_parent", "target": "x"}) == [
+            ("card_ref_invalid", "actions[0].target")
+        ]
+
+    def test_people_actions(self):
+        actor = {"kind": "assign_stakeholder", "role": "owner", "assignee": {"kind": "actor"}}
+        assert one_action(actor) == []
+        assert one_action({**actor, "role": "ceo"}) == [("role_unknown", "actions[0].role")]
+        assert one_action({**actor, "assignee": {"kind": "everyone"}}) == [
+            ("person_ref_invalid", "actions[0].assignee")
+        ]
+        assert one_action({**actor, "assignee": {"kind": "user"}}) == [
+            ("person_ref_user_required", "actions[0].assignee.user_id")
+        ]
+        assert one_action({**actor, "assignee": {"kind": "role_holder", "role": "ceo"}}) == [
+            ("role_unknown", "actions[0].assignee.role")
+        ]
+        todo = {"kind": "create_todo", "description_template": "x", "assignee": {"kind": "actor"}}
+        assert one_action(todo) == []
+        assert one_action({**todo, "assignee": None}) == [
+            ("action_param_required", "actions[0].assignee")
+        ]
+
+    def test_risk_vocabularies(self):
+        risk = {
+            "kind": "create_risk",
+            "title_template": "x",
+            "category": "financial",
+            "probability": "high",
+            "impact": "high",
+        }
+        assert one_action(risk) == []
+        assert one_action({**risk, "category": "fun"}) == [
+            ("risk_category_invalid", "actions[0].category")
+        ]
+        assert one_action({**risk, "probability": "never"}) == [
+            ("risk_probability_invalid", "actions[0].probability")
+        ]
+        assert one_action({**risk, "impact": "meh"}) == [
+            ("risk_impact_invalid", "actions[0].impact")
+        ]
+        assert one_action({**risk, "owner": {"kind": "nobody"}}) == [
+            ("person_ref_invalid", "actions[0].owner")
+        ]
+
+    def test_template_length(self):
+        todo = {"kind": "set_name", "template": "x" * 4000}
+        assert one_action(todo) == []
+        (problem,) = model.validate_rule(
+            rule(actions=[{"kind": "set_name", "template": "x" * 4001}]), MM, **AV
+        )
+        assert (problem.code, problem.path, problem.params) == (
+            "template_too_long",
+            "actions[0].template",
+            {"max": 4000},
+        )
+
+    def test_options_must_be_booleans(self):
+        assert check(rule(options={"once_per_subject": True, "reconcile": False})) == []
+        assert check(rule(options="x")) == [("options_not_object", "options")]
+        assert check(rule(options={"reconcile": "yes"})) == [
+            ("option_not_boolean", "options.reconcile")
+        ]
+
+    def test_normalise_fills_defaults(self):
+        out = model.normalise_rule(
+            {"name": "  x ", "subject_type": "Application", "trigger": {"kind": "card.created"}}
+        )
+        assert out["name"] == "x"
+        assert out["conditions"] == {"mode": "all", "members": []}
+        assert out["options"] == {"once_per_subject": True, "reconcile": True}
+        assert out["enabled"] is False
+
+    def test_chained_is_dropped(self):
+        stored = rule(options={"once_per_subject": False, "chained": True})
+        assert model.normalise_rule(stored)["options"] == {
+            "once_per_subject": False,
+            "reconcile": True,
+        }
+        assert check(rule(options={"chained": "yes"})) == []
+
+    def test_eol_source_custom_is_valid(self):
+        assert model.EOL_SOURCES == ("api", "manual", "custom")
+        vocab = model.vocabulary(MM, "Application", can_grant_roles=True)
+        source = next(f for f in vocab["fields"] if f["path"] == "eol.source")
+        assert [o["key"] for o in source["options"]] == ["api", "manual", "custom"]
+
+    def test_unreleased_action_is_refused(self):
+        notify = {"kind": "notify", "recipients": [{"kind": "actor"}], "title_template": "x"}
+        (problem,) = model.validate_rule(rule(actions=[notify]), MM, **AV)
+        assert (problem.code, problem.path, problem.params) == (
+            "not_available",
+            "actions[0].kind",
+            {"kind": "notify"},
+        )
+        # refused before any deeper check of that action
+        assert one_action({"kind": "inherit_lifecycle"}) == [("not_available", "actions[0].kind")]
+        assert one_action({"kind": "webhook", "url": "http://x"}) == [
+            ("not_available", "actions[0].kind")
+        ]
+
+    def test_an_action_outside_the_offered_set_is_refused(self):
+        roles = {"kind": "assign_stakeholder", "role": "owner", "assignee": {"kind": "actor"}}
+        offered = model.RELEASED_ACTIONS - model.ROLE_ACTIONS
+        # released, but this caller may not author it: its own code
+        assert one_action(roles, available_actions=offered) == [
+            ("role_permission_required", "actions[0].kind")
+        ]
+        # outside the release altogether stays not_available, whatever the caller offers
+        assert one_action(
+            {"kind": "notify"}, available_actions=model.RELEASED_ACTIONS | {"notify"}
+        ) == [("not_available", "actions[0].kind")]
+
+    def test_maintain_trigger_is_refused_in_this_release(self):
+        assert "maintain" in model.TRIGGER_KINDS
+        assert "maintain" not in model.RELEASED_TRIGGERS
+        assert check(rule(trigger={"kind": "maintain"})) == [("not_available", "trigger.kind")]
+
+    def test_trigger_invalid_lists_only_released_and_offered_kinds(self):
+        everything = frozenset(model.TRIGGER_KINDS)
+        problems = model.validate_rule(
+            rule(trigger={"kind": "sunrise"}),
+            MM,
+            available_actions=model.RELEASED_ACTIONS,
+            available_triggers=everything,
+        )
+        (problem,) = problems
+        assert problem.code == "trigger_invalid"
+        assert "maintain" not in problem.params["allowed"]
+        assert problem.params["allowed"] == [
+            k for k in model.TRIGGER_KINDS if k in model.RELEASED_TRIGGERS
+        ]
+
+    def test_trigger_gating_does_not_trust_the_caller(self):
+        everything = frozenset(model.TRIGGER_KINDS)
+        r = rule(trigger={"kind": "maintain"})
+        problems = model.validate_rule(
+            r, MM, available_actions=model.RELEASED_ACTIONS, available_triggers=everything
+        )
+        assert [(p.code, p.path) for p in problems] == [("not_available", "trigger.kind")]
+        narrowed = frozenset({"card.created"})
+        assert check(rule(trigger={"kind": "card.updated"}), available_triggers=narrowed) == [
+            ("not_available", "trigger.kind")
+        ]
+
+    def test_the_released_sets(self):
+        assert model.RELEASED_TRIGGERS == set(model.TRIGGER_KINDS) - {"maintain"}
+        assert model.RELEASED_ACTIONS == {
+            "set_field",
+            "clear_field",
+            "set_lifecycle_date",
+            "set_subtype",
+            "set_parent",
+            "set_name",
+            "set_description",
+            "set_tags",
+            "create_related_card",
+            "link_relation",
+            "archive_card",
+            "assign_stakeholder",
+            "remove_stakeholder",
+            "create_todo",
+            "create_risk",
+            "update_risk",
+            "create_decision",
+            "stop",
+        }
+        assert set(model.ACTION_KINDS) == model.RELEASED_ACTIONS
+
+    def test_every_released_action_validates_its_required_parameters(self):
+        for kind, required in model.ACTION_KINDS.items():
+            problems = model.validate_rule(rule(actions=[{"kind": kind}]), MM, **AV)
+            assert {
+                p.params["param"] for p in problems if p.code == "action_param_required"
+            } == set(required), kind
+
+    def test_update_risk_needs_no_reference(self):
+        assert one_action({"kind": "update_risk"}) == []
+        assert one_action({"kind": "update_risk", "source_ref_template": "{{card.id}}"}) == []
+        long = {"kind": "update_risk", "source_ref_template": "x" * 4001}
+        assert one_action(long) == [("template_too_long", "actions[0].source_ref_template")]
+
+    def test_the_vocabulary_does_not_require_the_update_risk_reference(self):
+        action = next(
+            a
+            for a in model.vocabulary(MM, "Application", can_grant_roles=True)["actions"]
+            if a["kind"] == "update_risk"
+        )
+        assert action["required"] == []
+        assert "source_ref_template" in action["params"]
+
+    def test_available_actions(self):
+        with_roles = model.action_kinds_available(can_grant_roles=True)
+        assert set(with_roles) == model.RELEASED_ACTIONS
+        without = model.action_kinds_available(can_grant_roles=False)
+        assert set(without) == model.RELEASED_ACTIONS - {"assign_stakeholder", "remove_stakeholder"}
+        assert "set_field" in without and "stop" in without
+
+    def test_role_permission_problems_edges(self):
+        assert model.role_permission_problems(
+            {"actions": [{"kind": "set_field"}, {"kind": "assign_stakeholder"}]}
+        )
+        assert model.role_permission_problems({"actions": [{"kind": "remove_stakeholder"}]})
+        assert not model.role_permission_problems({"actions": [{"kind": "set_field"}, "x"]})
+        assert not model.role_permission_problems({"actions": [{"kind": ["assign_stakeholder"]}]})
+        assert not model.role_permission_problems({"actions": 5})
+        assert not model.role_permission_problems({"actions": "assign_stakeholder"})
+        assert not model.role_permission_problems({"actions": []})
+        assert not model.role_permission_problems({})
+        assert not model.role_permission_problems(None)
+
+
+class TestWarnings:
+    def test_organization_subject_warns(self):
+        (warning,) = model.rule_warnings(rule(subject_type="Organization"), MM)
+        assert warning.as_dict() == {
+            "code": "organization_needs_admin",
+            "path": "subject_type",
+            "params": {},
+        }
+
+    def test_other_subjects_do_not(self):
+        assert model.rule_warnings(rule(), MM) == []
+        assert model.rule_warnings("x", MM) == []
+
+
+class TestEolFields:
+    def test_eol_fields_exist_on_eol_types_only(self):
+        assert model.field_type("eol.status", "Application", MM) == "select"
+        assert model.field_type("eol.date", "Application", MM) == "date"
+        assert model.field_type("eol.support_date", "Application", MM) == "date"
+        assert model.field_type("eol.source", "Application", MM) == "select"
+        assert model.field_type("eol.linked", "Application", MM) == "boolean"
+        assert model.field_type("eol.nope", "Application", MM) is None
+        assert model.field_type("eol.status", "BusinessCapability", MM) is None
+        assert "ITComponent" in model.EOL_TYPES
+        assert set(model.EOL_FIELDS) == {"status", "date", "support_date", "source", "linked"}
+        assert model.EOL_STATUSES == ("eol", "approaching", "supported", "unknown")
+
+    def test_eol_rows_validate_like_any_select_or_date(self):
+        r = rule(
+            trigger={"kind": "schedule", "cron": "0 4 * * 1"},
+            conditions={
+                "mode": "all",
+                "members": [
+                    {"field": "eol.status", "op": "is_one_of", "value": ["eol", "approaching"]},
+                    {"field": "eol.date", "op": "within_next_days", "value": 90},
+                    {"field": "eol.linked", "op": "is_true"},
+                ],
+            },
+        )
+        assert check(r) == []
+        bad = {"field": "eol.date", "op": "within_next_days", "value": "soon"}
+        assert one_row(bad) == [("condition_value_not_count", "conditions.members[0].value")]
+
+
+class TestProblem:
+    def test_as_dict(self):
+        p = model.Problem("name_required", "name", {})
+        assert p.as_dict() == {"code": "name_required", "path": "name", "params": {}}
+
+    @pytest.mark.source_scan
+    def test_every_problem_the_validator_can_return_is_in_problem_codes(self):
+        used = set(re.findall(r'\b_p\(\s*"([a-z_]+)"', inspect.getsource(model)))
+        assert used == set(model.PROBLEM_CODES)
+
+    def test_the_editor_codes_are_all_known(self):
+        assert {
+            "name_required",
+            "actions_required",
+            "cron_required",
+            "condition_field_unknown",
+            "condition_operator_invalid",
+            "condition_value_required",
+            "group_too_deep",
+            "too_many_members",
+            "too_many_actions",
+            "name_too_long",
+            "template_too_long",
+            "action_param_required",
+        } <= model.PROBLEM_CODES
+
+
+class TestVocabulary:
+    def vocab(self, subject="Application", roles=True):
+        return model.vocabulary(MM, subject, can_grant_roles=roles)
+
+    def fields(self, subject="Application"):
+        return {f["path"]: f for f in self.vocab(subject)["fields"]}
+
+    def test_shape(self):
+        v = self.vocab()
+        assert set(v) == {
+            "triggers",
+            "fields",
+            "operators",
+            "change_operators",
+            "no_value_ops",
+            "list_value_ops",
+            "int_value_ops",
+            "count_value_ops",
+            "range_value_ops",
+            "user_value_ops",
+            "phase_value_ops",
+            "actions",
+            "person_refs",
+            "card_refs",
+            "risk",
+            "limits",
+        }
+        assert v["limits"] == {
+            "max_depth": 2,
+            "max_members": 50,
+            "max_actions": 25,
+            "name_length": 200,
+            "template_length": 4000,
+        }
+        assert v["person_refs"] == list(model.PERSON_REFS)
+        assert v["card_refs"] == list(model.CARD_REFS)
+        assert v["triggers"] == [k for k in model.TRIGGER_KINDS if k in model.RELEASED_TRIGGERS]
+        assert v["risk"] == {
+            "categories": list(model.RISK_CATEGORIES),
+            "probabilities": list(model.RISK_PROBABILITIES),
+            "impacts": list(model.RISK_IMPACTS),
+        }
+
+    def test_count_operators_are_int_operators_that_count(self):
+        v = self.vocab()
+        assert v["count_value_ops"] == ["count_eq", "count_gte", "count_lte"]
+        assert set(v["count_value_ops"]) <= set(v["int_value_ops"])
+
+    def test_value_operator_lists(self):
+        v = self.vocab()
+        assert set(v["no_value_ops"]) == model.NO_VALUE_OPS
+        assert set(v["list_value_ops"]) == model.LIST_VALUE_OPS
+        assert set(v["int_value_ops"]) == model.INT_VALUE_OPS
+        assert v["range_value_ops"] == ["between"]
+        assert v["user_value_ops"] == ["has_user", "not_has_user"]
+        assert v["phase_value_ops"] == ["entered_phase", "left_phase"]
+
+    def test_fields_of_a_type(self):
+        fields = self.fields()
+        assert fields["name"] == {
+            "path": "name",
+            "type": "text",
+            "group": "card",
+            "source": "builtin",
+        }
+        assert fields["lifecycle.phase"]["group"] == "lifecycle"
+        assert fields["lifecycle.plan"] == {
+            "path": "lifecycle.plan",
+            "type": "date",
+            "group": "lifecycle",
+            "source": "builtin",
+        }
+        assert fields["tags"]["type"] == "tags" and fields["tags"]["source"] == "tag"
+        assert fields["attributes.costTotalAnnual"] == {
+            "path": "attributes.costTotalAnnual",
+            "type": "number",
+            "group": "attributes",
+            "source": "attribute",
+            "key": "costTotalAnnual",
+            "cost": True,
+        }
+        assert "cost" not in fields["attributes.hostingType"]
+        assert fields["attributes.hostingType"]["options"] == [{"key": "cloud"}]
+        assert fields["stakeholders.owner"] == {
+            "path": "stakeholders.owner",
+            "type": "stakeholder_role",
+            "group": "stakeholders",
+            "source": "stakeholder",
+            "key": "owner",
+        }
+        assert fields["relations.relAppToCapability"] == {
+            "path": "relations.relAppToCapability",
+            "type": "relation",
+            "group": "relations",
+            "source": "relation",
+            "key": "relAppToCapability",
+        }
+        assert "relations.relOrgToApp" in fields
+        assert fields["subtype"]["options"] == [
+            {"key": "businessApplication"},
+            {"key": "microservice"},
+        ]
+        assert fields["approval_status"]["options"] == [
+            {"key": k} for k in ("DRAFT", "APPROVED", "BROKEN", "REJECTED")
+        ]
+        assert fields["eol.status"]["group"] == "eol" and fields["eol.status"]["source"] == "eol"
+        assert fields["eol.status"]["options"] == [{"key": k} for k in model.EOL_STATUSES]
+
+    def test_the_vocabulary_returns_identifiers_never_display_text(self):
+        sources = {"builtin", "attribute", "relation", "stakeholder", "tag", "eol"}
+        for subject in MM.card_types:
+            for f in self.vocab(subject)["fields"]:
+                assert "label" not in f, f["path"]
+                assert f["source"] in sources, f["path"]
+                assert ("key" in f) == (f["source"] in {"attribute", "relation", "stakeholder"})
+                assert all(set(o) == {"key"} for o in f.get("options", [])), f["path"]
+
+    def test_a_cost_field_is_marked_so_the_editor_can_leave_it_out_of_the_variable_menu(self):
+        fields = self.fields()
+        assert fields["attributes.costTotalAnnual"]["cost"] is True
+        marked = {p for p, f in fields.items() if f.get("cost")}
+        assert marked == {"attributes.costTotalAnnual"}
+
+    def test_a_type_without_an_end_of_life_has_no_eol_fields(self):
+        paths = set(self.fields("BusinessCapability"))
+        assert not {p for p in paths if p.startswith("eol.")}
+        assert not {p for p in paths if p.startswith("stakeholders.")}
+        assert "relations.relAppToCapability" in paths
+        assert "relations.relOrgToApp" not in paths
+
+    def test_every_offered_field_has_the_type_the_validator_reads(self):
+        for subject in MM.card_types:
+            for f in self.vocab(subject)["fields"]:
+                assert model.field_type(f["path"], subject, MM) == f["type"], f["path"]
+
+    def test_operators_match_the_validator_both_ways(self):
+        v = self.vocab()
+        every = sorted({op for ops in model.OPERATORS.values() for op in ops})
+        for f in v["fields"]:
+            for op in every:
+                refused = (
+                    "condition_operator_invalid"
+                    in dict(one_row({"field": f["path"], "op": op, "value": 1})).keys()
+                )
+                assert refused == (op not in v["operators"][f["type"]]), (f["path"], op)
+
+    def test_change_operators_match_the_validator_both_ways(self):
+        v = self.vocab()
+        every = sorted({op for ops in model.OPERATORS.values() for op in ops})
+        assert "change" not in v["operators"]
+        for f in v["fields"]:
+            for op in every:
+                row = {"field": f"change.{f['path']}", "op": op, "value": 1}
+                problems = check(rule(conditions={"mode": "all", "members": [row]}))
+                refused = "condition_operator_invalid" in {code for code, _ in problems}
+                assert refused == (op not in v["change_operators"][f["type"]]), (f["path"], op)
+
+    def test_actions(self):
+        v = self.vocab()
+        assert [a["kind"] for a in v["actions"]] == model.action_kinds_available(
+            can_grant_roles=True
+        )
+        by = {a["kind"]: a for a in v["actions"]}
+        assert by["set_field"] == {
+            "kind": "set_field",
+            "category": "cards",
+            "params": ["field", "value"],
+            "required": ["field", "value"],
+        }
+        assert by["create_todo"]["category"] == "people"
+        assert by["create_todo"]["params"] == [
+            "description_template",
+            "assignee",
+            "due",
+        ]
+        assert by["create_risk"]["category"] == "governance"
+        assert by["stop"] == {"kind": "stop", "category": "flow", "params": [], "required": []}
+        for a in v["actions"]:
+            assert set(model.ACTION_KINDS[a["kind"]]) == set(a["required"])
+            assert set(a["required"]) <= set(a["params"])
+
+    def test_actions_without_the_roles_permission(self):
+        kinds = {a["kind"] for a in self.vocab(roles=False)["actions"]}
+        assert "assign_stakeholder" not in kinds and "remove_stakeholder" not in kinds
+        assert "set_field" in kinds
+
+    def test_an_unknown_type_offers_the_card_level_fields_only(self):
+        paths = set(self.fields("Nope"))
+        assert "name" in paths and "lifecycle.phase" in paths
+        assert not {p for p in paths if p.startswith(("attributes.", "eol.", "stakeholders."))}
+
+
+@pytest.mark.parametrize("trigger", sorted(model.RELEASED_TRIGGERS - {"schedule"}))
+def test_every_released_trigger_validates(trigger):
+    assert check(rule(trigger={"kind": trigger}, conditions={"mode": "all", "members": []})) == []
+
+
+class TestADateWithoutADay:
+    """A fixed date with no day is a missing parameter, not a filled one."""
+
+    NO_DAY = {"kind": "fixed", "date": ""}
+
+    def test_set_lifecycle_date(self):
+        action = {"kind": "set_lifecycle_date", "phase": "active", "date": self.NO_DAY}
+        assert one_action(action) == [("action_param_required", "actions[0].date")]
+        assert one_action({**action, "date": {"kind": "fixed"}}) == [
+            ("action_param_required", "actions[0].date")
+        ]
+
+    def test_a_todo_due_date(self):
+        todo = {"kind": "create_todo", "description_template": "x", "assignee": {"kind": "actor"}}
+        assert one_action({**todo, "due": self.NO_DAY}) == [
+            ("action_param_required", "actions[0].due")
+        ]
+
+    def test_a_risk_target(self):
+        risk = {
+            "kind": "create_risk",
+            "title_template": "x",
+            "category": "financial",
+            "probability": "high",
+            "impact": "high",
+        }
+        assert one_action({**risk, "target": self.NO_DAY}) == [
+            ("action_param_required", "actions[0].target")
+        ]
+        assert one_action({"kind": "update_risk", "target": self.NO_DAY}) == [
+            ("action_param_required", "actions[0].target")
+        ]
+
+    def test_a_date_spec_in_set_field(self):
+        action = {"kind": "set_field", "field": "goLive", "value": self.NO_DAY}
+        assert one_action(action) == [("action_param_required", "actions[0].value")]
+
+    def test_a_full_fixed_date_and_the_relative_kinds_are_valid(self):
+        base = {"kind": "set_lifecycle_date", "phase": "active"}
+        assert one_action({**base, "date": {"kind": "fixed", "date": "2026-01-01"}}) == []
+        assert one_action({**base, "date": {"kind": "today"}}) == []
+        assert one_action({**base, "date": {"kind": "today_plus", "days": 7}}) == []
+        field = {"kind": "set_field", "field": "goLive"}
+        assert one_action({**field, "value": {"kind": "today"}}) == []
+        assert one_action({**field, "value": "2026-01-01"}) == []
+
+
+# --- shape and caps, judged before anything else touches the definition -----------------
+
+
+def _codes(problems):
+    return [(p.code, p.path) for p in problems]
+
+
+def test_structure_problems_name_a_member_that_is_not_an_object_and_members_that_are_no_list():
+    assert _codes(model.structure_problems({"conditions": {"members": ["x"]}})) == [
+        ("condition_not_object", "conditions.members[0]")
+    ]
+    assert _codes(model.structure_problems({"conditions": {"members": 5}})) == [
+        ("group_members_not_list", "conditions.members")
+    ]
+
+
+def test_structure_problems_count_the_caps():
+    deep: dict = {"mode": "all", "members": []}
+    for _ in range(5):
+        deep = {"mode": "all", "members": [deep]}
+    assert [p.code for p in model.structure_problems({"conditions": deep})] == ["group_too_deep"]
+    many = {"conditions": {"members": [{"field": "name", "op": "is_empty"}] * 51}}
+    assert [p.code for p in model.structure_problems(many)] == ["too_many_members"]
+    actions = {"actions": [{"kind": "stop"}] * 26}
+    assert [p.code for p in model.structure_problems(actions)] == ["too_many_actions"]
+    long = {"actions": [{"kind": "set_description", "template": "x" * 4001}]}
+    assert _codes(model.structure_problems(long)) == [("template_too_long", "actions[0].template")]
+
+
+def test_structure_problems_of_a_sound_rule_are_empty():
+    sound = {
+        "conditions": {"mode": "all", "members": [{"mode": "any", "members": []}]},
+        "actions": [{"kind": "stop"}],
+    }
+    assert model.structure_problems(sound) == []
+    assert model.structure_problems({}) == []
+    assert model.structure_problems("not a rule") == []
+
+
+def test_normalising_a_malformed_group_keeps_what_it_cannot_read_for_the_validator():
+    rule = model.normalise_rule({"conditions": {"mode": "all", "members": ["x", {"field": "a"}]}})
+    assert rule["conditions"]["members"] == ["x", {"field": "a"}]
+    assert model.normalise_rule({"conditions": {"members": 5}})["conditions"]["members"] == 5
+
+
+def _nested(levels: int):
+    value: object = "x"
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+def test_a_value_nested_four_levels_is_too_deep_and_three_is_not():
+    action = {"kind": "set_field", "field": "notes"}
+    assert model.structure_problems({"actions": [{**action, "value": _nested(3)}]}) == []
+    problems = model.structure_problems({"actions": [{**action, "value": _nested(4)}]})
+    assert [(p.code, p.path, p.params) for p in problems] == [
+        ("value_too_deep", "actions[0].value", {"max": 3})
+    ]
+    assert model.structure_problems({"actions": [{**action, "value": {"a": {"b": {"c": [1]}}}}]})
+
+
+def test_the_depth_walk_never_recurses():
+    problems = model.structure_problems(
+        {"trigger": {"kind": "card.created", "x": _nested(5000)}, "options": _nested(5000)}
+    )
+    assert [(p.code, p.path) for p in problems] == [
+        ("value_too_deep", "trigger.x"),
+        ("value_too_deep", "options"),
+    ]
+
+
+def test_a_code_that_is_not_text_is_a_structure_problem_whatever_the_rule_state():
+    rule = {
+        "trigger": {"kind": {"x": 1}, "cron": ["0"]},
+        "conditions": {
+            "mode": ["all"],
+            "members": [{"field": {"x": 1}, "op": ["is"]}],
+        },
+        "actions": [{"kind": {"x": 1}}],
+    }
+    assert _codes(model.structure_problems(rule)) == [
+        ("trigger_invalid", "trigger.kind"),
+        ("cron_required", "trigger.cron"),
+        ("group_mode_invalid", "conditions.mode"),
+        ("condition_field_unknown", "conditions.members[0].field"),
+        ("condition_operator_invalid", "conditions.members[0].op"),
+        ("action_unknown", "actions[0].kind"),
+    ]
+    assert all(not p.params for p in model.structure_problems(rule))
+
+
+def test_a_missing_code_is_left_for_the_validator():
+    assert model.structure_problems({"trigger": {}, "actions": [{}]}) == []
+
+
+class TestSetFieldValueShape:
+    def test_a_list_or_object_is_refused_for_a_text_field(self):
+        for value in (["x"], {"a": 1}):
+            action = {"kind": "set_field", "field": "notes", "value": value}
+            assert one_action(action) == [("action_value_invalid", "actions[0].value")]
+        action = {"kind": "set_field", "field": "costTotalAnnual", "value": [1]}
+        assert one_action(action) == [("action_value_invalid", "actions[0].value")]
+
+    def test_a_list_is_fine_for_a_multiple_select_and_a_spec_for_a_date(self):
+        assert one_action({"kind": "set_field", "field": "regions", "value": ["eu"]}) == []
+        date = {"kind": "today_plus", "days": 3}
+        assert one_action({"kind": "set_field", "field": "goLive", "value": date}) == []
+
+    def test_the_problem_names_the_field(self):
+        action = {"kind": "set_field", "field": "notes", "value": ["x"]}
+        [problem] = model.validate_rule(rule(actions=[action]), MM, **AV)
+        assert problem.params == {"field": "notes"}
+
+
+def test_role_permission_problems_point_at_each_role_action():
+    rule = {
+        "actions": [
+            {"kind": "stop"},
+            {"kind": "assign_stakeholder"},
+            {"kind": "remove_stakeholder"},
+        ]
+    }
+    problems = model.role_permission_problems(rule)
+    assert [(p.code, p.path, p.params) for p in problems] == [
+        ("role_permission_required", "actions[1].kind", {"kind": "assign_stakeholder"}),
+        ("role_permission_required", "actions[2].kind", {"kind": "remove_stakeholder"}),
+    ]
+    assert model.role_permission_problems({"actions": [{"kind": "stop"}]}) == []
+    assert model.role_permission_problems({}) == []
+
+
+class TestAuditCodes:
+    def test_the_codes_are_the_kinds_and_the_built_in_paths_of_any_subject(self):
+        codes = model.audit_codes()
+        assert {"card.created", "schedule", "set_field", "stop"} <= codes
+        assert {"name", "description", "lifecycle.phase", "lifecycle.active", "eol.status"} <= codes
+        assert not {
+            c for c in codes if c.startswith(("attributes.", "stakeholders.", "relations."))
+        }
+
+    def test_an_unreleased_trigger_kind_is_not_a_code_and_every_released_one_is(self):
+        unreleased = set(model.TRIGGER_KINDS) - model.RELEASED_TRIGGERS
+        assert unreleased
+        codes = model.audit_codes()
+        assert not unreleased & codes
+        assert model.RELEASED_TRIGGERS <= codes
+
+
+class TestFallbackUserProblem:
+    def test_it_is_a_problem_code_and_the_body_the_settings_route_answers_with(self):
+        assert "fallback_user_invalid" in model.PROBLEM_CODES
+        assert model.fallback_user_problem().as_dict() == {
+            "code": "fallback_user_invalid",
+            "path": "fallback_user_id",
+            "params": {},
+        }
+
+
+def test_read_scope_restricted_is_a_known_problem_code():
+    assert "read_scope_restricted" in model.PROBLEM_CODES
+
+
+class TestCostUseProblems:
+    COST = frozenset({"costTotalAnnual", "budget"})
+
+    @staticmethod
+    def row(field, op="gt", value=1):
+        return {"field": field, "op": op, "value": value}
+
+    def problems(self, rule, *, view=False, edit=False):
+        found = model.cost_use_problems(rule, self.COST, can_view=view, can_edit=edit)
+        return [(p.code, p.path, p.params) for p in found]
+
+    def rule(self, members=(), actions=()):
+        return {"conditions": {"mode": "all", "members": list(members)}, "actions": list(actions)}
+
+    def test_new_codes_are_known(self):
+        assert {"cost_view_required", "cost_edit_required"} <= model.PROBLEM_CODES
+
+    def test_a_condition_on_a_cost_field_needs_view_at_its_member(self):
+        rule = self.rule([self.row("name", "contains"), self.row("attributes.costTotalAnnual")])
+        assert self.problems(rule) == [("cost_view_required", "conditions.members[1]", {})]
+        assert self.problems(rule, view=True) == []
+
+    def test_every_cost_key_of_the_type_counts_not_only_the_derived_one(self):
+        rule = self.rule([self.row("attributes.budget")])
+        assert self.problems(rule) == [("cost_view_required", "conditions.members[0]", {})]
+
+    def test_a_nested_group_and_a_change_condition_are_caught(self):
+        rule = self.rule(
+            [
+                {"mode": "any", "members": [self.row("attributes.budget")]},
+                self.row("change.attributes.costTotalAnnual", "increased_above"),
+            ]
+        )
+        assert self.problems(rule) == [
+            ("cost_view_required", "conditions.members[0].members[0]", {}),
+            ("cost_view_required", "conditions.members[1]", {}),
+        ]
+
+    def test_a_change_of_a_change_is_still_a_cost_condition(self):
+        rule = self.rule([self.row("change.change.attributes.budget", "changed", None)])
+        assert self.problems(rule) == [("cost_view_required", "conditions.members[0]", {})]
+
+    def test_a_field_that_is_no_cost_is_never_refused(self):
+        rule = self.rule(
+            [self.row("attributes.users"), self.row("change.attributes.notes", "changed")],
+            [{"kind": "set_field", "field": "notes", "value": 1}],
+        )
+        assert self.problems(rule) == []
+
+    def test_a_write_to_a_cost_field_needs_view_and_edit_at_its_action(self):
+        rule = self.rule(actions=[{"kind": "set_field", "field": "budget", "value": 1}])
+        assert self.problems(rule) == [
+            ("cost_view_required", "actions[0]", {}),
+            ("cost_edit_required", "actions[0]", {}),
+        ]
+        assert self.problems(rule, view=True) == [("cost_edit_required", "actions[0]", {})]
+        assert self.problems(rule, view=True, edit=True) == []
+
+    def test_clearing_a_cost_field_is_a_write_too(self):
+        rule = self.rule(actions=[{"kind": "stop"}, {"kind": "clear_field", "field": "budget"}])
+        assert self.problems(rule, view=True) == [("cost_edit_required", "actions[1]", {})]
+
+    def test_edit_without_view_still_needs_view(self):
+        rule = self.rule(actions=[{"kind": "set_field", "field": "budget", "value": 1}])
+        assert self.problems(rule, edit=True) == [("cost_view_required", "actions[0]", {})]
+
+    def test_a_malformed_rule_is_no_cost_use_and_never_raises(self):
+        for rule in (
+            None,
+            {},
+            {"conditions": "x", "actions": "y"},
+            {"conditions": {"members": "z"}, "actions": [None, 3, {"kind": 4}]},
+            {"conditions": {"members": [None, 3, {"field": 7}, {"members": None}]}},
+        ):
+            assert self.problems(rule) == []
+
+    def test_a_group_nested_past_the_limit_is_not_walked_but_the_walk_ends(self):
+        group: dict = {"members": [self.row("attributes.budget")]}
+        for _ in range(model.MAX_GROUP_DEPTH + 5):
+            group = {"members": [group]}
+        assert self.problems({"conditions": group}) == []
+
+
+def deep_value(levels: int):
+    value: object = 1
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+class TestSizeBounds:
+    LONG = "x" * (model.MAX_TEMPLATE_LENGTH + 1)
+
+    @staticmethod
+    def codes(rule):
+        return [(p.code, p.path, p.params) for p in model.structure_problems(rule)]
+
+    @staticmethod
+    def rule(*, members=(), actions=(), trigger=None):
+        return {
+            "trigger": trigger or {"kind": "card.created"},
+            "conditions": {"mode": "all", "members": list(members)},
+            "actions": list(actions),
+        }
+
+    def test_an_action_text_over_the_template_cap_is_refused_at_its_parameter(self):
+        too_long = {"kind": "set_field", "field": "notes", "value": self.LONG}
+        assert self.codes(self.rule(actions=[too_long])) == [
+            ("template_too_long", "actions[0].value", {"max": model.MAX_TEMPLATE_LENGTH})
+        ]
+        fits = {**too_long, "value": "x" * model.MAX_TEMPLATE_LENGTH}
+        assert self.codes(self.rule(actions=[fits])) == []
+
+    def test_an_action_list_over_the_member_cap_is_refused(self):
+        ids = [str(i) for i in range(model.MAX_MEMBERS + 1)]
+        tags = {"kind": "set_tags", "tag_ids": ids, "mode": "add"}
+        assert self.codes(self.rule(actions=[tags])) == [
+            ("too_many_members", "actions[0].tag_ids", {"max": model.MAX_MEMBERS})
+        ]
+        assert self.codes(self.rule(actions=[{**tags, "tag_ids": ids[:-1]}])) == []
+
+    def test_a_condition_value_is_bounded_as_a_text_a_list_and_the_texts_in_a_list(self):
+        def row(value):
+            return {"field": "attributes.notes", "op": "is_one_of", "value": value}
+
+        members = [
+            row(self.LONG),
+            row(list(range(model.MAX_MEMBERS + 1))),
+            row([self.LONG]),
+            row(["fine", list(range(model.MAX_MEMBERS))]),
+        ]
+        assert self.codes(self.rule(members=members)) == [
+            ("template_too_long", "conditions.members[0].value", {"max": 4000}),
+            ("too_many_members", "conditions.members[1].value", {"max": 50}),
+            ("template_too_long", "conditions.members[2].value[0]", {"max": 4000}),
+        ]
+
+    def test_a_trigger_with_extra_keys_or_a_huge_key_is_refused(self):
+        extra = {"kind": "card.created", **{f"k{i}": 1 for i in range(model.MAX_TRIGGER_KEYS)}}
+        assert self.codes(self.rule(trigger=extra)) == [("trigger_invalid", "trigger", {})]
+        huge_key = {"kind": "card.created", "k" * (model.MAX_NAME_LENGTH + 1): 1}
+        assert self.codes(self.rule(trigger=huge_key)) == [("trigger_invalid", "trigger", {})]
+        edge = {"kind": "schedule", "cron": "0 9 * * *", "relation_type": "r"}
+        assert self.codes(self.rule(trigger=edge)) == []
+
+    def test_a_condition_member_takes_at_most_the_key_cap_and_short_key_names(self):
+        base = {"field": "attributes.notes", "op": "is_one_of", "value": ["a"]}
+
+        def with_keys(count, name_length=5):
+            extra = {f"{i:0{name_length}d}": 1 for i in range(count - len(base))}
+            return {**base, **extra}
+
+        full = with_keys(model.MAX_MEMBER_KEYS)
+        assert len(full) == model.MAX_MEMBER_KEYS and self.codes(self.rule(members=[full])) == []
+        over = with_keys(model.MAX_MEMBER_KEYS + 1)
+        assert self.codes(self.rule(members=[over])) == [
+            ("condition_not_object", "conditions.members[0]", {})
+        ]
+        huge_key = {**base, "k" * (model.MAX_NAME_LENGTH + 1): 1}
+        assert self.codes(self.rule(members=[huge_key])) == [
+            ("condition_not_object", "conditions.members[0]", {})
+        ]
+        edge = {**base, "k" * model.MAX_NAME_LENGTH: 1}
+        assert self.codes(self.rule(members=[edge])) == []
+
+    def test_every_value_of_a_condition_member_is_size_checked_not_only_value(self):
+        member = {"field": "attributes.notes", "op": "eq", "value": 1, "note": self.LONG}
+        assert self.codes(self.rule(members=[member])) == [
+            ("template_too_long", "conditions.members[0].note", {"max": 4000})
+        ]
+        nested = {"field": "attributes.notes", "op": "eq", "extra": deep_value(4)}
+        assert self.codes(self.rule(members=[nested])) == [
+            ("value_too_deep", "conditions.members[0].extra", {"max": model.MAX_VALUE_DEPTH})
+        ]
+
+    def test_an_action_takes_at_most_the_key_cap_and_short_key_names(self):
+        base = {"kind": "set_field", "field": "notes", "value": "x"}
+        full = {**base, **{f"k{i}": 1 for i in range(model.MAX_ACTION_KEYS - len(base))}}
+        assert len(full) == model.MAX_ACTION_KEYS and self.codes(self.rule(actions=[full])) == []
+        over = {**full, "one_more": 1}
+        assert self.codes(self.rule(actions=[over])) == [("action_not_object", "actions[0]", {})]
+        huge_key = {**base, "k" * (model.MAX_NAME_LENGTH + 1): 1}
+        assert self.codes(self.rule(actions=[huge_key])) == [
+            ("action_not_object", "actions[0]", {})
+        ]
+        edge = {**base, "k" * model.MAX_NAME_LENGTH: 1}
+        assert self.codes(self.rule(actions=[edge])) == []
+
+    def test_the_largest_real_action_fits_the_key_cap(self):
+        keys = {"kind", "title_template", "description_template", "category", "probability"}
+        keys |= {"impact", "owner", "target", "source_ref_template"}
+        assert len(keys) < model.MAX_ACTION_KEYS
+        action = dict.fromkeys(keys, "x")
+        assert self.codes(self.rule(actions=[action])) == []
+
+    def test_a_trigger_text_over_the_template_cap_is_refused(self):
+        trigger = {"kind": "schedule", "cron": self.LONG}
+        assert ("template_too_long", "trigger.cron", {"max": 4000}) in self.codes(
+            self.rule(trigger=trigger)
+        )

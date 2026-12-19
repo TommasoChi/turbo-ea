@@ -27,6 +27,8 @@ interface Props {
   label?: string;
   placeholder?: string;
   disabled?: boolean;
+  required?: boolean;
+  error?: boolean;
   size?: "small" | "medium";
   sx?: SxProps<Theme>;
   /** Render the dropdown inline (no portal) — needed when mounted inside
@@ -43,6 +45,8 @@ export default function TagPicker({
   label,
   placeholder,
   disabled = false,
+  required,
+  error,
   size,
   sx,
   disablePortal = false,
@@ -168,6 +172,8 @@ export default function TagPicker({
         <TextField
           {...params}
           label={label ?? t("tags.pickerLabel")}
+          required={required}
+          error={error}
           placeholder={placeholder ?? t("tags.pickerPlaceholder")}
         />
       )}

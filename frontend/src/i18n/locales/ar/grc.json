@@ -124,6 +124,7 @@
   "risks.source.manual": "يدوي",
   "risks.source.compliance": "فحص الامتثال",
   "risks.source.extension": "إضافة",
+  "risks.source.automation": "الأتمتة",
   "risks.section.identification": "التحديد",
   "risks.section.assessment": "التقييم الأولي",
   "risks.section.residual": "التقييم المتبقي",

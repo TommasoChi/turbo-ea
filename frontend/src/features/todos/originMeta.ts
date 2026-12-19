@@ -15,6 +15,7 @@ export const ORIGIN_ORDER: readonly TodoOrigin[] = [
   "soaw",
   "bpm",
   "extension",
+  "automation",
   "manual",
 ] as const;
 
@@ -31,6 +32,7 @@ export const ORIGIN_META: Record<TodoOrigin, OriginMeta> = {
   soaw: { icon: "draw", color: CATEGORICAL_COLORS[2], labelKey: "todos.origin.soaw" },
   bpm: { icon: "route", color: CATEGORICAL_COLORS[8], labelKey: "todos.origin.bpm" },
   extension: { icon: "extension", color: CATEGORICAL_COLORS[3], labelKey: "todos.origin.extension" },
+  automation: { icon: "bolt", color: CATEGORICAL_COLORS[4], labelKey: "todos.origin.automation" },
   manual: { icon: "edit_note", color: STATUS_COLORS.neutral, labelKey: "todos.origin.manual" },
 };
 

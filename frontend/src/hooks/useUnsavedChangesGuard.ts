@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { UNSAFE_NavigationContext, parsePath, useLocation, type To } from "react-router";
 
 export interface UnsavedChangesGuardOptions {
@@ -49,12 +49,15 @@ function destinationPath(to: unknown): string | undefined {
  * @param dirty   Whether there are unsaved changes right now.
  * @param message The confirmation prompt shown for in-app navigation.
  * @param options `pathOnly` — see {@link UnsavedChangesGuardOptions}.
+ * @returns `whenSettled()`: resolves once the history is back to the page's own entry. Dropping the guard
+ *   (the edits were saved) consumes its sentinel with an asynchronous `history.back()`; a page that
+ *   navigates right after saving waits for this, or that Back lands after its `navigate()` and undoes it.
  */
 export function useUnsavedChangesGuard(
   dirty: boolean,
   message: string,
   options: UnsavedChangesGuardOptions = {},
-): void {
+): () => Promise<void> {
   const { navigator } = useContext(UNSAFE_NavigationContext);
   const { pathname } = useLocation();
 
@@ -70,6 +73,8 @@ export function useUnsavedChangesGuard(
   messageRef.current = message;
   pathOnlyRef.current = pathOnly;
   pathnameRef.current = pathname;
+  const settledRef = useRef<Promise<void> | null>(null);
+  const whenSettled = useCallback(() => settledRef.current ?? Promise.resolve(), []);
 
   // 1. Browser unload (reload / tab close / hard nav).
   useEffect(() => {
@@ -133,7 +138,20 @@ export function useUnsavedChangesGuard(
       window.removeEventListener("popstate", onPopState);
       // If the sentinel is still the top entry (edits were saved without
       // navigating away), consume it so we don't leave a dead history entry.
-      if (window.location.href === sentinelUrl) window.history.back();
+      if (window.location.href === sentinelUrl) {
+        settledRef.current = new Promise<void>((resolve) => {
+          const done = () => {
+            window.removeEventListener("popstate", done);
+            clearTimeout(timer);
+            resolve();
+          };
+          // A browser that never reports the Back must not hold the page for ever.
+          const timer = setTimeout(done, 1000);
+          window.addEventListener("popstate", done);
+        });
+        window.history.back();
+      }
     };
   }, [dirty, message, pathOnly]);
+  return whenSettled;
 }

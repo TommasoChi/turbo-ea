@@ -1,0 +1,294 @@
+"""The Automations demo seeder: five paused rules, example runs, once by marker."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select, update
+
+from app.models.automation_hold import AutomationHold
+from app.models.automation_rule import AutomationRule
+from app.models.automation_run import AutomationRun
+from app.models.card import Card
+from app.models.relation_type import RelationType
+from app.schemas.automations import RunOut
+from app.services import seed
+from app.services.automations import gateway, jobs, model, repository, rule_service, run_scope
+from app.services.card_read_scope import CardReadScope
+from app.services.event_bus import event_bus
+from app.services.seed_demo_automations import RULES, SEEDER_KEY, _metamodel, seed_demo_automations
+from app.services.seed_markers import demo_seed_completed
+from tests.conftest import create_card, create_user
+
+APPS = (
+    "SAP S/4HANA",
+    "SAP Ariba",
+    "SAP SuccessFactors",
+    "Siemens Teamcenter",
+    "Siemens NX",
+    "ServiceNow",
+)
+
+
+async def _seed_mm(db) -> None:
+    await seed.seed_metamodel(db)
+
+
+async def _demo_apps(db, names=APPS) -> None:
+    await _seed_mm(db)
+    for name in names:
+        await create_card(db, card_type="Application", name=name, attributes={})
+
+
+async def _rules(db) -> list[AutomationRule]:
+    return list((await db.execute(select(AutomationRule))).scalars())
+
+
+async def test_seeds_five_paused_rules(db):
+    await _demo_apps(db)
+    result = await seed_demo_automations(db)
+    assert result["skipped"] is False
+    assert result["rules"] == 5
+    assert result["invalid"] == []
+    rules = await _rules(db)
+    assert len(rules) == 5
+    assert all(r.enabled is False for r in rules)
+    assert all(r.subject_type == "Application" for r in rules)
+    assert len({r.name for r in rules}) == 5
+
+
+async def test_all_seeded_rules_validate_against_the_demo_metamodel(db):
+    await _demo_apps(db)
+    result = await seed_demo_automations(db)
+    mm = await _metamodel(db)
+    rows = await _rules(db)
+    assert len(rows) == 5 and result["invalid"] == []
+    for row in rows:
+        rule = {"name": row.name, "subject_type": row.subject_type, **row.definition}
+        assert model.structure_problems(rule) == []
+        problems = model.validate_rule(
+            rule,
+            mm,
+            available_actions=frozenset(model.action_kinds_available(can_grant_roles=True)),
+            available_triggers=model.RELEASED_TRIGGERS,
+        )
+        assert problems == [], (row.name, problems)
+
+
+async def test_second_call_is_a_no_op_even_after_rules_were_deleted(db):
+    await _demo_apps(db)
+    await seed_demo_automations(db)
+    assert await demo_seed_completed(db, SEEDER_KEY)
+    for rule in await _rules(db):
+        await db.delete(rule)
+    await db.flush()
+    second = await seed_demo_automations(db)
+    assert second["skipped"] is True
+    assert await _rules(db) == []
+
+
+async def test_example_runs_point_at_existing_cards(db):
+    await _demo_apps(db)
+    result = await seed_demo_automations(db)
+    runs = list((await db.execute(select(AutomationRun))).scalars())
+    assert len(runs) == 8 == result["runs"]
+    assert sorted(r.state for r in runs) == ["done"] * 6 + ["failed"] * 2
+    assert len({r.rule_id for r in runs}) == 3
+    assert len({r.subject_id for r in runs}) == 5
+    assert len({r.execution_id for r in runs}) == 6  # a sweep of one rule is one execution
+    assert await repository.run_counts(db) == {"executions": 6, "failed": 2}
+    card_ids = set((await db.execute(select(Card.id).where(Card.type == "Application"))).scalars())
+    now = datetime.now(UTC)
+    for run in runs:
+        assert run.subject_id in card_ids
+        assert run.subject_type == "Application"
+        assert now - timedelta(days=30) <= run.started_at < run.finished_at < now
+
+
+async def test_run_summaries_and_errors_are_what_the_engine_writes(db):
+    await _demo_apps(db)
+    await seed_demo_automations(db)
+    user = await create_user(db)
+    scope = await CardReadScope.load(db, user)
+    rows = await repository.list_runs(db)
+    assert len(rows) == 8
+    shown = await run_scope.scrub(db, scope, *(r["summary"] for r in rows))
+    for row, summary in zip(rows, shown, strict=True):
+        assert summary == row["summary"]
+        out = RunOut(**{**row, "summary": summary})
+        assert out.summary == row["summary"] and out.error == row["error"]
+        assert set(summary) == {"actions", "counters"}
+        (action,) = summary["actions"]
+        assert set(action) == {"kind", "code", "refs", "params", "status"}
+        assert action["status"] == row["state"]
+        if row["state"] == "failed":
+            assert row["error"] == action["code"] == "unexpected_error"
+            assert summary["counters"] == {}
+        else:
+            assert row["error"] is None
+            assert sum(summary["counters"].values()) == 1
+
+
+async def test_rules_with_runs_show_their_latest_run(db):
+    await _demo_apps(db)
+    await seed_demo_automations(db)
+    latest = {}
+    for run in await repository.list_runs(db):
+        latest.setdefault(run["rule_id"], run)  # newest first
+    assert len(latest) == 3
+    for rule in await _rules(db):
+        run = latest.get(str(rule.id))
+        if run is None:
+            assert rule.last_run_at is None and rule.last_outcome is None
+        else:
+            assert rule.last_outcome == run["state"]
+            assert rule.last_run_at.isoformat() == run["finished_at"]
+    assert {r.name: r.last_outcome for r in await _rules(db)}[
+        "Application without a technical owner"
+    ] == "failed"
+
+
+async def test_a_hidden_relation_type_skips_the_rule_that_needs_it_and_names_it(db):
+    await _demo_apps(db)
+    await db.execute(
+        update(RelationType).where(RelationType.key == "relAppToInterface").values(is_hidden=True)
+    )
+    result = await seed_demo_automations(db)
+    assert result["rules"] == 4
+    assert result["invalid"] == ["Interface added to an approved application"]
+
+
+async def test_a_stored_definition_is_what_a_save_stores(db):
+    await _demo_apps(db)
+    await seed_demo_automations(db)
+    stored = {r.name: r for r in await _rules(db)}
+    for spec in RULES:
+        payload = {"name": spec["name"], "subject_type": spec["subject_type"], **spec["definition"]}
+        expected = rule_service.stored_form(payload, enabled=False)
+        row = stored[spec["name"]]
+        assert row.definition == expected["definition"]
+        assert row.description == expected["description"]
+    assert stored["End of life within 180 days"].definition["options"] == {
+        "once_per_subject": True,
+        "reconcile": True,
+    }
+
+
+def _templates(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key.endswith("template") and isinstance(value, str):
+                yield value
+            else:
+                yield from _templates(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _templates(item)
+
+
+async def test_no_demo_template_names_a_cost_field(db):
+    await _demo_apps(db)
+    types = {t["key"]: t for t in await gateway.card_types_in(db)}
+    cost_fields = set(types["Application"]["cost_fields"])
+    assert "costTotalAnnual" in cost_fields  # the check below is not vacuous
+    texts = [t for spec in RULES for t in _templates(spec["definition"])]
+    assert texts
+    for text in texts:
+        for token in re.findall(r"\{\{\s*([^}]+?)\s*\}\}", text):
+            assert token.split(".")[-1] not in cost_fields, text
+
+
+async def test_runs_leave_no_hold_behind(db):
+    await _demo_apps(db)
+    await seed_demo_automations(db)
+    assert (await db.execute(select(func.count()).select_from(AutomationHold))).scalar_one() == 0
+
+
+async def test_without_demo_cards_it_inserts_rules_no_runs_and_marks(db):
+    await _seed_mm(db)
+    result = await seed_demo_automations(db)
+    assert result["rules"] == 5
+    assert result["runs"] == 0
+    assert await demo_seed_completed(db, SEEDER_KEY)
+    assert (await db.execute(select(func.count()).select_from(AutomationRun))).scalar_one() == 0
+
+
+async def test_fewer_than_five_demo_apps_seeds_the_runs_it_can(db):
+    await _demo_apps(db, APPS[:2])
+    result = await seed_demo_automations(db)
+    runs = list((await db.execute(select(AutomationRun))).scalars())
+    assert 0 < len(runs) == result["runs"] <= 8
+    assert len({r.subject_id for r in runs}) == 2
+
+
+async def test_a_rule_that_does_not_validate_is_skipped_and_named(db, monkeypatch):
+    from app.services import seed_demo_automations as module
+
+    bad = {
+        "name": "Broken demo rule",
+        "description": "",
+        "subject_type": "Application",
+        "template_key": None,
+        "definition": {
+            "trigger": {"kind": "card.created"},
+            "conditions": {
+                "mode": "all",
+                "members": [{"field": "attributes.noSuchField", "op": "is_empty"}],
+            },
+            "actions": [{"kind": "stop"}],
+            "options": {},
+        },
+    }
+    await _demo_apps(db)
+    monkeypatch.setattr(module, "RULES", [*module.RULES, bad])
+    result = await seed_demo_automations(db)
+    assert result["rules"] == 5
+    assert result["invalid"] == ["Broken demo rule"]
+    assert "Broken demo rule" not in {r.name for r in await _rules(db)}
+
+
+async def test_a_rule_only_the_structure_check_refuses_is_skipped_and_named(db, monkeypatch):
+    from app.services import seed_demo_automations as module
+
+    definition = {
+        # A cron that is no text is a fault of shape: the metamodel check lets it through.
+        "trigger": {"kind": "card.created", "cron": ["x"]},
+        "conditions": {"mode": "all", "members": []},
+        "actions": [{"kind": "stop"}],
+        "options": {},
+    }
+    bad = {
+        "name": "Malformed demo rule",
+        "description": "",
+        "subject_type": "Application",
+        "template_key": None,
+        "definition": definition,
+    }
+    payload = {"name": bad["name"], "subject_type": "Application", **definition}
+    await _demo_apps(db)
+    mm = await _metamodel(db)
+    available = frozenset(model.action_kinds_available(can_grant_roles=True))
+    assert model.structure_problems(payload)
+    assert not model.validate_rule(
+        payload, mm, available_actions=available, available_triggers=model.RELEASED_TRIGGERS
+    )
+    monkeypatch.setattr(module, "RULES", [*module.RULES, bad])
+    result = await seed_demo_automations(db)
+    assert result["rules"] == 5
+    assert result["invalid"] == ["Malformed demo rule"]
+
+
+async def test_no_seeded_rule_is_enabled_and_nothing_runs(db, monkeypatch):
+    async def boom(*args, **kwargs):
+        raise AssertionError("the seeder must not publish an event")
+
+    def no_job(*args, **kwargs):
+        raise AssertionError("the seeder must not open a job")
+
+    monkeypatch.setattr(event_bus, "publish", boom)
+    monkeypatch.setattr(jobs.registry, "start", no_job)
+    await _demo_apps(db)
+    await seed_demo_automations(db)
+    rules = await _rules(db)
+    assert rules and not any(r.enabled for r in rules)

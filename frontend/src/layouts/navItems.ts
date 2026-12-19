@@ -120,6 +120,7 @@ export const ADMIN_ITEM_DEFS: NavItemDef[] = [
   { labelKey: "admin.metamodel", icon: "settings_suggest", path: "/admin/metamodel" },
   { labelKey: "admin.usersAndRoles", icon: "group", path: "/admin/users" },
   { labelKey: "admin.surveys", icon: "assignment", path: "/admin/surveys" },
+  { labelKey: "admin.automations", icon: "smart_toy", path: "/admin/automations" },
   { labelKey: "admin.extensions", icon: "extension", path: "/admin/extensions" },
   { labelKey: "admin.settings", icon: "settings", path: "/admin/settings" },
 ];

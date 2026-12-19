@@ -17,6 +17,9 @@ from app.models.architecture_decision_file import (
 from app.models.architecture_decision_link import ArchitectureDecisionLink
 from app.models.architecture_decision_person import ArchitectureDecisionPerson
 from app.models.audit_log import AuditLogEntry
+from app.models.automation_hold import AutomationHold
+from app.models.automation_rule import AutomationRule
+from app.models.automation_run import AutomationRun
 from app.models.base import Base
 from app.models.bo_operation_receipt import BoOperationReceipt
 from app.models.bookmark import Bookmark
@@ -116,6 +119,9 @@ from app.models.workspace_transfer import WorkspaceTransfer
 __all__ = [
     "ArchimateSyncSubmission",
     "ArchimateLdvSubmission",
+    "AutomationHold",
+    "AutomationRule",
+    "AutomationRun",
     "TurboLensAnalysisRun",
     "TurboLensAssessment",
     "TurboLensComplianceFinding",

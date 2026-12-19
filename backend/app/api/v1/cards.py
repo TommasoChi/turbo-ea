@@ -346,11 +346,12 @@ async def list_cards(
     ),
     created_via: str | None = Query(
         None,
-        pattern="^(mcp|web|api|ext|system)$",
+        pattern="^(mcp|web|api|ext|system|automation)$",
         description=(
             "Keep only cards created through this channel: `web` (the web UI), "
             "`mcp` (an AI agent through the MCP server), `api` (a direct API "
-            "call), `ext` (an extension) or `system` (a background job)."
+            "call), `ext` (an extension), `system` (a background job) or "
+            "`automation` (an automation rule)."
         ),
     ),
     query: str | None = Query(

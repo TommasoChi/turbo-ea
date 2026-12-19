@@ -1989,6 +1989,16 @@ class TestAdrAttributes:
         )
         assert resp.status_code == 400
 
+    async def test_update_adr_still_refuses_automation_key_from_client(self, client, db, adr_env):
+        admin = adr_env["admin"]
+        adr_id = (await _create_adr(client, admin, title="Attr ADR")).json()["id"]
+        resp = await client.patch(
+            f"/api/v1/adr/{adr_id}",
+            json={"attributes": {"automation": {"rule_id": "r", "fire_key": "k"}}},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 400
+
     async def test_frozen_once_signed(self, client, db, adr_env):
         admin = adr_env["admin"]
         adr_id = (await _create_adr(client, admin, title="Attr ADR")).json()["id"]

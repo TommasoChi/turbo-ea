@@ -17,6 +17,7 @@ Les tâches sont des éléments qui vous sont assignés ou que vous avez créés
 - **ADR** / **SoAW** -- Demandes de signature sur des décisions d'architecture et des Statements of Architecture Work
 - **Approbation de processus** -- Révisions de flux de processus en attente de votre relecture (BPM)
 - **Extension** -- Créée par une extension installée
+- **Automatisation** -- Créée par une [règle d'automatisation](../admin/automations.md)
 - **Manuelle** -- Créée à la main, sur une fiche ou de façon autonome
 
 Chaque ligne porte également une icône d'origine et une bande d'accent codées par couleur, de sorte que les listes mixtes se lisent d'un coup d'œil. Une tâche qu'une extension connecteur a reflétée vers un outil de suivi externe (Jira, GitLab, …) conserve son origine réelle et affiche la référence externe (p. ex. *KAN-6*) sous la forme d'un petit lien -- le miroir n'est là qu'à titre de référence, et la tâche se termine toujours dans Turbo EA. Pour le connecteur Jira, voir Jira Todo Sync.

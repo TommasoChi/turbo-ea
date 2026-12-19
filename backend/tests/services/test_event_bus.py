@@ -86,6 +86,49 @@ class TestPublish:
         msg = q.get_nowait()
         assert msg["card_id"] is None
 
+    async def test_publish_stamps_automation_rule(self, db):
+        """An automation's origin and rule land in the persisted event payload."""
+        from sqlalchemy import select
+
+        from app.models.event import Event
+        from app.services.event_bus import request_automation, request_origin
+
+        rule = {"rule_id": "r1", "rule_name": "R"}
+        tokens = [(request_origin, request_origin.set("automation"))]
+        tokens.append((request_automation, request_automation.set(rule)))
+        try:
+            await EventBus().publish("card.updated", {"name": "x"}, db=db)
+        finally:
+            for var, token in tokens:
+                var.reset(token)
+
+        row = (await db.execute(select(Event).where(Event.event_type == "card.updated"))).scalar()
+        assert row.data["origin"] == "automation"
+        assert row.data["automation"] == {"rule_id": "r1", "rule_name": "R"}
+
+    async def test_publish_without_rule_adds_no_key(self):
+        bus = EventBus()
+        q: asyncio.Queue = asyncio.Queue(maxsize=256)
+        bus._attach(q)
+
+        await bus.publish("card.updated", {"name": "x"})
+
+        assert "automation" not in q.get_nowait()["data"]
+
+    async def test_publish_keeps_an_automation_key_already_in_data(self):
+        from app.services.event_bus import request_automation
+
+        bus = EventBus()
+        q: asyncio.Queue = asyncio.Queue(maxsize=256)
+        bus._attach(q)
+        token = request_automation.set({"rule_id": "r1", "rule_name": "R"})
+        try:
+            await bus.publish("card.updated", {"automation": "kept"})
+        finally:
+            request_automation.reset(token)
+
+        assert q.get_nowait()["data"]["automation"] == "kept"
+
     async def test_full_queue_removes_subscriber(self):
         """Subscribers with full queues should be removed."""
         bus = EventBus()

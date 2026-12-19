@@ -64,8 +64,8 @@ describe("eventMeta", () => {
     expect(eventMeta("card.licenses_updated", (k) => k).label).toBe("history.events.licensesUpdated");
   });
 
-  it("knows the 37 event types the backend emits on a card", () => {
-    expect(Object.keys(EVENT_META)).toHaveLength(37);
+  it("knows the 42 event types the backend emits on a card", () => {
+    expect(Object.keys(EVENT_META)).toHaveLength(42);
     expect(EVENT_META["tag.removed"]).toEqual({
       labelKey: "history.events.tagRemoved",
       icon: "label_off",
@@ -284,6 +284,35 @@ describe("fieldLabelsFor", () => {
   });
 });
 
+describe("to-do events", () => {
+  const TODO_LABELS: Record<string, string> = {
+    "todo.created": "history.events.todoCreated",
+    "todo.updated": "history.events.todoUpdated",
+    "todo.completed": "history.events.todoCompleted",
+    "todo.promoted": "history.events.todoPromoted",
+    "todo.deleted": "history.events.todoDeleted",
+  };
+
+  it.each(Object.entries(TODO_LABELS))("%s has its own label and icon", (type, key) => {
+    const meta = eventMeta(type, (k) => k);
+    expect(meta.label).toBe(key);
+    expect(meta.icon).not.toBe("info");
+  });
+
+  it.each(Object.keys(TODO_LABELS))("%s names the to-do by its text", (type) => {
+    expect(eventDetailModel(type, { description: "Review the DPA", changes: {} }, null)).toEqual({
+      kind: "plain",
+      text: "Review the DPA",
+    });
+  });
+
+  it("shows no field rows for the to-do's own from/to diff", () => {
+    const diff = { status: { from: "open", to: "done" } };
+    const labels = { fields: {}, phases: {}, attributes: {}, statuses: {} };
+    expect(parseChanges(diff, labels)).toEqual([]);
+  });
+});
+
 describe("eventDetailModel", () => {
   it("falls back to the summary when there is no data", () => {
     expect(eventDetailModel("card.updated", undefined, "Edited")).toEqual({
@@ -447,6 +476,12 @@ describe("eventDetailModel", () => {
       text: "Ann · Owner",
     });
     expect(eventDetailModel("comment.created", { id: "c" }, null)).toBeNull();
+  });
+  it("keeps the summary of a non-to-do event even when its data carries a description", () => {
+    expect(eventDetailModel("stakeholder.added", { description: "Some text" }, "Ann · Owner")).toEqual({
+      kind: "plain",
+      text: "Ann · Owner",
+    });
   });
 });
 

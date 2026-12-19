@@ -52,6 +52,20 @@ const DYNAMIC_ACTIONS: { file: string; template: string; helper: string; actions
     helper: "_audit",
     actions: ["created", "updated", "deleted", "duplicated", "reset"].map((s) => `admin.dashboard.${s}`),
   },
+  {
+    file: "automations.py",
+    template: 'action=f"admin.automation.{verb}"',
+    helper: "_record",
+    actions: [
+      "created",
+      "updated",
+      "enabled",
+      "disabled",
+      "deleted",
+      "holds_cleared",
+      "run_started",
+    ].map((s) => `admin.automation.${s}`),
+  },
 ];
 
 function sourceFiles(): string[] {
@@ -104,7 +118,10 @@ describeSourceScan("administrative action labels", () => {
       expect(text, dyn.file).toContain(dyn.template);
       for (const action of dyn.actions) {
         const verb = action.split(".").pop() as string;
-        expect(text, action).toMatch(new RegExp(`${dyn.helper}\\(\\s*db,\\s*user,\\s*"${verb}"`));
+        // A verb may be the else arm of a conditional (`"enabled" if … else "disabled"`).
+        expect(text, action).toMatch(
+          new RegExp(`${dyn.helper}\\(\\s*db,\\s*user,\\s*(?:"\\w+" if [^\\n]* else )?"${verb}"`),
+        );
       }
     }
   });

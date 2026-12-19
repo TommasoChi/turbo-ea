@@ -24,6 +24,7 @@ export const NAMESPACES = [
   "archimate",
   "validation",
   "valuechain",
+  "automations",
 ] as const;
 
 export const NS_SET = new Set<string>(NAMESPACES);

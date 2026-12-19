@@ -45,6 +45,7 @@
   "admin.metamodel": "Metamodel",
   "admin.usersAndRoles": "Brugere og roller",
   "admin.surveys": "Undersøgelser",
+  "admin.automations": "Automatiseringer",
   "admin.extensions": "Udvidelser",
   "admin.settings": "Indstillinger",
   "userMenu.notificationSettings": "Notifikationsindstillinger",

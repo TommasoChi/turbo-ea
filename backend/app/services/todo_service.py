@@ -70,7 +70,10 @@ class TodoConflictError(TodoError):
     status_code = 409
 
 
-TODO_ORIGINS = ("ppm", "risk", "adr", "soaw", "bpm", "extension", "manual")
+# The colon keeps this out of KEY_PATTERN, so no extension key can equal it.
+AUTOMATION_SOURCE = "core:automations"
+
+TODO_ORIGINS = ("ppm", "risk", "adr", "soaw", "bpm", "extension", "automation", "manual")
 
 
 def derive_origin(todo: Todo) -> str:
@@ -104,6 +107,8 @@ def derive_origin(todo: Todo) -> str:
             return "soaw"
         if "tab=process-flow" in todo.link:
             return "bpm"
+    if todo.external_source == AUTOMATION_SOURCE and todo.created_by is None:
+        return "automation"
     if todo.external_source and todo.created_by is None:
         return "extension"
     return "manual"
@@ -169,18 +174,28 @@ async def _publish(
     )
 
 
-async def _notify_assigned(db: AsyncSession, actor: TodoActor, todo: Todo) -> None:
+async def _notify_assigned(
+    db: AsyncSession,
+    actor: TodoActor,
+    todo: Todo,
+    deferred_notifications: list[dict] | None = None,
+) -> None:
     if todo.assigned_to is None:
         return
+    notice: dict[str, Any] = {
+        "title": "Todo Assigned",
+        "message": f'{actor.display_name} assigned you a todo: "{todo.description[:80]}"',
+        "link": "/todos",
+        "data": {"todo_id": str(todo.id), "card_id": str(todo.card_id) if todo.card_id else None},
+        "card_id": todo.card_id,
+    }
+    if deferred_notifications is not None:
+        deferred_notifications.append(
+            {"notif_type": "todo_assigned", "user_id": todo.assigned_to, **notice}
+        )
+        return
     await notification_service.create_notification(
-        db,
-        user_id=todo.assigned_to,
-        notif_type="todo_assigned",
-        title="Todo Assigned",
-        message=f'{actor.display_name} assigned you a todo: "{todo.description[:80]}"',
-        link="/todos",
-        data={"todo_id": str(todo.id), "card_id": str(todo.card_id) if todo.card_id else None},
-        card_id=todo.card_id,
+        db, user_id=todo.assigned_to, notif_type="todo_assigned", **notice
     )
 
 
@@ -199,9 +214,13 @@ async def create_todo(
     external_ref: str | None = None,
     external_url: str | None = None,
     external_source: str | None = None,
+    deferred_notifications: list[dict] | None = None,
 ) -> Todo:
     """Create a todo with the assignment notification and ``todo.created``
-    event. Flushes, never commits."""
+    event. Flushes, never commits. With ``deferred_notifications`` the
+    assignment notice is appended to that list (the shape
+    ``card_write_service.update_card`` uses) for the caller to deliver after
+    its commit, passing its actor to ``deliver_notification_batch``."""
     recurring = recurrence_unit != "none"
     # First occurrence always opens immediately — the user just created the
     # todo intending to act on it. Lead-time gating only applies to the
@@ -231,7 +250,7 @@ async def create_todo(
 
     # Notify the assignee (even if self-assigned)
     if todo.assigned_to:
-        await _notify_assigned(db, actor, todo)
+        await _notify_assigned(db, actor, todo, deferred_notifications)
 
     await _publish(db, actor, "todo.created", todo)
     return todo

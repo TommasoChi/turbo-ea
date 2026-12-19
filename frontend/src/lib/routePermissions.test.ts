@@ -114,6 +114,9 @@ const KNOWN_PERMISSIONS = new Set([
   "soaw.sign",
   "soaw.view",
   "stakeholders.manage",
+  "automations.grant_roles",
+  "automations.manage",
+  "automations.view",
   "surveys.manage",
   "surveys.respond",
   "tags.manage",
@@ -155,6 +158,14 @@ describe("permissionForPath", () => {
     expect(permissionForPath("/admin/surveys/abc/results")).toBe("surveys.manage");
     expect(permissionForPath("/ea-delivery/soaw/abc")).toBe("soaw.view");
     expect(permissionForPath("/ea-delivery/soaw/new")).toBe("soaw.manage");
+  });
+
+  it("gates the Automations pages: view for the list, activity and a rule, manage for settings and new", () => {
+    expect(permissionForPath("/admin/automations")).toBe("automations.view");
+    expect(permissionForPath("/admin/automations/activity")).toBe("automations.view");
+    expect(permissionForPath("/admin/automations/rules/abc")).toBe("automations.view");
+    expect(permissionForPath("/admin/automations/settings")).toBe("automations.manage");
+    expect(permissionForPath("/admin/automations/rules/new")).toBe("automations.manage");
   });
 
   it("returns undefined for an ungated path", () => {
