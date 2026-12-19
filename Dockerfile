@@ -3,7 +3,7 @@ ARG APP_GID=1000
 
 # uv only turns uv.lock into the list pip installs from. It is mounted into the
 # two install steps below and never copied into an image.
-FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 
 FROM python:3.12-alpine AS backend-build
