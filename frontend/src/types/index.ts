@@ -48,6 +48,7 @@ export interface AppRole {
   description?: string;
   is_system: boolean;
   is_default: boolean;
+  is_automatic?: boolean;
   is_archived: boolean;
   color: string;
   permissions: Record<string, boolean>;

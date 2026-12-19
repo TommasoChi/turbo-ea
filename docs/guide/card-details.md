@@ -257,7 +257,7 @@ The **Resources** tab consolidates all supporting materials for a card:
 Click a file's name, or the eye icon next to it, to look at the file without downloading it. The preview opens in a dialog with a **Download** button:
 
 - **Pictures** — PNG, JPEG, GIF, WebP and SVG.
-- **PDF** — every page in one scrolling view, with zoom in, zoom out and **Fit to width**. Password-protected PDFs cannot be previewed.
+- **PDF** — every page in one scrolling view, with zoom in, zoom out and **Fit to width**. Password-protected PDFs and PDFs with more than 300 pages are available for download only.
 - **Text** — TXT, Markdown, JSON and XML, shown as written (Markdown is not rendered; JSON is re-indented). Only the first megabyte of a long file is shown.
 - **Spreadsheets** — CSV, XLSX, XLS and ODS as a read-only grid, one tab per sheet, limited to the first 1,000 rows and 100 columns of each sheet. The browser loads one sheet at a time. If a workbook has more than 64 sheets, takes more than 10 seconds to open or exceeds the preview limits, you can still download the original file.
 

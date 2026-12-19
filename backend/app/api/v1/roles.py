@@ -22,7 +22,7 @@ from app.models.card_type import CardType
 from app.models.role import Role
 from app.models.user import User
 from app.services import audit_changes, audit_log
-from app.services.permission_service import PermissionService
+from app.services.permission_service import PermissionService, automatic_role_key
 
 router = APIRouter(prefix="/roles", tags=["roles"])
 
@@ -171,9 +171,12 @@ async def list_roles(
     result = await db.execute(query)
     roles = result.scalars().all()
 
+    automatic = automatic_role_key(roles)
     full = await PermissionService.has_app_permission(db, user, "admin.roles")
     if not full:
-        return [_role_response(r, full=False) for r in roles]
+        return [
+            {**_role_response(r, full=False), "is_automatic": r.key == automatic} for r in roles
+        ]
 
     # Get user counts per role (admin.roles only)
     count_result = await db.execute(
@@ -181,7 +184,10 @@ async def list_roles(
     )
     counts = dict(count_result.all())
 
-    return [_role_response(r, user_count=counts.get(r.key, 0)) for r in roles]
+    return [
+        {**_role_response(r, user_count=counts.get(r.key, 0)), "is_automatic": r.key == automatic}
+        for r in roles
+    ]
 
 
 @router.get("/permissions-schema")

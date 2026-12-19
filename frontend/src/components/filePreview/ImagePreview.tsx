@@ -1,8 +1,8 @@
 /**
  * A picture, shown from the bytes the page already holds.
  *
- * Always an `<img>`: it runs no script, which is what makes an uploaded SVG
- * safe to look at here.
+ * Always an `<img>`; SVG uses an opaque data URL so opening the source
+ * cannot execute uploaded markup on the application origin.
  */
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
@@ -19,9 +19,33 @@ export default function ImagePreview({ blob, name }: Props) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    setUrl(null);
+    setFailed(false);
+    if (blob.type === "image/svg+xml") {
+      const reader = new FileReader();
+      let current = true;
+      reader.onload = () => {
+        if (!current) return;
+        if (
+          typeof reader.result === "string" &&
+          reader.result.startsWith("data:image/svg+xml;base64,")
+        ) {
+          setUrl(reader.result);
+        } else {
+          setFailed(true);
+        }
+      };
+      reader.onerror = () => {
+        if (current) setFailed(true);
+      };
+      reader.readAsDataURL(blob);
+      return () => {
+        current = false;
+        reader.abort();
+      };
+    }
     const objectUrl = URL.createObjectURL(blob);
     setUrl(objectUrl);
-    setFailed(false);
     return () => URL.revokeObjectURL(objectUrl);
   }, [blob]);
 

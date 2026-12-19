@@ -321,18 +321,11 @@ describe("spreadsheet preview work budget", () => {
     expect(() => readSheets(workbook(sheets, format))).toThrow();
   });
 
-  it("refuses an XLSX whose declared expanded contents exceed the preview budget", () => {
-    const buffer = workbook({ Data: [["synthetic"]] });
-    const view = new DataView(buffer);
-    let changed = false;
-    for (let offset = 0; offset + 46 <= buffer.byteLength; offset++) {
-      if (view.getUint32(offset, true) !== 0x02014b50) continue;
-      view.setUint32(offset + 24, 65 * 1024 * 1024, true);
-      changed = true;
-      break;
-    }
-    expect(changed).toBe(true);
-    expect(() => readSheets(buffer)).toThrow();
+  it("refuses cumulative declared expanded contents beyond the preview budget", () => {
+    const buffer = declaredArchive([32 * 1024 * 1024, 32 * 1024 * 1024 + 1]);
+    vi.mocked(XLSX.read).mockClear();
+    expect(() => readSheetPreview(buffer)).toThrow("Unsupported or oversized spreadsheet archive");
+    expect(XLSX.read).not.toHaveBeenCalled();
   });
 
   it("rejects output exceeding the shared text budget rather than cloning huge cells", () => {
@@ -354,15 +347,11 @@ describe("selected spreadsheet preview", () => {
       expect(convert).toHaveBeenCalledOnce();
     } finally { convert.mockRestore(); }
   });
-  it("rejects expanded archive size before asking a workbook parser to inflate it", () => {
-    const buffer = workbook({ Data: [["synthetic"]] });
-    const view = new DataView(buffer);
-    for (let offset = 0; offset + 46 <= buffer.byteLength; offset++) {
-      if (view.getUint32(offset, true) !== 0x02014b50) continue;
-      view.setUint32(offset + 24, 65 * 1024 * 1024, true);
-      break;
-    }
-    expect(() => checkSheetArchive(buffer)).toThrow("Unsupported or oversized spreadsheet archive");
+  it("accepts cumulative metadata exactly at the expanded budget without inflating it", () => {
+    const buffer = declaredArchive([32 * 1024 * 1024, 32 * 1024 * 1024]);
+    vi.mocked(XLSX.read).mockClear();
+    expect(() => checkSheetArchive(buffer)).not.toThrow();
+    expect(XLSX.read).not.toHaveBeenCalled();
   });
 });
 
@@ -375,5 +364,129 @@ describe("bounded workbook metadata", () => {
       expect.objectContaining({ bookSheets: true, sheetRows: 1 }));
     expect(result.names).toEqual(["First", "Second"]);
     expect(result.sheet.rows).toEqual([["second"], ["retained"]]);
+  });
+});
+
+
+function declaredArchive(expandedSizes: number[]): ArrayBuffer {
+  const sample = archive({ descriptor: true });
+  const localSize = sample.central;
+  const centralSize = 47;
+  const central = localSize * expandedSizes.length;
+  const end = central + centralSize * expandedSizes.length;
+  const buffer = new ArrayBuffer(end + 22);
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  for (const [index, expanded] of expandedSizes.entries()) {
+    const local = localSize * index;
+    const entry = central + centralSize * index;
+    bytes.set(new Uint8Array(sample.buffer, 0, localSize), local);
+    bytes.set(new Uint8Array(sample.buffer, sample.central, centralSize), entry);
+    bytes[local + 30] = 97 + index;
+    bytes[entry + 46] = 97 + index;
+    view.setUint32(local + 18, 2, true);
+    view.setUint32(local + 22, expanded, true);
+    view.setUint32(local + sample.descriptorStart + 12, expanded, true);
+    view.setUint32(entry + 24, expanded, true);
+    view.setUint32(entry + 42, local, true);
+  }
+  view.setUint32(end, 0x06054b50, true);
+  view.setUint16(end + 8, expandedSizes.length, true);
+  view.setUint16(end + 10, expandedSizes.length, true);
+  view.setUint32(end + 12, centralSize * expandedSizes.length, true);
+  view.setUint32(end + 16, central, true);
+  return buffer;
+}
+
+function archive({ descriptor = false, signed = true, extra = [] as number[] } = {}) {
+  const packed = descriptor ? 2 : 0;
+  const flags = descriptor ? 8 : 0;
+  const prefix = signed ? 4 : 0;
+  const dataStart = 31 + extra.length;
+  const descriptorStart = dataStart + packed;
+  const central = descriptorStart + (descriptor ? prefix + 12 : 0);
+  const end = central + 47;
+  const buffer = new ArrayBuffer(end + 22);
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  view.setUint32(0, 0x04034b50, true);
+  view.setUint16(6, flags, true);
+  view.setUint16(8, flags, true);
+  view.setUint16(26, 1, true);
+  view.setUint16(28, extra.length, true);
+  bytes[30] = 97;
+  bytes.set(extra, 31);
+  if (descriptor) {
+    bytes.set([3, 0], dataStart);
+    if (signed) view.setUint32(descriptorStart, 0x08074b50, true);
+    view.setUint32(descriptorStart + prefix + 4, packed, true);
+  }
+  view.setUint32(central, 0x02014b50, true);
+  view.setUint16(central + 8, flags, true);
+  view.setUint16(central + 10, flags, true);
+  view.setUint32(central + 20, packed, true);
+  view.setUint16(central + 28, 1, true);
+  bytes[central + 46] = 97;
+  view.setUint32(end, 0x06054b50, true);
+  view.setUint16(end + 8, 1, true);
+  view.setUint16(end + 10, 1, true);
+  view.setUint32(end + 12, 47, true);
+  view.setUint32(end + 16, central, true);
+  return { buffer, view, central, descriptorStart };
+}
+describe("spreadsheet archive header consistency", () => {
+  function rejectsBeforeParsing(buffer: ArrayBuffer) {
+    vi.mocked(XLSX.read).mockClear();
+    expect(() => readSheetPreview(buffer)).toThrow("Unsupported or oversized spreadsheet archive");
+    expect(XLSX.read).not.toHaveBeenCalled();
+  }
+  it.each([18, 22])(
+    "rejects local size %s inconsistent with the central directory before parsing",
+    (offset) => {
+      const { buffer, view } = archive();
+      view.setUint32(offset, 1, true);
+      rejectsBeforeParsing(buffer);
+    },
+  );
+  it("rejects inconsistent CRC metadata before parsing", () => {
+    const { buffer, view } = archive();
+    view.setUint32(14, 1, true);
+    rejectsBeforeParsing(buffer);
+  });
+  it("rejects unequal packed and expanded sizes for a stored entry", () => {
+    const { buffer, view, central } = archive();
+    view.setUint32(22, 1, true);
+    view.setUint32(central + 24, 1, true);
+    rejectsBeforeParsing(buffer);
+  });
+  it("rejects an inconsistent local filename before parsing", () => {
+    const { buffer, view } = archive();
+    view.setUint8(30, 98);
+    rejectsBeforeParsing(buffer);
+  });
+  it.each([[1, 0, 0, 0], [2, 0, 1, 0], [2]])(
+    "rejects unsupported or incomplete local extra metadata %j",
+    (...extra) => {
+      rejectsBeforeParsing(archive({ extra }).buffer);
+    },
+  );
+  it.each([true, false])("accepts a bounded deflate descriptor (signature: %s)", (signed) => {
+    expect(() => checkSheetArchive(archive({ descriptor: true, signed }).buffer)).not.toThrow();
+  });
+  it.each([true, false])(
+    "rejects an inconsistent deflate descriptor before parsing (signature: %s)",
+    (signed) => {
+      const { buffer, view, descriptorStart } = archive({ descriptor: true, signed });
+      view.setUint32(descriptorStart + (signed ? 12 : 8), 1, true);
+      rejectsBeforeParsing(buffer);
+    },
+  );
+  it("rejects local nonzero sizes inconsistent with a deflate descriptor", () => {
+    const { buffer, view } = archive({ descriptor: true });
+    view.setUint32(18, 1, true);
+    rejectsBeforeParsing(buffer);
+  });
+  it("accepts bounded local extra metadata and an empty stored entry", () => {
+    expect(() => checkSheetArchive(archive({ extra: [2, 0, 1, 0, 0] }).buffer)).not.toThrow();
   });
 });

@@ -40,9 +40,9 @@ from app.services.derived_writes import derived_maintenance
 from app.services.extensions import notification_channels, notification_types
 from app.services.permission_service import (
     PermissionService,
-    active_default_role_key,
-    active_role_key,
+    automatic_role_key,
     effective_role_key,
+    role_can_be_automatic,
 )
 from app.services.sso_service import get_sso_config
 
@@ -793,14 +793,38 @@ async def _creation_role(db: AsyncSession, requested: str | None, *, is_admin: b
 
     if requested is None:
         return await _default_role_key(db)
-    if await active_role_key(db, requested) is None:
+    role = await db.scalar(
+        select(Role)
+        .where(Role.key == requested)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    if role is None or role.is_archived:
         raise HTTPException(400, f"Unknown or archived role '{requested}'")
+    if not is_admin and not role_can_be_automatic(role):
+        raise HTTPException(403, f"Inviting users with role '{requested}' requires admin.users")
     if is_admin or requested in INVITE_ALLOWED_ROLES:
         return requested
     # Delegated inviters may also select the role available to ordinary sign-ups.
-    default_role = await active_default_role_key(db)
+    candidates = list(
+        await db.scalars(
+            select(Role)
+            .where(
+                Role.is_archived.is_(False),
+                Role.is_default.is_(True) | Role.key.in_(INVITE_ALLOWED_ROLES),
+            )
+            .order_by(Role.sort_order, Role.key)
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
+    )
+    default_role = automatic_role_key(candidates)
     if requested != default_role:
-        allowed = INVITE_ALLOWED_ROLES | ({default_role} if default_role else set())
+        allowed = {
+            role.key
+            for role in candidates
+            if role.key in INVITE_ALLOWED_ROLES and role_can_be_automatic(role)
+        } | ({default_role} if default_role else set())
         raise HTTPException(
             403,
             f"Inviting users with role '{requested}' requires admin.users. "

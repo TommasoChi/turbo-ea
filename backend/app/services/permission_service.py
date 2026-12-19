@@ -33,15 +33,33 @@ if TYPE_CHECKING:
     from app.services.card_read_scope import ReadMode
 
 
+def role_can_be_automatic(role: Role) -> bool:
+    """Reject inactive roles and permission payloads unsafe for provisioning."""
+    return (
+        not role.is_archived
+        and isinstance(role.permissions, dict)
+        and not role.permissions.get("*")
+    )
+
+
+def automatic_role_key(roles: Iterable[Role]) -> str | None:
+    """Choose from roles ordered by sort_order/key, preferring configured defaults."""
+    eligible = [role for role in roles if role_can_be_automatic(role)]
+    configured = next((role.key for role in eligible if role.is_default), None)
+    return configured or next((role.key for role in eligible if role.key == "viewer"), None)
+
+
 async def active_default_role_key(db: AsyncSession) -> str | None:
     """Prefer the configured active role, otherwise the built-in Viewer key."""
-    candidates = await db.execute(
-        select(Role.key, Role.permissions)
+    candidates = await db.scalars(
+        select(Role)
+        .options(load_only(Role.key, Role.permissions, Role.is_default, Role.is_archived))
+        .execution_options(populate_existing=True)
         .where(Role.is_archived.is_(False), Role.is_default.is_(True) | (Role.key == "viewer"))
-        .order_by(Role.is_default.desc(), Role.sort_order, Role.key)
+        .order_by(Role.sort_order, Role.key)
         .with_for_update(read=True)
     )
-    return next((key for key, permissions in candidates if not (permissions or {}).get("*")), None)
+    return automatic_role_key(candidates)
 
 
 async def active_role_key(db: AsyncSession, key: str) -> str | None:

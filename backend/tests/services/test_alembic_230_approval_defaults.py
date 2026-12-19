@@ -3,6 +3,7 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select
@@ -118,3 +119,23 @@ async def test_normalizes_historical_grants_and_keeps_nonfactory_member_default(
     assert roles["member"].permissions["inventory.approval_status"] is False
     assert "inventory.quality_seal" not in roles["member"].permissions
     assert "member" in caplog.text
+
+
+@pytest.mark.parametrize("permissions", [{"*": True}, {"*": "yes"}, ["inventory.view"], None])
+async def test_factory_member_does_not_promote_unsafe_viewer(db, caplog, permissions):
+    await seed_metamodel(db)
+    roles = {r.key: r for r in await db.scalars(select(Role))}
+    member, viewer = roles["member"], roles["viewer"]
+    viewer.is_default = False
+    viewer.permissions = permissions
+    member.is_default = True
+    member.permissions = {**member.permissions, "inventory.approval_status": True}
+    member.updated_at = member.created_at
+    await db.flush()
+    member_id, viewer_id = member.id, viewer.id
+    await upgrade(db)
+    assert not (await db.get(Role, member_id)).is_default
+    viewer = await db.get(Role, viewer_id)
+    assert not viewer.is_default
+    assert viewer.permissions == permissions
+    assert "administrator" in caplog.text.lower()

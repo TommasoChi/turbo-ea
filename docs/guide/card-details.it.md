@@ -269,7 +269,7 @@ La scheda **Risorse** consolida tutti i materiali di supporto per una card:
 Cliccate sul nome di un file, o sull'icona a forma di occhio accanto, per vederlo senza scaricarlo. L'anteprima si apre in una finestra di dialogo con un pulsante **Scarica**:
 
 - **Immagini** — PNG, JPEG, GIF, WebP e SVG.
-- **PDF** — tutte le pagine in un'unica vista scorrevole, con ingrandimento, riduzione e **Adatta alla larghezza**. I PDF protetti da password non possono essere visualizzati in anteprima.
+- **PDF** — tutte le pagine in un'unica vista scorrevole, con ingrandimento, riduzione e **Adatta alla larghezza**. I PDF protetti da password e quelli con più di 300 pagine sono disponibili solo per il download.
 - **Testo** — TXT, Markdown, JSON e XML, mostrati così come sono scritti (il Markdown non viene interpretato; il JSON viene re-indentato). Di un file lungo viene mostrato solo il primo megabyte.
 - **Fogli di calcolo** — CSV, XLSX, XLS e ODS come griglia di sola lettura, una scheda per foglio, limitata alle prime 1.000 righe e 100 colonne di ciascun foglio. Il browser carica un foglio alla volta. Se una cartella di lavoro contiene più di 64 fogli, richiede più di 10 secondi per aprirsi o supera i limiti dell’anteprima, potete comunque scaricare il file originale.
 

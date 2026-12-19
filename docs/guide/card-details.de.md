@@ -275,7 +275,7 @@ Die **Ressourcen**-Registerkarte bündelt alle unterstützenden Materialien eine
 Klicken Sie auf den Namen einer Datei oder auf das Augen-Symbol daneben, um die Datei anzusehen, ohne sie herunterzuladen. Die Vorschau öffnet sich in einem Dialog mit einer Schaltfläche **Herunterladen**:
 
 - **Bilder** — PNG, JPEG, GIF, WebP und SVG.
-- **PDF** — alle Seiten in einer scrollbaren Ansicht, mit Vergrößern, Verkleinern und **An Breite anpassen**. Passwortgeschützte PDFs lassen sich nicht in der Vorschau ansehen.
+- **PDF** — alle Seiten in einer scrollbaren Ansicht, mit Vergrößern, Verkleinern und **An Breite anpassen**. Passwortgeschützte PDFs und PDFs mit mehr als 300 Seiten stehen nur zum Download zur Verfügung.
 - **Text** — TXT, Markdown, JSON und XML, wie geschrieben angezeigt (Markdown wird nicht gerendert; JSON wird neu eingerückt). Von einer langen Datei wird nur das erste Megabyte angezeigt.
 - **Tabellen** — CSV, XLSX, XLS und ODS als schreibgeschütztes Raster, ein Tab pro Blatt, begrenzt auf die ersten 1.000 Zeilen und 100 Spalten jedes Blatts. Der Browser lädt jeweils ein Blatt. Hat eine Arbeitsmappe mehr als 64 Blätter, dauert das Öffnen länger als 10 Sekunden oder überschreitet sie die Vorschaugrenzen, können Sie die Originaldatei dennoch herunterladen.
 

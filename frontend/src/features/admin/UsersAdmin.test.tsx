@@ -149,6 +149,7 @@ function role(overrides: Partial<AppRole> & { key: string; label: string }): App
     is_system: false,
     is_default: false,
     is_archived: false,
+    is_automatic: false,
     color: "#1976d2",
     permissions: {},
     sort_order: 0,
@@ -158,7 +159,7 @@ function role(overrides: Partial<AppRole> & { key: string; label: string }): App
 
 const ROLES: AppRole[] = [
   role({ key: "admin", label: "Admin", color: "#d32f2f", is_system: true }),
-  role({ key: "member", label: "Member", color: "#1976d2", is_default: true }),
+  role({ key: "member", label: "Member", color: "#1976d2", is_default: true, is_automatic: true }),
   role({ key: "viewer", label: "Viewer", color: "#9e9e9e" }),
   role({ key: "legacy", label: "Legacy", color: "#795548", is_archived: true }),
 ];
@@ -913,20 +914,20 @@ describe("UsersAdmin — create user", () => {
     return { shown, body: mockApi.callsOf("post", "/users")[0].body as { role: string } };
   }
 
-  it("shows the configured default but lets the server resolve it", async () => {
+  it("shows the server-selected automatic role but lets the server resolve it", async () => {
     const { shown, body } = await createWithUntouchedRole([
       role({ key: "admin", label: "Admin", is_system: true }),
       role({ key: "member", label: "Member" }),
-      role({ key: "viewer", label: "Viewer", is_default: true }),
+      role({ key: "viewer", label: "Viewer", is_default: true, is_automatic: true }),
     ]);
     expect(shown).toContain("Viewer");
     expect(body).not.toHaveProperty("role");
   });
 
-  it("uses automatic viewer when no role is flagged as default", async () => {
+  it("avoids a wildcard Member default and shows the server-selected Viewer", async () => {
     const { shown, body } = await createWithUntouchedRole([
-      role({ key: "member", label: "Member" }),
-      role({ key: "viewer", label: "Viewer" }),
+      role({ key: "member", label: "Member", is_default: true, permissions: { "*": true } }),
+      role({ key: "viewer", label: "Viewer", is_automatic: true }),
     ]);
     expect(shown).toContain("Viewer");
     expect(body).not.toHaveProperty("role");
@@ -946,8 +947,11 @@ describe("UsersAdmin — create user", () => {
     },
   );
 
-  it("requires an explicit active choice when no fallback exists", async () => {
-    mockApi.on("get", "/roles", [role({ key: "member", label: "Member" })]);
+  it.each([undefined, false])("requires an explicit choice when the automatic marker is %s", async (is_automatic) => {
+    mockApi.on("get", "/roles", [
+      role({ key: "member", label: "Member", is_default: true, permissions: { "*": true }, is_automatic }),
+      role({ key: "viewer", label: "Viewer", is_automatic }),
+    ]);
     const { user } = renderPage();
     await loaded();
     const dialog = await openCreate(user);

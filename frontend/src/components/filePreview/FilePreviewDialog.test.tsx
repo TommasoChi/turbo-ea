@@ -230,8 +230,8 @@ describe("FilePreviewDialog — what it shows", () => {
       />,
     );
     const img = await screen.findByRole("img", { name: "logo.svg" });
-    expect(img).toHaveAttribute("src", "blob:image/svg+xml:6");
-    expect(createUrl.mock.calls[0][0].type).toBe("image/svg+xml");
+    expect(img).toHaveAttribute("src", "data:image/svg+xml;base64,PHN2Zy8+");
+    expect(createUrl).not.toHaveBeenCalled();
   });
 
   it("uses the fetched blob as it is when its type already matches", async () => {
@@ -360,5 +360,26 @@ describe("FilePreviewDialog — Download", () => {
     await user.click(screen.getByRole("button", { name: "Download" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The file could not be loaded.");
     expect(saved).toEqual([]);
+  });
+});
+
+describe("FilePreviewDialog — SVG download", () => {
+  it("keeps SVG preview isolated while downloading the original blob", async () => {
+    const user = userEvent.setup();
+    const blob = new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>'], { type: "image/svg+xml" });
+    serve(PATH, blob);
+    render(
+      <FilePreviewDialog
+        file={file({ name: "diagram.svg", mimeType: "image/svg+xml" })}
+        onClose={vi.fn()}
+      />,
+    );
+    const image = await screen.findByRole("img", { name: "diagram.svg" });
+    expect(image.getAttribute("src")).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(createUrl).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    expect(createUrl).toHaveBeenCalledOnce();
+    expect(createUrl).toHaveBeenCalledWith(blob);
+    expect(saved).toEqual([{ href: `blob:image/svg+xml:${blob.size}`, download: "diagram.svg" }]);
   });
 });

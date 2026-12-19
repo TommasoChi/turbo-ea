@@ -1511,3 +1511,78 @@ class TestLongRoleKey:
         assert resp.status_code == 201, resp.text
         assert await stored_role(db, SsoInvitation, "sso-regional@test.com") == LONG_ROLE_KEY
         assert await stored_role(db, User, "sso-regional@test.com") == LONG_ROLE_KEY
+
+
+@pytest.mark.parametrize("role_key", ["member", "viewer"])
+@pytest.mark.parametrize("administrator", [False, True])
+@pytest.mark.parametrize("auth_provider", ["local", "sso"])
+async def test_explicit_wildcard_role_requires_admin(
+    client, db, users_env, monkeypatch, role_key, administrator, auth_provider
+):
+    from sqlalchemy import select
+
+    from app.api.v1 import users
+    from app.models.role import Role
+    from app.models.sso_invitation import SsoInvitation
+    from app.models.user import User
+
+    async def sso_config(_db):
+        return {"enabled": True}
+
+    monkeypatch.setattr(users, "get_sso_config", sso_config)
+    target = await db.scalar(select(Role).filter_by(key=role_key))
+    target.permissions = {"*": True}
+    await create_role(db, key="inviter", permissions={"users.invite": True})
+    inviter = await create_user(db, email="delegated@test.com", role="inviter")
+    await db.flush()
+    caller = users_env["admin"] if administrator else inviter
+    email = "wildcard-target@test.com"
+    result = await client.post(
+        "/api/v1/users",
+        headers=auth_headers(caller),
+        json={
+            "email": email,
+            "display_name": "Target",
+            "role": role_key,
+            "auth_provider": auth_provider,
+            "send_email": True,
+        },
+    )
+    assert result.status_code == (201 if administrator else 403), result.text
+    user = await db.scalar(select(User).filter_by(email=email))
+    invitation = await db.scalar(select(SsoInvitation).filter_by(email=email))
+    if administrator:
+        assert user.role == role_key
+        assert invitation.role == role_key
+    else:
+        assert user is None
+        assert invitation is None
+
+
+@pytest.mark.parametrize("invalid_state", ["wildcard", "archived", "malformed"])
+async def test_delegated_role_error_only_advertises_usable_roles(
+    client, db, users_env, invalid_state
+):
+    from sqlalchemy import select
+
+    from app.models.role import Role
+
+    for role in await db.scalars(select(Role).where(Role.key.in_(["member", "viewer"]))):
+        if invalid_state == "wildcard":
+            role.permissions = {"*": True}
+        elif invalid_state == "archived":
+            role.is_archived = True
+        else:
+            role.permissions = ["inventory.view"]
+    await create_role(db, key="architect", permissions={}, is_default=True)
+    await create_role(db, key="lead", permissions={})
+    await create_role(db, key="inviter", permissions={"users.invite": True})
+    inviter = await create_user(db, email="limited-inviter@test.com", role="inviter")
+    await db.flush()
+    response = await client.post(
+        "/api/v1/users",
+        headers=auth_headers(inviter),
+        json={"email": "denied@test.com", "display_name": "Denied", "role": "lead"},
+    )
+    assert response.status_code == 403, response.text
+    assert "Allowed delegated roles: ['architect']" in response.json()["detail"]

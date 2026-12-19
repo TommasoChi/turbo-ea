@@ -437,3 +437,55 @@ describe("PdfPreview — drawing only what is near", () => {
     for (const o of observers) expect(o.disconnect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PdfPreview — page budget", () => {
+  it("shows a PDF at the 300-page cap", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const doc = fakeDoc(300);
+    vi.mocked(openPdf).mockResolvedValue(doc);
+    render(<PdfPreview blob={blob} />);
+    expect(await screen.findByText("300 pages")).toBeInTheDocument();
+    expect(pages()).toHaveLength(300);
+    expect(doc.close).not.toHaveBeenCalled();
+  });
+  it.each([301, 0, -1, 1.5, Number.NaN])(
+    "rejects invalid or over-budget page count %s before mounting pages",
+    async (count) => {
+      const observe = vi.fn();
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          constructor() {
+            observe();
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor() {
+            observe();
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      const doc = fakeDoc(count);
+      vi.mocked(openPdf).mockResolvedValue(doc);
+      render(<PdfPreview blob={blob} />);
+      expect(await screen.findByRole("alert")).toHaveTextContent(UNAVAILABLE);
+      expect(doc.close).toHaveBeenCalledOnce();
+      expect(doc.page).not.toHaveBeenCalled();
+      expect(observe).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("file-preview-pdf-page")).not.toBeInTheDocument();
+    },
+  );
+});

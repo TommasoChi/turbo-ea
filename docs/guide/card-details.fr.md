@@ -273,7 +273,7 @@ L'onglet **Ressources** regroupe tous les documents de support d'une fiche :
 Cliquez sur le nom d’un fichier, ou sur l’icône en forme d’œil à côté, pour le consulter sans le télécharger. L’aperçu s’ouvre dans une boîte de dialogue avec un bouton **Télécharger** :
 
 - **Images** — PNG, JPEG, GIF, WebP et SVG.
-- **PDF** — toutes les pages dans une vue défilante, avec zoom avant, zoom arrière et **Ajuster à la largeur**. Les PDF protégés par mot de passe ne peuvent pas être prévisualisés.
+- **PDF** — toutes les pages dans une vue défilante, avec zoom avant, zoom arrière et **Ajuster à la largeur**. Les PDF protégés par mot de passe et les PDF de plus de 300 pages sont disponibles uniquement au téléchargement.
 - **Texte** — TXT, Markdown, JSON et XML, affichés tels qu’écrits (le Markdown n’est pas interprété ; le JSON est ré-indenté). Seul le premier mégaoctet d’un long fichier est affiché.
 - **Tableurs** — CSV, XLSX, XLS et ODS sous forme de grille en lecture seule, un onglet par feuille, limitée aux 1 000 premières lignes et 100 premières colonnes de chaque feuille. Le navigateur charge une feuille à la fois. Si un classeur contient plus de 64 feuilles, prend plus de 10 secondes à s’ouvrir ou dépasse les limites de l’aperçu, vous pouvez toujours télécharger le fichier d’origine.
 

@@ -131,6 +131,12 @@ interface Opened {
   firstPage: PageSize;
 }
 
+function checkPageCount(count: number): void {
+  if (!Number.isInteger(count) || count < 1 || count > 300) {
+    throw new Error("Unsupported PDF page count");
+  }
+}
+
 export default function PdfPreview({ blob }: Props) {
   const { t } = useTranslation("common");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -144,6 +150,11 @@ export default function PdfPreview({ blob }: Props) {
       let doc: PdfDocument | null = null;
       try {
         doc = await openPdf(await blob.arrayBuffer());
+        if (!isCurrent()) {
+          doc.close();
+          return;
+        }
+        checkPageCount(doc.pageCount);
         const first = await doc.page(1);
         if (!isCurrent()) {
           doc.close();

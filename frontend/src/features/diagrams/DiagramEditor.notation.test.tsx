@@ -780,7 +780,7 @@ describe("DiagramEditor notation action — guards, requests and dialogs", () =>
     const viewsBefore = vi.mocked(shapes.applyViewToGraph).mock.calls.length;
     await chooseApply("Apply ArchiMate notation");
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
-    expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ action: "status", modified: true }), "*");
+    expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ action: "status", modified: true }), window.location.origin);
     await waitFor(() =>
       expect(vi.mocked(shapes.applyViewToGraph).mock.calls.length).toBeGreaterThan(viewsBefore),
     );

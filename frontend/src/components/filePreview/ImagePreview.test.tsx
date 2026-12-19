@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import ImagePreview from "./ImagePreview";
 
@@ -59,5 +59,87 @@ describe("ImagePreview", () => {
     rerender(<ImagePreview blob={new Blob(["good"])} name="good.png" />);
     expect(screen.getByRole("img", { name: "good.png" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("ImagePreview — isolated SVG source", () => {
+  const svg = () =>
+    new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>'], { type: "image/svg+xml" });
+  const dataUrl = "data:image/svg+xml;base64,PHN2Zy8+";
+  let readers: {
+    result: string | ArrayBuffer | null;
+    onload: (() => void) | null;
+    onerror: (() => void) | null;
+    readAsDataURL: ReturnType<typeof vi.fn>;
+    abort: ReturnType<typeof vi.fn>;
+  }[];
+  beforeEach(() => {
+    readers = [];
+    vi.stubGlobal(
+      "FileReader",
+      class {
+        result: string | ArrayBuffer | null = null;
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        readAsDataURL = vi.fn();
+        abort = vi.fn();
+        constructor() {
+          readers.push(this);
+        }
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  it("reads SVG into an isolated data URL and keeps it in an img", () => {
+    const blob = svg();
+    render(<ImagePreview blob={blob} name="diagram.svg" />);
+    expect(createUrl).not.toHaveBeenCalled();
+    expect(readers).toHaveLength(1);
+    expect(readers[0].readAsDataURL).toHaveBeenCalledWith(blob);
+    act(() => {
+      readers[0].result = dataUrl;
+      readers[0].onload?.();
+    });
+    const image = screen.getByRole("img", { name: "diagram.svg" });
+    expect(image.tagName).toBe("IMG");
+    expect(image).toHaveAttribute("src", dataUrl);
+  });
+  it("shows recovery after an SVG read fails without making a blob URL", () => {
+    render(<ImagePreview blob={svg()} name="bad.svg" />);
+    expect(readers).toHaveLength(1);
+    act(() => readers[0].onerror?.());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This file cannot be shown here. Download it to open it.",
+    );
+    expect(createUrl).not.toHaveBeenCalled();
+  });
+  it("discards a late SVG load after replacement by a raster image", () => {
+    const { rerender } = render(<ImagePreview blob={svg()} name="first.svg" />);
+    expect(readers).toHaveLength(1);
+    const lateLoad = readers[0].onload;
+    const lateError = readers[0].onerror;
+    rerender(<ImagePreview blob={new Blob(["png"], { type: "image/png" })} name="next.png" />);
+    act(() => {
+      readers[0].result = dataUrl;
+      lateLoad?.();
+      lateError?.();
+    });
+    expect(screen.getByRole("img", { name: "next.png" })).toHaveAttribute("src", "blob:picture-1");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(createUrl).toHaveBeenCalledOnce();
+    expect(readers[0].abort).toHaveBeenCalledOnce();
+  });
+  it("aborts an SVG read when unmounted and ignores its late callback", () => {
+    const { unmount } = render(<ImagePreview blob={svg()} name="first.svg" />);
+    expect(readers).toHaveLength(1);
+    const lateLoad = readers[0].onload;
+    unmount();
+    act(() => {
+      readers[0].result = dataUrl;
+      lateLoad?.();
+    });
+    expect(readers[0].abort).toHaveBeenCalledOnce();
+    expect(createUrl).not.toHaveBeenCalled();
+    expect(revokeUrl).not.toHaveBeenCalled();
   });
 });

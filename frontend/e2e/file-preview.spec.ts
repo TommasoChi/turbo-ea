@@ -690,6 +690,7 @@ test("SVG is an image and does not execute its embedded script", async ({ page, 
   const dialog = await openPreview(page, file);
   const image = dialog.getByRole("img", { name: file.name, exact: true });
   await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("src", /^data:image\/svg\+xml;base64,/);
   await expect
     .poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth))
     .toBe(40);

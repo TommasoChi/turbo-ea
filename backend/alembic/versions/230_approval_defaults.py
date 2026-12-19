@@ -85,9 +85,19 @@ def _upgrade_roles(conn, roles):
         if key == "member" and row.is_default:
             if _factory_default(row) and sum(r.is_default for r in rows.values()) == 1:
                 changes["is_default"] = False
-                if viewer and not viewer.is_archived:
+                if (
+                    viewer
+                    and not viewer.is_archived
+                    and isinstance(viewer.permissions, dict)
+                    and not viewer.permissions.get("*")
+                ):
                     conn.execute(
                         roles.update().where(roles.c.id == viewer.id).values(is_default=True)
+                    )
+                else:
+                    logger.warning(
+                        "Administrator action required: configure an active default role with "
+                        "valid permissions and no administrative wildcard. Viewer is unavailable"
                     )
             else:
                 logger.warning("Review ambiguous member default: preserving the configured role")

@@ -268,7 +268,7 @@ A aba de **Recursos** consolida todos os materiais de apoio de um card:
 Clique no nome de um ficheiro, ou no ícone de olho junto a ele, para o ver sem o transferir. A pré-visualização abre-se numa caixa de diálogo com um botão **Transferir**:
 
 - **Imagens** — PNG, JPEG, GIF, WebP e SVG.
-- **PDF** — todas as páginas numa só vista com deslocação, com ampliar, reduzir e **Ajustar à largura**. Os PDF protegidos por palavra-passe não podem ser pré-visualizados.
+- **PDF** — todas as páginas numa só vista com deslocação, com ampliar, reduzir e **Ajustar à largura**. Os PDF protegidos por palavra-passe e os PDF com mais de 300 páginas estão disponíveis apenas para transferência.
 - **Texto** — TXT, Markdown, JSON e XML, apresentados tal como estão escritos (o Markdown não é interpretado; o JSON é novamente indentado). De um ficheiro longo só é apresentado o primeiro megabyte.
 - **Folhas de cálculo** — CSV, XLSX, XLS e ODS como uma grelha só de leitura, um separador por folha, limitada às primeiras 1000 linhas e 100 colunas de cada folha. O navegador carrega uma folha de cada vez. Se um livro tiver mais de 64 folhas, demorar mais de 10 segundos a abrir ou exceder os limites da pré-visualização, pode continuar a transferir o ficheiro original.
 
