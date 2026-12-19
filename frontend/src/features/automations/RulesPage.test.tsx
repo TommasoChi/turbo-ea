@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocation } from "react-router";
 
@@ -90,6 +90,25 @@ describe("RulesPage", () => {
     expect(
       (await screen.findAllByText(/When a card of type Application is updated, in every case, then stop here/)).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("shows no retry notice when a rule's card type no longer exists, and keeps it for a failure", async () => {
+    mockApi.fail("get", /^\/automations\/vocabulary/, 404);
+    const gone = renderPage();
+    await screen.findByText("Owner check");
+    await waitFor(() => expect(mockApi.callsOf("get", /^\/automations\/vocabulary/).length).toBeGreaterThan(0));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.queryByText(/could not be loaded in full/)).not.toBeInTheDocument();
+    gone.unmount();
+    mockApi.fail("get", /^\/automations\/vocabulary/, 500);
+    renderPage();
+    expect(await screen.findByText(/could not be loaded in full/)).toBeInTheDocument();
+  });
+
+  it("lets the status tabs scroll on a narrow screen", async () => {
+    const { container } = renderPage();
+    await screen.findByText("Owner check");
+    expect(container.querySelector(".MuiTabs-scrollableX")).not.toBeNull();
   });
 
   it("counts every status tab and filters on it", async () => {

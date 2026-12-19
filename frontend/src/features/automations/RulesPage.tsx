@@ -164,7 +164,6 @@ export default function RulesPage() {
   const onToggle = (rule: AutomationRule) => (rule.enabled ? changeEnabled(rule, false) : setTurnOn(rule));
 
   const onAction = async (action: RuleMenuAction, rule: AutomationRule) => {
-    if (action === "open") return navigate(`/admin/automations/rules/${rule.id}`);
     if (action === "duplicate") {
       try {
         const limit = nameLimit(rule) ?? (await getVocabulary(rule.subject_type)).limits.name_length;
@@ -259,7 +258,7 @@ export default function RulesPage() {
           </Select>
         </FormControl>
       </Box>
-      <Tabs value={status} onChange={(_e, v: Status) => setStatus(v)} sx={{ mb: 2 }}>
+      <Tabs value={status} onChange={(_e, v: Status) => setStatus(v)} variant="scrollable" scrollButtons="auto" sx={{ mb: 2 }}>
         {STATUSES.map((s) => (
           <Tab key={s} value={s} label={t("status.withCount", { status: t(`status.${s}`), n: counts[s] })} />
         ))}

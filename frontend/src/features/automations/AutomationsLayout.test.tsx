@@ -41,6 +41,12 @@ describe("AutomationsLayout", () => {
     );
   });
 
+  it("lets the tabs scroll on a narrow screen", async () => {
+    const { container } = renderLayout("automations.view", "automations.manage");
+    await screen.findByRole("link", { name: /rules.*12/i });
+    expect(container.querySelector(".MuiTabs-scrollableX")).not.toBeNull();
+  });
+
   it("offers New rule and the Settings tab to a manager", async () => {
     renderLayout("automations.view", "automations.manage");
     expect(await screen.findByRole("link", { name: "New rule" })).toHaveAttribute(

@@ -182,6 +182,7 @@
   "list.loadFailed": "Reglerne kunne ikke indlæses.",
   "list.tryAgain": "Prøv igen",
   "card.lastRun": "Sidste kørsel {{when}}",
+  "card.lastRunOutcome": "{{when}} · {{outcome}}",
   "card.neverRun": "Aldrig kørt",
   "card.moreActions": "Flere handlinger",
   "card.problem": "Kræver opmærksomhed: {{problem}}",

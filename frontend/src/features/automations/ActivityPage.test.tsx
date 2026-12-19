@@ -255,14 +255,22 @@ describe("ActivityPage", () => {
     expect(within(dialog).getByText("Archive the card")).toBeInTheDocument();
   });
 
-  it("goes to the rule from the menu, and offers no card for a run without one", async () => {
+  it("offers the card and the rule as real links", async () => {
+    const { user } = renderPage();
+    await screen.findByTestId("ag-grid");
+    cell("menu", rowOf("run1"));
+    await user.click(screen.getByRole("button", { name: "Row actions" }));
+    expect(screen.getByRole("menuitem", { name: "Open card" })).toHaveAttribute("href", `/cards/${CARD_ID}`);
+    expect(screen.getByRole("menuitem", { name: "Open rule" })).toHaveAttribute("href", `/admin/automations/rules/${RULE_ID}`);
+  });
+
+  it("offers no card for a run without one", async () => {
     const { user } = renderPage();
     await screen.findByTestId("ag-grid");
     cell("menu", rowOf("run2"));
     await user.click(screen.getByRole("button", { name: "Row actions" }));
     expect(screen.queryByRole("menuitem", { name: "Open card" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("menuitem", { name: "Open rule" }));
-    expect(await screen.findByText("Rule editor")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Open rule" })).toBeInTheDocument();
   });
 
   it("offers no Audit Log column without the permission", async () => {

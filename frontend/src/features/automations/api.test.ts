@@ -13,13 +13,8 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("automations api", () => {
   it.each([
-    ["listRules", () => a.listRules(), "get", "/automations/rules"],
-    ["getRule", () => a.getRule("r1"), "get", "/automations/rules/r1"],
-    ["getOverview", () => a.getOverview(), "get", "/automations/overview"],
     ["getVocabulary", () => a.getVocabulary("Application"), "get", "/automations/vocabulary?type=Application"],
     ["getJob", () => a.getJob("j1"), "get", "/automations/jobs/j1"],
-    ["getRun", () => a.getRun("u1"), "get", "/automations/runs/u1"],
-    ["getSettings", () => a.getSettings(), "get", "/automations/settings"],
     ["deleteRule", () => a.deleteRule("r1"), "delete", "/automations/rules/r1"],
     ["clearHolds", () => a.clearHolds("r1"), "delete", "/automations/rules/r1/holds"],
   ] as const)("%s", async (_n, call, method, path) => {
@@ -58,12 +53,5 @@ describe("automations api", () => {
     const signal = new AbortController().signal;
     await a.getJob("j1", signal);
     expect(api.get).toHaveBeenCalledWith("/automations/jobs/j1", { signal });
-  });
-
-  it("listRuns sends only the filters given", async () => {
-    await a.listRuns({ rule_id: "r1", state: "failed", limit: 50 });
-    expect(api.get).toHaveBeenCalledWith("/automations/runs?rule_id=r1&state=failed&limit=50");
-    await a.listRuns();
-    expect(api.get).toHaveBeenLastCalledWith("/automations/runs");
   });
 });

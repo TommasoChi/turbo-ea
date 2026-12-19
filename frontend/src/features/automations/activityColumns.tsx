@@ -20,8 +20,6 @@ export interface ColumnContext {
   labelsOf: (run: AutomationRun) => SummaryLabels;
   canAudit: boolean;
   onDetails: (run: AutomationRun) => void;
-  onCard: (run: AutomationRun) => void;
-  onRule: (run: AutomationRun) => void;
   onAudit: (batchId: string) => void;
 }
 
@@ -102,7 +100,7 @@ const menu = (c: ColumnContext): Def => ({
   sortable: false,
   filter: false,
   resizable: false,
-  cellRenderer: ({ data }: Cell) => (data ? <ActivityRowMenu run={data} onDetails={c.onDetails} onCard={c.onCard} onRule={c.onRule} /> : null),
+  cellRenderer: ({ data }: Cell) => (data ? <ActivityRowMenu run={data} onDetails={c.onDetails} /> : null),
 });
 
 /** The columns in grid order; the ids the saved freeze and order are checked against are its keys. */

@@ -374,8 +374,9 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   });
 
   const refs = useMemo(() => [draft], [draft]);
-  const { vocabularies, vocabularyFailed, userNames, tagNames, cardNames } = useSentenceNames(refs);
-  const { data: tagGroups } = useApiQuery<TagGroup[]>("/tag-groups");
+  const tagGroupsQuery = useApiQuery<TagGroup[]>("/tag-groups");
+  const tagGroups = tagGroupsQuery.data;
+  const { vocabularies, vocabularyFailed, vocabularyMissing, userNames, tagNames, cardNames } = useSentenceNames(refs, tagGroupsQuery);
   const { types, relationTypes } = useMetamodel();
   const { typeName, labelsFor } = useSentenceLabels();
 
@@ -425,6 +426,11 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
           {t("editor.readOnly")}
         </Alert>
       )}
+      {vocabularyMissing && (
+        <Alert severity="warning" sx={{ my: 2 }}>
+          {t("problems.card_type_unknown")}
+        </Alert>
+      )}
       {vocabularyFailed && (
         <Alert severity="warning" sx={{ my: 2 }}>
           {t("editor.vocabularyFailed")}
@@ -445,13 +451,13 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
             />
           </Step>
           <Step n={2} title={t("steps.if")} help={t("steps.ifHelp")}>
-            <IfStep draft={draft} vocabulary={vocabulary} failed={vocabularyFailed} labels={labels} tagGroups={tagGroups ?? []} disabled={!canManage} onChange={(d) => edit(d, "conditions")} />
+            <IfStep draft={draft} vocabulary={vocabulary} failed={vocabularyFailed || vocabularyMissing} labels={labels} tagGroups={tagGroups ?? []} disabled={!canManage} onChange={(d) => edit(d, "conditions")} />
           </Step>
           <Step n={3} title={t("steps.then")} help={t("steps.thenHelp")} path="actions">
             <ThenStep
               draft={draft}
               vocabulary={vocabulary}
-              failed={vocabularyFailed}
+              failed={vocabularyFailed || vocabularyMissing}
               labels={labels}
               tagGroups={tagGroups ?? []}
               problems={problems}

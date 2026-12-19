@@ -89,7 +89,7 @@ export default function AutomationsLayout() {
           </Card>
         ))}
       </Box>
-      <Tabs value={tab} sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}>
+      <Tabs value={tab} variant="scrollable" scrollButtons="auto" sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}>
         <Tab value="rules" label={t("tabs.rules")} component={RouterLink} to={BASE} />
         <Tab value="activity" label={t("tabs.activity")} component={RouterLink} to={`${BASE}/activity`} />
         {canManage && (

@@ -182,6 +182,7 @@
   "list.loadFailed": "The rules could not be loaded.",
   "list.tryAgain": "Try again",
   "card.lastRun": "Last run {{when}}",
+  "card.lastRunOutcome": "{{when}} · {{outcome}}",
   "card.neverRun": "Never run",
   "card.moreActions": "More actions",
   "card.problem": "Needs attention: {{problem}}",

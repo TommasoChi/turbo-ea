@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import List from "@mui/material/List";
+import ListItem from "@mui/material/ListItem";
 import ListItemButton from "@mui/material/ListItemButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
@@ -45,14 +46,27 @@ export default function PlainWordsPanel({ sentence, problems, fieldNames, onFocu
               {t("panel.fix", { count: problems.length })}
             </Typography>
             <List dense disablePadding>
-              {problems.map((p, i) => (
-                <ListItemButton key={`${p.code}:${p.path}:${i}`} onClick={() => onFocusPath(p.path)} sx={{ borderRadius: 1, alignItems: "flex-start" }}>
-                  <ListItemIcon sx={{ minWidth: 28, mt: 0.5, color: "warning.dark" }}>
-                    <Glyph icon="warning" size={18} />
-                  </ListItemIcon>
-                  <ListItemText primary={problemText(t, p, fieldNames)} />
-                </ListItemButton>
-              ))}
+              {problems.map((p, i) => {
+                const row = (
+                  <>
+                    <ListItemIcon sx={{ minWidth: 28, mt: 0.5, color: "warning.dark" }}>
+                      <Glyph icon="warning" size={18} />
+                    </ListItemIcon>
+                    <ListItemText primary={problemText(t, p, fieldNames)} />
+                  </>
+                );
+                const key = `${p.code}:${p.path}:${i}`;
+                // A problem about no field has nowhere to take you, so it is not offered as a button.
+                return p.path ? (
+                  <ListItemButton key={key} onClick={() => onFocusPath(p.path)} sx={{ borderRadius: 1, alignItems: "flex-start" }}>
+                    {row}
+                  </ListItemButton>
+                ) : (
+                  <ListItem key={key} sx={{ alignItems: "flex-start" }}>
+                    {row}
+                  </ListItem>
+                );
+              })}
             </List>
           </>
         ) : (

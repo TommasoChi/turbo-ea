@@ -6,6 +6,7 @@ import Chip from "@mui/material/Chip";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import CardPicker, { type CardOption } from "@/components/CardPicker";
+import { DateField } from "@/components/DateField";
 import TagPicker from "@/components/TagPicker";
 import UserMultiSelect, { fetchUserOptions, type UserOption } from "@/components/UserMultiSelect";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
@@ -227,7 +228,7 @@ export default function ValueInput(props: Props) {
     case "text":
       return <TextField size="small" label={t("value.value")} disabled={disabled} error={error} required={required} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
     case "date":
-      return <TextField size="small" type="date" label={t("value.date")} disabled={disabled} error={error} required={required} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
+      return <DateField size="small" label={t("value.date")} disabled={disabled} error={error} required={required} value={typeof value === "string" ? value : ""} onChange={onChange} />;
     case "number":
       return <NumberField size="small" label={t("value.number")} {...common} />;
     case "int":

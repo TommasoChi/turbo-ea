@@ -182,6 +182,7 @@
   "list.loadFailed": "Не удалось загрузить правила.",
   "list.tryAgain": "Повторить",
   "card.lastRun": "Последний запуск: {{when}}",
+  "card.lastRunOutcome": "{{when}} · {{outcome}}",
   "card.neverRun": "Ещё не запускалось",
   "card.moreActions": "Другие действия",
   "card.problem": "Требует внимания: {{problem}}",

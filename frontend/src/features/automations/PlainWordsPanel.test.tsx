@@ -53,6 +53,13 @@ describe("PlainWordsPanel", () => {
     expect(screen.getByText("Nothing to fix so far.")).toBeInTheDocument();
   });
 
+  it("lists a problem that belongs to no field as plain text, and keeps a problem with a field clickable", () => {
+    renderPanel([problem("read_scope_restricted", ""), problem("name_required", "name")]);
+    expect(screen.getByText(/Some cards are hidden from you/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Some cards are hidden from you/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Give the rule a name." })).toBeInTheDocument();
+  });
+
   it("counts the things to fix and words each one", () => {
     renderPanel([problem("name_required", "name"), problem("too_many_actions", "actions", { max: 25 })]);
     expect(screen.getByText("2 things to fix")).toBeInTheDocument();
@@ -86,7 +93,6 @@ describe("PlainWordsPanel", () => {
   it.each([
     ["a path with a quote in it", 'na"me]'],
     ["a path no field answers to", "options.nothing"],
-    ["an empty path", ""],
   ])("falls back to the page heading for %s", async (_label, path) => {
     renderPanel([problem("rule_not_object", path)]);
     await userEvent.setup().click(screen.getByRole("button", { name: "The rule is not written correctly." }));

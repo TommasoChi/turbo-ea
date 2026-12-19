@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 import i18n from "@/i18n";
+import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import { mockApi } from "@/test/apiMock";
 import type { AutomationRule, AutomationVocabulary, AutomationVocabularyField, CardType } from "@/types";
 import { fieldNamesFor, useSentenceNames } from "./useSentenceNames";
@@ -173,6 +174,7 @@ const calls = (path: string) => mockApi.calls.filter((c) => c.method === "get" &
 describe("useSentenceNames", () => {
   beforeEach(() => {
     mockApi.reset();
+    invalidateUserOptions();
     mockApi.on("get", /^\/automations\/vocabulary/, vocabularyFixture);
     mockApi.on("get", "/users", [{ id: USER, display_name: "Ada" }]);
     mockApi.on("get", "/tag-groups", [
@@ -188,8 +190,37 @@ describe("useSentenceNames", () => {
     expect([calls("/users"), calls("/tag-groups")]).toEqual([1, 1]);
     rerender({ rules: [withRefs(TAG_B)] });
     await waitFor(() => expect(result.current.tagNames[TAG_B]).toBe("Legacy"));
-    expect([calls("/users"), calls("/tag-groups")]).toEqual([1, 2]);
+    expect([calls("/users"), calls("/tag-groups")]).toEqual([1, 1]);
     expect(result.current.userNames[USER]).toBe("Ada");
+  });
+
+  it("does not fetch the whole user list again when the rule points at another person", async () => {
+    const OTHER = "66666666-ffff-4fff-8fff-666666666666";
+    mockApi.on("get", "/users", [{ id: USER, display_name: "Ada" }, { id: OTHER, display_name: "Bob" }]);
+    const asking = (id: string) => rule("r", { actions: [{ kind: "create_todo", assignee: { kind: "user", user_id: id } }] });
+    const { result, rerender } = renderHook(({ rules }) => useSentenceNames(rules), { initialProps: { rules: [asking(USER)] } });
+    await waitFor(() => expect(result.current.userNames[USER]).toBe("Ada"));
+    rerender({ rules: [asking(OTHER)] });
+    await waitFor(() => expect(result.current.userNames[OTHER]).toBe("Bob"));
+    expect(calls("/users")).toBe(1);
+  });
+
+  it("uses the tag groups it is given instead of asking for them", async () => {
+    const groups = [{ id: "g", name: "G", mode: "multi", tags: [{ id: TAG_A, name: "Given" }] }] as never;
+    const { result } = renderHook(() => useSentenceNames([withRefs(TAG_A)], { data: groups }));
+    await waitFor(() => expect(result.current.tagNames[TAG_A]).toBe("Given"));
+    expect(calls("/tag-groups")).toBe(0);
+  });
+
+  it("tells a card type that no longer exists from a vocabulary that failed to load", async () => {
+    mockApi.fail("get", /^\/automations\/vocabulary/, 404);
+    const gone = renderHook(() => useSentenceNames([rule("r")]));
+    await waitFor(() => expect(gone.result.current.vocabularyMissing).toBe(true));
+    expect(gone.result.current.vocabularyFailed).toBe(false);
+    mockApi.fail("get", /^\/automations\/vocabulary/, 500);
+    const broken = renderHook(() => useSentenceNames([rule("r")]));
+    await waitFor(() => expect(broken.result.current.vocabularyFailed).toBe(true));
+    expect(broken.result.current.vocabularyMissing).toBe(false);
   });
 
   it("asks for nothing when the language changes", async () => {

@@ -182,6 +182,7 @@
   "list.loadFailed": "Non è stato possibile caricare le regole.",
   "list.tryAgain": "Riprova",
   "card.lastRun": "Ultima esecuzione {{when}}",
+  "card.lastRunOutcome": "{{when}} · {{outcome}}",
   "card.neverRun": "Mai eseguita",
   "card.moreActions": "Altre azioni",
   "card.problem": "Richiede attenzione: {{problem}}",

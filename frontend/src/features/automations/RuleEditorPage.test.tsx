@@ -13,6 +13,7 @@ vi.mock("@/hooks/useMetamodel", () => ({
     loading: false,
   }),
 }));
+import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import { mockApi } from "@/test/apiMock";
 import { renderWithProviders, userWith } from "@/test/render";
 import type { AutomationRule } from "@/types";
@@ -77,6 +78,7 @@ const nameBox = () => screen.findByRole("textbox", { name: "Rule name" });
 describe("RuleEditorPage", () => {
   beforeEach(() => {
     mockApi.reset();
+    invalidateUserOptions();
     scrollIntoView.mockClear();
     Element.prototype.scrollIntoView = scrollIntoView;
     mockApi.on("get", "/automations/rules/r1", RULE);
@@ -173,10 +175,9 @@ describe("RuleEditorPage", () => {
     const { user } = renderEditor();
     await user.type(await nameBox(), "!");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    const item = await screen.findByRole("button", { name: /Some cards are hidden from you/ });
+    expect(await screen.findByText(/Some cards are hidden from you/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Some cards are hidden from you/ })).not.toBeInTheDocument();
     expect(screen.getByText("The rule was not saved: 1 thing to fix.")).toBeInTheDocument();
-    await user.click(item);
-    expect(screen.getByRole("heading", { name: /Application without an owner|Edit/ })).toBeInTheDocument();
   });
 
   it("words a cost field a condition uses that the caller may not see", async () => {
@@ -189,6 +190,39 @@ describe("RuleEditorPage", () => {
     const item = await screen.findByRole("button", { name: /not allowed to see costs/ });
     expect(screen.getByText("The rule was not saved: 1 thing to fix.")).toBeInTheDocument();
     await user.click(item);
+    expect(screen.getByRole("combobox", { name: "Field" })).toHaveFocus();
+  });
+
+  it("asks for the users and the tag groups once each when the editor opens", async () => {
+    const USER = "11111111-aaaa-4aaa-8aaa-111111111111";
+    const TAG = "22222222-bbbb-4bbb-8bbb-222222222222";
+    mockApi.on("get", "/automations/rules/r1", {
+      ...RULE,
+      actions: [
+        { kind: "create_todo", assignee: { kind: "user", user_id: USER } },
+        { kind: "set_tags", mode: "add", tag_ids: [TAG] },
+      ],
+    });
+    mockApi.on("get", "/users", [{ id: USER, display_name: "Ada", email: null }]);
+    mockApi.on("get", "/tag-groups", [{ id: "g", name: "G", mode: "multi", tags: [{ id: TAG, name: "Critical" }] }]);
+    renderEditor();
+    await nameBox();
+    await waitFor(() => expect(screen.getByTestId("automation-editor")).toHaveTextContent("Ada"));
+    const gets = (path: string) => mockApi.callsOf("get", path).length;
+    expect([gets("/users"), gets("/tag-groups")]).toEqual([1, 1]);
+  });
+
+  it("says the card type is gone, without a retry prompt, when its choices answer 404", async () => {
+    mockApi.fail("get", /^\/automations\/vocabulary/, 404);
+    renderEditor();
+    expect(await screen.findByText("The card type of this rule does not exist.")).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded. Try again later/)).not.toBeInTheDocument();
+  });
+
+  it("still asks to try again later when its choices fail for any other reason", async () => {
+    mockApi.fail("get", /^\/automations\/vocabulary/, 500);
+    renderEditor();
+    expect(await screen.findByText(/choices for this card type could not be loaded. Try again later/)).toBeInTheDocument();
   });
 
   it("is read-only without the manage permission", async () => {
@@ -260,7 +294,7 @@ describe("RuleEditorPage", () => {
   it("falls back to the page heading for a problem nothing on the page answers to", async () => {
     mockApi.on("get", "/automations/rules/r1", {
       ...RULE,
-      problems: [{ code: "rule_not_object", path: "", params: {} }],
+      problems: [{ code: "rule_not_object", path: "nowhere.at.all", params: {} }],
     });
     const { user } = renderEditor();
     await user.click(await screen.findByRole("button", { name: "The rule is not written correctly." }));

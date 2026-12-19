@@ -102,10 +102,24 @@ describe("ValueInput", () => {
     expect(out()).toBe("true");
   });
 
-  it("sends a date as YYYY-MM-DD", () => {
+  it("sends a date as YYYY-MM-DD once the field is left, through the app's DateField", () => {
     render(<Harness kind="date" />);
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-05-01" } });
+    const field = screen.getByLabelText("Date");
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "2026-05-01" } });
+    expect(out()).toBe('""');
+    fireEvent.blur(field);
     expect(out()).toBe('"2026-05-01"');
+  });
+
+  it("clears a date the same way", () => {
+    render(<Harness kind="date" initial="2026-05-01" />);
+    const field = screen.getByLabelText("Date");
+    expect(field).toHaveValue("2026-05-01");
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.blur(field);
+    expect(out()).toBe('""');
   });
 
   it("picks one option by its name and sends its key", async () => {

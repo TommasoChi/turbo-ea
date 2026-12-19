@@ -27,6 +27,8 @@ const pick = async (page: Page, scope: Page | Locator, label: string, option: st
   await page.getByRole("option", { name: option, exact: true }).click();
 };
 
+/** Stands in for the problem text, so the card's own wording is read from its translation in any language. */
+const PROBLEM_MARK = "\u2063";
 const nameBox = (page: Page) => page.getByRole("textbox", { name: t("automations:editor.name") });
 const conditions = (page: Page) =>
   page.getByRole("group", { name: t("automations:conditions.root"), exact: true });
@@ -158,7 +160,7 @@ test("a rule built from scratch reads as a sentence, saves to its own address, s
       await expect(card.getByRole("switch", { name: t("automations:card.switch", { name: spec.name }) })).not.toBeChecked();
       await expect(card).toContainText(t("automations:trigger.card_updated"));
       await expect(card).toContainText(t("automations:act.create_todo"));
-      await expect(card).not.toContainText(t("automations:card.problem", { problem: "" }).split(":")[0]);
+      await expect(card).not.toContainText(t("automations:card.problem", { problem: PROBLEM_MARK }).split(PROBLEM_MARK)[0].trim());
     });
 
     await test.step("Delete removes it", async () => {

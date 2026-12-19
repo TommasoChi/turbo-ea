@@ -182,6 +182,7 @@
   "list.loadFailed": "تعذّر تحميل القواعد.",
   "list.tryAgain": "أعد المحاولة",
   "card.lastRun": "آخر تشغيل {{when}}",
+  "card.lastRunOutcome": "{{when}} · {{outcome}}",
   "card.neverRun": "لم تُشغَّل مطلقًا",
   "card.moreActions": "إجراءات أخرى",
   "card.problem": "تحتاج إلى انتباه: {{problem}}",

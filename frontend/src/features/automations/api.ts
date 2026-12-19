@@ -3,10 +3,8 @@ import type {
   AutomationJob,
   AutomationJobStarted,
   AutomationProblem,
-  AutomationOverview,
   AutomationRule,
   AutomationRuleDraft,
-  AutomationRun,
   AutomationSettings,
   AutomationVocabulary,
 } from "@/types";
@@ -25,9 +23,7 @@ export function problemsOf(err: unknown): AutomationProblem[] {
 export const vocabularyPath = (type: string) => `${BASE}/vocabulary?type=${encodeURIComponent(type)}`;
 
 export const rulesPath = `${BASE}/rules`;
-export const listRules = () => api.get<AutomationRule[]>(rulesPath);
 export const rulePath = (id: string) => `${BASE}/rules/${id}`;
-export const getRule = (id: string) => api.get<AutomationRule>(rulePath(id));
 export const createRule = (draft: AutomationRuleDraft) =>
   api.post<AutomationRule>(rulesPath, draft);
 export const updateRule = (id: string, draft: AutomationRuleDraft) =>
@@ -45,19 +41,6 @@ export const clearHolds = (id: string) => api.delete<{ cleared: number }>(`${BAS
 export const getJob = (id: string, signal?: AbortSignal) =>
   signal ? api.get<AutomationJob>(`${BASE}/jobs/${id}`, { signal }) : api.get<AutomationJob>(`${BASE}/jobs/${id}`);
 
-export interface RunFilters {
-  rule_id?: string;
-  subject_id?: string;
-  state?: string;
-  limit?: number;
-}
-export function listRuns(filters: RunFilters = {}) {
-  const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(filters)) if (v !== undefined) qs.set(k, String(v));
-  const q = qs.toString();
-  return api.get<AutomationRun[]>(`${BASE}/runs${q ? `?${q}` : ""}`);
-}
-export const getRun = (id: string) => api.get<AutomationRun>(`${BASE}/runs/${id}`);
 /** How many runs the log asks for: the server's own default, newest first; it has no offset. */
 export const RUNS_PAGE = 200;
 /** The runs the log asks for, narrowed by the filters in the address. */
@@ -70,8 +53,6 @@ export const runsPath = (f: { rule?: string; state?: string; card?: string }) =>
 };
 export const batchPath = (id: string) => `/mutation-batches/${id}`;
 
-export const getOverview = () => api.get<AutomationOverview>(`${BASE}/overview`);
 export const getVocabulary = (type: string) => api.get<AutomationVocabulary>(vocabularyPath(type));
 export const settingsPath = `${BASE}/settings`;
-export const getSettings = () => api.get<AutomationSettings>(settingsPath);
 export const saveSettings = (s: AutomationSettings) => api.put<AutomationSettings>(settingsPath, s);

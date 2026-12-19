@@ -182,6 +182,7 @@
   "list.loadFailed": "Die Regeln konnten nicht geladen werden.",
   "list.tryAgain": "Erneut versuchen",
   "card.lastRun": "Letzte Ausführung {{when}}",
+  "card.lastRunOutcome": "{{when}} · {{outcome}}",
   "card.neverRun": "Noch nie ausgeführt",
   "card.moreActions": "Weitere Aktionen",
   "card.problem": "Braucht Aufmerksamkeit: {{problem}}",

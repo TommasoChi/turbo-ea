@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "@/api/client";
+import { ApiError } from "@/api/client";
 import { fetchCardsByIdsLenient } from "@/api/cardsByIds";
+import { fetchUserOptions } from "@/components/UserMultiSelect";
+import { useApiQuery } from "@/hooks/useApiQuery";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useOptionLabel, useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
@@ -213,24 +215,30 @@ const named = (wanted: Set<string>, fetched: Names, phrase: string): Names =>
  * What a rule list needs to word its sentences: the vocabulary of every card type the rules work on,
  * and the names behind the user, tag and card ids they mention. Each id kind is fetched on its own and
  * only when its own ids change; an id nobody can name reads as a neutral phrase, added at render time,
- * never as the id.
+ * never as the id. A page that already queries the tag groups passes its query, so they are not asked for twice.
+ * A card type that no longer exists (the vocabulary answers 404) is `vocabularyMissing`, not a failure to retry.
  */
-export function useSentenceNames(rules: RuleRefs[]) {
+export function useSentenceNames(rules: RuleRefs[], tagGroupsQuery?: { data: TagGroup[] | undefined }) {
   const { t } = useTranslation("automations");
   const [vocabularies, setVocabularies] = useState<Record<string, AutomationVocabulary>>({});
   const [failed, setFailed] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [users, setUsers] = useState<Names>({});
-  const [tags, setTags] = useState<Names>({});
   const [cards, setCards] = useState<Names>({});
 
   const subjectKey = [...new Set(rules.map((r) => r.subject_type))].sort().join("|");
   useAbortableEffect(
     async ({ isCurrent }) => {
       const subjects = subjectKey ? subjectKey.split("|") : [];
-      const loaded = await Promise.all(subjects.map((s) => getVocabulary(s).then((v) => [s, v] as const, () => null)));
+      const errors: unknown[] = [];
+      const loaded = await Promise.all(
+        subjects.map((s) => getVocabulary(s).then((v) => [s, v] as const, (e: unknown) => (errors.push(e), null))),
+      );
       if (!isCurrent()) return;
+      const unknownType = (e: unknown) => e instanceof ApiError && e.status === 404;
       setVocabularies(Object.fromEntries(loaded.filter((e) => e !== null)));
-      setFailed(loaded.some((e) => e === null));
+      setMissing(errors.some(unknownType));
+      setFailed(errors.some((e) => !unknownType(e)));
     },
     [subjectKey],
   );
@@ -240,23 +248,21 @@ export function useSentenceNames(rules: RuleRefs[]) {
     for (const r of rules) collectRefs(r, vocabularies[r.subject_type], out);
     return out;
   }, [rules, vocabularies]);
-  const [userKey, tagKey, cardKey] = [sorted(refs.users), sorted(refs.tags), sorted(refs.cards)];
+  const [userKey, cardKey] = [sorted(refs.users), sorted(refs.cards)];
 
   useAbortableEffect(
-    async ({ isCurrent, signal }) => {
+    async ({ isCurrent }) => {
       if (!refs.users.size) return setUsers({});
-      const list = await api.get<{ id: string; display_name: string }[]>("/users", { signal }).catch(() => []);
+      const list = await fetchUserOptions().catch(() => []);
       if (isCurrent()) setUsers(Object.fromEntries(list.map((u) => [u.id, u.display_name])));
     },
     [userKey],
   );
-  useAbortableEffect(
-    async ({ isCurrent, signal }) => {
-      if (!refs.tags.size) return setTags({});
-      const groups = await api.get<TagGroup[]>("/tag-groups", { signal }).catch(() => []);
-      if (isCurrent()) setTags(Object.fromEntries(groups.flatMap((g) => g.tags).map((tag) => [tag.id, tag.name])));
-    },
-    [tagKey],
+  const ownGroups = useApiQuery<TagGroup[]>(!tagGroupsQuery && refs.tags.size ? "/tag-groups" : null).data;
+  const groups = tagGroupsQuery ? tagGroupsQuery.data : ownGroups;
+  const tags = useMemo(
+    () => Object.fromEntries((groups ?? []).flatMap((g) => g.tags).map((tag) => [tag.id, tag.name])),
+    [groups],
   );
   useAbortableEffect(
     async ({ isCurrent, signal }) => {
@@ -271,5 +277,5 @@ export function useSentenceNames(rules: RuleRefs[]) {
   const tagNames = useMemo(() => named(refs.tags, tags, t("names.tag")), [refs, tags, t]);
   const cardNames = useMemo(() => named(refs.cards, cards, t("names.card")), [refs, cards, t]);
 
-  return { vocabularies, vocabularyFailed: failed, userNames, tagNames, cardNames };
+  return { vocabularies, vocabularyFailed: failed, vocabularyMissing: missing, userNames, tagNames, cardNames };
 }

@@ -20,9 +20,10 @@ import Glyph from "./Glyph";
 import { problemText } from "./problemWords";
 import { outcomeWord, triggerName } from "./runWords";
 
-export type RuleMenuAction = "open" | "run" | "duplicate" | "again" | "delete";
+/** What the menu hands to the page; "open" is a link and never reaches it. */
+export type RuleMenuAction = "run" | "duplicate" | "again" | "delete";
 
-const MENU: { action: RuleMenuAction; icon: string }[] = [
+const MENU: { action: RuleMenuAction | "open"; icon: string }[] = [
   { action: "open", icon: "open_in_new" },
   { action: "run", icon: "play_arrow" },
   { action: "duplicate", icon: "content_copy" },
@@ -51,7 +52,7 @@ function lastRunText(
 ): string {
   if (!rule.last_run_at) return t("card.neverRun");
   const when = t("card.lastRun", { when: formatDateTime(rule.last_run_at) });
-  return rule.last_outcome ? `${when} · ${outcomeWord(t, rule.last_outcome)}` : when;
+  return rule.last_outcome ? t("card.lastRunOutcome", { when, outcome: outcomeWord(t, rule.last_outcome) }) : when;
 }
 
 /** The first thing wrong with a rule, or that its last run failed; nothing when all is well. */
@@ -119,10 +120,15 @@ export default function RuleCard({ rule, sentence, typeLabel, busy, canManage, o
           {items.map(({ action, icon }) => (
             <MenuItem
               key={action}
-              onClick={() => {
-                setAnchor(null);
-                onAction(action, rule);
-              }}
+              // Opening is a link, so middle-click and "open in a new tab" work.
+              {...(action === "open"
+                ? { component: RouterLink, to: `/admin/automations/rules/${rule.id}`, onClick: () => setAnchor(null) }
+                : {
+                    onClick: () => {
+                      setAnchor(null);
+                      onAction(action, rule);
+                    },
+                  })}
             >
               <ListItemIcon>
                 <Glyph icon={icon} size={20} />

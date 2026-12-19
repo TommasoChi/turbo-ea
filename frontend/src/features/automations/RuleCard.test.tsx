@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -73,6 +73,16 @@ describe("RuleCard", () => {
   it("shows the last run with its outcome", () => {
     setup(rule({ last_run_at: "2026-01-02", last_outcome: "done" }));
     expect(screen.getByText("Last run at 2026-01-02 · Done")).toBeInTheDocument();
+  });
+
+  it("opens the rule through a real link, and still closes the menu when it is followed", async () => {
+    const { user, onAction } = setup(rule());
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    const open = within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Open" });
+    expect(open).toHaveAttribute("href", "/admin/automations/rules/r1");
+    expect(onAction).not.toHaveBeenCalled();
+    await user.click(open);
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
   });
 
   it("names an unknown outcome generically", () => {

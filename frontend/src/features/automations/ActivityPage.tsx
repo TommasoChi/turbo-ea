@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { AgGridReact } from "ag-grid-react";
 import type { ColDef } from "ag-grid-community";
@@ -213,7 +213,6 @@ function useAuditBatch() {
 /** The run log: what every rule did to which card, newest first, filtered by rule, outcome and card in the address. */
 export default function ActivityPage() {
   const { t } = useTranslation(["automations", "common"]);
-  const navigate = useNavigate();
   const { user } = useAuthContext();
   const { formatDate, formatDateTime } = useDateFormat();
   const { values, set } = useRunFilters();
@@ -263,11 +262,9 @@ export default function ActivityPage() {
         labelsOf,
         canAudit: hasPermission(user?.permissions, "admin.events"),
         onDetails: setDetail,
-        onCard: (run) => navigate(`/cards/${run.subject_id}`),
-        onRule: (run) => navigate(`/admin/automations/rules/${run.rule_id}`),
         onAudit: openBatch,
       }),
-    [t, formatDate, formatDateTime, labelsOf, user?.permissions, navigate, openBatch],
+    [t, formatDate, formatDateTime, labelsOf, user?.permissions, openBatch],
   );
 
   return (
