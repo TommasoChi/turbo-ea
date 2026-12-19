@@ -40,10 +40,10 @@ By default only the **Admin** role holds them.
 
 Two limits apply to a person who holds `automations.manage` without seeing everything:
 
-- **Hidden cards.** If your role hides some cards from you, you can read rules, test them, turn them off and delete them, but you cannot save a rule or turn one on: a rule runs on every card of its type, including the cards you cannot see.
+- **Hidden cards.** If your role hides some cards from you, you can read rules, test them, turn them off and delete them, but you cannot save a rule, turn one on, let one act again or change the settings: a rule runs on every card of its type, including the cards you cannot see.
 - **Costs.** A condition on a cost field needs the permission to see costs. An action that writes a cost field needs the permission to change costs as well. Without them you can still read such a rule, turn it off or delete it, but you cannot save, test, turn on or run it.
 
-A rule keeps running when its author loses the permission or leaves: the permission decides who may write rules, not whether a stored rule runs.
+A rule keeps running when its author loses the permission or leaves: the permission decides who may write rules, not whether a stored rule runs. The same holds when you later hide cards from a role: the rules its members saved before stay on and keep running on every card. Review those rules when you restrict a role.
 
 A rule can name a specific card, for example the parent to move a card under. When you open a rule that names a card you are not allowed to read, the editor shows **A card you cannot see** in its place, without the card's name. You can leave it as it is or replace it with a card you can read.
 
