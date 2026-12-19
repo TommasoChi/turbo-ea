@@ -221,4 +221,16 @@ describe("PortalPpmPortfolio — first paint and superseded requests", () => {
     await waitFor(() => expect(screen.getByTestId("board")).toHaveAttribute("data-loading", "false"));
     expect(screen.getByTestId("board")).toHaveTextContent("Cloud Move");
   });
+
+  it("encodes a traversal slug before it enters the portfolio path", async () => {
+    renderWithProviders(<PortalPpmPortfolio slug="../../x" portal={portal()} />, {
+      route: "/portal/exec",
+      user: null,
+      routes: [{ path: "/portal/exec" }],
+    });
+    await waitFor(() => expect(publicGet).toHaveBeenCalled());
+    expect(publicGet.mock.calls[0][0]).toBe(
+      "/web-portals/public/..%2F..%2Fx/ppm/portfolio?group_by=Organization",
+    );
+  });
 });

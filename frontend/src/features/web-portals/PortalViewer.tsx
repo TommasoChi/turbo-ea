@@ -383,13 +383,13 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
       try {
         // The gate endpoint is always public: it tells us the access mode and,
         // for SSO, the config needed to start the IdP redirect.
-        const g = await publicGet<PortalGate>(`/web-portals/public/${slug}/gate`);
+        const g = await publicGet<PortalGate>(`/web-portals/public/${encodeURIComponent(slug)}/gate`);
         if (cancelled) return;
         setGate(g);
         try {
           // Works for public portals, and for SSO portals when a valid
           // session cookie is already present.
-          const p = await publicGet<PublicPortal>(`/web-portals/public/${slug}`);
+          const p = await publicGet<PublicPortal>(`/web-portals/public/${encodeURIComponent(slug)}`);
           if (!cancelled) setPortal(p);
         } catch (e) {
           // The visitor has moved on to another portal: never start this
@@ -456,7 +456,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
     if (!slug || !filterRelTypes.length) return;
     relatedTypeKeys(filterRelTypes).forEach((typeKey) => {
       publicGet<{ id: string; name: string }[]>(
-        `/web-portals/public/${slug}/relation-options?type_key=${typeKey}`
+        `/web-portals/public/${encodeURIComponent(slug)}/relation-options?type_key=${typeKey}`
       )
         .then((opts) =>
           setRelationOptions((prev) => ({ ...prev, [typeKey]: opts }))
@@ -534,7 +534,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
             sortDir,
           });
           const data = await publicGet<PortalCardListResponse>(
-            `/web-portals/public/${slug}/cards?${params}`,
+            `/web-portals/public/${encodeURIComponent(slug)}/cards?${params}`,
             // Stryker disable next-line ObjectLiteral: the signal only cancels the request on the wire; the stale-reply guard, which is what the tests pin, is isCurrent()
             { signal },
           );

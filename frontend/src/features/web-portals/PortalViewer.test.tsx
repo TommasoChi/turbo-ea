@@ -161,4 +161,48 @@ describe("PortalViewer detail dialog", () => {
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
+
+  it("encodes a traversal slug before it enters the portal API paths", async () => {
+    publicGet.mockImplementation((path: string) => {
+      if (path.endsWith("/gate")) return Promise.resolve({ access_mode: "public", name: "Initiatives" });
+      if (path.includes("/cards")) return Promise.resolve({ items: [CARD], total: 1, page: 1, page_size: 24 });
+      if (path.includes("/relation-options")) return Promise.resolve([]);
+      return Promise.resolve(
+        portal({
+          relation_types: [
+            {
+              key: "relInitToOrg",
+              label: "involves",
+              reverse_label: "is involved in",
+              source_type_key: "Initiative",
+              target_type_key: "Organization",
+              other_type_key: "Organization",
+              other_type_label: "Organization",
+            },
+          ],
+          card_config: { toggles: { "rel:relInitToOrg": { card: false, detail: true } } },
+        } as Partial<PublicPortal>),
+      );
+    });
+    render(
+      <MemoryRouter initialEntries={["/portal/..%2F..%2Fx"]}>
+        <Routes>
+          <Route path="/portal/:slug" element={<PortalViewer />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(publicGet.mock.calls.some((c) => String(c[0]).includes("/cards?"))).toBe(true),
+    );
+    const paths = publicGet.mock.calls.map((c) => String(c[0]));
+    expect(paths).toContain("/web-portals/public/..%2F..%2Fx/gate");
+    expect(paths).toContain("/web-portals/public/..%2F..%2Fx");
+    expect(paths.some((p) => p.startsWith("/web-portals/public/..%2F..%2Fx/cards?"))).toBe(true);
+    await waitFor(() =>
+      expect(
+        publicGet.mock.calls.map((c) => String(c[0])),
+      ).toContain("/web-portals/public/..%2F..%2Fx/relation-options?type_key=Organization"),
+    );
+    expect(paths.some((p) => p.includes("../"))).toBe(false);
+  });
 });
