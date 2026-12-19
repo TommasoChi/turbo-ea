@@ -32,8 +32,9 @@ interface Props {
  *  tells them apart (see `lib/publicSso.ts`). */
 const RESOURCE_ROUTES: Record<PublicResourceKind, { api: string; view: (s: string) => string }> =
   {
-    portal: { api: "web-portals", view: (slug) => `/portal/${slug}` },
-    diagram: { api: "diagrams", view: (slug) => `/embed/diagram/${slug}` },
+    // The slug comes from the URL's state: encode it wherever it enters a path.
+    portal: { api: "web-portals", view: (slug) => `/portal/${encodeURIComponent(slug)}` },
+    diagram: { api: "diagrams", view: (slug) => `/embed/diagram/${encodeURIComponent(slug)}` },
   };
 
 /**
@@ -116,9 +117,7 @@ export default function SsoCallback({ onSsoCallback }: Props) {
     const { slug, nonce } = state;
     const routes = RESOURCE_ROUTES[state.t];
     const flagKey = `portal_silent_${state.t}_${slug}`;
-    // The slug comes from the URL's state: encode it wherever it enters a path.
-    const safeSlug = encodeURIComponent(slug);
-    const back = () => navigate(routes.view(safeSlug), { replace: true });
+    const back = () => navigate(routes.view(slug), { replace: true });
 
     // A popup opened by an embedded diagram: hand the outcome back to the page
     // that opened us and stop. That page verifies the nonce (it holds it — a
@@ -162,7 +161,7 @@ export default function SsoCallback({ onSsoCallback }: Props) {
 
     // Exchange the code for an account-less portal-session cookie.
     const redirectUri = `${window.location.origin}/auth/callback`;
-    fetch(`/api/v1/${routes.api}/public/${safeSlug}/sso/callback`, {
+    fetch(`/api/v1/${routes.api}/public/${encodeURIComponent(slug)}/sso/callback`, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
@@ -208,9 +207,7 @@ export default function SsoCallback({ onSsoCallback }: Props) {
         <Button
           variant="contained"
           onClick={() =>
-            navigate(RESOURCE_ROUTES[portalDenied.t].view(encodeURIComponent(portalDenied.slug)), {
-              replace: true,
-            })
+            navigate(RESOURCE_ROUTES[portalDenied.t].view(portalDenied.slug), { replace: true })
           }
           sx={{ mt: 2 }}
         >
