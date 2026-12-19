@@ -167,7 +167,11 @@ async def _map_layout_only(access: MapAccess, saved: dict, widget: dict) -> bool
         projected = normalize_widget(_unavailable_map(saved))["config"]
         if config == projected and widget["title"] is None:
             return True
-        if not readable and config == old:
+        if (
+            not readable
+            and config.get("beneath") is not None
+            and normalize_widget(_unavailable_map(widget))["config"] == projected
+        ):
             return True
     if not readable:
         raise DashboardError(403, "places_branch_unavailable")

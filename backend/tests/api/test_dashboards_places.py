@@ -515,8 +515,10 @@ async def test_preserve_private_branch_on_full_patch(client, db, env, stale):
     assert copied.status_code == 201 and PRIVATE not in copied.text
     assert copied.json()["widgets"][1]["map_unavailable"] is True
     widgets[0]["config"]["beneath"] = "Sales"
+    widgets[0]["config"]["size_field"] = "headCount"
     denied = await client.patch(url, json={"widgets": widgets}, headers=headers)
     assert denied.status_code == 403 and PRIVATE not in denied.text
+    widgets[0]["config"].pop("size_field")
     widgets[0]["config"]["beneath"] = PRIVATE
     duplicate = await client.patch(url, json={"widgets": [widgets[0], widgets[0]]}, headers=headers)
     assert duplicate.status_code == 422 and PRIVATE not in duplicate.text
@@ -954,3 +956,50 @@ async def test_map_path_survives_card_disappearing_before_name_projection(
         assert response.json()["detail"] == "places_parent_not_found"
     else:
         assert _summary(response.json()) == [("Berlin", 1, 1)]
+
+
+async def test_hidden_branch_layout_save_does_not_compare_private_path(client, db, env):
+    editor = await _editor(db)
+    created = await _create_map(client, env)
+    original = created["widgets"][0]
+    await _restrict(db, env, editor.role)
+    outcomes = []
+    for incoming in (PRIVATE, "Different / Unreadable branch"):
+        widget = {
+            **original,
+            "config": {**original["config"], "beneath": incoming},
+            "title": "Ignored incoming private title",
+            "layout": {**original["layout"], "y": 8},
+        }
+        response = await client.patch(
+            f"{BASE}/{created['id']}", json={"widgets": [widget]}, headers=auth_headers(editor)
+        )
+        outcomes.append(response.status_code)
+        assert PRIVATE not in response.text
+        stored = await db.get(Dashboard, created["id"], populate_existing=True)
+        assert stored.widgets[0]["config"] == original["config"]
+        assert stored.widgets[0]["title"] == original["title"]
+        assert stored.widgets[0]["layout"]["y"] == 8
+    assert outcomes == [200, 200]
+
+
+@pytest.mark.parametrize("change", ["clear", "type", "public_setting"])
+async def test_hidden_map_rejects_clear_type_and_public_setting_changes(client, db, env, change):
+    editor = await _editor(db)
+    created = await _create_map(client, env)
+    original = created["widgets"][0]
+    await _restrict(db, env, editor.role)
+    widget = {**original, "config": {**original["config"]}}
+    if change == "clear":
+        widget["config"]["beneath"] = None
+    elif change == "type":
+        widget["type"] = "kpi"
+        widget["config"] = {"query": {"card_type": "Organization"}}
+    else:
+        widget["config"]["size_field"] = "headCount"
+    response = await client.patch(
+        f"{BASE}/{created['id']}", json={"widgets": [widget]}, headers=auth_headers(editor)
+    )
+    assert response.status_code == 403, response.text
+    stored = await db.get(Dashboard, created["id"], populate_existing=True)
+    assert stored.widgets == created["widgets"]
