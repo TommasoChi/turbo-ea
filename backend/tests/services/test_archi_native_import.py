@@ -5,11 +5,13 @@ converter against a real Archi export, not just a hand-built fixture."""
 
 from __future__ import annotations
 
+import builtins
 from pathlib import Path
 
 import pytest
 from defusedxml import DTDForbidden
 
+from app.services.archimate import archi_native_import
 from app.services.archimate.archi_native_import import convert_archi_native_to_exchange
 from app.services.archimate.validate import validate_exchange
 
@@ -91,3 +93,42 @@ def test_real_archi_export_converts_to_a_valid_exchange_model():
     assert exchange_xml.count("<element ") == 5
     assert exchange_xml.count("<relationship ") == 6
     assert "<view " in exchange_xml
+
+
+def _run_cli(monkeypatch, *args):
+    monkeypatch.setattr("sys.argv", ["archi_native_import", *args])
+    calls = []
+    real_open = builtins.open
+
+    def spy(*a, **kw):
+        calls.append((a, kw))
+        return real_open(*a, **kw)
+
+    monkeypatch.setattr(archi_native_import, "open", spy, raising=False)
+    archi_native_import._main()
+    return calls
+
+
+def test_cli_converts_a_file_and_opens_both_files_as_utf8(monkeypatch, tmp_path):
+    src = tmp_path / "in.archimate"
+    out = tmp_path / "out.xml"
+    src.write_text(NATIVE_MINI.replace('name="Actor"', 'name="Società"'), encoding="utf-8")
+
+    calls = _run_cli(monkeypatch, str(src), str(out))
+
+    assert calls == [
+        ((str(src),), {"encoding": "utf-8"}),
+        ((str(out), "w"), {"encoding": "utf-8"}),
+    ]
+    written = out.read_bytes().decode("utf-8")
+    assert "Società" in written and validate_exchange(written) == []
+
+
+def test_cli_without_an_output_path_writes_to_stdout(monkeypatch, tmp_path, capsys):
+    src = tmp_path / "in.archimate"
+    src.write_text(NATIVE_MINI, encoding="utf-8")
+
+    calls = _run_cli(monkeypatch, str(src))
+
+    assert calls == [((str(src),), {"encoding": "utf-8"})]
+    assert validate_exchange(capsys.readouterr().out) == []
