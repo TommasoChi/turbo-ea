@@ -600,23 +600,23 @@ class TestValidate:
         assert set(without) == model.RELEASED_ACTIONS - {"assign_stakeholder", "remove_stakeholder"}
         assert "set_field" in without and "stop" in without
 
-    def test_rule_assigns_roles(self):
-        assert model.rule_assigns_roles(
+    def test_role_permission_problems_edges(self):
+        assert model.role_permission_problems(
             {"actions": [{"kind": "set_field"}, {"kind": "assign_stakeholder"}]}
         )
-        assert model.rule_assigns_roles({"actions": [{"kind": "remove_stakeholder"}]})
-        assert not model.rule_assigns_roles({"actions": [{"kind": "set_field"}, "x"]})
-        assert not model.rule_assigns_roles({"actions": [{"kind": ["assign_stakeholder"]}]})
-        assert not model.rule_assigns_roles({"actions": 5})
-        assert not model.rule_assigns_roles({"actions": "assign_stakeholder"})
-        assert not model.rule_assigns_roles({"actions": []})
-        assert not model.rule_assigns_roles({})
-        assert not model.rule_assigns_roles(None)
+        assert model.role_permission_problems({"actions": [{"kind": "remove_stakeholder"}]})
+        assert not model.role_permission_problems({"actions": [{"kind": "set_field"}, "x"]})
+        assert not model.role_permission_problems({"actions": [{"kind": ["assign_stakeholder"]}]})
+        assert not model.role_permission_problems({"actions": 5})
+        assert not model.role_permission_problems({"actions": "assign_stakeholder"})
+        assert not model.role_permission_problems({"actions": []})
+        assert not model.role_permission_problems({})
+        assert not model.role_permission_problems(None)
 
 
 class TestWarnings:
     def test_organization_subject_warns(self):
-        (warning,) = model.rule_warnings(rule(subject_type="Organization"), MM, [])
+        (warning,) = model.rule_warnings(rule(subject_type="Organization"), MM)
         assert warning.as_dict() == {
             "code": "organization_needs_admin",
             "path": "subject_type",
@@ -624,8 +624,8 @@ class TestWarnings:
         }
 
     def test_other_subjects_do_not(self):
-        assert model.rule_warnings(rule(), MM, []) == []
-        assert model.rule_warnings("x", MM, None) == []
+        assert model.rule_warnings(rule(), MM) == []
+        assert model.rule_warnings("x", MM) == []
 
 
 class TestEolFields:

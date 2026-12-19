@@ -27,7 +27,6 @@ from datetime import UTC, datetime
 #: starts (a full reconcile when it is enabled or edited, a release when it is
 #: disabled or deleted).
 KINDS = ("run", "simulate", "maintain")
-STATES = ("running", "done", "failed")
 #: Finished jobs are kept this long so a dialog that polls late still finds
 #: its result, then dropped.
 KEEP_SECONDS = 15 * 60

@@ -665,30 +665,22 @@ def _check_tags(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[P
 
 def _check_relation(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
     rt = _reaches(a["relation_type"], subject_type, mm)
-    here = f"{where}.relation_type"
-    if a["kind"] == "link_relation":
-        problems = (
-            []
-            if rt
-            else [
-                _p(
-                    "relation_not_reaching",
-                    here,
-                    relation_type=a["relation_type"],
-                    subject_type=subject_type,
-                )
-            ]
-        )
-        return problems + _validate_card_ref(a["target"], f"{where}.target")
-    if rt is None:
-        return [
+    not_reaching = (
+        []
+        if rt
+        else [
             _p(
                 "relation_not_reaching",
-                here,
+                f"{where}.relation_type",
                 relation_type=a["relation_type"],
                 subject_type=subject_type,
             )
         ]
+    )
+    if a["kind"] == "link_relation":
+        return not_reaching + _validate_card_ref(a["target"], f"{where}.target")
+    if rt is None:
+        return not_reaching
     other = rt["target"] if rt["source"] == subject_type else rt["source"]
     if a["card_type"] == other:
         return []
@@ -879,9 +871,8 @@ def validate_rule(
     return problems + _validate_options(rule.get("options") or {})
 
 
-def rule_warnings(rule: Any, mm: Metamodel, others: list[dict] | None = None) -> list[Problem]:
-    """Non-blocking warnings, as :class:`Problem` objects. ``others`` are the
-    stored rules, for warnings that compare rules (none yet)."""
+def rule_warnings(rule: Any, mm: Metamodel) -> list[Problem]:
+    """Non-blocking warnings, as :class:`Problem` objects."""
     if isinstance(rule, dict) and rule.get("subject_type") == "Organization":
         return [_p("organization_needs_admin", "subject_type")]
     return []
@@ -1133,15 +1124,6 @@ def cost_use_problems(
         if not can_edit:
             problems.append(_p("cost_edit_required", f"actions[{i}]"))
     return problems
-
-
-def rule_assigns_roles(rule: Any) -> bool:
-    """Does any action in this rule definition hand out a stakeholder role?"""
-    actions = rule.get("actions") if isinstance(rule, dict) else None
-    return any(
-        isinstance(a, dict) and isinstance(a.get("kind"), str) and a["kind"] in ROLE_ACTIONS
-        for a in (actions if isinstance(actions, list) else [])
-    )
 
 
 def action_kinds_available(*, can_grant_roles: bool) -> list[str]:

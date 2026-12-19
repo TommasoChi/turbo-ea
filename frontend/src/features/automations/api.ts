@@ -29,7 +29,7 @@ export const listRules = () => api.get<AutomationRule[]>(rulesPath);
 export const rulePath = (id: string) => `${BASE}/rules/${id}`;
 export const getRule = (id: string) => api.get<AutomationRule>(rulePath(id));
 export const createRule = (draft: AutomationRuleDraft) =>
-  api.post<AutomationRule>(`${BASE}/rules`, draft);
+  api.post<AutomationRule>(rulesPath, draft);
 export const updateRule = (id: string, draft: AutomationRuleDraft) =>
   api.put<AutomationRule>(rulePath(id), draft);
 export const deleteRule = (id: string) => api.delete<void>(rulePath(id));

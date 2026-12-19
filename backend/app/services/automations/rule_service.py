@@ -223,9 +223,10 @@ async def ensure_runnable(row: dict, *, can_grant_roles: bool, costs: CostAccess
     """``row`` itself when the stored rule may be run by the caller and has no problem; the scan
     reads it as it is. A test run passes ``can_grant_roles=True``: it writes nothing. ``costs``
     applies to every run, a test run included: its outcome is an oracle on a cost."""
-    require_role_grant(as_rule(row), can_grant_roles=can_grant_roles)
-    await require_cost_access(as_rule(row), costs)
-    problems, _ = await check(as_rule(row), can_grant_roles=can_grant_roles)
+    rule = as_rule(row)
+    require_role_grant(rule, can_grant_roles=can_grant_roles)
+    await require_cost_access(rule, costs)
+    problems, _ = await check(rule, can_grant_roles=can_grant_roles)
     if problems:
         raise RuleInvalid(problems)
     return row
