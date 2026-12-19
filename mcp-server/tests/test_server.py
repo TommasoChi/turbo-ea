@@ -227,6 +227,12 @@ class TestGrcTools:
             },
         )
 
+    def test_list_risks_names_every_source_type_the_backend_accepts(self):
+        # Mirrors SourceLiteral in backend/app/schemas/risk.py.
+        description = server.mcp._tool_manager._tools["list_risks"].description
+        for value in ("manual", "compliance", "extension", "automation"):
+            assert f"'{value}'" in description
+
     @pytest.mark.asyncio
     async def test_get_risk(self, fake_token):
         patcher, mock = _patched_get({"id": "r-1", "reference": "R-000001"})
