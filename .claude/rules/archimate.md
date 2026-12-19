@@ -5,6 +5,8 @@ paths:
   - "backend/app/api/v1/metamodel.py"
   - "frontend/src/api/enterpriseObjects.ts"
   - "frontend/src/hooks/useArchimateLdvScopes.ts"
+  - "frontend/src/hooks/useArchimateShapeForm*"
+  - "frontend/src/features/admin/metamodel/ArchimateShapeField*"
   - "frontend/src/features/admin/metamodel/LdvMappingDefaultEditor*"
   - "frontend/src/features/reports/*Archimate*"
   - "frontend/src/features/reports/LdvNotationSelect*"
