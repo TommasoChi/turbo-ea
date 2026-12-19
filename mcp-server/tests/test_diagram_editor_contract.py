@@ -311,7 +311,31 @@ async def test_wrong_editor_xml_is_refused_before_any_batch(backend, tool, dry_r
         args["diagram_id"] = "D1"
     result = json.loads(await getattr(server, tool)(**args))
     assert result["error"] == "wrong_xml_format"
+    assert result["message"] == (
+        "exchange_xml requires native ArchiMate 3.2 Exchange XML."
+        if native
+        else "drawio_xml requires Draw.io XML; native Exchange XML is not accepted."
+    )
     assert backend.batches == [] and backend.revisions == []
+
+
+@pytest.mark.asyncio
+async def test_prefixed_canvas_root_is_still_drawio(backend):
+    xml = '<draw:mxGraphModel xmlns:draw="urn:drawio"/>'
+    result = json.loads(await server.create_archimate_diagram("Canvas", xml, "layered"))
+    assert result["error"] == "wrong_xml_format"
+    assert backend.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("xml", ["<!-- no root -->", "<!DOCTYPE mxfile><mxfile/>"])
+async def test_invalid_xml_is_refused_before_any_request(backend, xml):
+    result = json.loads(await server.create_diagram("Invalid", xml, dry_run=False))
+    assert result == {
+        "error": "invalid_xml",
+        "message": "XML must have a valid root and no DOCTYPE.",
+    }
+    assert backend.calls == []
 
 
 @pytest.mark.asyncio
@@ -500,13 +524,59 @@ async def test_protocol_discovery_text_fallback_and_invalid_choices(backend, hos
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["future", None])
+@pytest.mark.parametrize(
+    "current",
+    [{"id": "D1", "kind": "future"}, {"id": "D1", "kind": None}, [{"id": "D1", "kind": "drawio"}]],
+)
 @pytest.mark.parametrize("native", [False, True])
-async def test_unknown_current_kind_cannot_be_updated(backend, kind, native):
-    backend.diagrams["D1"] = {"id": "D1", "kind": kind}
+async def test_unknown_current_kind_cannot_be_updated(backend, current, native):
+    backend.diagrams["D1"] = current
     tool = server.update_archimate_diagram if native else server.update_diagram
     out = await tool("D1", name="Wrong", dry_run=False)
-    assert "Error:" in out and backend.batches == []
+    assert out == "Error: Diagram has an unsupported kind; nothing was changed."
+    assert backend.batches == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "kind,wrong_tool,right_tool",
+    [
+        ("drawio", server.update_archimate_diagram, "update_diagram"),
+        ("archimate", server.update_diagram, "update_archimate_diagram"),
+    ],
+)
+async def test_wrong_editor_redirects_metadata_edits_without_writes(
+    backend, kind, wrong_tool, right_tool
+):
+    backend.diagrams["D1"] = {"id": "D1", "kind": kind}
+    out = await wrong_tool("D1", name="Wrong", dry_run=False)
+    assert out.endswith(f"use {right_tool}.")
+    assert backend.calls == [("GET", "/diagrams/D1", None, {})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dry_run", [True, False])
+async def test_filtered_native_view_refuses_metadata_edits_before_batch(backend, dry_run):
+    backend.diagrams["D1"] = {"id": "D1", "kind": "archimate", "native_access": "filtered"}
+    out = await server.update_archimate_diagram("D1", name="Hidden", dry_run=dry_run)
+    assert out == "Error: Diagram not found"
+    assert backend.calls == [("GET", "/diagrams/D1", None, {})]
+
+
+@pytest.mark.asyncio
+async def test_drawio_metadata_update_replaces_links_and_preserves_canvas(backend):
+    saved = json.loads(
+        await server.create_diagram(
+            "A", DRAWIO_XML, linked_card_ids=[str(uuid.uuid4())], dry_run=False
+        )
+    )
+    await server.update_diagram(
+        saved["id"], description="Reviewed", linked_card_ids=[CARD], dry_run=False
+    )
+    reopened = json.loads(await server.get_diagram(saved["id"]))
+    assert reopened["description"] == "Reviewed"
+    assert reopened["card_ids"] == [CARD]
+    assert reopened["data"] == {"xml": DRAWIO_XML, "notation": "standard"}
 
 
 @pytest.mark.asyncio

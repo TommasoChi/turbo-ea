@@ -263,6 +263,7 @@ class TestGetBytes:
         with pytest.raises(httpx.HTTPStatusError) as caught:
             await TurboEAClient("t").get_bytes("/x", max_bytes=1)
         assert caught.value.response.status_code == 404
+        assert caught.value.response.headers["content-type"] == "application/json"
         assert 'Backend detail: "no such file"' in str(caught.value)
 
     @pytest.mark.parametrize("max_bytes", [1, None])

@@ -1171,7 +1171,10 @@ class TestFileReplacementConsistency:
         assert len(blocks) == 1
         summary = _summary(blocks)
         assert summary["error"] == "unsupported_format"
-        assert "changed" in summary["message"]
+        assert summary["message"] == (
+            "The file's media type changed since it was listed. "
+            "List the files again and retry the read."
+        )
         assert summary["file"]["id"] == FILE
         extract.assert_not_awaited()
         assert len(backend.calls) == 2

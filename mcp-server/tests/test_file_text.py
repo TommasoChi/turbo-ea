@@ -620,6 +620,7 @@ class TestExcel:
         [
             (2, 100, {"sheets": ["Apps", "Data"], "sheets_omitted": 1}),
             (100, 7, {"sheets": ["Apps"], "sheets_omitted": 2}),
+            (100, 8, {"sheets": ["Apps", "Data"], "sheets_omitted": 1}),
             (100, 3, {"sheets": [], "sheets_omitted": 3}),
             (3, 12, {"sheets": ["Apps", "Data", "Last"]}),
         ],

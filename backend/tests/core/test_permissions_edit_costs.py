@@ -18,8 +18,12 @@ def test_card_permission_registry_has_edit_costs():
 
 def test_every_default_role_map_carries_edit_costs_equal_to_card_edit():
     for key, perms in DEFAULT_CARD_PERMISSIONS_BY_ROLE.items():
+        if key == "businessOwner":
+            assert perms == {"card.view": True, "card.approval_status": True}
+            continue
         if key == "costController":
             continue
+        assert set(perms) == ALL_CARD_PERMISSION_KEYS, key
         assert perms["card.edit_costs"] == perms["card.edit"], key
 
 

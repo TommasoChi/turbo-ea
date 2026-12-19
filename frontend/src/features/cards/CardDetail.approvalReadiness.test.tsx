@@ -498,10 +498,10 @@ describe("CardDetail approval actions", () => {
     mockApi.fail("get", "/cards/c1/approval-readiness", status);
     const { user } = renderPage();
     await user.click(await screen.findByText("Draft"));
-    await waitFor(() => expect(readinessCalls()).toHaveLength(1));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This card is no longer available.");
+    expect(readinessCalls()).toHaveLength(1);
     expect(screen.queryByRole("menuitem", { name: /Reject/ })).toBeNull();
     expect(screen.getByText("Draft").closest("[role=button]")).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent("This card is no longer available.");
     expect(mockApi.callsOf("post")).toHaveLength(0);
   });
 

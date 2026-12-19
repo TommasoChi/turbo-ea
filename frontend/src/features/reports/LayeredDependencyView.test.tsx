@@ -189,6 +189,7 @@ it("switches native notation without replacing dragged positions or fitting the 
   await screen.findByRole("button", { name: /PostgreSQL/ });
   const live = (rf as unknown as { __live: { nodes: Node[]; props: ComponentProps<typeof rf.ReactFlow> } }).__live;
   const fit = (rf as unknown as { __fit: ReturnType<typeof vi.fn> }).__fit;
+  await waitFor(() => expect(fit).toHaveBeenCalledWith({ padding: 0.15, duration: 200 }));
   fit.mockClear();
   const bends = () => live.props.edges?.map(e => [e.data?.waypoints, e.data?.centerY, e.data?.anchors]);
   const originalBends = bends();
@@ -578,9 +579,9 @@ describe("LayeredDependencyView create diagram", () => {
     openCreate();
     fireEvent.click(screen.getByRole("button", { name: T.createSubmit }));
     await waitFor(() => expect(location()).toBe("/diagrams/saved/edit"));
-    const line = (xml: string) => new DOMParser().parseFromString(xml, "text/xml")
+    const originalXml = String(created[0].data.xml);
+    const originalEdge = new DOMParser().parseFromString(originalXml, "text/xml")
       .querySelector('object[relationId="saved-edge"]')?.outerHTML;
-    const originalEdge = line(String(created[0].data.xml));
     expect(originalEdge).toContain("turboAccess=Read;");
     detailed.unmount();
 
@@ -599,10 +600,10 @@ describe("LayeredDependencyView create diagram", () => {
     mockApi.on("get", "/diagrams/saved", { id: "saved", ...created[0] });
     render(<MemoryRouter><DiagramViewer diagramId="saved" embedded /></MemoryRouter>);
     await waitFor(() => expect(document.querySelector("iframe")).not.toBeNull());
-    const savedEdgeAfterRemap = line(decodeURIComponent(document.querySelector("iframe")!.src.split("#R")[1]));
+    const savedXmlAfterRemap = decodeURIComponent(document.querySelector("iframe")!.src.split("#R")[1]);
     const inventoryWrites = mockApi.calls.filter(call => call.method !== "get").length;
-    expect([created.length, studioFromAggregate, inventoryWrites, savedEdgeAfterRemap])
-      .toEqual([1, false, 0, originalEdge]);
+    expect([created.length, studioFromAggregate, inventoryWrites, savedXmlAfterRemap])
+      .toEqual([1, false, 0, originalXml]);
   });
 
   it("opens a name prompt pre-filled from the centred card, posting nothing yet", () => {
