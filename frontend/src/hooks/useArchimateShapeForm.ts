@@ -90,12 +90,14 @@ export function useArchimateShapeForm(
   const { user } = useAuthContext();
   const { can } = usePermissions(user);
   const { archimateLoaded, archimateEnabled } = useArchimateEnabled();
-  const visible = archimateLoaded && archimateEnabled && can("admin.metamodel");
+  const drawVisible = archimateLoaded && can("admin.metamodel");
+  const drawEnabled = drawVisible && active;
+  const visible = drawVisible && archimateEnabled;
   const enabled = visible && active;
   const registry = useEnterpriseObjectRegistry(enabled);
   const mapping = useArchimateLdvScopes(enabled);
   const identity = authReadScope(user);
-  const session = JSON.stringify([identity, typeKey, subtypeKey, enabled]);
+  const session = JSON.stringify([identity, typeKey, subtypeKey, enabled, drawEnabled]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draw, setDraw] = useState<{
     session: string;
@@ -124,13 +126,14 @@ export function useArchimateShapeForm(
     subtype: subtypeKey !== null,
     drawValue: drawDraft ? drawDraft.value : storedElement,
     drawChange: (value: string | null) => {
-      if (!enabled) return;
+      if (!drawEnabled) return;
       const original = drawDraft ? drawDraft.original : storedElement;
       setDraw(value === original ? null : { session, original, value });
     },
     drawFields: drawDraft ? { archimate_element: drawDraft.value } : {},
     mappingFields: (key = subtypeKey) => mappingFields(key, choice, drawDraft),
     visible,
+    drawVisible,
     ready,
     options,
     value,

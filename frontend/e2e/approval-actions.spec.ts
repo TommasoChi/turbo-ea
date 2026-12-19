@@ -203,7 +203,7 @@ for (const mode of ["light", "dark"] as const) {
       const dialog = page.getByRole("dialog", { name: t("inventory:massEdit.dialogTitle", { count: 10 }) });
       await dialog.getByRole("combobox").first().click();
       await page.getByRole("option", { name: t("inventory:columns.approvalStatus"), exact: true }).click();
-      await dialog.getByRole("combobox").nth(1).click();
+      await dialog.getByRole("combobox", { name: t("inventory:massEdit.value"), exact: true }).click();
       await page.getByRole("option", { name: t("common:status.approved"), exact: true }).click();
       await expect(dialog.getByRole("status")).toHaveText(t("inventory:massApproval.preview", { selected: 10, eligible: 7, skipped: 3 }));
       const table = dialog.getByRole("table", { name: t("inventory:massApproval.review") });
@@ -271,7 +271,7 @@ for (const mode of ["light", "dark"] as const) {
       const dialog = page.getByRole("dialog", { name: t("inventory:massEdit.dialogTitle", { count: 1 }) });
       await dialog.getByRole("combobox").first().click();
       await page.getByRole("option", { name: t("inventory:columns.approvalStatus"), exact: true }).click();
-      await dialog.getByRole("combobox").nth(1).click();
+      await dialog.getByRole("combobox", { name: t("inventory:massEdit.value"), exact: true }).click();
       await page.getByRole("option", { name: t("common:status.approved"), exact: true }).click();
       await expect(dialog.getByRole("status")).toHaveText(t("inventory:massApproval.preview", { selected: 1, eligible: 0, skipped: 1 }));
       const table = dialog.getByRole("table", { name: t("inventory:massApproval.review") });

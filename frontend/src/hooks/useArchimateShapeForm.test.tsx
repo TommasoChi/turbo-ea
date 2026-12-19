@@ -49,6 +49,29 @@ describe("useArchimateShapeForm", () => {
       Promise.resolve(path.includes("enterprise-objects") ? objects : scopes),
     );
   });
+  it.each([null, "Hardware"])("writes only Draw.io fields with Studio disabled for %s", (subtype) => {
+    eligibility.module = false;
+    vi.mocked(api.get).mockClear();
+    const hook = renderHook(() => useArchimateShapeForm("ITComponent", subtype, true, "device"), { wrapper });
+    expect(hook.result.current.drawVisible).toBe(true);
+    expect(hook.result.current.visible).toBe(false);
+    act(() => hook.result.current.drawChange("node"));
+    act(() => hook.result.current.onChange("Device"));
+    expect(hook.result.current.drawFields).toEqual({ archimate_element: "node" });
+    expect(hook.result.current.mappingFields()).toEqual({ expected_mappings: {
+      "4.0": { [subtype === null ? "type" : "subtype:" + subtype]: { archimate_element: "device" } },
+    } });
+    expect(hook.result.current.choice).toBeUndefined();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+  it.each(["permission", "inactive"])("blocks Draw.io writes without %s", (gate) => {
+    eligibility.module = false;
+    if (gate === "permission") user = makeUser({ role: "member", permissions: {} });
+    const hook = renderHook(() => useArchimateShapeForm("ITComponent", null, gate !== "inactive", "device"), { wrapper });
+    act(() => hook.result.current.drawChange("node"));
+    expect(hook.result.current.drawFields).toEqual({});
+    expect(hook.result.current.mappingFields()).toEqual({});
+  });
   it("keeps both drafts independent of late reads and freezes the original element", async () => {
     let finish!: (value: EnterpriseObject[]) => void;
     vi.mocked(api.get).mockImplementation((path) =>

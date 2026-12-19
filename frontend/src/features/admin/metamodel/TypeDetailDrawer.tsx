@@ -322,10 +322,10 @@ export default function TypeDetailDrawer({
       setHeaderFocus(null);
       return;
     }
-    if (headerMappingDisabled || (headerVersion.version === "3.2" && !headerShape.ready)) return;
+    if (headerMappingDisabled || (headerShape.visible && headerVersion.version === "3.2" && !headerShape.ready)) return;
     headerFocus.focus();
     setHeaderFocus(null);
-  }, [headerFocus, requestSession, open, headerMappingDisabled, headerVersion.version, headerShape.ready]);
+  }, [headerFocus, requestSession, open, headerMappingDisabled, headerVersion.version, headerShape.ready, headerShape.visible]);
 
   if (!cardTypeKey) return null;
 

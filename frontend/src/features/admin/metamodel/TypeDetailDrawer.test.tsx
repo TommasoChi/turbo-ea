@@ -311,6 +311,35 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     mockApi.on("get", "/metamodel/archimate-ldv/scopes?archimate_version=3.2", () => scopes);
     mockApi.on("patch", "/metamodel/types/Application", writeShape);
   });
+  it.each(["type", "new subtype", "subtype"])("saves only Draw.io configuration for %s with Studio disabled", async (tier) => {
+    invalidateArchimateEnabled(false);
+    const { user } = renderDrawer("Application", [mappedType]);
+    let area = within(await screen.findByRole("dialog"));
+    await area.findByRole("combobox", { name: "ArchiMate element" });
+    if (tier === "subtype") {
+      await user.click(screen.getByText("Hardware (Hardware)"));
+      area = within(await screen.findByRole("dialog", { name: /Subtype Template: Hardware$/ }));
+    } else if (tier === "new subtype") {
+      await user.click(screen.getByRole("button", { name: /Add Subtype$/ }));
+      area = within(screen.getByRole("group", { name: /Add Subtype$/ }));
+      await user.type(area.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "SaaS");
+      await user.type(area.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "saas");
+    }
+    expect(area.queryByRole("button", { name: "3.2" })).not.toBeInTheDocument();
+    const picker = area.getByRole("combobox", { name: "ArchiMate element" });
+    await user.type(picker, "Business Actor");
+    await user.click(await screen.findByRole("option", { name: "Business Actor" }));
+    await user.click(area.getByRole("button", { name: tier === "new subtype" ? "Add" : "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    const body = lastPatchBody();
+    if (tier === "type") expect(body).toHaveProperty("archimate_element", "business-actor");
+    else expect(body).toMatchObject({ subtypes: expect.arrayContaining([expect.objectContaining({
+      key: tier === "subtype" ? "Hardware" : "saas", archimate_element: "business-actor",
+    })]) });
+    expect(body).not.toHaveProperty("archimate_shape_choice");
+    expect(Object.keys(body.expected_mappings as Record<string, unknown>)).toEqual(["4.0"]);
+    expect(mockApi.callsOf("get").filter(({path}) => path.includes("enterprise-objects") || path.includes("archimate-ldv"))).toHaveLength(0);
+  });
   it("keeps parent and child previews independent and omits shape metadata on save", async () => {
     const result = renderDrawer("Application", [mappedType]);
     await screen.findByRole("combobox", { name: "ArchiMate shape" });

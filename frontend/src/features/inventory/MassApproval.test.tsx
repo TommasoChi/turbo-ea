@@ -56,7 +56,7 @@ it.each(["ltr", "rtl"] as const)(
         </Dialog>
       </ThemeProvider>,
     );
-    await user.click(screen.getByRole("combobox"));
+    await user.click(screen.getByRole("combobox", { name: i18n.t("inventory:massEdit.value") }));
     await user.click(await screen.findByRole("option", { name: i18n.t("common:status.draft") }));
     const review = await screen.findByRole("region", {
       name: i18n.t("inventory:massApproval.review"),
@@ -64,7 +64,7 @@ it.each(["ltr", "rtl"] as const)(
     expect(within(review).getByRole("table")).toHaveAccessibleName(
       i18n.t("inventory:massApproval.review"),
     );
-    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: i18n.t("inventory:massEdit.value") })).toHaveFocus());
     await user.tab();
     expect(review).toHaveFocus();
     await user.tab();

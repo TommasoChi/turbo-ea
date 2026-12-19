@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Box,
   Button,
@@ -242,6 +242,7 @@ export default function MassApproval({
   onClose,
   onComplete,
 }: Props) {
+  const actionLabelId = useId();
   const { t } = useTranslation("inventory");
   const [action, setAction] = useState<ApprovalAction | "">("");
   const [checked, setChecked] = useState<{ cards: Card[]; action: ApprovalAction; rows: Row[] }>();
@@ -290,8 +291,9 @@ export default function MassApproval({
       <DialogContent>
         {!result && (
           <FormControl fullWidth size="small">
-            <InputLabel>{t("massEdit.value")}</InputLabel>
+            <InputLabel id={actionLabelId}>{t("massEdit.value")}</InputLabel>
             <Select
+              labelId={actionLabelId}
               value={action && actions.includes(action) ? action : ""}
               disabled={loading}
               label={t("massEdit.value")}

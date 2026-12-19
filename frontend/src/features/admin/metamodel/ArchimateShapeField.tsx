@@ -25,10 +25,10 @@ export default function ArchimateShapeField({
   versionState?: ReturnType<typeof useArchimateVersion>;
 }) {
   const { t } = useTranslation("admin");
-  if (!form.visible) return null;
+  if (!form.drawVisible) return null;
   return (
     <Box ref={form.field} sx={{ my: 2 }}>
-      {versionState && (
+      {versionState && form.visible && (
         <ArchimateVersionSelect
           value={versionState.version}
           mode="admin"
@@ -36,8 +36,9 @@ export default function ArchimateShapeField({
           onChange={(next) => versionState.requestVersion(next, false, disabled, () => {})}
         />
       )}
-      {versionState?.confirmation}
-      {versionState?.version === "4.0" ? (
+      {!form.visible && <Typography variant="body2" sx={{ mb: 2 }}>{t("archimate:version.label")} 4.0</Typography>}
+      {form.visible && versionState?.confirmation}
+      {!form.visible || versionState?.version === "4.0" ? (
         <DrawioElementPicker
           value={form.drawValue}
           onChange={form.drawChange}

@@ -246,18 +246,22 @@ describe("MetamodelAdmin — ArchiMate element of a type", () => {
     invalidateArchimateEnabled(true);
     vi.mocked(api.get).mockImplementation(serveNativeTypeCreate);
   });
-  it("keeps two profiles and labels on create", async () => {
+  it.each([true, false])("keeps Draw.io configuration on create with Studio %s", async (studio) => {
+    invalidateArchimateEnabled(studio);
     const user = userEvent.setup();
     renderMetamodel();
     await user.click(screen.getByRole("button", { name: /New Type/i }));
     const dialog = within(await screen.findByRole("dialog"));
-    const field = await dialog.findByRole("combobox", { name: "ArchiMate shape" });
-    await waitFor(() => expect(field).toBeEnabled());
-    await user.type(field, "data obj");
-    await user.click(await screen.findByRole("option", { name: "Data Object" }));
+    if (studio) {
+      const field = await dialog.findByRole("combobox", { name: "ArchiMate shape" });
+      await waitFor(() => expect(field).toBeEnabled());
+      await user.type(field, "data obj");
+      await user.click(await screen.findByRole("option", { name: "Data Object" }));
+    }
     await user.type(dialog.getByTestId("key-input"), "widget");
     await user.type(dialog.getByRole("textbox", { name: "Name" }), "Widget");
-    await user.click(await dialog.findByRole("button", { name: "4.0" }));
+    if (studio) await user.click(await dialog.findByRole("button", { name: "4.0" }));
+    else expect(dialog.queryByRole("button", { name: "3.2" })).not.toBeInTheDocument();
     const element = await dialog.findByRole("combobox", { name: "ArchiMate element" });
     await user.type(element, "data obj");
     await user.click(await screen.findByRole("option", { name: "Data Object" }));
@@ -269,10 +273,15 @@ describe("MetamodelAdmin — ArchiMate element of a type", () => {
     const body = vi.mocked(api.post).mock.calls[0][1];
     expect(body).toMatchObject({ key: "widget", label: "Widget" });
     expect(body).toMatchObject({
-      archimate_shape_choice: { element_key: "DataObject" },
+
       archimate_element: "data-object",
     });
     expect(body).not.toHaveProperty("expected_mappings");
+    if (studio) expect(body).toHaveProperty("archimate_shape_choice.element_key", "DataObject");
+    else {
+      expect(body).not.toHaveProperty("archimate_shape_choice");
+      expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.includes("enterprise-objects") || path.includes("archimate-ldv"))).toHaveLength(0);
+    }
   });
   it("posts the native choice with the new type in one command", async () => {
     const user = userEvent.setup();

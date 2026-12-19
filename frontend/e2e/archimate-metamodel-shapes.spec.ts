@@ -1084,3 +1084,65 @@ test("relation mapping preserves native Access direction and saves independent D
     }
   }
 });
+
+
+test("metamodel administrator saves Draw.io 4.0 type and subtype shapes while Studio 3.2 is off", async ({ page, request }, info) => {
+  requireDisposableStack();
+  test.setTimeout(120_000);
+  const key = `E2eStudioOff${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+  const name = `E2E Studio off ${key}`;
+  const childLabel = "Studio off child";
+  const nativeReads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "GET" && ["/api/v1/metamodel/enterprise-objects", "/api/v1/metamodel/archimate-ldv/scopes"].includes(path)) nativeReads.push(path);
+  });
+  await page.route("**/api/v1/settings/bootstrap", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), archimate_enabled: false } });
+  });
+  await page.route("**/api/v1/settings/archimate-enabled", (route) => route.fulfill({ json: { enabled: false } }));
+  const calls = typeWrites(page, key);
+  await json(await request.post("/api/v1/metamodel/types", {
+    data: { key, label: name, subtypes: [{ key: "child", label: childLabel }] },
+  }));
+  const open = async () => {
+    await gotoApp(page, "/admin/metamodel");
+    await page.getByRole("paragraph").filter({ hasText: new RegExp(`^${name}$`) }).click();
+    return page.getByRole("dialog");
+  };
+  const onlyDrawio = async (form: Locator) => {
+    await expect(form.getByRole("combobox", exact(shapeLabel()))).toHaveCount(0);
+    await expect(profile(form, "3.2")).toHaveCount(0);
+    await expect(form.getByRole("combobox", exact(drawShapeLabel()))).toBeEnabled();
+  };
+  try {
+    let drawer = await open();
+    await onlyDrawio(drawer);
+    await choose(page, drawer, drawShapeName("data-object"), drawShapeLabel());
+    await save(page, drawer, key);
+    expect(calls.at(-1)?.body).toMatchObject({ archimate_element: "data-object", expected_mappings: { "4.0": expect.any(Object) } });
+    expect(calls.at(-1)?.body).not.toHaveProperty("archimate_shape_choice");
+    drawer = await open();
+    await onlyDrawio(drawer);
+    await expect(drawer.getByRole("combobox", exact(drawShapeLabel()))).toHaveValue(drawShapeName("data-object"));
+    await captureProfile(page, info, "studio-off-type-drawio-4-persisted", drawer);
+    await drawer.getByRole("button", { name: new RegExp(`${childLabel} \\(`) }).click();
+    let child = page.getByRole("dialog", exact(t("admin:metamodel.typeDrawer.subtypeTemplate", { name: childLabel })));
+    await onlyDrawio(child);
+    await choose(page, child, drawShapeName("application-component"), drawShapeLabel());
+    await save(page, child, key);
+    await expect(child).toBeHidden();
+    expect(calls.at(-1)?.body).toMatchObject({ subtypes: [expect.objectContaining({ key: "child", archimate_element: "application-component" })], expected_mappings: { "4.0": expect.any(Object) } });
+    expect(calls.at(-1)?.body).not.toHaveProperty("archimate_shape_choice");
+    drawer = await open();
+    await drawer.getByRole("button", { name: new RegExp(`${childLabel} \\(`) }).click();
+    child = page.getByRole("dialog", exact(t("admin:metamodel.typeDrawer.subtypeTemplate", { name: childLabel })));
+    await onlyDrawio(child);
+    await expect(child.getByRole("combobox", exact(drawShapeLabel()))).toHaveValue(drawShapeName("application-component"));
+    await captureProfile(page, info, "studio-off-subtype-drawio-4-persisted", child);
+    expect(nativeReads).toEqual([]);
+  } finally {
+    expect((await request.delete(`/api/v1/metamodel/types/${key}?delete_cards=true`)).ok()).toBeTruthy();
+  }
+});
