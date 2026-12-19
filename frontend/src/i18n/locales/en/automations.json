@@ -258,7 +258,7 @@
   "problems.name_too_long": "The name is longer than {{max}} characters.",
   "problems.cron_required": "Set the schedule.",
   "problems.too_many_members": "A group holds at most {{max}} conditions.",
-  "problems.read_scope_restricted": "Some cards are hidden from you, and a rule runs on every card of its type, so you cannot save it or turn it on.",
+  "problems.read_scope_restricted": "Some cards are hidden from you, and a rule runs on every card of its type, so you are not allowed to do this.",
   "problems.cost_view_required": "This uses a cost field, and you are not allowed to see costs.",
   "problems.cost_edit_required": "This action changes a cost field, and you are not allowed to change costs.",
   "problems.group_too_deep": "Groups can be nested {{max}} levels deep at most.",

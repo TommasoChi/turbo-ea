@@ -258,7 +258,7 @@
   "problems.name_too_long": "O nome tem mais de {{max}} caracteres.",
   "problems.cron_required": "Defina o agendamento.",
   "problems.too_many_members": "Um grupo tem no máximo {{max}} condições.",
-  "problems.read_scope_restricted": "Alguns cartões estão ocultos para si, e uma regra é executada em todos os cartões do seu tipo, pelo que não pode guardá-la nem ativá-la.",
+  "problems.read_scope_restricted": "Alguns cartões estão ocultos para si, e uma regra é executada em todos os cartões do seu tipo, pelo que não tem permissão para fazer isto.",
   "problems.cost_view_required": "Isto usa um campo de custo, e não tem permissão para ver os custos.",
   "problems.cost_edit_required": "Esta ação altera um campo de custo, e não tem permissão para alterar os custos.",
   "problems.group_too_deep": "Os grupos podem ser aninhados até {{max}} níveis no máximo.",

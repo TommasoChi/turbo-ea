@@ -420,6 +420,16 @@ describe("RulesPage", () => {
     expect(await screen.findByText("The rule will act again on 1 card.")).toBeInTheDocument();
   });
 
+  it("words a Let it act again refused because some cards are hidden from the caller", async () => {
+    const { user } = renderPage();
+    await screen.findByText("Owner check");
+    mockApi.fail("delete", "/automations/rules/a/holds", 422, { problems: [{ code: "read_scope_restricted", path: "", params: {} }] });
+    await user.click(within(cards()[0]).getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Let it act again" }));
+    await user.click(await screen.findByRole("button", { name: "Let it act again" }));
+    expect(await screen.findByText(/you are not allowed to do this/)).toBeInTheDocument();
+  });
+
   it("leaves a viewer a read-only list: switch disabled, menu with Open only", async () => {
     const { user } = renderPage("/admin/automations", "automations.view");
     await screen.findByText("Owner check");

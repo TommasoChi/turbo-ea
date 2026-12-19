@@ -258,7 +258,7 @@
   "problems.name_too_long": "El nombre tiene más de {{max}} caracteres.",
   "problems.cron_required": "Indique la programación.",
   "problems.too_many_members": "Un grupo admite como máximo {{max}} condiciones.",
-  "problems.read_scope_restricted": "Algunas fichas están ocultas para usted, y una regla se ejecuta en todas las fichas de su tipo, por lo que no puede guardarla ni activarla.",
+  "problems.read_scope_restricted": "Algunas fichas están ocultas para usted, y una regla se ejecuta en todas las fichas de su tipo, por lo que no tiene permiso para hacer esto.",
   "problems.cost_view_required": "Esto usa un campo de coste, y no tiene permiso para ver los costes.",
   "problems.cost_edit_required": "Esta acción cambia un campo de coste, y no tiene permiso para cambiar los costes.",
   "problems.group_too_deep": "Los grupos pueden anidarse como máximo {{max}} niveles.",

@@ -258,7 +258,7 @@
   "problems.name_too_long": "Der Name ist länger als {{max}} Zeichen.",
   "problems.cron_required": "Legen Sie den Zeitplan fest.",
   "problems.too_many_members": "Eine Gruppe enthält höchstens {{max}} Bedingungen.",
-  "problems.read_scope_restricted": "Einige Karten sind für Sie ausgeblendet, und eine Regel läuft auf jeder Karte ihres Typs. Deshalb können Sie sie weder speichern noch einschalten.",
+  "problems.read_scope_restricted": "Einige Karten sind für Sie ausgeblendet, und eine Regel läuft auf jeder Karte ihres Typs. Deshalb ist Ihnen das nicht erlaubt.",
   "problems.cost_view_required": "Hier wird ein Kostenfeld verwendet, und Sie dürfen Kosten nicht sehen.",
   "problems.cost_edit_required": "Diese Aktion ändert ein Kostenfeld, und Sie dürfen Kosten nicht ändern.",
   "problems.group_too_deep": "Gruppen dürfen höchstens {{max}} Ebenen tief verschachtelt sein.",

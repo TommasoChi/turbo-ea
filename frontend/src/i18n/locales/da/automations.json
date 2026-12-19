@@ -258,7 +258,7 @@
   "problems.name_too_long": "Navnet er længere end {{max}} tegn.",
   "problems.cron_required": "Angiv tidsplanen.",
   "problems.too_many_members": "En gruppe har højst {{max}} betingelser.",
-  "problems.read_scope_restricted": "Nogle kort er skjult for dig, og en regel kører på alle kort af sin type, så du kan hverken gemme den eller slå den til.",
+  "problems.read_scope_restricted": "Nogle kort er skjult for dig, og en regel kører på alle kort af sin type, så det har du ikke tilladelse til.",
   "problems.cost_view_required": "Her bruges et omkostningsfelt, og du har ikke tilladelse til at se omkostninger.",
   "problems.cost_edit_required": "Denne handling ændrer et omkostningsfelt, og du har ikke tilladelse til at ændre omkostninger.",
   "problems.group_too_deep": "Grupper kan højst indlejres {{max}} niveauer dybt.",

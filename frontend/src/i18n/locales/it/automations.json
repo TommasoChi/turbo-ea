@@ -258,7 +258,7 @@
   "problems.name_too_long": "Il nome supera {{max}} caratteri.",
   "problems.cron_required": "Imposta la pianificazione.",
   "problems.too_many_members": "Un gruppo contiene al massimo {{max}} condizioni.",
-  "problems.read_scope_restricted": "Alcune schede ti sono nascoste, e una regola agisce su tutte le schede del suo tipo: per questo non puoi salvarla né attivarla.",
+  "problems.read_scope_restricted": "Alcune schede ti sono nascoste, e una regola agisce su tutte le schede del suo tipo: per questo non puoi farlo.",
   "problems.cost_view_required": "Qui si usa un campo di costo, e non puoi vedere i costi.",
   "problems.cost_edit_required": "Questa azione modifica un campo di costo, e non puoi modificare i costi.",
   "problems.group_too_deep": "I gruppi possono essere annidati al massimo su {{max}} livelli.",

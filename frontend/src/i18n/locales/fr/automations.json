@@ -258,7 +258,7 @@
   "problems.name_too_long": "Le nom dépasse {{max}} caractères.",
   "problems.cron_required": "Définissez le planning.",
   "problems.too_many_members": "Un groupe contient au plus {{max}} conditions.",
-  "problems.read_scope_restricted": "Certaines fiches vous sont masquées, et une règle s'exécute sur toutes les fiches de son type : vous ne pouvez donc ni l'enregistrer ni l'activer.",
+  "problems.read_scope_restricted": "Certaines fiches vous sont masquées, et une règle s'exécute sur toutes les fiches de son type : vous n'êtes donc pas autorisé à faire cela.",
   "problems.cost_view_required": "Ceci utilise un champ de coût, et vous n'êtes pas autorisé à voir les coûts.",
   "problems.cost_edit_required": "Cette action modifie un champ de coût, et vous n'êtes pas autorisé à modifier les coûts.",
   "problems.group_too_deep": "Les groupes peuvent être imbriqués sur {{max}} niveaux au maximum.",

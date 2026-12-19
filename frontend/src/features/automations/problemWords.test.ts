@@ -38,7 +38,7 @@ describe("problemText: the refusals a person's role causes", () => {
   const t = i18n.getFixedT("en", "automations") as never;
 
   it.each([
-    ["read_scope_restricted", "", "Some cards are hidden from you, and a rule runs on every card of its type, so you cannot save it or turn it on."],
+    ["read_scope_restricted", "", "Some cards are hidden from you, and a rule runs on every card of its type, so you are not allowed to do this."],
     ["cost_view_required", "actions[0]", "This uses a cost field, and you are not allowed to see costs."],
     ["cost_edit_required", "actions[0]", "This action changes a cost field, and you are not allowed to change costs."],
   ])("words %s in its own sentence", (code, path, text) => {

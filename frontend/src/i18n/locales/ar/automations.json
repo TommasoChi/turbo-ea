@@ -258,7 +258,7 @@
   "problems.name_too_long": "الاسم أطول من {{max}} حرفًا.",
   "problems.cron_required": "حدّد الجدول الزمني.",
   "problems.too_many_members": "تحتوي المجموعة على {{max}} شروط كحد أقصى.",
-  "problems.read_scope_restricted": "بعض البطاقات مخفية عنك، والقاعدة تعمل على كل بطاقات نوعها، لذلك لا يمكنك حفظها ولا تشغيلها.",
+  "problems.read_scope_restricted": "بعض البطاقات مخفية عنك، والقاعدة تعمل على كل بطاقات نوعها، لذلك لا يُسمح لك بهذا.",
   "problems.cost_view_required": "يُستخدم هنا حقل تكلفة، وليست لديك صلاحية عرض التكاليف.",
   "problems.cost_edit_required": "يغيّر هذا الإجراء حقل تكلفة، وليست لديك صلاحية تغيير التكاليف.",
   "problems.group_too_deep": "يمكن تداخل المجموعات حتى {{max}} مستويات كحد أقصى.",

@@ -114,6 +114,15 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("Add at least one action.")).toBeInTheDocument();
   });
 
+  it("words the refusal of a reader who cannot see every card, with no field to point at", async () => {
+    mockApi.fail("put", PATH, 422, { problems: [{ code: "read_scope_restricted", path: "", params: {} }] });
+    const { user } = renderWithProviders(<SettingsPage />);
+    await limit();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Some cards are hidden from you, and a rule runs on every card of its type, so you are not allowed to do this.")).toBeInTheDocument();
+    expect(screen.queryByText("Settings saved.")).toBeNull();
+  });
+
   it("says the settings could not be loaded", async () => {
     mockApi.fail("get", PATH, 500);
     renderWithProviders(<SettingsPage />);

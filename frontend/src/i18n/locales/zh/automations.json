@@ -258,7 +258,7 @@
   "problems.name_too_long": "名称超过{{max}}个字符。",
   "problems.cron_required": "请设置计划。",
   "problems.too_many_members": "一个分组最多包含{{max}}个条件。",
-  "problems.read_scope_restricted": "部分卡片对您隐藏，而规则会在其类型的所有卡片上运行，因此您无法保存或开启此规则。",
+  "problems.read_scope_restricted": "部分卡片对您隐藏，而规则会在其类型的所有卡片上运行，因此您无权执行此操作。",
   "problems.cost_view_required": "此处使用了成本字段，而您无权查看成本。",
   "problems.cost_edit_required": "此操作会更改成本字段，而您无权更改成本。",
   "problems.group_too_deep": "分组最多只能嵌套{{max}}层。",
