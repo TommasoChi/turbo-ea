@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -61,6 +62,13 @@ def _todo_to_dict(t: Todo, read_scope: CardReadScope | None = None) -> dict:
     }
 
 
+async def _todo_read_scope(db: AsyncSession, user: User, todos: Sequence[Todo]) -> CardReadScope:
+    scope = await CardReadScope.load(db, user)
+    return await scope.with_candidate_grants(
+        db, (t.card.id for t in todos if t.card is not None), mode="module"
+    )
+
+
 @router.get("/todos")
 async def list_all_todos(
     db: AsyncSession = Depends(get_db),
@@ -96,10 +104,7 @@ async def list_all_todos(
     q = q.options(selectinload(Todo.card), selectinload(Todo.assignee), selectinload(Todo.creator))
     result = await db.execute(q)
     todos = result.scalars().all()
-    read_scope = await CardReadScope.load(db, user)
-    read_scope = await read_scope.with_candidate_grants(
-        db, (todo.card.id for todo in todos if todo.card is not None), mode="module"
-    )
+    read_scope = await _todo_read_scope(db, user, todos)
     return [_todo_to_dict(todo, read_scope) for todo in todos]
 
 
@@ -218,7 +223,7 @@ async def update_todo(
         .execution_options(populate_existing=True)
     )
     todo = result.scalar_one()
-    return _todo_to_dict(todo)
+    return _todo_to_dict(todo, await _todo_read_scope(db, user, [todo]))
 
 
 @router.post("/todos/{todo_id}/promote")
@@ -259,7 +264,7 @@ async def promote_todo(
         .execution_options(populate_existing=True)
     )
     todo = result.scalar_one()
-    return _todo_to_dict(todo)
+    return _todo_to_dict(todo, await _todo_read_scope(db, user, [todo]))
 
 
 @router.delete("/todos/{todo_id}", status_code=204)

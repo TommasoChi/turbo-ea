@@ -303,7 +303,7 @@ async def test_unlink_risk_card(db):
 def owner_synced(monkeypatch):
     calls = []
 
-    async def fake(db, risk, *, actor_id, previous_owner):
+    async def fake(db, risk, *, actor_id, previous_owner, deferred_notifications=None):
         calls.append({"risk": risk.id, "actor_id": actor_id, "previous_owner": previous_owner})
 
     monkeypatch.setattr(risk_service, "sync_owner_todo", fake)

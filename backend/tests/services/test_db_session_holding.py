@@ -466,6 +466,7 @@ def _calls_outside_async_with(source: str, name: str) -> list[bool]:
     return outside
 
 
+@pytest.mark.source_scan
 def test_automation_write_sends_notifications_after_its_session_closed():
     """A card update and a to-do both collect their notices (``pending``) inside
     the write session; ``_write`` hands them to ``_deliver`` only after the

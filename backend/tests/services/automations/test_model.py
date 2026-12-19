@@ -663,6 +663,7 @@ class TestProblem:
         p = model.Problem("name_required", "name", {})
         assert p.as_dict() == {"code": "name_required", "path": "name", "params": {}}
 
+    @pytest.mark.source_scan
     def test_every_problem_the_validator_can_return_is_in_problem_codes(self):
         used = set(re.findall(r'\b_p\(\s*"([a-z_]+)"', inspect.getsource(model)))
         assert used == set(model.PROBLEM_CODES)
