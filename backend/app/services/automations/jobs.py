@@ -15,18 +15,13 @@ happened to the dialog. Pure stdlib.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-#: ``maintain`` is the background pass a lifecycle inheritance rule's save
-#: starts (a full reconcile when it is enabled or edited, a release when it is
-#: disabled or deleted).
-KINDS = ("run", "simulate", "maintain")
+KINDS = ("run", "simulate")
 #: Finished jobs are kept this long so a dialog that polls late still finds
 #: its result, then dropped.
 KEEP_SECONDS = 15 * 60
@@ -36,20 +31,11 @@ MAX_JOBS = 200
 
 class JobBusy(Exception):  # noqa: N818 - the name later callers and tests use
     """The rule already has a running job; ``job_id`` names it so the UI
-    can attach to that run instead of starting a second one — but only when
-    it is the same work (:attr:`same_definition`)."""
+    can attach to that run instead of starting a second one."""
 
-    def __init__(self, job_id: str, *, same_definition: bool = True) -> None:
+    def __init__(self, job_id: str) -> None:
         super().__init__("this rule is already running")
         self.job_id = job_id
-        self.same_definition = same_definition
-
-
-def fingerprint(definition: object) -> str:
-    """A stable digest of a (normalised) rule definition: two simulate
-    requests for the same slot are the same work only when it matches."""
-    raw = json.dumps(definition, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def _iso(ts: float | None) -> str | None:
@@ -70,8 +56,6 @@ class Job:
     #: What "one job at a time" is keyed on — the rule id, or for a rule
     #: that was never saved the person simulating it (``draft:<user id>``).
     slot: str = ""
-    #: :func:`fingerprint` of the definition the job works on.
-    definition_key: str | None = None
     #: Who started it: the only person its result is shown to.
     owner: str | None = None
 
@@ -100,26 +84,23 @@ class Registry:
         kind: str,
         *,
         slot: str | None = None,
-        definition_key: str | None = None,
         owner: str | None = None,
     ) -> Job:
         """Start a job for ``rule_id``. One job runs per ``slot`` (the rule id
-        unless given): a second start raises :class:`JobBusy`, which says
-        whether the running job works on the same definition."""
+        unless given): a second start raises :class:`JobBusy`."""
         if kind not in KINDS:
             raise ValueError(f"unknown job kind {kind!r}")
         self.prune()
         key = slot or rule_id
         for job in self._jobs.values():
             if job.slot == key and job.state == "running":
-                raise JobBusy(job.id, same_definition=job.definition_key == definition_key)
+                raise JobBusy(job.id)
         job = Job(
             id=str(uuid.uuid4()),
             rule_id=rule_id,
             kind=kind,
             started_at=self._now(),
             slot=key,
-            definition_key=definition_key,
             owner=owner,
         )
         self._jobs[job.id] = job

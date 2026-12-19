@@ -541,7 +541,7 @@ async def put_settings(
         rule_service.require_full_read_scope(scope)
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
-    before = await automation_settings.load()
+    before = await automation_settings.load(db)
     try:
         after = await automation_settings.save(
             {

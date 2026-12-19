@@ -36,7 +36,6 @@ def reserve(rule: dict, *, kind: str, slot: str, owner: str | None, rule_id: str
         rule_id,
         kind,
         slot=slot,
-        definition_key=jobs.fingerprint(rule.get("definition")),
         owner=owner,
     )
 

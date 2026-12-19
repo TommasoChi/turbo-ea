@@ -14,7 +14,6 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
 from app.models.card import Card
 from app.services.automations import actions, engine, gateway, model, repository, rule_service
@@ -253,13 +252,7 @@ async def _add_runs(db: AsyncSession, rules: dict[int, dict]) -> int:
     for rule_index, (finished, state) in latest.items():
         # What a real run leaves on its rule: the outcome now, at the time the run ended.
         rule_id = rules[rule_index]["id"]
-        await repository.stamp_rule_outcome(db, rule_id, state)
-        await db.execute(
-            update(AutomationRule)
-            .where(AutomationRule.id == uuid.UUID(rule_id))
-            .values(last_run_at=finished, updated_at=AutomationRule.updated_at)
-            .execution_options(synchronize_session=False)
-        )
+        await repository.stamp_rule_outcome(db, rule_id, state, at=finished)
     return count
 
 

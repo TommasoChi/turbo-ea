@@ -53,9 +53,12 @@ def _build(stored: Mapping[str, Any]) -> AutomationSettings:
     )
 
 
-async def load() -> AutomationSettings:
-    async with async_session() as db:
+async def load(db: AsyncSession | None = None) -> AutomationSettings:
+    """The settings; reads through ``db`` when given, else in a short session of its own."""
+    if db is not None:
         return _build(await general_settings.get_keys(db, [_key(n) for n in NAMES]))
+    async with async_session() as own:
+        return _build(await general_settings.get_keys(own, [_key(n) for n in NAMES]))
 
 
 async def _store(db: AsyncSession, values: Mapping[str, Any]) -> AutomationSettings:

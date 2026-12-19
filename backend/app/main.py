@@ -1469,7 +1469,7 @@ async def lifespan(app: FastAPI):
     for automations_task in (automations_intake_task, automations_tick_task):
         try:
             await automations_task
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # NOSONAR
             pass
     calculation_sweep_task.cancel()
     try:

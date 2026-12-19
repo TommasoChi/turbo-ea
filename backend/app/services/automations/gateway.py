@@ -1396,7 +1396,6 @@ async def update_risk(
     description: str | None = None,
     owner_id: str | None = None,
     target_resolution_date: str | None = None,
-    add_card_ids: Sequence[str] = (),
     dry_run: bool,
 ) -> RiskData:
     """Keep a risk a rule raised current. Never a status; ``None`` leaves a field.
@@ -1415,12 +1414,8 @@ async def update_risk(
         if risk.source_type != "automation":
             raise Refused("not_automation_risk", "A rule may only update a risk it raised")
         owner = await _active_user(db, owner_id) if owner_id is not None else None
-        wanted = await _active_cards(db, add_card_ids)
         existing = await risk_service.linked_card_ids(db, risk.id)
-        new_links = [c for c in wanted if c not in existing]
-        preview = _risk_preview(
-            risk, [*existing, *new_links], clean_title, description, owner, target
-        )
+        preview = _risk_preview(risk, existing, clean_title, description, owner, target)
         current = _risk_data(risk, existing)
         if dry_run:
             if preview != current:
@@ -1432,7 +1427,6 @@ async def update_risk(
         before = risk_service.risk_snapshot(risk)
         _apply_risk_edits(risk, clean_title, description, owner, target)
         await db.flush()
-        await risk_service.link_cards(db, risk.id, new_links)
         await risk_service.sync_owner_todo(
             db,
             risk,
@@ -1440,28 +1434,20 @@ async def update_risk(
             previous_owner=previous_owner,
             deferred_notifications=pending,
         )
-        linked = await risk_service.linked_card_ids(db, risk.id)
         changes = risk_service.risk_changes(before, risk)
-        audited = bool(new_links)
-        if new_links:
-            await risk_service.publish_risk_event(db, risk, "risk.added", new_links, actor_id=None)
-        if changes:
-            # A risk whose links are all new tells its change to those links; a cardless
-            # risk has nobody to tell (as in PATCH /risks), so it leaves nothing to audit.
-            audience = existing or linked
+        # A cardless risk has nobody to tell (as in PATCH /risks), so it leaves nothing to audit.
+        if changes and existing:
             await risk_service.publish_risk_event(
                 db,
                 risk,
                 "risk.updated",
-                audience,
+                existing,
                 actor_id=None,
                 extra={"fields": sorted(changes), "changes": changes},
             )
-            audited = audited or bool(audience)
-        if audited:
             _wrote()
         await db.refresh(risk)
-        return _risk_data(risk, linked)
+        return _risk_data(risk, existing)
 
     return await _write(op, dry_run=dry_run)
 

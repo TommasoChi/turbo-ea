@@ -204,9 +204,7 @@ async def _dry_run_everything(db, sent):
         await gateway.create_risk(
             title="x", card_ids=[cid], owner_id=uid, fire_key=key, dry_run=True
         )
-        await gateway.update_risk(
-            risk.id, title="Y", owner_id=uid, add_card_ids=[cid], dry_run=True
-        )
+        await gateway.update_risk(risk.id, title="Y", owner_id=uid, dry_run=True)
         await gateway.create_decision(
             title="x", context=None, linked_card_ids=[cid], fire_key=key, dry_run=True
         )
@@ -724,7 +722,6 @@ async def _risk(db):
 
 async def test_update_risk_changes_every_field_and_never_the_status(db, env, delivered):
     card, risk = await _risk(db)
-    other = await create_card(db, name="Other")
     owner = await create_user(db, role="admin")
     async with gateway.batch(RULE, label="t"):
         out = await gateway.update_risk(
@@ -733,7 +730,6 @@ async def test_update_risk_changes_every_field_and_never_the_status(db, env, del
             description="new text",
             owner_id=str(owner.id),
             target_resolution_date="2031-02-03",
-            add_card_ids=[str(other.id), str(card.id)],
             dry_run=False,
         )
         with pytest.raises(TypeError):
@@ -741,7 +737,7 @@ async def test_update_risk_changes_every_field_and_never_the_status(db, env, del
     assert (out.title, out.description) == ("New", "new text")
     assert out.owner_id == str(owner.id)
     assert out.target_resolution_date == "2031-02-03"
-    assert set(out.linked_card_ids) == {str(card.id), str(other.id)}
+    assert set(out.linked_card_ids) == {str(card.id)}
     assert out.status == "identified"
     stored = (await db.execute(select(Risk).where(Risk.id == uuid.UUID(risk.id)))).scalar_one()
     assert stored.status == "identified"
@@ -779,17 +775,14 @@ async def test_update_risk_leaves_unspecified_fields(db, env):
 
 async def test_update_risk_dry_run_previews_the_change_and_writes_nothing(db, env, delivered):
     card, risk = await _risk(db)
-    other = await create_card(db, name="Other")
     owner = await create_user(db, role="admin")
     before = len(await _batches(db))
     risk_events = len(await _events(db, "risk."))
-    card_id, other_id, owner_id = str(card.id), str(other.id), str(owner.id)
+    card_id, owner_id = str(card.id), str(owner.id)
     async with gateway.batch(RULE, label="t"):
-        out = await gateway.update_risk(
-            risk.id, title="New", owner_id=owner_id, add_card_ids=[other_id], dry_run=True
-        )
+        out = await gateway.update_risk(risk.id, title="New", owner_id=owner_id, dry_run=True)
     assert (out.title, out.owner_id) == ("New", owner_id)
-    assert set(out.linked_card_ids) == {card_id, other_id}
+    assert set(out.linked_card_ids) == {card_id}
     assert out.status == "identified"
     stored = (await db.execute(select(Risk).where(Risk.id == uuid.UUID(risk.id)))).scalar_one()
     assert (stored.title, stored.owner_id) == ("Old", None)
@@ -812,7 +805,6 @@ async def test_update_risk_refusals(db, env):
             ((risk.id,), {"owner_id": str(owner.id)}, "inactive_user"),
             ((risk.id,), {"owner_id": str(uuid.uuid4())}, "not_found"),
             ((risk.id,), {"target_resolution_date": "soon"}, "invalid_date"),
-            ((risk.id,), {"add_card_ids": [str(uuid.uuid4())]}, "not_found"),
             (("nope",), {}, "invalid_id"),
         ):
             with pytest.raises(gateway.Refused) as caught:
@@ -1658,7 +1650,6 @@ async def test_update_risk_dry_run_is_refused_like_the_real_run(db, env):
         (str(manual.id), {"title": "x"}, "not_automation_risk"),
         (risk.id, {"owner_id": str(gone.id)}, "inactive_user"),
         (risk.id, {"owner_id": str(uuid.uuid4())}, "not_found"),
-        (risk.id, {"add_card_ids": [str(uuid.uuid4())]}, "not_found"),
     ):
         await _same_refusal(
             lambda dry, r=rid, k=kwargs: gateway.update_risk(r, **k, dry_run=dry), code
@@ -1682,7 +1673,6 @@ async def test_create_decision_dry_run_is_refused_like_the_real_run(db, env):
 
 async def test_update_risk_publishes_what_changed_before_the_commit(db, env, delivered):
     card, risk = await _risk(db)
-    other = await create_card(db, name="Other")
     owner = await create_user(db, role="admin")
     async with gateway.batch(RULE, label="t") as handle:
         await gateway.update_risk(
@@ -1691,7 +1681,6 @@ async def test_update_risk_publishes_what_changed_before_the_commit(db, env, del
             description="new text",
             owner_id=str(owner.id),
             target_resolution_date="2031-02-03",
-            add_card_ids=[str(other.id)],
             dry_run=False,
         )
     updated = await _events(db, "risk.updated")
@@ -1708,11 +1697,11 @@ async def test_update_risk_publishes_what_changed_before_the_commit(db, env, del
     assert data["automation"]["rule_id"] == "rule-1"
     assert str(updated[0].batch_id) == handle.id
     added = await _events(db, "risk.added")
-    assert [e.card_id for e in added if str(e.batch_id) == handle.id] == [other.id]
+    assert [e for e in added if str(e.batch_id) == handle.id] == []
 
 
 async def test_update_risk_with_nothing_new_writes_and_records_nothing(db, env):
-    card, risk = await _risk(db)
+    _, risk = await _risk(db)
     before = len(await _batches(db))
     events_before = len(await _events(db))
     async with gateway.batch(RULE, label="t"):
@@ -1720,7 +1709,6 @@ async def test_update_risk_with_nothing_new_writes_and_records_nothing(db, env):
             risk.id,
             title="Old",
             description="old text",
-            add_card_ids=[str(card.id)],
             dry_run=False,
         )
     assert out.title == "Old"
@@ -1868,23 +1856,10 @@ async def test_update_risk_on_a_cardless_risk_counts_no_write(db, env):
     assert len(await _batches(db)) == before
 
 
-async def test_update_risk_whose_links_are_all_new_records_the_field_changes(db, env):
-    key = episodes.fire_key("rule-1", "c", "abc")
-    async with gateway.batch(RULE, label="raise"):
-        risk = await gateway.create_risk(title="Old", fire_key=key, dry_run=False)
-    card = await create_card(db, name="Linked")
-    card_id = card.id
-    async with gateway.batch(RULE, label="t"):
-        await gateway.update_risk(risk.id, title="New", add_card_ids=[str(card_id)], dry_run=False)
-    updated = await _events(db, "risk.updated")
-    assert [e.card_id for e in updated] == [card_id]
-    assert updated[0].data["changes"]["title"] == {"old": "Old", "new": "New"}
-
-
 async def test_update_risk_that_changes_nothing_writes_nothing_at_all(db, env, delivered):
     card, risk = await _risk(db)
     owner = await create_user(db, role="admin")
-    owner_id, card_id = owner.id, str(card.id)
+    owner_id = owner.id
     async with gateway.batch(RULE, label="own"):
         await gateway.update_risk(risk.id, owner_id=str(owner_id), dry_run=False)
     rows = (await db.execute(select(Todo).where(Todo.assigned_to == owner_id))).scalars().all()
@@ -1895,9 +1870,7 @@ async def test_update_risk_that_changes_nothing_writes_nothing_at_all(db, env, d
     delivered.clear()
     before = len(await _batches(db)), len(await _events(db))
     async with gateway.batch(RULE, label="t"):
-        out = await gateway.update_risk(
-            risk.id, title="Old", owner_id=str(owner_id), add_card_ids=[card_id], dry_run=False
-        )
+        out = await gateway.update_risk(risk.id, title="Old", owner_id=str(owner_id), dry_run=False)
     assert out.owner_id == str(owner_id)
     assert (len(await _batches(db)), len(await _events(db))) == before
     assert delivered == []

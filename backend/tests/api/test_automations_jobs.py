@@ -662,29 +662,3 @@ async def test_a_draft_of_a_saved_rule_refuses_the_raw_id_of_a_hidden_card_it_ho
     assert resp.json()["detail"]["problems"] == [
         {"code": "card_ref_unknown", "path": "actions[0].target", "params": {}}
     ]
-
-
-async def test_a_draft_refuses_a_token_moved_to_another_role(client, world, db):
-    secret = await create_card(db, card_type="Secret", name="Vault")
-    rule = await make_rule(
-        client,
-        world,
-        conditions={
-            "mode": "all",
-            "members": [{"field": "parent_id", "op": "is", "value": str(secret.id)}],
-        },
-    )
-    await hide_secret_from(db, "manager")
-    headers = world.headers["manager"]
-    detail = (await client.get(f"{URL}/rules/{rule['id']}", headers=headers)).json()
-    token = detail["conditions"]["members"][0]["value"].removeprefix("hidden:")
-    moved = [{"kind": "set_parent", "target": {"kind": "card", "hidden": token}}]
-    resp = await client.post(
-        f"{URL}/rules/test-run",
-        json={**rule_body(conditions=detail["conditions"], actions=moved), "rule_id": rule["id"]},
-        headers=headers,
-    )
-    assert resp.status_code == 422
-    assert resp.json()["detail"]["problems"] == [
-        {"code": "card_ref_unknown", "path": "actions[0].target", "params": {}}
-    ]

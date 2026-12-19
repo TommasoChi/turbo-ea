@@ -1196,22 +1196,6 @@ async def test_a_draft_reordering_actions_that_hold_tokens_is_accepted(client, w
     assert [a["kind"] for a in stored["definition"]["actions"]] == ["set_parent", "link_relation"]
 
 
-async def test_a_draft_of_a_saved_rule_refuses_a_token_moved_to_another_role(client, world, db):
-    secret = await create_card(db, card_type="Secret", name="Vault")
-    rule = await condition_only_rule(client, world, secret)
-    await hide_secret_from(db, "manager")
-    headers = world.headers["manager"]
-    detail = (await client.get(f"{URL}/rules/{rule['id']}", headers=headers)).json()
-    token = detail["conditions"]["members"][0]["value"].removeprefix("hidden:")
-    moved = [{"kind": "set_parent", "target": {"kind": "card", "hidden": token}}]
-    resp = await client.post(
-        f"{URL}/rules/test-run",
-        json={**rule_body(conditions=detail["conditions"], actions=moved), "rule_id": rule["id"]},
-        headers=headers,
-    )
-    assert resp.status_code == 422 and resp.json() == CARD_REF_UNKNOWN
-
-
 # --- ids the caller names: blank, canonical, deleted, change.parent_id ---------------------
 
 

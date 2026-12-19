@@ -175,12 +175,14 @@ async def delete_rule(db: AsyncSession, rule_id: uuid.UUID | str) -> bool:
     return deleted.first() is not None
 
 
-async def stamp_rule_outcome(db: AsyncSession, rule_id: uuid.UUID | str, outcome: str) -> None:
+async def stamp_rule_outcome(
+    db: AsyncSession, rule_id: uuid.UUID | str, outcome: str, at: datetime | None = None
+) -> None:
     await db.execute(
         update(AutomationRule)
         .where(AutomationRule.id == _uid(rule_id))
         .values(
-            last_run_at=func.now(),
+            last_run_at=at or func.now(),
             last_outcome=outcome,
             updated_at=AutomationRule.updated_at,  # a run is not an edit
         )
@@ -255,15 +257,6 @@ async def fail_interrupted_runs(db: AsyncSession) -> int:
     for rule_id in set(rule_ids):
         await stamp_rule_outcome(db, rule_id, "failed")
     return len(rule_ids)
-
-
-async def delete_run(db: AsyncSession, run_id: uuid.UUID | str) -> None:
-    """Drop a run that never executed, so the log records only what happened."""
-    await db.execute(
-        delete(AutomationRun)
-        .where(AutomationRun.id == _uid(run_id))
-        .execution_options(synchronize_session=False)
-    )
 
 
 def _runs_query(scope: CardReadScope | None):

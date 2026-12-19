@@ -222,13 +222,6 @@ async def test_open_and_close_run(db):
     assert got["subject_type"] == "Application"
 
 
-async def test_delete_run_drops_the_row(db):
-    rule = await repo.insert_rule(db, data=_data(), user_id=None)
-    run_id = await _run(db, rule["id"])
-    await repo.delete_run(db, run_id)
-    assert await repo.get_run(db, run_id) is None
-
-
 async def test_list_runs_filters_orders_and_limits(db):
     a = await repo.insert_rule(db, data=_data("A"), user_id=None)
     b = await repo.insert_rule(db, data=_data("B"), user_id=None)
