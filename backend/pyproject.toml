@@ -125,11 +125,10 @@ select = [
 ]
 
 [tool.ruff.lint.flake8-bugbear]
-# FastAPI markers and the dependency factory are evaluated per request by design; the
-# route-permission guard reads these defaults, so they never move into Annotated.
+# FastAPI parameter markers are immutable declarations, not shared mutable defaults.
 extend-immutable-calls = [
-    "fastapi.Depends", "fastapi.Query", "fastapi.Body", "fastapi.File", "fastapi.Form",
-    "fastapi.Path", "app.api.deps.require_permission",
+    "fastapi.Depends", "fastapi.Query", "fastapi.Body", "fastapi.File",
+    "app.api.deps.require_permission",
 ]
 
 [tool.ruff.lint.per-file-ignores]
