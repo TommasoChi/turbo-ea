@@ -88,7 +88,8 @@ function makeClaimToken(): string {
   bytes.forEach((b) => {
     bin += String.fromCharCode(b);
   });
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  // 24 bytes encode to 32 base64 characters without padding.
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 /**

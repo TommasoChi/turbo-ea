@@ -374,8 +374,11 @@ def repair_truncated_json(text: str) -> str | None:
         last_quote = json_str.rfind('"')
         json_str = json_str[: last_quote + 1]
 
-    # Remove trailing comma or colon
-    json_str = re.sub(r"[,:\s]+$", "", json_str)
+    # Trim interleaved separators and Unicode whitespace in a single pass.
+    end = len(json_str)
+    while end and (json_str[end - 1] in ",:" or json_str[end - 1].isspace()):
+        end -= 1
+    json_str = json_str[:end]
 
     # Close open brackets
     opens: list[str] = []

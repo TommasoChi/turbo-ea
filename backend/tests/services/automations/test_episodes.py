@@ -37,8 +37,11 @@ class TestEpisodeToken:
     def test_fire_key_carries_the_episode_and_short_ref_is_stable(self):
         key = episodes.fire_key("rule-1", "card-1", "aaaabbbbccccdddd")
         assert key == "rule-1:card-1:aaaabbbbccccdddd"
-        assert episodes.short_ref(key) == episodes.short_ref(key)
-        assert len(episodes.short_ref(key)) == 40
+        # Existing actions must still deduplicate against the reference stored on them.
+        stored = "f2c2fe14dc5aef6066cc85bcbd2d042a1739221f"
+        assert episodes.short_ref(key) == stored
+        next_key = episodes.fire_key("rule-1", "card-1", "aaaabbbbccccddde")
+        assert episodes.short_ref(next_key) != stored
 
 
 class TestShouldRelease:

@@ -96,6 +96,11 @@ class TestSectionsBetween:
 
 
 class TestSectionFor:
+    def test_heading_removes_only_the_optional_separator(self):
+        assert section_for("##[1.2.3]\t -  -draft", "1.2.3") == "## 1.2.3 — -draft"
+        assert section_for("## [1.2.3]  preview  ", "1.2.3") == "## 1.2.3 — preview"
+        assert section_for("## [1.2.3] -  ", "1.2.3") == "## 1.2.3"
+
     def test_returns_exactly_one_section(self):
         out = section_for(SAMPLE, "2.59.1")
 

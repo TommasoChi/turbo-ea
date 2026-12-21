@@ -173,7 +173,7 @@ INTERNAL_CATEGORIES = frozenset({"internal"})
 #: scroller of its own is what that link replaced.
 EXTENSION_MAX_SECTIONS = 2
 
-_CATEGORY_HEADING = re.compile(r"^###\s+(?P<name>.+?)\s*$")
+_CATEGORY_HEADING = re.compile(r"^###\s(?P<name>.+)$")
 _VERSION_HEADING = re.compile(r"^##\s")
 
 

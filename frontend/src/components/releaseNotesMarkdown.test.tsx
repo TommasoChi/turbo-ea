@@ -42,6 +42,28 @@ describe("renderReleaseNotes", () => {
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
   });
 
+  it("keeps brackets in link labels and supports adjacent links", () => {
+    renderNotes("[a[b](https://one.test)[c](https://two.test)");
+    expect(screen.getByRole("link", { name: "a[b" })).toHaveAttribute("href", "https://one.test");
+    expect(screen.getByRole("link", { name: "c" })).toHaveAttribute("href", "https://two.test");
+  });
+
+  it("keeps incomplete links literal without losing following emphasis or code", () => {
+    const brackets = "[".repeat(4096);
+    const { container } = renderNotes(brackets + " **bold** [broken](url *end* and `code`");
+    expect(container.textContent).toBe(brackets + " bold [broken](url end and code");
+    expect(container.querySelector("strong")).toHaveTextContent("bold");
+    expect(container.querySelector("em")).toHaveTextContent("end");
+    expect(container.querySelector("code")).toHaveTextContent("code");
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("consumes all separator whitespace and keeps markers without a separator as text", () => {
+    const { container } = renderNotes("######\t  Notes\n  +\t  One\n#literal\n-literal");
+    expect(screen.getByText("Notes").textContent).toBe("Notes");
+    expect(container.querySelector("li")?.textContent).toBe("One #literal -literal");
+  });
+
   it("refuses to turn a non-http scheme into a link", () => {
     // The body comes off a remote feed; a javascript: href must stay inert text.
     const { container } = renderNotes("- [click me](javascript:alert(1))");

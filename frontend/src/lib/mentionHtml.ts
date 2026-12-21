@@ -39,12 +39,15 @@ const MARKER = 'data-type="mention"';
 const EMPTY_SPAN = /<span\b([^>]*)><\/span>/g;
 /** Any mention span with its text (mention spans hold text only). */
 const MENTION_SPAN = /<span\b([^>]*\bdata-type="mention"[^>]*)>([^<]*)<\/span>/g;
-const ATTR = /([a-z][a-z0-9-]*)="([^"]*)"/g;
+// Consume bare names too, so a missing value never retries every suffix of the name.
+const ATTR = /([a-z][a-z0-9-]*)(?:="([^"]*)")?/g;
 
 /** The attributes of one opening tag, by name. */
 export function parseSpanAttributes(attrs: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const m of attrs.matchAll(ATTR)) out[m[1]] = m[2];
+  for (const [, name, value] of attrs.matchAll(ATTR)) {
+    if (value !== undefined) out[name] = value;
+  }
   return out;
 }
 

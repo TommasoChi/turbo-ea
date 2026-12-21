@@ -104,6 +104,9 @@ def test_segments_drop_empty_parts():
         ("& Berlin", "Berlin"),
         ("Andorra", "Andorra"),
         ("Sandoval", "Sandoval"),  # "and" inside a word is not a separator
+        ("  Paris  \tAnD\u2003Lyon", "Paris"),
+        (" /   &\tRome | Milan", "Rome"),
+        ("St" + " " * 2048 + "Louis", "St" + " " * 2048 + "Louis"),
         ("  Munich  ", "Munich"),
         ("&", "&"),
     ],

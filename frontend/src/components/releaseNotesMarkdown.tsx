@@ -28,13 +28,39 @@ import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 
 /** Bold, code, link, italic — first match wins, so `**x**` never reads as `*x*`. */
-const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*\s][^*]*\*)/g;
+function splitInline(text: string): string[] {
+  const token = /\*\*[^*]+\*\*|`[^`]+`|\[|\*[^*\s][^*]*\*/g;
+  const parts: string[] = [];
+  let start = 0;
+  let nextLink = 0;
+
+  // All opening brackets before the same ] share its fate. Never rescan
+  // a failed label, but still recognise emphasis and code inside it.
+  function readLink(): boolean {
+    const labelStart = token.lastIndex;
+    const labelEnd = text.indexOf("]", labelStart);
+    nextLink = labelEnd < 0 ? text.length : labelEnd;
+    if (labelEnd <= labelStart || text[labelEnd + 1] !== "(") return false;
+    const urlEnd = text.indexOf(")", labelEnd + 2);
+    if (urlEnd < 0) nextLink = text.length;
+    if (urlEnd <= labelEnd + 2) return false;
+    token.lastIndex = urlEnd + 1;
+    return true;
+  }
+
+  for (let match = token.exec(text); match; match = token.exec(text)) {
+    if (match[0] === "[" && (token.lastIndex <= nextLink || !readLink())) continue;
+    parts.push(text.slice(start, match.index), text.slice(match.index, token.lastIndex));
+    start = token.lastIndex;
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
 
 const LINK = /^\[([^\]]+)\]\(([^)]+)\)$/;
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
-  return text
-    .split(INLINE)
+  return splitInline(text)
     .filter((part) => part !== "")
     .map((part, i) => {
       const key = `${keyPrefix}-${i}`;
@@ -131,7 +157,7 @@ export function renderReleaseNotes(markdown: string): ReactNode {
 
   lines.forEach((raw, index) => {
     const line = raw.trimEnd();
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    const heading = /^(#{1,6})\s+(\S.*)$/.exec(line);
 
     if (heading) {
       flushBullets();
@@ -148,7 +174,7 @@ export function renderReleaseNotes(markdown: string): ReactNode {
       return;
     }
 
-    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+    const bullet = /^\s*[-*+]\s+(\S.*)$/.exec(line);
     if (bullet) {
       flushParagraph();
       bullets.push(bullet[1]);

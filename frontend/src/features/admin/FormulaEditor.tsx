@@ -342,9 +342,9 @@ export function FormulaEditor({
   const getTokenAtCursor = useCallback((text: string, pos: number) => {
     const before = text.slice(0, pos);
     // Match the last word-like token, possibly with dots (e.g. "data.bus", "relation_count.rel")
-    const match = before.match(/([\w.]+)$/);
-    if (!match) return { prefix: "", token: "" };
-    const full = match[1];
+    let start = before.length;
+    while (start > 0 && /[\w.]/.test(before[start - 1])) start--;
+    const full = before.slice(start);
     const dotIdx = full.lastIndexOf(".");
     if (dotIdx >= 0) {
       return { prefix: full.slice(0, dotIdx), token: full.slice(dotIdx + 1) };

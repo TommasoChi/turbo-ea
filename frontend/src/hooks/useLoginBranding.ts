@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/client";
+import { looksLikeEmail } from "@/lib/linkText";
 
 /**
  * Singleton hook for the four login-page branding fields plus the SMTP-configured
@@ -117,6 +118,6 @@ export function normalizeContactLink(raw: string): string {
   const trimmed = (raw || "").trim();
   if (!trimmed) return "";
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed;
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return `mailto:${trimmed}`;
+  if (looksLikeEmail(trimmed)) return `mailto:${trimmed}`;
   return trimmed;
 }

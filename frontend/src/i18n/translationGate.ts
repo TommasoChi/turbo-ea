@@ -23,8 +23,8 @@
 
 const ENGLISH_TAG = /<[^<>]*>/g;
 const TAG_OPEN = /<[A-Za-z/!?]/;
-// No `^`: a greedy `(.*)` already starts at the first character.
-const PLURAL_KEY = /(.*)_(?:zero|one|two|few|many|other)$/;
+// Start only at a line boundary. Only the last line can contain the final suffix.
+const PLURAL_KEY = /(?:^|[\r\n\u2028\u2029])(.*)_(?:zero|one|two|few|many|other)$/;
 
 /**
  * How many pieces `needle` cuts `text` into — one more than its occurrences,

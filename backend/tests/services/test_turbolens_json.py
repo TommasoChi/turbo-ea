@@ -67,6 +67,9 @@ class TestRepairTruncatedJson:
         assert repair_truncated_json('Here: {"a": 1,') == '{"a": 1}'
         assert repair_truncated_json('{"a":') == '{"a"}'
 
+    def test_repairs_a_mixed_suffix_without_stripping_the_value(self):
+        assert repair_truncated_json('["keep, : ", \t:\u2003,\n') == '["keep, : "]'
+
     def test_an_odd_quote_count_cuts_the_open_string(self):
         assert repair_truncated_json('{"a": "b') == '{"a": "}'
 

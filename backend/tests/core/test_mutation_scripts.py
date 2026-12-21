@@ -1828,9 +1828,15 @@ class TestStrykerScope:
         config = json.loads((REPO / "frontend" / "stryker.config.json").read_text())
         assert stryker_scope.REPORT.as_posix() == config["jsonReporter"]["fileName"]
 
-    def test_chunks_are_stable_when_a_file_is_added(self):
-        assert stryker_scope.chunk_of("src/lib/a.ts") == stryker_scope.chunk_of("src/lib/a.ts")
-        assert 0 <= stryker_scope.chunk_of("src/lib/a.ts") < stryker_scope.CHUNKS
+    def test_chunks_are_stable_when_a_file_is_added(self, frontend_repo):
+        fe, config = frontend_repo
+        chunk = stryker_scope.chunk_of("src/a.ts")
+        assert 0 <= chunk < stryker_scope.CHUNKS
+        assert "src/a.ts" in stryker_scope.shard_chunks("1/1", fe, config)[chunk]
+        (fe / "src" / "new.ts").write_text("export const y = 2;\n")
+        after = stryker_scope.shard_chunks("1/1", fe, config)
+        assert "src/new.ts" in after[stryker_scope.chunk_of("src/new.ts")]
+        assert "src/a.ts" in after[chunk]
 
     def test_one_shard_chunks_by_the_plain_path_hash(self):
         # With one shard the chunk is crc32(path) % CHUNKS, so the single-shard

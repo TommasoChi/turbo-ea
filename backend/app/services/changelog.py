@@ -49,17 +49,14 @@ def read_changelog() -> str:
     return ""
 
 
-def _normalise_heading(line: str) -> str:
+def _normalise_heading(match: re.Match[str]) -> str:
     """``## [2.60.0] - 2026-08-15`` → ``## 2.60.0 — 2026-08-15``.
 
     Keep a Changelog's square brackets are file syntax, not something a reader
     of the what's-new dialog should see; left alone they render as literal
     ``[2.60.0]`` because there is no link target after them.
     """
-    match = re.match(r"^##\s*\[(?P<version>[^\]]+)\]\s*-?\s*(?P<rest>.*)$", line)
-    if not match:
-        return line
-    rest = match.group("rest").strip()
+    rest = match.string[match.end() :].strip().removeprefix("-").lstrip()
     return f"## {match.group('version')} — {rest}" if rest else f"## {match.group('version')}"
 
 
@@ -78,7 +75,7 @@ def _iter_sections(text: str) -> Iterator[tuple[str, list[str]]]:
             if version is not None:
                 yield version, lines
             version = match.group("version")
-            lines = [_normalise_heading(line)]
+            lines = [_normalise_heading(match)]
             continue
         if version is not None:
             lines.append(line)
