@@ -110,6 +110,8 @@ For [single and bulk deletion](../../../backend/app/api/v1/users.py), preserve t
 
 In the [subscription pass](../../../backend/app/services/migration/apply.py) for external platform migration (currently LeanIX), record `stakeholder.added` for every new assignment with the actor, role, holder and migration source. Collect the distinct affected card IDs and use [AREA’s batch scorer](../../../backend/app/services/data_quality.py) after the additions are visible in the transaction. Preserve identity resolution and skip semantics. Do not change Excel inventory import or workspace transfer.
 
+Apply [AREA’s lock order](../../../.claude/rules/card-read-scope.md) to new assignments during migration. Coordinate earlier passes in the same transaction so that users are locked before cards, each group in ID order. Verify a concurrent user deletion cannot leave a committed assignment change without its corresponding history. Keep the existing import exemption from the last-holder rule.
+
 In both paths, keep assignment changes, card history and stored scores consistent in the same transaction. Exclude skipped, duplicate, unresolved, failed or rolled-back changes. An empty change set requires no rescore. Do not trigger an inventory-wide recalculation. A role change can leave the number unchanged and still needs its own history entry. Reuse upstream tests with the fork’s weighted expectations.
 
 | Acceptance scenario | Card history | Recalculation |
@@ -125,6 +127,10 @@ In both paths, keep assignment changes, card history and stored scores consisten
 AREA currently installs signed files and ships with the official Store disabled. The fork has additional signing keys in [its trust configuration](../../../backend/app/core/extension_signing.py). Upstream introduces [operator-signed packages](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/extensions.md#self-built-extensions) with a reserved `local-` prefix and public keys in `EXTENSION_LOCAL_PUBLIC_KEYS`. This model requires no license for self-built extensions. Existing AREA package identifiers, signatures, grants and data need a compatibility check before any transition.
 
 **Proposal pending owner decision.** Support self-built files while keeping both external catalogues off by default. Preserve AREA’s empty Store URL and explicitly disable the separate [Community index](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/config.py#L343-L351). Check that neither catalogue makes requests when disabled, including on opening the administration page, listing installed extensions and scheduled checks. Review the official Store, data-only Community packs, third-party code and migration of current packages separately. No changes to installed extensions are authorised by this draft.
+
+There are two separate decisions about Community. Disabling the index removes catalogue requests. Upstream still accepts a manually uploaded, validly signed Community data pack when its signer is trusted. The proposed AREA default also disallows Community data packs and third-party publishers until explicitly enabled. Check both the backend default and the Compose fallback, which upstream points at the public index. Keep Helm consistent. Acquiring upstream’s catalogue code does not by itself authorise network access.
+
+For existing AREA packages, verify each bundle’s identity and signing key before deciding any migration. Renaming an extension to use the new prefix could create a second identity. Preserve existing installs and their data pending that check. For new self-built packages, use the operator’s configured public keys only for the corresponding local bundles. Verify an install and a backend restart in an isolated environment before claiming compatibility.
 
 ## Other open topics
 
