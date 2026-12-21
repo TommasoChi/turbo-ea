@@ -1,6 +1,6 @@
 # AREA · Upstream sync through 2.247.1
 
-**Working draft · 21 December 2026.** The owner approved decisions 1 and 2. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
+**Working draft · 21 December 2026.** The owner approved decisions 1–3. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
 
 | Reference | Revision |
 | --- | --- |
@@ -98,26 +98,47 @@ Assume all other checks pass. Each example uses relative weights.
 | Hidden required Description or Lifecycle | Suspend the requirement until visible again. Preserve the existing weighted calculation |
 | Required role and required built-in both missing | Show both reasons. Neither omission forces the entire score to zero |
 
-## 3. User deletion and platform migration · open for discussion
+## 3. User deletion and platform migration
 
-AREA already locks the relevant cards and rescores them for [single and bulk user deletion](../../../backend/app/api/v1/users.py). The user audit entry does not describe each role removal in the affected card’s history. The [platform migration subscription pass](../../../backend/app/services/migration/apply.py) currently adds new assignments without the corresponding card event or a targeted rescore. This pass concerns platform migration (currently LeanIX), separate from Excel inventory import and workspace transfer.
+**Approved.** Adopt both upstream corrections. Record one history entry per actual assignment change and recalculate weighted quality once per distinct affected card per operation. Preserve AREA’s permissions, user and card locks, transaction boundaries and scoring rules from sections 1 and 2.
 
-**Proposal pending owner decision.** Reuse upstream’s per-assignment history events for actual removals and additions. Preserve AREA’s authorisation, locking and transaction boundaries. Retain one targeted recalculation per distinct affected card after the assignment changes, using the weighted rules above. Do not duplicate the deletion rescore. Exclude unchanged, skipped or failed assignments and avoid recording changes that roll back. Deactivation and expiry do not themselves remove an assignment.
+### User deletion
+
+For [single and bulk deletion](../../../backend/app/api/v1/users.py), preserve the existing user audit and capture the assignments of users actually being deleted under AREA’s existing locks. Record `stakeholder.removed` with the card, role, holder and acting user before the account deletion cascades. Use the existing [stakeholder event format](../../../backend/app/services/stakeholder_service.py) and history visibility rules. Retain the existing post-flush rescore instead of adding a second call from upstream. Deactivation and expiry do not remove assignments. Preserve current account safeguards and the existing behaviour when rollback encounters a deleted user.
+
+### Platform migration
+
+In the [subscription pass](../../../backend/app/services/migration/apply.py) for external platform migration (currently LeanIX), record `stakeholder.added` for every new assignment with the actor, role, holder and migration source. Collect the distinct affected card IDs and use [AREA’s batch scorer](../../../backend/app/services/data_quality.py) after the additions are visible in the transaction. Preserve identity resolution and skip semantics. Do not change Excel inventory import or workspace transfer.
+
+In both paths, keep assignment changes, card history and stored scores consistent in the same transaction. Exclude skipped, duplicate, unresolved, failed or rolled-back changes. An empty change set requires no rescore. Do not trigger an inventory-wide recalculation. A role change can leave the number unchanged and still needs its own history entry. Reuse upstream tests with the fork’s weighted expectations.
+
+| Acceptance scenario | Card history | Recalculation |
+| --- | --- | --- |
+| One deleted user held two roles on the same card | Two removals | Once for that card |
+| Two deleted users held one role each on the same 50 cards | 100 removals | 50 distinct cards |
+| 300 new LeanIX assignments across 100 cards | 300 additions with migration source | 100 distinct cards |
+| Repeat the same import or skip all rows | No new entries | None |
+| Refused deletion or transaction rollback | No persisted assignment events | No persisted score changes |
+
+## 4. Self-built extensions, Store and Community · open for discussion
+
+AREA currently installs signed files and ships with the official Store disabled. The fork has additional signing keys in [its trust configuration](../../../backend/app/core/extension_signing.py). Upstream introduces [operator-signed packages](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/extensions.md#self-built-extensions) with a reserved `local-` prefix and public keys in `EXTENSION_LOCAL_PUBLIC_KEYS`. This model requires no license for self-built extensions. Existing AREA package identifiers, signatures, grants and data need a compatibility check before any transition.
+
+**Proposal pending owner decision.** Support self-built files while keeping both external catalogues off by default. Preserve AREA’s empty Store URL and explicitly disable the separate [Community index](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/config.py#L343-L351). Check that neither catalogue makes requests when disabled, including on opening the administration page, listing installed extensions and scheduled checks. Review the official Store, data-only Community packs, third-party code and migration of current packages separately. No changes to installed extensions are authorised by this draft.
 
 ## Other open topics
 
 | # | To assess before approval |
 | --- | --- |
-| 4 | Self-built extensions, publisher trust, Store and Community. Decide whether to enable any external catalogue access. |
 | 5 | UI SDK 1.48 and existing AREA extension contracts. |
 | 6 | Session activity, Last Login and safeguards for administrator changes. |
 | 7 | Dependency versions, typing, mutation coverage, Docker Scout, PR template, manual and translations. Verify existing fixes before importing changes. |
 
-The feature map below covers decisions 1 and 2. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
+The feature map below covers decisions 1–3. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md) for cards, card page, metamodel, stakeholders and quality. Additional platform checks follow the same contract.
+[Capability relationships](../../../.claude/rules/feature-map.md) for cards, card page, metamodel, stakeholders, quality, users, history and platform migration. Additional platform checks follow the same contract.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -131,7 +152,7 @@ The feature map below covers decisions 1 and 2. Expand it with each subsequent d
 | 1 Cards & inventory | 42 Extensions | Preserve extension fields and lifecycle definitions. |
 | 1 Cards & inventory | 4 Relations | Keep mandatory relation checks in addition to the role check. |
 | 1 Cards & inventory | 9 Global search | No search ranking changes. |
-| 1 Cards & inventory | 35 Audit & history | No approval history entry for a transition that did not occur. |
+| 1 Cards & inventory | 35 Audit & history | Record actual assignment changes and avoid entries for refused transitions. |
 | 2 Card page | 13 BPM | Process flow approval remains separate. |
 | 2 Card page | 12 PPM / Initiatives | Use the same card decision when opened from an initiative. |
 | 2 Card page | 23 ADR & SoAW | Decision and work statement tabs remain independent. |
@@ -186,7 +207,7 @@ The feature map below covers decisions 1 and 2. Expand it with each subsequent d
 | 28 Surveys & Todos | 8 Data quality & flags | Preserve stale-card rules. |
 | 30 Live updates | 1 Cards & inventory | No new events or subscriptions. |
 | 32 Web portals | 5 Stakeholders | Portal filters remain unchanged. |
-| 33 Users & auth | 8 Data quality & flags | Preserve rescoring on user changes and check expiry at decision time. |
+| 33 Users & auth | 8 Data quality & flags | Retain the existing single rescore on user deletion and check expiry at decision time. |
 | 41 AI & ServiceNow | 1 Cards & inventory | Existing integrations cannot bypass approval checks. |
 | 42 Extensions | 1 Cards & inventory | Retain extension grants and prevent any approval bypass. |
 | 36 Workspace transfer | 5 Stakeholders | Retain AREA role settings and round-trip built-in requirements and weights. |
@@ -195,3 +216,12 @@ The feature map below covers decisions 1 and 2. Expand it with each subsequent d
 | 43 MCP | 1 Cards | Surface missing roles and built-ins through existing tools without a second policy. |
 | 40 Locales | 5 Stakeholders | Reuse translated role labels with the existing fallback. |
 | 45 Manual | 8 Data quality | Explain why a high score can coexist with a blocked approval. |
+| 26 EOL | 35 Audit & history | Keep EOL audit events unchanged. |
+| 27 Calculations | 35 Audit & history | Preserve calculation batch history. |
+| 32 Web portals | 33 Users & auth | No portal authentication changes. |
+| 33 Users & auth | 40 Custom locales | Preserve language validation. |
+| 37 Platform migration | 10 Costs | Retain imported cost total recomputation. |
+| 37 Platform migration | 12 PPM / Initiatives | Keep existing timeline constraints. |
+| 33 Users & auth | 35 Audit & history | Record each assignment removed by an actual deletion. |
+| 37 Platform migration | 5 Stakeholders | Record each new assignment and retain source attribution. |
+| 37 Platform migration | 8 Data quality & flags | Rescore distinct affected cards after the pass. |
