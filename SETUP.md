@@ -582,7 +582,12 @@ while `core.hooksPath` is unset: with the Graphify setting below, `pre-commit in
 to run, and if the setting comes later Git skips these hooks silently. mypy uses the
 worktree's `backend/venv` (or `.venv`), else the primary checkout's, as installed: refresh it
 with the eager upgrade above, as CI installs the newest versions. The frontend checks need
-`frontend/node_modules` in the worktree that commits frontend changes: run `npm ci` there first.
+`frontend/node_modules` in the worktree that commits frontend changes: link it to the primary
+checkout's install instead of installing a second copy. On Windows, from the worktree's `frontend/`:
+
+```powershell
+New-Item -ItemType Junction -Path node_modules -Target <primary checkout>\frontend\node_modules
+```
 
 ### Codex project skill links
 
