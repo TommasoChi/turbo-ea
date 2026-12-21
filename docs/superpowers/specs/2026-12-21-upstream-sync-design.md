@@ -26,7 +26,12 @@ Preserve AREA customisations and existing data. Evaluate subsequent upstream com
 - Reuse upstream’s additive entry in `missing_required_fields` with `kind=stakeholder_role`, the role key, label (fallback to key), `section=null` and stored translations (empty object when absent). Preserve these fields through response validation, OpenAPI and TypeScript. Existing field entries default to `kind=field`. Distinguish a role from a field with the same key. Show the translated role name and link to Stakeholders in the existing approval menu.
 - Keep the existing approval errors. Mandatory links or tag groups take precedence (`approval_blocked_mandatory_missing`), otherwise report `approval_blocked_policy` for missing roles. Include all applicable reasons. Readiness reports completeness separately from authority. Reject an unauthorised approval without revealing hidden data. Check role coverage even on the current fast path that skips optional score checks.
 - For an authorised single approval, preserve the current status on refusal. For bulk creation with requested `APPROVED`, preserve [per-row handling](../../../backend/app/services/card_write_service.py). Save each refused card as `DRAFT` with the requested status, reason and missing roles. Leave eligible rows independent. Keep the existing MCP tools `transition_card_lifecycle` and `create_cards_bulk` and their error and result formats. Check `approval_refused` in the transition preview and confirmation and `approval_blocked` on the downgraded bulk row. Check a mixed batch and one role sharing a key with a custom field.
-- Before full spec approval, confirm the mockup scope with the owner. For visual acceptance, capture the existing menu, missing-role refusal and successful retry after assignment with synthetic data on an isolated stack, in both themes on desktop and, where supported, mobile. Confirm that the role link takes the user to Stakeholders, the score stays weighted and only a successful transition sends the usual notification.
+
+### Approval menu · owner decision
+
+Reuse the upstream approval menu for missing stakeholder roles without a dedicated mockup. This decision covers the stakeholder flow only.
+
+For visual acceptance, capture the menu, missing-role refusal and successful retry after assignment with synthetic data on an isolated stack, in both themes on desktop and, where supported, mobile. Confirm that the role link takes the user to Stakeholders, the score stays weighted and only a successful transition sends the usual notification.
 
 ### What stays the same
 
@@ -54,18 +59,25 @@ Also verify an expiry between readiness and approval, multiple holders, translat
 
 Engineering references include the [scorer](../../../backend/app/services/data_quality.py), [eligibility predicate](../../../backend/app/core/user_eligibility.py), [approval gate](../../../backend/app/services/approval_gate.py), [holder protection](../../../backend/app/services/stakeholder_service.py) and [score tests](../../../backend/tests/services/test_data_quality.py). Upstream’s [scorer](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/data_quality.py) zeroes the entire score. Its [approval evaluation](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/approval_gate.py) checks missing roles only with an active policy. Preserve decision C in both places.
 
-## Open topics
+## 2. Description, Lifecycle and Subtype · open for discussion
+
+The [upstream metamodel editor](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/metamodel.it.md#required-built-in-attributes) has three independent switches per card type, all off by default. Description needs non-blank text. Lifecycle needs at least one phase date. A subtype selection applies only to types with subtypes. Hiding Description or Lifecycle suspends the corresponding requirement.
+
+AREA currently weights Description and Lifecycle. Subtype has no separate score. [Upstream](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/data_quality.py#L521-L539) sets the entire score to zero for a missing required built-in, even at zero weight. Its [approval check](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/approval_gate.py#L210-L231) blocks for these omissions only when the required-fields rule or a minimum score is active.
+
+**Open decision.** Should AREA retain the current weights and always block approval for a missing applicable required built-in, as agreed for stakeholder roles in section 1? No change to custom fields is proposed.
+
+## Other open topics
 
 | # | To assess before approval |
 | --- | --- |
-| 2 | Description, Lifecycle and Subtype. Decide which can be required and how each affects quality and approval. |
 | 3 | History and recalculation after user deletion and stakeholder imports. Preserve AREA permissions and local recalculation. |
 | 4 | Self-built extensions, publisher trust, Store and Community. Decide whether to enable any external catalogue access. |
 | 5 | UI SDK 1.48 and existing AREA extension contracts. |
 | 6 | Session activity, Last Login and safeguards for administrator changes. |
 | 7 | Dependency versions, typing, mutation coverage, Docker Scout, PR template, manual and translations. Verify existing fixes before importing changes. |
 
-The feature map below covers decision 1. Expand it with each subsequent decision. Review any proposed interface changes and mockup needs before approving the full design.
+The feature map below covers decision 1. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
 
 ## Feature map coverage
 
