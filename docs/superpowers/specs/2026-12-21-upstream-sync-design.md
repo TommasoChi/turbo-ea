@@ -1,10 +1,10 @@
 # AREA · Upstream sync through 2.247.1
 
-**Working draft · 21 December 2026.** The owner approved decisions 1–7, including the concurrent administrator checks in section 6, and the three cross-cutting decisions below. The complete specification still awaits owner approval. Implementation planning has not started. No upstream code has been merged for this draft.
+**Implementation scope · 22 December 2026.** The owner approved decisions 1–7, including the concurrent administrator checks in section 6, and the three cross-cutting decisions below. The owner delegated conservative implementation through merge. The two read-only cases in section 5 follow the existing independent permissions.
 
 | Reference | Revision |
 | --- | --- |
-| AREA 2.249.0 | [adf52fd51](https://github.com/TommasoChi/turbo-ea/commit/adf52fd516d6d20d92bb23bb6e93cf47d73e750a) |
+| AREA 2.249.0 | [3b5c38d80](https://github.com/TommasoChi/turbo-ea/commit/3b5c38d8024387bc032f57f934ff3096804ff29b) |
 | Last integrated upstream | `44ad51e20` |
 | Upstream 2.247.1 | [12 commits through c9145875a](https://github.com/vincentmakes/turbo-ea/compare/44ad51e20...c9145875a) |
 
@@ -198,6 +198,8 @@ These are the inventory card’s costs and licence data. Extension licence entit
 | Effective cost rights | Effective card licence rights | Expected result for an otherwise editable card |
 | --- | --- | --- |
 | None | None | Neither domain visible or editable |
+| View | None | Costs read-only, licences hidden |
+| None | View | Costs hidden, licences read-only |
 | Edit | None | Costs editable, licences hidden |
 | None | Edit | Costs hidden, licences editable |
 | View | Edit | Costs read-only, licences editable |
