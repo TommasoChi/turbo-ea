@@ -1,6 +1,6 @@
 # AREA · Upstream sync through 2.247.1
 
-**Working draft · 21 December 2026.** The owner approved decisions 1–5. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
+**Working draft · 21 December 2026.** The owner approved decisions 1–6. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
 
 | Reference | Revision |
 | --- | --- |
@@ -182,21 +182,30 @@ These are the inventory card’s costs and licence data. Extension licence entit
 
 For each domain also verify that an edit grant without effective visibility permits neither reading nor writing. Exercise existing 1.47 integration paths and the 1.48 controls without exposing new sensitive payloads.
 
-## 6. Last Login and administrator safeguards · open for discussion
+## 6. Last Login and administrator safeguards · approved
 
-**6.1 Session activity.** AREA currently records sign-ins. [Upstream](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/session_activity.py) also advances `last_login` on authenticated `/auth/me` and `/auth/refresh` requests when the previous timestamp is absent or at least five minutes old. MCP connection tokens are excluded. An open browser tab can refresh without human interaction. The [admin dashboard](../../../backend/app/api/v1/reports.py) uses that timestamp for enabled accounts active within 30 days and those with no recorded login or one older than 90 days. Proposal: adopt upstream’s session-based meaning without adding polling or a database column. Keep the existing label and include the [upstream manual clarification](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/users.it.md). The timestamp alone cannot prove a fresh sign-in or human interaction.
+**6.1 Session activity.** AREA currently records sign-ins. [Upstream](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/session_activity.py) also advances `last_login` on authenticated `/auth/me` and `/auth/refresh` requests when the previous timestamp is absent or at least five minutes old. MCP connection tokens are excluded. An open browser tab can refresh without human interaction. The [admin dashboard](../../../backend/app/api/v1/reports.py) uses that timestamp for enabled accounts active within 30 days and those with no recorded login or one older than 90 days. **Decision 6.1.** Adopt upstream’s session-based meaning without adding polling or a database column. Keep the existing label and include the [upstream manual clarification](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/users.it.md). The timestamp alone cannot prove a fresh sign-in or human interaction.
 
 **6.2 Administrator changes.** [Upstream](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/api/v1/users.py#L194-L206) distinguishes active and deactivated administrators on individual changes. A deactivated administrator may be removed or demoted while another administrator is active. The last active administrator must stay active. [AREA](../../../backend/app/api/v1/users.py) can currently refuse the individual deletion of a disabled administrator when exactly one other administrator is active, even though bulk deletion allows the same removal.
 
-Proposal: adopt upstream’s individual checks for deletion, demotion and deactivation. An active administrator must leave another active administrator. For an already disabled administrator, at least one other administrator account must remain. Retain the bulk protections. Bulk deletion skips the caller and active accounts and preserves at least one administrator account. Bulk demotion and deactivation protect the last active administrator. Preserve existing self-action restrictions, SSO role management and section 3.
+**Decision 6.2.** Adopt upstream’s individual checks for deletion, demotion and deactivation. An active administrator must leave another active administrator. For an already disabled administrator, at least one other administrator account must remain. Retain the bulk protections. Bulk deletion skips the caller and active accounts and preserves at least one administrator account. Bulk demotion and deactivation protect the last active administrator. Preserve existing self-action restrictions, SSO role management and section 3.
 
-## Other open topics
+**Acceptance.** Keep AREA’s sign-in, session and refresh protections. Test missing timestamps, requests before and exactly at five minutes, MCP tokens and the dashboard’s existing 30/90-day rules. With one active and one disabled administrator, verify that the latter can be deleted individually or in bulk, or demoted individually, and that an authorised operator cannot delete, demote or deactivate the sole active administrator. Retain the stakeholder history and recalculation checks from section 3.
 
-| # | To assess before approval |
+## 7. Dependencies, code quality, Docker Scout and CI · open for discussion
+
+The following proposals apply only to the 12 upstream commits in scope. They do not change AREA’s quality thresholds or release requirements.
+
+| Topic | Proposed integration and verification |
 | --- | --- |
-| 7 | Dependency versions, typing, mutation coverage, Docker Scout, PR template, manual and translations. Verify existing fixes before importing changes. |
+| 7.1 Dependencies | AREA already declares Vite `^7.3.8` and locks 7.3.8. Retain the fork’s lockfile changes. Add upstream’s explicit `setuptools>=75.0` development dependency for the offline sample extension wheel test. Keep it out of runtime dependencies. |
+| 7.2 Typing and regression tests | Verify the eight mypy cases against AREA’s existing typed implementations before adopting any remaining changes. Keep the typed EOL return without adding an ignore. Preserve AREA’s map test for omitted retired cards and totals, which already avoids searching random IDs for the amount. Adapt the upstream required-field and stakeholder tests to sections 1–2. |
+| 7.3 Mutation tests | Integrate [upstream’s test selection fix](https://github.com/vincentmakes/turbo-ea/commit/5cc2992f4) into [AREA’s runner](../../../scripts/mutation/mutmut_scope.py). Reconsider extracted functions even when they already have some tests. Preserve changed-line selection, progress reporting and stale test cleanup. Verify PR and nightly paths, selective rechecks, cache reuse and first-run cost. |
+| 7.4 Docker Scout | Apply [upstream’s warning](https://github.com/vincentmakes/turbo-ea/commit/c9145875a) only to the Scout scan step in publication and scheduled image scans. Keep credential checks, reports when available and existing blocking checks. Confirm an unavailable Scout produces a visible warning. A failed signature check or either platform’s Trivy gate must still prevent stable tags on that digest. |
+| 7.5 CI and pull requests | Include changes under `scripts/extension-tools/**` and `examples/extensions/**` in backend CI selection. Check each path independently. Add upstream’s merge assessment alongside AREA’s existing PR checks and Test Plan. Keep existing CI and Sonar requirements. |
+| 7.6 Documentation | Reconcile upstream manuals and translations with the approved AREA decisions. The 48-hour delay after acceptance only concerns the optional Community library. Preserve disabled external channels by default. Check all supported languages and affected links. |
 
-The feature map below covers decisions 1–5. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
+The feature map below covers decisions 1–6. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
 
 ## Feature map coverage
 
@@ -284,7 +293,7 @@ The feature map below covers decisions 1–5. Expand it with each subsequent dec
 | 33 Users & auth | 40 Custom locales | Preserve language validation. |
 | 37 Platform migration | 10 Costs | Retain imported cost total recomputation. |
 | 37 Platform migration | 12 PPM / Initiatives | Keep existing timeline constraints. |
-| 33 Users & auth | 35 Audit & history | Record each assignment removed by an actual deletion. |
+| 33 Users & auth | 35 Audit & history | Record each assignment removed by an actual deletion. Session renewal alone is not a new sign-in event. |
 | 37 Platform migration | 5 Stakeholders | Record each new assignment and retain source attribution. |
 | 37 Platform migration | 8 Data quality & flags | Rescore distinct affected cards after the pass. |
 | 6 Org chart & cones | 34 Settings | Keep cone settings independent of distribution channels. |
