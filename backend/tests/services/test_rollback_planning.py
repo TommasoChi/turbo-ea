@@ -10,6 +10,7 @@ keeps the end-to-end cases; this file pins the tables and every branch.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 
 import pytest
 
@@ -626,7 +627,7 @@ def test_skip_and_ok_keep_the_op():
 
 
 def test_coerce_risk_values():
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
 
     u = uuid.uuid4()
     assert rs._coerce_risk_value("title", None) is None
@@ -639,7 +640,7 @@ def test_coerce_risk_values():
         2026, 3, 4
     )
     assert rs._coerce_risk_value("accepted_at", "2026-03-04T10:00:00+00:00") == datetime(
-        2026, 3, 4, 10, tzinfo=timezone.utc
+        2026, 3, 4, 10, tzinfo=UTC
     )
 
 

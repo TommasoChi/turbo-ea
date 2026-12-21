@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -23,7 +23,7 @@ from app.services.extensions.loader import LoadedExtension, LoadReport
 from app.services.extensions.registry import ExtensionInfo, extension_registry
 from app.services.extensions.sdk import NotificationChannel, NotificationDelivery
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "chat-relay"
 GRANT = "core.notifications.channel"
 

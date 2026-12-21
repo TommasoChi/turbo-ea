@@ -14,6 +14,8 @@ Covers:
 
 from __future__ import annotations
 
+from datetime import UTC
+
 import pytest
 from sqlalchemy import select
 
@@ -826,9 +828,9 @@ class TestRelationsArchivedFilter:
         # Manually flip B to ARCHIVED (bypasses the sever logic, simulates
         # historical data) to prove the GET filter is defensive.
         b.status = "ARCHIVED"
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        b.archived_at = datetime.now(timezone.utc)
+        b.archived_at = datetime.now(UTC)
         await db.flush()
         await db.commit()
 
@@ -953,9 +955,9 @@ class TestCascadeRestore:
     async def test_restore_impact_empty_when_no_batch(self, client, db, env):
         admin = env["admin"]
         card = await create_card(db, name="Solo", user_id=admin.id, status="ARCHIVED")
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        card.archived_at = datetime.now(timezone.utc)
+        card.archived_at = datetime.now(UTC)
         await db.flush()
 
         resp = await client.get(

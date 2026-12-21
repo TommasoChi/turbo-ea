@@ -7,7 +7,7 @@ entitlement, so a card's ``lifecycle_maintained`` claim naming it is in force.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.services.extensions.license import Entitlement, LicenseDocument
 from app.services.extensions.registry import ExtensionInfo, extension_registry
@@ -32,7 +32,7 @@ def load_maintainer(key: str = MAINTAINER, **overrides) -> None:
         LicenseDocument(
             licensee="ACME",
             customer_id="cus_1",
-            issued_at=datetime.now(timezone.utc) - timedelta(days=1),
+            issued_at=datetime.now(UTC) - timedelta(days=1),
             grace_days=30,
             entitlements=[Entitlement(extension_key=key, expires_at=None)],
         )

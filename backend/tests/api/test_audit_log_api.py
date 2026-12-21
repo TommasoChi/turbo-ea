@@ -11,7 +11,7 @@ import ast
 import csv
 import io
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,7 +25,7 @@ from app.services import audit_log
 from tests.conftest import auth_headers, create_user
 
 URL = "/api/v1/admin/audit-log"
-BASE = datetime(2026, 10, 1, 12, 0, tzinfo=timezone.utc)
+BASE = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
 
 
 def _entry(**kwargs):

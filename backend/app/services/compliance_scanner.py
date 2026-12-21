@@ -17,7 +17,7 @@ import re
 import uuid as uuid_mod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -84,7 +84,7 @@ async def _write_progress(
             "current": current,
             "total": total,
             "note": note,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         }
     }
     await db.commit()
@@ -785,7 +785,7 @@ async def run_compliance_scan(
                 "regulations": [],
                 "regulations_requested": list(regulations),
                 "skipped_reason": "no_matching_enabled_regulations",
-                "completed_at": datetime.now(timezone.utc).isoformat(),
+                "completed_at": datetime.now(UTC).isoformat(),
             }
             run = await db.get(TurboLensAnalysisRun, run_uuid)
             if run is not None:
@@ -915,7 +915,7 @@ async def run_compliance_scan(
         "regulations": reg_keys,
         "cards_scanned": len(cards),
         "ai_bearing_cards": len(ai_scope),
-        "completed_at": datetime.now(timezone.utc).isoformat(),
+        "completed_at": datetime.now(UTC).isoformat(),
     }
     run = await db.get(TurboLensAnalysisRun, run_uuid)
     if run is not None:

@@ -6,7 +6,7 @@ import base64
 import json
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -135,7 +135,7 @@ async def test_rescue_access_lifecycle(client, db, monkeypatch):
         "operator_email": "op@turboea.cloud",
         "operator_name": "Vincent",
         "reason": "Debug broken SSO configuration",
-        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=4)).isoformat(),
+        "expires_at": (datetime.now(UTC) + timedelta(hours=4)).isoformat(),
         "break_glass": False,
     }
     body = json.dumps(payload).encode()
@@ -189,7 +189,7 @@ async def test_rescue_refresh_and_revoke_update_required_role_quality(client, db
     await create_role(db, key="admin")
     request_id = uuid.uuid4().hex
     rescue = await create_user(db, email=rescue_email_for(request_id))
-    rescue.access_expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    rescue.access_expires_at = datetime.now(UTC) - timedelta(hours=1)
     await create_card_type(
         db,
         fields_schema=[
@@ -221,7 +221,7 @@ async def test_rescue_refresh_and_revoke_update_required_role_quality(client, db
             "operator_email": "operator@example.com",
             "operator_name": "Operator",
             "reason": "Renew support session",
-            "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
         }
     ).encode()
     path = "/api/v1/ops/rescue-access"
@@ -247,7 +247,7 @@ async def test_rescue_refresh_and_revoke_update_required_role_quality(client, db
 async def test_expired_rescue_account_is_rejected(client, db):
     await create_role(db, key="admin")
     user = await create_user(db, role="admin")
-    user.access_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    user.access_expires_at = datetime.now(UTC) - timedelta(minutes=1)
     await db.flush()
 
     token = create_access_token(user.id, user.role)
@@ -258,7 +258,7 @@ async def test_expired_rescue_account_is_rejected(client, db):
 async def test_unexpired_rescue_account_is_accepted(client, db):
     await create_role(db, key="admin")
     user = await create_user(db, role="admin")
-    user.access_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+    user.access_expires_at = datetime.now(UTC) + timedelta(hours=1)
     await db.flush()
 
     token = create_access_token(user.id, user.role)
@@ -278,7 +278,7 @@ async def test_rescue_access_is_dual_written_to_the_audit_log(client, db, monkey
     await create_role(db, key="admin")
     await create_user(db, role="admin", email="owner@customer.example")
     request_id = uuid.uuid4().hex
-    expires_at = (datetime.now(timezone.utc) + timedelta(hours=4)).isoformat()
+    expires_at = (datetime.now(UTC) + timedelta(hours=4)).isoformat()
     body = json.dumps(
         {
             "request_id": request_id,

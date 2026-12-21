@@ -13,7 +13,7 @@ import json
 import logging
 import uuid
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -162,7 +162,7 @@ async def test_long_strings_are_clipped_to_their_columns():
 
 async def test_details_are_redacted_and_made_json_safe():
     marker = uuid.uuid4()
-    when = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    when = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     entry = await audit_log.record(
         FakeSession(),
         action="admin.settings.updated",
@@ -396,7 +396,7 @@ def test_validate_details_refuses_a_broken_contract(details, message):
 
 
 def test_validate_details_accepts_every_scalar_kind():
-    when = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    when = datetime(2026, 1, 1, tzinfo=UTC)
     marker = uuid.uuid4()
     context = {
         "s": "x",
@@ -612,7 +612,7 @@ def test_retention_defaults_and_bounds():
 
 
 def test_retention_cutoff():
-    now = datetime(2026, 10, 2, tzinfo=timezone.utc)
+    now = datetime(2026, 10, 2, tzinfo=UTC)
     assert audit_log.retention_cutoff(0, now) is None
     assert audit_log.retention_cutoff(-5, now) is None
     assert audit_log.retention_cutoff(1, now) == now - timedelta(days=1)

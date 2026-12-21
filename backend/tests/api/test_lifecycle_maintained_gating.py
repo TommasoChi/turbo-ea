@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import ast
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -37,7 +37,7 @@ MARKER = {"ext": KEY, "phases": ["active"]}
 
 
 def load(*, grants: list[str] = GRANTS, expires_in_days: int | None = None) -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     extension_registry.clear()
     extension_registry.load_installed(
         [

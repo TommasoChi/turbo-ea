@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 import zlib
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -6237,7 +6237,7 @@ DEMO_ADRS = [
                 "signed_at": "2025-09-15T10:00:00Z",
             }
         ],
-        "signed_at": datetime(2025, 9, 15, 10, 0, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 9, 15, 10, 0, 0, tzinfo=UTC),
         "revision_number": 1,
     },
     {
@@ -6275,7 +6275,7 @@ DEMO_ADRS = [
                 "signed_at": "2025-10-01T14:30:00Z",
             }
         ],
-        "signed_at": datetime(2025, 10, 1, 14, 30, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 10, 1, 14, 30, 0, tzinfo=UTC),
         "revision_number": 1,
     },
     {
@@ -6374,7 +6374,7 @@ DEMO_ADRS_EXTRA = [
                 "signed_at": "2025-11-12T14:00:00Z",
             },
         ],
-        "signed_at": datetime(2025, 11, 12, 14, 0, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 11, 12, 14, 0, 0, tzinfo=UTC),
         "revision_number": 1,
     },
     {
@@ -6420,7 +6420,7 @@ DEMO_ADRS_EXTRA = [
                 "signed_at": "2025-10-20T11:00:00Z",
             },
         ],
-        "signed_at": datetime(2025, 10, 20, 11, 0, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 10, 20, 11, 0, 0, tzinfo=UTC),
         "revision_number": 1,
     },
     {
@@ -6866,7 +6866,7 @@ def _demo_day(spec: date | int, today: date) -> date:
 
 
 def _demo_signatories(personas: list[str], day: date) -> list[dict]:
-    stamp = datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc).replace(hour=10)
+    stamp = datetime.combine(day, datetime.min.time(), tzinfo=UTC).replace(hour=10)
     return [
         {
             "user_id": _DEMO_SIGNERS[p][0],
@@ -6907,16 +6907,14 @@ def demo_register_decisions(today: date, *, recorded_by: uuid.UUID | None = None
                 signed_at=None,
                 decided_on=d["decided_on"],
                 effective_from=d["decided_on"],
-                recorded_at=datetime.now(timezone.utc),
+                recorded_at=datetime.now(UTC),
                 recorded_by=recorded_by,
             )
         else:
             day = _demo_day(d["signed"], today)
             row.update(
                 signatories=_demo_signatories(d["signers"], day),
-                signed_at=datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc).replace(
-                    hour=10
-                ),
+                signed_at=datetime.combine(day, datetime.min.time(), tzinfo=UTC).replace(hour=10),
                 decided_on=day,
                 effective_from=_demo_day(d.get("effective_from", d["signed"]), today),
             )
@@ -6930,7 +6928,7 @@ def with_lock_dates(adr_data: dict) -> dict:
     signed_at = adr_data.get("signed_at")
     if adr_data.get("status") != "signed" or signed_at is None:
         return adr_data
-    day = signed_at.astimezone(timezone.utc).date()
+    day = signed_at.astimezone(UTC).date()
     return {
         **adr_data,
         "decided_on": adr_data.get("decided_on") or day,
@@ -7267,7 +7265,7 @@ DEMO_SOAW_DTP = {
             "signed_at": "2025-08-20T14:30:00Z",
         },
     ],
-    "signed_at": datetime(2025, 8, 20, 14, 30, 0, tzinfo=timezone.utc),
+    "signed_at": datetime(2025, 8, 20, 14, 30, 0, tzinfo=UTC),
 }
 
 # ── SoAW 2: SAP S/4HANA Migration (in_review) ───────────────────────────
@@ -7758,7 +7756,7 @@ async def seed_demo_data(db: AsyncSession, *, today: date | None = None) -> dict
 
     # Insert demo Architecture Decision Records (the register's revisions
     # after the decisions they revise, so every parent row exists first).
-    register_day = today or datetime.now(timezone.utc).date()
+    register_day = today or datetime.now(UTC).date()
     for adr_data in [
         with_lock_dates({k: v for k, v in adr_def.items() if k != "related_references"})
         for adr_def in DEMO_ADRS + DEMO_ADRS_EXTRA
@@ -8151,9 +8149,9 @@ async def _seed_demo_risks(db, admin_id, uuid_to_ref) -> int:
         },
     ]
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     count = 0
     task_seq = 0
     for idx, r in enumerate(demo, 1):

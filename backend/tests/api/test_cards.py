@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -325,7 +325,7 @@ class TestCreateCardStakeholders:
         from app.models.stakeholder import Stakeholder
         from app.services import stakeholder_service
 
-        before_wait = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+        before_wait = datetime(2026, 11, 29, 12, tzinfo=UTC)
         expiry = before_wait + timedelta(seconds=1)
         current_time = before_wait
         waiting, resume = asyncio.Event(), asyncio.Event()
@@ -382,7 +382,7 @@ class TestCreateCardStakeholders:
         from app.models.stakeholder import Stakeholder
         from app.services import stakeholder_service
 
-        now = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+        now = datetime(2026, 11, 29, 12, tzinfo=UTC)
 
         class FrozenDatetime(datetime):
             @classmethod
@@ -535,7 +535,7 @@ class TestCreateCardStakeholders:
         elif invalid == "disabled":
             target.is_active = False
         elif invalid == "expired":
-            target.access_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            target.access_expires_at = datetime.now(UTC) - timedelta(seconds=1)
         await db.flush()
         assignments = [
             {"role": "costController", "user_id": str(env["creator"].id)},
@@ -1358,7 +1358,7 @@ class TestArchiveRestore:
             user_id=admin.id,
             status="ARCHIVED",
         )
-        card.archived_at = datetime.now(timezone.utc)
+        card.archived_at = datetime.now(UTC)
         await db.flush()
 
         response = await client.post(
@@ -1376,7 +1376,7 @@ class TestArchiveRestore:
             user_id=admin.id,
             status="ARCHIVED",
         )
-        card.archived_at = datetime.now(timezone.utc)
+        card.archived_at = datetime.now(UTC)
         await db.flush()
 
         response = await client.post(
@@ -1565,7 +1565,7 @@ class TestCardsBatchByIds:
             db, card_type="Application", name="Was Archived", user_id=admin.id
         )
         archived.status = "ARCHIVED"
-        archived.archived_at = datetime.now(timezone.utc)
+        archived.archived_at = datetime.now(UTC)
         await db.flush()
 
         response = await client.get(
@@ -1755,9 +1755,9 @@ class TestOrphanedAndStaleFilters:
     async def test_stale_honours_the_90_day_cutoff(self, client, db, cards_env):
         admin = cards_env["admin"]
         old = await create_card(db, card_type="Application", name="Dusty", user_id=admin.id)
-        old.updated_at = datetime.now(timezone.utc) - timedelta(days=91)
+        old.updated_at = datetime.now(UTC) - timedelta(days=91)
         edge = await create_card(db, card_type="Application", name="JustInside", user_id=admin.id)
-        edge.updated_at = datetime.now(timezone.utc) - timedelta(days=89)
+        edge.updated_at = datetime.now(UTC) - timedelta(days=89)
         await create_card(db, card_type="Application", name="Fresh", user_id=admin.id)
         await db.flush()
 
@@ -1770,7 +1770,7 @@ class TestOrphanedAndStaleFilters:
         lonely_and_old = await create_card(
             db, card_type="Application", name="OldAndAlone", user_id=admin.id
         )
-        lonely_and_old.updated_at = datetime.now(timezone.utc) - timedelta(days=120)
+        lonely_and_old.updated_at = datetime.now(UTC) - timedelta(days=120)
         await db.flush()
 
         _, names = await self._names(client, admin, "orphaned=true&stale=true")
@@ -2344,7 +2344,7 @@ class TestQueryParam:
         end of life; Live, active, linked to a supported cycle."""
         from app.services import eol_service
 
-        far = (datetime.now(timezone.utc).date() + timedelta(days=400)).isoformat()
+        far = (datetime.now(UTC).date() + timedelta(days=400)).isoformat()
         await create_card(
             db,
             name="Relic",

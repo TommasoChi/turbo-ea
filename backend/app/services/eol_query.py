@@ -34,7 +34,7 @@ between step 1 and step 2.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Text, and_, case, cast, false, func, literal, or_, select, tuple_
@@ -163,7 +163,7 @@ def manual_eol_status_sql(card: Any = Card, *, today: date | None = None) -> Any
     impossible calendar date (``2025-02-30``) or one without zero padding
     (``2025-1-5``) reads differently; the UI only writes zero-padded dates.
     """
-    day = today or datetime.now(timezone.utc).date()
+    day = today or datetime.now(UTC).date()
     today_text = day.isoformat()
     horizon = (day + timedelta(days=eol_service.APPROACHING_DAYS)).isoformat()
     end_of_life = card.lifecycle["endOfLife"].astext

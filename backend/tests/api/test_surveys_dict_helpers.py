@@ -12,7 +12,7 @@ test pinning them directly.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -43,10 +43,10 @@ def _survey_stub(**overrides):
         fields=[{"key": "x"}],
         created_by=uuid.uuid4(),
         creator=SimpleNamespace(display_name="Alice"),
-        sent_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-        closed_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-        created_at=datetime(2026, 1, 3, tzinfo=timezone.utc),
-        updated_at=datetime(2026, 1, 4, tzinfo=timezone.utc),
+        sent_at=datetime(2026, 1, 1, tzinfo=UTC),
+        closed_at=datetime(2026, 1, 2, tzinfo=UTC),
+        created_at=datetime(2026, 1, 3, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 4, tzinfo=UTC),
     )
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -136,9 +136,9 @@ def _response_stub(**overrides):
         status="completed",
         responses={"f1": {"new_value": "x"}},
         applied=True,
-        responded_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-        applied_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-        created_at=datetime(2026, 1, 3, tzinfo=timezone.utc),
+        responded_at=datetime(2026, 1, 1, tzinfo=UTC),
+        applied_at=datetime(2026, 1, 2, tzinfo=UTC),
+        created_at=datetime(2026, 1, 3, tzinfo=UTC),
     )
     base.update(overrides)
     return SimpleNamespace(**base)

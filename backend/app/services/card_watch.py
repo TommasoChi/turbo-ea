@@ -76,7 +76,7 @@ import time
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import event as sa_event
@@ -228,7 +228,7 @@ def hello(stream_id: str) -> StreamMessage:
         event=HELLO_EVENT,
         stream_id=stream_id,
         watch_ttl_seconds=WATCH_TTL_SECONDS,
-        timestamp=datetime.now(timezone.utc).isoformat(),
+        timestamp=datetime.now(UTC).isoformat(),
     )
 
 
@@ -266,7 +266,7 @@ def notify(card_id: uuid.UUID | str, *, now: float | None = None) -> int:
         ping = CardChangedPing(
             event=PING_EVENT,
             card_id=str(cid),
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
         )
         try:
             entry.inbox.put_nowait(ping)

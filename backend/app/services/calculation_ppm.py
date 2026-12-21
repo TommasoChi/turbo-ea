@@ -32,8 +32,8 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import UTC, datetime
 from datetime import date as date_type
-from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import case, extract, func, select
@@ -273,7 +273,7 @@ async def build_ppm_map(
     """
     if not initiative_ids:
         return {}
-    today = today or datetime.now(timezone.utc).date()
+    today = today or datetime.now(UTC).date()
     current_fy = fiscal_year_for(today, start_month)
 
     totals: dict[str, dict[str, float]] = {str(i): _zero_measures() for i in initiative_ids}

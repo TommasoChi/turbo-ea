@@ -12,7 +12,7 @@ the whole batch.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -36,7 +36,7 @@ async def env(db):
         id=uuid.uuid4(),
         analysis_type="compliance",
         status="completed",
-        started_at=datetime.now(timezone.utc),
+        started_at=datetime.now(UTC),
         created_by=admin.id,
     )
     db.add(run)

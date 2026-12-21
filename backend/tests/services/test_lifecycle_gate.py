@@ -7,7 +7,7 @@ only counts while the extension holds ``core.cards.maintain_lifecycle``
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -16,7 +16,7 @@ from app.services.extensions import lifecycle_gate as lg
 from app.services.extensions.license import Entitlement, LicenseDocument
 from app.services.extensions.registry import ExtensionInfo, ExtensionRegistry
 
-NOW = datetime(2026, 11, 1, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 1, tzinfo=UTC)
 KEY = "acme-sync"
 GRANTS = ["core.cards.write", lg.MAINTAIN_GRANT]
 MARKER = {"ext": KEY, "phases": ["endOfLife", "active"]}
@@ -146,7 +146,7 @@ class TestEffectiveLock:
     def test_the_cached_lookup_judges_the_licence_at_the_given_time(self):
         # The entitlement is in force today and long over a year from now
         # (grace included): the cache must ask about that later time, too.
-        today = datetime.now(timezone.utc)
+        today = datetime.now(UTC)
         reg = _registry(expires_in_days=(today - NOW).days + 10)
         later = today + timedelta(days=365)
         assert lg.effective_lock(MARKER, reg, today) is not None

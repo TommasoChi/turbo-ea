@@ -7,7 +7,7 @@ pointer does. Helpers flush and never commit.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import UTC, date
 
 from sqlalchemy import func, inspect, select
 
@@ -237,14 +237,14 @@ class TestFileEdges:
         }
 
     async def test_files_are_listed_oldest_first_then_by_id(self, db):
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         adr = await _decision(db)
         content = ArchitectureDecisionFileContent(size=len(PDF), data=PDF)
         db.add(content)
         await db.flush()
-        early = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        late = datetime(2026, 2, 1, tzinfo=timezone.utc)
+        early = datetime(2026, 1, 1, tzinfo=UTC)
+        late = datetime(2026, 2, 1, tzinfo=UTC)
         # Stored largest id first; the newest has the smallest id.
         for n, name, at in ((3, "tie-b.pdf", early), (2, "tie-a.pdf", early), (1, "new.pdf", late)):
             db.add(
@@ -333,7 +333,7 @@ class TestRecordHelpers:
         )
 
     def test_record_decision_sets_the_recorded_stamp(self):
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         adr = ArchitectureDecision(
             reference_number="ADR-001",
@@ -341,7 +341,7 @@ class TestRecordHelpers:
             status="draft",
             signatories=[{"user_id": "x"}],
         )
-        now = datetime(2026, 1, 10, 9, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 1, 10, 9, 0, tzinfo=UTC)
         uid = uuid.uuid4()
         adr_service.record_decision(
             adr, decided_on=date(2026, 1, 5), effective_from=None, recorded_by=uid, now=now

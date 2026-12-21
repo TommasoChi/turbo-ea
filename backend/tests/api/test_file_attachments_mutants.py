@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -338,11 +338,11 @@ class TestReplace:
         row = (
             await db.execute(select(FileAttachment).where(FileAttachment.id == uuid.UUID(att)))
         ).scalar_one()
-        row.created_at = datetime(2001, 1, 1, tzinfo=timezone.utc)
+        row.created_at = datetime(2001, 1, 1, tzinfo=UTC)
         await db.flush()
         r = await _put(client, env["admin"], att)
         created = datetime.fromisoformat(r.json()["created_at"])
-        assert abs(datetime.now(timezone.utc) - created) < timedelta(minutes=5)
+        assert abs(datetime.now(UTC) - created) < timedelta(minutes=5)
 
     async def test_rejects_bad_uploads_and_keeps_old_bytes(self, client, db, env):
         att = await self._base(client, env)
@@ -483,7 +483,7 @@ class TestList:
         assert (r.status_code, r.json()["detail"]) == (404, "Card not found")
 
     async def test_order_newest_first_and_creator_names(self, client, db, env):
-        base = datetime(2024, 1, 1, tzinfo=timezone.utc)
+        base = datetime(2024, 1, 1, tzinfo=UTC)
         for i, (name, by) in enumerate((("old.pdf", env["admin"].id), ("new.pdf", None))):
             db.add(
                 FileAttachment(

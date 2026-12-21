@@ -13,7 +13,7 @@ happen invisibly. There is deliberately no billing or licensing logic here.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
@@ -278,7 +278,7 @@ async def ops_export(db: AsyncSession = Depends(get_db)):
         context={"size_bytes": len(payload), "requested_by": "ops"},
     )
     await db.commit()
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     return Response(
         content=payload,
         media_type="application/zip",

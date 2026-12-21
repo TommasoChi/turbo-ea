@@ -8,7 +8,7 @@ workflow refuses to lock what cannot be locked and fills the default dates.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import event as sa_event
@@ -24,7 +24,7 @@ URL = "/api/v1/adr"
 
 
 def _today() -> date:
-    return datetime.now(timezone.utc).date()
+    return datetime.now(UTC).date()
 
 
 @pytest.fixture

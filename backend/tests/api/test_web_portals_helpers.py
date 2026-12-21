@@ -4,7 +4,7 @@ validators (messages and the pinned card type), the module defaults and the audi
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from app.api.v1 import web_portals as wp
 from app.models.app_settings import AppSettings
 
-WHEN = datetime(2026, 11, 3, 10, 30, tzinfo=timezone.utc)
+WHEN = datetime(2026, 11, 3, 10, 30, tzinfo=UTC)
 
 
 def _portal(**over):

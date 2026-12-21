@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -122,7 +122,7 @@ async def require_required_holders(
     )
     if not required:
         return
-    instant = now or datetime.now(timezone.utc)
+    instant = now or datetime.now(UTC)
     current = set(
         (
             await db.execute(
@@ -166,7 +166,7 @@ async def replace_assignment(
 ) -> Stakeholder:
     if replacement_id == stakeholder.user_id:
         return stakeholder
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     target = await db.scalar(
         select(User).where(User.id == replacement_id, eligible_stakeholder_user(now))
     )
@@ -292,7 +292,7 @@ async def validate_creation_stakeholders(
         await _require_creation_management(db, actor, body)
     user_ids = {entry.user_id for entry in assignments}
     await lock_stakeholder_users(db, user_ids | {actor.id})
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     people = {
         person.id: person
         for person in await db.scalars(
@@ -593,7 +593,7 @@ class StakeholderWriteError(ValueError):
 async def require_eligible_stakeholder_user(db: AsyncSession, user_id: uuid.UUID) -> User:
     result = (
         await db.execute(
-            select(User, eligible_stakeholder_user(datetime.now(timezone.utc)))
+            select(User, eligible_stakeholder_user(datetime.now(UTC)))
             .where(User.id == user_id)
             .execution_options(populate_existing=True)
         )

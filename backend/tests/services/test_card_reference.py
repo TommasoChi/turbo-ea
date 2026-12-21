@@ -6,7 +6,7 @@ Sequences are keyed by PREFIX, globally across all card types.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -131,7 +131,7 @@ async def test_sequence_is_global_per_prefix_across_types(db):
 async def test_backfill_auto_assigns_sequential_by_creation(db):
     user = await create_user(db, email="bf@test.com", role="member")
     ct = await _typed(db, "Application", "auto", prefix="APP-", start=10000)
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     c1 = await create_card(db, card_type="Application", name="First", user_id=user.id)
     c2 = await create_card(db, card_type="Application", name="Second", user_id=user.id)
     c1.created_at = base

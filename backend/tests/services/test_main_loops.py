@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -23,7 +23,7 @@ from app.models.ops_nonce import OpsRequestNonce
 from tests.conftest import create_role, create_user
 from tests.seams import one_shot_asyncio
 
-NOW = datetime(2026, 10, 2, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 
 
 # ── The bodies ────────────────────────────────────────────────────────────
@@ -428,7 +428,7 @@ async def test_the_daily_loops_wake_at_their_hour(db, patched_async_session, mon
     )
     with pytest.raises(asyncio.CancelledError):
         await main._kpi_snapshot_loop()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     target = now.replace(hour=main._KPI_SNAPSHOT_HOUR_UTC, minute=0, second=0, microsecond=0)
     if target <= now:
         target += timedelta(days=1)
@@ -442,7 +442,7 @@ async def test_the_audit_purge_wakes_at_four(db, patched_async_session, monkeypa
     monkeypatch.setattr("app.main._purge_audit_log_once", AsyncMock(return_value=0))
     with pytest.raises(asyncio.CancelledError):
         await main._purge_audit_log_loop()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     target = now.replace(hour=4, minute=0, second=0, microsecond=0)
     if target <= now:
         target += timedelta(days=1)
@@ -513,7 +513,7 @@ async def test_the_relation_sweep_logs_only_when_it_recalculated(
     message = f"Relation lifecycle sweep recalculated {swept} card(s)"
     assert (message in [r.getMessage() for r in caplog.records]) is logged
     # The second wait is the one until just past the next midnight UTC.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     target = now.replace(hour=0, minute=5, second=0, microsecond=0)
     if target <= now:
         target += timedelta(days=1)
@@ -539,7 +539,7 @@ async def test_the_relation_sweep_schedules_from_the_utc_clock(monkeypatch):
     monkeypatch.setattr("app.services.relation_lifecycle_sweep.seconds_until_next_run", until_next)
     with pytest.raises(asyncio.CancelledError):
         await main._relation_lifecycle_sweep_loop()
-    assert [now.tzinfo for now in seen] == [timezone.utc]
+    assert [now.tzinfo for now in seen] == [UTC]
     assert fake_asyncio.sleeps == [main._RELATION_SWEEP_STARTUP_DELAY_SECONDS, 123.0]
 
 
@@ -562,7 +562,7 @@ async def test_the_nightly_calculation_run_logs_only_when_it_recalculated(
     assert (message in [r.getMessage() for r in caplog.records]) is logged
     # The second wait is the one until a quarter past the next midnight UTC:
     # after the relation lifecycle sweep's slot, five past.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     target = now.replace(hour=0, minute=15, second=0, microsecond=0)
     if target <= now:
         target += timedelta(days=1)
@@ -588,5 +588,5 @@ async def test_the_nightly_calculation_run_schedules_from_the_utc_clock(monkeypa
     monkeypatch.setattr("app.services.relation_lifecycle_sweep.seconds_until_next_run", until_next)
     with pytest.raises(asyncio.CancelledError):
         await main._calculation_daily_sweep_loop()
-    assert [(now.tzinfo, minute) for now, minute in seen] == [(timezone.utc, 15)]
+    assert [(now.tzinfo, minute) for now, minute in seen] == [(UTC, 15)]
     assert fake_asyncio.sleeps == [main._CALCULATION_SWEEP_STARTUP_DELAY_SECONDS, 123.0]

@@ -6,6 +6,7 @@ the two shared write-path seams the apply leans on: ``update_card``'s
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 from types import SimpleNamespace
 
 import pytest
@@ -895,7 +896,7 @@ async def test_apply_relation_change_is_a_noop_when_nothing_changed(db):
 
 
 async def test_open_auto_batch_records_the_request_and_stashes_its_id(db):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models.mutation_batch import MutationBatch
     from app.services.event_bus import (
@@ -910,7 +911,7 @@ async def test_open_auto_batch_records_the_request_and_stashes_its_id(db):
     t_endpoint = request_endpoint.set("POST /api/v1/surveys/x/apply")
     t_batch = request_batch_id.set(None)
     try:
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         batch_id = await event_bus.open_auto_batch(db, user_id=user.id, event_type="card.updated")
         assert request_batch_id.get() == batch_id
         row = await db.get(MutationBatch, batch_id)
@@ -921,7 +922,7 @@ async def test_open_auto_batch_records_the_request_and_stashes_its_id(db):
         assert row.dry_run is False
         assert row.committed_at is not None
         assert row.committed_at.tzinfo is not None
-        assert before <= row.committed_at <= datetime.now(timezone.utc)
+        assert before <= row.committed_at <= datetime.now(UTC)
     finally:
         request_origin.reset(t_origin)
         request_endpoint.reset(t_endpoint)

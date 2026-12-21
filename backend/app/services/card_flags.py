@@ -16,7 +16,7 @@ just a caller-supplied length.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import Select, and_, or_, select
@@ -46,7 +46,7 @@ MAX_STALENESS_BY_UNIT: dict[str, int] = {"days": 3650, "months": 120}
 
 def stale_cutoff() -> datetime:
     """Cards last updated before this instant are stale."""
-    return datetime.now(timezone.utc) - timedelta(days=STALE_AFTER_DAYS)
+    return datetime.now(UTC) - timedelta(days=STALE_AFTER_DAYS)
 
 
 def stale_condition(card=Card):
@@ -87,13 +87,13 @@ def staleness_cutoff(value, unit, *, now: datetime | None = None) -> datetime | 
 
     # Only the date is read, and the result is built in UTC below, so a naive
     # ``now`` needs no zone: ``Card.updated_at`` is compared with that result.
-    moment = now or datetime.now(timezone.utc)
+    moment = now or datetime.now(UTC)
 
     if unit == "days":
         cut = moment.date() - timedelta(days=value)
     else:
         cut = add_months(moment.date(), -value)
-    return datetime(cut.year, cut.month, cut.day, tzinfo=timezone.utc)
+    return datetime(cut.year, cut.month, cut.day, tzinfo=UTC)
 
 
 def not_updated_condition(filters: dict | None):

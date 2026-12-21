@@ -6,7 +6,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -17,7 +17,7 @@ from app.services import document_image_service as service
 from app.services.attachment_validation import sniff_raster_image
 from tests.conftest import create_user
 
-NOW = datetime(2026, 11, 14, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
 GIF = b"GIF89a" + b"\x00" * 32
@@ -62,7 +62,7 @@ def utc_clock(monkeypatch):
     class _Clock(datetime):
         @classmethod
         def now(cls, tz=None):
-            assert tz is timezone.utc, "the clock is read without a time zone"
+            assert tz is UTC, "the clock is read without a time zone"
             return NOW
 
     monkeypatch.setattr(service, "datetime", _Clock)
@@ -205,7 +205,7 @@ class TestPurgeUnused:
     async def test_the_main_body_purges_by_the_time_it_is_given_and_logs_the_count(
         self, db, caplog
     ):
-        later = datetime.now(timezone.utc) + timedelta(days=30)
+        later = datetime.now(UTC) + timedelta(days=30)
         await _image(db)  # uploaded now: young by the clock, past the grace by ``later``
         with caplog.at_level(logging.INFO, logger=main.logger.name):
             assert await main._purge_document_images_once(db, now=later) == 1

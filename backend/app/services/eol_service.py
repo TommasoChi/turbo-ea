@@ -29,7 +29,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -68,7 +68,7 @@ def _parse(value: Any) -> date | None:
 
 def eol_status(eol_val: Any, support_val: Any) -> str:
     """Classify a cycle as 'eol', 'approaching', 'supported', or 'unknown'."""
-    now = datetime.now(timezone.utc).date()
+    now = datetime.now(UTC).date()
 
     # Check EOL first
     if eol_val is True:
@@ -97,7 +97,7 @@ def manual_eol_status(lifecycle: dict | None) -> str:
     if not lifecycle:
         return "unknown"
 
-    now = datetime.now(timezone.utc).date()
+    now = datetime.now(UTC).date()
     eol_date = _parse(lifecycle.get("endOfLife"))
     if eol_date is not None:
         if eol_date <= now:

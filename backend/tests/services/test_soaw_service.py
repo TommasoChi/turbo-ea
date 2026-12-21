@@ -8,7 +8,7 @@ assertion names exact payloads: CI mutates these lines.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import pytest
@@ -19,8 +19,8 @@ from app.models.soaw import SoAW
 from app.services import soaw_service as svc
 from app.services.soaw_service import SoAWRow
 
-T0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
-SIGNED_AT = datetime(2026, 2, 3, 4, 5, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+SIGNED_AT = datetime(2026, 2, 3, 4, 5, tzinfo=UTC)
 
 
 def row(
@@ -539,7 +539,7 @@ class TestForkOrder:
         assert svc.chain_ids(chains, "a") == ["a", "c", "b"]
 
     async def test_load_chains_carries_the_stored_created_at(self, db):
-        made = datetime(2025, 3, 4, 5, 6, tzinfo=timezone.utc)
+        made = datetime(2025, 3, 4, 5, 6, tzinfo=UTC)
         soaw = SoAW(name="Loaded", created_at=made)
         db.add(soaw)
         await db.flush()

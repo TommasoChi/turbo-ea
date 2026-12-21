@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -54,7 +54,7 @@ async def capture_snapshot(db: AsyncSession, snapshot_date: date | None = None) 
     function flushes but does not commit, which keeps the nested-savepoint
     rollback pattern in tests behaving correctly.
     """
-    target_date = snapshot_date or datetime.now(timezone.utc).date()
+    target_date = snapshot_date or datetime.now(UTC).date()
     kpis = await compute_current_kpis(db)
 
     stmt = (
@@ -99,7 +99,7 @@ async def get_comparison_snapshot(
     UTC loop starts rolling, prior days' snapshots are preferred. Falls back
     to whatever snapshot is closest to the target when no exact match exists.
     """
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     earliest = today - timedelta(days=max_days)
     latest = today - timedelta(days=min_days)
     target = today - timedelta(days=days_ago)
@@ -146,7 +146,7 @@ def trend_for(
     when there is no snapshot to compare against.
     """
     if previous_date is not None:
-        today = datetime.now(timezone.utc).date()
+        today = datetime.now(UTC).date()
         comparison_days = max((today - previous_date).days, 1)
     else:
         comparison_days = preferred_days

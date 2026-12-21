@@ -13,7 +13,7 @@ other extensions and core startup continue untouched.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import insert, select
 
@@ -43,7 +43,7 @@ async def _run_one(key: str, migration: ExtensionMigration) -> None:
                 extension_key=key,
                 version=migration.version,
                 name=migration.name[:255],
-                applied_at=datetime.now(timezone.utc),
+                applied_at=datetime.now(UTC),
             )
         )
 

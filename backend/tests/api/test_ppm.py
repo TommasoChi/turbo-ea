@@ -576,7 +576,7 @@ class TestBudgetLines:
         the older capex line has the larger id, so only created_at can put it
         first.
         """
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         init = ppm_env["initiative"]
         a = await create_budget_line(db, initiative_id=init.id, fiscal_year=2026, amount=1)
@@ -586,10 +586,10 @@ class TestBudgetLines:
         )
         later = await create_budget_line(db, initiative_id=init.id, fiscal_year=2027, amount=3)
         older, newer = (a, b) if a.id > b.id else (b, a)
-        older.description, older.created_at = "Older", datetime(2026, 1, 1, tzinfo=timezone.utc)
-        newer.description, newer.created_at = "Newer", datetime(2026, 2, 1, tzinfo=timezone.utc)
-        opex.description, opex.created_at = "Opex", datetime(2025, 6, 1, tzinfo=timezone.utc)
-        later.description, later.created_at = "Next year", datetime(2025, 1, 1, tzinfo=timezone.utc)
+        older.description, older.created_at = "Older", datetime(2026, 1, 1, tzinfo=UTC)
+        newer.description, newer.created_at = "Newer", datetime(2026, 2, 1, tzinfo=UTC)
+        opex.description, opex.created_at = "Opex", datetime(2025, 6, 1, tzinfo=UTC)
+        later.description, later.created_at = "Next year", datetime(2025, 1, 1, tzinfo=UTC)
         await db.flush()
 
         resp = await client.get(
