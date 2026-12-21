@@ -355,7 +355,7 @@ Tests and historical migrations are exempt from some of these rules. The enforce
 
 #### CodeQL
 
-CodeQL runs only on GitHub: on pull requests, on `main` and once a week. It uses GitHub's default setup with the `default` query suite, without custom rules.
+CodeQL runs only on GitHub: on pull requests, on `main` and once a week. It uses GitHub's default setup with the `extended` query suite, without custom rules.
 
 | Area | What it looks for | Python | TypeScript/JavaScript | GitHub Actions |
 |---|---|---|---|---|
@@ -370,7 +370,7 @@ CodeQL runs only on GitHub: on pull requests, on `main` and once a week. It uses
 | Regular expressions | Very slow or easily bypassed patterns | Yes | Yes | – |
 | Workflows | Untrusted code, poisoned caches, missing permissions | – | – | Yes |
 
-The `extended` query suite is planned but not enabled yet. It keeps every check above and adds less precise ones, which can report more false positives. The most relevant here are:
+The `extended` suite also includes less precise checks, which can report more false positives. The most relevant here are:
 
 | Extended check | Python | TypeScript/JavaScript | GitHub Actions |
 |---|---|---|---|
