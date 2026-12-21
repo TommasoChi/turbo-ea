@@ -133,6 +133,7 @@ In both paths, keep assignment changes, card history and stored scores consisten
 | New internal extensions | Available to authorised operators with configured trust | Upload a signed `.teax` through the existing administration flow. Require a `local-` identifier and a matching internal public key. No Store access or licence is required. |
 | Existing internal extensions | Preserve compatibility | Check the package identity, signer, installed data, grants, routes and upgrade path before transitioning. Do not silently rename, duplicate, disable or reinstall an existing extension. |
 | Official Store | Off | Keep AREA’s empty `EXTENSION_STORE_URL`. No catalogue, downloads, reachability checks, remote release notes, licence portal requests or scheduled Store notices. |
+| External vendor file uploads | Off | Reject new external vendor packages and updates through manual upload or direct API even when signed. Preserve existing installs and entitlements. Recognise legacy internal packages by verified identity and signer, including internal keys historically in AREA’s vendor map. |
 | Community catalogue | Off | Set `EXTENSION_COMMUNITY_URL` to an empty default in the backend and Compose. Keep Helm and example configuration consistent. No index reads, downloads or remote withdrawal checks. |
 | Community data packs | Off, including manual import | Refuse installation even for a signed file when the channel is disabled. A hidden catalogue alone cannot enforce this. |
 | Third-party publishers | Off, including manual import | No publisher trust by default. An internal key cannot authorise an external publisher or its reserved `local-<publisher>--<name>` namespace. |
@@ -145,6 +146,7 @@ AREA has [additional trust entries](../../../backend/app/core/extension_signing.
 
 - With no overrides, verify zero outbound Store and Community requests on startup, the installed list, catalogue access, refresh, checks in Settings and scheduled jobs. Exercise backend, Compose and Helm defaults. Check explicit empty values as well as missing settings.
 - Verify that direct API calls and manual uploads enforce the same channel restrictions as the UI. Reject a Community data pack and an untrusted publisher package without changing inventory. Keep signed internal installation usable when both catalogues are off. Do not grant new permissions through the package origin.
+- With the Store disabled, refuse a valid external vendor file both as a new install and as an update. Verify an existing installation still loads with unchanged rights. Check a known legacy internal package separately to avoid mistaking it for an external vendor package.
 - Verify a representative signed internal package through preview, installation, restart and update on an isolated stack. Check existing packages with their original identifiers and confirm no duplicate records or lost settings. Record results separately for each package. Use synthetic data and mocked remote services.
 - Preserve upstream checks for any future explicitly enabled catalogue. Free status follows the signed package version. Do not silently convert older licensed Store installations or alter existing entitlements.
 
@@ -153,6 +155,13 @@ AREA has [additional trust entries](../../../backend/app/core/extension_signing.
 [Upstream 1.48](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/frontend/src/lib/extensionHost.tsx#L920-L974) exposes `FieldValue`, `FieldEditor` and six field helpers. The controls consume props and return changes to the caller. They do not fetch, save or authorise card changes. The backend extension SDK remains at 1.23.
 
 **Proposal pending owner decision.** Add the new exports to [AREA’s UI host](../../../frontend/src/lib/extensionHost.tsx) while preserving existing exports, navigation groups and compatibility with 1.47 callers. Reuse [AREA’s card controls](../../../frontend/src/features/cards/sections/cardDetailUtils.tsx) and keep separate read and edit permissions for costs. A user with read access alone can see a cost but cannot edit it. A user without read access cannot see or edit it. Backend authorisation remains authoritative. Verify hidden subtype fields, locked fields, custom field types and cost access states. The field helpers do not replace the approval checks in sections 1 and 2.
+
+### Compatibility checks proposed for the sync
+
+- Reuse upstream’s two controls and its [six shared helpers](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/frontend/src/lib/fieldRules.ts). All six implementations already exist in AREA’s card utilities. Extract them once and keep existing imports working. They recognise empty values, locked and mandatory fields, missing versus cleared values, subtype-hidden fields and valid URLs.
+- Extend the existing host. Retain the eight AREA exports absent from the upstream host, including `DependencyGraph`, `DiagramViewer`, `ProcessDetailSidePanel`, `ProcessFlowPreview`, `useExtensionAuth`, `loadHtmlToImage`, `loadBpmnViewer` and `loadDocx`. Keep the legacy navigation groups `strategy_process` and `app_data`.
+- For a cost field, propagate the card’s effective read and edit permissions separately. Missing edit permission leaves the control read-only. Missing read permission must not expose a cost. Reuse the current cost checks on the server. Keep inactive extension fields and calculated fields locked.
+- Retain AREA’s existing UI host regressions. Add the upstream field control and helper tests plus the AREA cost permission matrix. Test an unmodified 1.47 client on the new host. This proposal covers SDK compatibility only. Package identity and signatures follow section 4.
 
 ## Other open topics
 
