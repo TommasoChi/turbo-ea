@@ -1,18 +1,18 @@
 # AREA · Upstream sync through 2.247.1
 
-**Working draft · 21 December 2026.** The owner approved decisions 1–7, including the concurrent administrator checks in section 6. The complete specification still awaits owner approval. Implementation planning has not started. No upstream code has been merged for this draft.
+**Working draft · 21 December 2026.** The owner approved decisions 1–7, including the concurrent administrator checks in section 6, and the three cross-cutting decisions below. The complete specification still awaits owner approval. Implementation planning has not started. No upstream code has been merged for this draft.
 
 | Reference | Revision |
 | --- | --- |
-| AREA 2.249.0 | [dda65449f](https://github.com/TommasoChi/turbo-ea/commit/dda65449f9d25279607b4fd03dede604aea70461) |
+| AREA 2.249.0 | [adf52fd51](https://github.com/TommasoChi/turbo-ea/commit/adf52fd516d6d20d92bb23bb6e93cf47d73e750a) |
 | Last integrated upstream | `44ad51e20` |
 | Upstream 2.247.1 | [12 commits through c9145875a](https://github.com/vincentmakes/turbo-ea/compare/44ad51e20...c9145875a) |
 
 Preserve AREA customisations and existing data. Evaluate subsequent upstream commits separately. Version numbers refer to the respective repositories.
 
-### Owner decisions still needed before final approval
+### Cross-cutting decisions · approved
 
-| Question | Recommendation for review |
+| Topic | Owner decision |
 | --- | --- |
 | A. Restored approvals (§§1, 3, 4) | Preserve an existing approval on authorised workspace transfer and LeanIX migration. Apply the new checks to every new approval request. Community packs can only create drafts. |
 | B. Obsolete subtype keys (§2) | Preserve the stored key. While choices exist, only a currently defined key earns credit or meets the requirement. |
@@ -20,16 +20,16 @@ Preserve AREA customisations and existing data. Evaluate subsequent upstream com
 
 ## 1. Required stakeholder roles and Data Quality
 
-**Decision C · approved.** Keep AREA’s weighted Data Quality score. Whenever a card is about to be approved, refuse approval if any required stakeholder role lacks an eligible holder. This check applies even with the required-fields switch off, no minimum score and zero stakeholder weight.
+**Weighted stakeholder policy · approved.** Keep AREA’s weighted Data Quality score. Whenever a card is about to be approved, refuse approval if any required stakeholder role lacks an eligible holder. This check applies even with the required-fields switch off, no minimum score and zero stakeholder weight.
 
 ### What changes
 
 - Use the active role definitions for the card type. Each unarchived required role needs at least one directly assigned user whose account is active and whose access has no expiry or expires strictly after the check. Inherited permissions and organisation visibility do not fill a role. A second eligible holder suffices if another is ineligible. A person may cover several roles. Preserve existing rules for assigning and replacing holders, including position-specific rules.
 - Read current assignments and eligibility when checking readiness and again when approving. A cached percentage cannot establish eligibility. Return every missing required role through the existing approval reasons, with its stable key and translated label where available. Do not expose user details. A missing role must block independently of the optional scoring policy.
-- Keep the same backend decision for readiness, individual approval, bulk approval and any caller requesting a new approval at creation. See open question A for historical state restoration. Apply it consistently to the existing UI, API and MCP paths. Respect each caller’s visibility, authorisation and failure handling. A refused approval must not emit a successful approval event. No new endpoints, tools or approval rights.
+- Keep the same backend decision for readiness, individual approval, bulk approval and any caller requesting a new approval at creation. See decision A for historical state restoration. Apply it consistently to the existing UI, API and MCP paths. Respect each caller’s visibility, authorisation and failure handling. A refused approval must not emit a successful approval event. No new endpoints, tools or approval rights.
 - Keep the existing rules for saving drafts, rejecting, resetting and previously approved cards. This check alone does not revoke a past approval. Once all required roles are covered, the other approval checks still apply.
 
-### Agent's calls · contract details for review
+### Approval contract
 
 - Reuse upstream’s additive entry in `missing_required_fields` with `kind=stakeholder_role`, the role key, label (fallback to key), `section=null` and stored translations (empty object when absent). Preserve these fields through response validation, OpenAPI and TypeScript. Existing field entries default to `kind=field`. Distinguish a role from a field with the same key. Show the translated role name and link to Stakeholders in the existing approval menu.
 - Keep the existing approval errors. Mandatory links or tag groups take precedence (`approval_blocked_mandatory_missing`), otherwise report `approval_blocked_policy` for missing roles. Include all applicable reasons. Readiness reports completeness separately from authority. Reject an unauthorised approval without revealing hidden data. Check role coverage even on the current fast path that skips optional score checks.
@@ -37,7 +37,7 @@ Preserve AREA customisations and existing data. Evaluate subsequent upstream com
 
 ### Approval menu · owner decision
 
-Reuse the upstream approval menu for missing stakeholder roles without a dedicated mockup. This decision covers the stakeholder flow only.
+Reuse the upstream approval menu for missing stakeholder roles without a dedicated mockup. Decision C in the cross-cutting decisions also covers the other affected screens.
 
 For visual acceptance, capture the menu, missing-role refusal and successful retry after assignment with synthetic data on an isolated stack, in both themes on desktop and, where supported, mobile. Confirm that the role link takes the user to Stakeholders, the score stays weighted and only a successful transition sends the usual notification.
 
@@ -65,11 +65,11 @@ Assume an authorised approver and no other blockers unless stated. The sample Ap
 
 Also verify an expiry between readiness and approval, multiple holders, translated reasons, consistent results across callers and unchanged scores in reports and dashboards. For an already approved card, losing a holder does not by itself trigger a status transition. Check both the calculated breakdown and the persisted score after the normal recalculation.
 
-Engineering references include the [scorer](../../../backend/app/services/data_quality.py), [eligibility predicate](../../../backend/app/core/user_eligibility.py), [approval gate](../../../backend/app/services/approval_gate.py), [holder protection](../../../backend/app/services/stakeholder_service.py) and [score tests](../../../backend/tests/services/test_data_quality.py). Upstream’s [scorer](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/data_quality.py) zeroes the entire score. Its [approval evaluation](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/approval_gate.py) checks missing roles only with an active policy. Preserve decision C in both places.
+Engineering references include the [scorer](../../../backend/app/services/data_quality.py), [eligibility predicate](../../../backend/app/core/user_eligibility.py), [approval gate](../../../backend/app/services/approval_gate.py), [holder protection](../../../backend/app/services/stakeholder_service.py) and [score tests](../../../backend/tests/services/test_data_quality.py). Upstream’s [scorer](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/data_quality.py) zeroes the entire score. Its [approval evaluation](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/approval_gate.py) checks missing roles only with an active policy. Preserve AREA’s weighted policy and independent approval checks in both places.
 
 ## 2. Description, Lifecycle and Subtype
 
-**Decision C · approved.** Adopt the [upstream metamodel controls](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/metamodel.it.md#required-built-in-attributes). AREA keeps its weighted score and blocks a new approval whenever an applicable required built-in is missing. Administrators set each requirement independently per card type. All three default to off.
+**Weighted built-in policy · approved.** Adopt the [upstream metamodel controls](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/metamodel.it.md#required-built-in-attributes). AREA keeps its weighted score and blocks a new approval whenever an applicable required built-in is missing. Administrators set each requirement independently per card type. All three default to off.
 
 | Attribute | Filled when | Applicability of the requirement | Weight |
 | --- | --- | --- | --- |
@@ -85,11 +85,11 @@ Engineering references include the [scorer](../../../backend/app/services/data_q
 - Required and weighted are independent. A missing built-in loses only its applicable weight. At approval time it blocks if required and applicable, including at weight zero, with both optional policy switches off or with the threshold already met. An optional omission can still lower the score below the configured threshold. Keep current mandatory custom field behaviour, draft saves, existing approvals, rejection and reset unchanged.
 - Apply section 1’s readiness, approval, bulk, API and MCP rules. Distinguish `kind=builtin` from `field` and `stakeholder_role` even with identical keys. Report all applicable reasons together. Readiness and submission use current settings. Verify the three controls, translated reasons and navigation in both themes with synthetic data on an isolated stack.
 
-### Agent's calls · Subtype edge cases for review
+### Subtype edge cases and visual checks
 
-- Use the same presence check for scoring and approval. The proposed interpretation of a selection is a non-blank key among the type’s currently defined subtypes. Blank or obsolete values receive no credit and an applicable requirement stays unmet. This is stricter for legacy data than upstream’s non-empty value check. Keep stored data intact and preserve the existing DataObject validation on write. Confirm this interpretation before final approval.
+- Use the same presence check for scoring and approval. A selection counts only if it is a non-blank key among the type’s currently defined subtypes. Blank or obsolete values receive no credit and an applicable requirement stays unmet. This is stricter for legacy data than upstream’s non-empty value check. Keep stored data intact and preserve the existing DataObject validation on write.
 - Refresh the breakdown and stored scores when a positive Subtype weight becomes applicable or stops applying. Test adding the first subtype and removing the last even without hidden fields or optional relations. The [current metamodel comparison](../../../backend/app/api/v1/metamodel.py) skips such changes. If checking declared keys, account for changes to the set of valid keys too. A label-only change does not alter credit.
-- The owner’s mockup waiver in section 1 applies only to the stakeholder flow. Open question C covers built-in settings, the Subtype weight and extension administration, including origin badges and installation dialogs where enabled. Check save, suspension, reactivation, refusal and successful retry on desktop and, where supported, mobile.
+- Reuse existing and upstream layouts without additional mockups for built-in settings, the Subtype weight and extension administration, including origin badges and installation dialogs where enabled. Visual acceptance remains mandatory for the changed screens. Check save, suspension, reactivation, refusal and successful retry on desktop and, where supported, mobile.
 
 ### Acceptance examples
 
@@ -118,7 +118,7 @@ For [single and bulk deletion](../../../backend/app/api/v1/users.py), preserve t
 
 In the [subscription pass](../../../backend/app/services/migration/apply.py) for external platform migration (currently LeanIX), record `stakeholder.added` for every new assignment with the actor, role, holder and migration source. Collect the distinct affected card IDs and use [AREA’s batch scorer](../../../backend/app/services/data_quality.py) after the additions are visible in the transaction. Preserve identity resolution and skip semantics. Keep Excel inventory import unchanged. The subscription history correction does not change ordinary workspace transfer.
 
-**Open question A.** The [workspace importer](../../../backend/app/services/workspace_io/applier.py) and the migration pass can restore a recorded approval before loading the assignments. Preserve that historical status provisionally in the design, subject to owner confirmation. Verify that restoration does not issue a new approval notification. A later approval request uses the live checks even for an imported card. Never use this exception for bulk creation or Community packs.
+**Decision A · approved.** The [workspace importer](../../../backend/app/services/workspace_io/applier.py) and the migration pass can restore a recorded approval before loading the assignments. Preserve the historical approval on authorised workspace transfers and LeanIX migrations. Verify that restoration does not issue a new approval notification. A later approval request uses the live checks even for an imported card. Never use this exception for bulk creation or Community packs.
 
 Apply [AREA’s lock order](../../../.claude/rules/card-read-scope.md) to new assignments during migration. Coordinate earlier passes in the same transaction so that users are locked before cards, each group in ID order. Verify a concurrent user deletion cannot leave a committed assignment change without its corresponding history. Keep the existing import exemption from the last-holder rule.
 
