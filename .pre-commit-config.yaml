@@ -1,3 +1,6 @@
+# `pre-commit install` installs both stages below.
+default_install_hook_types: [pre-commit, pre-push]
+
 repos:
   # ── General checks ──────────────────────────────────────────────────
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -20,15 +23,16 @@ repos:
     hooks:
       - id: gitleaks
 
-  # ── Backend: Python linting & formatting ──────────────────────────────
+  # ── Backend and MCP server: Python linting & formatting ───────────────
+  # Ruff reads the nearest pyproject.toml, so each tree keeps its own config.
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
     hooks:
       - id: ruff
         args: [--fix]
-        files: ^backend/
+        files: ^(backend|mcp-server)/
       - id: ruff-format
-        files: ^backend/
+        files: ^(backend|mcp-server)/
 
   # ── Frontend: ESLint & TypeScript ─────────────────────────────────────
   - repo: local
@@ -46,6 +50,33 @@ repos:
         language: system
         files: ^frontend/src/.*\.(ts|tsx)$
         pass_filenames: false
+
+      - id: frontend-biome
+        name: Frontend Biome (the CI rule set)
+        entry: bash -c 'cd frontend && npm run --silent lint:biome'
+        language: system
+        files: ^frontend/.*\.(ts|tsx)$
+        pass_filenames: false
+
+  # ── Before a push: the slower whole-project checks CI runs ────────────
+  - repo: local
+    hooks:
+      - id: backend-mypy
+        name: Backend mypy
+        # Uses backend/venv of this worktree, else that of the primary checkout (SETUP.md).
+        entry: bash -c 'cd backend && main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/backend"; for py in venv/bin/python venv/Scripts/python.exe "$main/venv/bin/python" "$main/venv/Scripts/python.exe"; do [ -x "$py" ] && exec "$py" -m mypy app/; done; echo "backend/venv not found" >&2; exit 1'
+        language: system
+        files: ^backend/
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: frontend-knip
+        name: Frontend knip
+        entry: bash -c 'cd frontend && npm run --silent knip'
+        language: system
+        files: ^frontend/
+        pass_filenames: false
+        stages: [pre-push]
 
   # NOTE: There is no pre-commit hook for docs/api/openapi.json. The dump
   # script normalises info.version to "latest", so VERSION bumps no longer

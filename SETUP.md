@@ -564,6 +564,21 @@ after reviewing a change to the helper. Editing the private list takes effect im
   binary attachments or changes submitted directly through a web interface. Review the
   rendered screenshots and all public artifacts separately. CI runs tests with fictitious terms.
 
+### Lint checks before a commit and a push
+
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the CI lint checks locally: Ruff on
+`backend/` and `mcp-server/`, ESLint, TypeScript and Biome's CI rule set on every commit, and
+mypy and knip before a push. Install it once per clone, with `backend/venv` and
+`frontend/node_modules` already set up:
+
+```powershell
+uv tool install pre-commit
+pre-commit install
+```
+
+It installs `.git/hooks/pre-commit` and `.git/hooks/pre-push`; Git runs them after the named
+hooks above, which stay in place. Each assistant installs it in its own clone.
+
 ### Codex project skill links
 
 In a trusted checkout, run `node scripts/quality/restore-skills.cjs --install-hook` once per clone
