@@ -1,6 +1,6 @@
 # AREA · Upstream sync through 2.247.1
 
-**Working draft · 21 December 2026.** The owner approved decisions 1–4. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
+**Working draft · 21 December 2026.** The owner approved decisions 1–5. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
 
 | Reference | Revision |
 | --- | --- |
@@ -150,31 +150,55 @@ AREA has [additional trust entries](../../../backend/app/core/extension_signing.
 - Verify a representative signed internal package through preview, installation, restart and update on an isolated stack. Check existing packages with their original identifiers and confirm no duplicate records or lost settings. Record results separately for each package. Use synthetic data and mocked remote services.
 - Preserve upstream checks for any future explicitly enabled catalogue. Free status follows the signed package version. Do not silently convert older licensed Store installations or alter existing entitlements.
 
-## 5. UI SDK 1.48 · open for discussion
+## 5. UI SDK 1.48
 
 [Upstream 1.48](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/frontend/src/lib/extensionHost.tsx#L920-L974) exposes `FieldValue`, `FieldEditor` and six field helpers. The controls consume props and return changes to the caller. They do not fetch, save or authorise card changes. The backend extension SDK remains at 1.23.
 
-**Proposal pending owner decision.** Add the new exports to [AREA’s UI host](../../../frontend/src/lib/extensionHost.tsx) while preserving existing exports, navigation groups and compatibility with 1.47 callers. Reuse [AREA’s card controls](../../../frontend/src/features/cards/sections/cardDetailUtils.tsx) and keep separate read and edit permissions for costs. A user with read access alone can see a cost but cannot edit it. A user without read access cannot see or edit it. Backend authorisation remains authoritative. Verify hidden subtype fields, locked fields, custom field types and cost access states. The field helpers do not replace the approval checks in sections 1 and 2.
+**Decision 5.4 · approved.** Upgrade the UI SDK from 1.47 to 1.48. Add the new exports to [AREA’s UI host](../../../frontend/src/lib/extensionHost.tsx) while preserving existing exports, navigation groups and compatibility with 1.47 callers. Reuse [AREA’s card controls](../../../frontend/src/features/cards/sections/cardDetailUtils.tsx) and preserve separate read and edit permissions for both costs and card licences. Each domain is independent. Backend authorisation remains authoritative. Verify hidden subtype fields, locked fields, custom field types and mixed access states. The field helpers do not replace the approval checks in sections 1 and 2.
 
-### Compatibility checks proposed for the sync
+### Compatibility checks
 
 - Reuse upstream’s two controls and its [six shared helpers](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/frontend/src/lib/fieldRules.ts). All six implementations already exist in AREA’s card utilities. Extract them once and keep existing imports working. They recognise empty values, locked and mandatory fields, missing versus cleared values, subtype-hidden fields and valid URLs.
 - Extend the existing host. Retain the eight AREA exports absent from the upstream host, including `DependencyGraph`, `DiagramViewer`, `ProcessDetailSidePanel`, `ProcessFlowPreview`, `useExtensionAuth`, `loadHtmlToImage`, `loadBpmnViewer` and `loadDocx`. Keep the legacy navigation groups `strategy_process` and `app_data`.
-- For a cost field, propagate the card’s effective read and edit permissions separately. Missing edit permission leaves the control read-only. Missing read permission must not expose a cost. Reuse the current cost checks on the server. Keep inactive extension fields and calculated fields locked.
-- Retain AREA’s existing UI host regressions. Add the upstream field control and helper tests plus the AREA cost permission matrix. Test an unmodified 1.47 client on the new host. This proposal covers SDK compatibility only. Package identity and signatures follow section 4.
+- Retain AREA’s existing UI host regressions. Add the upstream field control and helper tests plus the permission cases below. Test an unmodified 1.47 client on the new host. Package identity and signatures follow section 4.
+
+### Costs and card licences
+
+These are the inventory card’s costs and licence data. Extension licence entitlements are separate. Respect card and subtype visibility first. Preserve [AREA’s independent permission checks](../../../backend/app/services/permission_service.py) for each domain, including existing application and stakeholder grants. The SDK cannot grant access. Keep inactive extension fields, calculated fields and other locked fields read-only.
+
+- **Costs.** Pass the effective `can_view_costs` and `can_edit_costs` separately to the existing card controls where applicable. Do not rely on the upstream display default. Missing read authority must not reveal a value. Editing requires both authorities, subject to existing field restrictions.
+- **Card licences.** Keep the [licence API](../../../backend/app/api/v1/card_licenses.py) and its dedicated controls. Preserve `licenses.view` and `licenses.edit` semantics through `license_permissions`, the server’s `can_edit` response and write checks. Never infer licence rights from cost flags or vice versa. A new generic field editor must not create another path to licence data.
+- **Enforcement.** Verify restricted data is absent from unauthorised responses, including history, and direct writes are refused even if the UI is bypassed. Preserve existing hidden-card responses. Unknown permissions cannot grant access. Test both card types that support licences with synthetic data.
+
+| Effective cost rights | Effective card licence rights | Expected result for an otherwise editable card |
+| --- | --- | --- |
+| None | None | Neither domain visible or editable |
+| Edit | None | Costs editable, licences hidden |
+| None | Edit | Costs hidden, licences editable |
+| View | Edit | Costs read-only, licences editable |
+| Edit | View | Costs editable, licences read-only |
+| View | View | Both read-only |
+| Edit | Edit | Both editable within the existing rules |
+
+For each domain also verify that an edit grant without effective visibility permits neither reading nor writing. Exercise existing 1.47 integration paths and the 1.48 controls without exposing new sensitive payloads.
+
+## 6. Last Login and administrator safeguards · open for discussion
+
+**6.1 Session activity.** AREA currently records sign-ins. [Upstream](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/session_activity.py) also advances `last_login` on authenticated `/auth/me` and `/auth/refresh` requests when the previous timestamp is absent or at least five minutes old. MCP connection tokens are excluded. An open browser tab can refresh without human interaction. The [admin dashboard](../../../backend/app/api/v1/reports.py) uses that timestamp for enabled accounts active within 30 days and those with no recorded login or one older than 90 days. Decide whether to adopt the session-based meaning and how to label it.
+
+**6.2 Administrator changes.** [Upstream](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/api/v1/users.py#L194-L206) distinguishes active and deactivated administrators on individual changes. A deactivated administrator may be removed or demoted while another administrator is active. The last active administrator must stay active. [Both versions](../../../backend/app/api/v1/users.py) count all administrator rows during bulk deletion, including deactivated accounts. Consider enforcing the remaining-active-admin rule for both individual and bulk changes. Preserve existing self-action restrictions, SSO role management and section 3.
 
 ## Other open topics
 
 | # | To assess before approval |
 | --- | --- |
-| 6 | Session activity, Last Login and safeguards for administrator changes. |
 | 7 | Dependency versions, typing, mutation coverage, Docker Scout, PR template, manual and translations. Verify existing fixes before importing changes. |
 
-The feature map below covers decisions 1–4. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
+The feature map below covers decisions 1–5. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md) for cards, card page, metamodel, stakeholders, quality, users, history, platform migration, settings, deployment and extensions. Additional platform checks follow the same contract.
+[Capability relationships](../../../.claude/rules/feature-map.md) for cards, card page, metamodel, stakeholders, quality, users, history, platform migration, settings, deployment, extensions, costs and licences. Additional platform checks follow the same contract.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -195,14 +219,14 @@ The feature map below covers decisions 1–4. Expand it with each subsequent dec
 | 2 Card page | 24 Risk Register | No risk changes. |
 | 2 Card page | 25 TurboLens & Compliance | No changes to compliance findings. |
 | 2 Card page | 21 Reports | Dependency rendering remains unchanged. |
-| 2 Card page | 10 Costs | No cost values in refusal details. |
-| 2 Card page | 11 Licensing | Retain licensing access checks. |
+| 2 Card page | 10 Costs | Preserve cost visibility, editing and redaction in card and SDK controls. |
+| 2 Card page | 11 Licensing | Keep the dedicated licence read and edit decisions independent of costs. |
 | 2 Card page | 26 EOL | Keep EOL indicators independent. |
 | 2 Card page | 8 Data quality & flags | Preserve the weighted breakdown while explaining the approval refusal. |
 | 2 Card page | 27 Calculations | Keep calculated fields read-only. |
 | 2 Card page | 30 Live updates | Re-evaluate current eligibility even if the page is stale. |
 | 2 Card page | 4/5/7/28/29/31/35 Relations, Stakeholders, Tags, Todos, Comments, Resources, History | Use existing stakeholder assignments and preserve the other sections. |
-| 2 Card page | 42 Extensions | Extension tabs retain their current contract. |
+| 2 Card page | 42 Extensions | Retain existing tabs, add the 1.48 controls and reuse field rules. |
 | 3 Metamodel admin | 16 ArchiMate | Retain per-subtype mappings when saving built-in settings. |
 | 3 Metamodel admin | 8 Data quality & flags | Configure the Subtype weight and use zero when absent. Rescore affected types. |
 | 3 Metamodel admin | 21 Reports | Preserve filter visibility settings. |
@@ -280,3 +304,18 @@ The feature map below covers decisions 1–4. Expand it with each subsequent dec
 | 42 Extensions | 16 ArchiMate | Retain version and permission checks. |
 | 42 Extensions | 43 MCP server | Preserve existing tool contracts and grants. |
 | 44 Deploy | 42 Extensions | Align backend, Compose and Helm defaults for trust and external channels. |
+| 4 Relations | 10 Costs | Preserve cost redaction on relation attributes. |
+| 10 Costs | 32 Web portals | Keep existing portal filtering and provider hierarchy. |
+| 10 Costs | 11 Licensing | Shared spreadsheet size checks confer no permission. |
+| 10 Costs | 36 Workspace transfer | Keep shared import size checks. |
+| 10 Costs | 4 Relations | No change to provider candidates. |
+| 11 Licensing | 10 Costs | Shared grouping must not share access decisions. |
+| 12 PPM / Initiatives | 10 Costs | Preserve PPM cost restrictions and redaction. |
+| 13 BPM | 10 Costs | Keep cost visibility in process maps. |
+| 21 Reports | 11 Licensing | Keep licence reporting under its own authorisation. |
+| 22 Dashboards | 10 Costs | Preserve per-card authorisation before aggregation. |
+| 27 Calculations | 10 Costs | Keep calculated fields locked. |
+| 28 Surveys & Todos | 10 Costs | Preserve cost widget access and existing write service. |
+| 28 Surveys & Todos | 11 Licensing | Preserve licence widget access and existing write service. |
+| 32 Web portals | 10 Costs | Keep portal cost redaction. |
+| 41 AI & ServiceNow | 10 Costs | No changes to imported cost values or recalculation. |
