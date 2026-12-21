@@ -129,6 +129,34 @@ async def _purge_mutation_batches_loop() -> None:
             logger.exception("Error in mutation-batch purge loop")
 
 
+async def _purge_automation_runs_once(db, *, now=None) -> int:
+    """Delete the rule runs past their retention; commits only when there were any."""
+    from datetime import datetime
+
+    from app.services.automations import repository
+
+    deleted = await repository.purge_runs(db, now=now or datetime.now(UTC))
+    if deleted:
+        await db.commit()
+        logger.info("Auto-purged %d automation run(s).", deleted)
+    return deleted
+
+
+async def _purge_automation_runs_loop() -> None:
+    """Hourly purge of rule runs older than ``repository.RUN_RETENTION_DAYS``."""
+    from app.database import async_session
+
+    while True:
+        try:
+            await asyncio.sleep(_PURGE_INTERVAL_SECONDS)
+            async with async_session() as db:
+                await _purge_automation_runs_once(db)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Error in automation run purge loop")
+
+
 async def _purge_document_images_once(db, *, now=None) -> int:
     """Delete the pictures uploaded for decision / SoAW text that no save ever
     stored, once past their grace period (``document_image_service``). Returns
@@ -1387,6 +1415,8 @@ async def lifespan(app: FastAPI):
     # have their batch_id NULLed (FK is ON DELETE SET NULL).
     batch_purge_task = asyncio.create_task(_purge_mutation_batches_loop())
 
+    runs_purge_task = asyncio.create_task(_purge_automation_runs_loop())
+
     # Hourly purge of pictures uploaded for decision / SoAW text that no save
     # ever stored (older than the 7-day grace period).
     image_purge_task = asyncio.create_task(_purge_document_images_loop())
@@ -1463,6 +1493,11 @@ async def lifespan(app: FastAPI):
     batch_purge_task.cancel()
     try:
         await batch_purge_task
+    except asyncio.CancelledError:  # NOSONAR
+        pass
+    runs_purge_task.cancel()
+    try:
+        await runs_purge_task
     except asyncio.CancelledError:  # NOSONAR
         pass
     image_purge_task.cancel()

@@ -8,6 +8,7 @@ ISO strings) so the engine and the routes read the same keys.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -30,6 +31,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.models.automation_hold import AutomationHold
+from app.models.automation_notify_queue import AutomationNotifyQueue
+from app.models.automation_notify_state import AutomationNotifyState
 from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
 from app.models.card import Card
@@ -68,6 +71,7 @@ _RUN_COLS = (
     AutomationRun.finished_at,
 )
 _MAX_RUNS = 500
+RUN_RETENTION_DAYS = 90
 
 
 def _clamp_limit(limit: int) -> int:
@@ -259,6 +263,42 @@ async def fail_interrupted_runs(db: AsyncSession) -> int:
     return len(rule_ids)
 
 
+async def record_summary_run(
+    db: AsyncSession,
+    *,
+    rule_id: uuid.UUID | str,
+    execution_id: uuid.UUID | str,
+    people: int,
+    cards: int,
+) -> None:
+    """One closed run, about no card, for a summary of queued notifications."""
+    db.add(
+        AutomationRun(
+            rule_id=_uid(rule_id),
+            execution_id=_uid(execution_id),
+            trigger_kind="summary",
+            state="done",
+            summary={"code": "summary_sent", "people": people, "cards": cards},
+            finished_at=datetime.now(UTC),
+        )
+    )
+    await db.flush()
+
+
+async def purge_runs(db: AsyncSession, *, now: datetime) -> int:
+    """Delete the runs past retention; a run still ``running`` stays."""
+    purged = await db.execute(
+        delete(AutomationRun)
+        .where(
+            AutomationRun.started_at < now - timedelta(days=RUN_RETENTION_DAYS),
+            AutomationRun.state != "running",
+        )
+        .returning(AutomationRun.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(purged.all())
+
+
 def _runs_query(scope: CardReadScope | None):
     return (
         select(*_RUN_COLS)
@@ -402,3 +442,121 @@ async def holding_rule_ids(db: AsyncSession, subject_id: uuid.UUID | str) -> set
         select(AutomationHold.rule_id).where(AutomationHold.subject_id == _uid(subject_id))
     )
     return {str(i) for i in rows.scalars()}
+
+
+# --- notifications -----------------------------------------------------------
+
+
+async def enqueue_notice(
+    db: AsyncSession,
+    *,
+    rule_id: uuid.UUID | str,
+    user_id: uuid.UUID | str,
+    card_id: uuid.UUID | str,
+    card_name: str,
+    title: str,
+    message: str,
+    summary_title: str | None,
+) -> None:
+    db.add(
+        AutomationNotifyQueue(
+            rule_id=_uid(rule_id),
+            user_id=_uid(user_id),
+            card_id=_uid(card_id),
+            card_name=card_name[:500],
+            title=title[:200],
+            message=message,
+            summary_title=summary_title,
+        )
+    )
+    await db.flush()
+
+
+async def queued_pairs(db: AsyncSession, *, sent_before: datetime) -> list[tuple[str, str]]:
+    """(rule, person) with something queued and no notification after ``sent_before``,
+    oldest first."""
+    queue, state = AutomationNotifyQueue, AutomationNotifyState
+    rows = await db.execute(
+        select(queue.rule_id, queue.user_id)
+        .outerjoin(state, and_(state.rule_id == queue.rule_id, state.user_id == queue.user_id))
+        .where(or_(state.last_sent_at.is_(None), state.last_sent_at <= sent_before))
+        .group_by(queue.rule_id, queue.user_id)
+        .order_by(func.min(queue.created_at), queue.rule_id, queue.user_id)
+    )
+    return [(str(rule_id), str(user_id)) for rule_id, user_id in rows.all()]
+
+
+async def lock_queued(
+    db: AsyncSession, rule_id: uuid.UUID | str, user_id: uuid.UUID | str
+) -> list[dict]:
+    """The pair's queued rows, oldest first, locked; rows another sender holds are skipped."""
+    queue = AutomationNotifyQueue
+    rows = await db.execute(
+        select(*queue.__table__.columns)
+        .where(queue.rule_id == _uid(rule_id), queue.user_id == _uid(user_id))
+        .order_by(queue.created_at, queue.id)
+        .with_for_update(skip_locked=True)
+    )
+    return [_dict(r) for r in rows.all()]
+
+
+async def delete_queued(db: AsyncSession, ids: Sequence[str]) -> None:
+    await db.execute(
+        delete(AutomationNotifyQueue)
+        .where(AutomationNotifyQueue.id.in_([_uid(i) for i in ids]))
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def last_notice_sent(
+    db: AsyncSession, rule_id: uuid.UUID | str, user_id: uuid.UUID | str
+) -> datetime | None:
+    return (
+        await db.execute(
+            select(AutomationNotifyState.last_sent_at).where(
+                AutomationNotifyState.rule_id == _uid(rule_id),
+                AutomationNotifyState.user_id == _uid(user_id),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def _write_notice_sent(
+    db: AsyncSession,
+    rule_id: uuid.UUID | str,
+    user_id: uuid.UUID | str,
+    now: datetime,
+    *where: ColumnElement[bool],
+) -> bool:
+    stmt = insert(AutomationNotifyState).values(
+        rule_id=_uid(rule_id), user_id=_uid(user_id), last_sent_at=now
+    )
+    written = await db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[AutomationNotifyState.rule_id, AutomationNotifyState.user_id],
+            set_={"last_sent_at": stmt.excluded.last_sent_at, "updated_at": func.now()},
+            where=and_(*where) if where else None,
+        ).returning(AutomationNotifyState.rule_id)
+    )
+    return written.first() is not None
+
+
+async def claim_quiet_period(
+    db: AsyncSession,
+    rule_id: uuid.UUID | str,
+    user_id: uuid.UUID | str,
+    *,
+    now: datetime,
+    sent_before: datetime,
+) -> bool:
+    """Stamp ``now`` only if nothing was sent after ``sent_before``; of two concurrent
+    callers exactly one gets True."""
+    return await _write_notice_sent(
+        db, rule_id, user_id, now, AutomationNotifyState.last_sent_at <= sent_before
+    )
+
+
+async def stamp_notice_sent(
+    db: AsyncSession, rule_id: uuid.UUID | str, user_id: uuid.UUID | str, *, now: datetime
+) -> None:
+    await _write_notice_sent(db, rule_id, user_id, now)

@@ -530,6 +530,8 @@ def test_automations_tables_are_instance_local():
     local = {
         "automations_runs",
         "automations_holds",
+        "automations_notify_queue",
+        "automations_notify_state",
         # rules gain their own section in a later release
         "automations_rules",
     }
