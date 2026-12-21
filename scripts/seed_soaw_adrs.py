@@ -20,7 +20,7 @@ import asyncio
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 # When running outside the container, add backend/ to sys.path
@@ -100,7 +100,7 @@ _ADRS = [
                 "signed_at": "2025-09-15T10:00:00Z",
             }
         ],
-        "signed_at": datetime(2025, 9, 15, 10, 0, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 9, 15, 10, 0, 0, tzinfo=UTC),
         "revision_number": 1,
         "card_names": [
             "Digital Transformation Program",
@@ -142,7 +142,7 @@ _ADRS = [
                 "signed_at": "2025-10-01T14:30:00Z",
             }
         ],
-        "signed_at": datetime(2025, 10, 1, 14, 30, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 10, 1, 14, 30, 0, tzinfo=UTC),
         "revision_number": 1,
         "card_names": [
             "Digital Transformation Program",
@@ -227,7 +227,7 @@ _ADRS = [
                 "signed_at": "2025-11-12T14:00:00Z",
             },
         ],
-        "signed_at": datetime(2025, 11, 12, 14, 0, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 11, 12, 14, 0, 0, tzinfo=UTC),
         "revision_number": 1,
         "card_names": [
             "Zero Trust Network Implementation",
@@ -276,7 +276,7 @@ _ADRS = [
                 "signed_at": "2025-10-20T11:00:00Z",
             },
         ],
-        "signed_at": datetime(2025, 10, 20, 11, 0, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 10, 20, 11, 0, 0, tzinfo=UTC),
         "revision_number": 1,
         "card_names": [
             "Apache Kafka",
@@ -585,7 +585,7 @@ _SOAWS = [
                 "signed_at": "2025-08-20T14:30:00Z",
             },
         ],
-        "signed_at": datetime(2025, 8, 20, 14, 30, 0, tzinfo=timezone.utc),
+        "signed_at": datetime(2025, 8, 20, 14, 30, 0, tzinfo=UTC),
     },
     {
         "name": "SAP S/4HANA Migration \u2014 Statement of Architecture Work",
