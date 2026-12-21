@@ -11,9 +11,11 @@ import Snackbar from "@mui/material/Snackbar";
 import Typography from "@mui/material/Typography";
 import { api, ApiError } from "@/api/client";
 import { hasPermission } from "@/components/RequirePermission";
+import { type ColumnWidths, sanitizeWidths } from "@/components/grid/columnWidths";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
 import AuditLogBatchDrawer from "@/features/admin/AuditLogBatchDrawer";
 import type { AuditBatch } from "@/features/admin/AuditLogTypes";
 import { useAuthContext } from "@/hooks/AuthContext";
@@ -38,6 +40,7 @@ const NO_CONDITIONS: AutomationConditionGroup = { mode: "all", members: [] };
 interface Prefs {
   frozen: string[];
   order: string[];
+  columnWidths: ColumnWidths;
 }
 
 const known = (v: unknown): string[] =>
@@ -46,9 +49,13 @@ const known = (v: unknown): string[] =>
 function loadPrefs(): Prefs {
   try {
     const parsed = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null") as Partial<Prefs> | null;
-    return { frozen: known(parsed?.frozen), order: known(parsed?.order) };
+    return {
+      frozen: known(parsed?.frozen),
+      order: known(parsed?.order),
+      columnWidths: sanitizeWidths(parsed?.columnWidths) ?? {},
+    };
   } catch {
-    return { frozen: [], order: [] };
+    return { frozen: [], order: [], columnWidths: {} };
   }
 }
 
@@ -94,7 +101,6 @@ interface GridProps {
   columns: ColDef<AutomationRun>[];
 }
 
-/** The grid, with the column freeze and order the reader chose kept in this browser. */
 function RunsGrid({ runs, loading, columns }: GridProps) {
   const { t, i18n } = useTranslation("automations");
   const { mode } = useThemeMode();
@@ -103,15 +109,17 @@ function RunsGrid({ runs, loading, columns }: GridProps) {
   const initial = useMemo(loadPrefs, []);
   const [frozen, setFrozen] = useState(initial.frozen);
   const [order, setOrder] = useState(initial.order);
+  const [widths, setWidths] = useState(initial.columnWidths);
   const columnFreeze = useColumnFreeze<AutomationRun>(gridRef, { frozen, onFrozenChange: setFrozen });
   const columnOrder = useColumnOrder<AutomationRun>(gridRef, { order, onOrderChange: setOrder });
+  const columnWidths = useColumnWidths<AutomationRun>(gridRef, { widths, onWidthsChange: setWidths });
   useEffect(() => {
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ frozen, order }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ frozen, order, columnWidths: widths }));
     } catch {
       // Storage may be full or disabled: the preference is only lost.
     }
-  }, [frozen, order]);
+  }, [frozen, order, widths]);
   const handleDragStopped = useCallback(() => {
     columnOrder.syncFromGrid();
     columnFreeze.syncFrozenFromGrid();
@@ -121,8 +129,11 @@ function RunsGrid({ runs, loading, columns }: GridProps) {
     [columnFreeze.headerComponentParams],
   );
   const columnDefs = useMemo(
-    () => columnOrder.applyOrder(columnFreeze.applyFrozen(displayColumns(columns, { locale: i18n.language }))),
-    [columns, columnFreeze, columnOrder, i18n.language],
+    () => {
+      const displayed = displayColumns(columns, { locale: i18n.language });
+      return columnOrder.applyOrder(columnFreeze.applyFrozen(columnWidths.applyWidths(displayed)));
+    },
+    [columns, columnFreeze, columnOrder, columnWidths, i18n.language],
   );
   return (
     <>
@@ -138,6 +149,7 @@ function RunsGrid({ runs, loading, columns }: GridProps) {
           loading={loading}
           animateRows
           getRowId={(p) => p.data.id}
+          onColumnResized={columnWidths.onColumnResized}
           onDragStopped={handleDragStopped}
         />
       </Box>

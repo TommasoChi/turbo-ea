@@ -29,7 +29,10 @@ FIRST_EOL = 'EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))'
 
 @pytest.fixture
 async def land(db, monkeypatch):
+    from app.services import lifecycle
+
     monkeypatch.setattr(engine, "_utc_today", lambda: DAY)
+    monkeypatch.setattr(lifecycle, "_utc_today", lambda: DAY)
     await create_card_type(db, key="Application", label="Application", has_hierarchy=True)
     await create_card_type(db, key="ITComponent", label="IT Component")
     await create_relation_type(
