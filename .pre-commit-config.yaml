@@ -13,7 +13,10 @@ repos:
       - id: check-merge-conflict
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
+        # These two hooks also declare pre-push themselves, where a rewrite would stop the push.
+        stages: [pre-commit]
       - id: end-of-file-fixer
+        stages: [pre-commit]
       - id: no-commit-to-branch
         args: [--branch, main]
 
