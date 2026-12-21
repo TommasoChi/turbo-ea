@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -169,7 +169,7 @@ class _Raises:
         ("2027-0630xx", None),
         ("20270-6-30", None),
         (date(2027, 6, 30), "2027-06-30"),
-        (datetime(2027, 6, 30, 12, 0, tzinfo=timezone.utc), "2027-06-30"),
+        (datetime(2027, 6, 30, 12, 0, tzinfo=UTC), "2027-06-30"),
         (_Raises(), None),
         (SimpleNamespace(isoformat="2027-06-30"), None),
         (20270630, None),
@@ -1678,7 +1678,7 @@ async def test_documents_are_created_or_matched_by_identity_then_url(db, env, en
         name="Spec copy",
         url="https://spec",
         type="link",
-        created_at=datetime(2021, 1, 1, tzinfo=timezone.utc),
+        created_at=datetime(2021, 1, 1, tzinfo=UTC),
     )
     db.add(later_copy)
     await db.flush()
@@ -1687,7 +1687,7 @@ async def test_documents_are_created_or_matched_by_identity_then_url(db, env, en
         name="Spec",
         url="https://spec",
         type="link",
-        created_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+        created_at=datetime(2020, 1, 1, tzinfo=UTC),
     )
     # A link of its own for D8 to retitle. Two rows resolving to one document
     # would leave the result to whichever the pass reads last.
@@ -1825,7 +1825,7 @@ async def test_a_comment_identity_whose_row_is_gone_falls_back_to_its_content(db
             card_id=ends.app.id,
             user_id=alice.id,
             content="hello",
-            created_at=datetime(2021, 1, 1, tzinfo=timezone.utc),
+            created_at=datetime(2021, 1, 1, tzinfo=UTC),
         )
     )
     await db.flush()
@@ -1833,7 +1833,7 @@ async def test_a_comment_identity_whose_row_is_gone_falls_back_to_its_content(db
         card_id=ends.app.id,
         user_id=alice.id,
         content="hello",
-        created_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+        created_at=datetime(2020, 1, 1, tzinfo=UTC),
     )
     db.add(kept)
     db.add(Comment(card_id=ends.other.id, user_id=alice.id, content="bye"))

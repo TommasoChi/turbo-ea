@@ -12,9 +12,9 @@ The cost reports work at fiscal-year granularity instead
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-TODAY = datetime.now(timezone.utc).date()
+TODAY = datetime.now(UTC).date()
 PAST = (TODAY - timedelta(days=30)).isoformat()
 FUTURE = (TODAY + timedelta(days=30)).isoformat()
 

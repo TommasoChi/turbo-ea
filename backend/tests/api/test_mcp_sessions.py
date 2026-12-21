@@ -4,7 +4,7 @@ people (issue #1449)."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -24,7 +24,7 @@ REFRESH = f"{URL}/refresh"
 
 def service_headers(**claims) -> dict[str, str]:
     """What the MCP server sends to prove it is this instance's own."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "iss": security.MCP_SERVICE_ISS,
         "aud": security.MCP_SERVICE_AUD,
@@ -232,7 +232,7 @@ async def test_a_replaced_token_coming_back_ends_the_connection_and_is_recorded(
     stored = (await db.execute(select(McpSession))).scalar_one()
     session_id = stored.id
     # Past the grace in which a repeat is a retry.
-    stored.rotated_at = datetime.now(timezone.utc) - timedelta(seconds=61)
+    stored.rotated_at = datetime.now(UTC) - timedelta(seconds=61)
     await db.flush()
 
     resp = await _renew(client, first["refresh_token"])
@@ -309,7 +309,7 @@ async def test_a_disabled_account_cannot_renew_and_its_connection_ends(client, d
 @pytest.mark.asyncio
 async def test_an_account_past_its_access_end_cannot_renew(client, db, member_user):
     first = (await _connect(client, member_user)).json()
-    member_user.access_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    member_user.access_expires_at = datetime.now(UTC) - timedelta(minutes=1)
     await db.flush()
 
     resp = await _renew(client, first["refresh_token"])
@@ -345,7 +345,7 @@ async def test_a_person_lists_their_own_live_connections(client, db, member_user
     sessions.revoke(await db.get(McpSession, ended_id), sessions.REASON_BY_USER)
     idle = (await _connect(client, member_user, client_name="Idle")).json()
     idle_row = await db.get(McpSession, sessions.parse_refresh_token(idle["refresh_token"])[0])
-    idle_row.idle_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    idle_row.idle_expires_at = datetime.now(UTC) - timedelta(seconds=1)
     await db.flush()
 
     resp = await client.get(URL, headers=auth_headers(member_user))
@@ -398,7 +398,7 @@ async def test_the_list_is_most_recently_used_first(client, db, member_user):
     for name in ("first", "second", "third"):
         await _connect(client, member_user, client_name=name)
     rows = (await db.execute(select(McpSession))).scalars().all()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     by_name = {row.client_name: row for row in rows}
     by_name["first"].last_used_at = now
     by_name["second"].last_used_at = now - timedelta(hours=2)

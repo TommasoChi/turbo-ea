@@ -8,7 +8,7 @@ were given.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -101,7 +101,7 @@ def _entry(**fields) -> DocumentHistoryEntry:
         "actor_name": "Ada (then)",
         "note": "fine",
         "content": None,
-        "created_at": datetime(2026, 3, 1, 9, 0, tzinfo=timezone.utc),
+        "created_at": datetime(2026, 3, 1, 9, 0, tzinfo=UTC),
     }
     return DocumentHistoryEntry(**{**base, **fields})
 

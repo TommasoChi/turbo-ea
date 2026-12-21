@@ -15,7 +15,7 @@ standings are asserted for two seeding days years apart: the demo must not rot.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date
+from datetime import UTC, date
 
 import pytest
 from sqlalchemy import select
@@ -266,9 +266,9 @@ def test_register_rows_are_built_from_the_seeding_day():
 
 
 def test_lock_dates_fill_only_a_signed_decision_without_them():
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    signed_at = datetime(2025, 9, 15, 23, 30, tzinfo=timezone.utc)
+    signed_at = datetime(2025, 9, 15, 23, 30, tzinfo=UTC)
     assert with_lock_dates({"status": "signed", "signed_at": signed_at}) == {
         "status": "signed",
         "signed_at": signed_at,

@@ -6,7 +6,7 @@ Helpers flush and never commit — the caller owns the transaction."""
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -190,7 +190,7 @@ class TestResolveCardIds:
 # ---------------------------------------------------------------------------
 
 TODAY = date(2026, 11, 10)
-T0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 def _row(
@@ -336,7 +336,7 @@ class TestStandingFields:
             decided_on=date(2026, 1, 2),
             effective_from=None,
             valid_until=date(2027, 1, 1),
-            recorded_at=datetime(2026, 1, 3, 8, 0, tzinfo=timezone.utc),
+            recorded_at=datetime(2026, 1, 3, 8, 0, tzinfo=UTC),
         )
         assert adr_service.date_fields(adr) == {
             "decided_on": "2026-01-02",

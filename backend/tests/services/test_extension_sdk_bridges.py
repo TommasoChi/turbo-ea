@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -426,7 +426,7 @@ async def test_dependency_subgraph_projects_native_card_logo_timestamp_without_b
         execute=AsyncMock(side_effect=[_query_result(scalar=root), _query_result(rows=[])])
     )
     context = build_request_context("technology-what-if", db, _bridge_actor())
-    timestamp = datetime(2026, 9, 8, 9, 30, tzinfo=timezone.utc)
+    timestamp = datetime(2026, 9, 8, 9, 30, tzinfo=UTC)
 
     with (
         patch(

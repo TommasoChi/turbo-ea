@@ -8,7 +8,7 @@ shape every bookmark is returned in.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -24,7 +24,7 @@ from tests.conftest import auth_headers, create_role, create_user
 OWNER = uuid.uuid4()
 BOB = uuid.uuid4()
 CAROL = uuid.uuid4()
-CREATED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+CREATED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 
 
 def _bm(**overrides):

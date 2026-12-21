@@ -7,7 +7,7 @@ them (only ACTIVE cards, no hidden type, the read scope, each dimension).
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -384,7 +384,7 @@ class TestPureHelpers:
         assert value_key(3) == "3"
 
     def test_month_key(self):
-        assert month_key(datetime(2026, 3, 31, 23, 30, tzinfo=timezone.utc)) == "2026-03"
+        assert month_key(datetime(2026, 3, 31, 23, 30, tzinfo=UTC)) == "2026-03"
         # A local midnight on April 1st east of UTC is still March in UTC.
         east = timezone(timedelta(hours=2))
         assert month_key(datetime(2026, 4, 1, 1, 0, tzinfo=east)) == "2026-03"
@@ -393,8 +393,8 @@ class TestPureHelpers:
 
     def test_dimension_key(self):
         months = ["2026-09", "2026-10"]
-        stamp = datetime(2026, 10, 2, tzinfo=timezone.utc)
-        old = datetime(2025, 1, 2, tzinfo=timezone.utc)
+        stamp = datetime(2026, 10, 2, tzinfo=UTC)
+        old = datetime(2025, 1, 2, tzinfo=UTC)
         assert dimension_key("created_month", stamp, months, eol_types=()) == "2026-10"
         assert dimension_key("created_month", old, months, eol_types=()) is None
         assert dimension_key("data_quality_bucket", 80, months, eol_types=()) == "75-100"
@@ -596,8 +596,8 @@ class TestNewPureHelpers:
 
     def test_age_days(self):
         today = date(2026, 10, 29)
-        assert age_days(datetime(2026, 10, 1, 23, 30, tzinfo=timezone.utc), today) == 28
-        assert age_days(datetime(2026, 10, 29, 0, 0, tzinfo=timezone.utc), today) == 0
+        assert age_days(datetime(2026, 10, 1, 23, 30, tzinfo=UTC), today) == 28
+        assert age_days(datetime(2026, 10, 29, 0, 0, tzinfo=UTC), today) == 0
         # Read in UTC: 01:00 on the 2nd at +02:00 is 23:00 on the 1st in UTC.
         plus_two = timezone(timedelta(hours=2))
         assert age_days(datetime(2026, 10, 2, 1, 0, tzinfo=plus_two), today) == 28
@@ -607,7 +607,7 @@ class TestNewPureHelpers:
 
     def test_measure_value(self):
         today = date(2026, 10, 29)
-        created = datetime(2026, 10, 19, tzinfo=timezone.utc)
+        created = datetime(2026, 10, 19, tzinfo=UTC)
         assert measure_value("@age_days", created, today) == 10
         assert measure_value("@data_quality", 55.5, today) == 55.5
         assert measure_value("cost", "12", today) == "12"
@@ -1006,7 +1006,7 @@ class TestRunQuery:
         result = await _run(db, group_by="created_month")
         assert len(result["rows"]) == 12
         assert result["rows"][-1] == {
-            "key": datetime.now(timezone.utc).strftime("%Y-%m"),
+            "key": datetime.now(UTC).strftime("%Y-%m"),
             "value": 4,
         }
         assert sum(r["value"] for r in result["rows"]) == 4
@@ -1304,7 +1304,7 @@ class TestEachCardOfAType:
 
     async def test_a_cost_treemap_counts_the_fiscal_year_only(self, db, landscape):
         a1, a2, a3 = landscape["a1"], landscape["a2"], await self._a3(db)
-        today = datetime.now(timezone.utc).date()
+        today = datetime.now(UTC).date()
         await create_card(
             db,
             card_type="Application",
@@ -1475,7 +1475,7 @@ class TestMeasures:
         ]
 
     async def test_age_days(self, db, landscape):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for name, days in (("a1", 10), ("a2", 20), ("it", 33)):
             landscape[name].created_at = now - timedelta(days=days)
         await db.flush()
@@ -1502,7 +1502,7 @@ class TestFlagsAndShares:
         assert hidden["total"] == 0
 
     async def test_health_flags(self, db, landscape):
-        landscape["a2"].updated_at = datetime.now(timezone.utc) - timedelta(days=200)
+        landscape["a2"].updated_at = datetime.now(UTC) - timedelta(days=200)
         await db.flush()
         assert (await _run(db, flags="stale"))["total"] == 1
         assert (await _run(db, flags="orphaned", group_by="type"))["rows"] == [
@@ -1564,7 +1564,7 @@ class TestFlagsAndShares:
 
 class TestPhaseMonths:
     async def test_the_active_month_in_an_eighteen_month_window(self, db, landscape):
-        today = datetime.now(timezone.utc).date()
+        today = datetime.now(UTC).date()
         result = await _run(db, group_by="phase_month:active")
         assert [r["key"] for r in result["rows"]] == phase_months(today)
         active = date.fromisoformat(landscape["a1"].lifecycle["active"])
@@ -1575,7 +1575,7 @@ class TestPhaseMonths:
 
 class TestCostsCountInTheFiscalYear:
     async def _future_and_retired(self, db):
-        today = datetime.now(timezone.utc).date()
+        today = datetime.now(UTC).date()
         await create_card(
             db,
             card_type="Application",
@@ -1604,7 +1604,7 @@ class TestCostsCountInTheFiscalYear:
         # going live next year and the one retired two years ago do not.
         assert result["rows"] == [{"key": "low", "value": 0}, {"key": "high", "value": 150}]
         assert result["total"] == 150
-        assert result["fiscal_year"] == datetime.now(timezone.utc).date().year
+        assert result["fiscal_year"] == datetime.now(UTC).date().year
         assert result["fiscal_year_start"] == 1
 
     async def test_the_rule_is_for_costs_only(self, db, landscape):
@@ -1854,7 +1854,7 @@ async def parity_landscape(db):
     await create_card_type(db, key="Application", label="Application", fields_schema=PARITY_FIELDS)
     await create_card_type(db, key="DataObject", label="Data Object")
     await create_card_type(db, key="Ghost", label="Ghost", is_hidden=True)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     specs = [
         # (type, subtype, approval, dq, attributes, created_at)
         ("Application", "saas", "APPROVED", 0, {"criticality": "high", "internal": True}, now),

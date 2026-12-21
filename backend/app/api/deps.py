@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
@@ -100,9 +101,9 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="User not found or inactive")
     if user.access_expires_at is not None:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        if user.access_expires_at < datetime.now(timezone.utc):
+        if user.access_expires_at < datetime.now(UTC):
             raise HTTPException(status_code=401, detail="Account access has expired")
     # A token minted for an MCP connection (``msid``) is good only while that
     # connection is: revoking it, or a replayed refresh token, ends the token

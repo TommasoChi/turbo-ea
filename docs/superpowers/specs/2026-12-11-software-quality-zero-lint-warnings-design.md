@@ -111,7 +111,7 @@ take several PRs each. Counts are of 2026-12-11, Ruff 0.17.6 with `--target-vers
 | # | Board | Rule | Findings | Kind of work |
 |---|---|---|---|---|
 | E01 | L21 | hook passes `py311`, project is `py312` | 2 | see *E01* below |
-| E02 | L1 | Ruff B008 | 1,574 | config: `flake8-bugbear.extend-immutable-calls` for the FastAPI markers; fix what is left by hand. Never by moving a dependency into `Annotated[...]`: the route-permission guard reads default values (`backend/tests/app_source.py`) |
+| E02 | L1 | Ruff B008 | 1,574 | config: `flake8-bugbear.extend-immutable-calls` for the FastAPI markers; fix what is left by hand. Never by moving a dependency into `Annotated[...]`: config alone clears the rule without rewriting 1,574 signatures |
 | E03 | L3 | Ruff UP017 | 546 | safe autofix |
 | E04 | L2 | Ruff UP007 | 513, all in migrations | configuration only: the migrations folder is exempt (decision 2) |
 | E05 | L5 | Ruff UP035 | 92: 82 in migrations (exempt), 10 backend, 1 MCP | safe autofix of the 11 |

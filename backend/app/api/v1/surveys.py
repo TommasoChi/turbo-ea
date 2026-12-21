@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -605,7 +605,7 @@ async def close_survey(
         raise HTTPException(400, "Only active surveys can be closed")
 
     survey.status = "closed"
-    survey.closed_at = datetime.now(timezone.utc)
+    survey.closed_at = datetime.now(UTC)
     await audit_log.record(
         db,
         action="admin.survey.closed",
@@ -834,7 +834,7 @@ async def apply_responses(
                 skipped_fields=skipped_fields,
             )
             resp.applied = True
-            resp.applied_at = datetime.now(timezone.utc)
+            resp.applied_at = datetime.now(UTC)
             await db.flush()
         except (HTTPException, survey_apply.SurveyFieldError) as exc:
             await savepoint.rollback()
@@ -1162,7 +1162,7 @@ async def submit_response(
 
     resp.responses = full_responses
     resp.status = "completed"
-    resp.responded_at = datetime.now(timezone.utc)
+    resp.responded_at = datetime.now(UTC)
     await db.commit()
 
     return {"status": "completed", "response_id": str(resp.id)}

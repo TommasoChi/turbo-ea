@@ -18,7 +18,7 @@ import re
 import textwrap
 import threading
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Literal
 from urllib.parse import quote, urlencode, urlparse
 from xml.parsers import expat
@@ -2307,7 +2307,7 @@ async def transition_card_lifecycle(
         card = await client.get(f"/cards/{card_id}")
         before = dict((card.get("lifecycle") if isinstance(card, dict) else None) or {})
         after = dict(before)
-        wanted = effective_date or datetime.now(timezone.utc).date().isoformat()
+        wanted = effective_date or datetime.now(UTC).date().isoformat()
         after[target] = wanted
         maintained = card.get("lifecycle_maintained") if isinstance(card, dict) else None
         phases = list((maintained.get("phases") or []) if isinstance(maintained, dict) else [])

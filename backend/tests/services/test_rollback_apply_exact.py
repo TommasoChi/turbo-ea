@@ -10,7 +10,7 @@ plus the summary, events and conflict report ``execute_rollback`` produces.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -175,7 +175,7 @@ async def test_delete_card(db):
 
 async def test_restore_card(db):
     card = await create_card(db, name="A", status="ARCHIVED")
-    card.archived_at = datetime.now(timezone.utc)
+    card.archived_at = datetime.now(UTC)
     await db.flush()
     op = {"op": "restore_card", "card_id": str(card.id)}
     assert await apply(db, op) == ok(op)
@@ -184,12 +184,12 @@ async def test_restore_card(db):
 
 async def test_archive_card(db):
     card = await create_card(db, name="A")
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     op = {"op": "archive_card", "card_id": str(card.id)}
     assert await apply(db, op) == ok(op)
     assert card.status == "ARCHIVED"
     assert card.archived_at.tzinfo is not None
-    assert before <= card.archived_at <= datetime.now(timezone.utc)
+    assert before <= card.archived_at <= datetime.now(UTC)
 
 
 async def test_restore_card_fields(db):
@@ -646,11 +646,11 @@ async def test_close_survey(db):
     db.add_all([pending, answered])
     await db.flush()
 
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     op = {"op": "close_survey", "survey_id": str(survey.id)}
     assert await apply(db, op) == ok(op)
     assert survey.status == "closed"
-    assert before <= survey.closed_at <= datetime.now(timezone.utc)
+    assert before <= survey.closed_at <= datetime.now(UTC)
     left = await db.execute(select(SurveyResponse.id).where(SurveyResponse.survey_id == survey.id))
     assert list(left.scalars().all()) == [answered.id]
     assert await exists(db, SurveyResponse, theirs.id)
@@ -728,7 +728,7 @@ async def test_a_batch_touching_nothing_has_no_conflicts(db, actor):
 
 async def test_events_are_read_newest_first(db, actor):
     batch = await open_batch(db, actor)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     first = await add_event(db, batch, "card.updated", {"id": "a"}, at=now)
     second = await add_event(db, batch, "card.updated", {"id": "b"}, at=now + timedelta(seconds=1))
     other = await open_batch(db, actor)
@@ -739,7 +739,7 @@ async def test_events_are_read_newest_first(db, actor):
 async def test_plan_rollback(db, actor):
     batch = await open_batch(db, actor)
     card = await create_card(db, name="App")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     created = await add_event(db, batch, "card.created", {"id": str(card.id)}, card.id, at=now)
     comment = await add_event(
         db, batch, "comment.added", {}, card.id, at=now + timedelta(seconds=1)
@@ -774,7 +774,7 @@ def published(monkeypatch):
 async def test_execute_rollback(db, actor, published):
     batch = await open_batch(db, actor)
     card = await create_card(db, name="Made")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     created = await add_event(db, batch, "card.created", {"id": str(card.id)}, card.id, at=now)
     gone = await add_event(
         db, batch, "card.archived", {"id": GHOST}, None, at=now + timedelta(seconds=1)
@@ -783,7 +783,7 @@ async def test_execute_rollback(db, actor, published):
         db, batch, "comment.added", {}, card.id, at=now + timedelta(seconds=2)
     )
 
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     result = await rs.execute_rollback(db, batch, actor.id)
     await db.flush()
 

@@ -10,7 +10,7 @@ nightly mutation run showed the round trips left those values uncompared.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -341,7 +341,7 @@ async def test_the_older_twin_wins_over_the_smaller_id(db):
     a = await _archived(db, "Twin", reference="APP-1")
     b = await _archived(db, "Twin", external_id="ext-2")
     older = max(a, b, key=lambda c: str(c.id))
-    older.created_at = datetime.now(timezone.utc) - timedelta(days=365)
+    older.created_at = datetime.now(UTC) - timedelta(days=365)
     await db.flush()
     resolver = await _archived_resolver(db)
     found = await applier._archived_card_match(

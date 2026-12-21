@@ -6,7 +6,7 @@ database are at the top.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -23,8 +23,8 @@ from app.services import metamodel_strings as mm
 from tests.conftest import create_card_type, create_user
 
 OLD = "0123456789ab"
-T1 = datetime(2026, 1, 1, tzinfo=timezone.utc)
-T2 = datetime(2026, 2, 1, tzinfo=timezone.utc)
+T1 = datetime(2026, 1, 1, tzinfo=UTC)
+T2 = datetime(2026, 2, 1, tzinfo=UTC)
 
 
 @pytest.fixture

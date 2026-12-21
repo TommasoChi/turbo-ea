@@ -8,6 +8,8 @@ Integration tests requiring a PostgreSQL test database.
 
 from __future__ import annotations
 
+from datetime import UTC
+
 import pytest
 
 from app.core.permissions import VIEWER_PERMISSIONS
@@ -1361,13 +1363,13 @@ async def test_schedule_requires_module_and_hides_cost_health(client, db, ppm_en
 
 async def test_schedule_and_portfolio_choose_same_report_when_dates_tie(client, db, ppm_env):
     import uuid
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
 
     from app.models.ppm_status_report import PpmStatusReport
 
     await _configure_private_timeline(db)
     initiative = await create_card(db, card_type="Initiative", name="Tie")
-    timestamp = datetime(2026, 2, 1, tzinfo=timezone.utc)
+    timestamp = datetime(2026, 2, 1, tzinfo=UTC)
     for report_id, health in ((1, "onTrack"), (2, "offTrack")):
         db.add(
             PpmStatusReport(

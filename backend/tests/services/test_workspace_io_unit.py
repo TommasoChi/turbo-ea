@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import openpyxl
@@ -833,7 +833,7 @@ def test_import_value_reads_an_empty_cell_as_empty_text_only_where_kept():
     assert entities.import_value(DocumentComment, "body", None, frozenset()) is None
     assert entities.import_value(
         DocumentComment, "created_at", "2026-03-02T09:00:00+00:00", kept
-    ) == datetime(2026, 3, 2, 9, 0, tzinfo=timezone.utc)
+    ) == datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
 
 
 def test_invoice_ids_starting_equals_roundtrip_as_literal_text():

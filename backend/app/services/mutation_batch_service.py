@@ -36,7 +36,7 @@ from __future__ import annotations
 import secrets
 import uuid
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -149,7 +149,7 @@ async def commit_batch(
     batch: MutationBatch,
     summary: dict[str, Any] | None = None,
 ) -> MutationBatch:
-    batch.committed_at = datetime.now(timezone.utc)
+    batch.committed_at = datetime.now(UTC)
     batch.summary = close_summary(batch.summary, summary)
     await db.flush()
     return batch
@@ -173,7 +173,7 @@ def verify_confirm_token(batch: MutationBatch, token: str, *, now: datetime | No
         return False
     if not secrets.compare_digest(batch.confirm_token, token):
         return False
-    age = (now or datetime.now(timezone.utc)) - batch.created_at
+    age = (now or datetime.now(UTC)) - batch.created_at
     if age > CONFIRM_TOKEN_TTL:
         return False
     return True

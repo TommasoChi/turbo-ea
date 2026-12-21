@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from collections.abc import Iterable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -113,7 +113,7 @@ async def mark_used(db: AsyncSession, ids: Iterable[object], *, now: datetime | 
     result = await db.execute(
         update(DocumentImage)
         .where(DocumentImage.id.in_(wanted), DocumentImage.used_at.is_(None))
-        .values(used_at=now or datetime.now(timezone.utc))
+        .values(used_at=now or datetime.now(UTC))
         .execution_options(synchronize_session=False)
     )
     return int(getattr(result, "rowcount", 0) or 0)
@@ -123,7 +123,7 @@ async def purge_unused_once(db: AsyncSession, *, now: datetime | None = None) ->
     """Delete the pictures no save ever stored (``used_at`` unset) uploaded
     more than :data:`UNUSED_GRACE` before ``now``; the number deleted. Never
     commits: the caller does."""
-    cutoff = (now or datetime.now(timezone.utc)) - UNUSED_GRACE
+    cutoff = (now or datetime.now(UTC)) - UNUSED_GRACE
     result = await db.execute(
         delete(DocumentImage)
         .where(DocumentImage.used_at.is_(None), DocumentImage.created_at < cutoff)

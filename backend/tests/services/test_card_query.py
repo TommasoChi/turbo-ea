@@ -13,7 +13,7 @@ import dataclasses
 import json
 import re
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -57,7 +57,7 @@ from tests.conftest import (
     create_user,
 )
 
-TODAY = datetime.now(timezone.utc).date()
+TODAY = datetime.now(UTC).date()
 PAST = (TODAY - timedelta(days=30)).isoformat()
 FUTURE = (TODAY + timedelta(days=30)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()

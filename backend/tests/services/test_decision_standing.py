@@ -7,7 +7,7 @@ and every comparison is tested on both sides.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from app.services.decision_standing import (
     AMENDED,
@@ -54,7 +54,7 @@ TODAY = date(2026, 11, 10)
 YESTERDAY = TODAY - timedelta(days=1)
 TOMORROW = TODAY + timedelta(days=1)
 LAST_YEAR = date(2025, 1, 1)
-T0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -853,8 +853,8 @@ def test_register_accessors():
 
 
 def test_today_defaults_to_the_utc_date():
-    r = build_register([dec("a1", eff=datetime.now(timezone.utc).date())], [])
-    assert r.today == datetime.now(timezone.utc).date()
+    r = build_register([dec("a1", eff=datetime.now(UTC).date())], [])
+    assert r.today == datetime.now(UTC).date()
     assert r["a1"].standing == IN_FORCE
 
 
@@ -871,7 +871,7 @@ def test_today_is_the_utc_date_whatever_the_server_zone():
         for zone in ("Pacific/Kiritimati", "Etc/GMT+12"):
             os.environ["TZ"] = zone
             time.tzset()
-            assert _today_utc() == datetime.now(timezone.utc).date()
+            assert _today_utc() == datetime.now(UTC).date()
     finally:
         if saved is None:
             os.environ.pop("TZ", None)

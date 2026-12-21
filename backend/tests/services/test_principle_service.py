@@ -7,7 +7,7 @@ locally without PostgreSQL, run in CI).
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
@@ -96,7 +96,7 @@ def _uuid(n: int) -> uuid.UUID:
 
 
 def _at(day: int) -> datetime:
-    return datetime(2026, 1, day, tzinfo=timezone.utc)
+    return datetime(2026, 1, day, tzinfo=UTC)
 
 
 async def _by_title(db) -> dict[str, EAPrinciple]:

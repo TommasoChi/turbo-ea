@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -88,8 +88,8 @@ class TestCreateAccessToken:
     def test_expiration_is_in_future(self):
         token = create_access_token(uuid.uuid4())
         payload = jwt.decode(token, options={"verify_signature": False})
-        exp = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
-        assert exp > datetime.now(timezone.utc)
+        exp = datetime.fromtimestamp(payload["exp"], tz=UTC)
+        assert exp > datetime.now(UTC)
 
     def test_lifetime_is_the_configured_minutes(self):
         payload = decode_access_token(create_access_token(uuid.uuid4()))
@@ -120,7 +120,7 @@ class TestDecodeAccessToken:
         assert payload["role"] == "admin"
 
     def test_expired_token_returns_none(self):
-        past = datetime.now(timezone.utc) - timedelta(hours=1)
+        past = datetime.now(UTC) - timedelta(hours=1)
         payload = {
             "sub": str(uuid.uuid4()),
             "role": "admin",
@@ -133,7 +133,7 @@ class TestDecodeAccessToken:
         assert decode_access_token(token) is None
 
     def test_wrong_signature_returns_none(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         payload = {
             "sub": str(uuid.uuid4()),
             "role": "admin",
@@ -146,7 +146,7 @@ class TestDecodeAccessToken:
         assert decode_access_token(token) is None
 
     def test_wrong_audience_returns_none(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         payload = {
             "sub": str(uuid.uuid4()),
             "role": "admin",
@@ -159,7 +159,7 @@ class TestDecodeAccessToken:
         assert decode_access_token(token) is None
 
     def test_wrong_issuer_returns_none(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         payload = {
             "sub": str(uuid.uuid4()),
             "role": "admin",
@@ -249,7 +249,7 @@ class TestPortalTokens:
         assert decode_portal_token(create_access_token(uuid.uuid4(), "admin")) is None
 
     def _forged(self, **overrides) -> str:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         payload = {
             "typ": "portal",
             "res": "portal",
@@ -268,7 +268,7 @@ class TestPortalTokens:
         assert decode_portal_token(self._forged()) is not None
 
     def test_expired_token_is_refused(self):
-        past = datetime.now(timezone.utc) - timedelta(minutes=1)
+        past = datetime.now(UTC) - timedelta(minutes=1)
         assert decode_portal_token(self._forged(exp=past)) is None
 
     def test_wrong_key_is_refused(self):
@@ -322,7 +322,7 @@ class TestPortalTokenMatches:
 
 
 def _service_token(*, key: bytes | None = None, **claims) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "iss": security.MCP_SERVICE_ISS,
         "aud": security.MCP_SERVICE_AUD,
@@ -386,7 +386,7 @@ class TestVerifyMcpServiceToken:
 
     def test_an_expired_token_fails(self):
         drift = security.MCP_SERVICE_CLOCK_LEEWAY_SECONDS + 5
-        past = datetime.now(timezone.utc) - timedelta(seconds=drift)
+        past = datetime.now(UTC) - timedelta(seconds=drift)
         assert security.verify_mcp_service_token(_service_token(exp=past)) is False
 
     @pytest.mark.parametrize("missing", ["exp", "iat"])
@@ -419,7 +419,7 @@ class TestMcpServiceTokenClockDrift:
     def _frozen_clock(self, monkeypatch):
         import jwt.api_jwt
 
-        moment = datetime.fromtimestamp(self.T, timezone.utc)
+        moment = datetime.fromtimestamp(self.T, UTC)
 
         class Frozen(datetime):
             @classmethod

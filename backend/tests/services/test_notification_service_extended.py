@@ -7,6 +7,7 @@ These are integration tests requiring a PostgreSQL test database.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.models.user import DEFAULT_NOTIFICATION_PREFERENCES
@@ -608,7 +609,7 @@ class TestExtensionDeclaredTypes:
     TYPE = "ext.sample-rules.notice"
 
     def _register(self, *, email_default: bool, licensed: bool = True):
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from app.services.extensions import notification_types as nt
         from app.services.extensions.license import Entitlement, LicenseDocument
@@ -639,7 +640,7 @@ class TestExtensionDeclaredTypes:
                 LicenseDocument(
                     licensee="ACME",
                     customer_id="cus_1",
-                    issued_at=datetime.now(timezone.utc) - timedelta(days=1),
+                    issued_at=datetime.now(UTC) - timedelta(days=1),
                     grace_days=30,
                     entitlements=[Entitlement(extension_key=self.EXT, expires_at=None)],
                 )

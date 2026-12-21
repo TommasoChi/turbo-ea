@@ -39,7 +39,7 @@ import functools
 import re
 import uuid
 from collections.abc import Iterable, Mapping
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -316,7 +316,7 @@ def _stored_time(value: Any) -> datetime | None:
             return None
     if not isinstance(value, datetime):
         return None
-    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 def _stored_actor(
@@ -812,7 +812,7 @@ async def restore(
     if doc_kind == document_collab.ADR:
         adr_service.check_dates(
             *(fields[f] for f in ADR_DATE_FIELDS),
-            today=datetime.now(timezone.utc).date(),
+            today=datetime.now(UTC).date(),
         )
         text = await document_collab.before_save(
             db,

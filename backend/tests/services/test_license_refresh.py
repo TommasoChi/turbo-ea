@@ -7,7 +7,7 @@ license actually counts as an extension of the current one.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.services.extensions.license import Entitlement, LicenseDocument
 from app.services.extensions.license_refresh import (
@@ -17,7 +17,7 @@ from app.services.extensions.license_refresh import (
     should_refresh,
 )
 
-NOW = datetime(2026, 7, 8, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 7, 8, 12, 0, tzinfo=UTC)
 
 
 def make_doc(
@@ -331,7 +331,7 @@ class TestShouldRefreshBoundary:
         assert should_refresh(doc, now=NOW) is True
 
     def test_now_defaults_to_the_clock(self):
-        current = datetime.now(timezone.utc)
+        current = datetime.now(UTC)
         assert should_refresh(_doc(Entitlement("a", current + timedelta(days=5)))) is True
         assert should_refresh(_doc(Entitlement("a", current + timedelta(days=40)))) is False
 
@@ -436,11 +436,11 @@ async def _row(db, text="raw-current", *, active=True, created_at=None) -> Exten
 
 
 def _due_current(**kw) -> LicenseDocument:
-    return _doc(Entitlement("pack", datetime.now(timezone.utc) + timedelta(days=3)), **kw)
+    return _doc(Entitlement("pack", datetime.now(UTC) + timedelta(days=3)), **kw)
 
 
 def _fresh_for(current: LicenseDocument, **kw) -> LicenseDocument:
-    ent = Entitlement("pack", datetime.now(timezone.utc) + timedelta(days=370))
+    ent = Entitlement("pack", datetime.now(UTC) + timedelta(days=370))
     base = dict(raw_text="raw-fresh", customer_id=current.customer_id)
     base.update(kw)
     return _doc(ent, **base)
@@ -452,7 +452,7 @@ class TestPersistLicense:
         old2 = await _row(db, "old-2")
         inactive = await _row(db, "old-3", active=False)
         doc = _doc(
-            Entitlement("a", datetime(2027, 1, 2, 3, 4, 5, tzinfo=timezone.utc), True, False),
+            Entitlement("a", datetime(2027, 1, 2, 3, 4, 5, tzinfo=UTC), True, False),
             Entitlement("b", None, None, True),
             key_id="vendor-1",
             raw_text="the-raw-text",
@@ -578,7 +578,7 @@ class TestRefreshGuards:
         assert len(store.posts) == 1  # the newer, renewable row drove the attempt
 
     async def test_not_due_license_is_not_renewed_unless_forced(self, db, renew_env, monkeypatch):
-        far = _doc(Entitlement("pack", datetime.now(timezone.utc) + timedelta(days=200)))
+        far = _doc(Entitlement("pack", datetime.now(UTC) + timedelta(days=200)))
         renew_env["raw-current"] = far
         await _row(db)
         store = _FakeStore(_FakeResponse({"license": "unknown"}))

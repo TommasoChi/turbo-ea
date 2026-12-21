@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import uuid as uuid_mod
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,7 +70,7 @@ async def propagate_risk_to_findings(
     if not target:
         return 0
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     touched = 0
     for f in findings:
         if f.decision == target:

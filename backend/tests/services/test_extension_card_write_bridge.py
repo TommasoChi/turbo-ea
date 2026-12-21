@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -34,7 +34,7 @@ from tests.conftest import (
     create_user,
 )
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "sample-connector"
 
 

@@ -36,7 +36,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -333,7 +333,7 @@ async def create_task_with_first_occurrence(
         lead_time_days = default_lead_time_days(recurrence_unit, recurrence_interval)
     lead_time_days = max(0, int(lead_time_days))
 
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     # Lead-time gating only applies to **recurring** tasks. A one-shot
     # task is a discrete piece of work — sitting it in "scheduled" until
     # the due date arrives would hide it from the assignee for weeks /
@@ -485,7 +485,7 @@ async def _terminate_occurrence(
         raise ValueError(f"Occurrence is already {occurrence.status}")
 
     occurrence.status = new_status
-    occurrence.completed_at = datetime.now(timezone.utc)
+    occurrence.completed_at = datetime.now(UTC)
     occurrence.completed_by = actor_id
     # Snapshot the *current* task owner — may differ from
     # assigned_owner_id if the owner was changed mid-cycle.
@@ -526,7 +526,7 @@ async def _terminate_occurrence(
             await db.flush()
         return None
 
-    base_due = occurrence.due_date or datetime.now(timezone.utc).date()
+    base_due = occurrence.due_date or datetime.now(UTC).date()
     next_due = compute_next_due(base_due, task.recurrence_unit, task.recurrence_interval)
     if next_due is None:
         return None
@@ -536,7 +536,7 @@ async def _terminate_occurrence(
     # carry no Todo and fire no notification — they exist for audit
     # ("next review: due 2026-11-15") and become live when the daily
     # promotion loop flips them on the right day.
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     next_status = (
         "open" if is_within_lead_window(next_due, task.lead_time_days, today) else "scheduled"
     )
@@ -674,7 +674,7 @@ async def promote_single_occurrence(
         raise ValueError(f"Cannot promote occurrence with status={occurrence.status!r}")
 
     occurrence.status = "open"
-    occurrence.activated_at = datetime.now(timezone.utc)
+    occurrence.activated_at = datetime.now(UTC)
     # Sync assigned_owner_id to the task's current owner — between
     # scheduling and activation the owner may have rotated, and the
     # cycle should land on the current owner's Todo.
@@ -720,7 +720,7 @@ async def promote_scheduled_occurrences(
     NULL via its FK SET NULL clause.
     """
     if today is None:
-        today = datetime.now(timezone.utc).date()
+        today = datetime.now(UTC).date()
 
     # Pull every scheduled occurrence alongside its task (lead_time_days
     # lives on the task row, not the occurrence). Volume is tiny in

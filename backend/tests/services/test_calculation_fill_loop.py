@@ -11,7 +11,7 @@ import pytest
 import app.main as main
 from app.services import calculation_fill
 
-UTC = real_datetime.timezone.utc
+UTC = real_datetime.UTC
 
 
 class _Harness:

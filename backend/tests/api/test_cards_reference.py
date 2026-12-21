@@ -6,6 +6,8 @@ The number is always system-generated. `auto` uses a fixed admin prefix;
 
 from __future__ import annotations
 
+from datetime import UTC
+
 import pytest
 
 from app.core.permissions import MEMBER_PERMISSIONS
@@ -87,12 +89,12 @@ async def test_save_does_not_backfill_generate_does(client, db, ref_env):
     ct = await create_card_type(db, key="Application", label="Application")
     ct.reference_config = {}
     await db.flush()
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     a = await create_card(db, card_type="Application", name="First", user_id=admin.id)
     b = await create_card(db, card_type="Application", name="Second", user_id=admin.id)
-    a.created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    b.created_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    a.created_at = datetime(2026, 1, 1, tzinfo=UTC)
+    b.created_at = datetime(2026, 1, 2, tzinfo=UTC)
     await db.flush()
 
     # Save the config → existing cards stay ID-less (no implicit bulk mutation).

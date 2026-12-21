@@ -9,7 +9,7 @@ These endpoints require a PostgreSQL test database.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -2405,7 +2405,7 @@ class TestDataQualityCards:
     async def test_scope_stale(self, client, db, env):
         admin = env["admin"]
         old = await create_card(db, card_type="Application", name="Dusty", user_id=admin.id)
-        old.updated_at = datetime.now(timezone.utc) - timedelta(days=120)
+        old.updated_at = datetime.now(UTC) - timedelta(days=120)
         await create_card(db, card_type="Application", name="Fresh", user_id=admin.id)
         await db.flush()
 

@@ -5,6 +5,8 @@ exclusion/weighting, and the admin-tunable built-in contributor weights stored
 under ``section_config.__dataQuality``.
 """
 
+from datetime import UTC
+
 import pytest
 
 from app.services.data_quality import calc_data_quality
@@ -492,12 +494,12 @@ class TestRequiredStakeholderQuality:
 
     @pytest.mark.parametrize("state", ["inactive", "expired", "at_cutoff"])
     async def test_ineligible_direct_holders_leave_roles_missing(self, db, state):
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from app.models.stakeholder import Stakeholder
 
         card, user, _ = await required_quality_env(db)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if state == "inactive":
             user.is_active = False
         else:

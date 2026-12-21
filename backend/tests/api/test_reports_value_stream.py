@@ -4,7 +4,7 @@ GET /reports/value-chain/{category_id}."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
@@ -212,7 +212,7 @@ async def test_an_archived_category_is_404(client, db, stream_env):
     admin = stream_env["admin"]
     archived = await category(db, admin, status="ARCHIVED")
     soft = await category(db, admin)
-    soft.archived_at = datetime.now(timezone.utc)
+    soft.archived_at = datetime.now(UTC)
     await db.flush()
     for card in (archived, soft):
         resp = await client.get(f"{URL}/{card.id}", headers=auth_headers(admin))

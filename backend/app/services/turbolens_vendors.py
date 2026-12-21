@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -276,7 +276,7 @@ async def analyse_vendors(db: AsyncSession) -> dict[str, Any]:
 
     batch_size = 15
     output_tokens = 1600
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     total_analysed = 0
 
     # Pre-load existing vendor names for batch upsert (#2: avoid N+1)
@@ -497,7 +497,7 @@ async def resolve_vendors(db: AsyncSession) -> dict[str, Any]:
 
     batch_sz = 60
     all_resolved: list[dict[str, Any]] = []
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     for i in range(0, len(names), batch_sz):
         batch = names[i : i + batch_sz]

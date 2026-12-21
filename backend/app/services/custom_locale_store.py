@@ -20,7 +20,7 @@ import uuid
 from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Text, cast, func, select
@@ -871,7 +871,7 @@ async def mark_interrupted_jobs(db: AsyncSession) -> int:
             locale.translate_job = {
                 **job,
                 "status": "interrupted",
-                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "finished_at": datetime.now(UTC).isoformat(),
             }
             count += 1
     if count:

@@ -9,7 +9,7 @@ requirement body is treated as scanner content, not identity.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import func, select
@@ -28,7 +28,7 @@ async def _make_run(db) -> uuid.UUID:
         id=uuid.uuid4(),
         analysis_type="compliance",
         status="running",
-        started_at=datetime.now(timezone.utc),
+        started_at=datetime.now(UTC),
         created_by=None,
     )
     db.add(run)
