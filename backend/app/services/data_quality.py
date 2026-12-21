@@ -32,7 +32,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -177,7 +177,7 @@ async def load_scoring_facts(
                 select(
                     Stakeholder.card_id,
                     Stakeholder.role,
-                    func.bool_or(eligible_stakeholder_user(now or datetime.now(timezone.utc))),
+                    func.bool_or(eligible_stakeholder_user(now or datetime.now(UTC))),
                 )
                 .join(User, Stakeholder.user_id == User.id)
                 .where(Stakeholder.card_id.in_(ids), Stakeholder.role.in_(role_keys))
@@ -452,7 +452,7 @@ async def rescore_cards(
     discard everything this wrote.
     """
     ids = list(dict.fromkeys(card_ids))
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     changed = 0
     contexts: dict[str, ScoringContext | None] = {}
     for i in range(0, len(ids), chunk_size):

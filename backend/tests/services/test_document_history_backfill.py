@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -38,7 +38,7 @@ USERS = {ADA: "Ada Lovelace", BOB: "Bob Builder"}
 
 
 def at(day: int, hour: int = 9) -> datetime:
-    return datetime(2026, 3, day, hour, 0, tzinfo=timezone.utc)
+    return datetime(2026, 3, day, hour, 0, tzinfo=UTC)
 
 
 def _id(n: int) -> uuid.UUID:

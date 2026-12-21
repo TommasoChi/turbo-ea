@@ -4,7 +4,7 @@ Origin check runs. Called directly, so each branch is pinned on its own."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -148,10 +148,10 @@ async def test_unknown_and_inactive_users_are_401(db, member):
 
 async def test_access_expiry_is_enforced_only_when_set_and_past(db, member):
     req = _Req(cookies={"access_token": _token(member)})
-    member.access_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+    member.access_expires_at = datetime.now(UTC) + timedelta(hours=1)
     await db.flush()
     assert (await get_current_user(req, db)).id == member.id
-    member.access_expires_at = datetime.now(timezone.utc) - timedelta(seconds=5)
+    member.access_expires_at = datetime.now(UTC) - timedelta(seconds=5)
     await db.flush()
     await _fails(req, db, "Account access has expired")
     member.access_expires_at = None

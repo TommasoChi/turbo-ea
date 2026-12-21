@@ -1,6 +1,6 @@
 """Freeze and revalidate the actor of a deferred import."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import NamedTuple
 
 from sqlalchemy import select
@@ -33,7 +33,7 @@ async def _authorize_job(
     context: _JobAuthorization | None,
     permission: str = "admin.import_workspace",
 ) -> bool:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if not user.is_active or (user.access_expires_at is not None and user.access_expires_at < now):
         return False
     if context is None:

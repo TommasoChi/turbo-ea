@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import io
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from openpyxl import Workbook
@@ -454,7 +454,7 @@ async def build_bundle(db: AsyncSession, *, include_archived: bool = False) -> b
     manifest = {
         "format_version": schema.FORMAT_VERSION,
         "app_version": APP_VERSION,
-        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "exported_at": datetime.now(UTC).isoformat(),
         "source_url": os.getenv("TURBO_EA_PUBLIC_URL", ""),
         "include_archived": include_archived,
         "sections": section_counts,

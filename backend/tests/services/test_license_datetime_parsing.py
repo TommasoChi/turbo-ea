@@ -3,7 +3,7 @@ the exact error text, label included."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -32,22 +32,22 @@ def test_an_unparseable_string_is_refused_with_the_label(value):
 
 def test_z_suffix_means_utc():
     got = _parse_datetime("2026-03-09T10:30:00Z", "x")
-    assert got == datetime(2026, 3, 9, 10, 30, tzinfo=timezone.utc)
+    assert got == datetime(2026, 3, 9, 10, 30, tzinfo=UTC)
     assert got.utcoffset() == timedelta(0)
 
 
 def test_a_naive_value_is_taken_as_utc():
     got = _parse_datetime("2026-03-09T10:30:00", "x")
-    assert got == datetime(2026, 3, 9, 10, 30, tzinfo=timezone.utc)
+    assert got == datetime(2026, 3, 9, 10, 30, tzinfo=UTC)
     assert got.tzinfo is not None
 
 
 def test_a_bare_date_is_midnight_utc():
-    assert _parse_datetime("2026-03-09", "x") == datetime(2026, 3, 9, tzinfo=timezone.utc)
+    assert _parse_datetime("2026-03-09", "x") == datetime(2026, 3, 9, tzinfo=UTC)
 
 
 def test_an_explicit_offset_is_kept_not_replaced():
     got = _parse_datetime("2026-03-09T10:30:00+02:00", "x")
     assert got.utcoffset() == timedelta(hours=2)
-    assert got == datetime(2026, 3, 9, 8, 30, tzinfo=timezone.utc)
+    assert got == datetime(2026, 3, 9, 8, 30, tzinfo=UTC)
     assert _parse_datetime("2026-03-09T10:30:00-05:00", "x").utcoffset() == timedelta(hours=-5)

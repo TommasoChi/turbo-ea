@@ -40,7 +40,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -351,7 +351,7 @@ async def read_cached(db: AsyncSession, url: str) -> Cached | None:
 
 async def write_cached(db: AsyncSession, url: str, languages: list[dict[str, Any]]) -> str:
     """Cache the index (its own ``catalogue_cache`` row); returns the stamp."""
-    stamp = datetime.now(timezone.utc).isoformat()
+    stamp = datetime.now(UTC).isoformat()
     payload = {"data": {"url": url, "languages": languages}, "fetched_at": stamp}
     await cc.set_cached_remote(db, {CACHE_KEY: payload})
     return stamp

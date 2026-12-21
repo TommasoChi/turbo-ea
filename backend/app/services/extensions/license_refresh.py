@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import select
@@ -151,7 +151,7 @@ def should_refresh(doc: LicenseDocument, now: datetime | None = None) -> bool:
     earliest = _earliest_expiry(doc)
     if earliest is None:
         return False  # perpetual — nothing to renew
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     return earliest <= now + timedelta(days=REFRESH_WINDOW_DAYS)
 
 

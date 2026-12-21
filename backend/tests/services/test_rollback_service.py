@@ -10,6 +10,7 @@ executes the rollback of that batch.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 from unittest.mock import AsyncMock
 
 import pytest
@@ -1623,7 +1624,7 @@ class TestMaintainedLifecycleRollbackOwnership:
         extension_registry.clear()
 
     def _load(self, *, a_enabled: bool = True) -> None:
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from app.services.extensions.license import Entitlement, LicenseDocument
         from app.services.extensions.registry import ExtensionInfo, extension_registry
@@ -1647,7 +1648,7 @@ class TestMaintainedLifecycleRollbackOwnership:
             LicenseDocument(
                 licensee="ACME",
                 customer_id="cus_1",
-                issued_at=datetime.now(timezone.utc) - timedelta(days=1),
+                issued_at=datetime.now(UTC) - timedelta(days=1),
                 grace_days=30,
                 entitlements=[
                     Entitlement(extension_key=self.A, expires_at=None),

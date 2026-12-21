@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import json
+from datetime import UTC
 
 import pytest
 from sqlalchemy import func, select
@@ -231,11 +232,11 @@ async def test_expired_access_does_not_mint_a_doomed_token(client, db, proxy_ena
     Minting a token here anyway would 401 on the very next call, and with an
     auto-signin frontend that is a tight mint/401/retry loop. Refuse up front.
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     await create_role(db, key="member")
     user = await create_federated_user(db, email="alice@example.com")
-    user.access_expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+    user.access_expires_at = datetime.now(UTC) - timedelta(days=1)
     await db.commit()
 
     response = await client.post(ENDPOINT, headers=hdrs("alice@example.com"))

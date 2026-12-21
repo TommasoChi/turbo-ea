@@ -13,7 +13,7 @@ import io
 import json
 import types
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -411,7 +411,7 @@ async def test_import_relinks_when_existing_child_points_to_archived_parent(db, 
     # Archive the previous parent (soft delete) — this is what the codebase
     # does on Card delete: status="ARCHIVED" + archived_at timestamp.
     archived_old_parent.status = "ARCHIVED"
-    archived_old_parent.archived_at = datetime.now(timezone.utc)
+    archived_old_parent.archived_at = datetime.now(UTC)
     await db.flush()
 
     existing_child = await create_card(

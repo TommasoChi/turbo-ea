@@ -55,7 +55,7 @@ import urllib.parse
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -604,7 +604,7 @@ def age_days(created_at: Any, today: date) -> int | None:
     """Whole days from a card's creation (its UTC date) to ``today``."""
     if not isinstance(created_at, datetime):
         return None
-    stamp = created_at.astimezone(timezone.utc) if created_at.tzinfo else created_at
+    stamp = created_at.astimezone(UTC) if created_at.tzinfo else created_at
     return (today - stamp.date()).days
 
 
@@ -644,7 +644,7 @@ def value_key(value: Any) -> str:
 def month_key(value: Any) -> str | None:
     if not isinstance(value, datetime):
         return None
-    stamp = value.astimezone(timezone.utc) if value.tzinfo else value
+    stamp = value.astimezone(UTC) if value.tzinfo else value
     return f"{stamp.year:04d}-{stamp.month:02d}"
 
 
@@ -1412,7 +1412,7 @@ async def fiscal_year_keys(
     if not resolved.metric_is_cost:
         return {}
     start_month = await get_fiscal_year_start(db)
-    day = today or datetime.now(timezone.utc).date()
+    day = today or datetime.now(UTC).date()
     return {"fiscal_year": fiscal_year_for(day, start_month), "fiscal_year_start": start_month}
 
 
@@ -1540,7 +1540,7 @@ async def run_query(
     ``OTHER_KEY``, or drops them for an average or a share; when any card is
     not kept, ``folded`` says so: ``{"top": top, "cards": <cards not kept>}``.
     """
-    day = today or datetime.now(timezone.utc).date()
+    day = today or datetime.now(UTC).date()
     fiscal = await fiscal_year_keys(db, resolved, day)
     window = window_for(day, fiscal)
     q = resolved.query

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC
+
 import pytest
 
 from tests.conftest import (
@@ -203,7 +205,7 @@ class TestDashboard:
 
     async def test_dashboard_trends_with_snapshot(self, client, db, reports_env):
         """A 30-day-old snapshot drives a real delta_pct in the response."""
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from app.models.kpi_snapshot import KpiSnapshot
 
@@ -224,7 +226,7 @@ class TestDashboard:
             user_id=admin.id,
             data_quality=40.0,
         )
-        baseline_date = datetime.now(timezone.utc).date() - timedelta(days=30)
+        baseline_date = datetime.now(UTC).date() - timedelta(days=30)
         db.add(
             KpiSnapshot(
                 snapshot_date=baseline_date,
@@ -256,7 +258,7 @@ class TestDashboard:
 
     async def test_dashboard_trends_zero_previous(self, client, db, reports_env):
         """When previous == 0 and current > 0 we return delta_pct=None to avoid div-by-zero."""
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from app.models.kpi_snapshot import KpiSnapshot
 
@@ -268,7 +270,7 @@ class TestDashboard:
             user_id=admin.id,
             approval_status="APPROVED",
         )
-        baseline_date = datetime.now(timezone.utc).date() - timedelta(days=30)
+        baseline_date = datetime.now(UTC).date() - timedelta(days=30)
         db.add(
             KpiSnapshot(
                 snapshot_date=baseline_date,

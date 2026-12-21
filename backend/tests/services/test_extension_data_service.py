@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -31,7 +31,7 @@ from tests.conftest import (
     create_user,
 )
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "sample-connector"
 
 

@@ -15,7 +15,7 @@ and ``POST /auth/reset-password``. Key invariants:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -114,7 +114,7 @@ class TestForgotPassword:
         assert len(user.password_reset_token) >= 32
         assert user.password_reset_expires_at is not None
         # Should expire ~1 hour from now (allow ±5 min slack for clock skew).
-        delta = user.password_reset_expires_at - datetime.now(timezone.utc)
+        delta = user.password_reset_expires_at - datetime.now(UTC)
         assert timedelta(minutes=55) < delta < timedelta(minutes=65)
 
         mock_send.assert_awaited_once()
@@ -217,7 +217,7 @@ class TestValidateResetToken:
     async def test_expired_token_returns_404(self, client, db):
         user = await create_user(db, email="expired@test.com", role="member")
         user.password_reset_token = "expired-token-abc123"
-        user.password_reset_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        user.password_reset_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         await db.commit()
 
         resp = await client.get(
@@ -229,7 +229,7 @@ class TestValidateResetToken:
     async def test_valid_token_returns_email(self, client, db):
         user = await create_user(db, email="valid@test.com", role="member")
         user.password_reset_token = "valid-token-xyz789"
-        user.password_reset_expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+        user.password_reset_expires_at = datetime.now(UTC) + timedelta(minutes=30)
         await db.commit()
 
         resp = await client.get(
@@ -244,9 +244,9 @@ class TestResetPassword:
     async def _seed_token(self, db, *, email="reset@test.com", token="reset-token-1"):
         user = await create_user(db, email=email, role="member")
         user.password_reset_token = token
-        user.password_reset_expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+        user.password_reset_expires_at = datetime.now(UTC) + timedelta(minutes=30)
         user.failed_login_attempts = 4
-        user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=10)
+        user.locked_until = datetime.now(UTC) + timedelta(minutes=10)
         await db.commit()
         return user
 
@@ -290,7 +290,7 @@ class TestResetPassword:
     async def test_expired_token_404(self, client, db):
         user = await create_user(db, email="expired2@test.com", role="member")
         user.password_reset_token = "expired-2"
-        user.password_reset_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        user.password_reset_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         await db.commit()
 
         resp = await client.post(

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import Response
@@ -429,39 +429,34 @@ async def list_adrs(
     # Date range filters
     if date_from:
         stmt = stmt.where(
-            ArchitectureDecision.created_at
-            >= datetime.fromisoformat(date_from).replace(tzinfo=timezone.utc)
+            ArchitectureDecision.created_at >= datetime.fromisoformat(date_from).replace(tzinfo=UTC)
         )
     if date_to:
         stmt = stmt.where(
             ArchitectureDecision.created_at
-            <= datetime.fromisoformat(date_to).replace(
-                hour=23, minute=59, second=59, tzinfo=timezone.utc
-            )
+            <= datetime.fromisoformat(date_to).replace(hour=23, minute=59, second=59, tzinfo=UTC)
         )
     if modified_from:
         stmt = stmt.where(
             ArchitectureDecision.updated_at
-            >= datetime.fromisoformat(modified_from).replace(tzinfo=timezone.utc)
+            >= datetime.fromisoformat(modified_from).replace(tzinfo=UTC)
         )
     if modified_to:
         stmt = stmt.where(
             ArchitectureDecision.updated_at
             <= datetime.fromisoformat(modified_to).replace(
-                hour=23, minute=59, second=59, tzinfo=timezone.utc
+                hour=23, minute=59, second=59, tzinfo=UTC
             )
         )
     if signed_from:
         stmt = stmt.where(
             ArchitectureDecision.signed_at
-            >= datetime.fromisoformat(signed_from).replace(tzinfo=timezone.utc)
+            >= datetime.fromisoformat(signed_from).replace(tzinfo=UTC)
         )
     if signed_to:
         stmt = stmt.where(
             ArchitectureDecision.signed_at
-            <= datetime.fromisoformat(signed_to).replace(
-                hour=23, minute=59, second=59, tzinfo=timezone.utc
-            )
+            <= datetime.fromisoformat(signed_to).replace(hour=23, minute=59, second=59, tzinfo=UTC)
         )
 
     if decided_from:
@@ -656,7 +651,7 @@ async def update_adr(
         adr.decided_on,
         adr.effective_from,
         adr.valid_until,
-        today=datetime.now(timezone.utc).date(),
+        today=datetime.now(UTC).date(),
     )
     await decision_people_service.replace_people(
         db, adr, decision_makers=body.decision_makers, participants=body.participants
@@ -889,7 +884,7 @@ async def sign_adr(
             raise HTTPException(409, refusal)
 
     mine["status"] = "signed"
-    mine["signed_at"] = datetime.now(timezone.utc).isoformat()
+    mine["signed_at"] = datetime.now(UTC).isoformat()
 
     # Auto-close system todos
     sign_todos = await db.execute(
@@ -915,7 +910,7 @@ async def sign_adr(
     label = adr_service.decision_label(adr)
     if all_signed and register is not None:
         adr.status = "signed"
-        adr.signed_at = datetime.now(timezone.utc)
+        adr.signed_at = datetime.now(UTC)
         await document_collab.on_workflow(db, document_collab.ADR, adr, "signed", user=user)
         adr_service.apply_lock_dates(adr, adr.signed_at.date())
         await adr_service.notify_standing_changed(db, adr, register, actor_id=user.id)
@@ -1290,7 +1285,7 @@ async def record_adr(
         decided_on=body.decided_on,
         effective_from=body.effective_from,
         recorded_by=user.id,
-        now=datetime.now(timezone.utc),
+        now=datetime.now(UTC),
     )
     # A recorded decision is locked: changes asked for earlier are settled.
     review_outcome.clear_outcome(adr)

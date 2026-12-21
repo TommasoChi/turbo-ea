@@ -9,7 +9,7 @@ of something else.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -36,7 +36,7 @@ from tests.conftest import create_card, create_card_type, create_role, create_us
 
 
 def _iso(days_from_now: int) -> str:
-    return (datetime.now(timezone.utc).date() + timedelta(days=days_from_now)).isoformat()
+    return (datetime.now(UTC).date() + timedelta(days=days_from_now)).isoformat()
 
 
 class TestCoveragePredicates:

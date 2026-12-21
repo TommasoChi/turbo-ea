@@ -8,7 +8,7 @@ the in-memory ``extension_registry`` singleton is driven directly."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -20,7 +20,7 @@ from app.services.extensions.sdk import ExtensionPermissionError
 from app.services.extensions.users_bridge import ExtensionUsers, _to_ext_user
 from tests.conftest import create_role, create_user
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "jira-sync"
 
 

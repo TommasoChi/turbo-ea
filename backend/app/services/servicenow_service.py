@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -560,13 +560,13 @@ class SyncEngine:
                 await self._apply_staged(run)
 
             run.status = "completed"
-            run.completed_at = datetime.now(timezone.utc)
+            run.completed_at = datetime.now(UTC)
 
         except Exception as exc:
             logger.error("Sync run %s failed: %s", run.id, exc)
             run.status = "failed"
             run.error_message = "Sync operation failed"
-            run.completed_at = datetime.now(timezone.utc)
+            run.completed_at = datetime.now(UTC)
 
         await self.db.flush()
         return run
@@ -941,7 +941,7 @@ class SyncEngine:
             snow_sys_id=staged.snow_sys_id,
             snow_table=mapping.snow_table,
             created_by_sync=True,
-            last_synced_at=datetime.now(timezone.utc),
+            last_synced_at=datetime.now(UTC),
         )
         self.db.add(id_entry)
 
@@ -1046,7 +1046,7 @@ class SyncEngine:
         )
         id_entry = id_result.scalar_one_or_none()
         if id_entry:
-            id_entry.last_synced_at = datetime.now(timezone.utc)
+            id_entry.last_synced_at = datetime.now(UTC)
 
     async def _apply_delete(
         self,
@@ -1116,7 +1116,7 @@ class SyncEngine:
             push_fields = [fm for fm in field_mappings if fm.direction == "turbo_leads"]
             if not push_fields:
                 run.status = "completed"
-                run.completed_at = datetime.now(timezone.utc)
+                run.completed_at = datetime.now(UTC)
                 await self.db.flush()
                 return run
 
@@ -1158,7 +1158,7 @@ class SyncEngine:
                         await self.client.update_record(
                             mapping.snow_table, id_entry.snow_sys_id, snow_data
                         )
-                        id_entry.last_synced_at = datetime.now(timezone.utc)
+                        id_entry.last_synced_at = datetime.now(UTC)
                         _bump(run, "updated")
                     else:
                         # Create new SNOW record
@@ -1172,7 +1172,7 @@ class SyncEngine:
                                 snow_sys_id=new_sys_id,
                                 snow_table=mapping.snow_table,
                                 created_by_sync=True,
-                                last_synced_at=datetime.now(timezone.utc),
+                                last_synced_at=datetime.now(UTC),
                             )
                             self.db.add(new_entry)
                         _bump(run, "created")
@@ -1182,13 +1182,13 @@ class SyncEngine:
                     _bump(run, "errors")
 
             run.status = "completed"
-            run.completed_at = datetime.now(timezone.utc)
+            run.completed_at = datetime.now(UTC)
 
         except Exception as exc:
             logger.error("Push sync run %s failed: %s", run.id, exc)
             run.status = "failed"
             run.error_message = "Push sync operation failed"
-            run.completed_at = datetime.now(timezone.utc)
+            run.completed_at = datetime.now(UTC)
 
         await self.db.flush()
         return run

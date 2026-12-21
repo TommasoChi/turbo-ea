@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -30,7 +30,7 @@ from app.services.mutation_batch_service import (
 def _fake_batch(token: str | None, age: timedelta = timedelta(seconds=0)):
     return SimpleNamespace(
         confirm_token=token,
-        created_at=datetime.now(timezone.utc) - age,
+        created_at=datetime.now(UTC) - age,
     )
 
 
@@ -69,7 +69,7 @@ def test_verify_rejects_expired_token():
     assert verify_confirm_token(batch, token) is False
 
 
-_ISSUED = datetime(2026, 10, 21, 12, 0, tzinfo=timezone.utc)
+_ISSUED = datetime(2026, 10, 21, 12, 0, tzinfo=UTC)
 
 
 def test_verify_measures_age_from_the_given_now():
@@ -227,8 +227,8 @@ def test_resolve_at_the_ttl_is_still_valid():
 
 
 def test_resolve_without_now_uses_the_clock():
-    fresh = _batch(created_at=datetime.now(timezone.utc))
-    stale = _batch(created_at=datetime.now(timezone.utc) - timedelta(hours=1))
+    fresh = _batch(created_at=datetime.now(UTC))
+    stale = _batch(created_at=datetime.now(UTC) - timedelta(hours=1))
     assert resolve_confirm_token([fresh], "tok", actor_id=_ME, tool_name=fresh.tool_name) == (
         fresh,
         None,

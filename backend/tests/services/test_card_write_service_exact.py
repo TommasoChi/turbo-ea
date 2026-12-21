@@ -11,7 +11,7 @@ showed those were the values no test compared.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 from fastapi import BackgroundTasks, HTTPException
@@ -418,7 +418,7 @@ async def test_an_update_records_every_change_and_announces_it(db, env, publishe
         lifecycle={"plan": "2024-01-01"},
         attributes={"owner": "Ann", "hierarchyLevel": 1},
     )
-    when = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    when = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     changed = await svc.update_card(
         db,
         env["actor"],

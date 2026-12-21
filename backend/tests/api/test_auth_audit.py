@@ -11,7 +11,7 @@ DB-backed: skipped locally without PostgreSQL, run in CI.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -105,7 +105,7 @@ class TestLoginFailures:
         assert row.details == {"reason": "no_password"}
 
     async def test_locked(self, client, db):
-        until = datetime.now(timezone.utc) + timedelta(minutes=10)
+        until = datetime.now(UTC) + timedelta(minutes=10)
         user = await create_user(db, email="locked@test.com", role="member")
         user.locked_until = until
         await db.flush()
@@ -172,7 +172,7 @@ class TestLockoutAndSuccess:
         assert set(locked.details["context"]) == {"attempts", "locked_until"}
         assert locked.details["context"]["attempts"] == 5
         lock_end = datetime.fromisoformat(locked.details["context"]["locked_until"])
-        assert lock_end > datetime.now(timezone.utc)
+        assert lock_end > datetime.now(UTC)
         stored = (await db.execute(select(User.locked_until).where(User.id == uid))).scalar_one()
         assert stored == lock_end
 
@@ -217,7 +217,7 @@ class TestLockoutAndSuccess:
     ):
         monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", False)
         user = await create_user(db, email="ok2@test.com", role="member")
-        user.last_login = datetime.now(timezone.utc) - timedelta(days=1)
+        user.last_login = datetime.now(UTC) - timedelta(days=1)
         await db.flush()
 
         resp = await _login(client, "ok2@test.com", headers={"X-Real-IP": "203.0.113.7"})
@@ -351,7 +351,7 @@ class TestSso:
     async def test_expired_account(self, client, db, sso_roles, monkeypatch):
         user = await create_user(db, email="late@acme.com", role="member")
         user.auth_provider, user.sso_subject_id = "sso", "late-oid"
-        user.access_expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+        user.access_expires_at = datetime.now(UTC) - timedelta(days=1)
         await db.flush()
         _exchange(monkeypatch, {"oid": "late-oid", "email": "late@acme.com"})
 
@@ -771,7 +771,7 @@ class TestRegisterAndPasswords:
     async def test_reset_password_records(self, client, db):
         user = await create_user(db, email="reset@test.com", role="member")
         user.password_reset_token = "reset-token-1"
-        user.password_reset_expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+        user.password_reset_expires_at = datetime.now(UTC) + timedelta(minutes=30)
         await db.flush()
         uid = user.id
 
@@ -795,7 +795,7 @@ class TestRegisterAndPasswords:
     async def test_expired_reset_token_names_the_account(self, client, db):
         user = await create_user(db, email="stale@test.com", role="member")
         user.password_reset_token = "stale-token"
-        user.password_reset_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        user.password_reset_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         await db.flush()
 
         resp = await client.post(

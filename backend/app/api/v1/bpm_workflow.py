@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import delete, select
@@ -589,7 +589,7 @@ async def submit_for_approval(
 
     version.status = "pending"
     version.submitted_by = user.id
-    version.submitted_at = datetime.now(timezone.utc)
+    version.submitted_at = datetime.now(UTC)
     version_id_for_reload = version.id
 
     # Notify process owners and create approval todos
@@ -692,7 +692,7 @@ async def approve_version(
 
     version_id_for_reload = version.id
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # Archive the current published version
     current_published = await db.execute(
@@ -991,7 +991,7 @@ async def withdraw_version(
     previously_submitted_by = version.submitted_by
 
     version.status = "withdrawn"
-    version.withdrawn_at = datetime.now(timezone.utc)
+    version.withdrawn_at = datetime.now(UTC)
     version.withdrawn_by = user.id
     version.withdrawal_reason = reason
 

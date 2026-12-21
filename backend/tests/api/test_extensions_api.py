@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -24,7 +24,7 @@ from app.services.extensions.registry import extension_registry
 from tests.conftest import auth_headers, create_role, create_user
 from tests.teax_helpers import build_teax, make_keypair, trust_test_key
 
-EXPIRES = (datetime.now(timezone.utc) + timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
+EXPIRES = (datetime.now(UTC) + timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 CONTENT_PACK = {
     "CardTypes": [
@@ -1931,8 +1931,8 @@ class TestStoreClaimAndRefresh:
 
     async def test_refresh_applies_extended_license(self, client, db, vendor, monkeypatch):
         admin = await make_admin(db)
-        near = (datetime.now(timezone.utc) + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        far = (datetime.now(timezone.utc) + timedelta(days=370)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        near = (datetime.now(UTC) + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        far = (datetime.now(UTC) + timedelta(days=370)).strftime("%Y-%m-%dT%H:%M:%SZ")
         # Active store license (has a renewal credential) close to expiry.
         await client.put(
             "/api/v1/admin/extensions/license",
@@ -1964,7 +1964,7 @@ class TestStoreClaimAndRefresh:
         the logs at default level — the expensive half of #958.
         """
         admin = await make_admin(db)
-        near = (datetime.now(timezone.utc) + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        near = (datetime.now(UTC) + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
         await client.put(
             "/api/v1/admin/extensions/license",
             json={

@@ -8,7 +8,7 @@ admin's retention setting is honoured.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -85,7 +85,7 @@ class TestPurgeArchivedCards:
             status="ARCHIVED",
             user_id=purge_env["user"].id,
         )
-        card.archived_at = datetime.now(timezone.utc) - timedelta(days=10)
+        card.archived_at = datetime.now(UTC) - timedelta(days=10)
         await db.flush()
 
         count = await _run_purge(db)
@@ -103,7 +103,7 @@ class TestPurgeArchivedCards:
             status="ARCHIVED",
             user_id=purge_env["user"].id,
         )
-        card.archived_at = datetime.now(timezone.utc) - timedelta(days=45)
+        card.archived_at = datetime.now(UTC) - timedelta(days=45)
         await db.flush()
 
         count = await _run_purge(db)
@@ -121,7 +121,7 @@ class TestPurgeArchivedCards:
             status="ARCHIVED",
             user_id=purge_env["user"].id,
         )
-        card.archived_at = datetime.now(timezone.utc) - timedelta(days=30, seconds=1)
+        card.archived_at = datetime.now(UTC) - timedelta(days=30, seconds=1)
         await db.flush()
 
         count = await _run_purge(db)
@@ -136,7 +136,7 @@ class TestPurgeArchivedCards:
             status="ARCHIVED",
             user_id=purge_env["user"].id,
         )
-        source.archived_at = datetime.now(timezone.utc) - timedelta(days=45)
+        source.archived_at = datetime.now(UTC) - timedelta(days=45)
         target = await create_card(
             db,
             card_type="ITComponent",
@@ -174,7 +174,7 @@ class TestPurgeArchivedCards:
             status="ARCHIVED",
             user_id=purge_env["user"].id,
         )
-        target.archived_at = datetime.now(timezone.utc) - timedelta(days=45)
+        target.archived_at = datetime.now(UTC) - timedelta(days=45)
         rel = await create_relation(
             db, type_key="app_to_itc", source_id=source.id, target_id=target.id
         )
@@ -201,7 +201,7 @@ class TestPurgeArchivedCards:
                 status="ARCHIVED",
                 user_id=purge_env["user"].id,
             )
-            card.archived_at = datetime.now(timezone.utc) - timedelta(days=40 + i)
+            card.archived_at = datetime.now(UTC) - timedelta(days=40 + i)
         await db.flush()
 
         count = await _run_purge(db)
@@ -236,7 +236,7 @@ class TestPurgeArchivedCards:
             status="ARCHIVED",
             user_id=purge_env["user"].id,
         )
-        parent.archived_at = datetime.now(timezone.utc) - timedelta(days=45)
+        parent.archived_at = datetime.now(UTC) - timedelta(days=45)
         child = await create_card(
             db,
             card_type="Application",
@@ -268,7 +268,7 @@ class TestPurgeArchivedCards:
             status="ARCHIVED",
             user_id=purge_env["user"].id,
         )
-        old_card.archived_at = datetime.now(timezone.utc) - timedelta(days=45)
+        old_card.archived_at = datetime.now(UTC) - timedelta(days=45)
 
         recent_card = await create_card(
             db,
@@ -277,7 +277,7 @@ class TestPurgeArchivedCards:
             status="ARCHIVED",
             user_id=purge_env["user"].id,
         )
-        recent_card.archived_at = datetime.now(timezone.utc) - timedelta(days=5)
+        recent_card.archived_at = datetime.now(UTC) - timedelta(days=5)
         await db.flush()
 
         count = await _run_purge(db)
@@ -298,25 +298,25 @@ class TestArchivePurgeCutoff:
     def test_zero_retention_disables_purge(self):
         from app.main import _archive_purge_cutoff
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert _archive_purge_cutoff(0, now) is None
 
     def test_none_retention_disables_purge(self):
         from app.main import _archive_purge_cutoff
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert _archive_purge_cutoff(None, now) is None
 
     def test_negative_retention_disables_purge(self):
         from app.main import _archive_purge_cutoff
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert _archive_purge_cutoff(-5, now) is None
 
     def test_positive_retention_returns_cutoff(self):
         from app.main import _archive_purge_cutoff
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert _archive_purge_cutoff(30, now) == now - timedelta(days=30)
 
 
@@ -333,7 +333,7 @@ class TestRetentionSetting:
         card = await create_card(
             db, card_type="Application", name=name, status="ARCHIVED", user_id=env["user"].id
         )
-        card.archived_at = datetime.now(timezone.utc) - timedelta(days=days_ago)
+        card.archived_at = datetime.now(UTC) - timedelta(days=days_ago)
         await db.flush()
         return card
 
@@ -362,7 +362,7 @@ class TestRetentionSetting:
 
         card = await self._archived(db, purge_env, "Borderline", 20)
         assert await _purge_archived_cards_once(db) == 0
-        later = datetime.now(timezone.utc) + timedelta(days=11)
+        later = datetime.now(UTC) + timedelta(days=11)
         assert await _purge_archived_cards_once(db, now=later) == 1
         assert (
             await db.execute(select(Card).where(Card.id == card.id))

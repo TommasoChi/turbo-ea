@@ -121,13 +121,21 @@ select = [
     "B018", "S104", "B007", "UP035", "UP037", "UP042",
     "UP047", "B905", "S314", "B023",
     "B904", "S105", "S603", "S607",
-    "S101", "S608",
+    "S101", "S608", "B008", "UP017",
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI markers and the dependency factory are evaluated per request by design; the
+# route-permission guard reads these defaults, so they never move into Annotated.
+extend-immutable-calls = [
+    "fastapi.Depends", "fastapi.Query", "fastapi.Body", "fastapi.File", "fastapi.Form",
+    "fastapi.Path", "app.api.deps.require_permission",
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "app/services/seed*.py" = ["E501"]
 "app/services/turbolens_*.py" = ["E501"]
-"alembic/versions/*.py" = ["E501", "S110", "S112", "UP007", "UP045", "UP035", "UP047"]  # historical migrations are not edited
+"alembic/versions/*.py" = ["E501", "S110", "S112", "UP007", "UP045", "UP035", "UP047", "UP017"]  # historical migrations are not edited
 # The 12 S608 strings of these seven migrations interpolate only constants, identifiers and
 # :param placeholders (read 2026-12-14). A new migration stays checked.
 "alembic/versions/{061,083,114,147,152,175}_*.py" = ["S608"]

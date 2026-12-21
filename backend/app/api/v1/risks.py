@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
@@ -185,7 +185,7 @@ async def load_filtered_risks(
     rows = list((await db.execute(stmt)).scalars().all())
 
     if overdue:
-        today = datetime.now(timezone.utc).date()
+        today = datetime.now(UTC).date()
         rows = [
             r
             for r in rows
@@ -245,11 +245,11 @@ async def list_risks(
 
     # Sort server-side for consistent pagination.
     sort_key = {
-        "updated_at": lambda r: r.updated_at or datetime.min.replace(tzinfo=timezone.utc),
+        "updated_at": lambda r: r.updated_at or datetime.min.replace(tzinfo=UTC),
         "target_resolution_date": lambda r: r.target_resolution_date or datetime.max.date(),
         "level": lambda r: _level_weight(r.residual_level or r.initial_level),
         "reference": lambda r: r.reference,
-    }.get(sort_by or "", lambda r: r.updated_at or datetime.min.replace(tzinfo=timezone.utc))
+    }.get(sort_by or "", lambda r: r.updated_at or datetime.min.replace(tzinfo=UTC))
     rows.sort(key=sort_key, reverse=(sort_dir != "asc"))
     # Relevance first when the caller typed a query and expressed no sort of
     # their own — same rule, and the same tiers, as every other search (#918).
@@ -647,7 +647,7 @@ async def update_risk(
             if not (risk.acceptance_rationale or "").strip():
                 raise HTTPException(400, "acceptance_rationale is required to accept a risk")
             risk.accepted_by = user.id
-            risk.accepted_at = datetime.now(timezone.utc)
+            risk.accepted_at = datetime.now(UTC)
         elif new_status != "accepted" and risk.status == "accepted":
             # Reopening an accepted risk — clear acceptance attribution.
             risk.accepted_by = None

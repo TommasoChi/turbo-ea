@@ -4,7 +4,7 @@ field: what an admin sees, what every other caller sees, and the exact email cop
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from app.api.v1.users import (
@@ -18,7 +18,7 @@ from app.api.v1.users import (
 from app.models.user import DEFAULT_UI_PREFERENCES
 from tests.conftest import create_role
 
-WHEN = datetime(2026, 11, 3, 10, 30, tzinfo=timezone.utc)
+WHEN = datetime(2026, 11, 3, 10, 30, tzinfo=UTC)
 
 
 def _user(**over):

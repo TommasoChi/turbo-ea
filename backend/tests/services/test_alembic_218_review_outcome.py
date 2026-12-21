@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 _MIG_PATH = Path(__file__).resolve().parents[2] / "alembic" / "versions" / "218_review_outcome.py"
@@ -25,7 +25,7 @@ D3 = uuid.UUID("00000000-0000-4000-8000-0000000000d3")
 
 
 def at(day: int) -> datetime:
-    return datetime(2026, 3, day, 9, 0, tzinfo=timezone.utc)
+    return datetime(2026, 3, day, 9, 0, tzinfo=UTC)
 
 
 def row(owner, seq, kind, *, actor=None, name=None, note=None, day=1):

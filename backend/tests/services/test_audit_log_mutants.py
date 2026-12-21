@@ -12,7 +12,7 @@ import json
 import re
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -416,7 +416,7 @@ def test_log_line_carries_every_column_under_its_own_name():
             target=("user", "42", "Bob"),
             context={"n": 1},
         )
-    entry.created_at = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    entry.created_at = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     line = json.loads(audit_log.log_line(entry))
     assert line == {
         "audit_id": str(entry.id),

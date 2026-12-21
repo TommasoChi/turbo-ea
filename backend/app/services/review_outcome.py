@@ -20,7 +20,7 @@ Pure: no database, no commit.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -64,7 +64,7 @@ def set_outcome(
         raise ValueError(f"Unknown review outcome {outcome!r}")
     text = (note or "").strip()
     doc.outcome = outcome
-    doc.outcome_at = now or datetime.now(timezone.utc)
+    doc.outcome_at = now or datetime.now(UTC)
     doc.outcome_by = getattr(user, "id", None)
     doc.outcome_by_name = getattr(user, "display_name", None)
     doc.outcome_note = text[:NOTE_MAX] or None

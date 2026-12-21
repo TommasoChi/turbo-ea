@@ -7,7 +7,7 @@ instead of reading the old table, and run through ``AsyncSession.run_sync``.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 
@@ -115,7 +115,7 @@ async def test_licensing_model_removed_from_schema_and_attribute_values_without_
         db, card_type="Mine", name="Mine", attributes={"licensingModel": "free text"}
     )
     app_id, mine_id = app.id, mine.id  # read before expire_all
-    old = datetime(2020, 1, 1, tzinfo=timezone.utc)  # func.now() is constant in a test
+    old = datetime(2020, 1, 1, tzinfo=UTC)  # func.now() is constant in a test
     await db.execute(update(Card).values(updated_at=old))
     await db.flush()
     db.expire_all()

@@ -6,6 +6,8 @@ nonexistent emails, invalid tokens, expired tokens, and SSO config.
 
 from __future__ import annotations
 
+from datetime import UTC
+
 from sqlalchemy import select
 
 from app.models.app_settings import AppSettings
@@ -188,7 +190,7 @@ class TestRefreshEdgeCases:
 class TestMeEdgeCases:
     async def test_me_with_expired_token(self, client, db):
         """GET /auth/me with an expired token returns 401."""
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         import jwt as pyjwt
 
@@ -198,8 +200,8 @@ class TestMeEdgeCases:
         payload = {
             "sub": "00000000-0000-0000-0000-000000000001",
             "role": "admin",
-            "iat": datetime.now(timezone.utc) - timedelta(hours=2),
-            "exp": datetime.now(timezone.utc) - timedelta(hours=1),
+            "iat": datetime.now(UTC) - timedelta(hours=2),
+            "exp": datetime.now(UTC) - timedelta(hours=1),
             "iss": "turbo-ea",
             "aud": "turbo-ea",
         }

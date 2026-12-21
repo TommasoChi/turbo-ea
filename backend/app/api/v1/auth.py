@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -159,7 +159,7 @@ def _session_block(user: User) -> tuple[str, str] | None:
     if not user.is_active:
         return "inactive", "Account disabled"
     expires = user.access_expires_at
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if expires is not None and expires < now:  # pragma: no mutate, <= differs only at that µs
         return "expired", "Account access has expired"
     return None
@@ -278,7 +278,7 @@ async def _provision_federated_user(
         if display_name and not user.display_name:
             user.display_name = display_name
         user.password_setup_token = None
-        user.last_login = datetime.now(timezone.utc)
+        user.last_login = datetime.now(UTC)
         # The user has now accepted the invite; clear any pending SsoInvitation
         # row for this email (#539).
         await db.execute(delete(SsoInvitation).where(SsoInvitation.email == email))
@@ -295,7 +295,7 @@ async def _provision_federated_user(
 
     role = await _provisioning_role(db, email, mapped_role, honour_invitation)
 
-    signed_in_at = datetime.now(timezone.utc)  # pragma: no mutate, asyncpg reads naive as local
+    signed_in_at = datetime.now(UTC)  # pragma: no mutate, asyncpg reads naive as local
     # No password_hash: a federated account never signs in with a password.
     user = User(
         email=email,
@@ -593,7 +593,7 @@ async def login(
         )
 
     # ── M5: Account lockout check ──
-    if user.locked_until and user.locked_until > datetime.now(timezone.utc):
+    if user.locked_until and user.locked_until > datetime.now(UTC):
         await _fail(
             db,
             423,
@@ -612,7 +612,7 @@ async def login(
         user.failed_login_attempts = attempts
         failure = {"reason": "bad_password", "context": {"attempts": attempts}}
         if attempts >= 5:
-            user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=15)
+            user.locked_until = datetime.now(UTC) + timedelta(minutes=15)
             logger.warning("Account locked due to repeated failed logins: %s", user.email)
             # The attempt that trips the lock is still a failed attempt: record it,
             # then let the lockout row be the one ``_fail`` commits, so the log
@@ -662,7 +662,7 @@ async def login(
     user.failed_login_attempts = 0
     user.locked_until = None
     first_login = user.last_login is None
-    user.last_login = datetime.now(timezone.utc)
+    user.last_login = datetime.now(UTC)
     # First login = invitation consumed. Drop any matching SsoInvitation so
     # the row disappears from the Pending Invitations admin list (#539).
     # Idempotent for subsequent logins — deletes nothing.
@@ -1290,7 +1290,7 @@ async def set_password(
     # in by returning a token). Mark last_login so they no longer count as
     # «pending» in the admin invitations list, and drop the SsoInvitation
     # row for tidiness (#539).
-    user.last_login = datetime.now(timezone.utc)
+    user.last_login = datetime.now(UTC)
     await db.execute(delete(SsoInvitation).where(SsoInvitation.email == user.email))
     await audit_log.record(db, action="auth.password.set", category="auth", actor=user)
     await db.commit()
@@ -1491,7 +1491,7 @@ async def forgot_password(
             # Existing local password → reset flow.
             token = secrets.token_urlsafe(32)
             user.password_reset_token = token
-            user.password_reset_expires_at = datetime.now(timezone.utc) + PASSWORD_RESET_TTL
+            user.password_reset_expires_at = datetime.now(UTC) + PASSWORD_RESET_TTL
             await db.commit()
 
             reset_url = f"{base_url}/auth/reset-password?token={token}"
@@ -1543,7 +1543,7 @@ async def validate_reset_token(token: str, db: AsyncSession = Depends(get_db)):
     user = result.scalar_one_or_none()
     if not user or not user.password_reset_expires_at:
         raise HTTPException(404, "Invalid or expired reset token")
-    if user.password_reset_expires_at < datetime.now(timezone.utc):
+    if user.password_reset_expires_at < datetime.now(UTC):
         raise HTTPException(404, "Invalid or expired reset token")
     return {"email": user.email}
 
@@ -1587,7 +1587,7 @@ async def reset_password(
             action="auth.password.reset",
             details={"reason": "invalid_token"},
         )
-    if user.password_reset_expires_at < datetime.now(timezone.utc):
+    if user.password_reset_expires_at < datetime.now(UTC):
         # An expired link still names its account, so the row can say whose.
         await _fail(
             db,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -270,7 +270,7 @@ async def list_users(
     if eligible_for_organization_position and effective_role_key(user) != "admin":
         raise HTTPException(403, "Not enough permissions")
     if eligible_for_stakeholder or eligible_for_organization_position:
-        stmt = stmt.where(eligible_stakeholder_user(datetime.now(timezone.utc)))
+        stmt = stmt.where(eligible_stakeholder_user(datetime.now(UTC)))
     elif not include_inactive:
         stmt = stmt.where(User.is_active.is_(True))
     result = await db.execute(stmt)

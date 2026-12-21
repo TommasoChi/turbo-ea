@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -72,14 +72,14 @@ class TestParseAndVerify:
         assert doc.customer_id == "cus_7f3a"
         assert doc.grace_days == 30
         assert doc.key_id == "vendor-1"
-        assert doc.issued_at == datetime(2026, 7, 1, tzinfo=timezone.utc)
+        assert doc.issued_at == datetime(2026, 7, 1, tzinfo=UTC)
         assert len(doc.entitlements) == 2
         ent = doc.entitlement_for("capability-benchmarks")
         assert ent is not None
         # `plan` was removed; a legacy license carrying it parses fine but the
         # field is never surfaced.
         assert not hasattr(ent, "plan")
-        assert ent.expires_at == datetime(2027, 7, 1, tzinfo=timezone.utc)
+        assert ent.expires_at == datetime(2027, 7, 1, tzinfo=UTC)
         # Perpetual entitlement
         assert doc.entitlement_for("sap-sync").expires_at is None
         assert doc.entitlement_for("unknown") is None
@@ -236,7 +236,7 @@ class TestParseAndVerify:
 
 
 class TestEntitlementState:
-    EXPIRES = datetime(2027, 7, 1, tzinfo=timezone.utc)
+    EXPIRES = datetime(2027, 7, 1, tzinfo=UTC)
     ENT = Entitlement(extension_key="x", expires_at=EXPIRES)
 
     def test_before_expiry_is_active(self):
@@ -258,7 +258,7 @@ class TestEntitlementState:
 
     def test_perpetual_is_always_active(self):
         ent = Entitlement(extension_key="x", expires_at=None)
-        assert entitlement_state(ent, 0, now=datetime(2099, 1, 1, tzinfo=timezone.utc)) == "active"
+        assert entitlement_state(ent, 0, now=datetime(2099, 1, 1, tzinfo=UTC)) == "active"
         assert grace_until(ent, 30) is None
 
     def test_grace_until(self):
@@ -266,7 +266,7 @@ class TestEntitlementState:
 
 
 class TestLicenseAdjustments:
-    CAP = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    CAP = datetime(2026, 12, 1, tzinfo=UTC)
     PAYLOAD = {
         "licensee": "ACME Corp",
         "issued_at": "2026-10-01T00:00:00Z",
@@ -291,9 +291,7 @@ class TestLicenseAdjustments:
         doc = parse_and_verify(text, public_key_b64=public_b64)
         assert doc.entitlement_for("later").expires_at == self.CAP
         assert doc.entitlement_for("later").trial is True
-        assert doc.entitlement_for("earlier").expires_at == datetime(
-            2026, 11, 15, tzinfo=timezone.utc
-        )
+        assert doc.entitlement_for("earlier").expires_at == datetime(2026, 11, 15, tzinfo=UTC)
         assert doc.entitlement_for("same").expires_at == self.CAP
         assert doc.entitlement_for("perpetual").expires_at == self.CAP
         assert doc.licensee == "ACME Corp"
@@ -306,7 +304,7 @@ class TestLicenseAdjustments:
         monkeypatch.setitem(license_module._LICENSE_ADJUSTMENTS, self.fingerprint(listed), self.CAP)
         other = make_license(private, dict(self.PAYLOAD, licensee="Other Corp"))
         doc = parse_and_verify(other, public_key_b64=public_b64)
-        assert doc.entitlement_for("later").expires_at == datetime(2027, 10, 1, tzinfo=timezone.utc)
+        assert doc.entitlement_for("later").expires_at == datetime(2027, 10, 1, tzinfo=UTC)
         assert doc.entitlement_for("perpetual").expires_at is None
 
     def test_license_adjustment_table_is_well_formed(self):
@@ -351,8 +349,8 @@ def test_constants():
 def test_adjustment_table_is_pinned():
     table = license_module._LICENSE_ADJUSTMENTS
     assert len(table) == 4
-    assert set(table.values()) == {datetime(2026, 12, 1, tzinfo=timezone.utc)}
-    assert all(v.tzinfo is timezone.utc for v in table.values())
+    assert set(table.values()) == {datetime(2026, 12, 1, tzinfo=UTC)}
+    assert all(v.tzinfo is UTC for v in table.values())
 
 
 def test_dataclass_defaults():
@@ -368,7 +366,7 @@ def test_dataclass_defaults():
 
 def test_entitlement_for_returns_first_match():
     first = Entitlement(extension_key="x", expires_at=None)
-    second = Entitlement(extension_key="x", expires_at=datetime(2030, 1, 1, tzinfo=timezone.utc))
+    second = Entitlement(extension_key="x", expires_at=datetime(2030, 1, 1, tzinfo=UTC))
     doc = LicenseDocument("L", "c", None, 1, entitlements=[Entitlement("y"), first, second])
     assert doc.entitlement_for("x") is first
     assert doc.entitlement_for("X") is None  # case-sensitive
@@ -560,7 +558,7 @@ class TestTolerantParsing:
         doc = self._parse(
             {"licensee": "L", "entitlements": ents, "issued_at": "2026-01-01T00:00:00"}
         )
-        utc = timezone.utc
+        utc = UTC
         assert doc.issued_at == datetime(2026, 1, 1, tzinfo=utc)
         assert doc.issued_at.tzinfo is not None
         for key in ("z", "naive", "plus", "date"):
@@ -624,7 +622,7 @@ class TestVerifierWiring:
 
 
 class TestAdjustmentEdges:
-    CAP = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    CAP = datetime(2026, 12, 1, tzinfo=UTC)
 
     def _capped(self, monkeypatch, entitlements):
         private, pub = make_keypair()
@@ -645,7 +643,7 @@ class TestAdjustmentEdges:
         )
         assert doc.entitlement_for("after").expires_at == self.CAP
         assert doc.entitlement_for("before").expires_at == datetime(
-            2026, 11, 30, 23, 59, 59, tzinfo=timezone.utc
+            2026, 11, 30, 23, 59, 59, tzinfo=UTC
         )
 
     def test_cap_preserves_other_entitlement_fields(self, monkeypatch):
@@ -667,7 +665,7 @@ class TestAdjustmentEdges:
 
 
 class TestStateEdges:
-    EXP = datetime(2027, 7, 1, tzinfo=timezone.utc)
+    EXP = datetime(2027, 7, 1, tzinfo=UTC)
     ENT = Entitlement(extension_key="x", expires_at=EXP)
 
     def test_one_second_after_expiry_is_grace(self):
@@ -687,9 +685,9 @@ class TestStateEdges:
         assert entitlement_state(self.ENT, 0, now=self.EXP) == "active"
 
     def test_now_defaults_to_the_current_time(self):
-        past = Entitlement("x", expires_at=datetime.now(timezone.utc) - timedelta(days=400))
-        future = Entitlement("x", expires_at=datetime.now(timezone.utc) + timedelta(days=400))
-        recent = Entitlement("x", expires_at=datetime.now(timezone.utc) - timedelta(days=2))
+        past = Entitlement("x", expires_at=datetime.now(UTC) - timedelta(days=400))
+        future = Entitlement("x", expires_at=datetime.now(UTC) + timedelta(days=400))
+        recent = Entitlement("x", expires_at=datetime.now(UTC) - timedelta(days=2))
         assert entitlement_state(past, 30) == "expired"
         assert entitlement_state(future, 30) == "active"
         assert entitlement_state(recent, 30) == "grace"

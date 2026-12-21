@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -19,7 +19,7 @@ from app.services.extensions.loader import LoadedExtension, LoadReport
 from app.services.extensions.registry import ExtensionInfo, extension_registry
 from app.services.extensions.sdk import EventSubscription
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "jira-sync"
 
 

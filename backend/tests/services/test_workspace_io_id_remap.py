@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import UTC
 
 import pytest
 from sqlalchemy import delete, select
@@ -1571,14 +1572,14 @@ async def _seed_dated_discussion(db, admin):
     a live reply, a rejection without a reason (body ``""``) and a plain
     thread, and whose timeline has four dated rows — all dates fixed and
     deliberately out of id order."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models.architecture_decision import ArchitectureDecision
     from app.models.document_comment import DocumentComment
     from app.models.document_history import DocumentHistoryEntry
 
     def at(day: int, hour: int = 9) -> datetime:
-        return datetime(2026, 3, day, hour, 0, tzinfo=timezone.utc)
+        return datetime(2026, 3, day, hour, 0, tzinfo=UTC)
 
     decision = ArchitectureDecision(reference_number="ADR-042", title="Dated", created_by=admin.id)
     db.add(decision)

@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import sqlalchemy
 from sqlalchemy import select
@@ -316,7 +316,7 @@ async def activate_survey(
     ]
 
     survey.status = "active"
-    survey.sent_at = datetime.now(timezone.utc)
+    survey.sent_at = datetime.now(UTC)
     await db.flush()
 
     payload = {
