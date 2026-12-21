@@ -1,6 +1,6 @@
 # AREA · Upstream sync through 2.247.1
 
-**Working draft · 21 December 2026.** The owner approved decision 1 only. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
+**Working draft · 21 December 2026.** The owner approved decisions 1 and 2. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
 
 | Reference | Revision |
 | --- | --- |
@@ -59,35 +59,65 @@ Also verify an expiry between readiness and approval, multiple holders, translat
 
 Engineering references include the [scorer](../../../backend/app/services/data_quality.py), [eligibility predicate](../../../backend/app/core/user_eligibility.py), [approval gate](../../../backend/app/services/approval_gate.py), [holder protection](../../../backend/app/services/stakeholder_service.py) and [score tests](../../../backend/tests/services/test_data_quality.py). Upstream’s [scorer](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/data_quality.py) zeroes the entire score. Its [approval evaluation](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/approval_gate.py) checks missing roles only with an active policy. Preserve decision C in both places.
 
-## 2. Description, Lifecycle and Subtype · open for discussion
+## 2. Description, Lifecycle and Subtype
 
-The [upstream metamodel editor](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/metamodel.it.md#required-built-in-attributes) has three independent switches per card type, all off by default. Description needs non-blank text. Lifecycle needs at least one phase date. A subtype selection applies only to types with subtypes. Hiding Description or Lifecycle suspends the corresponding requirement.
+**Decision C · approved.** Adopt the [upstream metamodel controls](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/metamodel.it.md#required-built-in-attributes). AREA keeps its weighted score and blocks a new approval whenever an applicable required built-in is missing. Administrators set each requirement independently per card type. All three default to off.
 
-AREA currently weights Description and Lifecycle. Subtype has no separate score. [Upstream](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/data_quality.py#L521-L539) sets the entire score to zero for a missing required built-in, even at zero weight. Its [approval check](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/approval_gate.py#L210-L231) blocks for these omissions only when the required-fields rule or a minimum score is active.
+| Attribute | Filled when | Applicability of the requirement | Weight |
+| --- | --- | --- | --- |
+| Description | The text contains a non-whitespace character | Suspend while the section is hidden | Preserve the configured weight and existing default |
+| Lifecycle | At least one date is set for Plan, Phase In, Active, Phase Out or End of Life | Suspend while the section is hidden | Preserve the configured weight and existing default |
+| Subtype | A subtype is selected | Suspend when the type has no subtypes | Configurable per card type, default **0** |
 
-**Open decision.** Should AREA retain the current weights and always block approval for a missing applicable required built-in, as agreed for stakeholder roles in section 1? No change to custom fields is proposed.
+### Configuration and scoring
+
+- Store the required keys in `section_config.__required` using the upstream validation. Disable activation of inapplicable requirements, allow clearing them and retain an existing requirement across temporary suspension. Reuse existing metamodel permissions, subtype visibility rules and the upstream approval menu with links to the relevant controls.
+- Add a Subtype weight to the Data Quality panel using the existing weight controls. Store it as `section_config.__dataQuality.subtype`. A missing value must read as zero in the backend, UI and imported configurations. The other built-in weights still default to one. No new column or historical score rewrite is needed for these defaults. Preserve other settings on save and workspace round trips.
+- When the weight is positive and the card type defines subtypes, include Subtype once in the total possible weight and credit it once when filled. With zero weight or no defined subtypes, omit it from both numerator and denominator. Keep existing Description and Lifecycle scoring. Use the same breakdown, persisted score, reports and dashboard values. Apply normal type-scoped recalculation when scoring inputs change.
+- Required and weighted are independent. A missing built-in loses only its applicable weight. At approval time it blocks if required and applicable, including at weight zero, with both optional policy switches off or with the threshold already met. An optional omission can still lower the score below the configured threshold. Keep current mandatory custom field behaviour, draft saves, existing approvals, rejection and reset unchanged.
+- Apply section 1’s readiness, approval, bulk, API and MCP rules. Distinguish `kind=builtin` from `field` and `stakeholder_role` even with identical keys. Report all applicable reasons together. Readiness and submission use current settings. Verify the three controls, translated reasons and navigation in both themes with synthetic data on an isolated stack.
+
+### Acceptance examples
+
+Assume all other checks pass. Each example uses relative weights.
+
+| Example | Expected result |
+| --- | --- |
+| Existing type, no new settings | No new blockers and unchanged quality |
+| Required Description contains spaces only, weight 10, remaining 90 filled | 90%, approval blocked |
+| Required Lifecycle empty, weight 0, remaining factors complete | 100%, approval blocked. One phase date satisfies the requirement |
+| Required Subtype missing, type has choices, weight absent or zero | 100% if otherwise complete, approval blocked |
+| Subtype missing, weight 5, remaining 95 filled | 95%, blocked if required. If optional, the normal threshold applies |
+| Type has no subtypes, stored weight 5 and requirement enabled | Exclude Subtype entirely. The stored setting alone cannot block approval |
+| Hidden required Description or Lifecycle | Suspend the requirement until visible again. Preserve the existing weighted calculation |
+| Required role and required built-in both missing | Show both reasons. Neither omission forces the entire score to zero |
+
+## 3. User deletion and platform migration · open for discussion
+
+AREA already locks the relevant cards and rescores them for [single and bulk user deletion](../../../backend/app/api/v1/users.py). The user audit entry does not describe each role removal in the affected card’s history. The [platform migration subscription pass](../../../backend/app/services/migration/apply.py) currently adds new assignments without the corresponding card event or a targeted rescore. This pass concerns platform migration (currently LeanIX), separate from Excel inventory import and workspace transfer.
+
+**Proposal pending owner decision.** Reuse upstream’s per-assignment history events for actual removals and additions. Preserve AREA’s authorisation, locking and transaction boundaries. Retain one targeted recalculation per distinct affected card after the assignment changes, using the weighted rules above. Do not duplicate the deletion rescore. Exclude unchanged, skipped or failed assignments and avoid recording changes that roll back. Deactivation and expiry do not themselves remove an assignment.
 
 ## Other open topics
 
 | # | To assess before approval |
 | --- | --- |
-| 3 | History and recalculation after user deletion and stakeholder imports. Preserve AREA permissions and local recalculation. |
 | 4 | Self-built extensions, publisher trust, Store and Community. Decide whether to enable any external catalogue access. |
 | 5 | UI SDK 1.48 and existing AREA extension contracts. |
 | 6 | Session activity, Last Login and safeguards for administrator changes. |
 | 7 | Dependency versions, typing, mutation coverage, Docker Scout, PR template, manual and translations. Verify existing fixes before importing changes. |
 
-The feature map below covers decision 1. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
+The feature map below covers decisions 1 and 2. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md) for cards, card page, stakeholders and quality. Additional platform checks follow the same contract.
+[Capability relationships](../../../.claude/rules/feature-map.md) for cards, card page, metamodel, stakeholders and quality. Additional platform checks follow the same contract.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
 | 1 Cards & inventory | 10 Costs | Approval does not edit cost items or their visibility. |
 | 1 Cards & inventory | 27 Calculations | Keep calculation triggers independent of approval refusals. |
-| 1 Cards & inventory | 8 Data quality & flags | Preserve the score and evaluate missing roles separately. |
+| 1 Cards & inventory | 8 Data quality & flags | Separate weighted quality from required role and built-in blockers. |
 | 1 Cards & inventory | 6 Org chart & cones | Retain organisation scope and visibility checks. |
 | 1 Cards & inventory | 17 Data Modeller | No changes to archive or deletion flows. |
 | 1 Cards & inventory | 12 PPM / Initiatives | Initiative dates stay under PPM control. |
@@ -110,7 +140,19 @@ The feature map below covers decision 1. Expand it with each subsequent decision
 | 2 Card page | 30 Live updates | Re-evaluate current eligibility even if the page is stale. |
 | 2 Card page | 4/5/7/28/29/31/35 Relations, Stakeholders, Tags, Todos, Comments, Resources, History | Use existing stakeholder assignments and preserve the other sections. |
 | 2 Card page | 42 Extensions | Extension tabs retain their current contract. |
-| 3 Metamodel admin | 8 Data quality & flags | Keep weight configuration and normal rescoring. |
+| 3 Metamodel admin | 16 ArchiMate | Retain per-subtype mappings when saving built-in settings. |
+| 3 Metamodel admin | 8 Data quality & flags | Configure the Subtype weight and use zero when absent. Rescore affected types. |
+| 3 Metamodel admin | 21 Reports | Preserve filter visibility settings. |
+| 3 Metamodel admin | 12 PPM / Initiatives | Keep timeline mappings and date ownership. |
+| 3 Metamodel admin | 32 Web portals | Keep portal filter defaults. |
+| 3 Metamodel admin | 10 Costs | Retain cost field definitions and access rules. |
+| 3 Metamodel admin | 15 Catalogues & principles | Leave catalogue and principle imports unchanged. |
+| 3 Metamodel admin | 6 Org chart & cones | Keep cone settings independent of the subtype requirement. |
+| 3 Metamodel admin | 42 Extensions | Preserve contributed subtypes and fields on metamodel saves. |
+| 13 BPM | 3 Metamodel admin | Keep BPM relation identifiers unchanged. |
+| 16 ArchiMate | 3 Metamodel admin | No mapping or colour changes. |
+| 25 TurboLens & Compliance | 3 Metamodel admin | Preserve existing metamodel references. |
+| 40 Custom locales | 3 Metamodel admin | Localise built-in controls and refusal messages. |
 | 3 Metamodel admin | 5 Stakeholders | Reuse the existing required-role switch and stored values. |
 | 4 Relations | 8 Data quality & flags | Keep the scoring of applicable relations. |
 | 4 Relations | 1 Cards & inventory | Lifecycle maintenance does not initiate a new approval. |
@@ -120,7 +162,7 @@ The feature map below covers decision 1. Expand it with each subsequent decision
 | 6 Org chart & cones | 1 Cards & inventory | Cone changes do not bypass visibility checks. |
 | 7 Tags | 8 Data quality & flags | Preserve tag scoring and mandatory groups. |
 | 8 Data quality & flags | 5 Stakeholders | Use eligible holders of unarchived required roles. |
-| 8 Data quality & flags | 3 Metamodel admin | Keep the configured weight, including zero. |
+| 8 Data quality & flags | 3 Metamodel admin | Respect configured weights, with a zero default for Subtype. |
 | 9 Global search | 1 Cards & inventory | Opening a card through search grants no approval rights. |
 | 10 Costs | 2 Card page | The same readiness applies from the cost panel. |
 | 12 PPM / Initiatives | 1 Cards & inventory | Keep initiative writes independent of card approval. |
@@ -128,7 +170,7 @@ The feature map below covers decision 1. Expand it with each subsequent decision
 | 15 Catalogues & principles | 1 Cards & inventory | Existing catalogue creation defaults remain unchanged. |
 | 17 Data Modeller | 1 Cards & inventory | Ordinary modelling writes do not request approval. |
 | 21 Reports | 8 Data quality & flags | Reports retain the weighted score. |
-| 22 Dashboards | 8 Data quality & flags | Quality aggregates retain existing percentages. |
+| 22 Dashboards | 8 Data quality & flags | Preserve defaults. Reflect deliberate weight changes in aggregates. |
 | 22 Dashboards | 1 Cards & inventory | Workspace listings keep current visibility. |
 | 25 TurboLens & Compliance | 1 Cards & inventory | Ordinary card writes remain separate from approval. |
 | 26 EOL | 8 Data quality & flags | Preserve flag definitions. |
@@ -141,9 +183,9 @@ The feature map below covers decision 1. Expand it with each subsequent decision
 | 33 Users & auth | 8 Data quality & flags | Preserve rescoring on user changes and check expiry at decision time. |
 | 41 AI & ServiceNow | 1 Cards & inventory | Existing integrations cannot bypass approval checks. |
 | 42 Extensions | 1 Cards & inventory | Retain extension grants and prevent any approval bypass. |
-| 36 Workspace transfer | 5 Stakeholders | Retain AREA role settings without a second stored flag. |
+| 36 Workspace transfer | 5 Stakeholders | Retain AREA role settings and round-trip built-in requirements and weights. |
 | 38 Excel | 1 Cards | Preserve import behaviour and existing approval boundaries. |
 | 39 REST | 1 Cards | Keep existing clients compatible and document any reason payload changes. |
-| 43 MCP | 1 Cards | Surface blocking role names through existing tools without a second policy. |
+| 43 MCP | 1 Cards | Surface missing roles and built-ins through existing tools without a second policy. |
 | 40 Locales | 5 Stakeholders | Reuse translated role labels with the existing fallback. |
 | 45 Manual | 8 Data quality | Explain why a high score can coexist with a blocked approval. |
