@@ -11,6 +11,7 @@ import asyncio
 import io
 import json
 import uuid
+from datetime import UTC
 
 import pytest
 from sqlalchemy import delete, event, select
@@ -2711,7 +2712,7 @@ async def test_process_flow_withdrawal_roundtrips(db):
     silently becomes anonymous. The three scalar columns come along via
     introspection.
     """
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models.process_flow_version import ProcessFlowVersion
     from app.services.workspace_io.sections import ENTITY_SECTIONS
@@ -2724,7 +2725,7 @@ async def test_process_flow_withdrawal_roundtrips(db):
     process = await create_card(
         db, card_type="BusinessProcess", name="Withdrawn Process", user_id=user.id
     )
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     db.add(
         ProcessFlowVersion(
             process_id=process.id,
@@ -4182,7 +4183,7 @@ async def test_principles_roundtrip_and_are_numbered_by_the_target(db):
 async def _seed_decision_register(db):
     """Two decisions: ADR-902 replaces ADR-901 (with a note), names a user and a
     free-text person, and shares one file's bytes with ADR-901."""
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
 
     from app.models.architecture_decision import ArchitectureDecision
     from app.models.architecture_decision_file import (
@@ -4207,7 +4208,7 @@ async def _seed_decision_register(db):
         valid_until=date(2027, 3, 31),
         change_summary="Split the broker",
         recorded_by=maker.id,
-        recorded_at=datetime(2026, 3, 3, 9, 30, tzinfo=timezone.utc),
+        recorded_at=datetime(2026, 3, 3, 9, 30, tzinfo=UTC),
     )
     blob = b"%PDF-1.7\n" + b"minutes" * 300
     content = ArchitectureDecisionFileContent(size=len(blob), data=blob)
@@ -4274,7 +4275,7 @@ async def test_decision_register_roundtrips_and_reimports_as_all_skip(db, tmp_pa
     the recorder and a file whose bytes two decisions share survive export →
     delete → re-import from disk; importing the same bundle again changes
     nothing."""
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
 
     from app.models.architecture_decision import ArchitectureDecision
     from app.models.architecture_decision_file import (
@@ -4346,7 +4347,7 @@ async def test_decision_register_roundtrips_and_reimports_as_all_skip(db, tmp_pa
     assert restored.valid_until == date(2027, 3, 31)
     assert restored.change_summary == "Split the broker"
     assert restored.recorded_by == maker.id  # remapped by email
-    assert restored.recorded_at == datetime(2026, 3, 3, 9, 30, tzinfo=timezone.utc)
+    assert restored.recorded_at == datetime(2026, 3, 3, 9, 30, tzinfo=UTC)
     assert restored.created_by == admin.id
 
     links = (await db.execute(select(ArchitectureDecisionLink))).scalars().all()
@@ -4487,7 +4488,7 @@ async def test_document_pictures_roundtrip_and_the_text_still_finds_them(db, tmp
     so each ``src`` resolves to the imported row of its own kind. A picture
     a document holds is not purged afterwards as never used; one no save
     ever stored still is."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
     from hashlib import sha256
 
     from app.models.architecture_decision import ArchitectureDecision
@@ -4505,7 +4506,7 @@ async def test_document_pictures_roundtrip_and_the_text_still_finds_them(db, tmp
     adr_pic = await images.store(db, "adr", png, mime_type="image/png", created_by=author.id)
     soaw_pic = await images.store(db, "soaw", jpeg, mime_type="image/jpeg", created_by=None)
     unused = await images.store(db, "adr", gif, mime_type="image/gif", created_by=admin.id)
-    used_at = datetime(2026, 11, 1, 8, 15, tzinfo=timezone.utc)
+    used_at = datetime(2026, 11, 1, 8, 15, tzinfo=UTC)
     assert await images.mark_used(db, [adr_pic.id, soaw_pic.id], now=used_at) == 2
     adr_id, soaw_pic_id, unused_id = adr_pic.id, soaw_pic.id, unused.id
 
@@ -4615,7 +4616,7 @@ async def test_document_pictures_roundtrip_and_the_text_still_finds_them(db, tmp
 
     # A picture a document holds survives the unused-picture purge; the one
     # no save ever stored does not.
-    later = datetime.now(timezone.utc) + timedelta(days=30)
+    later = datetime.now(UTC) + timedelta(days=30)
     assert await images.purge_unused_once(db, now=later) == 1
     left = set((await db.execute(select(DocumentImage.id))).scalars().all())
     assert left == {adr_id, soaw_pic_id}
@@ -4674,7 +4675,7 @@ async def test_a_revision_chain_sharing_one_reference_roundtrips(db):
     """Revision 1 (signed) and revision 2 (a draft pointing back at it) carry
     one reference; both survive export → wipe → import, and a second import
     is all-skip."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models.architecture_decision import ArchitectureDecision
 
@@ -4683,7 +4684,7 @@ async def test_a_revision_chain_sharing_one_reference_roundtrips(db):
         reference_number="ADR-930",
         title="Broker",
         status="signed",
-        signed_at=datetime(2026, 2, 1, 10, tzinfo=timezone.utc),
+        signed_at=datetime(2026, 2, 1, 10, tzinfo=UTC),
         created_by=admin.id,
     )
     db.add(rev1)
@@ -4848,7 +4849,7 @@ async def test_an_older_bundle_turns_related_decisions_into_links_and_dates(db):
 async def test_an_older_bundle_keeps_dates_already_set_and_links_only_what_it_created(db):
     """A decision already on the target is not given links by an older bundle,
     and a signed decision's own dates are kept."""
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
 
     from app.models.architecture_decision import ArchitectureDecision
     from app.models.architecture_decision_link import ArchitectureDecisionLink
@@ -4898,7 +4899,7 @@ async def test_an_older_bundle_keeps_dates_already_set_and_links_only_what_it_cr
         )
     ).scalar_one()
     assert (arrived.decided_on, arrived.effective_from) == (date(2026, 1, 1), date(2026, 5, 6))
-    assert arrived.signed_at == datetime(2026, 5, 6, 8, tzinfo=timezone.utc)
+    assert arrived.signed_at == datetime(2026, 5, 6, 8, tzinfo=UTC)
 
 
 def _legacy_adr_row(sections, adr_id, ref, status, related, signed_at=None):
@@ -5015,7 +5016,7 @@ async def test_an_older_bundle_dates_only_the_signed_decisions_it_created_in_utc
     without it keep their empty dates."""
     import os
     import time
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
 
     from app.models.architecture_decision import ArchitectureDecision
     from app.services.workspace_io.sections import ENTITY_SECTIONS
@@ -5026,7 +5027,7 @@ async def test_an_older_bundle_dates_only_the_signed_decisions_it_created_in_utc
         reference_number="ADR-840",
         title="Signed here",
         status="signed",
-        signed_at=datetime(2026, 2, 2, 9, tzinfo=timezone.utc),
+        signed_at=datetime(2026, 2, 2, 9, tzinfo=UTC),
     )
     db.add(here)
     await db.flush()
@@ -5579,14 +5580,14 @@ async def test_review_outcomes_roundtrip_with_their_user_by_email(db, tmp_path):
     """A decision's and a SoAW's review outcome survive export → delete →
     re-import; ``outcome_by`` travels as an e-mail address, never as this
     instance's user id, and a deleted user's name snapshot stays."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models.architecture_decision import ArchitectureDecision
     from app.models.soaw import SoAW
 
     admin = await create_user(db, email="outcome-admin@test.com", role="admin")
     signer = await create_user(db, email="outcome-signer@test.com", role="admin")
-    at = datetime(2026, 11, 20, 9, 30, tzinfo=timezone.utc)
+    at = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
     rejected = ArchitectureDecision(
         reference_number="ADR-971",
         title="Rejected one",

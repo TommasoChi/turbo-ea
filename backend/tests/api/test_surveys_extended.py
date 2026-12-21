@@ -13,7 +13,7 @@ Covers the full survey lifecycle beyond basic CRUD:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -1542,7 +1542,7 @@ async def _age_card(db, card, days: int):
     Assigning the attribute explicitly suppresses the ``onupdate`` default, so
     the flush writes the value we asked for rather than "now".
     """
-    card.updated_at = datetime.now(timezone.utc) - timedelta(days=days)
+    card.updated_at = datetime.now(UTC) - timedelta(days=days)
     db.add(card)
     await db.flush()
 

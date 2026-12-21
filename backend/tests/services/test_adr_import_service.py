@@ -8,7 +8,7 @@ run in CI.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import select
@@ -356,7 +356,7 @@ async def test_related_labels_are_the_relates_links_as_references(db):
 
 
 def test_existing_references_map_to_the_chain_current_revision():
-    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     root = DecisionRow(
         id=uuid.UUID(int=1),
         reference_number="ADR-001",
@@ -441,7 +441,7 @@ def _lone(n: int, reference: str, revision: int) -> DecisionRow:
         revision_number=revision,
         status="signed",
         parent_id=None,
-        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
         title=f"T{n}",
     )
 

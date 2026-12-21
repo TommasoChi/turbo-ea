@@ -11,7 +11,7 @@ import enum
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -107,7 +107,7 @@ async def _run_analysis(
             run = await db.get(TurboLensAnalysisRun, uuid.UUID(run_id))
             if run:
                 run.status = AnalysisStatus.COMPLETED
-                run.completed_at = datetime.now(timezone.utc)
+                run.completed_at = datetime.now(UTC)
                 run.results = result
                 await db.commit()
         except Exception as e:
@@ -117,7 +117,7 @@ async def _run_analysis(
                 run = await db2.get(TurboLensAnalysisRun, uuid.UUID(run_id))
                 if run:
                     run.status = AnalysisStatus.FAILED
-                    run.completed_at = datetime.now(timezone.utc)
+                    run.completed_at = datetime.now(UTC)
                     run.error_message = str(e)
                     await db2.commit()
 
@@ -141,7 +141,7 @@ async def _create_analysis_run(
         id=uuid.uuid4(),
         analysis_type=analysis_type,
         status=AnalysisStatus.RUNNING,
-        started_at=datetime.now(timezone.utc),
+        started_at=datetime.now(UTC),
         created_by=user.id,
     )
     db.add(run)
@@ -976,8 +976,8 @@ async def architect_phase3(
         id=uuid.uuid4(),
         analysis_type=AnalysisType.ARCHITECT,
         status=AnalysisStatus.COMPLETED,
-        started_at=datetime.now(timezone.utc),
-        completed_at=datetime.now(timezone.utc),
+        started_at=datetime.now(UTC),
+        completed_at=datetime.now(UTC),
         results=result,
         created_by=user.id,
     )
@@ -1327,8 +1327,8 @@ async def create_compliance_finding_manual(
         id=uuid.uuid4(),
         analysis_type=AnalysisType.COMPLIANCE,
         status=AnalysisStatus.COMPLETED,
-        started_at=datetime.now(timezone.utc),
-        completed_at=datetime.now(timezone.utc),
+        started_at=datetime.now(UTC),
+        completed_at=datetime.now(UTC),
         created_by=user.id,
         results={"manual": True},
     )
@@ -1366,7 +1366,7 @@ async def create_compliance_finding_manual(
         finding_key=finding_key,
         decision="new",
         reviewed_by=user.id,
-        reviewed_at=datetime.now(timezone.utc),
+        reviewed_at=datetime.now(UTC),
         review_note="Manually created finding.",
         last_seen_run_id=run.id,
         auto_resolved=False,
@@ -1445,7 +1445,7 @@ async def bulk_update_compliance_findings(
         if missing not in found_ids:
             skipped.append({"id": str(missing), "reason": "not_found"})
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     updated = 0
     for row in rows:
         if row.decision == "risk_tracked" and row.risk_id is not None:
@@ -1514,7 +1514,7 @@ async def update_compliance_finding_decision(
     row.decision = decision
     row.review_note = note
     row.reviewed_by = user.id
-    row.reviewed_at = datetime.now(timezone.utc)
+    row.reviewed_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(row)
 
@@ -1804,7 +1804,7 @@ async def submit_ai_verdict(
         row.decision = "in_review"
     row.review_note = "AI verdict: confirmed" if verdict == "confirmed" else "AI verdict: rejected"
     row.reviewed_by = user.id
-    row.reviewed_at = datetime.now(timezone.utc)
+    row.reviewed_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(row)

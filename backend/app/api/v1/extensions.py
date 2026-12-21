@@ -32,7 +32,7 @@ import logging
 import re
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -1668,7 +1668,7 @@ async def run_verify_and_preview(db: AsyncSession, install: ExtensionInstall, us
         if downgrade is not None:
             install.diff = {**(install.diff or {}), "downgrade": downgrade}
         install.status = "previewed"
-        install.previewed_at = datetime.now(timezone.utc)
+        install.previewed_at = datetime.now(UTC)
         await db.commit()
     except (BundleError, ContentPackError) as exc:
         await db.rollback()
@@ -1745,7 +1745,7 @@ async def run_apply(db: AsyncSession, install: ExtensionInstall, user: User) -> 
                 db, ext_installer.EXTENSIONS_DIR / extension.key, bundle.manifest, True
             )
         install.status = "installed"
-        install.applied_at = datetime.now(timezone.utc)
+        install.applied_at = datetime.now(UTC)
         await db.commit()
         await extension_registry.refresh_from_db(db)
         logger.info(

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -189,7 +189,7 @@ class TestRegistry:
         assert len(sid) == 43
 
     def test_hello_and_ping_are_stamped_now_in_utc(self):
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         cid = uuid.uuid4()
         _sid, inbox = _watching(cid)
         card_watch.notify(cid)
@@ -197,7 +197,7 @@ class TestRegistry:
         for stamp in (card_watch.hello("abc")["timestamp"], ping["timestamp"]):
             moment = datetime.fromisoformat(stamp)
             assert moment.utcoffset() == timedelta(0)
-            assert before <= moment <= datetime.now(timezone.utc)
+            assert before <= moment <= datetime.now(UTC)
 
     def test_a_malformed_card_id_pings_nobody(self):
         _watching(uuid.uuid4())

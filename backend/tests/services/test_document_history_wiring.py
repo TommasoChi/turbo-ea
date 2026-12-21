@@ -13,7 +13,7 @@ session, the document, the reader and the read scope on.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -218,8 +218,8 @@ class _Clock(datetime):
 
     @classmethod
     def now(cls, tz=None):
-        if tz is timezone.utc:
-            return datetime(2026, 1, 2, 0, 30, tzinfo=timezone.utc)
+        if tz is UTC:
+            return datetime(2026, 1, 2, 0, 30, tzinfo=UTC)
         return datetime(2026, 1, 1, 23, 30)
 
 

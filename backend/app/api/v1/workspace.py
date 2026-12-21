@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import BinaryIO, NamedTuple
 
@@ -173,7 +173,7 @@ async def export_workspace(
     # Persist the record and hand the connection back before the response:
     # nothing below touches the database.
     await db.commit()
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M")
+    ts = datetime.now(UTC).strftime("%Y-%m-%d_%H%M")
     filename = f"workspace_export_{ts}.zip"
     return StreamingResponse(
         iter([data]),
@@ -515,7 +515,7 @@ async def _run_preview_job(
                     request_impersonation.reset(token)
                 transfer.diff = {**result.as_dict(), NATIVE_REVISIONS_KEY: result.native_revisions}
                 transfer.status = "previewed"
-                transfer.previewed_at = datetime.now(timezone.utc)
+                transfer.previewed_at = datetime.now(UTC)
                 await db.commit()
             except Exception as exc:  # noqa: BLE001
                 logger.exception("workspace preview job failed")
@@ -606,7 +606,7 @@ async def _run_apply_job(
                         request_impersonation.reset(token)
                     transfer.result = result.as_dict()
                     transfer.status = "applied" if result.total_failed == 0 else "failed"
-                    transfer.applied_at = datetime.now(timezone.utc)
+                    transfer.applied_at = datetime.now(UTC)
                     if result.total_failed:
                         transfer.error_message = (
                             f"{result.total_failed} section error(s) — see result"

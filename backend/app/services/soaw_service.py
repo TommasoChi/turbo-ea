@@ -15,7 +15,7 @@ import copy
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -78,7 +78,7 @@ def build(rows: Iterable[SoAWRow]) -> SoAWChains:
         for r in by_id.values()
     ]
     # ``today`` only matters for effective dates, which SoAWs do not have.
-    chains = rc.build_chains(nodes, today=datetime.now(timezone.utc).date())
+    chains = rc.build_chains(nodes, today=datetime.now(UTC).date())
     return SoAWChains(rows=by_id, chains=chains)
 
 

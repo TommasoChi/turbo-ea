@@ -8,7 +8,7 @@ registry unit tests use)."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -24,7 +24,7 @@ from app.services.extensions.sdk import ExtensionDataError, ExtensionPermissionE
 from app.services.extensions.todos_bridge import ExtensionTodos
 from tests.conftest import create_role, create_user
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "jira-sync"
 
 

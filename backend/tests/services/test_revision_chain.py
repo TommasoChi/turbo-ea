@@ -6,7 +6,7 @@ CI mutates these lines and a truthiness check kills nothing.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -21,7 +21,7 @@ from app.services.revision_chain import (
 )
 
 TODAY = date(2026, 11, 10)
-T0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 def node(

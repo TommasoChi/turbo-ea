@@ -6,7 +6,7 @@ exclusions and refusals, and no session held across the outbound fetch."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -18,7 +18,7 @@ from app.services.extensions.registry import ExtensionInfo, extension_registry
 from app.services.extensions.sdk import ExtensionDataError, ExtensionPermissionError
 from tests.conftest import create_card, create_card_type
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 TODAY = NOW.date()
 KEY = "sample-rules"
 

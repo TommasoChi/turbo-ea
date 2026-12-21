@@ -14,7 +14,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -1190,7 +1190,7 @@ async def run_calculations_for_card(
         # actually changes: these rows are shared by every card of the type, and
         # a rewrite on each card save turns a bulk recalculation into needless
         # row contention.
-        calc.last_run_at = datetime.now(timezone.utc)
+        calc.last_run_at = datetime.now(UTC)
         if calc.last_error != error:
             calc.last_error = error
 

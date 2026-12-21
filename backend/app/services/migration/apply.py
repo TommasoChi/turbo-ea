@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -714,7 +714,7 @@ async def _upsert_identity_map(
             )
         )
     ).scalar_one_or_none()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if existing is None:
         db.add(
             IdentityMap(
@@ -1201,7 +1201,7 @@ async def _upsert_identity_map_kind(
             )
         )
     ).scalar_one_or_none()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if existing is None:
         db.add(
             IdentityMap(

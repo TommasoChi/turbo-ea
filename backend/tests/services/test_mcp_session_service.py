@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -14,7 +14,7 @@ from app.models.mcp_session import McpSession
 from app.services import mcp_session_service as sessions
 from tests.conftest import create_user
 
-NOW = datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 
 
 async def _open(db, user, *, now=NOW, name="Copilot Studio"):
@@ -123,9 +123,9 @@ def test_the_absolute_end_is_exclusive():
 
 
 def test_is_live_reads_the_clock_when_given_no_moment():
-    past = datetime.now(timezone.utc) - timedelta(seconds=5)
+    past = datetime.now(UTC) - timedelta(seconds=5)
     assert sessions.is_live(_row(idle_expires_at=past, expires_at=None)) is False
-    future = datetime.now(timezone.utc) + timedelta(minutes=5)
+    future = datetime.now(UTC) + timedelta(minutes=5)
     assert sessions.is_live(_row(idle_expires_at=future, expires_at=None)) is True
 
 
@@ -146,9 +146,9 @@ def test_revoking_twice_keeps_the_first_reason():
 
 def test_revoke_reads_the_clock_when_given_no_moment():
     row = _row()
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     sessions.revoke(row, sessions.REASON_BY_USER)
-    assert before <= row.revoked_at <= datetime.now(timezone.utc)
+    assert before <= row.revoked_at <= datetime.now(UTC)
     assert row.revoked_reason == "revoked_by_user"
 
 
@@ -196,9 +196,9 @@ async def test_zero_max_days_means_no_absolute_end(db, monkeypatch):
 @pytest.mark.asyncio
 async def test_create_reads_the_clock_when_given_no_moment(db):
     user = await create_user(db)
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     session, _ = await sessions.create(db, user.id, client_name="Claude", scope="mcp:read")
-    assert before <= session.created_at <= datetime.now(timezone.utc)
+    assert before <= session.created_at <= datetime.now(UTC)
 
 
 @pytest.mark.asyncio
@@ -421,12 +421,12 @@ async def test_what_is_not_a_token_is_invalid_without_a_lookup(db):
 async def test_rotate_reads_the_clock_when_given_no_moment(db):
     user = await create_user(db)
     session, token = await sessions.create(db, user.id, client_name="Claude", scope="mcp:read")
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
 
     result = await sessions.rotate(db, token)
 
     assert result.status == "ok"
-    assert before <= session.rotated_at <= datetime.now(timezone.utc)
+    assert before <= session.rotated_at <= datetime.now(UTC)
 
 
 # ── A token bound to a connection ───────────────────────────────────────────
@@ -477,7 +477,7 @@ async def test_the_cap_counts_what_is_live_at_the_given_moment(db, monkeypatch):
     and no longer are at the moment handed in."""
     monkeypatch.setattr(sessions, "MAX_LIVE_SESSIONS_PER_USER", 2)
     user = await create_user(db)
-    today = datetime.now(timezone.utc)
+    today = datetime.now(UTC)
     first, _ = await _open(db, user, now=today)
     second, _ = await _open(db, user, now=today + timedelta(minutes=1))
     assert sessions.is_live(first) and sessions.is_live(second)

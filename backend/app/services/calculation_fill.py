@@ -13,7 +13,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -128,7 +128,7 @@ async def fill_card(
         results = [r for r in results if r["only_when_empty"]]
         if not filled_fields(results):
             return FillResult(False, results, card.name)
-        card.updated_at = datetime.now(timezone.utc)
+        card.updated_at = datetime.now(UTC)
         card.updated_via = current_origin()
         if actor_id is not None:
             card.updated_by = actor_id

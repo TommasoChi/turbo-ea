@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -610,7 +610,7 @@ async def archive_stakeholder_role(
     affected_count = await _stakeholder_count(db, type_key, role_key)
 
     srd.is_archived = True
-    srd.archived_at = datetime.now(timezone.utc)
+    srd.archived_at = datetime.now(UTC)
     srd.archived_by = user.id
     await _audit_srd(
         db, user, "archived", type_key, srd, context={"affected_stakeholders": affected_count}

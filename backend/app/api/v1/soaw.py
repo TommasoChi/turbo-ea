@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -451,7 +451,7 @@ async def sign_soaw(
             if sig["status"] == "signed":
                 raise HTTPException(400, "You have already signed this document")
             sig["status"] = "signed"
-            sig["signed_at"] = datetime.now(timezone.utc).isoformat()
+            sig["signed_at"] = datetime.now(UTC).isoformat()
             found = True
             break
 
@@ -482,7 +482,7 @@ async def sign_soaw(
     all_signed = all(sig["status"] == "signed" for sig in signatories)
     if all_signed:
         s.status = "signed"
-        s.signed_at = datetime.now(timezone.utc)
+        s.signed_at = datetime.now(UTC)
         await document_collab.on_workflow(db, document_collab.SOAW, s, "signed", user=user)
 
         # Notify creator that the document is fully signed

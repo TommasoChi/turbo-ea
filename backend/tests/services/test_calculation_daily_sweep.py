@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 
 import pytest
 from sqlalchemy import select, update
@@ -79,13 +79,13 @@ class TestIsDue:
 def test_the_slot_is_after_the_relation_sweeps():
     """00:15 UTC: the relation lifecycle sweep, whose result a formula may
     read, runs at 00:05."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     assert nightly.RUN_MINUTE_UTC == 15
-    now = datetime(2026, 6, 15, 13, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 6, 15, 13, 0, tzinfo=UTC)
     wait = relation_sweep.seconds_until_next_run(now, minute=nightly.RUN_MINUTE_UTC)
     assert wait == 11 * 3600 + 15 * 60
-    just_before = datetime(2026, 6, 15, 0, 10, tzinfo=timezone.utc)
+    just_before = datetime(2026, 6, 15, 0, 10, tzinfo=UTC)
     assert relation_sweep.seconds_until_next_run(just_before, minute=15) == 5 * 60
     # The relation sweep's own slot is unchanged.
     assert relation_sweep.seconds_until_next_run(just_before) == 86400 - 5 * 60

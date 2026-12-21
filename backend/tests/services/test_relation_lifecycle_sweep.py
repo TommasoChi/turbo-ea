@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import event as sa_event
@@ -39,7 +39,7 @@ DAY = date(2026, 6, 15)
 
 
 def _utc_today() -> date:
-    return datetime.now(timezone.utc).date()
+    return datetime.now(UTC).date()
 
 
 # ── the window (pure) ────────────────────────────────────────────────────────
@@ -72,20 +72,20 @@ class TestSweepWindow:
 
 class TestNextRun:
     def test_five_past_midnight_tomorrow(self):
-        now = datetime(2026, 6, 15, 13, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 6, 15, 13, 0, tzinfo=UTC)
         assert sweep.seconds_until_next_run(now) == 11 * 3600 + 5 * 60
 
     def test_before_the_slot_runs_today(self):
-        now = datetime(2026, 6, 15, 0, 1, tzinfo=timezone.utc)
+        now = datetime(2026, 6, 15, 0, 1, tzinfo=UTC)
         assert sweep.seconds_until_next_run(now) == 4 * 60
 
     def test_at_the_slot_waits_a_whole_day(self):
-        now = datetime(2026, 6, 15, 0, 5, tzinfo=timezone.utc)
+        now = datetime(2026, 6, 15, 0, 5, tzinfo=UTC)
         assert sweep.seconds_until_next_run(now) == 86400
 
     def test_the_slot_is_on_the_whole_minute(self):
         """Half a second past one o'clock leaves 11:04:59.5, not 11:05."""
-        now = datetime(2026, 6, 15, 13, 0, 0, 500_000, tzinfo=timezone.utc)
+        now = datetime(2026, 6, 15, 13, 0, 0, 500_000, tzinfo=UTC)
         assert sweep.seconds_until_next_run(now) == 11 * 3600 + 5 * 60 - 0.5
 
 
@@ -94,8 +94,8 @@ class _UtcOnlyClock(datetime):
 
     @classmethod
     def now(cls, tz=None):
-        if tz is timezone.utc:
-            return datetime(2025, 10, 1, 0, 30, tzinfo=timezone.utc)
+        if tz is UTC:
+            return datetime(2025, 10, 1, 0, 30, tzinfo=UTC)
         return datetime(2025, 9, 30, 20, 30)
 
 

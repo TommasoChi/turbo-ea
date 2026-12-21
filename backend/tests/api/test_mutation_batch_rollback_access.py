@@ -10,7 +10,7 @@ read "no actor" as "nobody else's", and any signed-in user could preview
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -36,7 +36,7 @@ async def _batch_with_one_edit(db, *, actor: User | None) -> tuple[str, Card]:
             batch_id=batch.id,
         )
     )
-    batch.committed_at = datetime.now(timezone.utc)
+    batch.committed_at = datetime.now(UTC)
     await db.flush()
     return str(batch.id), card
 

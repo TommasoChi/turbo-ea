@@ -9,7 +9,7 @@ builder previews to the admin, and every malformed input must degrade to
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -22,7 +22,7 @@ from app.services.card_flags import (
     staleness_cutoff,
 )
 
-NOW = datetime(2026, 8, 25, 14, 30, tzinfo=timezone.utc)
+NOW = datetime(2026, 8, 25, 14, 30, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ def test_a_card_touched_earlier_on_the_cutoff_day_is_not_stale():
     """The boundary is the start of the cutoff day, so anything modified during
     that day is inside the window — which is what "before <date>" means."""
     cutoff = staleness_cutoff(30, "days", now=NOW)
-    same_day_early = datetime(cutoff.year, cutoff.month, cutoff.day, 9, 0, tzinfo=timezone.utc)
+    same_day_early = datetime(cutoff.year, cutoff.month, cutoff.day, 9, 0, tzinfo=UTC)
     assert not same_day_early < cutoff
     day_before = same_day_early - timedelta(days=1)
     assert day_before < cutoff
@@ -46,7 +46,7 @@ def test_a_card_touched_earlier_on_the_cutoff_day_is_not_stale():
 
 def test_a_naive_now_reads_as_utc():
     naive = datetime(2026, 8, 25, 13, 0)
-    assert staleness_cutoff(30, "days", now=naive) == datetime(2026, 7, 26, tzinfo=timezone.utc)
+    assert staleness_cutoff(30, "days", now=naive) == datetime(2026, 7, 26, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("unit", STALENESS_UNITS)
@@ -80,12 +80,12 @@ def test_months_crosses_year_boundary():
 
 def test_months_clamps_day_to_shorter_target_month():
     """Mar 31 − 1 month is Feb 28, not Mar 3."""
-    now = datetime(2026, 3, 31, 9, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 31, 9, 0, tzinfo=UTC)
     assert staleness_cutoff(1, "months", now=now).date() == datetime(2026, 2, 28).date()
 
 
 def test_months_clamps_into_leap_february():
-    now = datetime(2028, 3, 31, 9, 0, tzinfo=timezone.utc)
+    now = datetime(2028, 3, 31, 9, 0, tzinfo=UTC)
     assert staleness_cutoff(1, "months", now=now).date() == datetime(2028, 2, 29).date()
 
 
@@ -113,12 +113,12 @@ def test_cutoff_is_timezone_aware(unit):
 @pytest.mark.parametrize("unit", STALENESS_UNITS)
 def test_naive_now_is_treated_as_utc(unit):
     cutoff = staleness_cutoff(3, unit, now=NOW.replace(tzinfo=None))
-    assert cutoff.tzinfo == timezone.utc
+    assert cutoff.tzinfo == UTC
 
 
 def test_defaults_to_now_when_not_supplied():
     cutoff = staleness_cutoff(1, "days")
-    assert cutoff.date() == (datetime.now(timezone.utc) - timedelta(days=1)).date()
+    assert cutoff.date() == (datetime.now(UTC) - timedelta(days=1)).date()
 
 
 # ---------------------------------------------------------------------------
@@ -192,11 +192,7 @@ def test_other_filter_keys_are_ignored():
 
 def test_stale_cutoff_matches_the_documented_threshold():
     assert (
-        abs(
-            (
-                datetime.now(timezone.utc) - timedelta(days=STALE_AFTER_DAYS) - stale_cutoff()
-            ).total_seconds()
-        )
+        abs((datetime.now(UTC) - timedelta(days=STALE_AFTER_DAYS) - stale_cutoff()).total_seconds())
         < 60
     )
 
@@ -245,7 +241,7 @@ async def test_a_card_exactly_at_the_survey_cutoff_does_not_match(db, monkeypatc
 
     monkeypatch.setattr(card_flags, "datetime", _Frozen)
     condition = not_updated_condition({"not_updated_for": {"value": 30, "unit": "days"}})
-    midnight = datetime(2026, 7, 26, tzinfo=timezone.utc)
+    midnight = datetime(2026, 7, 26, tzinfo=UTC)
     matched = await _cards_matching(db, condition, midnight, midnight - timedelta(seconds=1))
     assert matched == [1]
 
@@ -263,8 +259,8 @@ class _UtcOnlyClock(datetime):
 
     @classmethod
     def now(cls, tz=None):
-        if tz is timezone.utc:
-            return datetime(2025, 10, 1, 0, 30, tzinfo=timezone.utc)
+        if tz is UTC:
+            return datetime(2025, 10, 1, 0, 30, tzinfo=UTC)
         return datetime(2025, 9, 30, 20, 30)
 
 
@@ -272,7 +268,7 @@ def test_without_a_now_the_cutoff_counts_from_today_in_utc(monkeypatch):
     from app.services import card_flags
 
     monkeypatch.setattr(card_flags, "datetime", _UtcOnlyClock)
-    assert staleness_cutoff(30, "days") == datetime(2025, 9, 1, tzinfo=timezone.utc)
+    assert staleness_cutoff(30, "days") == datetime(2025, 9, 1, tzinfo=UTC)
 
 
 # _jsonb_present — FALSE, never NULL, so it stays safe to negate
@@ -316,7 +312,7 @@ async def flag_cards(db):
     twice = await create_card(db, card_type="Application", name="Twice")
     await create_card(db, card_type="Application", name="Lonely")
     old = await create_card(db, card_type="Application", name="Old")
-    old.updated_at = datetime.now(timezone.utc) - timedelta(days=STALE_AFTER_DAYS + 5)
+    old.updated_at = datetime.now(UTC) - timedelta(days=STALE_AFTER_DAYS + 5)
     user = await create_user(db)
     db.add(Stakeholder(card_id=owned.id, user_id=user.id, role="responsible"))
     db.add(Stakeholder(card_id=twice.id, user_id=user.id, role="responsible"))

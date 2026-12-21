@@ -8,7 +8,7 @@ restore window the UI promises never starts and never ends.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -72,7 +72,7 @@ class TestServiceNowArchiveStampsRetention:
     async def test_archive_sets_archived_at(self, db, env):
         engine = SyncEngine(db, client=None)
         card = env["card"]
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
 
         await engine._apply_delete(_staged(card.id), _Mapping(), env["user"].id)
         await db.flush()
@@ -90,7 +90,7 @@ class TestServiceNowArchiveStampsRetention:
         await engine._apply_delete(_staged(env["card"].id), _Mapping(), env["user"].id)
         await db.flush()
 
-        cutoff = datetime.now(timezone.utc) + timedelta(days=31)
+        cutoff = datetime.now(UTC) + timedelta(days=31)
         purgeable = (
             (
                 await db.execute(
@@ -108,7 +108,7 @@ class TestServiceNowArchiveStampsRetention:
 
     async def test_already_archived_card_keeps_its_original_stamp(self, db, env):
         """Re-syncing a deletion must not restart the retention clock."""
-        original = datetime.now(timezone.utc) - timedelta(days=20)
+        original = datetime.now(UTC) - timedelta(days=20)
         env["card"].status = "ARCHIVED"
         env["card"].archived_at = original
         await db.commit()

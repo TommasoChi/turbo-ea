@@ -69,7 +69,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -643,7 +643,7 @@ async def _apply_archive_card(db: AsyncSession, op: dict[str, Any]) -> dict[str,
     card = await _get_card(db, op["card_id"])
     if card is None:
         return _skip(op, "card_not_found")
-    card.archived_at = datetime.now(timezone.utc)
+    card.archived_at = datetime.now(UTC)
     card.status = "ARCHIVED"
     return _ok(op)
 
@@ -1129,7 +1129,7 @@ async def _apply_close_survey(db: AsyncSession, op: dict[str, Any]) -> dict[str,
     for row in pending:
         await db.delete(row)
     survey.status = "closed"
-    survey.closed_at = datetime.now(timezone.utc)
+    survey.closed_at = datetime.now(UTC)
     await db.flush()
     return _ok(op)
 
@@ -1435,7 +1435,7 @@ async def execute_rollback(
             batch_id=rollback_batch.id,
         )
 
-    committed = datetime.now(timezone.utc)  # pragma: no mutate, asyncpg reads naive as local
+    committed = datetime.now(UTC)  # pragma: no mutate, asyncpg reads naive as local
     rollback_batch.committed_at = committed
     rollback_batch.summary = {
         "reverses_batch_id": str(batch.id),

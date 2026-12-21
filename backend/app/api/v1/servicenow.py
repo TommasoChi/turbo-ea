@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -589,7 +589,7 @@ async def test_connection(
 
     client = _try_build_client(conn, f"connection {conn_id}")
     if client is None:
-        conn.last_tested_at = datetime.now(timezone.utc)
+        conn.last_tested_at = datetime.now(UTC)
         conn.test_status = "failed"
         await db.commit()
         return {"success": False, "message": "Connection failed"}
@@ -602,7 +602,7 @@ async def test_connection(
     finally:
         await client.close()
 
-    conn.last_tested_at = datetime.now(timezone.utc)
+    conn.last_tested_at = datetime.now(UTC)
     conn.test_status = "success" if success else "failed"
     await db.commit()
 

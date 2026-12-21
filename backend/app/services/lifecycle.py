@@ -9,7 +9,7 @@ displayed or sorted. Keep the three in sync.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import and_, case, cast, func, literal, not_, or_
@@ -44,7 +44,7 @@ def parse_lifecycle_date(value: object) -> date | None:
 
 
 def _utc_today() -> date:
-    return datetime.now(timezone.utc).date()
+    return datetime.now(UTC).date()
 
 
 def current_lifecycle_phase(lifecycle: dict | None, *, today: date | None = None) -> str | None:
@@ -95,7 +95,7 @@ def current_lifecycle_phase_sql(card: Any = Card, *, today: date | None = None) 
     ``strptime`` accepts without zero padding (``2025-1-5``) reads differently.
     The UI only ever writes zero-padded ``YYYY-MM-DD``.
     """
-    today_text = (today or datetime.now(timezone.utc).date()).isoformat()
+    today_text = (today or datetime.now(UTC).date()).isoformat()
     # Bound as text (a Python ``str`` binds as one) and cast, so each literal
     # is parsed as JSON rather than serialised again as a JSON string.
     falsy = [cast(literal(value), JSONB) for value in _JSON_FALSY]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -25,7 +25,7 @@ from app.services.extensions.registry import (
     extension_registry,
 )
 
-NOW = datetime(2026, 7, 8, tzinfo=timezone.utc)
+NOW = datetime(2026, 7, 8, tzinfo=UTC)
 
 
 def make_info(**overrides) -> ExtensionInfo:
@@ -299,7 +299,7 @@ class TestRequireExtensionGate:
             make_license(
                 Entitlement(
                     extension_key="sample-ext",
-                    expires_at=datetime.now(timezone.utc) - timedelta(days=1),
+                    expires_at=datetime.now(UTC) - timedelta(days=1),
                 )
             )
         )
@@ -372,7 +372,7 @@ class TestRequireExtensionGateExactContract:
             make_license(
                 Entitlement(
                     extension_key="sample-ext",
-                    expires_at=datetime.now(timezone.utc) - timedelta(days=400),
+                    expires_at=datetime.now(UTC) - timedelta(days=400),
                 )
             )
         )
@@ -396,7 +396,7 @@ class TestRequireExtensionGateExactContract:
             make_license(
                 Entitlement(
                     extension_key="sample-ext",
-                    expires_at=datetime.now(timezone.utc) + timedelta(days=delta_days),
+                    expires_at=datetime.now(UTC) + timedelta(days=delta_days),
                 )
             )
         )

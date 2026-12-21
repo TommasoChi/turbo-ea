@@ -6,7 +6,7 @@ real rows."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -108,9 +108,9 @@ class TestCurrentLifecyclePhase:
 
     @staticmethod
     def _today() -> date:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        return datetime.now(timezone.utc).date()
+        return datetime.now(UTC).date()
 
     def test_the_latest_arrived_phase_wins_over_earlier_ones(self):
         from datetime import timedelta
@@ -152,8 +152,8 @@ class _UtcOnlyClock(datetime):
 
     @classmethod
     def now(cls, tz=None):
-        if tz is timezone.utc:
-            return datetime(2025, 10, 1, 0, 30, tzinfo=timezone.utc)
+        if tz is UTC:
+            return datetime(2025, 10, 1, 0, 30, tzinfo=UTC)
         return datetime(2025, 9, 30, 20, 30)
 
 

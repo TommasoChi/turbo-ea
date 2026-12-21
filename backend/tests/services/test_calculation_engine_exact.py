@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import operator
 import uuid
+from datetime import UTC
 
 import pytest
 from simpleeval import FunctionNotDefined, NameNotDefined
@@ -916,17 +917,17 @@ class TestRunCalculationsForCard:
         assert first.last_run_at.tzinfo is not None
 
     async def test_equal_orders_run_oldest_first(self, db, app_type):
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from app.services.calculation_engine import run_calculations_for_card
 
         # Stored first, so a scan without the tie-break would return it first.
         newer = self._calc("Newer", "2", "b", order=1)
-        newer.created_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+        newer.created_at = datetime(2026, 1, 2, tzinfo=UTC)
         db.add(newer)
         await db.flush()
         older = self._calc("Older", "1", "a", order=1)
-        older.created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        older.created_at = datetime(2026, 1, 1, tzinfo=UTC)
         db.add(older)
         await db.flush()
         card = await create_card(db, card_type="Application", attributes={})

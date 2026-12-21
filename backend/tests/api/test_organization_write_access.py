@@ -1,5 +1,7 @@
 """Organization role definitions require an effective administrator."""
 
+from datetime import UTC
+
 from tests.conftest import auth_headers, create_card_type, create_role, create_user
 
 
@@ -185,7 +187,7 @@ async def test_admin_can_nominate_organization_responsible(client, db):
 
 
 async def test_member_owned_rollback_cannot_change_organization(client, db):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models.event import Event
     from app.services import mutation_batch_service
@@ -212,7 +214,7 @@ async def test_member_owned_rollback_cannot_change_organization(client, db):
             batch_id=batch.id,
         )
     )
-    batch.committed_at = datetime.now(timezone.utc)
+    batch.committed_at = datetime.now(UTC)
     await db.flush()
     response = await client.post(
         f"/api/v1/mutation-batches/{batch.id}/rollback",

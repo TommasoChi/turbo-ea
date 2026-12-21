@@ -5,7 +5,7 @@ Covers ``GET /reports/admin-dashboard``.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -40,7 +40,7 @@ class TestAdminDashboardReport:
         await create_role(db, key="admin", permissions={"*": True})
         admin = await create_user(db, email="admin@test.com", role="admin")
         # Mirror the real flow: the admin just logged in to view the dashboard.
-        admin.last_login = datetime.now(timezone.utc)
+        admin.last_login = datetime.now(UTC)
         await db.flush()
 
         resp = await client.get("/api/v1/reports/admin-dashboard", headers=auth_headers(admin))
@@ -70,7 +70,7 @@ class TestAdminDashboardReport:
         return {"admin": admin, "alice": alice, "bob": bob}
 
     async def test_full_payload(self, client, db, env):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         # Idle: bob has never logged in (last_login is None) — he'll show as idle.
         # Alice logged in today.
         env["alice"].last_login = now

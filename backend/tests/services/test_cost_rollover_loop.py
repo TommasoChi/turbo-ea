@@ -13,7 +13,7 @@ import app.database
 import app.main as main
 from app.services import card_costs, derived_writes
 
-UTC = real_datetime.timezone.utc
+UTC = real_datetime.UTC
 
 
 class _Harness:

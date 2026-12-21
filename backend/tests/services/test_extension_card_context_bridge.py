@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -30,7 +30,7 @@ from tests.conftest import (
     create_user,
 )
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "sample-rules"
 
 
@@ -264,7 +264,7 @@ class TestStakeholders:
             other = await create_user(db, email="remaining-owner@example.com")
             other.is_active = remaining != "inactive"
             if remaining == "expired":
-                other.access_expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+                other.access_expires_at = datetime.now(UTC) - timedelta(days=1)
             db.add(Stakeholder(card_id=env["app"].id, user_id=other.id, role="owner"))
         await db.flush()
         first_id = first.id

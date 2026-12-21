@@ -12,7 +12,7 @@ itself; this file covers what happens after the bytes land.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -220,7 +220,7 @@ class TestInterruptedImport:
         transfer_id = (await _upload(client, env["admin"], env["bundle"])).json()["id"]
         row = await _row(db, transfer_id)
         row.status = status
-        row.updated_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        row.updated_at = datetime.now(UTC) - timedelta(hours=2)
         await db.commit()
 
         response = await client.get(f"{IMPORT}/{transfer_id}", headers=auth_headers(env["admin"]))
@@ -241,7 +241,7 @@ class TestInterruptedImport:
         transfer_id = (await _upload(client, env["admin"], env["bundle"])).json()["id"]
         row = await _row(db, transfer_id)
         row.status = "applying"
-        row.updated_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        row.updated_at = datetime.now(UTC) - timedelta(hours=2)
         await db.commit()
         await client.get(f"{IMPORT}/{transfer_id}", headers=auth_headers(env["admin"]))
 
@@ -272,7 +272,7 @@ class TestInterruptedImport:
                     id=transfer_id,
                     filename="test.zip",
                     status="applying",
-                    updated_at=datetime.now(timezone.utc) - timedelta(hours=2),
+                    updated_at=datetime.now(UTC) - timedelta(hours=2),
                 )
             )
             await setup.commit()
@@ -416,7 +416,7 @@ class TestApplyJob:
         if revocation == "inactive":
             importer.is_active = False
         elif revocation == "expired":
-            importer.access_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+            importer.access_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         elif revocation == "role":
             importer.role = "viewer"
         else:
