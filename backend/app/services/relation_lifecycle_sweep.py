@@ -56,7 +56,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Callable
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, cast, func, literal, or_, select, update
@@ -82,7 +82,7 @@ FLIP_PHASES = ("active", "endOfLife")
 
 
 def _utc_today() -> date:
-    return datetime.now(timezone.utc).date()
+    return datetime.now(UTC).date()
 
 
 def sweep_window(last_swept: date | None, today: date) -> tuple[date, date] | None:

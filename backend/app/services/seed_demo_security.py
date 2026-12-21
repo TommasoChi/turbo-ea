@@ -18,7 +18,7 @@ seeded user-state will survive.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -363,7 +363,7 @@ async def seed_security_demo_data(db: AsyncSession) -> dict:
     )
     name_to_id: dict[str, uuid.UUID] = {row.name: row.id for row in card_rows.all()}
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     compliance_run = TurboLensAnalysisRun(
         id=uuid.uuid4(),

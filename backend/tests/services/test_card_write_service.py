@@ -10,6 +10,8 @@ data bridge does.
 
 from __future__ import annotations
 
+from datetime import UTC
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -215,10 +217,10 @@ class TestRestoreCardSet:
     """``restore_card_set`` — the restore route's logic, passengers included."""
 
     async def _archived(self, db, name: str):
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         card = await create_card(db, card_type="Application", name=name, status="ARCHIVED")
-        card.archived_at = datetime.now(timezone.utc)
+        card.archived_at = datetime.now(UTC)
         await db.flush()
         return card
 

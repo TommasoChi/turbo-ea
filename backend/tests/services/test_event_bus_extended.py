@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from datetime import UTC
 
 from sqlalchemy import select
 
@@ -232,7 +233,7 @@ class TestConcurrentSubscribers:
 
 
 async def test_request_batch_guard_accepts_only_owner_open_non_preview(db):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.services.event_bus import request_actor_id, request_candidate_batch_id
     from app.services.mutation_batch_service import create_batch
@@ -242,7 +243,7 @@ async def test_request_batch_guard_accepts_only_owner_open_non_preview(db):
     other = await create_user(db, role="admin")
     valid = await create_batch(db, "valid", owner, "mcp")
     closed = await create_batch(db, "closed", owner, "mcp")
-    closed.committed_at = datetime.now(timezone.utc)
+    closed.committed_at = datetime.now(UTC)
     preview = await create_batch(db, "preview", owner, "mcp", dry_run=True)
     foreign = await create_batch(db, "foreign", other, "mcp")
     await db.flush()

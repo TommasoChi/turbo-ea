@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -319,7 +319,7 @@ async def test_a_scope_is_bounded(client, admin_user):
 async def test_an_expired_token_is_refused(client, admin_user, db):
     preview_id, token = await _preview(client, admin_user)
     preview = await _load(db, preview_id)
-    preview.created_at = datetime.now(timezone.utc) - CONFIRM_TOKEN_TTL - timedelta(minutes=1)
+    preview.created_at = datetime.now(UTC) - CONFIRM_TOKEN_TTL - timedelta(minutes=1)
     await db.flush()
 
     resp = await _open(client, admin_user, rows=52, dry_run=False, token=token)

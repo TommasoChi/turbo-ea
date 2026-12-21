@@ -11,7 +11,7 @@ what stop a forged proxy header from minting or upgrading an account.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException, Response
@@ -132,14 +132,14 @@ def test_a_disabled_account_gets_no_session():
 
 
 def test_an_expired_account_gets_no_session():
-    past = datetime.now(timezone.utc) - timedelta(minutes=1)
+    past = datetime.now(UTC) - timedelta(minutes=1)
     with pytest.raises(HTTPException) as exc:
         auth._issue_session(request(), Response(), user(access_expires_at=past))
     assert (exc.value.status_code, exc.value.detail) == (403, "Account access has expired")
 
 
 def test_an_account_expiring_later_still_gets_a_session():
-    future = datetime.now(timezone.utc) + timedelta(minutes=5)
+    future = datetime.now(UTC) + timedelta(minutes=5)
     assert auth._issue_session(request(), Response(), user(access_expires_at=future)).access_token
 
 
@@ -147,7 +147,7 @@ def test_the_expiry_instant_itself_still_gets_a_session(monkeypatch):
     """Expired means strictly past, the rule ``get_current_user`` applies to the
     token right after; a stricter check here would refuse a session the rest
     of the app still honours."""
-    instant = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    instant = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     class Frozen(datetime):
         @classmethod
@@ -303,7 +303,7 @@ async def test_a_federated_user_found_by_email_is_linked(db, roles):
     await db.flush()
     db.add(SsoInvitation(email="fed@example.com", role="admin"))
     await db.flush()
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     linked = await provision(db, subject_id="sub-new")
     assert linked.id == existing.id
     assert linked.sso_subject_id == "sub-new"
@@ -347,7 +347,7 @@ async def test_without_allow_create_no_account_is_minted(db, roles):
 
 
 async def test_a_new_user_gets_the_default_role(db, roles):
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     created = await provision(db)
     assert (created.email, created.display_name, created.role) == (
         "fed@example.com",

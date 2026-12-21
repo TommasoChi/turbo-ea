@@ -18,6 +18,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only")
 os.environ.setdefault("ENVIRONMENT", "development")
 
 import asyncio
+from datetime import UTC
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -808,7 +809,7 @@ async def create_analysis_run(
 ):
     """Insert a TurboLens analysis run (the parent row every compliance
     finding and every background-analysis result hangs off)."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from app.models.turbolens import TurboLensAnalysisRun
 
@@ -816,7 +817,7 @@ async def create_analysis_run(
         id=uuid.uuid4(),
         analysis_type=analysis_type,
         status=status,
-        started_at=datetime.now(timezone.utc) + timedelta(microseconds=next(_analysis_run_seq)),
+        started_at=datetime.now(UTC) + timedelta(microseconds=next(_analysis_run_seq)),
         results=results,
         created_by=user_id,
     )

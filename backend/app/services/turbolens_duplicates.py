@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid as uuid_mod
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -252,7 +252,7 @@ If no duplicates found, return: []"""
     await db.execute(delete(TurboLensDuplicateCluster))
     await db.flush()
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for c in merged:
         db.add(
             TurboLensDuplicateCluster(
@@ -305,7 +305,7 @@ async def assess_modernization(
 
     batch_sz = 25
     all_assessments: list[dict[str, Any]] = []
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     for i in range(0, len(items), batch_sz):
         batch = items[i : i + batch_sz]

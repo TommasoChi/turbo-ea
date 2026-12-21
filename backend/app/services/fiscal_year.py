@@ -12,8 +12,8 @@ and the cost reports both need it, and the former imports the PPM models.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from datetime import date as date_type
-from datetime import datetime, timezone
 from typing import overload
 
 from sqlalchemy import select
@@ -67,7 +67,7 @@ def fiscal_year_for(value: date_type | None, start_month: int) -> int | None:
 
 def current_fiscal_year(start_month: int) -> int:
     """The fiscal year today (UTC) falls in."""
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     return _fiscal_year(today.year, today.month, start_month)
 
 

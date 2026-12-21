@@ -30,7 +30,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from datetime import timezone
+from datetime import UTC
 from typing import Any, cast
 
 from fastapi import HTTPException
@@ -1260,7 +1260,7 @@ async def _apply_legacy_decisions(
         .all()
     )
     for adr in signed:
-        signed_on = adr.signed_at.astimezone(timezone.utc).date()
+        signed_on = adr.signed_at.astimezone(UTC).date()
         if adr.decided_on is None:
             adr.decided_on = signed_on
         if adr.effective_from is None:

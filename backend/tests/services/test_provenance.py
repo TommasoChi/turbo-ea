@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -150,7 +150,7 @@ def _loaded_card(**committed) -> Card:
 
 
 def test_pin_forces_both_columns_into_the_update():
-    card = _loaded_card(updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc), updated_via="mcp")
+    card = _loaded_card(updated_at=datetime(2026, 1, 1, tzinfo=UTC), updated_via="mcp")
     assert inspect(card).modified is False
     pin_updated_at(card)
     assert set(inspect(card).committed_state) == {"updated_at", "updated_via"}
@@ -158,7 +158,7 @@ def test_pin_forces_both_columns_into_the_update():
 
 
 def test_pin_skips_a_column_that_is_not_loaded():
-    card = _loaded_card(updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    card = _loaded_card(updated_at=datetime(2026, 1, 1, tzinfo=UTC))
     pin_updated_at(card)
     assert set(inspect(card).committed_state) == {"updated_at"}
 

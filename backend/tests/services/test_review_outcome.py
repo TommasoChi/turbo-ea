@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -14,7 +14,7 @@ from app.models.soaw import SoAW
 from app.services import review_outcome as ro
 
 U1 = uuid.UUID("00000000-0000-4000-8000-000000000001")
-AT = datetime(2026, 11, 27, 10, 15, tzinfo=timezone.utc)
+AT = datetime(2026, 11, 27, 10, 15, tzinfo=UTC)
 
 
 def _doc(status="draft", outcome=None, **fields):
@@ -65,7 +65,7 @@ def test_set_and_clear_on_both_documents(model):
 
 def test_set_outcome_defaults():
     doc = _doc()
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     ro.set_outcome(doc, "withdrawn", user=None, note="   ")
     assert doc.outcome == "withdrawn"
     assert doc.outcome_at >= before

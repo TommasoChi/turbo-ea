@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -381,7 +381,7 @@ async def archive_role(
     affected_users_count = count_result.scalar() or 0
 
     role.is_archived = True
-    role.archived_at = datetime.now(timezone.utc)
+    role.archived_at = datetime.now(UTC)
     role.archived_by = user.id
     await audit_log.record(
         db,

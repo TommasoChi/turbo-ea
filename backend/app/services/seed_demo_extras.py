@@ -12,7 +12,7 @@ Can be triggered:
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -178,7 +178,7 @@ VALID_REPORT_TYPES: set[str] = {
 # ---------------------------------------------------------------------------
 # Timestamp helpers
 # ---------------------------------------------------------------------------
-_BASE = datetime(2026, 1, 5, 9, 0, 0, tzinfo=timezone.utc)
+_BASE = datetime(2026, 1, 5, 9, 0, 0, tzinfo=UTC)
 
 
 def _ts(days_offset: int, hours: int = 10) -> datetime:

@@ -18,6 +18,7 @@ Covers:
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 
 import pytest
 from fastapi import HTTPException
@@ -440,7 +441,7 @@ class TestApply:
         # the answer for it is skipped (stored date kept), the rest applies.
         # A CLEAR of the maintained date is skipped and reported too — it used
         # to vanish unreported, an absent phase reading as "carried over".
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from app.services.extensions.license import Entitlement, LicenseDocument
         from app.services.extensions.registry import ExtensionInfo, extension_registry
@@ -462,7 +463,7 @@ class TestApply:
             LicenseDocument(
                 licensee="ACME",
                 customer_id="cus_1",
-                issued_at=datetime.now(timezone.utc) - timedelta(days=1),
+                issued_at=datetime.now(UTC) - timedelta(days=1),
                 grace_days=30,
                 entitlements=[Entitlement(extension_key="acme-sync", expires_at=None)],
             )

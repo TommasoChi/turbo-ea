@@ -4,6 +4,7 @@ import asyncio
 import logging
 import math
 from contextlib import asynccontextmanager
+from datetime import UTC
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -84,14 +85,14 @@ async def _purge_mutation_batches_once(db, *, now=None) -> int:
     Returns the number of rows deleted; commits only when there were any.
     ``now`` defaults to the current time (a test pins it).
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from sqlalchemy import delete
 
     from app.models.mutation_batch import MutationBatch
 
     retention_days = max(1, settings.MUTATION_BATCH_RETENTION_DAYS)
-    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=retention_days)
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=retention_days)
     result = await db.execute(delete(MutationBatch).where(MutationBatch.created_at <= cutoff))
     deleted = result.rowcount or 0
     if deleted:
@@ -165,7 +166,7 @@ async def _purge_audit_log_once(db, *, now=None) -> int:
     of rows deleted and commits only when there were any. ``now`` defaults to
     the current time (a test pins it).
     """
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from sqlalchemy import delete, select
 
@@ -178,7 +179,7 @@ async def _purge_audit_log_once(db, *, now=None) -> int:
     ).scalar_one_or_none()
     general = (settings_row.general_settings if settings_row else None) or {}
     retention_days = audit_log.retention_days(general)
-    cutoff = audit_log.retention_cutoff(retention_days, now or datetime.now(timezone.utc))
+    cutoff = audit_log.retention_cutoff(retention_days, now or datetime.now(UTC))
     if cutoff is None:
         return 0
     result = await db.execute(delete(AuditLogEntry).where(AuditLogEntry.created_at <= cutoff))
@@ -199,13 +200,13 @@ async def _purge_audit_log_loop() -> None:
     the admin-configured retention window. The window is re-read on every run,
     so a changed setting takes effect without a restart; ``0`` keeps rows
     forever. Deleting is idempotent, so a restart that doubles a run is safe."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from app.database import async_session
 
     while True:
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             next_run = now.replace(hour=_AUDIT_PURGE_HOUR_UTC, minute=0, second=0, microsecond=0)
             if next_run <= now:
                 next_run += timedelta(days=1)
@@ -227,7 +228,7 @@ async def _ops_access_maintenance_once(db, *, now=None) -> tuple[int, int]:
     signed-request nonces older than an hour. Returns ``(accounts, nonces)``
     and commits. ``now`` defaults to the current time (a test pins it).
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from sqlalchemy import delete, select
 
@@ -235,7 +236,7 @@ async def _ops_access_maintenance_once(db, *, now=None) -> tuple[int, int]:
     from app.models.user import User
     from app.services.data_quality import rescore_stakeholder_users
 
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     expired = (
         (
             await db.execute(
@@ -294,7 +295,7 @@ async def _purge_archived_cards_once(db, *, now=None) -> int | None:
     first) and commits when there were any. ``now`` defaults to the current
     time (a test pins it).
     """
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from sqlalchemy import or_, select
 
@@ -307,7 +308,7 @@ async def _purge_archived_cards_once(db, *, now=None) -> int | None:
     ).scalar_one_or_none()
     general = (settings_row.general_settings if settings_row else None) or {}
     retention_days = general.get("archiveRetentionDays", _PURGE_RETENTION_DAYS)
-    cutoff = _archive_purge_cutoff(retention_days, now or datetime.now(timezone.utc))
+    cutoff = _archive_purge_cutoff(retention_days, now or datetime.now(UTC))
     if cutoff is None:
         # Retention disabled (0) — keep archived cards indefinitely.
         return None
@@ -391,7 +392,7 @@ async def _kpi_snapshot_loop() -> None:
     trend indicators. The capture is idempotent on snapshot_date, so a
     transient restart that triggers a second run on the same day is safe.
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from app.database import async_session
     from app.services.dashboard_kpi_service import capture_dashboard_kpis
@@ -399,7 +400,7 @@ async def _kpi_snapshot_loop() -> None:
 
     while True:
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             next_run = now.replace(hour=_KPI_SNAPSHOT_HOUR_UTC, minute=0, second=0, microsecond=0)
             if next_run <= now:
                 next_run += timedelta(days=1)
@@ -435,7 +436,7 @@ async def _kpi_snapshot_loop() -> None:
 
 async def _cost_rollover_loop() -> None:
     """Refresh derived cost totals shortly after 00:00 UTC: the fiscal year may have rolled."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from app.database import async_session
     from app.services import card_costs
@@ -443,7 +444,7 @@ async def _cost_rollover_loop() -> None:
 
     while True:
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             next_run = now.replace(hour=0, minute=5, second=0, microsecond=0)
             if next_run <= now:
                 next_run += timedelta(days=1)
@@ -462,13 +463,13 @@ async def _cost_rollover_loop() -> None:
 
 async def _calculation_fill_loop() -> None:
     """Fill empty fields from fill-only-when-empty calculations every night at 00:15 UTC."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from app.services import calculation_fill
 
     while True:
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             next_run = now.replace(hour=0, minute=15, second=0, microsecond=0)
             if next_run <= now:
                 next_run += timedelta(days=1)
@@ -497,7 +498,7 @@ async def _relation_lifecycle_sweep_loop() -> None:
     and then just after every midnight UTC. The work and its short sessions
     live in ``services/relation_lifecycle_sweep.py``.
     """
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.services.relation_lifecycle_sweep import (
         run_relation_lifecycle_sweep,
@@ -515,7 +516,7 @@ async def _relation_lifecycle_sweep_loop() -> None:
             raise
         except Exception:
             logger.exception("Error in relation lifecycle sweep loop")
-        delay = seconds_until_next_run(datetime.now(timezone.utc))
+        delay = seconds_until_next_run(datetime.now(UTC))
 
 
 async def _automations_intake_loop() -> None:
@@ -559,7 +560,7 @@ async def _calculation_daily_sweep_loop() -> None:
     after every midnight UTC, after the relation lifecycle sweep. The work and
     its short sessions live in ``services/calculation_daily_sweep.py``.
     """
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.services.calculation_daily_sweep import (
         RUN_MINUTE_UTC,
@@ -578,7 +579,7 @@ async def _calculation_daily_sweep_loop() -> None:
             raise
         except Exception:
             logger.exception("Error in nightly calculation run loop")
-        delay = seconds_until_next_run(datetime.now(timezone.utc), minute=RUN_MINUTE_UTC)
+        delay = seconds_until_next_run(datetime.now(UTC), minute=RUN_MINUTE_UTC)
 
 
 async def _license_refresh_loop() -> None:
@@ -673,7 +674,7 @@ async def _promote_recurring_tasks_loop() -> None:
     idempotent on already-open rows, so a transient restart that doubles a
     tick is safe.
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from app.database import async_session
     from app.services.risk_mitigation_task_service import promote_scheduled_occurrences
@@ -681,7 +682,7 @@ async def _promote_recurring_tasks_loop() -> None:
 
     while True:
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             next_run = now.replace(hour=_TASK_PROMOTION_HOUR_UTC, minute=0, second=0, microsecond=0)
             if next_run <= now:
                 next_run += timedelta(days=1)

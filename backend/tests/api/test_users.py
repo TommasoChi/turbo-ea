@@ -6,7 +6,7 @@ These tests require a PostgreSQL test database and an HTTP test client.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -54,7 +54,7 @@ class TestListUsers:
     ):
         from app.api.v1 import users
 
-        now = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+        now = datetime(2026, 11, 29, 12, tzinfo=UTC)
 
         class FrozenDatetime(datetime):
             @classmethod
@@ -108,7 +108,7 @@ class TestListUsers:
     async def test_position_nominees_exclude_expired_and_inactive_users(
         self, client, db, users_env
     ):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         expired = await create_user(db, email="expired-position@example.com", role="member")
         expired.access_expires_at = now - timedelta(days=1)
         future = await create_user(db, email="future-position@example.com", role="member")
@@ -817,7 +817,7 @@ class TestUpdateUser:
         existing alone (admin set up the account but user never logged in)
         is NOT enough to be considered «accepted» (#539).
         """
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from app.core.security import hash_password as _hash
         from app.models.sso_invitation import SsoInvitation
@@ -831,7 +831,7 @@ class TestUpdateUser:
             display_name="Logged In",
             password_hash=_hash("SomePass1234"),
             role="member",
-            last_login=datetime.now(timezone.utc),
+            last_login=datetime.now(UTC),
         )
         db.add(logged_in)
         db.add(SsoInvitation(email="logged-in@test.com", role="member"))
@@ -1342,10 +1342,10 @@ class TestUiPreferences:
 
 
 async def _lock(db, user, *, attempts=5, minutes=15):
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     user.failed_login_attempts = attempts
-    user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    user.locked_until = datetime.now(UTC) + timedelta(minutes=minutes)
     await db.flush()
     return user.locked_until
 

@@ -223,7 +223,8 @@ No global (`-g`) package is needed for Turbo EA. To list the ones present: `npm 
 
 From the repository root, install the frontend from its lockfile. `npm ci` recreates
 `frontend/node_modules` and installs the pinned local Biome along with the other development
-dependencies. The root Trail installation is a separate [step](#local-install-with-telemetry-turned-off).
+dependencies. In a linked worktree, follow
+[the link instructions](#lint-checks-before-a-commit-and-a-push) instead. The root Trail installation is a separate [step](#local-install-with-telemetry-turned-off).
 
 ```powershell
 Push-Location frontend
@@ -569,6 +570,37 @@ after reviewing a change to the helper. Editing the private list takes effect im
 - These local hooks apply only in the configured clone. They do not inspect image pixels,
   binary attachments or changes submitted directly through a web interface. Review the
   rendered screenshots and all public artifacts separately. CI runs tests with fictitious terms.
+
+### Lint checks before a commit and a push
+
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs most CI lint checks locally: Ruff on
+`backend/` and `mcp-server/`, ESLint, TypeScript and Biome's CI rule set on every commit, and
+mypy before a push. Vulture and knip stay in CI only (knip loads the Playwright destination
+guard, which needs the E2E stack settings). Install it once per clone:
+
+```powershell
+uv tool install pre-commit
+pre-commit install
+```
+
+It installs `.git/hooks/pre-commit` and `.git/hooks/pre-push`; Git runs them after the named
+hooks above, which stay in place. Each assistant installs it in its own clone. It works only
+while `core.hooksPath` is unset: with the Graphify setting below, `pre-commit install` refuses
+to run, and if the setting comes later Git skips these hooks silently. mypy uses the
+worktree's `backend/venv` (or `.venv`), else the primary checkout's, as installed: refresh it
+with the eager upgrade above, as CI installs the newest versions. The frontend checks need
+`frontend/node_modules` in the worktree that commits frontend changes: link it to the primary
+checkout's install instead of installing a second copy. On Windows, from the worktree's `frontend/`:
+
+```powershell
+New-Item -ItemType Junction -Path node_modules -Target '<absolute path of the primary checkout>\frontend\node_modules'
+```
+
+- Never run `npm ci` or `npm install` through the link: it empties or changes the primary
+  checkout's install. A branch that changes `package-lock.json` first removes the link with
+  `cmd /c rmdir node_modules`, then runs its own `npm ci`.
+- A run of `scripts/e2e/docker-e2e.sh` leaves a real directory in place of the link. Delete it
+  with `cmd /c "rmdir /S /Q node_modules"`, then create the link again.
 
 ### Codex project skill links
 

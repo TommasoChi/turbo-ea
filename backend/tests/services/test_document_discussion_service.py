@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -31,7 +31,7 @@ U4 = uuid.UUID("00000000-0000-4000-8000-000000000004")
 DOC = uuid.UUID("00000000-0000-4000-8000-0000000000d0")
 OTHER = uuid.UUID("00000000-0000-4000-8000-0000000000d1")
 CARD = "00000000-0000-4000-8000-0000000000c1"
-NOW = datetime(2026, 11, 10, 9, 30, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
 
 def _c(

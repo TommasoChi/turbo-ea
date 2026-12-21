@@ -27,7 +27,7 @@ import from here.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -621,7 +621,7 @@ async def apply_stakeholder_change(
         card.id,
         [(role, uid) for uid in to_remove],
         added=[(role, uid) for uid in to_add],
-        now=datetime.now(timezone.utc),
+        now=datetime.now(UTC),
     )
 
     for uid in sorted(to_add):

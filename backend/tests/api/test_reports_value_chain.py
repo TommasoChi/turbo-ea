@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
@@ -223,7 +223,7 @@ async def test_archived_and_inactive_cards_are_left_out(client, db, chain_env):
         subtype="valueStream",
         status="ARCHIVED",
     )
-    archived_stream.archived_at = datetime.now(timezone.utc)
+    archived_stream.archived_at = datetime.now(UTC)
     soft_archived = await create_card(
         db,
         card_type="BusinessContext",
@@ -231,7 +231,7 @@ async def test_archived_and_inactive_cards_are_left_out(client, db, chain_env):
         user_id=admin.id,
         subtype="valueStream",
     )
-    soft_archived.archived_at = datetime.now(timezone.utc)
+    soft_archived.archived_at = datetime.now(UTC)
     await db.flush()
     await create_relation(
         db, type_key="relProcessToBizCtx", source_id=cat.id, target_id=archived_stream.id
@@ -397,7 +397,7 @@ async def test_a_card_with_two_successors_follows_the_newest_relation(client, db
                 type="relBusinessContextSuccessor",
                 source_id=source.id,
                 target_id=alpha.id,
-                created_at=datetime(2026, 1, day, tzinfo=timezone.utc),
+                created_at=datetime(2026, 1, day, tzinfo=UTC),
             )
         )
         await db.flush()
@@ -447,7 +447,7 @@ async def test_a_successor_relation_not_in_effect_does_not_order_the_chain(
                 source_id=source.id,
                 target_id=alpha.id,
                 lifecycle=lc,
-                created_at=datetime(2026, 1, day, tzinfo=timezone.utc),
+                created_at=datetime(2026, 1, day, tzinfo=UTC),
             )
         )
         await db.flush()

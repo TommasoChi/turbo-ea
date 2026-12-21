@@ -5,7 +5,7 @@ import contextlib
 import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -150,7 +150,7 @@ async def _load_stream_user(db: AsyncSession, payload: dict) -> User:
     user = (await db.execute(select(User).where(User.id == user_uuid))).scalar_one_or_none()
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="User not found or inactive")
-    if user.access_expires_at is not None and user.access_expires_at < datetime.now(timezone.utc):
+    if user.access_expires_at is not None and user.access_expires_at < datetime.now(UTC):
         raise HTTPException(status_code=401, detail="Account access has expired")
     if not await mcp_session_service.token_session_is_live(db, payload):
         raise HTTPException(status_code=401, detail="MCP connection ended")

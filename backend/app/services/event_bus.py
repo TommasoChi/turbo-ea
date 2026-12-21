@@ -6,7 +6,7 @@ import uuid
 from collections.abc import AsyncGenerator, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -209,7 +209,7 @@ class EventBus:
             # carries this id, so the message carries it too.
             "user_id": str(user_id) if user_id else None,
             "batch_id": str(effective_batch_id) if effective_batch_id else None,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
         # Live card updates: a browser watching this card gets a reduced ping
         # straight into its own queue — after the commit when the event is
@@ -300,7 +300,7 @@ class EventBus:
             # Auto-batches don't follow the open → write → commit
             # dance; they're closed the moment they're opened
             # because they represent a single in-flight request.
-            committed_at=datetime.now(timezone.utc),
+            committed_at=datetime.now(UTC),
         )
         db.add(auto)
         await db.flush()

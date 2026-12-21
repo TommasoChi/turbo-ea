@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
@@ -65,7 +65,7 @@ def create_access_token(
     live, so revoking the connection ends the token at once. ``expires``
     shortens the lifetime for such a token; the default is the instance's
     ``ACCESS_TOKEN_EXPIRE_MINUTES``."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     lifetime = expires or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     payload: dict = {
         "sub": str(user_id),
@@ -138,7 +138,7 @@ def create_portal_token(
     keep their original names so cookies issued before this existed still
     validate (see ``portal_token_matches``).
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload: dict = {
         "typ": "portal",
         "res": resource,

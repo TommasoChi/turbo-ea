@@ -11,7 +11,7 @@ comment or moderate, and what a write stores and announces.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -29,7 +29,7 @@ U4 = uuid.UUID("00000000-0000-4000-8000-000000000004")
 DOC = uuid.UUID("00000000-0000-4000-8000-0000000000d0")
 REV1 = uuid.UUID("00000000-0000-4000-8000-0000000000e1")
 CID = uuid.UUID("00000000-0000-4000-8000-0000000000f1")
-NOW = datetime(2026, 11, 10, 9, 30, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
 
 class Result:
@@ -142,7 +142,7 @@ def _comment(*, cid=CID, author=U1, parent=None, body="<p>Hi</p>", kind="comment
 
 
 def test_now_is_aware_utc():
-    assert svc._now().tzinfo is timezone.utc
+    assert svc._now().tzinfo is UTC
 
 
 def test_a_round_without_a_kind_is_not_a_review_round():

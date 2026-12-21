@@ -4,12 +4,12 @@ what only an admin gets, and the snapshot an audit row diffs."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from app.api.v1.roles import _role_response, _role_snapshot
 
-WHEN = datetime(2026, 11, 3, 10, 30, tzinfo=timezone.utc)
+WHEN = datetime(2026, 11, 3, 10, 30, tzinfo=UTC)
 PERMS = {"inventory.view": True, "admin.users": False}
 
 
@@ -120,9 +120,9 @@ def test_every_field_is_read_from_its_own_attribute():
         is_archived=False,
         color="#abcdef",
         sort_order=0,
-        created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-        updated_at=datetime(2026, 3, 4, tzinfo=timezone.utc),
-        archived_at=datetime(2026, 5, 6, tzinfo=timezone.utc),
+        created_at=datetime(2026, 1, 2, tzinfo=UTC),
+        updated_at=datetime(2026, 3, 4, tzinfo=UTC),
+        archived_at=datetime(2026, 5, 6, tzinfo=UTC),
         archived_by=uuid.UUID("44444444-4444-4444-4444-444444444444"),
         permissions={"*": True},
     )

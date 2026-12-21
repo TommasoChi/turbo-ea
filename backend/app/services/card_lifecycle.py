@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 from fastapi import HTTPException
@@ -335,7 +335,7 @@ async def expand_cascade_all_related(
 
 def archive_cards_in_place(cards: list[Card], user_id: uuid.UUID | None) -> list[Card]:
     """Flip ACTIVE cards to ARCHIVED in-place. Returns the cards that changed."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     changed: list[Card] = []
     for card in cards:
         if card.status == "ARCHIVED":

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -117,7 +117,7 @@ async def test_fiscal_year_start_change_recomputes_fallback_cards(client, db, en
     db.add(CardCost(card_id=card.id, fiscal_year=CUR + 1, items={"lic": {"amount": 40}}))
     db.add(CardCost(card_id=card.id, fiscal_year=CUR, items={"lic": {"amount": 7}}))
     await db.commit()
-    if datetime.now(timezone.utc).month < 2:
+    if datetime.now(UTC).month < 2:
         pytest.skip("January stays in the same fiscal year whatever the start month")
     r = await client.patch(
         "/api/v1/settings/fiscal-year-start",

@@ -10,7 +10,7 @@ and on an install without the demo decisions it writes nothing.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
 
@@ -53,7 +53,7 @@ from app.services.seed_markers import demo_seed_completed
 from tests.conftest import create_user
 
 SEEDED_ON = date(2026, 11, 10)
-NOW = datetime(2026, 11, 10, 9, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 10, 9, 0, tzinfo=UTC)
 
 
 def _seeded(reference: str) -> dict:

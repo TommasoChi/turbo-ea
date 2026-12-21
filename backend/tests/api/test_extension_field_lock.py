@@ -11,7 +11,7 @@ Uses a fake extension key and the in-memory registry seam.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -69,7 +69,7 @@ def load(*, owner_licensed: bool, owner: dict | None = None) -> None:
         LicenseDocument(
             licensee="ACME",
             customer_id="cus_1",
-            issued_at=datetime.now(timezone.utc) - timedelta(days=1),
+            issued_at=datetime.now(UTC) - timedelta(days=1),
             grace_days=30,
             entitlements=entitlements,
         )

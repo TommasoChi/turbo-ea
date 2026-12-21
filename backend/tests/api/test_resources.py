@@ -7,7 +7,7 @@ Covers ``GET /resources``, ``GET /resources/stats`` and
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 import pytest
@@ -31,7 +31,7 @@ from tests.conftest import (
 BASE = "/api/v1/resources"
 
 # Deterministic timeline so ordering assertions don't depend on clock skew.
-T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
 
 async def _add_file(
@@ -356,7 +356,7 @@ class TestResourceFilters:
 
     async def test_archived_filter(self, client, db, res_env):
         card = res_env["itc_card"]
-        card.archived_at = datetime.now(timezone.utc)
+        card.archived_at = datetime.now(UTC)
         await db.commit()
 
         headers = auth_headers(res_env["admin"])

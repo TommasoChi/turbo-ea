@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -28,7 +28,7 @@ from app.services.extensions.registry import ExtensionInfo, extension_registry
 from app.services.extensions.sdk import ExtDecision, ExtensionDataError, ExtensionPermissionError
 from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "sample-planner"
 
 
@@ -399,7 +399,7 @@ class TestGet:
     async def test_standing_dates_and_recorded_come_from_the_register(self, db, env):
         """SDK 1.17: ``get`` carries the register's standing for each revision."""
         load_registry(grants=["core.adr.read"])
-        signed_on = datetime(2026, 1, 5, tzinfo=timezone.utc)
+        signed_on = datetime(2026, 1, 5, tzinfo=UTC)
         first = ArchitectureDecision(
             reference_number="ADR-010",
             title="Chain",

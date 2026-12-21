@@ -7,7 +7,7 @@ matter are the start month itself (it opens the *next* year's name), January
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -85,8 +85,8 @@ class _UtcOnlyClock(datetime):
 
     @classmethod
     def now(cls, tz=None):
-        if tz is timezone.utc:
-            return datetime(2025, 10, 1, 0, 30, tzinfo=timezone.utc)
+        if tz is UTC:
+            return datetime(2025, 10, 1, 0, 30, tzinfo=UTC)
         return datetime(2025, 9, 30, 20, 30)
 
 

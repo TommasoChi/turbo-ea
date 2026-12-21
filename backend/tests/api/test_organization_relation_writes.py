@@ -1,3 +1,5 @@
+from datetime import UTC
+
 import pytest
 
 from tests.conftest import (
@@ -87,7 +89,7 @@ async def test_bulk_refuses_organization_relation(client, db, chart_relations, a
 
 
 async def test_rollback_refuses_organization_relation(client, db, chart_relations):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from app.models.event import Event
     from app.services import mutation_batch_service
@@ -110,7 +112,7 @@ async def test_rollback_refuses_organization_relation(client, db, chart_relation
             batch_id=batch.id,
         )
     )
-    batch.committed_at = datetime.now(timezone.utc)
+    batch.committed_at = datetime.now(UTC)
     await db.flush()
     response = await client.post(
         f"/api/v1/mutation-batches/{batch.id}/rollback",

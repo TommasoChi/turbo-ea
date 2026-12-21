@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -35,7 +35,7 @@ from app.services.extensions.sdk import (
 from app.services.extensions.surveys_bridge import ExtensionSurveys
 from tests.conftest import create_card, create_card_type, create_stakeholder_role_def, create_user
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "sample-rules"
 
 FIELDS_SCHEMA = [

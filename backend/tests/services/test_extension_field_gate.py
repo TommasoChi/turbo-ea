@@ -7,7 +7,7 @@ while that extension is installed, enabled and holds a usable entitlement
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -16,7 +16,7 @@ from app.services.extensions import field_gate
 from app.services.extensions.license import Entitlement, LicenseDocument
 from app.services.extensions.registry import ExtensionInfo, ExtensionRegistry
 
-NOW = datetime(2026, 7, 8, tzinfo=timezone.utc)
+NOW = datetime(2026, 7, 8, tzinfo=UTC)
 KEY = "sample-ext"
 
 

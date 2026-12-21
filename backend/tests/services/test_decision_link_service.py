@@ -8,7 +8,7 @@ assertion.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -21,7 +21,7 @@ from app.services import decision_standing as ds
 from app.services.decision_link_service import WantedLink
 
 TODAY = date(2026, 11, 10)
-T0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 def _row(n: int, ref: str, *, rev: int = 1, status: str = "signed", parent: int | None = None):
@@ -73,7 +73,7 @@ async def _links(db, source_id) -> list[tuple]:
 class TestLoadRegister:
     async def test_loads_rows_links_and_the_recorded_flag(self, db):
         old = await _decision(db, "ADR-001")
-        old.recorded_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+        old.recorded_at = datetime(2026, 1, 2, tzinfo=UTC)
         old.effective_from = date(2026, 1, 2)
         new = await _decision(db, "ADR-002")
         db.add(ArchitectureDecisionLink(source_id=new.id, target_id=old.id, kind="replaces"))
@@ -95,8 +95,8 @@ class TestLoadRegister:
     async def test_rows_and_links_carry_their_stored_created_at(self, db):
         """The creation times reach the register: they order a forked chain
         and break a tie between two closing links."""
-        made = datetime(2025, 6, 7, 8, 9, tzinfo=timezone.utc)
-        linked = datetime(2025, 7, 8, 9, 10, tzinfo=timezone.utc)
+        made = datetime(2025, 6, 7, 8, 9, tzinfo=UTC)
+        linked = datetime(2025, 7, 8, 9, 10, tzinfo=UTC)
         old = await _decision(db, "ADR-001")
         old.created_at = made
         new = await _decision(db, "ADR-002")

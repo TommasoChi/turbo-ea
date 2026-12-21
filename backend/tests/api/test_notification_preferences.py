@@ -6,6 +6,8 @@ Requires a PostgreSQL test database.
 
 from __future__ import annotations
 
+from datetime import UTC
+
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from tests.conftest import (
     auth_headers,
@@ -389,7 +391,7 @@ EXT_TYPE = "ext.sample-rules.notice"
 
 
 def _load_extension(*, licensed: bool = True) -> None:
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from app.services.extensions import notification_types as nt
     from app.services.extensions.license import Entitlement, LicenseDocument
@@ -428,7 +430,7 @@ def _load_extension(*, licensed: bool = True) -> None:
             LicenseDocument(
                 licensee="ACME",
                 customer_id="cus_1",
-                issued_at=datetime.now(timezone.utc) - timedelta(days=1),
+                issued_at=datetime.now(UTC) - timedelta(days=1),
                 grace_days=30,
                 entitlements=[Entitlement(extension_key=EXT, expires_at=None)],
             )

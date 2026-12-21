@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -604,7 +604,7 @@ async def seed_collab_demo_data(db: AsyncSession, *, now: datetime | None = None
     # ADR-003 the first version below is then the baseline after ``created``).
     await history.backfill_timelines(db)
 
-    clock = _Clock(now or datetime.now(timezone.utc))
+    clock = _Clock(now or datetime.now(UTC))
     sap_card = await _card_id(db, CARD_SAP_S4)
     snowflake = await _card_id(db, CARD_SNOWFLAKE)
     aks = await _card_id(db, CARD_AKS)

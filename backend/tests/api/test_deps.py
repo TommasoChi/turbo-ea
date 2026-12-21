@@ -7,6 +7,7 @@ and the require_permission dependency factory.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 from types import SimpleNamespace
 
 import pytest
@@ -88,7 +89,7 @@ class TestGetCurrentUser:
 
     async def test_expired_token_returns_401(self, client, db, deps_env):
         """An expired JWT should return 401."""
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         import jwt
 
@@ -97,8 +98,8 @@ class TestGetCurrentUser:
         expired_payload = {
             "sub": str(deps_env["admin"].id),
             "role": "admin",
-            "iat": datetime.now(timezone.utc) - timedelta(hours=48),
-            "exp": datetime.now(timezone.utc) - timedelta(hours=24),
+            "iat": datetime.now(UTC) - timedelta(hours=48),
+            "exp": datetime.now(UTC) - timedelta(hours=24),
             "iss": "turbo-ea",
             "aud": "turbo-ea",
         }
@@ -138,12 +139,12 @@ class TestGetCurrentUser:
     async def test_expired_access_returns_401_saying_so(self, client, db, deps_env):
         """A valid JWT for a user whose access has expired is refused, and the
         response says why: the client tells this apart from a bad token."""
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from app.core.security import create_access_token
 
         lapsed = await create_user(db, email="lapsed@test.com", role="member")
-        lapsed.access_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        lapsed.access_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         await db.flush()
 
         token = create_access_token(lapsed.id, lapsed.role)

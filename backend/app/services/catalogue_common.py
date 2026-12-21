@@ -29,7 +29,7 @@ import zipfile
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.resources import as_file, files
 from typing import Any
 
@@ -856,7 +856,7 @@ def extract_all_catalogues_from_wheel(
 
 def now_iso() -> str:
     """Single source of UTC ISO timestamps used in cache + import metadata."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 # ---------------------------------------------------------------------------

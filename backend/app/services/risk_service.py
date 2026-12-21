@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
@@ -525,7 +525,7 @@ async def promote_compliance_finding(
     finding.risk_id = risk.id
     finding.decision = "risk_tracked"
     finding.reviewed_by = user_id
-    finding.reviewed_at = datetime.now(timezone.utc)
+    finding.reviewed_at = datetime.now(UTC)
     await db.flush()
 
     # Seed a one-shot mitigation task from the finding's remediation
@@ -651,7 +651,7 @@ def build_level_matrix(risks: list[Risk], *, residual: bool = False) -> list[lis
 
 def compute_metrics(risks: list[Risk]) -> dict[str, Any]:
     """KPI payload for the register page header."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     today = now.date()
 

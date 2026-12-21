@@ -41,7 +41,7 @@ import hashlib
 import io
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import (
@@ -320,7 +320,7 @@ async def export_workspace(
     )
     await db.commit()
 
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M")
+    ts = datetime.now(UTC).strftime("%Y-%m-%d_%H%M")
     extension = getattr(source, "export_extension", ".bin")
     media_type = getattr(source, "export_media_type", "application/octet-stream")
     filename = f"{source.key}_export_{ts}{extension}"
@@ -1013,7 +1013,7 @@ async def _parse_and_stage_job(migration_id_str: str) -> None:
             }
             m.stats = {**(m.stats or {}), **stats}
             m.status = "parsed"
-            m.parsed_at = datetime.now(timezone.utc)
+            m.parsed_at = datetime.now(UTC)
             await db.commit()
         except Exception as exc:  # noqa: BLE001 — surface to UI, don't crash worker
             logger.exception("migration staging failed")
@@ -1059,7 +1059,7 @@ async def _apply_job(
                 request_impersonation.reset(token)
             m.stats = {**(m.stats or {}), "apply": counts}
             m.status = "applied" if counts["errors"] == 0 else "failed"
-            m.applied_at = datetime.now(timezone.utc)
+            m.applied_at = datetime.now(UTC)
             # Errors abort the row but the migration record still lands as
             # ``failed`` to draw attention. Conflicts are softer — the
             # rows are skipped on purpose because the importer couldn't

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -30,7 +30,7 @@ from app.services.extensions.risks_bridge import ExtensionRisks
 from app.services.extensions.sdk import ExtensionDataError, ExtensionPermissionError, ExtRisk
 from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 KEY = "sample-rules"
 
 

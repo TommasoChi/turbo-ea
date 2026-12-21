@@ -9,7 +9,7 @@ count, a default or a boundary changes something a test compares.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -40,8 +40,8 @@ from app.services.risk_service import (
 )
 from tests.conftest import create_card, create_card_type, create_role, create_user
 
-NOW = datetime(2026, 3, 15, 12, 0, tzinfo=timezone.utc)
-MONTH_START = datetime(2026, 3, 1, tzinfo=timezone.utc)
+NOW = datetime(2026, 3, 15, 12, 0, tzinfo=UTC)
+MONTH_START = datetime(2026, 3, 1, tzinfo=UTC)
 
 
 def risk(**fields) -> Risk:
@@ -117,7 +117,7 @@ class _Frozen(datetime):
 class _FrozenOffTheHour(datetime):
     @classmethod
     def now(cls, tz=None):
-        return datetime(2026, 3, 15, 12, 34, 56, 789000, tzinfo=timezone.utc)
+        return datetime(2026, 3, 15, 12, 34, 56, 789000, tzinfo=UTC)
 
 
 class TestComputeMetrics:

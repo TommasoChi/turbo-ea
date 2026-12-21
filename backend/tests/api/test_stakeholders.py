@@ -7,7 +7,7 @@ These tests require a PostgreSQL test database and an HTTP test client.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -290,7 +290,7 @@ class TestRequiredStakeholderAssignments:
         self, client, db, required_assignment_env, remaining, monkeypatch
     ):
         env = required_assignment_env
-        now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        now = datetime(2030, 1, 1, tzinfo=UTC)
         other = env["viewer"]
         other.is_active = remaining != "inactive"
         other.access_expires_at = {
@@ -502,7 +502,7 @@ class TestRequiredStakeholderAssignments:
         if target == "inactive":
             person.is_active = False
         elif target == "expired":
-            person.access_expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+            person.access_expires_at = datetime.now(UTC) - timedelta(days=1)
         await db.flush()
         person_id = (
             str(uuid.uuid4())

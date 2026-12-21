@@ -4,7 +4,7 @@ import json
 import logging
 import re
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -344,7 +344,7 @@ async def my_workspace_summary(
     All counters are inherently scoped to the calling user — no permission
     key beyond authentication is required.
     """
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     # Counters agree with the lists they front: favorites (module mode, like
     # GET /favorites) and the stakeholder / created lists (inventory mode).
     read_scope = await CardReadScope.load(db, user)
@@ -468,7 +468,7 @@ async def admin_dashboard_summary(
         db, user, request, permission="admin.users", limit=50, exclude_ops=False
     )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     today = now.date()
     thirty_days_ago = now - timedelta(days=30)
     ninety_days_ago = now - timedelta(days=90)
@@ -2375,7 +2375,7 @@ async def dependencies(
     # go to the smaller row id, so the choice never depends on row order.
     records_by_edge: dict[str, list[dict]] = {}
     collapsed: dict[str, Relation] = {}
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     visible_relations = [
         r for r in rels if str(r.source_id) in visible_ids and str(r.target_id) in visible_ids
     ]
