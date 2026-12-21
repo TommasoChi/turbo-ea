@@ -77,6 +77,12 @@ Engineering references include the [scorer](../../../backend/app/services/data_q
 - Required and weighted are independent. A missing built-in loses only its applicable weight. At approval time it blocks if required and applicable, including at weight zero, with both optional policy switches off or with the threshold already met. An optional omission can still lower the score below the configured threshold. Keep current mandatory custom field behaviour, draft saves, existing approvals, rejection and reset unchanged.
 - Apply section 1’s readiness, approval, bulk, API and MCP rules. Distinguish `kind=builtin` from `field` and `stakeholder_role` even with identical keys. Report all applicable reasons together. Readiness and submission use current settings. Verify the three controls, translated reasons and navigation in both themes with synthetic data on an isolated stack.
 
+### Agent's calls · Subtype edge cases for review
+
+- Use the same presence check for scoring and approval. The proposed interpretation of a selection is a non-blank key among the type’s currently defined subtypes. Blank or obsolete values receive no credit and an applicable requirement stays unmet. This is stricter for legacy data than upstream’s non-empty value check. Keep stored data intact and preserve the existing DataObject validation on write. Confirm this interpretation before final approval.
+- Refresh the breakdown and stored scores when a positive Subtype weight becomes applicable or stops applying. Test adding the first subtype and removing the last even without hidden fields or optional relations. The [current metamodel comparison](../../../backend/app/api/v1/metamodel.py) skips such changes. If checking declared keys, account for changes to the set of valid keys too. A label-only change does not alter credit.
+- The owner’s mockup waiver in section 1 applies to the stakeholder flow. Confirm visual design coverage for the additional Subtype weight control before full spec approval. Check save, suspension, reactivation, refusal and successful retry on desktop and, where supported, mobile.
+
 ### Acceptance examples
 
 Assume all other checks pass. Each example uses relative weights.
