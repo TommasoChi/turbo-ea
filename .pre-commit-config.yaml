@@ -65,8 +65,9 @@ repos:
     hooks:
       - id: backend-mypy
         name: Backend mypy
-        # Uses backend/venv (or .venv) of this worktree, else of the primary checkout (SETUP.md).
-        entry: bash -c 'cd backend && main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/backend"; for py in venv/bin/python venv/Scripts/python.exe .venv/bin/python .venv/Scripts/python.exe "$main/venv/bin/python" "$main/venv/Scripts/python.exe" "$main/.venv/bin/python" "$main/.venv/Scripts/python.exe"; do [ -x "$py" ] && exec "$py" -m mypy app/; done; echo "backend/venv not found" >&2; exit 1'
+        # Uses backend/venv (or .venv) of this worktree, else of the primary checkout when the
+        # shared Git directory is its .git (not a bare or separate one), SETUP.md.
+        entry: bash -c 'cd backend && common="$(git rev-parse --path-format=absolute --git-common-dir)"; main=; [ "$(basename "$common")" = .git ] && main="$(dirname "$common")/backend"; for py in venv/bin/python venv/Scripts/python.exe .venv/bin/python .venv/Scripts/python.exe ${main:+"$main/venv/bin/python" "$main/venv/Scripts/python.exe" "$main/.venv/bin/python" "$main/.venv/Scripts/python.exe"}; do [ -x "$py" ] && exec "$py" -m mypy app/; done; echo "backend/venv not found" >&2; exit 1'
         language: system
         files: ^backend/
         pass_filenames: false
