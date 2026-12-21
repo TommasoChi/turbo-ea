@@ -60,23 +60,15 @@ repos:
         files: ^frontend/
         pass_filenames: false
 
-  # ── Before a push: the slower whole-project checks CI runs ────────────
+  # ── Before a push: mypy over the whole backend ─────────────────────────
   - repo: local
     hooks:
       - id: backend-mypy
         name: Backend mypy
-        # Uses backend/venv of this worktree, else that of the primary checkout (SETUP.md).
-        entry: bash -c 'cd backend && main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/backend"; for py in venv/bin/python venv/Scripts/python.exe "$main/venv/bin/python" "$main/venv/Scripts/python.exe"; do [ -x "$py" ] && exec "$py" -m mypy app/; done; echo "backend/venv not found" >&2; exit 1'
+        # Uses backend/venv (or .venv) of this worktree, else of the primary checkout (SETUP.md).
+        entry: bash -c 'cd backend && main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/backend"; for py in venv/bin/python venv/Scripts/python.exe .venv/bin/python .venv/Scripts/python.exe "$main/venv/bin/python" "$main/venv/Scripts/python.exe" "$main/.venv/bin/python" "$main/.venv/Scripts/python.exe"; do [ -x "$py" ] && exec "$py" -m mypy app/; done; echo "backend/venv not found" >&2; exit 1'
         language: system
         files: ^backend/
-        pass_filenames: false
-        stages: [pre-push]
-
-      - id: frontend-knip
-        name: Frontend knip
-        entry: bash -c 'cd frontend && npm run --silent knip'
-        language: system
-        files: ^frontend/
         pass_filenames: false
         stages: [pre-push]
 
