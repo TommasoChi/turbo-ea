@@ -6,7 +6,7 @@ import type { TodoOrigin } from "@/types";
 
 import { ORIGIN_META, ORIGIN_ORDER, originOf } from "./originMeta";
 
-const ALL_ORIGINS: TodoOrigin[] = ["ppm", "risk", "adr", "soaw", "bpm", "extension", "manual"];
+const ALL_ORIGINS: TodoOrigin[] = ["ppm", "risk", "adr", "soaw", "bpm", "extension", "automation", "manual"];
 
 describe("ORIGIN_ORDER", () => {
   it("lists every todo origin exactly once", () => {
@@ -47,6 +47,7 @@ describe("ORIGIN_META", () => {
     expect(ORIGIN_META.adr.icon).toBe("gavel");
     expect(ORIGIN_META.soaw.icon).toBe("draw");
     expect(ORIGIN_META.extension.icon).toBe("extension");
+    expect(ORIGIN_META.automation.icon).toBe("bolt");
     expect(ORIGIN_META.manual.icon).toBe("edit_note");
   });
 
@@ -54,7 +55,7 @@ describe("ORIGIN_META", () => {
     expect(ORIGIN_META.risk.color).toBe(STATUS_COLORS.error);
     expect(ORIGIN_META.manual.color).toBe(STATUS_COLORS.neutral);
     const palette: readonly string[] = CATEGORICAL_COLORS;
-    for (const origin of ["ppm", "adr", "soaw", "bpm", "extension"] as const) {
+    for (const origin of ["ppm", "adr", "soaw", "bpm", "extension", "automation"] as const) {
       expect(palette).toContain(ORIGIN_META[origin].color);
     }
   });

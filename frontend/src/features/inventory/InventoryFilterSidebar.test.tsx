@@ -667,7 +667,7 @@ describe("InventoryFilterSidebar — subtype, approval, lifecycle, quality chips
     const options = Array.from(document.querySelectorAll("[data-origin-option]")).map((el) =>
       el.getAttribute("data-origin-option"),
     );
-    expect(options).toEqual(["web", "mcp", "api", "ext", "system"]);
+    expect(options).toEqual(["web", "mcp", "api", "ext", "system", "automation"]);
     expect(chip(/MCP$/)).toHaveClass("MuiChip-outlined");
 
     fireEvent.click(chip(/MCP$/));

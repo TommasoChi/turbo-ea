@@ -3670,6 +3670,63 @@ export const DOC_PAGES: PageDef[] = [
     },
   },
 
+  // ── Admin Automations ───────────────────────────────────────────────────
+  // The demo rules are seeded paused (seed_demo_automations.py), so these
+  // captures never show a rule acting on the stack.
+  {
+    id: "124_admin_automations",
+    route: "/admin/automations",
+    waitFor: '[data-testid="automation-rule-card"]',
+    actions: [{ type: "wait", ms: 600 }],
+    filenames: {
+      en: "124_admin_automations",
+      de: "124_admin_automatisierungen",
+      fr: "124_admin_automatisations",
+      es: "124_admin_automatizaciones",
+      it: "124_admin_automazioni",
+      pt: "124_admin_automatizacoes",
+      zh: "124_admin_zidonghua",
+      ru: "124_admin_avtomatizacii",
+    },
+  },
+  {
+    id: "125_admin_automations_editor",
+    route: "/admin/automations",
+    viewport: { width: 1500, height: 1000 },
+    waitFor: '[data-testid="automation-rule-card"]',
+    actions: [
+      { type: "click", selector: '[data-testid="automation-rule-open"]', nth: 0 },
+      { type: "requireVisible", selector: '[data-testid="automation-editor"]' },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "125_admin_automations_editor",
+      de: "125_admin_automatisierungen_editor",
+      fr: "125_admin_automatisations_editeur",
+      es: "125_admin_automatizaciones_editor",
+      it: "125_admin_automazioni_editor",
+      pt: "125_admin_automatizacoes_editor",
+      zh: "125_admin_zidonghua_bianjiqi",
+      ru: "125_admin_avtomatizacii_redaktor",
+    },
+  },
+  {
+    id: "126_admin_automations_activity",
+    route: "/admin/automations/activity",
+    waitFor: ".ag-row",
+    actions: [{ type: "wait", ms: 600 }],
+    filenames: {
+      en: "126_admin_automations_activity",
+      de: "126_admin_automatisierungen_aktivitaet",
+      fr: "126_admin_automatisations_activite",
+      es: "126_admin_automatizaciones_actividad",
+      it: "126_admin_automazioni_attivita",
+      pt: "126_admin_automatizacoes_atividade",
+      zh: "126_admin_zidonghua_huodong",
+      ru: "126_admin_avtomatizacii_aktivnost",
+    },
+  },
+
 ];
 
 // ---------------------------------------------------------------------------

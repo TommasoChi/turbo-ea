@@ -10220,6 +10220,81 @@
         "title": "DocumentUpdate",
         "type": "object"
       },
+      "DraftIn": {
+        "description": "An unsaved rule to test-run. ``rule_id`` names the saved rule it edits: the hidden-card\ntokens of its answer stand for cards that rule holds.",
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 10000,
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "subject_type": {
+            "maxLength": 100,
+            "title": "Subject Type",
+            "type": "string"
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "title": "Trigger",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "subject_type",
+          "trigger"
+        ],
+        "title": "DraftIn",
+        "type": "object"
+      },
       "DrawioElement": {
         "additionalProperties": false,
         "properties": {
@@ -12612,6 +12687,19 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HoldsCleared": {
+        "properties": {
+          "cleared": {
+            "title": "Cleared",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "title": "HoldsCleared",
+        "type": "object"
+      },
       "ImpersonateRequest": {
         "properties": {
           "role": {
@@ -12828,6 +12916,157 @@
           "instance_id"
         ],
         "title": "InstanceOut",
+        "type": "object"
+      },
+      "JobBusyBody": {
+        "properties": {
+          "error": {
+            "const": "job_busy",
+            "default": "job_busy",
+            "title": "Error",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "job_kind": {
+            "title": "Job Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "job_kind"
+        ],
+        "title": "JobBusyBody",
+        "type": "object"
+      },
+      "JobBusyDetail": {
+        "description": "The 409 a rule that is already being scanned answers with.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/JobBusyBody"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "JobBusyDetail",
+        "type": "object"
+      },
+      "JobOut": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "progress": {
+            "additionalProperties": true,
+            "title": "Progress",
+            "type": "object"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "rule_id",
+          "kind",
+          "state",
+          "progress"
+        ],
+        "title": "JobOut",
+        "type": "object"
+      },
+      "JobStarted": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "rule_id",
+          "kind",
+          "state"
+        ],
+        "title": "JobStarted",
         "type": "object"
       },
       "JsonValue": {},
@@ -16663,6 +16902,34 @@
           "enabled"
         ],
         "title": "OrganizationConeSettingsUpdate",
+        "type": "object"
+      },
+      "OverviewOut": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "integer"
+          },
+          "executions_30d": {
+            "title": "Executions 30D",
+            "type": "integer"
+          },
+          "failed_30d": {
+            "title": "Failed 30D",
+            "type": "integer"
+          },
+          "rules": {
+            "title": "Rules",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rules",
+          "enabled",
+          "executions_30d",
+          "failed_30d"
+        ],
+        "title": "OverviewOut",
         "type": "object"
       },
       "PlaceCard": {
@@ -22242,6 +22509,59 @@
         "title": "PrincipleUpdate",
         "type": "object"
       },
+      "ProblemOut": {
+        "description": "One thing wrong with a rule: the client words it from ``code`` and ``params``.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "path"
+        ],
+        "title": "ProblemOut",
+        "type": "object"
+      },
+      "ProblemsBody": {
+        "properties": {
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems"
+        ],
+        "title": "ProblemsBody",
+        "type": "object"
+      },
+      "ProblemsDetail": {
+        "description": "The 422 a refused rule answers with.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/ProblemsBody"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ProblemsDetail",
+        "type": "object"
+      },
       "ProcessAssessmentCreate": {
         "properties": {
           "action_items": {
@@ -24826,7 +25146,8 @@
             "enum": [
               "manual",
               "compliance",
-              "extension"
+              "extension",
+              "automation"
             ],
             "title": "Source Type",
             "type": "string"
@@ -25322,6 +25643,376 @@
         "title": "RollbackBody",
         "type": "object"
       },
+      "RuleIn": {
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 10000,
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
+          "subject_type": {
+            "maxLength": 100,
+            "title": "Subject Type",
+            "type": "string"
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "title": "Trigger",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "subject_type",
+          "trigger"
+        ],
+        "title": "RuleIn",
+        "type": "object"
+      },
+      "RuleOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "conditions": {
+            "additionalProperties": true,
+            "title": "Conditions",
+            "type": "object"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Outcome"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "subject_type": {
+            "title": "Subject Type",
+            "type": "string"
+          },
+          "template_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Key"
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "title": "Trigger",
+            "type": "object"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemOut"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "subject_type",
+          "enabled",
+          "trigger",
+          "conditions",
+          "actions",
+          "options"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
+      "RulePausedBody": {
+        "properties": {
+          "error": {
+            "const": "rule_paused",
+            "default": "rule_paused",
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "title": "RulePausedBody",
+        "type": "object"
+      },
+      "RulePausedDetail": {
+        "description": "The 409 Run now answers with for a rule that is off.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/RulePausedBody"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "RulePausedDetail",
+        "type": "object"
+      },
+      "RunNowIn": {
+        "description": "``again`` runs the rule on cards it already acted on too.",
+        "properties": {
+          "again": {
+            "default": false,
+            "title": "Again",
+            "type": "boolean"
+          }
+        },
+        "title": "RunNowIn",
+        "type": "object"
+      },
+      "RunOut": {
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "execution_id": {
+            "title": "Execution Id",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "rule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Name"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "subject_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Name"
+          },
+          "subject_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Type"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "trigger_kind": {
+            "title": "Trigger Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rule_id",
+          "trigger_kind",
+          "state",
+          "execution_id",
+          "started_at"
+        ],
+        "title": "RunOut",
+        "type": "object"
+      },
       "SavedReportCreate": {
         "properties": {
           "config": {
@@ -25627,6 +26318,58 @@
           "password"
         ],
         "title": "SetPasswordRequest",
+        "type": "object"
+      },
+      "SettingsIn": {
+        "properties": {
+          "fallback_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback User Id"
+          },
+          "max_cards_per_scan": {
+            "maximum": 20000.0,
+            "minimum": 100.0,
+            "title": "Max Cards Per Scan",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_cards_per_scan"
+        ],
+        "title": "SettingsIn",
+        "type": "object"
+      },
+      "SettingsOut": {
+        "properties": {
+          "fallback_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback User Id"
+          },
+          "max_cards_per_scan": {
+            "title": "Max Cards Per Scan",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_cards_per_scan"
+        ],
+        "title": "SettingsOut",
         "type": "object"
       },
       "SignRequest": {
@@ -34988,6 +35731,791 @@
         ]
       }
     },
+    "/api/v1/automations/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_api_v1_automations_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/overview": {
+      "get": {
+        "operationId": "get_overview_api_v1_automations_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Overview",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/rules": {
+      "get": {
+        "operationId": "list_rules_api_v1_automations_rules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RuleOut"
+                  },
+                  "title": "Response List Rules Api V1 Automations Rules Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Rules",
+        "tags": [
+          "automations"
+        ]
+      },
+      "post": {
+        "operationId": "create_rule_api_v1_automations_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The rule has problems"
+          }
+        },
+        "summary": "Create Rule",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/rules/test-run": {
+      "post": {
+        "operationId": "test_run_draft_api_v1_automations_rules_test_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobBusyDetail"
+                }
+              }
+            },
+            "description": "The rule is already being scanned"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The rule has problems"
+          }
+        },
+        "summary": "Test Run Draft",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/rules/{rule_id}": {
+      "delete": {
+        "operationId": "delete_rule_api_v1_automations_rules__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Rule",
+        "tags": [
+          "automations"
+        ]
+      },
+      "get": {
+        "operationId": "get_rule_api_v1_automations_rules__rule_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Rule",
+        "tags": [
+          "automations"
+        ]
+      },
+      "put": {
+        "operationId": "update_rule_api_v1_automations_rules__rule_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The rule has problems"
+          }
+        },
+        "summary": "Update Rule",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/rules/{rule_id}/enabled": {
+      "post": {
+        "operationId": "set_rule_enabled_api_v1_automations_rules__rule_id__enabled_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnabledIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The rule has problems"
+          }
+        },
+        "summary": "Set Rule Enabled",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/rules/{rule_id}/holds": {
+      "delete": {
+        "operationId": "clear_rule_holds_api_v1_automations_rules__rule_id__holds_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldsCleared"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The rule has problems"
+          }
+        },
+        "summary": "Clear Rule Holds",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/rules/{rule_id}/run": {
+      "post": {
+        "operationId": "run_rule_now_api_v1_automations_rules__rule_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RunNowIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/JobBusyDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RulePausedDetail"
+                    }
+                  ],
+                  "title": "Response 409 Run Rule Now Api V1 Automations Rules  Rule Id  Run Post"
+                }
+              }
+            },
+            "description": "The rule is already being scanned; or it is off, answering {\"detail\": {\"error\": \"rule_paused\"}}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The rule has problems"
+          }
+        },
+        "summary": "Run Rule Now",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/rules/{rule_id}/test-run": {
+      "post": {
+        "operationId": "test_run_saved_rule_api_v1_automations_rules__rule_id__test_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobBusyDetail"
+                }
+              }
+            },
+            "description": "The rule is already being scanned"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The rule has problems"
+          }
+        },
+        "summary": "Test Run Saved Rule",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/runs": {
+      "get": {
+        "operationId": "list_runs_api_v1_automations_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "rule_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rule Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subject Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "running",
+                    "done",
+                    "failed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunOut"
+                  },
+                  "title": "Response List Runs Api V1 Automations Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Runs",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/runs/{automation_run_id}": {
+      "get": {
+        "operationId": "get_run_api_v1_automations_runs__automation_run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "automation_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Automation Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/settings": {
+      "get": {
+        "operationId": "get_settings_api_v1_automations_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "automations"
+        ]
+      },
+      "put": {
+        "operationId": "put_settings_api_v1_automations_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "A setting has a problem"
+          }
+        },
+        "summary": "Put Settings",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/vocabulary": {
+      "get": {
+        "operationId": "get_vocabulary_api_v1_automations_vocabulary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "title": "Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Vocabulary Api V1 Automations Vocabulary Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Vocabulary",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
     "/api/v1/bo-relationship": {
       "get": {
         "operationId": "get_graph_api_v1_bo_relationship_get",
@@ -38073,21 +39601,21 @@
             }
           },
           {
-            "description": "Keep only cards created through this channel: `web` (the web UI), `mcp` (an AI agent through the MCP server), `api` (a direct API call), `ext` (an extension) or `system` (a background job).",
+            "description": "Keep only cards created through this channel: `web` (the web UI), `mcp` (an AI agent through the MCP server), `api` (a direct API call), `ext` (an extension), `system` (a background job) or `automation` (an automation rule).",
             "in": "query",
             "name": "created_via",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "pattern": "^(mcp|web|api|ext|system)$",
+                  "pattern": "^(mcp|web|api|ext|system|automation)$",
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Keep only cards created through this channel: `web` (the web UI), `mcp` (an AI agent through the MCP server), `api` (a direct API call), `ext` (an extension) or `system` (a background job).",
+              "description": "Keep only cards created through this channel: `web` (the web UI), `mcp` (an AI agent through the MCP server), `api` (a direct API call), `ext` (an extension), `system` (a background job) or `automation` (an automation rule).",
               "title": "Created Via"
             }
           },

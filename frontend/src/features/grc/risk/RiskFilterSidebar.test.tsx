@@ -156,6 +156,14 @@ describe("RiskFilterSidebar per-section clear, every section", () => {
   });
 });
 
+describe("RiskFilterSidebar source options", () => {
+  it("offers Automation beside the other sources", () => {
+    setup();
+    expect(screen.getByText("Compliance scan")).toBeInTheDocument();
+    expect(screen.getByText("Automation")).toBeInTheDocument();
+  });
+});
+
 describe("RiskFilterSidebar owner search", () => {
   it("lists and filters by name an owner whose e-mail is hidden (null)", async () => {
     const { user } = setup(

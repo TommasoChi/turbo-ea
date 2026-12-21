@@ -63,7 +63,7 @@ async def test_upgrade_is_additive_and_idempotent(db):
     assert er.source_type_key == er.target_type_key == "DataObject"
     er_defaults = next(entry for entry in RELATIONS if entry["key"] == er.key)
     assert er.sort_order == er_defaults["sort_order"]
-    # Migration 180 predates the versioned mapping backfill in migration 226.
+    # Migration 180 predates the versioned mapping backfill in migration 227.
     legacy = RelationType.__table__.c
     mapping = (
         await db.execute(

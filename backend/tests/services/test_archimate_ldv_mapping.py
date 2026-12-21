@@ -150,7 +150,7 @@ async def test_migration_preserves_legacy_rows_and_enforces_one_default(test_eng
 
     def exercise(conn):
         # The 222 mapping table stayed unchanged through 224. Keep the cycle off
-        # the live ORM schema, whose default index includes version from 226.
+        # the live ORM schema, whose default index includes version from 227.
         names = ("card_types", "enterprise_objects", "enterprise_object_card_mappings")
         schema = legacy_schema("224")
         schema.create_all(conn, tables=[schema.tables[n] for n in names])

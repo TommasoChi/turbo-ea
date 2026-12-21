@@ -25,6 +25,12 @@ logger = logging.getLogger(__name__)
 # audit log stays clean for pre-existing rows.
 request_origin: ContextVar[str | None] = ContextVar("request_origin", default=None)
 
+# The automation rule behind a write (``{"rule_id", "rule_name"}``); stamped
+# onto each event so history can say which rule changed a card.
+request_automation: ContextVar[dict[str, str] | None] = ContextVar(
+    "request_automation", default=None
+)
+
 # Trusted server-created batch context. Incoming candidates are checked
 # separately against the authenticated actor and the batch lifecycle.
 # ``publish()`` stamps the batch id onto every
@@ -147,6 +153,9 @@ class EventBus:
             # /events endpoint, the per-card history timeline, the SSE
             # stream) all see the origin without a schema change.
             data = {**data, "origin": origin}
+        automation = request_automation.get()
+        if automation and "automation" not in data:
+            data = {**data, "automation": automation}
         impersonation = request_impersonation.get()
         if impersonation and "impersonator_user_id" not in data:
             impersonator_id, impersonated_role = impersonation

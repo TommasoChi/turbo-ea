@@ -807,6 +807,11 @@ def revise_refusal_detail(
     return None
 
 
+def _copied_attributes(source: ArchitectureDecision) -> dict[str, Any]:
+    """A copy never carries the ``automation`` key of the decision it was copied from."""
+    return {k: v for k, v in (source.attributes or {}).items() if k != "automation"}
+
+
 async def create_revision(
     db: AsyncSession,
     source: ArchitectureDecision,
@@ -875,7 +880,7 @@ async def create_revision(
         decision=text["decision"],
         consequences=text["consequences"],
         alternatives_considered=text["alternatives_considered"],
-        attributes=dict(source.attributes or {}),
+        attributes=_copied_attributes(source),
         valid_until=source.valid_until,
         change_summary=change_summary,
         created_by=created_by,
@@ -932,7 +937,7 @@ async def duplicate_decision(
         decision=original.decision,
         consequences=original.consequences,
         alternatives_considered=original.alternatives_considered,
-        attributes=dict(original.attributes or {}),
+        attributes=_copied_attributes(original),
         valid_until=original.valid_until,
         created_by=created_by,
         publish=False,

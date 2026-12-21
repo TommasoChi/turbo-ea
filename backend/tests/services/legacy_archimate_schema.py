@@ -414,7 +414,7 @@ def legacy_schema(revision):
         ),
     )
 
-    # Frozen PPM tables before revision 229; existing-startup migration tests
+    # Frozen PPM tables before revision 230; existing-startup migration tests
     # must exercise ALTER TABLE rather than create_all's current ORM shape.
     for name in ("ppm_wbs", "ppm_tasks"):
         fields = [

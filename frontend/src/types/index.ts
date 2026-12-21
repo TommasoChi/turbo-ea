@@ -1031,7 +1031,7 @@ export interface Comment {
 
 /** Computed provenance of a todo — which module produced it. Derived
  *  server-side from existing columns (see derive_origin in todo_service). */
-export type TodoOrigin = "ppm" | "risk" | "adr" | "soaw" | "bpm" | "extension" | "manual";
+export type TodoOrigin = "ppm" | "risk" | "adr" | "soaw" | "bpm" | "extension" | "automation" | "manual";
 
 export interface Todo {
   id: string;
@@ -3957,7 +3957,7 @@ export type RiskCategory =
   | "reputational"
   | "strategic";
 
-export type RiskSourceType = "manual" | "compliance" | "extension";
+export type RiskSourceType = "manual" | "compliance" | "extension" | "automation";
 
 export type RiskLevel = "critical" | "high" | "medium" | "low";
 
@@ -5073,8 +5073,10 @@ export interface LiveChangeSubjects {
   mcp: string;
   /** An installed extension. */
   ext: string;
-  /** A background job (an automation). */
+  /** A background job. */
   system: string;
+  /** A rule of the Automations feature. */
+  automation: string;
 }
 
 /** Which list a section reports: what hangs off the card but is not in it. */
@@ -5263,4 +5265,212 @@ export interface ArchimateSyncApplyResponse {
   content_digest: string;
   operations: (ArchimateSyncOperation & { relation_id: string | null; created: boolean; reused: boolean })[];
   summary: ArchimateSyncSummary;
+}
+
+// --- Automations -----------------------------------------------------------
+
+/** A validation problem or a note: a code the UI renders through i18n. */
+export interface AutomationProblem {
+  code: string;
+  path: string;
+  params: Record<string, unknown>;
+}
+
+export interface AutomationConditionRow {
+  field: string;
+  op: string;
+  value: unknown;
+}
+export interface AutomationConditionGroup {
+  mode: "all" | "any";
+  members: (AutomationConditionRow | AutomationConditionGroup)[];
+}
+export interface AutomationTrigger {
+  kind: string;
+  cron?: string;
+  relation_type?: string;
+}
+/**
+ * A card an action points at. A card the caller may not read arrives as a `hidden` token in place of
+ * `card_id`; it is sent back unchanged and the server restores the card.
+ */
+export interface AutomationCardRef {
+  kind: string;
+  card_id?: string;
+  hidden?: string;
+  relation_type?: string;
+}
+/** One action; `kind` plus the parameters the vocabulary lists for it. */
+export interface AutomationAction {
+  kind: string;
+  [param: string]: unknown;
+}
+export interface AutomationOptions {
+  once_per_subject: boolean;
+  reconcile: boolean;
+}
+
+/** What the editor holds and what is sent to the server. */
+export interface AutomationRuleDraft {
+  name: string;
+  description: string;
+  subject_type: string;
+  trigger: AutomationTrigger;
+  conditions: AutomationConditionGroup;
+  actions: AutomationAction[];
+  options: AutomationOptions;
+  enabled: boolean;
+}
+
+/** A rule as the server returns it. */
+export interface AutomationRule extends AutomationRuleDraft {
+  id: string;
+  template_key: string | null;
+  last_run_at: string | null;
+  last_outcome: string | null;
+  problems: AutomationProblem[];
+  warnings: AutomationProblem[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** One row of the run log. `state` and `trigger_kind` are codes; `error` is the code of the action that failed. */
+export interface AutomationRun {
+  id: string;
+  rule_id: string;
+  rule_name: string | null;
+  subject_id: string | null;
+  subject_type: string | null;
+  subject_name: string | null;
+  trigger_kind: string;
+  state: string;
+  /** The Audit Log batch the run wrote into; absent when it wrote nothing. */
+  batch_id: string | null;
+  execution_id: string;
+  /** References to cards the reader may not see are already removed. */
+  summary: { actions?: AutomationActionOutcome[]; counters?: Record<string, number> };
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+/** A card a result names; the server leaves out the ones the reader may not see. `id` is empty for a card a test run would create. */
+export interface AutomationResultCard {
+  id: string;
+  name: string;
+  type: string;
+}
+
+/** What one action did, or would do: a code the UI words, never shows. */
+export interface AutomationActionOutcome {
+  kind: string;
+  status: "would" | "done" | "failed";
+  code: string;
+  refs: AutomationResultCard[];
+  params: Record<string, unknown>;
+}
+
+/** One card the rule matched. */
+export interface AutomationReport {
+  subject_id: string | null;
+  subject_name: string | null;
+  fired: boolean;
+  skipped_reason: string | null;
+  actions: AutomationActionOutcome[];
+}
+
+/** What a finished scan holds: counters by name, a few reports and an optional note code. */
+export interface AutomationScanResult {
+  scanned: number;
+  matched: number;
+  fired: number;
+  failed: number;
+  counters: Record<string, number>;
+  reports: AutomationReport[];
+  note: string | null;
+  truncated: boolean;
+}
+
+/** The 202 that starts a test run or Run now: which job to follow, nothing more. */
+export interface AutomationJobStarted {
+  job_id: string;
+  rule_id: string;
+  kind: string;
+  state: "running" | "done" | "failed";
+}
+
+/** A test run or Run now, as `GET /automations/jobs/{id}` answers it. `kind` is a code (`simulate` is a test run). */
+export interface AutomationJob {
+  job_id: string;
+  rule_id: string;
+  kind: string;
+  state: "running" | "done" | "failed";
+  /** `{scanned, total, matched, fired}` while it runs; empty until the first card. */
+  progress: { scanned?: number; total?: number; matched?: number; fired?: number };
+  result: AutomationScanResult | null;
+  /** A code, set when `state` is `failed`. */
+  error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface AutomationOverview {
+  rules: number;
+  enabled: number;
+  executions_30d: number;
+  failed_30d: number;
+}
+
+export interface AutomationSettings {
+  fallback_user_id: string | null;
+  max_cards_per_scan: number;
+}
+
+/** Where a field comes from; the client names it from this, never from a label the server sends. */
+export type AutomationFieldSource = "builtin" | "attribute" | "relation" | "stakeholder" | "tag" | "eol";
+export interface AutomationVocabularyField {
+  path: string;
+  type: string;
+  group: string;
+  source: AutomationFieldSource;
+  /** The attribute, relation type or stakeholder role key; absent on a built-in field. */
+  key?: string;
+  options?: { key: string }[];
+  /** A cost attribute: a condition may read it, a text's Insert variable menu never offers it. */
+  cost?: boolean;
+}
+export interface AutomationVocabularyAction {
+  kind: string;
+  category: string;
+  params: string[];
+  required: string[];
+}
+/** The one source of the trigger, operator and action tables (the server's). */
+export interface AutomationVocabulary {
+  triggers: string[];
+  fields: AutomationVocabularyField[];
+  /** Operators per field type. */
+  operators: Record<string, string[]>;
+  /** Operators of a `change.<path>` row, per the type of the field it watches. */
+  change_operators: Record<string, string[]>;
+  no_value_ops: string[];
+  list_value_ops: string[];
+  int_value_ops: string[];
+  /** The int operators that count things; the rest count days. */
+  count_value_ops: string[];
+  range_value_ops: string[];
+  user_value_ops: string[];
+  phase_value_ops: string[];
+  actions: AutomationVocabularyAction[];
+  person_refs: string[];
+  card_refs: string[];
+  /** The keys a risk action accepts. */
+  risk: { categories: string[]; probabilities: string[]; impacts: string[] };
+  limits: {
+    max_depth: number;
+    max_members: number;
+    max_actions: number;
+    name_length: number;
+    template_length: number;
+  };
 }

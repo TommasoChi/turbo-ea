@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -580,3 +580,126 @@ async def find_assignment(
 async def rescore_after_stakeholder_change(db: AsyncSession, card_id: uuid.UUID) -> None:
     """Roles that count for quality move the score the moment they change."""
     await rescore_cards(db, [card_id])
+
+
+class StakeholderWriteError(ValueError):
+    """A stakeholder write the data refuses; the message says why."""
+
+    def __init__(self, message: str, *, code: str = "invalid"):
+        super().__init__(message)
+        self.code = code
+
+
+async def require_eligible_stakeholder_user(db: AsyncSession, user_id: uuid.UUID) -> User:
+    result = (
+        await db.execute(
+            select(User, eligible_stakeholder_user(datetime.now(timezone.utc)))
+            .where(User.id == user_id)
+            .execution_options(populate_existing=True)
+        )
+    ).one_or_none()
+    if result is None:
+        raise StakeholderWriteError(f"User {user_id} not found", code="not_found")
+    user, eligible = result
+    if not user.is_active:
+        raise StakeholderWriteError(f"User {user_id} is deactivated", code="inactive_user")
+    if not eligible:
+        raise StakeholderWriteError(f"User {user_id} has expired", code="expired_user")
+    return user
+
+
+async def assign_stakeholder(
+    db: AsyncSession,
+    *,
+    card_id: uuid.UUID,
+    user_id: uuid.UUID,
+    role: str,
+    actor_id: uuid.UUID | None,
+    check_card_type: Callable[[str], None],
+    event_extra: dict | None = None,
+) -> tuple[Stakeholder, bool]:
+    """Assign a role under the user and card locks: the row, and whether it is new.
+
+    ``check_card_type`` is called with the card's type before and after the locks and
+    raises to refuse it. ``event_extra`` is merged into the event's extra. Flushes,
+    never commits.
+    """
+    card = (await db.execute(select(Card).where(Card.id == card_id))).scalar_one_or_none()
+    if card is None:
+        raise StakeholderWriteError(f"Card {card_id} not found")
+    check_card_type(card.type)
+    await lock_stakeholder_users(db, [user_id])
+    await lock_stakeholder_cards(db, [card_id])
+    await db.refresh(card)
+    check_card_type(card.type)
+    if card.status == "ARCHIVED":
+        raise StakeholderWriteError(f"Card {card_id} is archived")
+    user = await require_eligible_stakeholder_user(db, user_id)
+    roles = await roles_for_type(db, card.type)
+    labels = role_labels(roles)
+    if role not in labels:
+        raise StakeholderWriteError(
+            f"Invalid role {role!r} for {card.type} (one of: {', '.join(sorted(labels))})"
+        )
+    existing = await find_assignment(db, card_id, user_id, role)
+    if existing is not None:
+        return existing, False
+    row = Stakeholder(card_id=card_id, user_id=user_id, role=role)
+    db.add(row)
+    await db.flush()
+    await publish_stakeholder_event(
+        db,
+        "stakeholder.added",
+        row,
+        role_label=labels[role],
+        user_display_name=user.display_name,
+        actor_id=actor_id,
+        extra=event_extra,
+    )
+    await rescore_after_stakeholder_change(db, card_id)
+    return row, True
+
+
+async def remove_stakeholder(
+    db: AsyncSession,
+    *,
+    card_id: uuid.UUID,
+    user_id: uuid.UUID,
+    role: str,
+    actor_id: uuid.UUID | None,
+    check_card_type: Callable[[str], None],
+    event_extra: dict | None = None,
+) -> bool:
+    """Remove a role holder under the card lock; True when a row went.
+
+    Refuses to remove the last eligible holder of a required role by raising
+    ``HTTPException(409)`` (detail code ``required_stakeholder_last_holder``) from
+    ``require_required_holders``, not ``StakeholderWriteError``. Flushes, never commits.
+    """
+    card = (await db.execute(select(Card).where(Card.id == card_id))).scalar_one_or_none()
+    if card is not None:
+        check_card_type(card.type)
+    await lock_stakeholder_cards(db, [card_id])
+    row = await find_assignment(db, card_id, user_id, role)
+    if row is None:
+        return False
+    if card is not None:
+        await db.refresh(card)
+        check_card_type(card.type)
+    await require_required_holders(db, card_id, [(role, user_id)])
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    roles = await roles_for_type(db, card.type) if card else []
+    labels = role_labels(roles)
+    await publish_stakeholder_event(
+        db,
+        "stakeholder.removed",
+        row,
+        role_label=labels.get(role, role),
+        user_display_name=user.display_name if user else None,
+        actor_id=actor_id,
+        extra=event_extra,
+    )
+    await db.delete(row)
+    await db.flush()
+    await rescore_after_stakeholder_change(db, card_id)
+    return True

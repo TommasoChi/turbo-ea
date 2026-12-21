@@ -770,13 +770,14 @@ describe("CardDetailContent — the live-update toast", () => {
     expect(message()).toBe("Jane Doe updated Cost & Ownership");
   });
 
-  it("names the channel for an integration, an AI assistant and an automation", async () => {
+  it("names the channel for an integration, an AI assistant, a background job and an automation", async () => {
     renderHost();
     await watching();
     const via = [
       ["api", "An integration"],
       ["mcp", "An AI assistant"],
-      ["system", "An automation"],
+      ["system", "A background job"],
+      ["automation", "Automation"],
     ] as const;
     for (const [i, [channel, words]] of via.entries()) {
       await changeAndPing({

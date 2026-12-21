@@ -343,7 +343,7 @@ def _initial_choices(item: CardType) -> dict[str | None, str]:
 async def seed_notation(
     db: AsyncSession, new_types: Iterable[CardType], new_relations: Iterable[RelationType]
 ) -> None:
-    """Migration 226 handles existing installations. Only initialize new built-ins here."""
+    """Migration 227 handles existing installations. Only initialize new built-ins here."""
     existing = set(
         await db.scalars(
             select(EnterpriseObject.key).where(EnterpriseObject.archimate_version == "4.0")

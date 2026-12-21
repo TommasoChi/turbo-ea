@@ -203,7 +203,7 @@ const time = (iso: string | null | undefined) => {
  * change recorded on the card is not this one (a relation added elsewhere
  * leaves it alone). Then the person (`updated_by_name`), or, with no person,
  * the channel (`updated_via`: an integration, an AI assistant, an installed
- * extension, an automation). Never an id.
+ * extension, a background job, an automation). Never an id.
  */
 export function liveChangeSubject(
   before: Card,
@@ -216,6 +216,14 @@ export function liveChangeSubject(
   const name = after.updated_by_name?.trim();
   if (name) return name;
   const via = after.updated_via;
-  if (via === "api" || via === "mcp" || via === "ext" || via === "system") return subjects[via];
+  if (
+    via === "api" ||
+    via === "mcp" ||
+    via === "ext" ||
+    via === "system" ||
+    via === "automation"
+  ) {
+    return subjects[via];
+  }
   return null;
 }

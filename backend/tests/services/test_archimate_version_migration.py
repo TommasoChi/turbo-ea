@@ -515,19 +515,82 @@ async def test_migration_rejects_non_object_settings_without_rewriting(
             )
 
 
-async def test_226_policy_upgrade_preserves_both_profiles_and_rescores_once(
+async def test_226_upgrade_and_restart_preserve_automations(test_engine, monkeypatch):
+    from alembic import command
+
+    names = ("automations_rules", "automations_runs", "automations_holds")
+
+    def prepare(conn):
+        originals = populate(conn, "225")
+        config = Config("alembic.ini")
+        config.attributes["connection"] = conn
+        command.upgrade(config, "226")
+        assert MigrationContext.configure(conn).get_current_revision() == "226"
+        assert not sa.inspect(conn).has_table("archimate_relation_mappings")
+        tables = reflect(conn, *names)
+        rule_id, run_id, subject_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        conn.execute(
+            tables["automations_rules"]
+            .insert()
+            .values(
+                id=rule_id,
+                name="Existing rule",
+                description="",
+                subject_type="Application",
+                definition={"version": 1},
+            )
+        )
+        conn.execute(
+            tables["automations_runs"]
+            .insert()
+            .values(
+                id=run_id,
+                rule_id=rule_id,
+                execution_id=uuid.uuid4(),
+                subject_id=subject_id,
+                subject_type="Application",
+                trigger_kind="manual",
+                state="success",
+            )
+        )
+        conn.execute(
+            tables["automations_holds"]
+            .insert()
+            .values(
+                rule_id=rule_id,
+                subject_id=subject_id,
+                fingerprint="existing",
+                episode="open",
+                run_id=run_id,
+            )
+        )
+        return originals, snapshot(conn, names)
+
+    async with isolated_schema(test_engine) as engine:
+        startup(engine, monkeypatch)
+        async with engine.begin() as conn:
+            originals, automations = await conn.run_sync(prepare)
+        for _ in range(2):
+            await engine.dispose()
+            await main._migrate_and_seed(None)
+            async with engine.begin() as conn:
+                verify_originals(originals, await conn.run_sync(verify_head))
+                assert await conn.run_sync(snapshot, names) == automations
+
+
+async def test_227_policy_upgrade_preserves_both_profiles_and_rescores_once(
     test_engine, monkeypatch
 ):
     from alembic import command
     from app.models.card import Card
     from app.models.card_type import CardType
 
-    def prepare_226(conn):
+    def prepare_227(conn):
         populate(conn, "225")
         config = Config("alembic.ini")
         config.attributes["connection"] = conn
-        command.upgrade(config, "226")
-        assert MigrationContext.configure(conn).get_current_revision() == "226"
+        command.upgrade(config, "227")
+        assert MigrationContext.configure(conn).get_current_revision() == "227"
         assert "approval_requires_fields" not in {
             column["name"] for column in sa.inspect(conn).get_columns("card_types")
         }
@@ -543,7 +606,7 @@ async def test_226_policy_upgrade_preserves_both_profiles_and_rescores_once(
     async with isolated_schema(test_engine) as engine:
         factory = startup(engine, monkeypatch)
         async with engine.begin() as conn:
-            before = await conn.run_sync(prepare_226)
+            before = await conn.run_sync(prepare_227)
         await main._migrate_and_seed(None)
         async with engine.begin() as conn:
             first = await conn.run_sync(verify_head)
@@ -581,14 +644,14 @@ async def test_226_policy_upgrade_preserves_both_profiles_and_rescores_once(
             assert historical.approval_status == "APPROVED"
 
 
-async def test_226_ppm_reference_upgrade_preserves_rows_and_restart(test_engine, monkeypatch):
+async def test_227_ppm_reference_upgrade_preserves_rows_and_restart(test_engine, monkeypatch):
     from alembic import command
 
     def prepare(conn):
         populate(conn, "225")
         config = Config("alembic.ini")
         config.attributes["connection"] = conn
-        command.upgrade(config, "226")
+        command.upgrade(config, "227")
         tables = reflect(conn, "ppm_tasks", "ppm_wbs", "cards")
         initiative_id = conn.scalar(sa.select(tables["cards"].c.id))
         for name in ("ppm_wbs", "ppm_tasks"):
@@ -611,8 +674,8 @@ async def test_226_ppm_reference_upgrade_preserves_rows_and_restart(test_engine,
         return snapshot(conn, ("ppm_tasks", "ppm_wbs"))
 
     def verify(conn, before):
-        assert MigrationContext.configure(conn).get_current_revision() == "230"
-        assert HEAD == "230"
+        assert MigrationContext.configure(conn).get_current_revision() == "231"
+        assert HEAD == "231"
         for name in ("ppm_tasks", "ppm_wbs"):
             columns = {c["name"]: c for c in sa.inspect(conn).get_columns(name)}
             for field, length in (("external_url", 2048), ("external_ref", 200)):
@@ -639,7 +702,7 @@ async def test_226_ppm_reference_upgrade_preserves_rows_and_restart(test_engine,
             def cycle(c):
                 config = Config("alembic.ini")
                 config.attributes["connection"] = c
-                command.downgrade(config, "228")
+                command.downgrade(config, "229")
                 for name in ("ppm_tasks", "ppm_wbs"):
                     assert "external_url" not in {
                         x["name"] for x in sa.inspect(c).get_columns(name)
@@ -659,7 +722,7 @@ async def test_226_ppm_reference_upgrade_preserves_rows_and_restart(test_engine,
             await conn.run_sync(verify, before)
 
 
-async def test_229_approval_upgrade_and_restart(test_engine, monkeypatch):
+async def test_230_approval_upgrade_and_restart(test_engine, monkeypatch):
     from alembic import command
     from app.core.permissions import MEMBER_PERMISSIONS, TECH_APP_OWNER_CARD_PERMISSIONS
     from app.models.role import Role
@@ -670,8 +733,8 @@ async def test_229_approval_upgrade_and_restart(test_engine, monkeypatch):
         populate(conn, "225")
         config = Config("alembic.ini")
         config.attributes["connection"] = conn
-        command.upgrade(config, "229")
-        assert MigrationContext.configure(conn).get_current_revision() == "229"
+        command.upgrade(config, "230")
+        assert MigrationContext.configure(conn).get_current_revision() == "230"
 
     async with isolated_schema(test_engine) as engine:
         factory = startup(engine, monkeypatch)
@@ -719,7 +782,7 @@ async def test_229_approval_upgrade_and_restart(test_engine, monkeypatch):
                         await conn.run_sync(
                             lambda c: MigrationContext.configure(c).get_current_revision()
                         )
-                        == "230"
+                        == "231"
                     )
 
 
@@ -733,8 +796,8 @@ async def test_fresh_install_keeps_revoked_technical_approval_across_migration_c
         config = Config("alembic.ini")
         config.attributes["connection"] = conn
         assert MigrationContext.configure(conn).get_current_revision() == HEAD
-        command.downgrade(config, "229")
-        assert MigrationContext.configure(conn).get_current_revision() == "229"
+        command.downgrade(config, "230")
+        assert MigrationContext.configure(conn).get_current_revision() == "230"
         command.upgrade(config, "head")
         assert MigrationContext.configure(conn).get_current_revision() == HEAD
 
@@ -757,5 +820,5 @@ async def test_fresh_install_keeps_revoked_technical_approval_across_migration_c
                 await db.get(StakeholderRoleDefinition, tech.id)
             ).permissions == tech.permissions
             assert (await db.get(AppSettings, "default")).general_settings[
-                "approvalDefaultsApplied230"
+                "approvalDefaultsApplied231"
             ] is True

@@ -127,7 +127,7 @@ describe("filters tab", () => {
 
   it("lists every origin and status", () => {
     setup();
-    for (const label of ["MCP (AI agent)", "Web UI", "API", "Extension"]) {
+    for (const label of ["MCP (AI agent)", "Web UI", "API", "Extension", "Automation"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
     for (const label of ["Committed", "Dry-run only", "Open / errored"]) {

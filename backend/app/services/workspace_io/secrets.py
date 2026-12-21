@@ -65,7 +65,7 @@ EMAIL_SECRET_PATHS: tuple[tuple[str, ...], ...] = (
 INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
     {
         "archimate4DefaultsApplied",
-        "approvalDefaultsApplied230",
+        "approvalDefaultsApplied231",
         RELATION_SWEEP_MARKER_KEY,
         CALCULATION_SWEEP_MARKER_KEY,
         UPDATE_CHECK_KEY,
@@ -75,6 +75,8 @@ INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
         "sso",
         "mcp",
         "registrationEnabled",
+        "automations.fallback_user_id",
+        "automations.max_cards_per_scan",
     }
 )
 

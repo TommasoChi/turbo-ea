@@ -6592,7 +6592,7 @@ async def test_rescore_marker_is_local_even_on_reimport(db, marker, selected):
     keys = [
         "dataQualityCanonicalRescoreDoneV8",
         "dataQualityCanonicalRescoreDoneV99",
-        "approvalDefaultsApplied230",
+        "approvalDefaultsApplied231",
     ]
     local = dict.fromkeys(keys, marker) if marker is not None else {}
     settings = AppSettings(id="default", general_settings=local.copy())
@@ -6985,7 +6985,7 @@ async def test_ops_export_excludes_destination_markers(db):
             general_settings={
                 "dataQualityCanonicalRescoreDoneV9": True,
                 "dataQualityCanonicalRescoreDoneV10": False,
-                "approvalDefaultsApplied230": True,
+                "approvalDefaultsApplied231": True,
                 "instanceId": "TEA-AAAA-BBBB-CCCC",
             },
         )

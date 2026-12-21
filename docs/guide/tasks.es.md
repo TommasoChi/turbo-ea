@@ -17,6 +17,7 @@ Las tareas son actividades asignadas a usted o creadas por usted. Pueden estar v
 - **ADR** / **SoAW** — Solicitudes de firma sobre decisiones de arquitectura y Statements of Architecture Work
 - **Aprobación de proceso** — Revisiones de flujos de proceso en espera de su revisión (BPM)
 - **Extensión** — Creada por una extensión instalada
+- **Automatización** — Creada por una [regla de automatización](../admin/automations.md)
 - **Manual** — Creada a mano, en una ficha o de forma independiente
 
 Cada fila lleva además un icono de origen y una franja de acento codificados por color, de modo que las listas mixtas se leen de un vistazo. Una tarea que una extensión conectora ha reflejado en un sistema de seguimiento externo (Jira, GitLab, …) conserva su origen real y muestra la referencia externa (p. ej., *KAN-6*) como un pequeño enlace — el reflejo es solo de referencia, y la tarea siempre se completa en Turbo EA. Para el conector de Jira, véase Jira Todo Sync.

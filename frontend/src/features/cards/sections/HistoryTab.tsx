@@ -159,6 +159,12 @@ function EventDetailView({ detail, typeIconFor, t }: EventDetailViewProps) {
   );
 }
 
+/** The rule behind an automation's write; the key is absent on older rows. */
+function ruleName(data: Record<string, unknown>): string {
+  const rule = (data.automation as { rule_name?: unknown } | undefined)?.rule_name;
+  return typeof rule === "string" ? rule : "";
+}
+
 function PlainSummary({ text }: { text: string }) {
   return (
     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
@@ -246,6 +252,7 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
           : [];
         // A send, or a change written by applying an answer: name the survey.
         const survey = eventSurvey(e.event_type, e.data);
+        const rule = e.data ? ruleName(e.data) : "";
 
         return (
           <Box key={e.id} sx={{ display: "flex", gap: 1.5, mb: 2 }}>
@@ -263,7 +270,11 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
                 <Typography variant="body2" fontWeight={600}>{meta.label}</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {t("history.by", { user: e.user_display_name || t("common:labels.system") })}
+                  {e.data?.origin === "automation"
+                    ? rule
+                      ? t("history.byAutomation", { rule })
+                      : t("history.byAutomationUnnamed")
+                    : t("history.by", { user: e.user_display_name || t("common:labels.system") })}
                 </Typography>
                 {/* The channel the change came through — an AI agent (MCP),
                     the API, an extension; nothing for the web UI. */}

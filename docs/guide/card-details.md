@@ -339,6 +339,8 @@ Shows the **complete audit trail** of changes made to the card: **who** made the
 
 A change that did not come from the web interface carries a chip beside the person's name: **MCP** when an AI assistant made it through the [MCP server](../admin/mcp.md) on that person's behalf, **API**, **Extension** or **System** otherwise.
 
+A change made by an [automation rule](../admin/automations.md) shows **Automation: _rule name_** as its author, with the **Automation** chip.
+
 A change an extension made when someone used it — pressing a button on an extension page, for example — can be recorded under that person's name, with the **Extension** chip beside it. Changes an extension makes on its own, such as a scheduled sync, show **System** as the author.
 
 A change to the card's costs appears as **Costs updated** with a readable summary of the items touched. Amounts are shown only to users who can see costs on that card, and a cost change cannot be rolled back from the audit log.

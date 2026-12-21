@@ -17,6 +17,7 @@ Todos are tasks assigned to you or created by you. They can be linked to specifi
 - **ADR** / **SoAW** — Signature requests on architecture decisions and Statements of Architecture Work
 - **Process approval** — Process-flow revisions awaiting your review (BPM)
 - **Extension** — Created by an installed extension
+- **Automation** — Created by an [automation rule](../admin/automations.md)
 - **Manual** — Created by hand, on a card or standalone
 
 Each row also carries a colour-coded origin icon and accent stripe, so mixed lists scan at a glance. A task that a connector extension has mirrored to an external tracker (Jira, GitLab, …) keeps its real origin and shows the external reference (e.g. *KAN-6*) as a small link — the mirror is for reference only, and the task is always completed in Turbo EA. See Jira Todo Sync for the Jira connector.

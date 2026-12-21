@@ -20,6 +20,7 @@ import notificationsEn from "./locales/en/notifications.json";
 import archimateEn from "./locales/en/archimate.json";
 import validationEn from "./locales/en/validation.json";
 import valuechainEn from "./locales/en/valuechain.json";
+import automationsEn from "./locales/en/automations.json";
 
 // French
 import commonFr from "./locales/fr/common.json";
@@ -38,6 +39,7 @@ import notificationsFr from "./locales/fr/notifications.json";
 import archimateFr from "./locales/fr/archimate.json";
 import validationFr from "./locales/fr/validation.json";
 import valuechainFr from "./locales/fr/valuechain.json";
+import automationsFr from "./locales/fr/automations.json";
 
 // Spanish
 import commonEs from "./locales/es/common.json";
@@ -56,6 +58,7 @@ import notificationsEs from "./locales/es/notifications.json";
 import archimateEs from "./locales/es/archimate.json";
 import validationEs from "./locales/es/validation.json";
 import valuechainEs from "./locales/es/valuechain.json";
+import automationsEs from "./locales/es/automations.json";
 
 // Italian
 import commonIt from "./locales/it/common.json";
@@ -74,6 +77,7 @@ import notificationsIt from "./locales/it/notifications.json";
 import archimateIt from "./locales/it/archimate.json";
 import validationIt from "./locales/it/validation.json";
 import valuechainIt from "./locales/it/valuechain.json";
+import automationsIt from "./locales/it/automations.json";
 
 // Portuguese
 import commonPt from "./locales/pt/common.json";
@@ -92,6 +96,7 @@ import notificationsPt from "./locales/pt/notifications.json";
 import archimatePt from "./locales/pt/archimate.json";
 import validationPt from "./locales/pt/validation.json";
 import valuechainPt from "./locales/pt/valuechain.json";
+import automationsPt from "./locales/pt/automations.json";
 
 // Chinese
 import commonZh from "./locales/zh/common.json";
@@ -110,6 +115,7 @@ import notificationsZh from "./locales/zh/notifications.json";
 import archimateZh from "./locales/zh/archimate.json";
 import validationZh from "./locales/zh/validation.json";
 import valuechainZh from "./locales/zh/valuechain.json";
+import automationsZh from "./locales/zh/automations.json";
 
 // German
 import commonDe from "./locales/de/common.json";
@@ -128,6 +134,7 @@ import notificationsDe from "./locales/de/notifications.json";
 import archimateDe from "./locales/de/archimate.json";
 import validationDe from "./locales/de/validation.json";
 import valuechainDe from "./locales/de/valuechain.json";
+import automationsDe from "./locales/de/automations.json";
 
 // Danish
 import commonDa from "./locales/da/common.json";
@@ -146,6 +153,7 @@ import notificationsDa from "./locales/da/notifications.json";
 import archimateDa from "./locales/da/archimate.json";
 import validationDa from "./locales/da/validation.json";
 import valuechainDa from "./locales/da/valuechain.json";
+import automationsDa from "./locales/da/automations.json";
 
 // Russian
 import commonRu from "./locales/ru/common.json";
@@ -164,6 +172,7 @@ import notificationsRu from "./locales/ru/notifications.json";
 import archimateRu from "./locales/ru/archimate.json";
 import validationRu from "./locales/ru/validation.json";
 import valuechainRu from "./locales/ru/valuechain.json";
+import automationsRu from "./locales/ru/automations.json";
 
 // Arabic
 import commonAr from "./locales/ar/common.json";
@@ -182,6 +191,7 @@ import notificationsAr from "./locales/ar/notifications.json";
 import archimateAr from "./locales/ar/archimate.json";
 import validationAr from "./locales/ar/validation.json";
 import valuechainAr from "./locales/ar/valuechain.json";
+import automationsAr from "./locales/ar/automations.json";
 
 export const SUPPORTED_LOCALES = [
   "en",
@@ -258,6 +268,7 @@ i18n
         validation: validationEn,
 
         valuechain: valuechainEn,
+        automations: automationsEn,
       },
       fr: {
         common: commonFr,
@@ -277,6 +288,7 @@ i18n
         validation: validationFr,
 
         valuechain: valuechainFr,
+        automations: automationsFr,
       },
       es: {
         common: commonEs,
@@ -296,6 +308,7 @@ i18n
         validation: validationEs,
 
         valuechain: valuechainEs,
+        automations: automationsEs,
       },
       it: {
         common: commonIt,
@@ -315,6 +328,7 @@ i18n
         validation: validationIt,
 
         valuechain: valuechainIt,
+        automations: automationsIt,
       },
       pt: {
         common: commonPt,
@@ -334,6 +348,7 @@ i18n
         validation: validationPt,
 
         valuechain: valuechainPt,
+        automations: automationsPt,
       },
       zh: {
         common: commonZh,
@@ -353,6 +368,7 @@ i18n
         validation: validationZh,
 
         valuechain: valuechainZh,
+        automations: automationsZh,
       },
       de: {
         common: commonDe,
@@ -372,6 +388,7 @@ i18n
         validation: validationDe,
 
         valuechain: valuechainDe,
+        automations: automationsDe,
       },
       ru: {
         common: commonRu,
@@ -391,6 +408,7 @@ i18n
         validation: validationRu,
 
         valuechain: valuechainRu,
+        automations: automationsRu,
       },
       da: {
         common: commonDa,
@@ -410,6 +428,7 @@ i18n
         validation: validationDa,
 
         valuechain: valuechainDa,
+        automations: automationsDa,
       },
       ar: {
         common: commonAr,
@@ -429,6 +448,7 @@ i18n
         validation: validationAr,
 
         valuechain: valuechainAr,
+        automations: automationsAr,
       },
     },
     fallbackLng: "en",

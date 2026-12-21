@@ -124,6 +124,7 @@
   "risks.source.manual": "Manual",
   "risks.source.compliance": "Compliance scan",
   "risks.source.extension": "Extension",
+  "risks.source.automation": "Automation",
   "risks.section.identification": "Identification",
   "risks.section.assessment": "Initial assessment",
   "risks.section.residual": "Residual assessment",

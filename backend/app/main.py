@@ -32,12 +32,12 @@ def _alembic_stamp_sync(sync_connection, alembic_cfg):
     from alembic import command
     from app.models.app_settings import AppSettings
 
-    # create_all skips 230. Revoking a Technical Owner grant then recreates
+    # create_all skips 231. Revoking a Technical Owner grant then recreates
     # the old template, so the one-time upgrade must already be marked done.
     with sync_connection.begin():
         sync_connection.execute(
             insert(AppSettings)
-            .values(id="default", general_settings={"approvalDefaultsApplied230": True})
+            .values(id="default", general_settings={"approvalDefaultsApplied231": True})
             .on_conflict_do_nothing()
         )
         alembic_cfg.attributes["connection"] = sync_connection
@@ -516,6 +516,38 @@ async def _relation_lifecycle_sweep_loop() -> None:
         except Exception:
             logger.exception("Error in relation lifecycle sweep loop")
         delay = seconds_until_next_run(datetime.now(timezone.utc))
+
+
+async def _automations_intake_loop() -> None:
+    """Feed card, relation and to-do events to the Automations rules (relay + worker)."""
+    from app.services.automations import intake
+
+    while True:
+        try:
+            async with asyncio.TaskGroup() as group:
+                group.create_task(intake.relay())
+                group.create_task(intake.worker())
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Error in Automations intake loop")
+            await asyncio.sleep(5)
+
+
+async def _automations_tick_loop() -> None:
+    """Scan the Automations rules that are due, once a minute."""
+    from datetime import UTC, datetime
+
+    from app.services.automations import schedule
+
+    while True:
+        try:
+            await asyncio.sleep(schedule.seconds_until_next_minute(datetime.now(UTC)))
+            await schedule.tick(datetime.now(UTC))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Error in Automations tick loop")
 
 
 async def _calculation_daily_sweep_loop() -> None:
@@ -1203,6 +1235,21 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
             else:
                 print(f"[seed_licensing] Skipped: {result.get('reason', 'unknown')}")
 
+    # Automations demo data: paused example rules and a few past runs.
+    if settings.SEED_DEMO:
+        from app.services.seed_demo_automations import seed_demo_automations
+
+        async with async_session() as db:
+            result = await seed_demo_automations(db)
+            if not result.get("skipped"):
+                await db.commit()
+                print(
+                    f"[seed_automations] Seeded {result['rules']} paused rules, "
+                    f"{result['runs']} example runs; not valid: {result['invalid']}"
+                )
+            else:
+                print(f"[seed_automations] Skipped: {result.get('reason', 'unknown')}")
+
     if settings.SEED_DEMO or settings.SEED_SECURITY:
         from app.services.seed_demo_security import seed_security_demo_data
 
@@ -1289,6 +1336,15 @@ async def _mark_interrupted_translation_jobs() -> None:
             await db.commit()
 
 
+async def _mark_interrupted_automation_runs() -> None:
+    from app.database import async_session
+    from app.services.automations import repository
+
+    async with async_session() as db:
+        if await repository.fail_interrupted_runs(db):
+            await db.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # ── C2: Refuse startup with default secret key in non-development envs ──
@@ -1311,6 +1367,9 @@ async def lifespan(app: FastAPI):
     # A custom-language AI translation job lives in this process only: one
     # still marked running after a restart was cut off.
     await _mark_interrupted_translation_jobs()
+
+    # An Automations run lives in this process only: one still running was cut off.
+    await _mark_interrupted_automation_runs()
 
     # Auto-configure bundled Ollama AI when AI_AUTO_CONFIGURE=true
     ollama_task = None
@@ -1346,6 +1405,10 @@ async def lifespan(app: FastAPI):
     # Daily relation lifecycle sweep: a relation whose start or end date
     # arrives changes calculated fields and data-quality scores with no write.
     relation_sweep_task = asyncio.create_task(_relation_lifecycle_sweep_loop())
+
+    # Automations: events to the rule engine, and the scheduled scans.
+    automations_intake_task = asyncio.create_task(_automations_intake_loop())
+    automations_tick_task = asyncio.create_task(_automations_tick_loop())
 
     # Nightly run of the calculations switched to recalculate every night: a
     # formula that reads the date changes its result with no write.
@@ -1431,6 +1494,13 @@ async def lifespan(app: FastAPI):
         await relation_sweep_task
     except asyncio.CancelledError:  # NOSONAR
         pass
+    for automations_task in (automations_intake_task, automations_tick_task):
+        automations_task.cancel()
+    for automations_task in (automations_intake_task, automations_tick_task):
+        try:
+            await automations_task
+        except asyncio.CancelledError:  # NOSONAR
+            pass
     calculation_sweep_task.cancel()
     try:
         await calculation_sweep_task

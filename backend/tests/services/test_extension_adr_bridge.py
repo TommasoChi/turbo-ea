@@ -228,6 +228,26 @@ class TestCreateDraft:
         with pytest.raises(ExtensionDataError, match="namespaced"):
             await ExtensionDecisions(KEY).create_draft(title="Bag", attributes={"savings": 1})
 
+    async def test_bridge_still_refuses_automation_key(self, db, env):
+        load_registry(grants=["core.adr.write"])
+        with pytest.raises(ExtensionDataError, match="namespaced"):
+            await ExtensionDecisions(KEY).create_draft(
+                title="Bag", attributes={"automation": {"rule_id": "r", "fire_key": "k"}}
+            )
+
+    async def test_the_automation_marker_is_not_handed_to_an_extension(self, db, env):
+        load_registry(grants=["core.adr.write"])
+        bridge = ExtensionDecisions(KEY)
+        out = await bridge.create_draft(title="Bag", attributes={f"ext.{KEY}.scenario_id": "s1"})
+        row = (
+            await db.execute(
+                select(ArchitectureDecision).where(ArchitectureDecision.id == uuid.UUID(out.id))
+            )
+        ).scalar_one()
+        row.attributes = {**row.attributes, "automation": {"rule_id": "r", "ref": "k"}}
+        await db.flush()
+        assert (await bridge.get(out.id)).attributes == {f"ext.{KEY}.scenario_id": "s1"}
+
     async def test_blank_title_refused(self, db, env):
         load_registry(grants=["core.adr.write"])
         with pytest.raises(ExtensionDataError, match="title"):

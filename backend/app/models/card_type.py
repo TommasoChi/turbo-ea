@@ -26,7 +26,7 @@ class CardType(Base, UUIDMixin, TimestampMixin):
     # upload only — never the serving endpoint, so switching it off hides logos
     # without destroying them.
     allow_card_logo: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Approval policy is independent of the scoring weights (migration 227).
+    # Approval policy is independent of the scoring weights (migration 228).
     approval_requires_fields: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )

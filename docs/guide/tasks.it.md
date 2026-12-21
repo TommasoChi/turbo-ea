@@ -17,6 +17,7 @@ I todo sono attività assegnate a voi o da voi create. Possono essere collegati 
 - **ADR** / **SoAW** — Richieste di firma su decisioni di architettura e Statements of Architecture Work
 - **Approvazione processo** — Revisioni dei flussi di processo in attesa della vostra verifica (BPM)
 - **Estensione** — Creata da un'estensione installata
+- **Automazione** — Creato da una [regola di automazione](../admin/automations.md)
 - **Manuale** — Creata a mano, su una card o autonoma
 
 Ogni riga porta inoltre un'icona di origine e una striscia di accento codificate per colore, così le liste miste si leggono a colpo d'occhio. Un'attività che un'estensione connettore ha replicato in un tracker esterno (Jira, GitLab, …) mantiene la sua origine reale e mostra il riferimento esterno (ad es. *KAN-6*) come piccolo link — la replica è solo di riferimento e l'attività si completa sempre in Turbo EA. Per il connettore Jira si veda Jira Todo Sync.

@@ -91,6 +91,15 @@ def test_the_kinds_are_the_vocabulary():
         "dashboard_widget.removed",
         "locale.enabled",
         "locale.disabled",
+        "automation.trigger_changed",
+        "automation.condition_added",
+        "automation.condition_removed",
+        "automation.condition_changed",
+        "automation.action_added",
+        "automation.action_removed",
+        "automation.action_changed",
+        "automation.actions_reordered",
+        "automation.option_changed",
         "image.replaced",
         "image.removed",
         "user.changed",
@@ -1445,3 +1454,354 @@ def test_portal_filter_items_label_each_side_with_its_own_roles():
         new_stakeholder_role_labels={},
     )
     assert item["new"] == ["lead: u1", "owner: u1"]
+
+
+# ── Automations rules ─────────────────────────────────────────────────────
+
+_RULE_LABELS = {"attributes.notes": "Notes"}
+_CODES = frozenset(
+    {
+        "card.created",
+        "schedule",
+        "relation.created",
+        "relation.deleted",
+        "set_field",
+        "stop",
+        "link_relation",
+        "assign_stakeholder",
+        "lifecycle.phase",
+        "name",
+        "description",
+    }
+)
+
+
+def _rule(trigger=None, members=None, actions=None, options=None, mode="all"):
+    return {
+        "trigger": trigger or {"kind": "card.created"},
+        "conditions": {"mode": mode, "members": members or []},
+        "actions": actions or [{"kind": "stop"}],
+        "options": options or {"once_per_subject": True, "reconcile": True},
+    }
+
+
+def _rule_items(before, after, labels=None):
+    return ac.automation_rule_items(before, after, labels or _RULE_LABELS, _CODES)
+
+
+def test_the_automation_kinds_are_declared():
+    assert {
+        "automation.trigger_changed",
+        "automation.condition_added",
+        "automation.condition_removed",
+        "automation.condition_changed",
+        "automation.action_added",
+        "automation.action_removed",
+        "automation.action_changed",
+        "automation.actions_reordered",
+        "automation.option_changed",
+    } <= AUDIT_ITEM_KINDS
+
+
+def test_an_unchanged_rule_has_no_items():
+    assert _rule_items(_rule(), _rule()) == []
+    assert _rule_items({}, {}) == []
+
+
+def test_automation_trigger_changed_names_the_two_kinds_only():
+    items = _rule_items(
+        _rule(trigger={"kind": "card.created"}),
+        _rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}),
+    )
+    assert items == [
+        {"kind": "automation.trigger_changed", "old_kind": "card.created", "new_kind": "schedule"}
+    ]
+
+
+def test_a_cron_only_change_keeps_the_same_kind_on_both_sides():
+    items = _rule_items(
+        _rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}),
+        _rule(trigger={"kind": "schedule", "cron": "0 4 * * *"}),
+    )
+    assert items == [
+        {"kind": "automation.trigger_changed", "old_kind": "schedule", "new_kind": "schedule"}
+    ]
+
+
+def test_a_relation_type_change_of_the_trigger_is_a_trigger_change():
+    items = _rule_items(
+        _rule(trigger={"kind": "relation.created", "relation_type": "a_to_b"}),
+        _rule(trigger={"kind": "relation.created", "relation_type": "a_to_c"}),
+    )
+    assert items == [
+        {
+            "kind": "automation.trigger_changed",
+            "old_kind": "relation.created",
+            "new_kind": "relation.created",
+        }
+    ]
+
+
+def test_automation_condition_added_and_removed_name_the_field_only():
+    row = {"field": "attributes.notes", "op": "is", "value": "x"}
+    assert _rule_items(_rule(), _rule(members=[row])) == [
+        {"kind": "automation.condition_added", "field": "Notes"}
+    ]
+    assert _rule_items(_rule(members=[row]), _rule()) == [
+        {"kind": "automation.condition_removed", "field": "Notes"}
+    ]
+
+
+def test_automation_condition_changed_pairs_the_same_field_without_values():
+    before = _rule(members=[{"field": "attributes.notes", "op": "is", "value": "x"}])
+    after = _rule(members=[{"field": "attributes.notes", "op": "contains", "value": "y"}])
+    assert _rule_items(before, after) == [
+        {"kind": "automation.condition_changed", "field": "Notes"}
+    ]
+
+
+def test_a_built_in_field_travels_as_its_code():
+    row = {"field": "lifecycle.phase", "op": "is", "value": "active"}
+    assert _rule_items(_rule(), _rule(members=[row])) == [
+        {"kind": "automation.condition_added", "field_code": "lifecycle.phase"}
+    ]
+
+
+def test_a_change_prefixed_field_is_labelled_without_its_prefix():
+    row = {"field": "change.attributes.notes", "op": "changed_to", "value": "x"}
+    assert _rule_items(_rule(), _rule(members=[row])) == [
+        {"kind": "automation.condition_added", "field": "Notes"}
+    ]
+
+
+def test_a_root_mode_change_is_a_condition_change_on_that_field():
+    row = {"field": "name", "op": "is_empty"}
+    items = _rule_items(_rule(members=[row], mode="all"), _rule(members=[row], mode="any"))
+    assert items == [{"kind": "automation.condition_changed", "field_code": "name"}]
+
+
+def test_several_changed_conditions_on_one_field_give_one_item_each():
+    before = _rule(
+        members=[
+            {"field": "name", "op": "is", "value": "a"},
+            {"field": "name", "op": "is", "value": "b"},
+        ]
+    )
+    after = _rule(
+        members=[
+            {"field": "name", "op": "is", "value": "c"},
+            {"field": "name", "op": "is", "value": "d"},
+        ]
+    )
+    assert (
+        _rule_items(before, after)
+        == [{"kind": "automation.condition_changed", "field_code": "name"}] * 2
+    )
+
+
+def test_automation_action_added_and_removed_name_the_action_only():
+    action = {"kind": "set_field", "field": "notes", "value": "seen"}
+    stop = {"kind": "stop"}
+    assert _rule_items(_rule(actions=[stop]), _rule(actions=[stop, action])) == [
+        {"kind": "automation.action_added", "action": "set_field"}
+    ]
+    assert _rule_items(_rule(actions=[action]), _rule(actions=[stop])) == [
+        {"kind": "automation.action_added", "action": "stop"},
+        {"kind": "automation.action_removed", "action": "set_field"},
+    ]
+
+
+def test_an_action_whose_parameters_changed_is_named_by_its_kind_only():
+    before = _rule(actions=[{"kind": "set_field", "field": "notes", "value": "a"}])
+    after = _rule(actions=[{"kind": "set_field", "field": "notes", "value": "b"}])
+    assert _rule_items(before, after) == [
+        {"kind": "automation.action_changed", "action": "set_field"}
+    ]
+
+
+def test_automation_option_changed():
+    items = _rule_items(
+        _rule(options={"once_per_subject": True, "reconcile": True}),
+        _rule(options={"once_per_subject": False, "reconcile": True}),
+    )
+    assert items == [
+        {
+            "kind": "automation.option_changed",
+            "option": "once_per_subject",
+            "old": True,
+            "new": False,
+        }
+    ]
+
+
+def test_automation_rule_items_never_raise_on_malformed_input():
+    assert (
+        _rule_items({"actions": "x", "conditions": 3}, {"actions": [None, 4], "trigger": []}) == []
+    )
+    assert ac.automation_rule_items(None, None, {}, ()) == []
+
+
+def test_no_parameter_value_reaches_an_automation_item():
+    ada = "11111111-1111-1111-1111-111111111111"
+    assign = {
+        "kind": "assign_stakeholder",
+        "role": "owner",
+        "assignee": {"kind": "user", "user_id": ada},
+    }
+    link = {
+        "kind": "link_relation",
+        "relation_type": "app_to_secret",
+        "target": {"kind": "card", "card_id": "22222222-2222-2222-2222-222222222222"},
+    }
+    row = {"field": "attributes.notes", "op": "is", "value": "secret-text"}
+    items = _rule_items(_rule(), _rule(members=[row], actions=[assign, link]))
+    assert items
+    text = repr(items)
+    for leaked in (ada, "22222222", "secret-text", "owner", "app_to_secret"):
+        assert leaked not in text
+    for entry in items:
+        assert entry["kind"] in AUDIT_ITEM_KINDS
+        assert all(ac._is_flat(v) for v in entry.values())
+
+
+def test_reordering_actions_is_one_item_without_args():
+    stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
+    assert _rule_items(_rule(actions=[mark, stop]), _rule(actions=[stop, mark])) == [
+        {"kind": "automation.actions_reordered"}
+    ]
+    assert _rule_items(_rule(actions=[mark, stop]), _rule(actions=[mark, stop])) == []
+
+
+def test_reordering_a_changed_list_is_not_reported_as_a_reorder():
+    stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
+    items = _rule_items(_rule(actions=[mark, stop]), _rule(actions=[stop]))
+    assert [i["kind"] for i in items] == ["automation.action_removed"]
+
+
+def test_a_list_both_reordered_and_edited_reports_both():
+    stop = {"kind": "stop"}
+    before = _rule(actions=[{"kind": "set_field", "field": "notes", "value": "a"}, stop])
+    after = _rule(actions=[stop, {"kind": "set_field", "field": "notes", "value": "b"}])
+    assert _rule_items(before, after) == [
+        {"kind": "automation.action_changed", "action": "set_field"},
+        {"kind": "automation.actions_reordered"},
+    ]
+
+
+def test_an_added_action_in_front_is_not_a_reorder():
+    stop, mark = {"kind": "stop"}, {"kind": "set_field", "field": "notes", "value": "a"}
+    items = _rule_items(_rule(actions=[mark]), _rule(actions=[stop, mark]))
+    assert [i["kind"] for i in items] == ["automation.action_added"]
+
+
+def test_an_unknown_field_is_named_by_nothing():
+    rows = [
+        {"field": "attributes.nope", "op": "is_empty"},
+        {"field": "22222222-2222-2222-2222-222222222222", "op": "is_empty"},
+        {"field": "Jane Doe", "op": "is_empty"},
+        {"field": "stakeholders.ghost", "op": "has_nobody"},
+        {"field": "relations.ghost", "op": "has_none"},
+    ]
+    assert _rule_items(_rule(), _rule(members=rows)) == [
+        {"kind": "automation.condition_added"}
+    ] * len(rows)
+
+
+def test_a_known_code_is_kept_with_or_without_its_change_prefix():
+    rows = [{"field": "description", "op": "is_empty"}]
+    assert _rule_items(_rule(), _rule(members=rows)) == [
+        {"kind": "automation.condition_added", "field_code": "description"}
+    ]
+    rows = [{"field": "change.lifecycle.phase", "op": "changed_to", "value": "active"}]
+    assert _rule_items(_rule(), _rule(members=rows)) == [
+        {"kind": "automation.condition_added", "field_code": "change.lifecycle.phase"}
+    ]
+
+
+def test_an_unknown_action_kind_is_named_by_nothing():
+    assert _rule_items(_rule(), _rule(actions=[{"kind": "stop"}, {"kind": "Jane Doe"}])) == [
+        {"kind": "automation.action_added"}
+    ]
+
+
+def test_an_unknown_trigger_kind_is_left_out_on_its_side_only():
+    known, odd = {"kind": "card.created"}, {"kind": "22222222-2222-2222-2222-222222222222"}
+    assert _rule_items(_rule(trigger=known), _rule(trigger=odd)) == [
+        {"kind": "automation.trigger_changed", "old_kind": "card.created"}
+    ]
+    assert _rule_items(_rule(trigger=odd), _rule(trigger=known)) == [
+        {"kind": "automation.trigger_changed", "new_kind": "card.created"}
+    ]
+
+
+def test_an_unreleased_trigger_kind_is_left_out_like_an_unknown_one():
+    from app.services.automations import model
+
+    unreleased = next(iter(set(model.TRIGGER_KINDS) - model.RELEASED_TRIGGERS))
+    items = ac.automation_rule_items(
+        _rule(trigger={"kind": "card.created"}),
+        _rule(trigger={"kind": unreleased}),
+        _RULE_LABELS,
+        model.audit_codes(),
+    )
+    assert items == [{"kind": "automation.trigger_changed", "old_kind": "card.created"}]
+
+
+def _nest(*members, mode="any"):
+    return {"mode": mode, "members": list(members)}
+
+
+_NOTES = {"field": "attributes.notes", "op": "is_empty"}
+_NAME = {"field": "name", "op": "is_empty"}
+
+
+def test_conditions_in_nested_groups_are_added_removed_and_changed():
+    deep = _nest(_nest(_NOTES, mode="all"))
+    deeper = _nest(_nest(_NOTES, _NAME, mode="all"))
+    assert _rule_items(_rule(members=[deep]), _rule(members=[deeper])) == [
+        {"kind": "automation.condition_added", "field_code": "name"}
+    ]
+    assert _rule_items(_rule(members=[deeper]), _rule(members=[deep])) == [
+        {"kind": "automation.condition_removed", "field_code": "name"}
+    ]
+    edited = _nest(_nest({**_NOTES, "op": "is_not_empty"}, mode="all"))
+    assert _rule_items(_rule(members=[deep]), _rule(members=[edited])) == [
+        {"kind": "automation.condition_changed", "field": "Notes"}
+    ]
+
+
+def test_moving_a_condition_into_a_group_is_a_condition_change():
+    assert _rule_items(_rule(members=[_NOTES]), _rule(members=[_nest(_NOTES, mode="all")])) == [
+        {"kind": "automation.condition_changed", "field": "Notes"}
+    ]
+
+
+def test_moving_a_condition_between_groups_of_one_mode_is_a_condition_change():
+    before = _rule(members=[_nest(_NOTES), _nest(_NAME)])
+    after = _rule(members=[_nest(), _nest(_NAME, _NOTES)])
+    assert _rule_items(before, after) == [
+        {"kind": "automation.condition_changed", "field": "Notes"}
+    ]
+
+
+def test_the_order_of_conditions_inside_a_group_is_not_a_change():
+    assert _rule_items(_rule(members=[_NOTES, _NAME]), _rule(members=[_NAME, _NOTES])) == []
+    before, after = _rule(members=[_nest(_NOTES, _NAME)]), _rule(members=[_nest(_NAME, _NOTES)])
+    assert _rule_items(before, after) == []
+
+
+def test_two_actions_of_one_kind_pair_up_one_edited_one_untouched():
+    one = {"kind": "set_field", "field": "notes", "value": "a"}
+    two = {"kind": "set_field", "field": "notes", "value": "b"}
+    edited = {**two, "value": "c"}
+    assert _rule_items(_rule(actions=[one, two]), _rule(actions=[one, edited])) == [
+        {"kind": "automation.action_changed", "action": "set_field"}
+    ]
+
+
+def test_swapping_two_actions_of_one_kind_is_only_a_reorder():
+    one = {"kind": "set_field", "field": "notes", "value": "a"}
+    two = {"kind": "set_field", "field": "notes", "value": "b"}
+    assert _rule_items(_rule(actions=[one, two]), _rule(actions=[two, one])) == [
+        {"kind": "automation.actions_reordered"}
+    ]

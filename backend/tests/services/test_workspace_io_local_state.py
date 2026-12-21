@@ -523,6 +523,20 @@ def test_native_sync_authority_is_excluded_from_workspace_columns():
     assert not any(s.model.__tablename__ == "archimate_sync_submissions" for s in ENTITY_SECTIONS)
 
 
+def test_automations_tables_are_instance_local():
+    from app.services.workspace_io.schema import CONFIG_SECTIONS
+    from app.services.workspace_io.sections import ENTITY_SECTIONS
+
+    local = {
+        "automations_runs",
+        "automations_holds",
+        # rules gain their own section in a later release
+        "automations_rules",
+    }
+    assert not local & {s.model.__tablename__ for s in ENTITY_SECTIONS}
+    assert not local & {s.model.__tablename__ for s in CONFIG_SECTIONS}
+
+
 async def test_incoming_sync_authority_is_ignored_and_existing_flag_stays_local(db):
     from app.models.diagram import Diagram
 

@@ -378,7 +378,7 @@ describe("AppLayout — mobile drawer", () => {
 
 describe("AppLayout — user menu structure", () => {
   const head = ["Admin User", "admin@turboea.local", "—", "Notification Settings", "Dark Mode", "Language", "User Manual"];
-  const adminSection = ["—", "Admin", "Metamodel", "Users & Roles", "Surveys", "Extensions", "Settings"];
+  const adminSection = ["—", "Admin", "Metamodel", "Users & Roles", "Surveys", "Automations", "Extensions", "Settings"];
 
   it("gives an admin the catalogues, the admin section and 'View as role'", async () => {
     const user = userEvent.setup();

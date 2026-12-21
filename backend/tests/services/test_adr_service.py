@@ -910,6 +910,35 @@ class TestAuthorship:
         ) == ("ctx", "dec", "cons", "alt", author.id)
         assert (await self._created_event(db, dup.id)).user_id == author.id
 
+    async def test_duplicate_drops_automation_key(self, db):
+        original = await adr_service.create_decision(
+            db,
+            title="Rule made",
+            attributes={"automation": {"rule_id": "r", "fire_key": "k"}, "ext.foo.bar": 1},
+            publish=False,
+        )
+
+        dup = await adr_service.duplicate_decision(db, original, created_by=None)
+
+        assert dup.attributes == {"ext.foo.bar": 1}
+        assert "automation" in original.attributes
+
+    async def test_revise_drops_automation_key(self, db):
+        source = await adr_service.create_decision(
+            db,
+            title="Rule made",
+            attributes={"automation": {"rule_id": "r", "fire_key": "k"}, "ext.foo.bar": 1},
+            publish=False,
+        )
+        source.status = "signed"
+        await db.flush()
+
+        revision = await adr_service.create_revision(
+            db, source, created_by=None, register=await ds.load_register(db)
+        )
+
+        assert revision.attributes == {"ext.foo.bar": 1}
+
 
 class TestCopyCardLinks:
     async def test_returns_the_card_ids_in_id_order_whatever_the_insert_order(self, db, cards):

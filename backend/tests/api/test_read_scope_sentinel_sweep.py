@@ -25,7 +25,7 @@ for the restricted reader.
 from __future__ import annotations
 
 import re
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import delete, select
@@ -39,8 +39,12 @@ from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
 from app.models.turbolens import TurboLensVendorAnalysis
 from app.models.user_favorite import UserFavorite
+from app.services.automations import repository as automation_repository
 from app.services.fiscal_year import current_fiscal_year
 from app.services.permission_service import PermissionService
+from tests.api.automations_support import (  # noqa: F401 - the fixture the rule routes need
+    automation_rule_sessions,
+)
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -75,6 +79,11 @@ UNMAPPED_PARAMS = {
         "card 404 is covered by tests/api/test_card_costs_api.py::test_hidden_card_is_404"
     ),
     "install_id": "extension admin",
+    "job_id": (
+        "in-memory job, readable by its starter only; its result is scoped and scrubbed, covered "
+        "by test_automations_jobs.py::test_test_run_lists_only_readable_cards and "
+        "::test_job_of_another_user_is_404"
+    ),
     "mapping_id": "ServiceNow admin",
     "organization_id": (
         "BPM reverse lookup — no Organization seeded; its scope is covered by "
@@ -147,7 +156,7 @@ async def _latest_version(client, headers, kind: str, doc_id: str) -> str:
 
 
 @pytest.fixture
-async def world(db, client):
+async def world(db, client, rule_sessions):
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
     restricted_perms = {k: True for k in ALL_APP_PERMISSION_KEYS if not k.startswith("admin.")}
     await create_role(db, key="restricted", label="Restricted", permissions=restricted_perms)
@@ -270,6 +279,41 @@ async def world(db, client):
     resp = await client.post(f"/api/v1/favorites/{sentinel['id']}", headers=auth_headers(reader))
     assert resp.status_code in (200, 201), resp.text
 
+    # An automation rule that links the hidden Secret, and a run whose subject it is.
+    rule = await post(
+        "/api/v1/automations/rules",
+        {
+            "name": "Link the secret",
+            "subject_type": "Application",
+            "trigger": {"kind": "card.created"},
+            "actions": [
+                {
+                    "kind": "link_relation",
+                    "relation_type": "relAppToSecret",
+                    "target": {"kind": "card", "card_id": sentinel["id"]},
+                }
+            ],
+        },
+    )
+    execution_id = uuid4()
+    run_id = await automation_repository.open_run(
+        db,
+        rule_id=rule["id"],
+        execution_id=execution_id,
+        subject_id=sentinel["id"],
+        subject_type="Secret",
+        subject_name=SENTINEL,
+        trigger_kind="card.created",
+    )
+    await automation_repository.close_run(
+        db,
+        run_id,
+        state="done",
+        summary={"actions": [{"kind": "link_relation", "refs": [{"id": sentinel["id"]}]}]},
+        error=None,
+        batch_id=None,
+    )
+
     # A vendor analysis row is written by a background job, never by a route:
     # seed it directly so `/turbolens/vendors` carries the sentinel's name.
     db.add(
@@ -308,6 +352,8 @@ async def world(db, client):
             "kind": "adr",
             "image_id": image["id"],
             "code": "nl",
+            "rule_id": rule["id"],
+            "automation_run_id": str(run_id),
         },
         "sentinel_id": sentinel["id"],
         "provider_id": provider["id"],

@@ -33,8 +33,9 @@ logger = logging.getLogger("turboea.risk_service")
 #: ``risks.source_type`` values. ``manual`` is a person in the register,
 #: ``compliance`` a promoted scanner finding, ``extension`` a row filed by an
 #: installed extension through the SDK risks bridge (whose ``source_ref`` is
-#: prefixed with the extension key so two extensions can never collide).
-SOURCE_VALUES = ("manual", "compliance", "extension")
+#: prefixed with the extension key so two extensions can never collide),
+#: ``automation`` a risk an automation rule raised.
+SOURCE_VALUES = ("manual", "compliance", "extension", "automation")
 
 PROBABILITY_VALUES = ("very_high", "high", "medium", "low")
 IMPACT_VALUES = ("critical", "high", "medium", "low")
@@ -202,9 +203,13 @@ async def sync_owner_todo(
     *,
     actor_id: uuid.UUID | None,
     previous_owner: uuid.UUID | None,
+    deferred_notifications: list[dict] | None = None,
 ) -> None:
     """Mirror the PPM task pattern: keep a single ``is_system`` Todo on
     the current owner and fire a notification when the owner changes.
+    ``deferred_notifications`` collects the notice for the caller to deliver
+    after its commit (shape of ``card_write_service.update_card``), passing
+    ``actor_id`` to ``deliver_notification_batch``.
 
     * Owner assigned (new or changed) → create/update a Todo + notify.
     * Owner cleared → delete the existing system Todo. No notification.
@@ -253,20 +258,28 @@ async def sync_owner_todo(
     # assignment flows. notification_service whitelists "risk_assigned"
     # for the self-notify case.
     if risk.owner_id != previous_owner:
+        notice: dict[str, Any] = {
+            "title": f"Risk {risk.reference} assigned to you",
+            "message": risk.title[:200],
+            "link": link,
+            "data": {
+                "risk_id": str(risk.id),
+                "reference": risk.reference,
+                "level": risk.residual_level or risk.initial_level,
+            },
+        }
+        if deferred_notifications is not None:
+            deferred_notifications.append(
+                {"notif_type": "risk_assigned", "user_id": risk.owner_id, "card_id": None, **notice}
+            )
+            return
         try:
             await notification_service.create_notification(
                 db,
                 user_id=risk.owner_id,
                 notif_type="risk_assigned",
-                title=f"Risk {risk.reference} assigned to you",
-                message=risk.title[:200],
-                link=link,
-                data={
-                    "risk_id": str(risk.id),
-                    "reference": risk.reference,
-                    "level": risk.residual_level or risk.initial_level,
-                },
                 actor_id=actor_id,
+                **notice,
             )
         except Exception:  # noqa: BLE001
             logger.exception("Risk-assignment notification failed")
@@ -287,6 +300,7 @@ async def create_risk(
     source_ref: str | None = None,
     actor_id: uuid.UUID | None,
     event_extra: dict | None = None,
+    deferred_notifications: list[dict] | None = None,
 ) -> Risk:
     """The one writer behind ``POST /risks`` and the SDK risks bridge.
 
@@ -295,7 +309,10 @@ async def create_risk(
     and fans the ``risk.added`` event out to every linked card. Flushes,
     never commits — the caller owns the transaction. ``actor_id`` is the
     person performing the write, or ``None`` for an extension (then
-    ``created_by`` stays NULL and the events carry no user).
+    ``created_by`` stays NULL and the events carry no user). With
+    ``deferred_notifications`` the ``risk_assigned`` notice goes into that
+    list instead of being created here; the caller delivers it after its
+    commit, passing ``actor_id`` to ``deliver_notification_batch``.
     """
     risk = Risk(
         id=uuid.uuid4(),
@@ -319,7 +336,13 @@ async def create_risk(
     if card_ids:
         await link_cards(db, risk.id, list(card_ids))
 
-    await sync_owner_todo(db, risk, actor_id=actor_id, previous_owner=None)
+    await sync_owner_todo(
+        db,
+        risk,
+        actor_id=actor_id,
+        previous_owner=None,
+        deferred_notifications=deferred_notifications,
+    )
 
     linked = await linked_card_ids(db, risk.id)
     # ``created`` tells the rollback engine this batch raised the risk (its
@@ -582,9 +605,7 @@ async def risk_to_dict(
         # Migration 127 rewrites such rows; this guards anything it missed.
         # 'extension' is in the vocabulary (SDK 1.9 risks bridge) — it used
         # to be coerced too, so a risk an extension filed read as manual.
-        "source_type": risk.source_type
-        if risk.source_type in ("manual", "compliance", "extension")
-        else "manual",
+        "source_type": risk.source_type if risk.source_type in SOURCE_VALUES else "manual",
         "source_ref": risk.source_ref,
         "initial_probability": risk.initial_probability,
         "initial_impact": risk.initial_impact,
