@@ -1998,3 +1998,57 @@ async def test_search_cards_after_a_cursor_starts_behind_it_whatever_the_page(db
     )
     assert [c.name for c in rest.items] == ["C", "D"]
     assert rest.total == 4
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("offset", [-1, 0, 1, None])
+@pytest.mark.parametrize("active", [False, True])
+async def test_stakeholder_assignment_respects_account_eligibility(
+    db, env, monkeypatch, dry_run, offset, active
+):
+    from app.services import stakeholder_service
+
+    instant = datetime(2026, 12, 19, 12, tzinfo=UTC)
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instant
+
+    monkeypatch.setattr(stakeholder_service, "datetime", FrozenDatetime)
+    role = await create_stakeholder_role_def(db, key="owner", label="Owner")
+    role.is_required = True
+    card = await create_card(db)
+    user = await create_user(db, role="member")
+    user.is_active = active
+    user.access_expires_at = None if offset is None else instant + timedelta(seconds=offset)
+    await db.flush()
+    eligible = active and (offset is None or offset > 0)
+    async with gateway.batch(RULE, label="eligibility"):
+        if eligible:
+            await gateway.assign_stakeholder(str(card.id), str(user.id), "owner", dry_run=dry_run)
+        else:
+            with pytest.raises(gateway.Refused) as refused:
+                await gateway.assign_stakeholder(
+                    str(card.id), str(user.id), "owner", dry_run=dry_run
+                )
+            assert refused.value.code == ("inactive_user" if not active else "expired_user")
+    assignments = list(await db.scalars(select(Stakeholder)))
+    events = list(await db.scalars(select(Event).where(Event.event_type == "stakeholder.added")))
+    assert len(assignments) == len(events) == (1 if eligible and not dry_run else 0)
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_expired_required_holder_can_be_removed(db, env, dry_run):
+    role = await create_stakeholder_role_def(db, key="owner", label="Owner")
+    role.is_required = True
+    card = await create_card(db)
+    user = await create_user(db, role="member")
+    user.access_expires_at = datetime.now(UTC) - timedelta(days=1)
+    db.add(Stakeholder(card_id=card.id, user_id=user.id, role="owner"))
+    await db.flush()
+    async with gateway.batch(RULE, label="revoke expired holder"):
+        assert await gateway.remove_stakeholder(
+            str(card.id), str(user.id), "owner", dry_run=dry_run
+        )
+    assert len(list(await db.scalars(select(Stakeholder)))) == (1 if dry_run else 0)

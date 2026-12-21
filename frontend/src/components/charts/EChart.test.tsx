@@ -36,6 +36,8 @@ vi.mock("echarts/components", () => ({
   MarkAreaComponent: "MarkAreaComponent",
   AriaComponent: "AriaComponent",
   RadarComponent: "RadarComponent",
+  CalendarComponent: "CalendarComponent",
+  GeoComponent: "GeoComponent",
 }));
 vi.mock("echarts/renderers", () => ({ CanvasRenderer: "CanvasRenderer" }));
 
@@ -498,6 +500,7 @@ describe("EChart registration", () => {
       "SankeyChart",
       "ScatterChart",
       "RadarChart",
+      "GeoComponent",
       "GridComponent",
       "TooltipComponent",
       "LegendComponent",
@@ -507,6 +510,7 @@ describe("EChart registration", () => {
       "MarkAreaComponent",
       "AriaComponent",
       "RadarComponent",
+      "CalendarComponent",
       "CanvasRenderer",
     ]);
   });

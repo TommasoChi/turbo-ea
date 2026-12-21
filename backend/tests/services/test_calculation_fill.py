@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
+from uuid import UUID
 
 import pytest
 from sqlalchemy import event as sa_event
@@ -15,7 +17,8 @@ from app.models.mutation_batch import MutationBatch
 from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
 from app.services import calculation_fill as fill
-from app.services.calculation_engine import RunTally
+from app.services import data_quality
+from app.services.calculation_engine import RunTally, run_calculations_for_type
 from app.services.card_read_scope import CardReadScope
 from app.services.event_bus import event_bus, request_batch_id, request_origin
 from app.services.rollback_service import execute_rollback, plan_rollback
@@ -62,6 +65,148 @@ async def _events(db, card_id=None):
 async def _batches(db):
     q = select(MutationBatch).where(MutationBatch.tool_name == "Nightly calculation fill")
     return (await db.execute(q)).scalars().all()
+
+
+@pytest.fixture
+def score_batches(monkeypatch):
+    batches: list[list[UUID]] = []
+    rescore = data_quality.rescore_cards
+
+    async def record(db, ids):
+        batches.append(list(ids))
+        return await rescore(db, ids)
+
+    monkeypatch.setattr(data_quality, "rescore_cards", record)
+    return batches
+
+
+async def test_manual_changes_score_zero_and_clear_only_on_visible_active_cards(db, score_batches):
+    fields = [{"key": f"x{i}", "type": "number", "readonly": i == 7} for i in range(10)]
+    buckets = ("description", "lifecycle", "relations", "tags", "stakeholders")
+    await create_card_type(
+        db,
+        key="Initiative",
+        fields_schema=[{"section": "Main", "fields": fields}],
+        section_config={"__dataQuality": dict.fromkeys(buckets, 0)},
+    )
+    attrs = {f"x{i}": 1 for i in range(7)}
+    card = await create_card(
+        db, card_type="Initiative", attributes=attrs, data_quality=70, approval_status="APPROVED"
+    )
+    before = card.updated_at = datetime(2020, 1, 1, tzinfo=UTC)
+    hidden = await create_card(db, card_type="Initiative", subtype="hidden")
+    archived = await create_card(db, card_type="Initiative", status="ARCHIVED")
+    scope = CardReadScope(
+        role_key="restricted",
+        wildcard=False,
+        base_view=True,
+        denied_types=frozenset(),
+        allowed_types=frozenset(),
+        stakeholder_card_ids=frozenset(),
+        subtype_denials=(("Initiative", frozenset({"hidden"})),),
+    )
+    calc = _calc("x7", "0", only_when_empty=False)
+    db.add(calc)
+    await db.commit()
+
+    report = await run_calculations_for_type(db, "Initiative", scope=scope)
+    await db.refresh(card)
+    assert report["cards_processed"] == 1
+    assert card.attributes == {**attrs, "x7": 0}
+    assert card.data_quality == 80
+    assert (card.updated_at, card.approval_status) == (before, "APPROVED")
+
+    calc.formula = "None"
+    await run_calculations_for_type(db, "Initiative", scope=scope)
+    await db.refresh(card)
+    assert card.attributes == attrs
+    assert card.data_quality == 70
+    assert score_batches == [[card.id], [card.id]]
+    assert hidden.attributes == archived.attributes == {}
+
+
+async def test_manual_changes_batch_multiple_writes_but_skip_equal_and_failed(db, score_batches):
+    await create_card_type(db, key="Initiative", fields_schema=SCHEMA)
+    db.add_all(
+        [
+            _calc("Priority", '"low"', only_when_empty=False),
+            _calc("Other", '"x"', only_when_empty=False, order=1),
+            _calc("Error", "1 / 0", only_when_empty=False, order=2),
+        ]
+    )
+    changed = [await create_card(db, card_type="Initiative") for _ in range(2)]
+    equal = await create_card(
+        db,
+        card_type="Initiative",
+        attributes={"Priority": "low", "Other": "x"},
+        data_quality=17,
+        approval_status="APPROVED",
+    )
+    await db.commit()
+
+    report = await run_calculations_for_type(db, "Initiative")
+    assert report["calculations_failed"] == 3
+    assert report["calculations_succeeded"] == 6
+    (batch,) = score_batches
+    assert sorted(batch) == sorted(card.id for card in changed)
+    await db.refresh(equal)
+    assert (equal.data_quality, equal.approval_status) == (17, "APPROVED")
+
+    await run_calculations_for_type(db, "Initiative")
+    assert score_batches == [batch]
+
+
+@pytest.mark.parametrize("order,second_score", [(-1, True), (1, False)])
+async def test_manual_changes_after_fill_only_rescore_a_later_write(
+    db, env, score_batches, order, second_score
+):
+    # When Other runs first, Priority becomes available only on the ordinary pass.
+    db.add(_calc("Other", "data.Priority", only_when_empty=False, order=order))
+    card = await create_card(db, card_type="Initiative")
+    await db.commit()
+    tally = RunTally()
+    scope = CardReadScope.everything()
+    filled = await fill.fill_cards_of_type(
+        db, "Initiative", actor_id=None, tally=tally, scope=scope
+    )
+    assert filled == 1
+    fill_time = card.updated_at
+    assert card.data_quality == (25 if second_score else 50)
+
+    await run_calculations_for_type(db, "Initiative", tally=tally, scope=scope)
+    await db.refresh(card)
+    assert card.attributes == {"Priority": "low", "Other": "low"}
+    assert card.data_quality == 50
+    assert score_batches == ([[card.id]] if second_score else [])
+    assert card.updated_at == fill_time
+    assert len(await _events(db, card.id)) == 1
+
+
+async def test_manual_changes_rollback_values_and_scores_on_scoring_error(db, monkeypatch):
+    await create_card_type(db, key="Initiative", fields_schema=SCHEMA)
+    card = await create_card(db, card_type="Initiative")
+    db.add(_calc("Other", '"x"', only_when_empty=False))
+    await db.commit()
+    rescore = data_quality.rescore_cards
+
+    async def fail_after_scoring(db, ids):
+        with db.no_autoflush:
+            assert await db.scalar(select(Card.attributes).where(Card.id == card.id)) == {
+                "Other": "x"
+            }
+        await rescore(db, ids)
+        await db.flush()
+        assert await db.scalar(select(Card.data_quality).where(Card.id == card.id)) == 25
+        raise RuntimeError("scoring failed")
+
+    monkeypatch.setattr(data_quality, "rescore_cards", fail_after_scoring)
+    with pytest.raises(RuntimeError, match="scoring failed"):
+        async with db.begin():
+            await run_calculations_for_type(db, "Initiative")
+
+    await db.refresh(card)
+    assert card.attributes == {}
+    assert card.data_quality == 0
 
 
 async def test_fill_types_lists_active_fill_targets_only(db, env):

@@ -516,6 +516,8 @@ async def test_incompatible_stored_profile_is_one_conflict(db, changed):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
 
+    from app.models.archimate_viewpoint import ArchimateViewpoint
+
     actor = await create_user(db)
     await provision_native_transfer(db)
     diagram = await native_destination(db, actor)
@@ -529,6 +531,15 @@ async def test_incompatible_stored_profile_is_one_conflict(db, changed):
         )
 
     await conn.run_sync(corrupt_stored_profile)
+    db.add(
+        ArchimateViewpoint(
+            archimate_version="4.0",
+            key=diagram.viewpoint_key,
+            name="Transfer 4.0 viewpoint",
+            layer="business",
+        )
+    )
+    await db.flush()
     diagram.archimate_version = "4.0"
     await db.flush()
     current = await diff_bundle(db, source, actor)

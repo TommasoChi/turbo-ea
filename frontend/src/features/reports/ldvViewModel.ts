@@ -7,9 +7,12 @@
  * here, each testable on its own; the component keeps the rendering.
  */
 
+import { ARCHIMATE_ELEMENTS, fillForElement, type ArchimateElementId } from "@/features/archimate/drawio4/catalogue";
+import type { ArchimatePaintRole } from "@/lib/archimateNodeShapes";
 import type { CSSProperties } from "react";
 import { alpha } from "@mui/material/styles";
 import {
+  ARCHIMATE_STENCIL_STROKE,
   LIFECYCLE_PHASE_COLORS,
   SCREEN_INK,
   STATUS_COLORS,
@@ -507,4 +510,85 @@ export function paintOrder<E extends { id: string; data: { connectedToHovered?: 
     ];
   }
   return edges;
+}
+
+export const ARCHIMATE_STATE_DASH = "8 4";
+
+/** A stroke-dasharray that draws the outline solid, whatever the stencil says. */
+const ARCHIMATE_SOLID_DASH = "none";
+
+/** How an ArchiMate card's outline is stroked. */
+export interface ArchimateOutline {
+  stroke: string;
+  strokeWidth: number;
+  /**
+   * The outline's dash: `null` keeps the stencil's own (none on most
+   * elements, `3 3` on Grouping); a string replaces it —
+   * `ARCHIMATE_SOLID_DASH` or `ARCHIMATE_STATE_DASH`.
+   */
+  dash: string | null;
+}
+
+/**
+ * The outline of a card drawn as an ArchiMate element. It mirrors
+ * {@link cardBorder}: a changing card wears its change colour at 2px — solid
+ * when it is in the viewed date's landscape (arriving), the long state dash
+ * when it is not (planned, retired) — and a proposed card the state dash in
+ * ink. Anything else is the stencil as DrawIO draws it: 1px ink, its own dash.
+ */
+export function archimateOutline(
+  changeColor: string | null,
+  present: boolean,
+  proposed: boolean,
+): ArchimateOutline {
+  if (changeColor) {
+    return {
+      stroke: changeColor,
+      strokeWidth: 2,
+      dash: present ? ARCHIMATE_SOLID_DASH : ARCHIMATE_STATE_DASH,
+    };
+  }
+  if (proposed) {
+    return { stroke: ARCHIMATE_STENCIL_STROKE, strokeWidth: 2, dash: ARCHIMATE_STATE_DASH };
+  }
+  return { stroke: ARCHIMATE_STENCIL_STROKE, strokeWidth: 1, dash: null };
+}
+
+/**
+ * The colour a stencil primitive's paint role stands for on `element`: its
+ * layer's fill, the ink, or nothing. An element drawn without a fill
+ * (Grouping) has no layer fill to give, so `layer` reads as paper there.
+ */
+export function archimatePaint(role: ArchimatePaintRole, element: ArchimateElementId): string {
+  if (role === "ink") return ARCHIMATE_STENCIL_STROKE;
+  if (role === "none") return "none";
+  if (ARCHIMATE_ELEMENTS[element].noFill) return SCREEN_INK.paper;
+  return fillForElement(element) ?? SCREEN_INK.paper;
+}
+
+/**
+ * The outline's fill. An element drawn without a fill (Grouping) gets an
+ * opaque paper backdrop instead of none: on the canvas a card is a solid
+ * object — lines and the lane grid must not show through it — and its black
+ * ink must stay visible on the dark theme.
+ */
+export function archimateOutlineFill(role: ArchimatePaintRole, element: ArchimateElementId): string {
+  if (ARCHIMATE_ELEMENTS[element].noFill) return SCREEN_INK.paper;
+  return archimatePaint(role, element);
+}
+
+/**
+ * The offset that puts a stroke of `width` on whole device pixels at 100 %
+ * zoom: an odd width centred on a whole coordinate straddles two pixels and
+ * blurs, so it moves by half a pixel (DrawIO's own `translate(0.5,0.5)`); an
+ * even width already covers whole pixels.
+ */
+export function crispOffset(width: number): number {
+  return Math.round(width) % 2 === 1 ? 0.5 : 0;
+}
+
+export function isStencilCard(
+  node: { type?: string; data: Record<string, unknown> } | undefined,
+): boolean {
+  return node?.type === "ldvNode" && Boolean(node.data.archimateElement);
 }

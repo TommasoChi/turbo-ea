@@ -6,7 +6,11 @@ the instance, so most of these assert that nothing happens.
 
 from __future__ import annotations
 
-from sqlalchemy import select
+import asyncio
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.config import settings as app_config
 from app.models.app_settings import AppSettings
@@ -229,3 +233,63 @@ class TestReadWhatsNew:
 
         assert out["version"] == "99.99.99"
         assert out["notes"] == ""
+
+
+@pytest.mark.parametrize("first_job", ["rescore", "announce", "fresh"])
+async def test_concurrent_startup_preserves_both_markers(test_engine, monkeypatch, first_job):
+    from app.main import _DQ_RESCORE_FLAG, run_dq_rescore_once
+    from app.models.base import Base
+    from tests.conftest import create_card, create_card_type
+    from tests.services.legacy_archimate_schema import isolated_schema
+
+    monkeypatch.setattr(upgrade_announce, "APP_VERSION", "2.60.0")
+    async with isolated_schema(test_engine) as engine:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        async with sessions.begin() as db:
+            await _three_users(db)
+            await create_card_type(db)
+            await create_card(db, data_quality=88.8)
+            if first_job != "fresh":
+                await _settings(db, **{LAST_ANNOUNCED_KEY: "2.59.0", "currency": "EUR"})
+
+        async with sessions() as first, sessions() as second:
+            # Keep the second session's pre-upgrade identity alive across the lock wait.
+            cached = await second.get(AppSettings, "default")
+            assert (cached is None) == (first_job == "fresh")
+            first_pid = await first.scalar(select(func.pg_backend_pid()))
+            second_pid = await second.scalar(select(func.pg_backend_pid()))
+            if first_job == "announce":
+                assert await announce_upgrade_if_needed(first) == 3
+                await first.flush()
+            else:
+                assert await run_dq_rescore_once(first) == 1
+
+            async def announce():
+                notified = await announce_upgrade_if_needed(second)
+                await second.commit()
+                return notified
+
+            # Pause the first job before commit until PostgreSQL confirms the overlap.
+            async with asyncio.timeout(10), asyncio.TaskGroup() as group:
+                task = group.create_task(announce())
+                while first_pid not in await first.scalar(
+                    select(func.pg_blocking_pids(second_pid))
+                ):
+                    assert not task.done()
+                    await asyncio.sleep(0.01)
+                await first.commit()
+            assert task.result() == (3 if first_job == "rescore" else None)
+
+        async with sessions.begin() as db:
+            general = await _general(db)
+            assert general[LAST_ANNOUNCED_KEY] == "2.60.0"
+            if first_job != "fresh":
+                assert general[ANNOUNCED_FROM_KEY] == "2.59.0"
+                assert general["currency"] == "EUR"
+            if first_job != "announce":
+                assert general[_DQ_RESCORE_FLAG] is True
+                assert await run_dq_rescore_once(db) is None
+            assert await announce_upgrade_if_needed(db) is None
+            assert len(await _notifications(db)) == (0 if first_job == "fresh" else 3)

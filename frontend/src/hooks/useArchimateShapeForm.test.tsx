@@ -49,40 +49,79 @@ describe("useArchimateShapeForm", () => {
       Promise.resolve(path.includes("enterprise-objects") ? objects : scopes),
     );
   });
-  it("hides native options and choices in preview and revalidates before accepting late reads", async () => {
-    let finish!: (value: EnterpriseObject[]) => void;
-    vi.mocked(api.get).mockImplementation((path) => path.includes("enterprise-objects") ? new Promise((resolve) => { finish = resolve; }) : Promise.resolve(scopes));
-    const hook = renderHook(({ version }: { version: "3.2" | "4.0" }) => useArchimateShapeForm("ITComponent", null, true, version), { wrapper, initialProps: { version: "3.2" } });
-    hook.rerender({ version: "4.0" });
-    expect(hook.result.current.options).toEqual([]);
-    expect(hook.result.current.choice).toBeUndefined();
-    const count = vi.mocked(api.get).mock.calls.length;
-    await act(async () => finish(objects));
-    expect(hook.result.current.options).toEqual([]);
-    expect(vi.mocked(api.get).mock.calls).toHaveLength(count);
-    vi.mocked(api.get).mockImplementation((path) => Promise.resolve(path.includes("enterprise-objects") ? objects.slice(0, 1) : scopes));
-    hook.rerender({ version: "3.2" });
-    await waitFor(() => expect(hook.result.current.ready).toBe(true));
-    expect(hook.result.current.options.map((o) => o.key)).toEqual(["Device"]);
-    act(() => hook.result.current.onChange(null));
-    expect(hook.result.current.dirty).toBe(true);
-    expect(hook.result.current.choice?.archimate_version).toBe("3.2");
-  });
-  it.each(["module", "permission"])("drops hidden drafts immediately after losing %s eligibility", async (lost) => {
-    const hook = renderHook(() => useArchimateShapeForm("ITComponent", null, true), { wrapper });
-    await waitFor(() => expect(hook.result.current.ready).toBe(true));
-    act(() => hook.result.current.onChange("Device"));
-    expect(hook.result.current.dirty).toBe(true);
-    if (lost === "module") eligibility.module = false;
-    else user = makeUser({ role: "member", permissions: {} });
-    hook.rerender();
+  it.each([null, "Hardware"])("writes only Draw.io fields with Studio disabled for %s", (subtype) => {
+    eligibility.module = false;
+    vi.mocked(api.get).mockClear();
+    const hook = renderHook(() => useArchimateShapeForm("ITComponent", subtype, true, "device"), { wrapper });
+    expect(hook.result.current.drawVisible).toBe(true);
     expect(hook.result.current.visible).toBe(false);
-    expect(hook.result.current.ready).toBe(false);
-    expect(hook.result.current.options).toEqual([]);
+    act(() => hook.result.current.drawChange("node"));
+    act(() => hook.result.current.onChange("Device"));
+    expect(hook.result.current.drawFields).toEqual({ archimate_element: "node" });
+    expect(hook.result.current.mappingFields()).toEqual({ expected_mappings: {
+      "4.0": { [subtype === null ? "type" : "subtype:" + subtype]: { archimate_element: "device" } },
+    } });
     expect(hook.result.current.choice).toBeUndefined();
-    expect(hook.result.current.dirty).toBe(false);
-    if (lost === "permission") expect(hook.result.current.canEdit).toBe(false);
+    expect(api.get).not.toHaveBeenCalled();
   });
+  it.each(["permission", "inactive"])("blocks Draw.io writes without %s", (gate) => {
+    eligibility.module = false;
+    if (gate === "permission") user = makeUser({ role: "member", permissions: {} });
+    const hook = renderHook(() => useArchimateShapeForm("ITComponent", null, gate !== "inactive", "device"), { wrapper });
+    act(() => hook.result.current.drawChange("node"));
+    expect(hook.result.current.drawFields).toEqual({});
+    expect(hook.result.current.mappingFields()).toEqual({});
+  });
+  it("keeps both drafts independent of late reads and freezes the original element", async () => {
+    let finish!: (value: EnterpriseObject[]) => void;
+    vi.mocked(api.get).mockImplementation((path) =>
+      path.includes("enterprise-objects")
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : Promise.resolve(scopes),
+    );
+    const hook = renderHook(
+      ({ element }) => useArchimateShapeForm("ITComponent", null, true, element),
+      { wrapper, initialProps: { element: "device" } },
+    );
+    act(() => hook.result.current.drawChange("node"));
+    const count = vi.mocked(api.get).mock.calls.length;
+    expect(hook.result.current.choice).toBeUndefined();
+    await act(async () => finish(objects));
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    act(() => hook.result.current.onChange(null));
+    hook.rerender({ element: "goal" });
+    expect(hook.result.current.drawValue).toBe("node");
+    expect(vi.mocked(api.get).mock.calls).toHaveLength(count);
+    expect(hook.result.current.mappingFields().expected_mappings).toEqual({
+      "3.2": { type: { default_mapping_id: "node" } },
+      "4.0": { type: { archimate_element: "device" } },
+    });
+    act(() => hook.result.current.reset());
+    expect(hook.result.current.drawValue).toBe("goal");
+    expect(hook.result.current.choice).toBeUndefined();
+  });
+  it.each(["module", "permission"])(
+    "drops hidden drafts immediately after losing %s eligibility",
+    async (lost) => {
+      const hook = renderHook(() => useArchimateShapeForm("ITComponent", null, true), { wrapper });
+      await waitFor(() => expect(hook.result.current.ready).toBe(true));
+      act(() => hook.result.current.onChange("Device"));
+      expect(hook.result.current.dirty).toBe(true);
+      act(() => hook.result.current.drawChange("node"));
+      if (lost === "module") eligibility.module = false;
+      else user = makeUser({ role: "member", permissions: {} });
+      hook.rerender();
+      expect(hook.result.current.visible).toBe(false);
+      expect(hook.result.current.ready).toBe(false);
+      expect(hook.result.current.options).toEqual([]);
+      expect(hook.result.current.choice).toBeUndefined();
+      expect(hook.result.current.dirty).toBe(false);
+      expect(hook.result.current.drawFields).toEqual({});
+      if (lost === "permission") expect(hook.result.current.canEdit).toBe(false);
+    },
+  );
   it("keeps inherited effective shape separate from the null exact comparison and creates an explicit override", async () => {
     const hook = renderHook(() => useArchimateShapeForm("ITComponent", "Hardware", true), {
       wrapper,

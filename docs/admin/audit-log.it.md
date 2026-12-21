@@ -24,7 +24,7 @@ La sotto-scheda **Modifiche** è il registro dei batch di modifiche. Ogni scritt
 | **Strumento IA** | Un assistente IA collegato tramite il [server MCP](mcp.md) |
 | **Estensione** | Un'[estensione](extensions.md) installata, registrata come batch `ext:<key>` |
 
-Fate clic su un batch per aprirne il pannello: le differenze per evento mostrano il valore precedente e quello nuovo di ogni campo, e **Rollback** annulla le scritture su schede, relazioni, rischi, ruoli di stakeholder, tag e bozze di decisione che ha effettuato, ed elimina un diagramma che ha creato (a meno che il diagramma non sia stato nel frattempo pubblicato). Una relazione eliminata dal batch viene ripristinata con i suoi attributi, la descrizione e le date; una eliminata prima della versione 2.231.0, in blocco (importazione da foglio di calcolo, assistente IA) o da un sondaggio viene elencata come non reversibile. Anche le modifiche e le eliminazioni dei diagrammi sono elencate, ma non possono essere annullate: il canvas precedente non viene conservato. Un evento di diagramma registra quali collegamenti alle schede sono cambiati e le dimensioni del canvas, mai il disegno in sé.
+Fate clic su un batch per aprirne il pannello: le differenze per evento mostrano il valore precedente e quello nuovo di ogni campo, e **Rollback** annulla le scritture su schede, relazioni, rischi, ruoli di stakeholder, tag e bozze di decisione che ha effettuato, ed elimina un diagramma che ha creato (a meno che il diagramma non sia stato nel frattempo pubblicato). Una relazione eliminata dal batch viene ripristinata con i suoi attributi, la descrizione e le date; una eliminata prima della versione 2.231.0, in blocco (importazione da foglio di calcolo, assistente IA) o da un sondaggio viene elencata come non reversibile. Anche le modifiche e le eliminazioni dei diagrammi sono elencate, ma non possono essere annullate da qui. Una versione precedente di un diagramma Draw.io può essere ripristinata dalla [cronologia delle versioni](../guide/diagrams.md#version-history); un diagramma eliminato non può essere ricostruito. Un evento di diagramma registra quali collegamenti alle schede sono cambiati e le dimensioni del canvas, mai il disegno in sé.
 
 Ogni chiamata che uno strumento IA effettua tramite il server MCP è qui un batch, comprese le sue **esecuzioni di prova**: un'anteprima appare come batch *Esecuzione di prova*, così potete vedere sia ciò che un agente ha proposto sia ciò che ha confermato.
 
@@ -61,7 +61,7 @@ La sotto-scheda **Sicurezza e amministrazione** elenca una voce per ogni azione 
 | **Origine** | Da dove proveniva la richiesta: web, API, strumento IA, estensione, ops o sistema |
 | **Ruolo assunto** | Quando un amministratore stava visualizzando l'app come un altro ruolo, quel ruolo. L'attore resta l'amministratore reale |
 
-Le colonne si possono mostrare, nascondere, riordinare e bloccare come in qualsiasi altra tabella di dati; **Quando** e **Azione** sono sempre visibili.
+Le colonne si possono mostrare, nascondere, riordinare, bloccare e ridimensionare come in qualsiasi altra tabella di dati; **Quando** e **Azione** sono sempre visibili. Una colonna mantiene la larghezza che le viene data, **Ripristina** → **Reimposta larghezze** nella scheda **Colonne** della barra laterale riporta ogni colonna alla larghezza predefinita, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
 
 ### Filtri
 
@@ -131,6 +131,7 @@ Il pannello non offre azioni. Le voci non possono essere modificate né eliminat
 | `no_subject` | Il provider di identità non ha restituito alcun identificativo del soggetto |
 | `local_account` | Un account locale con password usa già quell'e-mail |
 | `no_account` | Non esiste alcun account e gli account non vengono creati automaticamente |
+| `default_role_unavailable` | Non è disponibile alcun ruolo idoneo per l’assegnazione automatica. Controllate il ruolo predefinito e Viewer nelle impostazioni dei ruoli. |
 | `exchange_failed` | Il provider di identità non ha completato l'accesso |
 | `unauthenticated` | Il proxy inverso non ha autenticato la richiesta |
 | `identity_rejected` | L'identità inoltrata è stata rifiutata (dominio o e-mail non verificata) |

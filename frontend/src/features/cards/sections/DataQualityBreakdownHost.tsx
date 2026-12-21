@@ -15,6 +15,7 @@ import {
   DataQualityBreakdownCloseButton,
   DataQualityBreakdownPanel,
 } from "./DataQualityBreakdownPanel";
+import { breakdownScore } from "./dataQualityFactors";
 import { useDataQualityBreakdown } from "./useDataQualityBreakdown";
 
 export function DataQualityBreakdownHost({
@@ -76,7 +77,7 @@ function BreakdownDrawer({
 }) {
   const { t } = useTranslation(["cards", "common"]);
   const breakdown = useDataQualityBreakdown(cardId, true, value, revision);
-  const v = Math.max(0, Math.min(100, Math.round(value)));
+  const v = breakdownScore(breakdown.data, value);
 
   return (
     <Drawer
@@ -88,7 +89,7 @@ function BreakdownDrawer({
     >
       <Box role="region" aria-label={t("utils.dataQuality", { value: v })} sx={{ p: 2 }}>
         <DataQualityBreakdownContent
-          value={v}
+          value={value}
           cardType={cardType}
           breakdown={breakdown}
           onJump={

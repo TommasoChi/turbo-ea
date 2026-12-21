@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from turbo_ea_mcp import server
@@ -59,6 +60,16 @@ class TestTransitionCardLifecycleDryRun:
         with (
             patch.object(server.TurboEAClient, "post", post),
             patch.object(server.TurboEAClient, "patch", patch_),
+            patch.object(
+                server.TurboEAClient,
+                "get",
+                AsyncMock(
+                    side_effect=[
+                        {"id": "c1", "approval_actions": ["approve"]},
+                        {"can_approve": True, "code": None, "blockers": {}},
+                    ]
+                ),
+            ),
         ):
             out = await server.transition_card_lifecycle(card_id="c1", target="approve")
         patch_.assert_not_called()
@@ -73,6 +84,7 @@ class TestTransitionCardLifecycleDryRun:
                 "target": "approve",
                 "family": "approval",
                 "effective_date": None,
+                "gate_checked": True,
             },
             "batch_id": "B-1",
         }
@@ -88,7 +100,14 @@ class TestTransitionCardLifecycleDryRun:
     @pytest.mark.asyncio
     async def test_commit_writes_inside_a_real_batch(self, fake_token):
         post, calls = _backend({"ok": True})
-        with patch.object(server.TurboEAClient, "post", post):
+        with (
+            patch.object(server.TurboEAClient, "post", post),
+            patch.object(
+                server.TurboEAClient,
+                "get",
+                AsyncMock(return_value={"id": "c1", "approval_actions": ["approve"]}),
+            ),
+        ):
             out = await server.transition_card_lifecycle(
                 card_id="c1", target="approve", dry_run=False
             )
@@ -100,27 +119,39 @@ class TestTransitionCardLifecycleDryRun:
         assert _parse(out) == {"ok": True, "batch_id": "B-1"}
 
     @pytest.mark.asyncio
-    async def test_a_denied_commit_is_pending_and_closes_its_batch(self, fake_token):
+    async def test_a_denied_commit_is_refused_and_closes_its_batch(self, fake_token):
         async def post(path, json=None):
             if path.startswith("/mutation-batches"):
                 return {"id": "B-1"}
-            raise RuntimeError("HTTP 403 Forbidden")
+            request = httpx.Request("POST", "http://backend/cards/c1/approval-status")
+            response = httpx.Response(
+                403, json={"detail": "Not enough permissions"}, request=request
+            )
+            raise httpx.HTTPStatusError("HTTP 403 Forbidden", request=request, response=response)
 
         post_mock = AsyncMock(side_effect=post)
-        with patch.object(server.TurboEAClient, "post", post_mock):
+        with (
+            patch.object(server.TurboEAClient, "post", post_mock),
+            patch.object(
+                server.TurboEAClient,
+                "get",
+                AsyncMock(return_value={"id": "c1", "approval_actions": ["approve"]}),
+            ),
+        ):
             out = await server.transition_card_lifecycle(
                 card_id="c1", target="approve", dry_run=False
             )
         assert _parse(out) == {
-            "status": "pending",
-            "reason": "missing_permission",
-            "deep_link": "/cards/c1?tab=approval",
+            "error": "approval_forbidden",
+            "detail": {"code": "approval_permission_missing"},
+            "card_id": "c1",
             "target": "approve",
+            "dry_run": False,
             "batch_id": "B-1",
         }
         assert post_mock.call_args_list[-1].args[0] == "/mutation-batches/B-1/commit"
         assert post_mock.call_args_list[-1].kwargs["json"] == {
-            "summary": {"card_id": "c1", "target": "approve", "status": "pending"}
+            "summary": {"card_id": "c1", "target": "approve", "status": "refused"}
         }
 
 

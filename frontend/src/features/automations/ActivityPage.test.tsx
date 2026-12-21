@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useLocation, useNavigate } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -234,6 +234,44 @@ describe("ActivityPage", () => {
     await waitFor(() =>
       expect(JSON.parse(localStorage.getItem("turboea.automations.activity.prefs") ?? "null").frozen).toEqual(["rule"]),
     );
+  });
+
+  it("keeps a resized rule column alongside the existing freeze and order after reload", async () => {
+    const key = "turboea.automations.activity.prefs";
+    localStorage.setItem(key, JSON.stringify({ frozen: ["rule"], order: ["rule", "started"] }));
+    const { unmount } = renderPage();
+    await screen.findByTestId("ag-grid");
+
+    act(() => {
+      gridStub.fire("columnResized", {
+        source: "uiColumnResized",
+        finished: true,
+        columns: [{ getColId: () => "rule", getActualWidth: () => 315 }],
+      });
+    });
+    expect(gridStub.colDef("rule")).toMatchObject({ width: 315, flex: null });
+    unmount();
+
+    renderPage();
+    await screen.findByTestId("ag-grid");
+    expect(gridStub.colDefs()[0]).toMatchObject({ colId: "rule", pinned: "left", width: 315, flex: null });
+    expect(gridStub.colDef("card").flex).toBe(1);
+  });
+
+  it("ignores invalid widths and only applies a saved Audit Log width when permitted", async () => {
+    localStorage.setItem(
+      "turboea.automations.activity.prefs",
+      JSON.stringify({ columnWidths: { card: -1, audit: 210 } }),
+    );
+    const { unmount } = renderPage();
+    await screen.findByTestId("ag-grid");
+    expect(gridStub.colDef("card").flex).toBe(1);
+    expect(gridStub.colDef("audit")).toBeUndefined();
+    unmount();
+
+    renderPage("/admin/automations/activity", ["automations.view", "admin.events"]);
+    await screen.findByTestId("ag-grid");
+    expect(gridStub.colDef("audit").width).toBe(210);
   });
 
   it("still shows the grid when the saved column choices are unreadable", async () => {

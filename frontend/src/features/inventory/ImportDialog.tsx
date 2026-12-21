@@ -22,7 +22,7 @@ import { useCalculatedFields } from "@/hooks/useCalculatedFields";
 import { hasTypePermission } from "@/components/RequirePermission";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { STATUS_COLORS } from "@/theme/tokens";
-import type { Card, CardType, Relation, RelationType, TagGroup } from "@/types";
+import type { CardType, Relation, RelationType, TagGroup } from "@/types";
 
 import {
   executeMultiSheetImport,
@@ -162,9 +162,9 @@ export default function ImportDialog({
       // scoped by what the file contains — never from the grid, whose rows a
       // filter, search or view narrows (#1488). A failure stops here: an
       // empty set would report every existing card as new.
-      let referenceCards: Card[];
+      let references;
       try {
-        referenceCards = await loadImportReferenceCards(parsed, [...referenceTypes]);
+        references = await loadImportReferenceCards(parsed, [...referenceTypes]);
       } catch {
         if (isCurrent()) setParseError(t("import.referenceLoadFailed"));
         return;
@@ -214,7 +214,7 @@ export default function ImportDialog({
       );
       const rpt = await validateMultiSheet(
         parsed,
-        referenceCards,
+        references.cards,
         allTypes,
         relationTypes,
         existingRelations,
@@ -223,6 +223,7 @@ export default function ImportDialog({
         calculatedFields,
         users,
         stakeholderRolesByType,
+        references.withheldIds,
       );
       if (!isCurrent()) return;
       setReport(rpt);

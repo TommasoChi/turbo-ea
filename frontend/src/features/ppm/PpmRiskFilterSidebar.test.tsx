@@ -34,6 +34,7 @@ function renderSidebar(over: Partial<SidebarProps> = {}) {
     onToggleFrozen: vi.fn(),
     onColumnOrderChange: vi.fn(),
     onResetColumnOrder: vi.fn(),
+    onResetColumnWidths: vi.fn(),
   };
   const props = {
     filters: { ...EMPTY_RISK_FILTERS } as PpmRiskFilters,
@@ -47,6 +48,7 @@ function renderSidebar(over: Partial<SidebarProps> = {}) {
       { colId: "status", label: "Status" },
     ],
     columnOrder: ["risk", "status"],
+    hasCustomColumnWidths: false,
     ...spies,
     ...over,
   };
@@ -101,6 +103,45 @@ describe("rail", () => {
     const { user, onToggleCollapse } = renderSidebar();
     await user.click(screen.getByRole("button", { name: "Hide filters" }));
     expect(onToggleCollapse).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("permitted columns", () => {
+  it("test_risk_columns counts only columns permitted for each initiative", async () => {
+    const { user, update } = renderSidebar({ readOnly: true });
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    const counts = () => ({
+      visible: screen.getAllByRole("checkbox").filter((box) =>
+        box.getAttribute("aria-label") !== "Select all" && (box as HTMLInputElement).checked,
+      ).length,
+      total: document.querySelectorAll("[data-column-row]").length,
+    });
+    const reader = counts();
+    expect(screen.getByText("5 columns shown")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Actions" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId("change-dot")).toHaveLength(0);
+    update({ readOnly: false });
+    const editor = counts();
+    expect([reader.visible, reader.total, editor.visible, editor.total]).toEqual([5, 7, 6, 8]);
+  });
+
+  it("selects and resets only reader columns, ignoring legacy Actions", async () => {
+    const { user, update, onVisibleColumnsChange } = renderSidebar({ readOnly: true });
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    await user.click(screen.getByText("Select all"));
+    const permitted = RISK_GRID_COLUMN_IDS.filter((id) => id !== "actions");
+    expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(new Set(permitted));
+    update({ readOnly: true, visibleColumns: new Set(RISK_GRID_COLUMN_IDS) });
+    expect(screen.getByText("7 columns shown")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select all" })).toBeChecked();
+    await user.click(screen.getByTestId("columns-reset-menu-button"));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
+    expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(
+      new Set(DEFAULT_VISIBLE_RISK_COLUMNS.filter((id) => id !== "actions")),
+    );
+    update({ readOnly: true, visibleColumns: new Set(["risk", "actions"]) });
+    expect(screen.getByRole("checkbox", { name: "Select all" })).toHaveAttribute("data-indeterminate", "false");
   });
 });
 
@@ -280,6 +321,55 @@ describe("columns tab", () => {
     await r.user.click(screen.getByRole("tab", { name: "Columns" }));
     return r;
   }
+
+  const resetButton = () => screen.getByRole("button", { name: "restart_alt Reset" });
+
+  it("offers no Reset while neither the columns nor a width changed (#1514)", async () => {
+    await openColumns({ hasCustomColumnWidths: false });
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("shows Reset while only a width is customised; Reset columns is disabled", async () => {
+    const { user, onVisibleColumnsChange } = await openColumns({ hasCustomColumnWidths: true });
+    await user.click(resetButton());
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(columns);
+    expect(onVisibleColumnsChange).not.toHaveBeenCalled();
+  });
+
+  it("Reset widths drops the widths only", async () => {
+    const { user, onResetColumnWidths, onVisibleColumnsChange } = await openColumns({
+      hasCustomColumnWidths: true,
+      // Every column shown, so the columns' own reset is offered too.
+      visibleColumns: new Set(RISK_GRID_COLUMN_IDS),
+    });
+    const reset = resetButton();
+    // The caption row holds the count and this one Reset, as on main.
+    expect(reset.parentElement).toHaveTextContent(/columns shown/i);
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    await user.click(reset);
+    await user.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    expect(onVisibleColumnsChange).not.toHaveBeenCalled();
+  });
+
+  it("Reset columns puts back the default columns only", async () => {
+    const { user, onResetColumnWidths, onVisibleColumnsChange } = await openColumns({
+      hasCustomColumnWidths: false,
+      visibleColumns: new Set(RISK_GRID_COLUMN_IDS),
+    });
+    await user.click(resetButton());
+    expect(await screen.findByTestId("reset-column-widths")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Reset columns" }));
+    expect(onVisibleColumnsChange).toHaveBeenCalledTimes(1);
+    expect(onVisibleColumnsChange).toHaveBeenCalledWith(new Set(DEFAULT_VISIBLE_RISK_COLUMNS));
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
+  });
   const columnRow = (id: string) =>
     document.querySelector(`[data-column-row="${id}"]`) as HTMLElement;
 
@@ -344,6 +434,7 @@ describe("columns tab", () => {
     onVisibleColumnsChange.mockClear();
     // Reset goes back to the default set, not to every column.
     await user.click(screen.getByRole("button", { name: /Reset/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect([...onVisibleColumnsChange.mock.lastCall![0]]).toEqual([
       "risk",
       "risk_score",

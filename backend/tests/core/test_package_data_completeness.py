@@ -31,7 +31,7 @@ def _package_data() -> dict[str, list[str]]:
 
 
 def _data_files() -> set[Path]:
-    return {p for ext in ("*.json", "*.pack", "*.xml") for p in SERVICES_ROOT.rglob(ext)}
+    return {p for ext in ("*.json", "*.pack", "*.xml", "*.gz") for p in SERVICES_ROOT.rglob(ext)}
 
 
 def _covered_files(package_data: dict[str, list[str]]) -> set[Path]:

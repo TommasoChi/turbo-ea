@@ -19,7 +19,7 @@ describe("native LDV relationships", () => {
       [{ ...edge, data: { ...edge.data, crudUpdate: true, crudRead: false } }],
       [rt({ archimate_type: "Access", archimate_access: "Read", archimate_reversed: true })],
       {
-        notation: "archimate",
+        notation: "archimate-3.2",
         elements: new Map([
           ["a", "ApplicationComponent"],
           ["b", "DataObject"],
@@ -28,8 +28,8 @@ describe("native LDV relationships", () => {
     );
     expect(result.data?.archimate).toMatchObject({
       accessType: "Read",
-      sourceMarker: null,
-      targetMarker: "arrow-open",
+      sourceMarker: "arrow-open",
+      targetMarker: null,
     });
   });
   it("keeps disallowed native relationships as ordinary lines with a reason", () => {
@@ -37,7 +37,7 @@ describe("native LDV relationships", () => {
       [edge],
       [rt({ archimate_type: "Access", archimate_reversed: false })],
       {
-        notation: "archimate",
+        notation: "archimate-3.2",
         elements: new Map([
           ["a", "ApplicationComponent"],
           ["b", "ApplicationComponent"],
@@ -52,7 +52,7 @@ describe("native LDV relationships", () => {
   });
   it("reverses native markers exactly once without moving the routed endpoints", () => {
     const [result] = decorateArchimateEdges([edge], [rt()], {
-      notation: "archimate",
+      notation: "archimate-3.2",
       elements: new Map([
         ["a", "ApplicationComponent"],
         ["b", "ApplicationComponent"],
@@ -78,7 +78,7 @@ describe("native LDV relationships", () => {
       [e],
       [rt({ archimate_type: "Access", archimate_reversed: false, archimate_access: "crud" })],
       {
-        notation: "archimate",
+        notation: "archimate-3.2",
         elements: new Map([
           ["a", "ApplicationComponent"],
           ["b", "DataObject"],
@@ -89,7 +89,7 @@ describe("native LDV relationships", () => {
   });
   it("keeps invalid or unresolved endpoints as a labelled ordinary line", () => {
     const [result] = decorateArchimateEdges([edge], [rt()], {
-      notation: "archimate",
+      notation: "archimate-3.2",
       elements: new Map(),
     });
     expect(result.data?.archimate).toBeUndefined();
@@ -103,7 +103,7 @@ describe("native LDV relationships", () => {
     ).toBe(edge);
     const grouped = { ...edge, data: { ...edge.data, count: 2 } };
     expect(
-      decorateArchimateEdges([grouped], [rt()], { notation: "archimate", elements: new Map() })[0],
+      decorateArchimateEdges([grouped], [rt()], { notation: "archimate-3.2", elements: new Map() })[0],
     ).toBe(grouped);
   });
 });
@@ -117,7 +117,7 @@ describe("native edge fallback and tooltips", () => {
         data: { ...edge.data, description: "Consumes customer records" },
       };
       const [result] = decorateArchimateEdges([original], types, {
-        notation: "archimate",
+        notation: "archimate-3.2",
         elements: new Map(),
       });
       expect(result).toEqual({
@@ -132,7 +132,7 @@ describe("native edge fallback and tooltips", () => {
 
   it.each(["a", "b"])("keeps an ordinary edge when only endpoint %s resolves", (resolved) => {
     const [result] = decorateArchimateEdges([edge], [rt()], {
-      notation: "archimate",
+      notation: "archimate-3.2",
       elements: new Map([[resolved, "ApplicationComponent"]]),
     });
     expect(result.data).toEqual({ ...edge.data, archimateReason: "unresolved_endpoint" });
@@ -143,7 +143,7 @@ describe("native edge fallback and tooltips", () => {
     const hierarchy = { ...edge, data: { relType: HIERARCHY_EDGE_TYPE, relLabel: "contains" } };
     const foreign = { id: "foreign", source: "a", target: "b" };
     const results = decorateArchimateEdges([hierarchy, foreign], [rt()], {
-      notation: "archimate",
+      notation: "archimate-3.2",
       elements: new Map(),
     });
     expect(results[0]).toBe(hierarchy);
@@ -160,7 +160,7 @@ describe("native edge fallback and tooltips", () => {
       data: { ...edge.data, description: "Opposite row" },
     };
     const results = decorateArchimateEdges([source, reverse], [rt()], {
-      notation: "archimate",
+      notation: "archimate-3.2",
       elements: new Map([
         ["a", "ApplicationComponent"],
         ["b", "ApplicationComponent"],
@@ -188,4 +188,67 @@ describe("native edge fallback and tooltips", () => {
       "unmapped_relationship",
     );
   });
+});
+
+const nativeEnds = new Map([["a", "ApplicationComponent"], ["b", "DataObject"]]);
+function accessEdge(notation: "archimate-3.2" | "archimate-4.0", mode: string, mask = 0, inverse = true) {
+  const item = { ...edge, data: { ...edge.data, crudCreate: !!(mask & 1), crudRead: !!(mask & 2),
+    crudUpdate: !!(mask & 4), crudDelete: !!(mask & 8) } };
+  const [line] = decorateArchimateEdges([item], [rt({
+    archimate_type: "Access", archimate_access: mode, archimate_reversed: true,
+    archimate_relationship: "access", archimate_access_mode: mode, archimate_inverse: inverse,
+  })], { notation, elements: nativeEnds });
+  expect([line.source, line.target, line.id]).toEqual(["a", "b", "record-1"]);
+  return (line.data as LdvEdgeData).archimate!;
+}
+function markerSide(line: NonNullable<LdvEdgeData["archimate"]>) {
+  return line.sourceMarker ? (line.targetMarker ? "both" : "source") : line.targetMarker ? "target" : "none";
+}
+
+it("test_access_incoming", () => {
+  const sides = ["Read", "Write", "ReadWrite", "Access"].map(mode =>
+    markerSide(accessEdge("archimate-3.2", mode, 15)));
+  const reversedRead40 = markerSide(accessEdge("archimate-4.0", "Read", 1));
+  expect([...sides, reversedRead40]).toEqual(["source", "target", "both", "none", "target"]);
+});
+
+const expectedModes = [
+  "Access", "Write", "Read", "ReadWrite", "Write", "Write", "ReadWrite", "ReadWrite",
+  "Write", "Write", "ReadWrite", "ReadWrite", "Write", "Write", "ReadWrite", "ReadWrite",
+] as const;
+
+it.each([
+  ["archimate-3.2", true, "source", "target", "none", "2 3"],
+  ["archimate-3.2", false, "source", "target", "none", "2 3"],
+  ["archimate-4.0", true, "target", "source", "source", "1 4"],
+  ["archimate-4.0", false, "source", "target", "target", "1 4"],
+] as const)("checks all CRUD combinations and fixed precedence for %s / inverse %s",
+  (notation, inverse, Read, Write, Access, dash) => {
+    const byMode = { Read, Write, ReadWrite: "both", Access };
+    expectedModes.forEach((expected, mask) => {
+      for (const [mode, side] of [...Object.entries(byMode), ["crud", byMode[expected]]]) {
+        const line = accessEdge(notation, mode, mask, inverse);
+        expect(line.accessType).toBe(mode === "crud" ? expected : mode);
+        expect(markerSide(line)).toBe(side);
+        expect(line.dashArray).toBe(dash);
+      }
+    });
+  },
+);
+
+it.each([
+  ["flow", "forward", true, "target"],
+  ["flow", "reverse", false, "source"],
+  ["flow", "bidirectional", true, "both"],
+  ["flow", undefined, true, "source"],
+  ["association", "forward", true, "none"],
+  ["association-directed", undefined, true, "source"],
+] as const)("resolves 4.0 %s / %s / inverse %s without applying the 3.2 matrix", (relationship, flowDirection, inverse, side) => {
+  const [line] = decorateArchimateEdges([{ ...edge, data: { ...edge.data, flowDirection } }],
+    [rt({ archimate_relationship: relationship, archimate_inverse: inverse })],
+    { notation: "archimate-4.0", elements: new Map() });
+  const result = (line.data as LdvEdgeData).archimate!;
+  expect(markerSide(result)).toBe(side);
+  expect(result.reversed).toBe(flowDirection === "reverse" || (!flowDirection && inverse) || relationship === "association");
+  expect(line).not.toHaveProperty("markerEnd");
 });

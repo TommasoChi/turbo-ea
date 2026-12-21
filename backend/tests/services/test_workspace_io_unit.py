@@ -85,6 +85,10 @@ _INSTANCE_SETTINGS = {
     "extensionStoreCheck": {"knownKeys": ["a"]},
     "lastAnnouncedVersion": "2.238.0",
     "announcedFromVersion": "2.237.0",
+    "archimate4DefaultsApplied": True,
+    "approvalDefaultsApplied231": True,
+    "dataQualityCanonicalRescoreDoneV8": False,
+    "dataQualityCanonicalRescoreDoneV99": True,
 }
 
 
@@ -107,6 +111,8 @@ def test_the_instance_local_keys_are_exactly_these():
     from app.services.workspace_io.secrets import AI_PORTABLE_KEYS, INSTANCE_LOCAL_GENERAL_KEYS
 
     assert INSTANCE_LOCAL_GENERAL_KEYS == {
+        "archimate4DefaultsApplied",
+        "approvalDefaultsApplied231",
         "relationLifecycleSweptThrough",
         "calculationDailySweptThrough",
         "updateCheck",

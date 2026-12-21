@@ -72,3 +72,8 @@ describe("ldvEdgeStroke", () => {
     expect(ldvEdgeStroke("bogus" as never).strokeDasharray).toBe("5 3");
   });
 });
+
+it("keeps the Draw.io Access dots round and faded when planned", () => {
+  expect(ldvEdgeStroke("solid", { nativeLine: { dashArray: "1 4" }, relationState: "planned" }))
+    .toEqual({ strokeDasharray: "1 4", strokeLinecap: "round", strokeOpacity: 0.7 });
+});

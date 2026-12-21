@@ -31,6 +31,8 @@ import {
 } from "@/test/fixtures/metamodel";
 
 import TypeDetailDrawer from "./TypeDetailDrawer";
+import * as mappingDrafts from "./mappingDrafts";
+import { ApiError } from "@/api/client";
 import { invalidateCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { invalidateEnabledLocalesGlobal } from "@/hooks/useEnabledLocales";
 import { invalidateArchimateEnabled } from "@/hooks/useArchimateEnabled";
@@ -100,12 +102,6 @@ vi.mock("./DeleteTypeDialog", () => ({
         <button onClick={onClose}>stub-close-delete</button>
       </div>
     ) : null,
-}));
-
-vi.mock("./DataQualityPanel", () => ({
-  default: ({ cardType }: { cardType: CardType }) => (
-    <div data-testid="dq-panel" data-type={cardType.key} />
-  ),
 }));
 
 // The stub by default; `realRolePanel.on` swaps in the real panel (with the
@@ -315,6 +311,35 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     mockApi.on("get", "/metamodel/archimate-ldv/scopes?archimate_version=3.2", () => scopes);
     mockApi.on("patch", "/metamodel/types/Application", writeShape);
   });
+  it.each(["type", "new subtype", "subtype"])("saves only Draw.io configuration for %s with Studio disabled", async (tier) => {
+    invalidateArchimateEnabled(false);
+    const { user } = renderDrawer("Application", [mappedType]);
+    let area = within(await screen.findByRole("dialog"));
+    await area.findByRole("combobox", { name: "ArchiMate element" });
+    if (tier === "subtype") {
+      await user.click(screen.getByText("Hardware (Hardware)"));
+      area = within(await screen.findByRole("dialog", { name: /Subtype Template: Hardware$/ }));
+    } else if (tier === "new subtype") {
+      await user.click(screen.getByRole("button", { name: /Add Subtype$/ }));
+      area = within(screen.getByRole("group", { name: /Add Subtype$/ }));
+      await user.type(area.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "SaaS");
+      await user.type(area.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "saas");
+    }
+    expect(area.queryByRole("button", { name: "3.2" })).not.toBeInTheDocument();
+    const picker = area.getByRole("combobox", { name: "ArchiMate element" });
+    await user.type(picker, "Business Actor");
+    await user.click(await screen.findByRole("option", { name: "Business Actor" }));
+    await user.click(area.getByRole("button", { name: tier === "new subtype" ? "Add" : "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    const body = lastPatchBody();
+    if (tier === "type") expect(body).toHaveProperty("archimate_element", "business-actor");
+    else expect(body).toMatchObject({ subtypes: expect.arrayContaining([expect.objectContaining({
+      key: tier === "subtype" ? "Hardware" : "saas", archimate_element: "business-actor",
+    })]) });
+    expect(body).not.toHaveProperty("archimate_shape_choice");
+    expect(Object.keys(body.expected_mappings as Record<string, unknown>)).toEqual(["4.0"]);
+    expect(mockApi.callsOf("get").filter(({path}) => path.includes("enterprise-objects") || path.includes("archimate-ldv"))).toHaveLength(0);
+  });
   it("keeps parent and child previews independent and omits shape metadata on save", async () => {
     const result = renderDrawer("Application", [mappedType]);
     await screen.findByRole("combobox", { name: "ArchiMate shape" });
@@ -324,8 +349,8 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     expect(screen.queryByRole("combobox", { name: "ArchiMate shape" })).not.toBeInTheDocument();
     await result.user.click(screen.getByText("Hardware (Hardware)"));
     const child = within(await screen.findByRole("dialog", { name: /Subtype Template: Hardware$/ }));
-    expect(child.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
-    await result.user.click(child.getByRole("button", { name: "Back to 3.2" }));
+    expect(child.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
+    await result.user.click(child.getByRole("button", { name: "3.2" }));
     await child.findByRole("combobox", { name: "ArchiMate shape" });
     await result.user.click(child.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Subtype Template: Hardware$/ })).not.toBeInTheDocument());
@@ -334,7 +359,7 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
     expect(lastPatchBody()).not.toHaveProperty("archimate_shape_choice");
   });
-  it("reopens the same child from the current parent and seeds the add row independently", async () => {
+  it("opens each subtype at 3.2 independently of the parent", async () => {
     const result = renderDrawer("Application", [mappedType]);
     const parent = within(screen.getByRole("dialog"));
     const parentSelector = parent.getByRole("group", { name: "ArchiMate version" });
@@ -347,15 +372,15 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     await result.user.click(await parent.findByRole("button", { name: "4.0" }));
     await result.user.click(screen.getByText("Hardware (Hardware)"));
     child = within(await screen.findByRole("dialog", { name: /Subtype Template: Hardware$/ }));
-    expect(child.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+    expect(child.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
     await result.user.click(child.getByRole("button", { name: "Cancel" }));
     await result.user.click(await parent.findByRole("button", { name: /Add Subtype$/ }));
     const addRow = within(parent.getByRole("group", { name: /Add Subtype$/ }));
-    expect(addRow.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+    expect(addRow.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
     expect(within(parentSelector).getByRole("button", { name: "3.2" })).toBeEnabled();
     await result.user.click(within(parentSelector).getByRole("button", { name: "3.2" }));
-    expect(addRow.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
-    await result.user.click(addRow.getByRole("button", { name: "Back to 3.2" }));
+    expect(addRow.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
+    await result.user.click(addRow.getByRole("button", { name: "3.2" }));
     expect(within(parentSelector).getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
   });
   it("locks inline and template selectors and openers during a deferred header save", async () => {
@@ -444,6 +469,249 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     }
     return within(screen.getByRole("dialog"));
   }
+  it("keeps the original and the proposed header after a same type refresh", async () => {
+    const result = renderDrawer("Application", [mappedType]);
+    fireEvent.change(screen.getByTestId("icon-picker"), { target: { value: "memory" } });
+    const props = {
+      typeKey: "Application",
+      types: [{ ...mappedType, icon: "category" }],
+      relationTypes: RELATION_TYPES,
+      onClose: result.onClose,
+      onRefresh: result.onRefresh,
+    };
+    result.rerender(wrapWithProviders(<TypeDetailDrawer {...props} open />));
+    expect(screen.getByTestId("icon-picker")).toHaveValue("memory");
+    await result.user.click(screen.getByRole("button", { name: "Save" }));
+    expect(lastPatchBody()).toEqual({ icon: "memory", expected_fields: { icon: mappedType.icon } });
+  });
+  it.each([null, "Hardware"])(
+    "focuses an ineligible 3.2 choice on 422 and keeps both drafts at %s",
+    async (tier) => {
+      const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+      const area = await fieldFor(tier);
+      const field = await area.findByRole("combobox", { name: "ArchiMate shape" });
+      await waitFor(() => expect(field).toBeEnabled());
+      await user.clear(field);
+      await user.type(field, "Device");
+      await user.click(await screen.findByRole("option", { name: "Device" }));
+      await user.click(area.getByRole("button", { name: "4.0" }));
+      await user.type(area.getByRole("combobox", { name: "ArchiMate element" }), "Node");
+      await user.click(await screen.findByRole("option", { name: "Node" }));
+      mockApi.fail(
+        "patch",
+        "/metamodel/types/Application",
+        422,
+        "Choose an eligible ArchiMate shape",
+      );
+      await user.click(area.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(area.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true"),
+      );
+      const native = area.getByRole("combobox", { name: "ArchiMate shape" });
+      await waitFor(() => expect(native).toHaveFocus());
+      expect(native).toHaveValue("Device");
+      await user.click(area.getByRole("button", { name: "4.0" }));
+      expect(area.getByRole("combobox", { name: "ArchiMate element" })).toHaveValue("Node");
+      expect(onRefresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it("focuses the 4.0 conflict field when its focus frame precedes the profile commit", async () => {
+    let rejectPatch!: (error: unknown) => void;
+    mockApi.on("patch", "/metamodel/types/Application", () =>
+      new Promise<never>((_resolve, reject) => { rejectPatch = reject; }),
+    );
+    const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+    const area = within(screen.getByRole("dialog"));
+    const native = await area.findByRole("combobox", { name: "ArchiMate shape" });
+    await waitFor(() => expect(native).toBeEnabled());
+    await user.clear(native);
+    await user.type(native, "Device");
+    await user.click(await screen.findByRole("option", { name: "Device" }));
+    await user.click(area.getByRole("button", { name: "4.0" }));
+    await user.type(area.getByRole("combobox", { name: "ArchiMate element" }), "Business Actor");
+    await user.click(await screen.findByRole("option", { name: "Business Actor" }));
+    await user.click(area.getByRole("button", { name: "3.2" }));
+    const description = area.getByRole("textbox", { name: DESCRIPTION_FIELD });
+    await user.clear(description);
+    fireEvent.change(description, { target: { value: "Keep the description and both mapping drafts." } });
+    await user.click(area.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(area.getByRole("combobox", { name: "ArchiMate shape" })).toBeDisabled();
+
+    const realFocusMapping = mappingDrafts.focusMapping;
+    const focusRequest = vi.spyOn(mappingDrafts, "focusMapping").mockImplementation((...args) => {
+      // Only accelerate the frame scheduled by this helper. MUI's own frames
+      // retain their real scheduler before and after this synchronous call.
+      const frame = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementationOnce((callback) => {
+        callback(performance.now());
+        return 0;
+      });
+      try {
+        return realFocusMapping(...args);
+      } finally {
+        frame.mockRestore();
+      }
+    });
+    try {
+      await act(async () => {
+        rejectPatch(new ApiError("mapping_changed: 4.0 type", 409, "mapping_changed: 4.0 type"));
+      });
+      await waitFor(() =>
+        expect(area.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true"),
+      );
+      const draw = area.getByRole("combobox", { name: "ArchiMate element" });
+      await waitFor(() => expect(draw).toBeEnabled());
+      await waitFor(() => expect(draw).toHaveFocus());
+      expect(draw).toHaveValue("Business Actor");
+      expect(description).toHaveValue("Keep the description and both mapping drafts.");
+      expect(area.getAllByRole("alert").some((alert) =>
+        alert.textContent?.includes(ta("metamodel.archimate.conflict")),
+      )).toBe(true);
+      expect(onRefresh).not.toHaveBeenCalled();
+      await user.click(area.getByRole("button", { name: "3.2" }));
+      expect(area.getByRole("combobox", { name: "ArchiMate shape" })).toHaveValue("Device");
+      expect(mockApi.callsOf("patch")).toHaveLength(1);
+    } finally {
+      focusRequest.mockRestore();
+    }
+  });
+
+  it("defers conflict focus until the translation dialog opened during PATCH closes", async () => {
+    let rejectPatch!: (error: unknown) => void;
+    mockApi.on("patch", "/metamodel/types/Application", () =>
+      new Promise<never>((_resolve, reject) => { rejectPatch = reject; }),
+    );
+    const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+    const area = within(screen.getByRole("dialog"));
+    await waitFor(() => expect(area.getByRole("combobox", { name: "ArchiMate shape" })).toBeEnabled());
+    await user.click(area.getByRole("button", { name: "4.0" }));
+    await user.type(area.getByRole("combobox", { name: "ArchiMate element" }), "Business Actor");
+    await user.click(await screen.findByRole("option", { name: "Business Actor" }));
+    await user.click(area.getByRole("button", { name: "3.2" }));
+    await user.click(area.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    await user.click(area.getByRole("button", { name: ta("metamodel.translationDialog.manage") }));
+    expect(screen.getByTestId("translation-dialog")).toBeInTheDocument();
+    await act(async () => {
+      rejectPatch(new ApiError("mapping_changed: 4.0 type", 409, "mapping_changed: 4.0 type"));
+    });
+    expect(area.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+    const draw = area.getByRole("combobox", { name: "ArchiMate element" });
+    expect(draw).toBeDisabled();
+    expect(draw).not.toHaveFocus();
+    expect(draw).toHaveValue("Business Actor");
+    await user.click(screen.getByRole("button", { name: "stub-close-translations" }));
+    await waitFor(() => expect(draw).toBeEnabled());
+    await waitFor(() => expect(draw).toHaveFocus());
+    expect(screen.queryByTestId("translation-dialog")).not.toBeInTheDocument();
+    expect(draw).toHaveValue("Business Actor");
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+  });
+
+  function refreshSubtypes(result: ReturnType<typeof renderDrawer>) {
+    const concurrent = {
+      ...mappedType,
+      subtypes: [
+        { key: "Hardware", label: "Hardware", hidden_fields: ["alias"], archimate_element: "goal" },
+        { key: "Software", label: "Software" },
+      ],
+    };
+    result.rerender(
+      wrapWithProviders(
+        <TypeDetailDrawer
+          open
+          typeKey="Application"
+          types={[concurrent]}
+          relationTypes={RELATION_TYPES}
+          onClose={result.onClose}
+          onRefresh={result.onRefresh}
+        />,
+      ),
+    );
+  }
+
+  it.each([false, true])(
+    "keeps the original template across a late subtype refresh with dirty header %s",
+    async (dirty) => {
+      const result = renderDrawer("Application", [mappedType]);
+      if (dirty)
+        fireEvent.change(screen.getByTestId("icon-picker"), { target: { value: "memory" } });
+      const area = await fieldFor("Hardware");
+      await result.user.click(area.getByRole("button", { name: "4.0" }));
+      refreshSubtypes(result);
+      expect(screen.getByRole("dialog", { name: /Subtype Template: Hardware$/ })).toBeVisible();
+      mockApi.fail("patch", "/metamodel/types/Application", 409, "field_changed: subtypes");
+      await result.user.click(area.getByRole("button", { name: "Save" }));
+      expect(lastPatchBody().expected_fields).toEqual({ subtypes: mappedType.subtypes });
+      expect(await area.findByRole("button", { name: "Reload" })).toBeVisible();
+      expect(area.getByRole("combobox", { name: "ArchiMate element" })).toHaveValue("");
+      expect(result.onRefresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the inline add draft and its original list across a late subtype refresh", async () => {
+    const result = renderDrawer("Application", [mappedType]);
+    await result.user.click(screen.getByRole("button", { name: /Add Subtype$/ }));
+    const add = within(screen.getByRole("group", { name: /Add Subtype$/ }));
+    await result.user.type(add.getByRole("textbox", { name: "Key" }), "extra");
+    await result.user.type(add.getByRole("textbox", { name: "Label" }), "Extra");
+    refreshSubtypes(result);
+    expect(screen.getByDisplayValue("Extra")).toBeInTheDocument();
+    await result.user.click(add.getByRole("button", { name: "Add" }));
+    expect(lastPatchBody().expected_fields).toEqual({ subtypes: mappedType.subtypes });
+  });
+
+  it("discards the inline subtype and its 4.0 shape when the user cancels", async () => {
+    const { user } = renderDrawer("Application", [mappedType]);
+    const openRow = async () => {
+      await user.click(await screen.findByRole("button", { name: /Add Subtype$/ }));
+      return within(screen.getByRole("group", { name: /Add Subtype$/ }));
+    };
+    const first = await openRow();
+    const label = ta("metamodel.typeDrawer.label");
+    const key = ta("metamodel.typeDrawer.key");
+    const element = ta("metamodel.archimate.element");
+    await user.type(first.getByRole("textbox", { name: label }), "SaaS");
+    await user.type(first.getByRole("textbox", { name: key }), "saas");
+    await user.click(first.getByRole("button", { name: "4.0" }));
+    const picker = first.getByRole("combobox", { name: element });
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: "Device" }));
+    expect(picker).toHaveValue("Device");
+    await user.click(first.getByRole("button", { name: "close" }));
+
+    const next = await openRow();
+    expect(next.getByRole("textbox", { name: label })).toHaveValue("");
+    expect(next.getByRole("textbox", { name: key })).toHaveValue("");
+    expect(next.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(next.getByRole("button", { name: "4.0" }));
+    expect(next.getByRole("combobox", { name: element })).toHaveValue("");
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("uses a guarded subtype list and clears only the selected override", async () => {
+    const subtypes = [
+      { key: "Hardware", label: "Hardware", archimate_element: "device" },
+      { key: "Software", label: "Software", archimate_element: "goal" },
+    ];
+    const { user } = renderDrawer("Application", [
+      { ...mappedType, archimate_element: "node", subtypes },
+    ]);
+    const area = await fieldFor("Hardware");
+    await user.click(area.getByRole("button", { name: "4.0" }));
+    expect(area.getByRole("combobox", { name: "ArchiMate element" })).toHaveValue("Device");
+    await user.clear(area.getByRole("combobox", { name: "ArchiMate element" }));
+    await user.click(area.getByRole("button", { name: "3.2" }));
+    await user.click(area.getByRole("button", { name: "Save" }));
+    expect(lastPatchBody()).toMatchObject({
+      expected_fields: { subtypes },
+      expected_mappings: { "4.0": { "subtype:Hardware": { archimate_element: "device" } } },
+      subtypes: [{ key: "Hardware", archimate_element: null }, { key: "Software" }],
+    });
+    expect((lastPatchBody().subtypes as object[])[1]).not.toHaveProperty("archimate_element");
+  });
   it.each([null, "Hardware", "Software"])("saves %s with its exact comparison and exposes the same mapping in Card Mapping", async (tier) => {
     const result = renderDrawer("Application", [mappedType]);
     const area = await fieldFor(tier);
@@ -628,8 +896,10 @@ describe("TypeDetailDrawer — header prefill", () => {
 /* ------------------------------------------------------------------------- */
 
 describe("TypeDetailDrawer — save", () => {
-  it("PATCHes every header edit and refreshes", async () => {
-    const { user, onRefresh } = renderDrawer("Application", [APP_WITH_EN]);
+  it("PATCHes header edits without overwriting approval requirements and refreshes", async () => {
+    const { user, onRefresh } = renderDrawer("Application", [
+      { ...APP_WITH_EN, approval_requires_fields: true, approval_min_data_quality: 55 },
+    ]);
     await screen.findByRole("dialog");
 
     const labelField = screen.getByRole("textbox", { name: LABEL_FIELD });
@@ -650,19 +920,27 @@ describe("TypeDetailDrawer — save", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].body).toMatchObject({
       label: "Software",
-      description: "Runs the business.",
-      category: "Application & Data",
       color: "#ff0000",
       icon: "memory",
       has_hierarchy: false,
-      has_successors: true,
       allow_card_logo: false,
-      reference_config: { mode: "off" },
+      expected_fields: {
+        label: APP_WITH_EN.label,
+        color: APP_WITH_EN.color,
+        icon: APP_WITH_EN.icon,
+        has_hierarchy: true,
+        allow_card_logo: true,
+        translations: APP_WITH_EN.translations,
+      },
     });
+    expect(calls[0].body).not.toHaveProperty("description");
+    expect(calls[0].body).not.toHaveProperty("reference_config");
+    expect(calls[0].body).not.toHaveProperty("approval_requires_fields");
+    expect(calls[0].body).not.toHaveProperty("approval_min_data_quality");
     // The locale's translation moves with the label; other locales survive.
     const body = calls[0].body as { translations: Record<string, Record<string, string>> };
     expect(body.translations.label).toEqual({ en: "Software", de: "Anwendung" });
-    expect(body.translations.description).toEqual({ de: "Beschreibung", en: "Runs the business." });
+    expect(body.translations.description).toEqual({ de: "Beschreibung" });
     expect(await screen.findByText(ta("metamodel.typeDrawer.typeSaved"))).toBeInTheDocument();
   });
 
@@ -769,13 +1047,21 @@ describe("TypeDetailDrawer — subtypes", () => {
     const addButton = screen.getByRole("button", { name: tc("actions.add") });
     expect(addButton).toBeDisabled();
 
-    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "saas");
-    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "SaaS");
+    const label = screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") });
+    const key = screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") });
+    expect(label).toHaveAttribute("aria-invalid", "true");
+    expect(key).toHaveAttribute("aria-invalid", "false");
+    await user.type(label, "SaaS");
+    expect(label).toHaveAttribute("aria-invalid", "false");
+    expect(key).toHaveAttribute("aria-invalid", "true");
+    await user.type(key, "saas");
+    expect(key).toHaveAttribute("aria-invalid", "false");
     expect(addButton).toBeEnabled();
     await user.click(addButton);
 
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     expect(lastPatchBody()).toEqual({
+      expected_fields: { subtypes: expect.any(Array) },
       subtypes: [
         { key: "businessApplication", label: "Business Application" },
         { key: "microservice", label: "Microservice" },
@@ -810,6 +1096,7 @@ describe("TypeDetailDrawer — subtypes", () => {
 
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     expect(lastPatchBody()).toEqual({
+      expected_fields: { subtypes: expect.any(Array) },
       subtypes: [{ key: "businessApplication", label: "Business Application" }],
     });
   });
@@ -836,6 +1123,7 @@ describe("TypeDetailDrawer — subtypes", () => {
     await user.click(chipOf("Leftover (leftover)").querySelector(".MuiChip-deleteIcon")!);
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     expect(lastPatchBody()).toEqual({
+      expected_fields: { subtypes: expect.any(Array) },
       subtypes: [
         { key: "own", label: "Own" },
         { key: "contrib", label: "Contributed", ext: "sample-ext", ext_protected: true },
@@ -872,6 +1160,7 @@ describe("TypeDetailDrawer — subtypes", () => {
     await user.click(within(dialog).getByRole("button", { name: tc("actions.save") }));
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     expect(lastPatchBody()).toEqual({
+      expected_fields: { subtypes: expect.any(Array) },
       subtypes: [
         {
           key: "businessApplication",
@@ -925,6 +1214,7 @@ describe("TypeDetailDrawer — subtypes", () => {
       await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
       expect(mockApi.callsOf("patch")).toHaveLength(1);
       expect(lastPatchBody()).toEqual({
+        expected_fields: { subtypes: expect.any(Array) },
         subtypes: [
           { key: "businessApplication", label: "Business Application" },
           {
@@ -948,6 +1238,7 @@ describe("TypeDetailDrawer — subtypes", () => {
       fireEvent.blur(labelInput());
       await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
       expect(lastPatchBody()).toEqual({
+        expected_fields: { subtypes: expect.any(Array) },
         subtypes: [
           { key: "businessApplication", label: "Line-of-business App" },
           { key: "microservice", label: "Microservice" },
@@ -1064,6 +1355,7 @@ describe("TypeDetailDrawer — subtypes", () => {
     await user.click(screen.getByRole("button", { name: tc("actions.save") }));
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     expect(lastPatchBody()).toEqual({
+      expected_fields: { subtypes: expect.any(Array) },
       subtypes: [
         {
           key: "businessApplication",
@@ -1173,6 +1465,7 @@ describe("TypeDetailDrawer — subtypes", () => {
     fireEvent.click(deleteIconOf("Business Application (businessApplication)"));
     expect(mockApi.callsOf("patch", /^\/metamodel\/types\//)).toHaveLength(1);
     expect(lastPatchBody()).toEqual({
+      expected_fields: { subtypes: expect.any(Array) },
       subtypes: [{ key: "businessApplication", label: "Business Application" }],
     });
     // The other writes on the type wait for this one.
@@ -1380,8 +1673,15 @@ describe("TypeDetailDrawer — card IDs", () => {
 
 describe("TypeDetailDrawer — tabs", () => {
   it("switches between the five panels and scopes each to the type", async () => {
-    const { user, onRefresh } = renderDrawer();
+    const { user, onRefresh } = renderDrawer("Application", [
+      ...CARD_TYPES.filter((type) => type.key !== "Application"),
+      { ...APPLICATION_TYPE, approval_requires_fields: true, approval_min_data_quality: 55 },
+    ]);
     await screen.findByRole("dialog");
+    const required = ta("metamodel.typeDrawer.approval.requiresFields");
+    const minimum = ta("metamodel.typeDrawer.approval.minQualityValue");
+    expect(screen.queryByLabelText(required)).not.toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton", { name: minimum })).not.toBeInTheDocument();
     expect(screen.getByTestId("card-layout-editor")).toHaveAttribute("data-type", "Application");
 
     await user.click(screen.getByRole("tab", { name: ta("metamodel.typeDrawer.relations") }));
@@ -1397,7 +1697,8 @@ describe("TypeDetailDrawer — tabs", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("tab", { name: ta("metamodel.dataQuality.title") }));
-    expect(screen.getByTestId("dq-panel")).toHaveAttribute("data-type", "Application");
+    expect(await screen.findByLabelText(required)).toBeChecked();
+    expect(screen.getByRole("spinbutton", { name: minimum })).toHaveValue(55);
 
     await user.click(screen.getByRole("tab", { name: ta("metamodel.typeDrawer.tabMain") }));
     expect(screen.getByTestId("card-layout-editor")).toBeInTheDocument();
@@ -1459,9 +1760,33 @@ describe("TypeDetailDrawer — header Save commits a role being edited", () => {
     });
   });
 
-  async function openRoleEdit() {
+  async function openRoleEdit(mixed = false) {
+    if (mixed) {
+      invalidateArchimateEnabled(true);
+      mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
+        {
+          key: "Device",
+          name: "Device",
+          is_standard: true,
+          is_hidden: false,
+          is_locked: false,
+          card_mappings: [],
+        },
+      ]);
+      mockApi.on("get", "/metamodel/archimate-ldv/scopes?archimate_version=3.2", []);
+    }
     const utils = renderDrawer("Application", [APP_WITH_EN]);
     await screen.findByRole("dialog");
+    if (mixed) {
+      const field = await screen.findByRole("combobox", { name: "ArchiMate shape" });
+      await waitFor(() => expect(field).toBeEnabled());
+      await utils.user.type(field, "Device");
+      await utils.user.click(await screen.findByRole("option", { name: "Device" }));
+      await utils.user.click(screen.getByRole("button", { name: "4.0" }));
+      await utils.user.type(screen.getByRole("combobox", { name: "ArchiMate element" }), "Node");
+      await utils.user.click(await screen.findByRole("option", { name: "Node" }));
+      fireEvent.change(screen.getByTestId("icon-picker"), { target: { value: "memory" } });
+    }
     await utils.user.click(
       screen.getByRole("tab", { name: ta("metamodel.stakeholderPanel.title") }),
     );
@@ -1478,6 +1803,112 @@ describe("TypeDetailDrawer — header Save commits a role being edited", () => {
   /** The header Save is the first "Save" in the drawer; the role form's is below it. */
   const headerSave = () => screen.getAllByRole("button", { name: tc("actions.save") })[0];
 
+  it("test_mixed_role_save", async () => {
+    mockApi.on("patch", ROLE_PATH, {});
+    mockApi.fail("patch", "/metamodel/types/Application", 409, "mapping_changed: 4.0 type");
+    const { user, onRefresh } = await openRoleEdit(true);
+    const calls = () =>
+      mockApi.callsOf("patch").map((call) => (call.path === ROLE_PATH ? "role" : "type"));
+    await user.click(headerSave());
+    const callsAfterSwitch = calls();
+    await user.click(await screen.findByRole("button", { name: "Save role" }));
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Main" })).toHaveAttribute("aria-selected", "true"),
+    );
+    const callsAfterRole = calls();
+    expect(onRefresh).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "3.2" }));
+    expect(screen.getByRole("combobox", { name: "ArchiMate shape" })).toHaveValue("Device");
+    await user.click(headerSave());
+    expect(await screen.findByRole("button", { name: "Reload" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "ArchiMate element" })).toHaveFocus(),
+    );
+    expect(screen.getByRole("combobox", { name: "ArchiMate element" })).toHaveValue("Node");
+    const body = lastPatchBody();
+    expect(body).toEqual({
+      icon: "memory",
+      expected_fields: { icon: APP_WITH_EN.icon },
+      archimate_element: "node",
+      archimate_shape_choice: {
+        archimate_version: "3.2",
+        subtype_key: null,
+        element_key: "Device",
+        expected_default_mapping_id: null,
+      },
+      expected_mappings: {
+        "3.2": { type: { default_mapping_id: null } },
+        "4.0": { type: { archimate_element: null } },
+      },
+    });
+    mockApi.on("patch", "/metamodel/types/Application", {});
+    await user.click(headerSave());
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+    const callsAfterRetry = calls();
+    expect([callsAfterSwitch, callsAfterRole, callsAfterRetry]).toEqual([
+      [],
+      ["role"],
+      ["role", "type", "type"],
+    ]);
+    expect(lastPatchBody()).toEqual(body);
+  });
+  it("resolves two pending roles one at a time even after changing tabs", async () => {
+    const { user } = await openRoleEdit(true);
+    await user.click(screen.getByRole("button", { name: /Add Role$/ }));
+    const labels = screen.getAllByLabelText(/^Label/);
+    await user.type(labels[labels.length - 1], "Data Steward");
+    await user.click(screen.getByRole("tab", { name: "Main" }));
+    await user.click(headerSave());
+    expect(await screen.findByRole("dialog", { name: /Responsible/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Discard role changes" }));
+    expect(await screen.findByRole("dialog", { name: /Data Steward/ })).toBeInTheDocument();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+    mockApi.on("post", "/metamodel/types/Application/stakeholder-roles", {});
+    await user.click(screen.getByRole("button", { name: "Save role" }));
+    await waitFor(() => expect(mockApi.callsOf("post")).toHaveLength(1));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    expect(lastPatchBody()).toMatchObject({
+      archimate_element: "node",
+      archimate_shape_choice: { element_key: "Device" },
+    });
+  });
+  it("lets administrators cancel and discard only a mixed role", async () => {
+    const { user } = await openRoleEdit(true);
+    await user.click(headerSave());
+    const prompt = within(await screen.findByRole("dialog", { name: /Responsible/ }));
+    await user.click(prompt.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByDisplayValue("Keeps it current.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Save role" })).not.toBeInTheDocument(),
+    );
+    await user.click(headerSave());
+    await user.click(await screen.findByRole("button", { name: "Discard role changes" }));
+    expect(await screen.findByDisplayValue("Node")).toBeInTheDocument();
+    expect(mockApi.callsOf("patch")).toEqual([]);
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    expect(lastPatchBody()).toMatchObject({
+      archimate_element: "node",
+      archimate_shape_choice: { element_key: "Device" },
+    });
+  });
+  it("blocks an invalid mixed role and preserves both forms on role failure", async () => {
+    const { user } = await openRoleEdit(true);
+    await user.clear(screen.getByDisplayValue("Responsible"));
+    await user.click(headerSave());
+    await user.click(await screen.findByRole("button", { name: "Save role" }));
+    expect(mockApi.callsOf("patch")).toEqual([]);
+    await user.type(await screen.findByLabelText(/^Label/), "Responsible");
+    mockApi.fail("patch", ROLE_PATH, 422, "Role refused");
+    await user.click(headerSave());
+    await user.click(await screen.findByRole("button", { name: "Save role" }));
+    await waitFor(() =>
+      expect(screen.getAllByText("PATCH " + ROLE_PATH + " failed").length).toBeGreaterThan(0),
+    );
+    expect(screen.getByDisplayValue("Keeps it current.")).toBeInTheDocument();
+    expect(mockApi.callsOf("patch").map((c) => c.path)).toEqual([ROLE_PATH]);
+  });
   it("saves the role being edited before the type header", async () => {
     mockApi.on("patch", ROLE_PATH, {});
     const { user, onRefresh } = await openRoleEdit();

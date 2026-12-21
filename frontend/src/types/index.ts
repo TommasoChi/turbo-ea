@@ -48,6 +48,7 @@ export interface AppRole {
   description?: string;
   is_system: boolean;
   is_default: boolean;
+  is_automatic?: boolean;
   is_archived: boolean;
   color: string;
   permissions: Record<string, boolean>;
@@ -305,6 +306,7 @@ export interface SubtypeDef {
   hidden_fields?: string[];
   /** ArchiMate element type overriding the card type's own mapping. */
   archimate_type?: string | null;
+  archimate_element?: string | null;
   /**
    * Mandatory relation sides this subtype does not need (#1296), as side keys
    * (`sideKey` in `lib/relationSort.ts`: a cross-type relation type's bare
@@ -384,9 +386,13 @@ export interface CardType {
   /** Whether editors may upload a per-card logo for cards of this type
    *  (discussion #1024). Governs upload and display, never the stored image. */
   allow_card_logo: boolean;
+  approval_requires_fields?: boolean;
+  /** Rounded approval threshold, 1 to 100. Null means no minimum. */
+  approval_min_data_quality?: number | null;
   subtypes?: SubtypeDef[];
   /** ArchiMate element type this card type maps to (null/absent = unmapped). */
   archimate_type?: string | null;
+  archimate_element?: string | null;
   /** Vocabulary for labelling a parent→child link on a hierarchical type
    *  (discussion #1100). Same shape as a `single_select`'s options, so it gets
    *  colours, translations and the `OptionChip` renderer for free. Empty (or
@@ -604,6 +610,9 @@ export interface RelationType {
   archimate_access?: string | null;
   /** True when the ArchiMate direction is target -> source. */
   archimate_reversed?: boolean;
+  archimate_relationship?: string | null;
+  archimate_inverse?: boolean;
+  archimate_access_mode?: string | null;
   /**
    * Whether card detail offers the date editor (the clock) on relations of
    * this type. It governs ONLY the editor: dates a relation of any type
@@ -636,6 +645,34 @@ export interface LifecycleMaintained {
   phases: string[];
 }
 
+/** What stands between a card and its approval (#1494): the backend's one
+ *  definition, carried by `GET /cards/{id}/approval-readiness` and by the
+ *  approve endpoint's 400. Every key is always present. */
+export interface ApprovalBlockers {
+  missing_relations: {
+    key: string;
+    label: string;
+    side: "source" | "target";
+    other_type_key: string;
+  }[];
+  missing_tag_groups: { id: string; name: string }[];
+  missing_required_fields: { key: string; label: string; section: string | null }[];
+  /** Only when the displayed score is below the type's minimum. */
+  data_quality: { score: number; minimum: number } | null;
+}
+
+/** The two refusal codes of an approval (#1494). */
+export type ApprovalBlockCode = "approval_blocked_mandatory_missing" | "approval_blocked_policy";
+
+/** `GET /cards/{id}/approval-readiness`. */
+export interface ApprovalReadiness {
+  can_approve: boolean;
+  code: ApprovalBlockCode | null;
+  blockers: ApprovalBlockers;
+}
+
+export type ApprovalAction = "approve" | "reject" | "reset";
+
 export interface Card {
   id: string;
   type: string;
@@ -657,6 +694,8 @@ export interface Card {
   attributes?: Record<string, unknown>;
   status: string;
   approval_status: string;
+  /** Absent on older servers. Missing actions never authorize a transition. */
+  approval_actions?: ApprovalAction[];
   data_quality: number;
   external_id?: string;
   reference?: string | null;
@@ -1314,6 +1353,8 @@ export interface WidgetLayout {
 }
 
 export interface DashboardWidget {
+  /** Reader-specific response marker. Never persist it in the layout. */
+  map_unavailable?: boolean;
   id: string;
   type: WidgetType;
   title: string | null;
@@ -1374,7 +1415,13 @@ export type DashboardChartKind =
   | "heatmap"
   | "treemap"
   | "sankey"
-  | "stacked_column";
+  | "stacked_column"
+  | "radar"
+  | "stacked_bar"
+  | "area"
+  | "bubble"
+  | "calendar"
+  | "map";
 
 export interface DashboardKeyRow {
   key: string;
@@ -1393,7 +1440,37 @@ export interface DashboardCellRow {
   value: number;
 }
 
-export type DashboardQueryRow = DashboardKeyRow | DashboardFlowRow | DashboardCellRow;
+export interface DashboardPointRow {
+  card: string;
+  x: number;
+  y: number;
+  size: number | null;
+  color: string | null;
+}
+
+/** One dot of a map chart (`GET /dashboards/places`): a place — a city, or a
+ *  country's label point (`precision`) — and the cards whose location text
+ *  lands there. `value` is the card count, or the summed size measure of
+ *  the cards with nothing placed beneath them; `cards` names at most ten of
+ *  the `count` cards. */
+export interface DashboardPlaceRow {
+  place: string;
+  name: string;
+  country: string;
+  lat: number;
+  lng: number;
+  precision: "city" | "country";
+  value: number;
+  count: number;
+  cards: { id: string; name: string }[];
+}
+
+export type DashboardQueryRow =
+  | DashboardKeyRow
+  | DashboardFlowRow
+  | DashboardCellRow
+  | DashboardPointRow
+  | DashboardPlaceRow;
 
 export interface DashboardQueryResult {
   dimension: DashboardDimension | null;
@@ -1410,6 +1487,41 @@ export interface DashboardQueryResult {
    *  `cards` is how many more were folded into Other (a count or sum), or
    *  dropped (an average or share, where a merged Other would be wrong). */
   folded?: { top: number; cards: number };
+}
+
+/** `GET /dashboards/points`: one point per card the caller may read. */
+export interface DashboardPointsResult {
+  /** The colour dimension (`group_by_2`), or null. */
+  dimension_2: DashboardDimension | null;
+  points: DashboardPointRow[];
+  /** Card names by id, resolved through the caller's read scope. */
+  labels: Record<string, string>;
+  /** Cards with both measures, before `top` kept the largest. */
+  total: number;
+  /** Present when only the `top` largest cards were kept: `cards` were left out. */
+  folded?: { top: number; cards: number };
+  fiscal_year?: number;
+  fiscal_year_start?: number;
+}
+
+export interface DashboardBranch {
+  id: string;
+  type: string;
+  name: string;
+  path: string;
+}
+
+/** `GET /dashboards/places`: the readable cards of a map chart, one row per place. */
+export interface DashboardPlacesResult {
+  places: (Omit<DashboardPlaceRow, "place"> & { key: string })[];
+  /** Cards whose location text names no known place: how many, and up to ten distinct texts. */
+  unplaced: { count: number; samples: string[] };
+  /** Cards with no location text at all. */
+  no_location: number;
+  /** Every card the query kept, placed or not. */
+  total: number;
+  fiscal_year?: number;
+  fiscal_year_start?: number;
 }
 
 export interface DashboardKpiTrend {
@@ -2482,6 +2594,44 @@ export interface NativeFullDiagram {
 }
 export type NativeDiagramDetail = NativeFullDiagram | NativeFilteredDiagram;
 
+/** What made a diagram version: a save, a restore, or the canvas as it was before version history. */
+export type DiagramVersionKind = "save" | "restore" | "baseline";
+
+/** One saved state of a free-draw diagram, as `GET /diagrams/{id}/versions` lists it. */
+export interface DiagramVersionSummary {
+  id: string;
+  version_no: number;
+  kind: DiagramVersionKind;
+  notation?: DiagramNotation;
+  /** The version a restore came from. */
+  restored_from: number | null;
+  created_at: string | null;
+  /** Null for the baseline, and when the saver's account is gone. */
+  saved_by: { id: string; display_name: string | null } | null;
+  /** Channel: web | mcp | api | ext | system. */
+  saved_via: string | null;
+  page_count: number;
+  xml_chars: number;
+  /** True when this revision matches the drawing the diagram holds now. */
+  is_current: boolean;
+}
+
+/** One version with its content, as `GET /diagrams/{id}/versions/{versionId}` returns it. */
+export interface DiagramVersionDetail extends DiagramVersionSummary {
+  data: { xml?: string; [key: string]: unknown };
+}
+
+/** What `POST /diagrams/{id}/versions/{versionId}/restore` answers. */
+export interface DiagramRestoreResult {
+  id: string;
+  name: string;
+  card_ids: string[];
+  created_via?: string | null;
+  updated_via?: string | null;
+  /** The number of the version the restore was recorded as. */
+  version_no: number;
+}
+
 export interface DiagramGroup {
   id: string;
   name: string;
@@ -3425,6 +3575,9 @@ export interface PpmWbs {
   assignee_name: string | null;
   progress: number;
   task_count: number;
+  /** Optional on older plan responses; never included in public portal responses. */
+  external_url?: string | null;
+  external_ref?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -3447,6 +3600,9 @@ export interface PpmTask {
   tags: string[];
   wbs_id: string | null;
   comment_count: number;
+  /** Optional on older plan responses; never included in public portal responses. */
+  external_url?: string | null;
+  external_ref?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -4933,6 +5089,7 @@ export type LiveListKey = "relations" | "hierarchy" | "successors";
  * or a local edit of the list.
  */
 export type ReportLiveList = (key: LiveListKey, signature: string, trigger?: number) => void;
+export type LdvNotation = "standard" | "archimate-3.2" | "archimate-4.0";
 export type DiagramNotation = "standard" | "archimate";
 export interface ArchimateLdvHostContext {
   host: "report" | "card";
@@ -4991,9 +5148,11 @@ export interface PalettePresetDialogProps {
   types: CardType[];
   layerByTypeKey: ReadonlyMap<
     string,
-    import("@/features/archimate/taxonomy/elements").ArchimateLayer
+    import("@/features/archimate/taxonomy/elements").ArchimateLayer | "common"
   >;
   skipped?: number;
+  nativeLoading?: boolean;
+  nativeError?: boolean;
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;

@@ -39,6 +39,7 @@ Cliquez sur **+ Nouveau type** pour créer un type de fiche personnalisé. Confi
 | **Icône** | Nom de l'icône Google Material Symbol |
 | **Couleur** | Couleur de marque pour le type (utilisée dans l'inventaire, les rapports et les diagrammes) |
 | **Catégorie** | La couche d'architecture sous laquelle le type est regroupé — choisissez une catégorie existante ou saisissez un nouveau nom pour en créer une (voir [Catégories](#categories-couches-darchitecture)) |
+| **Élément ArchiMate** | Facultatif : l'élément ArchiMate sous lequel les fiches de ce type sont dessinées dans les diagrammes ArchiMate (voir [Association ArchiMate®](#archimate-mapping)) |
 | **À une hiérarchie** | Si les fiches de ce type peuvent avoir des relations parent/enfant |
 
 ### Modification d'un type
@@ -47,7 +48,7 @@ Cliquez sur n'importe quel type pour ouvrir le **Tiroir de détail du type**. Vo
 
 #### Couleur du type { #type-color }
 
-Chaque type de fiche — y compris les types intégrés — possède une couleur personnalisable utilisée dans l'inventaire, les rapports, les vues de dépendances et les diagrammes. Vous pouvez ainsi aligner Turbo EA sur les conventions visuelles de votre organisation (par exemple les palettes TOGAF/ArchiMate : éléments métier en jaune/orange, applications en bleu).
+Chaque type de fiche — y compris les types intégrés — a une couleur personnalisable, utilisée dans l'inventaire, les rapports, les vues de dépendances et les diagrammes. Cela permet d'aligner Turbo EA sur les conventions visuelles de votre organisation. Pour colorer en une seule étape tous les types de fiche associés selon leur couche ArchiMate®, utilisez **Appliquer les couleurs ArchiMate** (voir [Couleurs ArchiMate](#archimate-colours)).
 
 - Choisissez une couleur avec la pastille de couleur du panneau. Un avertissement apparaît lorsque la couleur choisie offre un contraste très faible sur fond clair ou sombre.
 - Les types intégrés affichent un bouton de **réinitialisation** à côté de la pastille dès que la couleur diffère de la valeur par défaut de Turbo EA, afin de toujours pouvoir revenir à la palette standard.
@@ -123,11 +124,29 @@ Le panneau présente les cinq **facteurs intégrés** — **Description**, **Cyc
 
 Le facteur **Rôles des parties prenantes** reçoit son poids lorsque chaque rôle obligatoire a un titulaire directement affecté avec un compte actif et non expiré. Le détail de la fiche nomme les rôles manquants, qui ne modifient que le poids de ce facteur. Sans rôle obligatoire, une affectation à un rôle qui **Compte pour la qualité des données** suffit.
 
-Une barre de **composition du score** en haut du panneau montre la part de chaque facteur dans le score maximal possible, pour voir d'un coup d'œil quels facteurs dominent. Dans la mise en page de la fiche de l'onglet **Principal**, chaque champ – ainsi que les sections intégrées Description, Cycle de vie et Relations – affiche un petit badge avec son niveau actuel, pour voir la pondération sans quitter cet onglet.
+Une barre de **composition du score**, sous les [exigences d'approbation](#approval-requirements), montre la part de chaque facteur dans le score maximal possible, pour voir d'un coup d'œil quels facteurs dominent. Dans la mise en page de la fiche de l'onglet **Principal**, chaque champ – ainsi que les sections intégrées Description, Cycle de vie et Relations – affiche un petit badge avec son niveau actuel, pour voir la pondération sans quitter cet onglet.
 
 Les utilisateurs voient le résultat facteur par facteur sur la fiche elle-même : le survol de l'anneau de qualité des données liste les éléments qui augmenteraient le plus le score, et un clic ouvre le détail complet (voir [Détail d'une fiche](../guide/card-details.md#en-tete-de-la-fiche)).
 
 Modifier une importance recalcule immédiatement le score de chaque fiche existante de ce type. Les nouveaux champs sont *Normale* par défaut et comptent donc dans le score dès que vous les ajoutez.
+
+#### Exigences d'approbation { #approval-requirements }
+
+Les approbateurs doivent avoir l’autorisation sur la fiche. Une relation obligatoire planifiée est acceptée ; une relation terminée ne l’est que si la fiche a elle-même atteint sa fin de vie. Une fiche ne peut jamais être approuvée tant que ses **relations obligatoires** et ses **groupes de tags obligatoires** ne sont pas en place. Deux règles supplémentaires peuvent être activées par type de fiche, dans le bloc **Exigences d’approbation** en haut de l'onglet **Qualité des données** de l'éditeur de type de fiche. Toutes deux sont **désactivées par défaut**. Chaque modification est enregistrée dès qu'elle est faite — un interrupteur dès que vous le basculez, le score minimal dès que vous quittez le champ ou appuyez sur Entrée —, il n'y a donc pas de bouton **Enregistrer** sur lequel cliquer.
+
+- **Les champs obligatoires doivent être remplis** — une fiche ne peut pas être approuvée tant que l'un de ses champs obligatoires est vide. Obligatoire désigne le réglage **Obligatoire** du champ (voir [Champs](#champs)) ; les champs masqués pour le sous-type de la fiche, les champs oui/non et les champs en lecture seule ne comptent jamais. Un champ obligatoire vide ramène déjà le score de qualité des données de la fiche à **0**, elle échoue donc aussi à tout score minimal ci-dessous.
+- **Qualité des données minimale** — une fiche ne peut pas être approuvée tant que son score est inférieur au pourcentage défini dans **Score minimal** (1–100), le champ qui apparaît une fois l'interrupteur activé. La comparaison utilise le score tel que les utilisateurs le voient sur la fiche, arrondi au pourcentage entier : avec un minimum de 70, une fiche affichant 70 % passe et une fiche affichant 69 % non.
+
+Les règles s'appliquent **uniquement au moment où une fiche est approuvée** :
+
+- Les fiches déjà approuvées le restent. Activer une règle, relever le minimum ou un score qui baisse ensuite ne révoque aucune approbation. Modifier une fiche approuvée la fait toujours passer à **Rompu**, comme auparavant, et elle doit alors respecter les règles pour être de nouveau approuvée.
+- Les contrôles de complétude ne bloquent que l’approbation. Rejeter une fiche ou la remettre en brouillon exige toujours l’autorisation correspondante.
+- Le même contrôle s'applique partout où une fiche peut être approuvée : l'action **Approuver** sur la fiche, l'approbation de plusieurs fiches avec la [Modification en masse](../guide/inventory.md#mass-edit), la création de fiches en masse via l'API et le [serveur MCP](mcp.md). Lorsqu'il manque quelque chose, les utilisateurs voient l'action **Approuver** désactivée avec la liste de ce qui manque, chaque entrée menant à l'endroit où le compléter (voir [Workflow d'approbation](../guide/card-details.md#workflow-dapprobation)).
+
+**Choisir entre les deux règles.** Utilisez les **champs obligatoires** pour les quelques informations qui doivent être connues avant que quiconque ne valide — un responsable, une criticité métier, un type d'hébergement. Utilisez un **score minimal** lorsque ce qui compte, c'est que la fiche soit complète dans l'ensemble, sans exiger un champ en particulier. Les deux peuvent être combinées. Un minimum n'a de sens que si chaque fiche du type peut l'atteindre : un élément qui ne s'applique pas à certaines fiches ne doit pas compter contre elles. Donnez-lui une importance *Ignorer* (voir [Évaluation de la qualité des données](#evaluation-de-la-qualite-des-donnees)), masquez le champ pour les sous-types auxquels il ne convient pas, ou marquez une relation obligatoire comme non requise pour un sous-type (voir [Sous-types](#sous-types-sous-modeles)).
+
+!!! warning "Ne rendez pas obligatoire un champ que personne ne peut remplir à la main"
+    Un champ qui n'est pas en lecture seule mais n'est renseigné que par une extension installée ou par le module PPM ne peut pas être rempli depuis la fiche. Si un tel champ est marqué **Obligatoire** alors que **Les champs obligatoires doivent être remplis** est activé, les fiches dont ce champ est encore vide ne peuvent pas être approuvées tant que l'extension ou le PPM ne l'a pas rempli. Laissez ces champs facultatifs.
 
 #### Sous-types (Sous-modèles)
 
@@ -303,7 +322,7 @@ Cliquez sur **+ Nouveau type de relation** pour créer une relation, ou cliquez 
 
 Chaque ligne de relation porte également les interrupteurs **Visible** et **Obligatoire** pour *chacune* de ses deux extrémités, avec le nom du type de fiche auquel ils s'appliquent : Visible détermine si la relation apparaît sur la page de détail de ce type, Obligatoire si elle doit être renseignée. Un type de relation dont les deux extrémités sont le même type de fiche reçoit une paire d'interrupteurs par direction, de sorte que le côté entrant se configure séparément du côté sortant.
 
-Activez **Suivre le cycle de vie** sur la ligne du type de relation dans la liste, ou dans sa boîte de dialogue de création ou de modification — types intégrés compris — pour donner aux relations de ce type leur propre cycle de vie — les cinq phases du cycle de vie d'une fiche — afin qu'une relation puisse être planifiée, active ou terminée indépendamment des deux fiches qu'elle relie. Dans le détail de la fiche, une horloge sur chaque relation de ce type en définit ou en efface les dates. C'est ainsi que l'on modélise, par exemple, une même application utilisée par plusieurs organisations à partir de dates différentes : une relation par organisation, chacune avec sa propre période. Une relation planifiée ou terminée ne compte plus dans les rapports, les indicateurs, les champs calculés et le score de qualité des données, mais reste listée sur la fiche (voir [Quand une relation s'applique](../guide/card-details.md#when-a-relation-applies)). L'interrupteur figure sur chaque ligne de la liste des relations — l'onglet **Relations** et l'onglet Relations propre à un type de fiche — après les interrupteurs Visible et Obligatoire, ce qui permet de voir quels types le suivent et de le modifier sans ouvrir la boîte de dialogue. C'est un réglage unique pour tout le type de relation : les deux lignes d'un type dont les deux extrémités sont le même type de fiche affichent et modifient la même valeur. L'interrupteur décide seulement si le cycle de vie peut être modifié sur la fiche : les dates que porte déjà une relation — issues d'un import, de l'API ou d'une extension — sont affichées et comptées quel que soit son réglage, et le désactiver ne supprime aucune date. Une paire de fiches a une relation par type de relation, de sorte que chaque relation a une seule période. La modification de l'interrupteur est consignée dans le journal de sécurité et d'administration.
+Activez **Suivre le cycle de vie** sur la ligne du type de relation dans la liste, ou dans sa boîte de dialogue de création ou de modification — types intégrés compris — pour donner aux relations de ce type leur propre cycle de vie — les cinq phases du cycle de vie d'une fiche — afin qu'une relation puisse être planifiée, active ou terminée indépendamment des deux fiches qu'elle relie. Dans le détail de la fiche, une horloge sur chaque relation de ce type en définit ou en efface les dates. C'est ainsi que l'on modélise, par exemple, une même application utilisée par plusieurs organisations à partir de dates différentes : une relation par organisation, chacune avec sa propre période. Une relation planifiée ou terminée ne compte plus dans les rapports, les indicateurs et les champs calculés, mais reste listée sur la fiche ; une relation planifiée satisfait toujours une relation obligatoire (et compte donc dans le score de qualité des données), une relation terminée, seulement une fois que la fiche elle-même a atteint sa Fin de vie (voir [Quand une relation s'applique](../guide/card-details.md#when-a-relation-applies)). L'interrupteur figure sur chaque ligne de la liste des relations — l'onglet **Relations** et l'onglet Relations propre à un type de fiche — après les interrupteurs Visible et Obligatoire, ce qui permet de voir quels types le suivent et de le modifier sans ouvrir la boîte de dialogue. C'est un réglage unique pour tout le type de relation : les deux lignes d'un type dont les deux extrémités sont le même type de fiche affichent et modifient la même valeur. L'interrupteur décide seulement si le cycle de vie peut être modifié sur la fiche : les dates que porte déjà une relation — issues d'un import, de l'API ou d'une extension — sont affichées et comptées quel que soit son réglage, et le désactiver ne supprime aucune date. Une paire de fiches a une relation par type de relation, de sorte que chaque relation a une seule période. La modification de l'interrupteur est consignée dans le journal de sécurité et d'administration.
 
 ![Liste des relations avec l'interrupteur Suivre le cycle de vie sur un type de relation](../assets/img/fr/104_admin_relation_suivre_cycle_vie.png)
 
@@ -342,7 +361,7 @@ Les valeurs intégrées (Propriétaire, Utilisateur, Partie prenante, les valeur
 
 ## Correspondance ArchiMate { #archimate-mapping }
 
-Pour que l’[éditeur ArchiMate](../guide/archimate.md) puisse lier les diagrammes aux fiches, le métamodèle associe les types de fiche et les types de relation aux concepts ArchiMate 3.
+Choisissez un profil pour chaque correspondance. **3.2** contrôle les [diagrammes Studio natifs](../guide/archimate.md), **4.0** la [notation Draw.io](../guide/diagrams.md#archimate-notation). Modifier un profil préserve l’autre. Le rapport de dépendances et la fiche utilisent le profil choisi pour la vue.
 
 **Les types de fiche et les sous-types** se mappent dans **Architecture Studio → Mappage des fiches**, via les [Objets d’entreprise](../guide/archimate.md#enterprise-objects). Un type de fiche peut être associé à plusieurs éléments. Une correspondance peut porter sur tout le type de fiche ou sur un seul sous-type ; une fiche d’un sous-type peut être liée aux éléments des deux. Une correspondance vers un Objet d’entreprise personnalisé ou masqué ne compte pas lorsqu’une fiche est liée. Le champ historique `archimate_type` apparaît encore sur les types de fiche dans l’API du métamodèle (`/metamodel/types`), mais rien ne le lit et une écriture l’ignore.
 
@@ -354,13 +373,13 @@ Lorsque le module ArchiMate est activé, les administrateurs du métamodèle peu
 
 ![Même valeur par défaut dans le mappage des fiches](../assets/img/fr/archimate_mappage_fiche_partage.png)
 
-**Mappage des fiches** et **Catalogue des points de vue** partagent un sélecteur de version dans Architecture Studio. En quittant Studio, il revient à **3.2**. Sélectionnez **4.0** pour vérifier sa disponibilité. Le catalogue n’est pas encore disponible : vous ne pouvez donc pas modifier les formes, correspondances ou points de vue pour la 4.0. Dans **Types de fiches**, les autres champs restent modifiables. Sélectionnez **Retour à 3.2** pour retrouver vos paramètres.
+Le **mappage des fiches** et le **catalogue des viewpoints** de Studio utilisent le catalogue natif 3.2. L’aperçu Studio 4.0 ne modifie pas les modèles natifs. Dans **Types de fiche**, définissez l’élément Draw.io 4.0 d’un type ou remplacez-le pour un sous-type. Effacer ce remplacement rétablit le mappage du type.
 
 ![ArchiMate 4.0](../assets/img/fr/123_archimate_apercu_catalogue.png)
 
 Si un changement de version ou d’onglet risque de masquer des modifications ArchiMate non enregistrées, choisissez **Continuer la modification** pour les terminer. **Abandonner et changer** supprime uniquement le brouillon ArchiMate concerné. Les autres champs conservent leurs valeurs.
 
-**Les types de relation** portent eux-mêmes leur correspondance. Modifiez-la dans **Relations → Types de relations**, dans la boîte de dialogue de modification du type de relation :
+**Types de relation.** Dans **Relations → Types de relation**, choisissez la version avant de modifier la relation ou son sens. Pour 4.0, définissez la relation Draw.io, l’inversion et le mode Access. Une relation peut être orientée à l’inverse du verbe de l’inventaire sans modifier celui-ci. Les champs suivants concernent 3.2 :
 
 | Champ dans la boîte de dialogue | Champ API | Signification |
 |----|-------|---------|
@@ -368,7 +387,11 @@ Si un changement de version ou d’onglet risque de masquer des modifications Ar
 | **Direction ArchiMate inversée (cible → source)** | `archimate_reversed` | Lorsqu’il est activé, la relation ArchiMate va de la fiche cible à la fiche source ; ainsi « Organisation *utilise* Application » est un *Serving* de l’application vers l’organisation |
 | **Type d'accès** | `archimate_access` | Uniquement pour `Access` : `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (suit les indicateurs Create/Read/Update/Delete de la relation elle-même) |
 
-Les noms d'éléments et de relations sont ceux du format d'échange de l'Open Group. Les valeurs par défaut proviennent du seed ; les tables complètes se trouvent dans [La correspondance](../guide/archimate.md#mapping).
+Pour **Access** en 3.2, les extrémités restent fixes. Une lecture pointe vers l’élément actif, une écriture vers l’objet de données et ReadWrite dans les deux sens. Access générique n’a pas de pointe de flèche. CRUD déduit le mode de chaque relation enregistrée.
+
+### Couleurs ArchiMate { #archimate-colours }
+
+Prévisualisez et confirmez les couleurs proposées des types de fiche avant application. La couleur du type est partagée dans l’inventaire. Choisir un mappage ne recolore pas les fiches. Si une couleur change pendant l’aperçu, rechargez avant de confirmer.
 
 <div id="postes-de-couts" markdown="1">
 

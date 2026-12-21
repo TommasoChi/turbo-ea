@@ -14,12 +14,12 @@ import { useLdvNotation } from "./ldvDisplaySettings";
 it("keeps notation per viewer and resets immediately on identity changes", () => {
   const { result, rerender } = renderHook(({ id }) => useLdvNotation(id), { initialProps: { id: "alice" } });
   expect(result.current[0]).toBe("standard");
-  act(() => result.current[1]("archimate"));
-  expect(result.current[0]).toBe("archimate");
+  act(() => result.current[1]("archimate-3.2"));
+  expect(result.current[0]).toBe("archimate-3.2");
   rerender({ id: "bob" });
   expect(result.current[0]).toBe("standard");
   rerender({ id: "alice" });
-  expect(result.current[0]).toBe("archimate");
+  expect(result.current[0]).toBe("archimate-3.2");
   expect(localStorage.getItem("tea.ldv.display.v3")).toBeNull();
 });
 
@@ -215,4 +215,38 @@ describe("toCardLabels", () => {
       fields: [],
     });
   });
+});
+
+it.each([
+  ["archimate", "archimate-3.2"], ["archimate-3.2", "archimate-3.2"],
+  ["archimate-4.0", "archimate-4.0"], ["other", "standard"],
+])("reads personal notation %s, ignoring the global field", async (stored, expected) => {
+  localStorage.setItem(KEY, JSON.stringify({ notation: "archimate", showType: false }));
+  localStorage.setItem("tea.ldv.notation.v1:alice", stored);
+  const { getLdvSettings } = await freshStore();
+  expect(getLdvSettings()).not.toHaveProperty("notation");
+  expect(getLdvSettings().showType).toBe(false);
+  const { result, rerender } = renderHook((id: string) => useLdvNotation(id), { initialProps: "alice" });
+  expect(result.current[0]).toBe(expected);
+  rerender("bob");
+  expect(result.current[0]).toBe("standard");
+  act(() => result.current[1]("archimate-4.0"));
+  expect(localStorage.getItem("tea.ldv.notation.v1:bob")).toBe("archimate-4.0");
+  rerender("alice");
+  expect(result.current[0]).toBe(expected);
+});
+
+it("synchronizes two mounted hosts immediately and detaches the previous account", () => {
+  const report = renderHook((id: string) => useLdvNotation(id), { initialProps: "reader" });
+  const card = renderHook(() => useLdvNotation("reader"));
+  act(() => card.result.current[1]("archimate-4.0"));
+  expect(report.result.current[0]).toBe("archimate-4.0");
+  report.rerender("admin");
+  expect(report.result.current[0]).toBe("standard");
+  act(() => card.result.current[1]("archimate-3.2"));
+  expect(report.result.current[0]).toBe("standard");
+  report.rerender("reader");
+  expect(report.result.current[0]).toBe("archimate-3.2");
+  act(() => report.result.current[1]("standard"));
+  expect(card.result.current[0]).toBe("standard");
 });

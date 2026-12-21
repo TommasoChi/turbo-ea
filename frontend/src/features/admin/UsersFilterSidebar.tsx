@@ -20,6 +20,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import { resetFilterKeys } from "@/lib/filterSections";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
@@ -27,6 +28,7 @@ import ColumnOrderSection, {
 } from "@/components/grid/ColumnOrderSection";
 import type { AppRole } from "@/types";
 import { STATUS_COLORS, WARNING_STRONG_COLOR, brand } from "@/theme/tokens";
+import { useStateChipSx } from "@/components/filters/stateChipSx";
 
 export type UserStatusFilter = "active" | "invited" | "inactive";
 
@@ -117,6 +119,10 @@ interface Props {
   frozenColumns: Set<string>;
   onToggleFrozen: (colId: string) => void;
   onResetColumns?: () => void;
+  /** Whether any column width the user set is stored (shows Reset widths). */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width. */
+  onResetColumnWidths?: () => void;
   /** Visible, movable columns in grid order — feeds the reorder section. */
   columnOrderItems: ColumnOrderItem[];
   /** The full stored colId order (may include hidden columns). */
@@ -138,11 +144,14 @@ export default function UsersFilterSidebar({
   frozenColumns,
   onToggleFrozen,
   onResetColumns,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
   columnOrderItems,
   columnOrder,
   onColumnOrderChange,
   onResetColumnOrder,
 }: Props) {
+  const chipSx = useStateChipSx();
   const { t } = useTranslation(["admin", "common"]);
   const [tab, setTab] = useState(0);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
@@ -197,6 +206,7 @@ export default function UsersFilterSidebar({
     for (const k of DEFAULT_USER_COLUMNS) if (!selectedColumns.has(k)) return true;
     return false;
   }, [selectedColumns]);
+  const showResetWidths = !!hasCustomColumnWidths && !!onResetColumnWidths;
 
   const toggleColumn = (key: string) => {
     if (LOCKED_USER_COLUMN_KEYS.has(key)) return;
@@ -456,11 +466,7 @@ export default function UsersFilterSidebar({
                       size="small"
                       onClick={() => toggleStatus(s.key)}
                       variant={filters.statuses.includes(s.key) ? "filled" : "outlined"}
-                      sx={
-                        filters.statuses.includes(s.key)
-                          ? { bgcolor: s.color, color: "common.white", borderColor: s.color }
-                          : { borderColor: s.color, color: s.color }
-                      }
+                      sx={chipSx(s.color, filters.statuses.includes(s.key))}
                     />
                   ))}
                 </Box>
@@ -484,11 +490,7 @@ export default function UsersFilterSidebar({
                       size="small"
                       onClick={() => toggleAuth(a.key)}
                       variant={filters.authMethods.includes(a.key) ? "filled" : "outlined"}
-                      sx={
-                        filters.authMethods.includes(a.key)
-                          ? { bgcolor: a.color, color: "common.white", borderColor: a.color }
-                          : { borderColor: a.color, color: a.color }
-                      }
+                      sx={chipSx(a.color, filters.authMethods.includes(a.key))}
                     />
                   ))}
                 </Box>
@@ -595,17 +597,18 @@ export default function UsersFilterSidebar({
                   );
                 })}
               </List>
-              {onResetColumns && columnsChanged && (
+              {((onResetColumns && columnsChanged) || showResetWidths) && (
                 <Box sx={{ mt: 2, px: 0.5 }}>
-                  <Button
-                    size="small"
-                    fullWidth
+                  <ColumnsResetMenu
+                    label={t("common:actions.reset")}
+                    canResetColumns={columnsChanged}
+                    onResetColumns={onResetColumns}
+                    hasCustomWidths={showResetWidths}
+                    onResetWidths={onResetColumnWidths}
+                    iconSize={16}
                     variant="outlined"
-                    onClick={onResetColumns}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={16} />}
-                  >
-                    {t("users.columns.reset")}
-                  </Button>
+                    fullWidth
+                  />
                 </Box>
               )}
             </>

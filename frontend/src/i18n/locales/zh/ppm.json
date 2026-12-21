@@ -479,5 +479,17 @@
       "inactive": "{{label}}（已停用）",
       "noSpokeFields": "没有可用于绘制径向轴的字段"
     }
-  }
+  },
+  "externalRefUrl": "外部链接",
+  "externalRefName": "显示名称",
+  "externalRefUrlHint": "指向此项目在其他工具(如 Jira 或 Planner)中的链接",
+  "externalRefNameHint": "可选,例如 PROJ-123",
+  "externalRefUrlInvalid": "请输入以 http:// 或 https:// 开头的网址",
+  "externalRefUrlTooLong": "链接最多 {{max}} 个字符",
+  "externalRefNameNeedsUrl": "显示名称需要外部链接",
+  "externalRefNameTooLong": "显示名称最多 {{max}} 个字符",
+  "externalRefNameOneLine": "显示名称必须为单行",
+  "externalRefOpen": "打开外部链接 {{url}}",
+  "externalRefOpenInNewTab": "在新标签页中打开",
+  "ganttReference": "引用"
 }

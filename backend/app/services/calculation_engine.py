@@ -34,6 +34,7 @@ from app.models.card_type import CardType
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.schemas.calculation import FillOutcome
+from app.services import data_quality
 from app.services.calculation_lint import (
     data_refs,
     lint_formula,
@@ -369,13 +370,13 @@ async def build_shared_context(
 
     # Get all relation types that touch this card type
     rel_types_result = await db.execute(
-        select(RelationType).where(
+        select(RelationType.key).where(
             (RelationType.source_type_key == card.type)
             | (RelationType.target_type_key == card.type),
             RelationType.is_hidden == False,  # noqa: E712
         )
     )
-    rel_types = {rt.key: rt for rt in rel_types_result.scalars().all()}
+    rel_types = rel_types_result.scalars().all()
 
     # Initialise groups
     for rt_key in rel_types:
@@ -385,7 +386,7 @@ async def build_shared_context(
     wanted = (
         set(rel_types)
         if needs is None or needs.all_relation_types
-        else needs.relation_types & rel_types.keys()
+        else needs.relation_types.intersection(rel_types)
     )
 
     # Wrapper entries paired with the card they describe, so the PPM pass below
@@ -1360,9 +1361,16 @@ async def run_calculations_for_type(
     # it is not an edit to any of those cards, so their Modified dates stay
     # where they were (see the updated_at invariant in CLAUDE.md).
     with derived_maintenance(db):
+        changed_ids: set[uuid.UUID] = set()
         for card in cards:
             results = await run_calculations_for_card(db, card, fiscal_year_start=fiscal_year_start)
             tally.add(card.id, card.name, results)
+            if any(result["wrote"] for result in results):
+                changed_ids.add(card.id)
+
+        if changed_ids:
+            await db.flush()
+            await data_quality.rescore_cards(db, changed_ids)
 
     await tally.settle_last_error(db)
     await db.commit()

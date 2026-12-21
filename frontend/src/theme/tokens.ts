@@ -519,6 +519,15 @@ export const CHART_SEQUENTIAL = {
   dark: ["#1e3a5f", brand.primaryLight],
 } as const;
 
+/** A map chart's ground, per mode: the land fill and the country borders,
+ *  both recessive so the dots carry the reading. Light: a pale grey land
+ *  (`#eef1f4`) with white-ish borders (`#cfd6dd`) on white paper. Dark: a
+ *  slate land (`#2b3440`) with darker borders (`#46515e`) on the dark paper. */
+export const CHART_MAP = {
+  light: { land: "#eef1f4", border: "#cfd6dd" },
+  dark: { land: "#2b3440", border: "#46515e" },
+} as const;
+
 /** A discrete ten-step heat scale (low → high count) per mode, for a grid of
  *  counts read cell by cell — the Matrix report. Not `CHART_SEQUENTIAL`: that
  *  is a two-stop continuous ramp ending at the brand blue, while this one has
@@ -905,3 +914,16 @@ export const TYPE_COLOR_CONTRAST_BACKGROUNDS = {
   light: PRINT_COLORS.paper,
   dark: surface.dark.default,
 } as const;
+
+// Draw.io 32.7.10 Sidebar-ArchiMate4.js stencil colours.
+export const ARCHIMATE_LAYER_FILL = {
+  common: "#E5DFD3",
+  motivation: "#D1BADC",
+  strategy: "#EFBD5D",
+  business: "#EDD779",
+  application: "#B0D0D9",
+  technology: "#BCD9AE",
+  implementation: "#F1BBB7",
+} as const;
+
+export const ARCHIMATE_STENCIL_STROKE = "#000000";

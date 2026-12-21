@@ -81,7 +81,7 @@ Das ADR-Grid orientiert sich am Layout des Inventar-Grids:
 | **Entschieden am** / **Wirksam ab** / **Gültig bis** | Die [Daten](#decision-dates) der Entscheidung |
 | **Entscheidungsträger** | Die Personen, die die Entscheidung getroffen haben |
 
-Jede Spalte besitzt einen **Spaltenfilter** — Textfilter auf Textspalten, Datumsfilter auf den Datumsspalten — jeweils mit eigener **Zurücksetzen**-Schaltfläche. Sobald ein Spaltenfilter aktiv ist, erscheint in der Werkzeugleiste des Grids die Schaltfläche **Spaltenfilter löschen**, die alle auf einmal entfernt. Spaltenbreiten, Reihenfolge, Sortierung und aktive Filter werden pro Browser gespeichert.
+Jede Spalte besitzt einen **Spaltenfilter** — Textfilter auf Textspalten, Datumsfilter auf den Datumsspalten — jeweils mit eigener **Zurücksetzen**-Schaltfläche. Sobald ein Spaltenfilter aktiv ist, erscheint in der Werkzeugleiste des Grids die Schaltfläche **Spaltenfilter löschen**, die alle auf einmal entfernt. Spaltenbreiten, Reihenfolge, Sortierung und aktive Filter werden pro Browser gespeichert. Eine Spalte behält die Breite, die Sie ihr geben (ziehen Sie den rechten Rand einer Überschrift oder doppelklicken Sie darauf, um sie an den Inhalt anzupassen), auch beim Sortieren, Filtern oder Wechseln der Spalten; **Zurücksetzen** → **Breiten zurücksetzen** auf dem Tab **Spalten** der Seitenleiste setzt jede Spalte auf ihre Standardbreite zurück, und eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text.
 
 #### Filterseitenleiste
 
@@ -259,7 +259,7 @@ Eine Entscheidung, die durch eine andere geändert wird, bleibt in Kraft, und ih
 
 #### Dateien {: #decision-files }
 
-Der Abschnitt **Dateien** hängt Dokumente an eine Entscheidung an — ein unterzeichnetes Protokoll, eine unterstützende Analyse. Dateien akzeptieren dieselben Formate wie [Kartenanhänge](card-details.md#registerkarte-ressourcen), bis zu 20 MB pro Datei, und können nur hochgeladen werden, solange Datei-Uploads aktiviert sind (Löschen ist immer möglich). Sie können nur in einem gespeicherten Entwurf hinzugefügt und gelöscht werden: Sobald die Entscheidung zur Prüfung gesendet wird, sind sie mit ihr gesperrt. Eine Revision übernimmt die Dateien ihrer Entscheidung.
+Der Abschnitt **Dateien** hängt Dokumente an eine Entscheidung an — ein unterzeichnetes Protokoll, eine unterstützende Analyse. Dateien akzeptieren dieselben Formate wie [Kartenanhänge](card-details.md#registerkarte-ressourcen), bis zu 20 MB pro Datei, und können nur hochgeladen werden, solange Datei-Uploads aktiviert sind (Löschen ist immer möglich). Sie können nur in einem gespeicherten Entwurf hinzugefügt und gelöscht werden: Sobald die Entscheidung zur Prüfung gesendet wird, sind sie mit ihr gesperrt. Eine Revision übernimmt die Dateien ihrer Entscheidung. Klicken Sie auf den Namen einer Datei oder auf ihr Augen-Symbol, um ein Bild, ein PDF, eine Textdatei oder eine Tabelle in der [Vorschau](card-details.md#file-preview) anzusehen, ohne sie herunterzuladen; das funktioniert auch in der Vorschau der Entscheidung und bei einer unterzeichneten Entscheidung.
 
 #### Diagramme {: #decision-diagrams }
 

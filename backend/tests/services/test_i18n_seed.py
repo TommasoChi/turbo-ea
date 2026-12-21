@@ -569,6 +569,7 @@ class TestStakeholderRoleDescriptionTranslations:
             "processOwner",
             "costController",
             "businessSponsor",
+            "businessOwner",
             "technicalComponentOwner",
             "processDesign",
         }

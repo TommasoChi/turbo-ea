@@ -22,6 +22,8 @@ import { DateField } from "@/components/DateField";
 import { api } from "@/api/client";
 import { useFullScreenDialog } from "@/hooks/useFullScreenDialog";
 import type { PpmWbs } from "@/types";
+import ExternalRefFields from "./ExternalRefFields";
+import { externalRefIsValid, externalRefPayload } from "./externalRef";
 
 interface UserOption {
   id: string;
@@ -86,6 +88,13 @@ export default function PpmWbsDialog({
   );
   const [completion, setCompletion] = useState(wbs?.completion ?? 0);
   const [assigneeId, setAssigneeId] = useState(wbs?.assignee_id || "");
+  const [initialReference] = useState(() => ({
+    url: wbs?.external_url || "",
+    ref: wbs?.external_ref || "",
+  }));
+  const [externalUrl, setExternalUrl] = useState(initialReference.url);
+  const [externalRef, setExternalRef] = useState(initialReference.ref);
+  const referenceValid = externalRefIsValid(externalUrl, externalRef);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -126,7 +135,7 @@ export default function PpmWbsDialog({
   const parentOptions = wbsList.filter((w) => !excludeIds.has(w.id));
 
   const handleSave = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || !referenceValid) return;
     setSaving(true);
     try {
       const payload = {
@@ -138,6 +147,7 @@ export default function PpmWbsDialog({
         is_milestone: isMilestone,
         completion,
         assignee_id: assigneeId || null,
+        ...externalRefPayload(externalUrl, externalRef, isEdit ? initialReference : undefined),
       };
       if (isEdit) {
         await api.patch(`/ppm/wbs/${wbs.id}`, payload);
@@ -221,6 +231,17 @@ export default function PpmWbsDialog({
             )}
             size="small"
           />
+          <Box component="fieldset" disabled={readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+            <ExternalRefFields
+              url={externalUrl}
+              name={externalRef}
+              onUrlChange={(value) => {
+                setExternalUrl(value);
+                if (!value.trim()) setExternalRef("");
+              }}
+              onNameChange={setExternalRef}
+            />
+          </Box>
           <FormControlLabel
             control={
               <Switch
@@ -314,7 +335,7 @@ export default function PpmWbsDialog({
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={saving || !title.trim()}
+          disabled={saving || !title.trim() || !referenceValid}
           startIcon={saving ? <CircularProgress size={16} /> : undefined}
         >
           {submitLabel}

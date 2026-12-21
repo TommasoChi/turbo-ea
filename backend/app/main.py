@@ -27,10 +27,21 @@ logger = logging.getLogger(__name__)
 
 def _alembic_stamp_sync(sync_connection, alembic_cfg):
     """Stamp alembic_version using an existing sync connection."""
-    from alembic import command
+    from sqlalchemy.dialects.postgresql import insert
 
-    alembic_cfg.attributes["connection"] = sync_connection
-    command.stamp(alembic_cfg, "head")
+    from alembic import command
+    from app.models.app_settings import AppSettings
+
+    # create_all skips 231. Revoking a Technical Owner grant then recreates
+    # the old template, so the one-time upgrade must already be marked done.
+    with sync_connection.begin():
+        sync_connection.execute(
+            insert(AppSettings)
+            .values(id="default", general_settings={"approvalDefaultsApplied231": True})
+            .on_conflict_do_nothing()
+        )
+        alembic_cfg.attributes["connection"] = sync_connection
+        command.stamp(alembic_cfg, "head")
 
 
 def _alembic_upgrade_sync(sync_connection, alembic_cfg):
@@ -716,7 +727,8 @@ async def _promote_recurring_tasks_loop() -> None:
 # V7 — numberOfUsers/productName left Application (migration 209)
 #   V8 — migration 215 gave custom card types the stakeholder role definitions they
 #                 lacked (#1437), so their cards gained a stakeholders slot.
-_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV8"
+#   V9 counts planned mandatory relations and ended ones on retired cards.
+_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV9"
 
 
 async def _one_shot_upgrade_announcement() -> None:
@@ -779,22 +791,33 @@ async def run_dq_rescore_once(db) -> int | None:
     Returns the changed-card count, or ``None`` when the marker was set and
     nothing was done. The caller commits.
     """
-    from sqlalchemy import select
+    from sqlalchemy import func, literal, select, update
+    from sqlalchemy.dialects.postgresql import JSONB, insert
 
     from app.models.app_settings import AppSettings
     from app.services.data_quality import recompute_all_data_quality
 
-    row = (
-        await db.execute(select(AppSettings).where(AppSettings.id == "default"))
-    ).scalar_one_or_none()
-    if row is not None and (row.general_settings or {}).get(_DQ_RESCORE_FLAG):
+    # Overlapping startups must check the marker in sequence, even on an empty install.
+    await db.execute(insert(AppSettings).values(id="default").on_conflict_do_nothing())
+    done = await db.scalar(
+        select(AppSettings.general_settings[_DQ_RESCORE_FLAG])
+        .where(AppSettings.id == "default")
+        .with_for_update()
+    )
+    if done is True:
         return None
     changed = await recompute_all_data_quality(db)
-    if row is None:
-        row = AppSettings(id="default", general_settings={}, email_settings={})
-        db.add(row)
-    row.general_settings = {**(row.general_settings or {}), _DQ_RESCORE_FLAG: True}
-    await db.flush()
+    # Merge just this marker into the current settings, including legacy SQL/JSON nulls.
+    general = func.coalesce(
+        func.nullif(AppSettings.general_settings, literal(None, JSONB)), literal({}, JSONB)
+    )
+    await db.scalar(
+        update(AppSettings)
+        .where(AppSettings.id == "default")
+        .values(general_settings=general.op("||")(literal({_DQ_RESCORE_FLAG: True}, JSONB)))
+        .returning(AppSettings)
+        .execution_options(populate_existing=True)
+    )
     return changed
 
 
@@ -965,6 +988,11 @@ async def _ensure_ollama_model() -> None:
         logger.exception("[ai] Unexpected error pulling model '%s'", model)
 
 
+def _require_nulls_not_distinct(version: tuple[int, ...] | None) -> None:
+    if not version or version < (15,):
+        raise RuntimeError("PostgreSQL 15 or later is required for NULLS NOT DISTINCT")
+
+
 async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
     """Bring the database to the current schema and seed it.
 
@@ -987,6 +1015,7 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
     if settings.RESET_DB:
         # Full reset: drop everything and recreate
         async with engine.begin() as conn:
+            _require_nulls_not_distinct(conn.dialect.server_version_info)
             await conn.run_sync(Base.metadata.drop_all)
             await conn.run_sync(Base.metadata.create_all)
         # Stamp in a separate connection so Alembic can manage its own
@@ -997,6 +1026,7 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
     else:
         # Determine DB state before touching anything
         async with engine.connect() as conn:
+            _require_nulls_not_distinct(conn.dialect.server_version_info)
             has_alembic = await conn.run_sync(
                 lambda sync_conn: sa_inspect(sync_conn).has_table("alembic_version")
             )
@@ -1531,6 +1561,10 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
         exc.errors(),
         custom_encoder={float: lambda f: f if math.isfinite(f) else str(f)},
     )
+    # A rejected full layout or map query may contain a now-private branch.
+    if "dashboards" in getattr(_request.scope.get("route"), "tags", ()):
+        for error in errors:
+            error.pop("input", None)
     return JSONResponse(status_code=422, content={"detail": errors})
 
 

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } fro
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router";
 import { AgGridReact } from "ag-grid-react";
-import type { ColDef, CellValueChangedEvent, SelectionChangedEvent, RowClickedEvent, SortChangedEvent, GridReadyEvent, ColumnState } from "ag-grid-community";
+import type { ColDef, CellValueChangedEvent, SelectionChangedEvent, RowClickedEvent, SortChangedEvent, GridReadyEvent, ColumnState, ColumnResizedEvent } from "ag-grid-community";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
@@ -118,6 +118,7 @@ import { booleanColumnDef } from "./booleanColumn";
 import RelationCellPopover from "./RelationCellPopover";
 import {
   migrateLegacyRelationColumnIds,
+  migrateLegacyRelationColumnWidths,
   migrateLegacyRelationColumnState,
   migrateLegacyRelationFilterModel,
   migrateLegacyRelationSortModel,
@@ -144,6 +145,8 @@ import {
 import OriginCell from "@/components/OriginCell";
 import { compareLifecyclePhases } from "@/lib/lifecyclePhases";
 import LinkifiedText from "@/components/LinkifiedText";
+import TruncatedText from "@/components/grid/TruncatedText";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
 import MuiLink from "@mui/material/Link";
 import { isLinkableHref } from "@/lib/linkify";
 import { PercentBar, percentValue } from "@/components/PercentBar";
@@ -181,34 +184,39 @@ export function percentageColumn(fieldKey: string) {
  * into a description is a link in the grid too. The value stays a plain
  * string — no `valueFormatter` needed, the export reads the raw text. A
  * `url`-typed value is one whole link when it passes the scheme allowlist
- * (mailto included), else plain text.
+ * (mailto included), else plain text. Both sit in a `TruncatedText`, so a
+ * value the column cuts short shows in full on hover (#1514).
  */
 const linkifiedCell = {
   cellRenderer: (p: { value?: unknown }) =>
     p.value === null || p.value === undefined || p.value === "" ? null : (
-      <LinkifiedText text={String(p.value)} />
+      <TruncatedText text={String(p.value)}>
+        <LinkifiedText text={String(p.value)} />
+      </TruncatedText>
     ),
 } as const;
 const urlCell = {
   cellRenderer: (p: { value?: unknown }) => {
     if (p.value === null || p.value === undefined || p.value === "") return null;
     const href = String(p.value);
-    if (!isLinkableHref(href)) return href;
+    if (!isLinkableHref(href)) return <TruncatedText text={href} />;
     return (
-      <MuiLink
-        href={href.trim()}
-        target="_blank"
-        rel="noopener noreferrer"
-        underline="hover"
-        onClick={(e) => {
-          e.stopPropagation();
-          // Second click of a double-click: edit the cell, don't open a
-          // second tab (same rule as LinkifiedText).
-          if (e.detail > 1) e.preventDefault();
-        }}
-      >
-        {href}
-      </MuiLink>
+      <TruncatedText text={href}>
+        <MuiLink
+          href={href.trim()}
+          target="_blank"
+          rel="noopener noreferrer"
+          underline="hover"
+          onClick={(e) => {
+            e.stopPropagation();
+            // Second click of a double-click: edit the cell, don't open a
+            // second tab (same rule as LinkifiedText).
+            if (e.detail > 1) e.preventDefault();
+          }}
+        >
+          {href}
+        </MuiLink>
+      </TruncatedText>
     );
   },
 } as const;
@@ -284,14 +292,23 @@ import {
 import { EOL_STATUS_COLORS, EOL_STATUS_LABEL_KEYS } from "@/lib/eol";
 import { eolProductLabel } from "@/lib/eolCustom";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { api, ApiError, isAbortError } from "@/api/client";
+import { api, isAbortError } from "@/api/client";
 import { sideKey } from "@/lib/relationSort";
 import { buildRelationIndex } from "./relationIndex";
 import { APPROVAL_STATUS_COLORS, STATUS_CHIP_COLORS, STATUS_COLORS } from "@/theme/tokens";
 import TagPicker from "@/components/TagPicker";
+import MassApproval from "./MassApproval";
+import { availableApprovalActions } from "@/lib/approvalBlock";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isInternalColId, isOrderableColumn } from "@/components/grid/columnOrder";
+import {
+  layoutWithExplicitWidths,
+  sanitizeWidths,
+  widthsFromLayout,
+} from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
+import { isUserResize, useColumnWidths } from "@/components/grid/useColumnWidths";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import {
   useCellContextMenu,
@@ -556,7 +573,8 @@ function TreeNameFrame({
           variant="body2"
           color="text.secondary"
           noWrap
-          title={crumbParts.join(" / ")}
+          // The whole chain on hover, only when the column cuts it.
+          onMouseEnter={titleWhenTruncated(crumbParts.join(" / "))}
           sx={{ maxWidth: "50%", flexShrink: 1, minWidth: 0 }}
         >
           {`${crumbParts.join(" / ")} / `}
@@ -622,9 +640,9 @@ function urlHasFilterParams(searchParams: URLSearchParams): boolean {
 /**
  * The read-only face of a cell naming cards (a relation column outside grid
  * edit, a matched-cards column): the type's icon, then the names on one
- * ellipsised line, `title` (else the text) as the native tooltip. An empty
- * cell is blank, or a faint "…" while its data is still loading (an empty cell
- * would read as "none").
+ * ellipsised line, `title` as the native tooltip (else the text, on hover only
+ * when the column cuts it). An empty cell is blank, or a faint "…" while its
+ * data is still loading (an empty cell would read as "none").
  */
 function readOnlyNamesCell({
   type,
@@ -660,7 +678,10 @@ function readOnlyNamesCell({
       <Typography
         variant="body2"
         sx={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-        title={title ?? text}
+        // A caller's title says more than the cell shows: always on. Without
+        // one, the names show on hover only when the column cuts them.
+        title={title}
+        onMouseEnter={title === undefined ? titleWhenTruncated(text) : undefined}
       >
         {text}
       </Typography>
@@ -1088,9 +1109,11 @@ const LS_KEY = "turboea_inventory";
 interface InventoryPrefs {
   filters?: Filters;
   columns?: string[];
-  // AG Grid column layout, captured via getColumnState(). It owns **width and
-  // sort only** — visibility flows from `columns` → `selectedColumns`, freezing
-  // from `frozenColumns` and order from `columnOrder`, all via colDefs.
+  // AG Grid column layout, captured via getColumnState(). It owns **sort
+  // only** — visibility flows from `columns` → `selectedColumns`, freezing
+  // from `frozenColumns`, order from `columnOrder` and width from
+  // `columnWidths`, all via colDefs. Its widths still ride into saved views
+  // (`layoutWithExplicitWidths`).
   columnState?: ColumnLayoutItem[];
   // colId order. Owned separately from `columnState` for the same reason
   // `frozenColumns` is: the layout's restore stops re-applying the moment the
@@ -1101,6 +1124,11 @@ interface InventoryPrefs {
   // restore only runs until the user first rearranges a column, which is not
   // a window a freeze can depend on.
   frozenColumns?: string[];
+  // colId → px for every column the user resized (drag or double-click
+  // auto-size). Owned separately from `columnState` for the same reason: AG
+  // Grid re-applies a colDef's `width` / `flex` on every columnDefs rebuild,
+  // which the layout's restore no longer covers after the first drag (#1514).
+  columnWidths?: ColumnWidths;
   // AG Grid column-filter model (api.getFilterModel()), a layer separate from
   // `filters` (the sidebar filters). Persisted so column filters survive reload.
   columnFilterModel?: Record<string, unknown>;
@@ -1602,11 +1630,13 @@ export default function InventoryPage() {
     () => !!(savedPrefsRef.current?.columns && savedPrefsRef.current.columns.length > 0),
   );
 
-  // --- Column layout (order / width / pinning) -------------------------------
+  // --- Column layout (sort; order / width / pinning for saved views) ----------
   // Visibility flows from `selectedColumns` (the sidebar picker) into colDef
-  // `hide`; this state carries the *positional* layout captured from AG Grid via
+  // `hide`; this state carries the layout captured from AG Grid via
   // getColumnState(). It is persisted to localStorage and to saved views
-  // (bookmark.column_state) so reopening a view restores how the grid looked.
+  // (bookmark.column_state) so reopening a view restores how the grid looked —
+  // but on the grid it owns sort only: order, freeze and width each have their
+  // own pref below, stamped onto the colDefs.
   const [columnState, setColumnState] = useState<ColumnLayoutItem[] | undefined>(
     () => savedPrefsRef.current?.columnState,
   );
@@ -1629,6 +1659,20 @@ export default function InventoryPage() {
         .map((c) => c.colId)
         .filter((id): id is string => !!id && !isInternalColId(id)),
   );
+  // colId → px. Seeded from its own pref, falling back to the explicit widths
+  // of a layout saved before width had one, so an existing user's widths
+  // carry over. That layout also lists every column's default width; the
+  // hook prunes an entry equal to its column's own colDef width once the
+  // column is on screen, so only real choices stay.
+  const [columnWidths, setColumnWidths] = useState<ColumnWidths>(
+    () =>
+      sanitizeWidths(savedPrefsRef.current?.columnWidths) ??
+      widthsFromLayout(savedPrefsRef.current?.columnState),
+  );
+  // A saved view's widths, waiting for their columns to reach the grid (see
+  // `applyColumnLayout`). Not persisted: an offer is decided within a render
+  // or two of its column appearing.
+  const [offeredWidths, setOfferedWidths] = useState<ColumnWidths>({});
   // Mirror of the latest columnState for the apply effect (which keys on
   // columnDefs, not columnState, to avoid re-applying on every capture).
   const columnStateRef = useRef(columnState);
@@ -1665,6 +1709,12 @@ export default function InventoryPage() {
         .map((c) => c.colId)
         .filter((id): id is string => !!id && !isInternalColId(id)),
     );
+    // A view's widths are *offered*, replacing any earlier view's pending
+    // offers: `useColumnWidths` adopts one over the user's own width only
+    // where it differs from that column's default (a view saved before
+    // 2.242.0 lists every column's width, defaults included), deciding as
+    // each column reaches the grid. A view without a layout offers nothing.
+    setOfferedWidths(widthsFromLayout(layout));
     setLayoutNonce((n) => n + 1);
   }, []);
 
@@ -1689,6 +1739,19 @@ export default function InventoryPage() {
   const gridColumnOrder = useColumnOrder(gridRef, {
     order: columnOrder,
     onOrderChange: setColumnOrder,
+  });
+
+  // --- Column widths --------------------------------------------------------
+  // Same ownership story again: a colId → px map stamped onto the column defs
+  // by `applyWidths()`. In the snapshot alone a width was lost on the first
+  // columnDefs rebuild after any drag — AG Grid re-applies a colDef's `width`
+  // / `flex` on every update, and the snapshot's restore had already ended
+  // (#1514).
+  const gridColumnWidths = useColumnWidths(gridRef, {
+    widths: columnWidths,
+    onWidthsChange: setColumnWidths,
+    offers: offeredWidths,
+    onOffersChange: setOfferedWidths,
   });
 
   // --- Column filters (AG Grid filter model) --------------------------------
@@ -1796,12 +1859,22 @@ export default function InventoryPage() {
     setSortModel((prev) => strip(prev, (s) => s.colId));
     setColumnOrder((prev) => strip(prev, (id) => id));
     setFrozenColumns((prev) => strip(prev, (id) => id));
+    const stripWidths = (prev: ColumnWidths): ColumnWidths => {
+      const ids = Object.keys(prev);
+      const kept = stripViaIds(ids, viaKeys);
+      return kept.length === ids.length
+        ? prev
+        : Object.fromEntries(kept.map((id) => [id, prev[id]]));
+    };
+    setColumnWidths(stripWidths);
+    setOfferedWidths(stripWidths);
   }, [viaKeys, viewPending]);
 
   const [exportMenuAnchor, setExportMenuAnchor] = useState<null | HTMLElement>(null);
 
   // Mass edit state
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [unavailable, setUnavailable] = useState(new Set<string>());
   const [massEditOpen, setMassEditOpen] = useState(false);
   const [massEditField, setMassEditField] = useState("");
   const [massEditValue, setMassEditValue] = useState<unknown>("");
@@ -2213,6 +2286,8 @@ export default function InventoryPage() {
     });
     setColumnOrder((prev) => migrateLegacyRelationColumnIds(prev, relationTypes));
     setFrozenColumns((prev) => migrateLegacyRelationColumnIds(prev, relationTypes));
+    setColumnWidths((prev) => migrateLegacyRelationColumnWidths(prev, relationTypes));
+    setOfferedWidths((prev) => migrateLegacyRelationColumnWidths(prev, relationTypes));
     setSortModel((prev) => migrateLegacyRelationSortModel(prev, relationSides));
     // The layout and filter restore effects read these refs, and they run
     // after this effect in the same commit whenever a legacy id can arrive
@@ -2239,6 +2314,8 @@ export default function InventoryPage() {
     selectedColumns,
     columnOrder,
     frozenColumns,
+    columnWidths,
+    offeredWidths,
     sortModel,
     columnState,
     columnFilterModel,
@@ -2338,6 +2415,7 @@ export default function InventoryPage() {
       columnState,
       columnOrder,
       frozenColumns,
+      columnWidths,
       columnFilterModel: storedColumnFilterModel,
       sortModel,
       coreTagsMerged: true,
@@ -2356,6 +2434,7 @@ export default function InventoryPage() {
     columnState,
     columnOrder,
     frozenColumns,
+    columnWidths,
     storedColumnFilterModel,
     groupBy,
     groupTree,
@@ -2425,6 +2504,7 @@ export default function InventoryPage() {
         const res = await api.get<CardListResponse>(`/cards?${params}`, { signal });
         if (!isCurrent()) return; // superseded — the newer request owns the grid
         setData(res.items);
+        setUnavailable(new Set());
         setDataQueryKey(JSON.stringify(sentQuery ?? null));
         setTotal(res.total);
         setLoadError(false);
@@ -3551,6 +3631,19 @@ export default function InventoryPage() {
     columnFreeze.syncFrozenFromGrid();
   }, [gridColumnOrder, columnFreeze]);
 
+  // A finished user resize (header-edge drag or double-click auto-size) is
+  // recorded into `columnWidths` by the hook, and refreshes the snapshot so
+  // the width reaches a view saved next — an auto-size fires no
+  // `onDragStopped`, so `captureColumnState` alone would miss it.
+  const handleColumnResized = useCallback(
+    (event: ColumnResizedEvent) => {
+      gridColumnWidths.onColumnResized(event);
+      if (!isUserResize(event)) return;
+      setColumnState(event.api.getColumnState() as unknown as ColumnLayoutItem[]);
+    },
+    [gridColumnWidths],
+  );
+
   const handleGridReady = useCallback((_event: GridReadyEvent) => {
     setGridReady(true);
   }, []);
@@ -3764,10 +3857,21 @@ export default function InventoryPage() {
     relInfo?: { relType: RelationType; otherTypeKey: string; isSource: boolean };
     group: "core" | "attribute" | "relation";
   };
+  const selectedCards = useMemo(
+    () => selectedIds.flatMap((id) => cardsById.get(id) ?? []),
+    [selectedIds, cardsById],
+  );
+  const approvalOptions = useMemo(
+    () => availableApprovalActions(selectedCards, unavailable),
+    [selectedCards, unavailable],
+  );
+  const hasApprovalAction = approvalOptions.length > 0;
+  const [approvalDone, setApprovalDone] = useState(false);
   const massEditableFields = useMemo<MassEditField[]>(() => {
-    const fields: MassEditField[] = [
-      { key: "approval_status", label: t("columns.approvalStatus"), group: "core" },
-    ];
+    const fields: MassEditField[] = [];
+    if (hasApprovalAction || approvalDone) {
+      fields.push({ key: "approval_status", label: t("columns.approvalStatus"), group: "core" });
+    }
     if (typeConfig?.subtypes && typeConfig.subtypes.length > 0) {
       fields.push({ key: "subtype", label: t("common:labels.subtype"), group: "core" });
     }
@@ -3839,7 +3943,7 @@ export default function InventoryPage() {
       }
     }
     return fields;
-  }, [typeConfig, selectedType, relationTypes, visibleTypeKeys, types, t, fieldLabel, relLabel, typeLabel, canViewCostsGlobally, canEditCostsGlobally, calculatedKeys]);
+  }, [typeConfig, selectedType, relationTypes, visibleTypeKeys, types, t, fieldLabel, relLabel, typeLabel, canViewCostsGlobally, canEditCostsGlobally, calculatedKeys, hasApprovalAction, approvalDone]);
 
   const currentMassField = massEditableFields.find((f) => f.key === massEditField);
 
@@ -3883,73 +3987,6 @@ export default function InventoryPage() {
     setMassEditBlockers([]);
     setMassEditSucceeded(0);
     try {
-      if (massEditField === "approval_status") {
-        const action =
-          massEditValue === "APPROVED"
-            ? "approve"
-            : massEditValue === "REJECTED"
-              ? "reject"
-              : "reset";
-        const results = await Promise.allSettled(
-          selectedIds.map((id) =>
-            api.post(`/cards/${id}/approval-status?action=${action}`),
-          ),
-        );
-
-        const blockers: typeof massEditBlockers = [];
-        let succeeded = 0;
-        results.forEach((r, i) => {
-          if (r.status === "fulfilled") {
-            succeeded += 1;
-            return;
-          }
-          const id = selectedIds[i];
-          const card = data.find((d) => d.id === id);
-          const name = card?.name ?? id;
-          const reason = r.reason;
-          if (reason instanceof ApiError && reason.status === 400) {
-            const detail = reason.detail as
-              | {
-                  code?: string;
-                  missing_relations?: { label: string }[];
-                  missing_tag_groups?: { name: string }[];
-                }
-              | string
-              | undefined;
-            if (detail && typeof detail === "object" && detail.code === "approval_blocked_mandatory_missing") {
-              blockers.push({
-                id,
-                name,
-                missingRelations: (detail.missing_relations ?? []).map((x) => x.label),
-                missingTagGroups: (detail.missing_tag_groups ?? []).map((x) => x.name),
-                message: null,
-              });
-              return;
-            }
-          }
-          blockers.push({
-            id,
-            name,
-            missingRelations: [],
-            missingTagGroups: [],
-            message: reason instanceof Error ? reason.message : t("massEdit.failed"),
-          });
-        });
-
-        // Always reload — successful approves committed server-side.
-        await reloadAfterWrite();
-
-        if (blockers.length === 0) {
-          setMassEditOpen(false);
-          setMassEditField("");
-          setMassEditValue("");
-          return;
-        }
-        setMassEditSucceeded(succeeded);
-        setMassEditBlockers(blockers);
-        return;
-      }
-
       if (currentMassField?.relInfo) {
         if (massEditRelTargets.length === 0) {
           setMassEditError(t("massEdit.rel.noTargetsSelected"));
@@ -4391,7 +4428,7 @@ export default function InventoryPage() {
             treeActive
             ? (p: { data?: Card; value: string; context?: GroupRowContext }) => {
                 const ti = p.data ? p.context?.getTreeInfo?.(p.data.id) : undefined;
-                if (!p.data || !ti) return p.value ?? "";
+                if (!p.data || !ti) return <TruncatedText text={p.value ?? ""} />;
                 return (
                   <TreeNameFrame
                     id={p.data.id}
@@ -4400,16 +4437,11 @@ export default function InventoryPage() {
                     nameOf={(cid) => cardsById.get(cid)?.name}
                     onToggle={p.context?.toggleParentCollapse}
                   >
-                    <Box
-                      component="span"
-                      sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                    >
-                      {p.value}
-                    </Box>
+                    <TruncatedText text={p.value} />
                   </TreeNameFrame>
                 );
               }
-            : undefined
+            : (p: { value?: string | null }) => <TruncatedText text={p.value ?? ""} />
           : (p: { data?: Card; value: string; context?: GroupRowContext }) => {
               if (!p.data) return p.value ?? "";
               const id = p.data.id;
@@ -4465,6 +4497,8 @@ export default function InventoryPage() {
                       whiteSpace: "nowrap",
                       "&:hover": { textDecoration: "underline" },
                     }}
+                    // The full name on hover, only when the column cuts it.
+                    onMouseEnter={titleWhenTruncated(p.value)}
                     onClick={(e) => {
                       // Modifier-clicks: let the browser handle natively
                       // (open in new tab/window). Suppress the row-click so
@@ -4548,6 +4582,8 @@ export default function InventoryPage() {
         sortable: true,
         editable: gridEditMode,
         hide: !selectedColumns.has("core_alias"),
+        cellRenderer: (p: { value?: string | null }) =>
+          p.value ? <TruncatedText text={p.value} /> : null,
       },
       {
         colId: "core_path",
@@ -4558,6 +4594,8 @@ export default function InventoryPage() {
         hide: !selectedColumns.has("core_path"),
         valueGetter: (p: { data?: Card }) =>
           p.data ? parentPaths.get(p.data.id) ?? "" : "",
+        cellRenderer: (p: { value?: string }) =>
+          p.value ? <TruncatedText text={p.value} /> : null,
         cellStyle: { color: "var(--mui-palette-text-secondary)" },
       },
       {
@@ -4597,7 +4635,10 @@ export default function InventoryPage() {
           parentNameOf(a).localeCompare(parentNameOf(b)),
         // …and so does the export, which would otherwise write the raw id (#887).
         valueFormatter: (p: { value?: string | null }) => parentNameOf(p.value),
-        cellRenderer: (p: { value: string | null }) => parentNameOf(p.value),
+        cellRenderer: (p: { value: string | null }) => {
+          const name = parentNameOf(p.value);
+          return name ? <TruncatedText text={name} /> : name;
+        },
       },
       ...(hierarchyLabelColumnAvailable
         ? [
@@ -5055,6 +5096,7 @@ export default function InventoryPage() {
             .join(NAMES_SEPARATOR),
         cellRenderer: (p: { value: string; data: Card }) => {
           if (gridEditMode) {
+            const loading = relationsLoading && !p.value;
             return (
               <Box
                 onClick={(e: React.MouseEvent<HTMLDivElement>) => {
@@ -5087,7 +5129,10 @@ export default function InventoryPage() {
                 <Typography
                   variant="body2"
                   sx={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}
-                  title={relationsLoading && !p.value ? t("columns.relationsLoading") : p.value}
+                  // "Loading" explains the faint "…": always on. A value shows
+                  // on hover only when the column cuts it.
+                  title={loading ? t("columns.relationsLoading") : undefined}
+                  onMouseEnter={loading ? undefined : titleWhenTruncated(p.value)}
                 >
                   {p.value ||
                     (relationsLoading ? (
@@ -5283,8 +5328,11 @@ export default function InventoryPage() {
 
     // `displayColumns` innermost: every column's filter, quick filter and sort
     // read the text its cell shows (see components/grid/displayColumns.ts).
+    // The user's widths go on next, so no rebuild can reset them.
     const ordered = gridColumnOrder.applyOrder(
-      columnFreeze.applyFrozen(displayColumns(applicable, { locale: i18n.language })),
+      columnFreeze.applyFrozen(
+        gridColumnWidths.applyWidths(displayColumns(applicable, { locale: i18n.language })),
+      ),
     );
 
     // Matched-cards columns sit right after Name, in the order they were
@@ -5321,9 +5369,29 @@ export default function InventoryPage() {
     }));
     const at = ordered.findIndex((c) => colIdOf(c) === "core_name");
     const out = ordered.slice();
-    out.splice(at + 1, 0, ...columnFreeze.applyFrozen(displayColumns(viaCols)));
+    out.splice(
+      at + 1,
+      0,
+      ...columnFreeze.applyFrozen(gridColumnWidths.applyWidths(displayColumns(viaCols))),
+    );
     return out;
-  }, [viaColumnInfo, viaMatches, viaLoading, viaFailed, columnFreeze, gridColumnOrder, types, typeConfig, commonFields, gridEditMode, relationSides, relatedRefsOnSide, relationsLoading, selectedType, parentPaths, cardsById, parentNameOf, descendantIndex, filters.showArchived, selectedColumns, userNameMap, t, i18n.language, formatDate, formatDateTime, originLabel, canViewCostsGlobally, canEditCostsGlobally, canManageStakeholders, canEditLogos, logoColumnAvailable, openLogoMenu, tagGroups, offeredStakeholderRoles, stakeholderRolesOfType, typeLabel, fieldHelp, roleDescription, eolColumnAvailable, eolColumnForced, eolOf, eolLoading, tReports, calculatedKeys, treeActive, extFieldTypes]);
+  }, [viaColumnInfo, viaMatches, viaLoading, viaFailed, columnFreeze, gridColumnOrder, gridColumnWidths, types, typeConfig, commonFields, gridEditMode, relationSides, relatedRefsOnSide, relationsLoading, selectedType, parentPaths, cardsById, parentNameOf, descendantIndex, filters.showArchived, selectedColumns, userNameMap, t, i18n.language, formatDate, formatDateTime, originLabel, canViewCostsGlobally, canEditCostsGlobally, canManageStakeholders, canEditLogos, logoColumnAvailable, openLogoMenu, tagGroups, offeredStakeholderRoles, stakeholderRolesOfType, typeLabel, fieldHelp, roleDescription, eolColumnAvailable, eolColumnForced, eolOf, eolLoading, tReports, calculatedKeys, treeActive, extFieldTypes]);
+
+  // A saved view overrides only the widths its author explicitly set.
+  const explicitColumnState = useMemo(() => {
+    // A view can omit some or all columns. Recover widths only from the
+    // current, permission-filtered definitions, never from arbitrary pref IDs.
+    const snapshot = new Map(columnState?.map((row) => [row.colId, row]));
+    const layout: ColumnLayoutItem[] = [];
+    for (const column of columnDefs) {
+      const colId = colIdOf(column);
+      const row = snapshot.get(colId);
+      if (row || (!column.hide && Object.prototype.hasOwnProperty.call(columnWidths, colId))) {
+        layout.push(row ?? { colId });
+      }
+    }
+    return layoutWithExplicitWidths(layout.length ? layout : undefined, columnWidths);
+  }, [columnDefs, columnState, columnWidths]);
 
   // Feeds the Columns tab's "Column order" section: only the columns actually
   // on screen, built from the grid's own defs. On this page that matters twice
@@ -5352,7 +5420,7 @@ export default function InventoryPage() {
     gridApi.ensureColumnVisible(colId);
   }, [columnDefs]);
 
-  // Restore the saved column layout (order/width/pinning/sort) onto the grid.
+  // Restore the saved column layout's sort onto the grid.
   // Keyed on `columnDefs` so it re-applies each time the column *set* changes —
   // crucially when attribute/relation columns arrive after the metamodel loads,
   // which happens *after* the grid is ready. `restorePendingRef` stops the restore once
@@ -5365,12 +5433,12 @@ export default function InventoryPage() {
     if (!layout || layout.length === 0) return;
     const api = gridRef.current?.api;
     if (!api) return;
-    // `hide` and `pinned` are stripped, and `applyOrder` is off: visibility
-    // flows from `selectedColumns`, freezing from `frozenColumns` and order
-    // from `columnOrder`, all via colDefs. What is left for the snapshot to
-    // own is width and sort.
+    // `hide`, `pinned`, `width` and `flex` are stripped, and `applyOrder` is
+    // off: visibility flows from `selectedColumns`, freezing from
+    // `frozenColumns`, order from `columnOrder` and width from `columnWidths`,
+    // all via colDefs. What is left for the snapshot to own is sort.
     const state: ColumnState[] = layout.map(
-      ({ hide: _hide, pinned: _pinned, ...rest }) => rest,
+      ({ hide: _hide, pinned: _pinned, width: _width, flex: _flex, ...rest }) => rest,
     );
     applyingLayoutRef.current = true;
     api.applyColumnState({ state, applyOrder: false });
@@ -5423,19 +5491,6 @@ export default function InventoryPage() {
   // Render mass edit value input based on field type
   const renderMassEditInput = () => {
     if (!currentMassField) return null;
-
-    if (massEditField === "approval_status") {
-      return (
-        <FormControl fullWidth size="small">
-          <InputLabel>{t("massEdit.value")}</InputLabel>
-          <Select value={(massEditValue as string) || ""} label={t("massEdit.value")} onChange={(e) => setMassEditValue(e.target.value)}>
-            <MenuItem value="DRAFT">{t("common:status.draft")}</MenuItem>
-            <MenuItem value="APPROVED">{t("common:status.approved")}</MenuItem>
-            <MenuItem value="REJECTED">{t("common:status.rejected")}</MenuItem>
-          </Select>
-        </FormControl>
-      );
-    }
 
     if (massEditField === "subtype" && typeConfig?.subtypes) {
       return (
@@ -5670,7 +5725,7 @@ export default function InventoryPage() {
   };
 
   return (
-    <Box sx={{ display: "flex", height: "calc(100vh - 64px)", m: -3 }}>
+    <Box sx={{ display: "flex", height: "calc(100vh - 64px)", m: { xs: -1.5, sm: -3 } }}>
       {/* Sidebar — Drawer on mobile, inline on desktop */}
       {isMobile ? (
         <Drawer
@@ -5710,7 +5765,9 @@ export default function InventoryPage() {
             columnOrder={gridColumnOrder.orderedIds}
             onColumnOrderChange={setColumnOrder}
             onResetColumnOrder={gridColumnOrder.resetOrder}
-            columnState={columnState}
+            hasCustomColumnWidths={gridColumnWidths.hasCustomWidths}
+            onResetColumnWidths={gridColumnWidths.resetWidths}
+            columnState={explicitColumnState}
             onApplyColumnState={applyColumnLayout}
             onApplyColumnFilters={applyColumnFilters}
             // Only saved into a view: its stored form (marked when display text).
@@ -5769,7 +5826,9 @@ export default function InventoryPage() {
           columnOrder={gridColumnOrder.orderedIds}
           onColumnOrderChange={setColumnOrder}
           onResetColumnOrder={gridColumnOrder.resetOrder}
-          columnState={columnState}
+          hasCustomColumnWidths={gridColumnWidths.hasCustomWidths}
+          onResetColumnWidths={gridColumnWidths.resetWidths}
+          columnState={explicitColumnState}
           onApplyColumnState={applyColumnLayout}
           onApplyColumnFilters={applyColumnFilters}
           // Only saved into a view: its stored form (marked when display text).
@@ -6021,6 +6080,7 @@ export default function InventoryPage() {
               sx={{ color: "primary.main", ...SELECTION_BAR_BUTTON_SX }}
               startIcon={<MaterialSymbol icon="edit" size={16} />}
               onClick={() => {
+                setApprovalDone(false);
                 setMassEditOpen(true);
                 setMassEditField("");
                 setMassEditValue("");
@@ -6185,6 +6245,7 @@ export default function InventoryPage() {
             onModelUpdated={handleModelUpdated}
             onDragStopped={captureColumnState}
             onColumnPinned={captureColumnState}
+            onColumnResized={handleColumnResized}
             getRowId={getRowId}
             getRowStyle={getRowStyle}
             {...grouping.gridProps}
@@ -6244,11 +6305,16 @@ export default function InventoryPage() {
       </Snackbar>
 
       {/* Mass Edit Dialog */}
-      <Dialog open={massEditOpen} onClose={() => setMassEditOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog
+        open={massEditOpen}
+        onClose={() => { if (!massEditLoading) setMassEditOpen(false); }}
+        maxWidth={massEditField === "approval_status" ? "md" : "sm"}
+        fullWidth
+      >
         <DialogTitle>
           {t("massEdit.dialogTitle", { count: selectedIds.length })}
         </DialogTitle>
-        <DialogContent>
+        <DialogContent sx={massEditField === "approval_status" ? { flex: "0 0 auto" } : undefined}>
           {massEditError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setMassEditError("")}>{massEditError}</Alert>}
           {massEditBlockers.length > 0 && (
             <Alert
@@ -6316,9 +6382,11 @@ export default function InventoryPage() {
           <FormControl fullWidth size="small" sx={{ mt: 1, mb: 2 }}>
             <InputLabel>{t("massEdit.field")}</InputLabel>
             <Select
+              disabled={massEditLoading || approvalDone}
               value={massEditField}
               label={t("massEdit.field")}
               onChange={(e) => {
+                setMassEditBlockers([]);
                 setMassEditField(e.target.value);
                 setMassEditValue("");
                 setMassEditRelTargets([]);
@@ -6378,18 +6446,34 @@ export default function InventoryPage() {
               })()}
             </Select>
           </FormControl>
-          {massEditField && renderMassEditInput()}
+          {massEditField && massEditField !== "approval_status" && renderMassEditInput()}
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setMassEditOpen(false)}>{t("common:actions.cancel")}</Button>
-          <Button
-            variant="contained"
-            onClick={handleMassEdit}
-            disabled={!massEditField || massEditLoading}
-          >
-            {massEditLoading ? t("massEdit.applying") : t("massEdit.applyToCount", { count: selectedIds.length })}
-          </Button>
-        </DialogActions>
+        {massEditField === "approval_status" ? (
+          <MassApproval
+            cards={selectedCards}
+            actions={approvalOptions}
+            unavailable={unavailable}
+            onUnavailable={(ids) => setUnavailable((previous) => new Set([...previous, ...ids]))}
+            loading={massEditLoading}
+            onLoading={setMassEditLoading}
+            onClose={() => setMassEditOpen(false)}
+            onComplete={() => {
+              setApprovalDone(true);
+              void reloadAfterWrite();
+            }}
+          />
+        ) : (
+          <DialogActions>
+            <Button onClick={() => setMassEditOpen(false)}>{t("common:actions.cancel")}</Button>
+            <Button
+              variant="contained"
+              onClick={handleMassEdit}
+              disabled={!massEditField || massEditLoading}
+            >
+              {massEditLoading ? t("massEdit.applying") : t("massEdit.applyToCount", { count: selectedIds.length })}
+            </Button>
+          </DialogActions>
+        )}
       </Dialog>
 
       {/* Archive — single dialog when one card selected, bulk dialog otherwise */}

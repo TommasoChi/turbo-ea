@@ -220,6 +220,44 @@ class TestCreateType:
             ("steward", "steward", "{}"),
         }
 
+    async def test_custom_type_does_not_inherit_specialized_approvers(
+        self, client, db, metamodel_env
+    ):
+        from app.services.permission_service import approval_actions
+
+        keys = [
+            "businessOwner",
+            "technicalApplicationOwner",
+            "technicalComponentOwner",
+            "itProjectManager",
+        ]
+        response = await client.post(
+            "/api/v1/metamodel/types",
+            json={
+                "key": "CustomWidget",
+                "label": "Widget",
+                "stakeholder_roles": [{"key": key, "label": key} for key in [*keys, "responsible"]],
+            },
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert response.status_code == 201, response.text
+        definitions = {
+            row.key: row
+            for row in await db.scalars(
+                select(StakeholderRoleDefinition).filter_by(card_type_key="CustomWidget")
+            )
+        }
+        assert definitions["responsible"].permissions == RESPONSIBLE_CARD_PERMISSIONS
+        assert {k for k in keys if definitions[k].permissions.get("card.approval_status")} == set()
+        viewer = metamodel_env["viewer"]
+        card = await create_card(db, card_type="CustomWidget")
+        db.add_all([Stakeholder(user_id=viewer.id, card_id=card.id, role=k) for k in keys])
+        await db.flush()
+        assert not await approval_actions(db, viewer, card)
+        definitions["businessOwner"].permissions = {"card.approval_status": True}
+        await db.flush()
+        assert await approval_actions(db, viewer, card) == {"approve", "reject", "reset"}
+
     async def test_an_empty_role_list_gets_the_defaults(self, client, db, metamodel_env):
         admin = metamodel_env["admin"]
         r = await client.post(
@@ -1762,6 +1800,8 @@ class TestSuccessorRelationType:
         assert rt["is_hidden"] is False
         assert rt["built_in"] is False
         assert rt["label"] == "succeeds"
+        assert rt["archimate_relationship"] == "triggering"
+        assert rt["archimate_inverse"] is True
         # The reverse verb has to mean the opposite of the forward one — it read
         # "is preceded by" until #1091, i.e. the same thing as "succeeds".
         assert rt["reverse_label"] == "is succeeded by"
@@ -1771,6 +1811,26 @@ class TestSuccessorRelationType:
         # Spot-check two locales that were wrong, pinning this path to the seed.
         assert rt["translations"]["reverse_label"].get("fr") == "a pour successeur"
         assert rt["translations"]["label"].get("ru") == "следует за"
+
+    async def test_successor_clear_survives_unhide_and_repeat(self, client, db, metamodel_env):
+        headers = auth_headers(metamodel_env["admin"])
+        await create_card_type(db, key="Widget", label="Widget")
+        path = "/api/v1/metamodel/types/Widget"
+        relation = "/api/v1/metamodel/relation-types/relWidgetSuccessor"
+        assert (
+            await client.patch(path, json={"has_successors": True}, headers=headers)
+        ).status_code == 200
+        cleared = await client.patch(
+            relation,
+            headers=headers,
+            json={"archimate_relationship": None, "archimate_inverse": False, "is_hidden": True},
+        )
+        assert cleared.status_code == 200
+        for _ in range(2):
+            await client.patch(path, json={"has_successors": True}, headers=headers)
+            rt = (await client.get(relation, headers=headers)).json()
+            assert not rt["is_hidden"]
+            assert rt["archimate_relationship"] is None and not rt["archimate_inverse"]
 
     async def test_idempotent(self, client, db, metamodel_env):
         admin = metamodel_env["admin"]
@@ -3547,3 +3607,248 @@ class TestRelationTypeLifecycleSwitch:
         )
         assert resp.status_code == 201, resp.text
         assert resp.json()["lifecycle"] == {"active": "2027-01-01"}
+
+
+class TestApprovalPolicy:
+    """Two scalars on a card type: both always on the payload, absent from a
+    PATCH means unchanged, anything but a boolean / null-or-1..100 integer is
+    a 400, the audit row records them, and editing them rescores nothing."""
+
+    async def _patch(self, client, admin, body, key="Application"):
+        return await client.patch(
+            f"/api/v1/metamodel/types/{key}", json=body, headers=auth_headers(admin)
+        )
+
+    async def test_both_fields_are_on_every_read_and_off_by_default(
+        self, client, db, metamodel_env
+    ):
+        await create_card_type(db, key="Application", label="Application")
+        resp = await client.get(
+            "/api/v1/metamodel/types/Application", headers=auth_headers(metamodel_env["admin"])
+        )
+        assert resp.status_code == 200
+        assert resp.json()["approval_requires_fields"] is False
+        assert resp.json()["approval_min_data_quality"] is None
+        listing = await client.get(
+            "/api/v1/metamodel/types", headers=auth_headers(metamodel_env["viewer"])
+        )
+        [app] = [t for t in listing.json() if t["key"] == "Application"]
+        assert app["approval_requires_fields"] is False
+        assert app["approval_min_data_quality"] is None
+
+    async def test_create_with_a_policy(self, client, db, metamodel_env):
+        resp = await client.post(
+            "/api/v1/metamodel/types",
+            json={
+                "key": "Gadget",
+                "label": "Gadget",
+                "approval_requires_fields": True,
+                "approval_min_data_quality": 70,
+            },
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["approval_requires_fields"] is True
+        assert resp.json()["approval_min_data_quality"] == 70
+        stored = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+        assert stored.approval_requires_fields is True
+        assert stored.approval_min_data_quality == 70
+
+    async def test_create_without_a_policy_is_off(self, client, db, metamodel_env):
+        resp = await client.post(
+            "/api/v1/metamodel/types",
+            json={"key": "Plain", "label": "Plain"},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["approval_requires_fields"] is False
+        assert resp.json()["approval_min_data_quality"] is None
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"approval_requires_fields": "yes"},
+            {"approval_requires_fields": None},
+            {"approval_min_data_quality": 0},
+            {"approval_min_data_quality": 101},
+            {"approval_min_data_quality": 70.0},
+            {"approval_min_data_quality": "70"},
+            {"approval_min_data_quality": True},
+        ],
+    )
+    async def test_create_rejects_a_bad_value(self, client, db, metamodel_env, body):
+        resp = await client.post(
+            "/api/v1/metamodel/types",
+            json={"key": "Bad", "label": "Bad", **body},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 400
+        assert next(iter(body)) in resp.json()["detail"]
+        stored = (await db.execute(select(CardType).where(CardType.key == "Bad"))).scalar()
+        assert stored is None
+
+    async def test_patch_round_trip_and_absent_means_unchanged(self, client, db, metamodel_env):
+        admin = metamodel_env["admin"]
+        await create_card_type(db, key="Application", label="Application")
+        on = await self._patch(
+            client,
+            admin,
+            {"approval_requires_fields": True, "approval_min_data_quality": 70},
+        )
+        assert on.status_code == 200, on.text
+        assert on.json()["approval_requires_fields"] is True
+        assert on.json()["approval_min_data_quality"] == 70
+
+        other = await self._patch(client, admin, {"label": "Apps"})
+        assert other.json()["approval_requires_fields"] is True
+        assert other.json()["approval_min_data_quality"] == 70
+
+        only_min = await self._patch(client, admin, {"approval_min_data_quality": 1})
+        assert only_min.json()["approval_requires_fields"] is True
+        assert only_min.json()["approval_min_data_quality"] == 1
+
+        off = await self._patch(
+            client,
+            admin,
+            {"approval_requires_fields": False, "approval_min_data_quality": None},
+        )
+        assert off.json()["approval_requires_fields"] is False
+        assert off.json()["approval_min_data_quality"] is None
+        stored = (
+            await db.execute(select(CardType).where(CardType.key == "Application"))
+        ).scalar_one()
+        await db.refresh(stored)
+        assert stored.approval_requires_fields is False
+        assert stored.approval_min_data_quality is None
+
+    @pytest.mark.parametrize("value", [1, 100])
+    async def test_patch_accepts_the_bounds(self, client, db, metamodel_env, value):
+        await create_card_type(db, key="Application", label="Application")
+        resp = await self._patch(
+            client, metamodel_env["admin"], {"approval_min_data_quality": value}
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["approval_min_data_quality"] == value
+
+    @pytest.mark.parametrize(
+        ("body", "message"),
+        [
+            ({"approval_requires_fields": 1}, "approval_requires_fields must be a boolean"),
+            ({"approval_requires_fields": "true"}, "approval_requires_fields must be a boolean"),
+            ({"approval_min_data_quality": 0}, "1 to 100"),
+            ({"approval_min_data_quality": 101}, "1 to 100"),
+            ({"approval_min_data_quality": -5}, "1 to 100"),
+            ({"approval_min_data_quality": 70.0}, "1 to 100"),
+            ({"approval_min_data_quality": 70.5}, "1 to 100"),
+            ({"approval_min_data_quality": "70"}, "1 to 100"),
+            ({"approval_min_data_quality": True}, "1 to 100"),
+            ({"approval_min_data_quality": False}, "1 to 100"),
+        ],
+    )
+    async def test_patch_rejects_a_bad_value_and_changes_nothing(
+        self, client, db, metamodel_env, body, message
+    ):
+        await create_card_type(
+            db,
+            key="Application",
+            label="Application",
+            approval_requires_fields=True,
+            approval_min_data_quality=50,
+        )
+        resp = await self._patch(client, metamodel_env["admin"], {"label": "Changed", **body})
+        assert resp.status_code == 400
+        assert message in resp.json()["detail"]
+        stored = (
+            await db.execute(select(CardType).where(CardType.key == "Application"))
+        ).scalar_one()
+        await db.refresh(stored)
+        assert stored.label == "Application"
+        assert stored.approval_requires_fields is True
+        assert stored.approval_min_data_quality == 50
+
+    async def test_patch_needs_admin_metamodel(self, client, db, metamodel_env):
+        await create_card_type(db, key="Application", label="Application")
+        resp = await self._patch(client, metamodel_env["viewer"], {"approval_min_data_quality": 70})
+        assert resp.status_code == 403
+
+    async def test_the_audit_row_records_both_changes(self, client, db, metamodel_env):
+        await create_card_type(db, key="Application", label="Application")
+        resp = await self._patch(
+            client,
+            metamodel_env["admin"],
+            {"approval_requires_fields": True, "approval_min_data_quality": 70},
+        )
+        assert resp.status_code == 200
+        [row] = await _audit_rows(db, "admin.metamodel.type.updated")
+        assert row.details == {
+            "changes": {
+                "approval_requires_fields": {"old": False, "new": True},
+                "approval_min_data_quality": {"old": None, "new": 70},
+            }
+        }
+
+    async def test_resending_the_same_policy_records_nothing(self, client, db, metamodel_env):
+        await create_card_type(
+            db, key="Application", label="Application", approval_min_data_quality=70
+        )
+        resp = await self._patch(client, metamodel_env["admin"], {"approval_min_data_quality": 70})
+        assert resp.status_code == 200
+        assert await _audit_rows(db, "admin.metamodel.type.updated") == []
+
+    async def test_a_policy_edit_rescores_no_card(self, client, db, metamodel_env, card_update_sql):
+        admin = metamodel_env["admin"]
+        await create_card_type(
+            db,
+            key="Application",
+            label="Application",
+            fields_schema=[
+                {"section": "S", "fields": [{"key": "a", "label": "A", "type": "text"}]}
+            ],
+        )
+        # A deliberately stale stored score: any rescore would rewrite it.
+        card = await create_card(
+            db, card_type="Application", name="CRM", data_quality=12.3, approval_status="APPROVED"
+        )
+
+        card_update_sql.clear()
+        resp = await self._patch(
+            client,
+            admin,
+            {"approval_requires_fields": True, "approval_min_data_quality": 90},
+        )
+        assert resp.status_code == 200, resp.text
+        await db.refresh(card)
+        assert card.data_quality == 12.3
+        assert card.approval_status == "APPROVED"
+        assert card_update_sql.statements == []
+
+        # Control: a weight change on the same type does rescore it.
+        resp = await self._patch(
+            client,
+            admin,
+            {
+                "fields_schema": [
+                    {
+                        "section": "S",
+                        "fields": [{"key": "a", "label": "A", "type": "text", "weight": 2}],
+                    }
+                ]
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        await db.refresh(card)
+        assert card.data_quality != 12.3
+
+    def test_the_policy_is_not_part_of_the_scoring_signature(self):
+        from app.api.v1.metamodel import _scoring_signature
+
+        sig = _scoring_signature([], {}, [])
+        assert "approval_requires_fields" not in json.dumps(sig)
+        assert "approval_min_data_quality" not in json.dumps(sig)
+        assert set(sig) == {"fields", "dq", "subtypes"}
+
+    def test_both_columns_are_audited_scalars(self):
+        from app.api.v1.metamodel import _TYPE_AUDIT_SCALARS
+
+        assert "approval_requires_fields" in _TYPE_AUDIT_SCALARS
+        assert "approval_min_data_quality" in _TYPE_AUDIT_SCALARS

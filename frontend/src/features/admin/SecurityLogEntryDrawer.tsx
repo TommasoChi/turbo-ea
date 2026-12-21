@@ -62,11 +62,12 @@ import {
   splitTranslationProperty,
   translationScopeKey,
   valueFieldFor,
-  valueLabelKey,
+  codeLabelKey,
   type ChangeItem,
   type ChangePair,
   type DescribedDetails,
 } from "./securityLogDetails";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 type AppPermissionSchema = Record<string, { permissions?: Record<string, string> }>;
 
@@ -135,7 +136,7 @@ export function useValueFormatter(
           return (value as unknown[]).map((v) => text(v, field)).join(", ");
         case "code":
           // Only a code this build labels is classified as one.
-          return t(`admin:${valueLabelKey(value as string)}`);
+          return t(codeLabelKey(value as string, field));
         default:
           return typeof value === "string" ? value : JSON.stringify(value);
       }
@@ -370,6 +371,7 @@ export default function SecurityLogEntryDrawer({
 }) {
   const { t } = useTranslation("admin");
   const { formatDateTime } = useDateFormat();
+  const readable = useReadableColor();
 
   if (!entry) return null;
   const empty = t("auditLog.batch.emptyValue");
@@ -425,8 +427,8 @@ export default function SecurityLogEntryDrawer({
                 variant="outlined"
                 sx={{
                   mt: 0.5,
-                  borderColor: categoryColor(entry.category),
-                  color: categoryColor(entry.category),
+                  borderColor: readable(categoryColor(entry.category)),
+                  color: readable(categoryColor(entry.category)),
                 }}
               />
             </Meta>

@@ -300,6 +300,25 @@ describe("Dashboard management", () => {
     await waitFor(() => expect(mockApi.callsOf("get", "/dashboards")).toHaveLength(2));
   });
 
+  it("keeps the redacted map ID and omits the server flag and branch when moving another widget", async () => {
+    const map = w("saved-map", "chart", {
+      chart: "map", location_field: "location", query: { card_type: "Organization", group_by: "card" },
+    });
+    const other = w("todos", "my_todos", {}, 6);
+    const dashboard = dash("mixed", [{ ...map, map_unavailable: true }, other]);
+    mockApi.on("patch", "/dashboards/id-mixed", dashboard);
+    const { user } = renderDashboard(manager(), { dashboards: [dashboard] });
+    await screen.findByText("widget:saved-map");
+    await user.click(button("dashboard.customize.customize"));
+    const moved = { ...other, layout: { ...other.layout, x: 6 } };
+    act(() => grid.props.onLayoutChange([dashboard.widgets[0], moved]));
+    expect(grid.props.widgets[0].map_unavailable).toBe(true);
+    await user.click(screen.getByRole("button", { name: tc("actions.save") }));
+    await waitFor(() => expect(screen.getByTestId("grid")).toHaveAttribute("data-editing", "false"));
+    expect(mockApi.callsOf("patch", "/dashboards/id-mixed")[0].body).toStrictEqual({ widgets: [map, moved] });
+    expect(grid.props.widgets[0].map_unavailable).toBe(true);
+  });
+
   it("keeps the widgets the manager cannot see when saving", async () => {
     mockApi.on("patch", "/dashboards/id-mixed", (_p: string, body: any) => body);
     const mixed = dash("mixed", [w("todos", "my_todos"), w("contributors", "top_contributors"), w("roles", "my_roles")]);

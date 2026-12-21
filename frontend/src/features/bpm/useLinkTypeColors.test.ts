@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 
-import { LINK_TYPE_COLORS } from "./linkDots";
+import { linkDotsHtml, linkDotsFor, LINK_TYPE_COLORS } from "./linkDots";
 import { useLinkTypeColors } from "./useLinkTypeColors";
 
 const mockTypes: { key: string; color?: string }[] = [];
@@ -44,4 +44,11 @@ describe("useLinkTypeColors", () => {
     rerender();
     expect(result.current).toBe(first);
   });
+});
+
+it.each(["not-a-color", "orange"])("keeps fallback for a non-hex color: %s", (color) => {
+  mockTypes.push({ key: "Application", color });
+  const { result } = renderHook(() => useLinkTypeColors());
+  expect(result.current.application).toBe(LINK_TYPE_COLORS.application);
+  expect(linkDotsHtml(linkDotsFor({ application: "App" }, result.current), 100)).not.toContain(color);
 });

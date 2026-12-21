@@ -17,7 +17,7 @@ These guidelines are influenced by [Material Design 3](https://m3.material.io/),
 1. **MUI 6 first.** Use the component, prop, and `sx` system that ships with MUI. Don't introduce other UI libraries.
 2. **Semantic naming.** A token name says what something *is*, not what it *looks like*. Use `STATUS_COLORS.success`, never `green`.
 3. **Single source of truth.** All design values live in `src/theme/tokens.ts`. No raw hex codes in feature components.
-4. **Accessibility.** Aim for WCAG AA contrast. Always provide visible focus states. Translate every user-visible string.
+4. **Accessibility.** Meet WCAG AA contrast in both themes (§3.18). Always provide visible focus states. Translate every user-visible string.
 5. **Don't reinvent.** If a pattern exists (`MetricCard`, `ApprovalStatusBadge`, `LifecycleBadge`, `ReportShell`), use it.
 
 ### 1.1 When a UI change needs approval
@@ -147,7 +147,8 @@ import { STATUS_COLORS, SEVERITY_COLORS, APPROVAL_STATUS_COLORS,
 
 | Token | Hex | Use |
 | --- | --- | --- |
-| `brand.primary` | `#1976d2` | Primary action color, focus rings, active links |
+| `brand.primary` | `#1976d2` | Light theme `primary.main` for actions, focus rings and links. Keep this blue for print, icons, chart tokens and stored defaults that stay the same across themes. |
+| `brand.primaryLight` | `#90caf9` | Dark theme `primary.main` for actions, focus rings and links. It reaches 9.5:1 on dark paper, compared with 3.6:1 for `brand.primary` (§3.18). |
 | `surface.light.default` | `#fafbfc` | Page background (light mode) |
 | `surface.light.paper` | `#ffffff` | Surface background (light mode) |
 | `surface.dark.default` | `#121212` | Page background (dark mode) |
@@ -270,7 +271,8 @@ One palette wherever a phase is drawn as a colour (card Lifecycle section, LDV p
 | `FIELD_TYPE_COLORS` | The field-type chip in the card-layout editor; `other` for a type without its own hue |
 | `PPM_GANTT_COLORS.{status}` | PPM Gantt bars per task status: `bar`, `progress`, `barSelected`, `progressSelected` |
 | `PPM_COST_COLORS.{light,dark}.{capex,opex}` | The PPM spend charts' two cost categories (cumulative line and dashed budget line), on screen and in the initiative PDF (always `light`): the brand blue, and MUI's default secondary purple (500 light, 200 dark) |
-| `HEATMAP_RAMP.{light,dark}` | Ten discrete steps for a grid of counts (Matrix report). Continuous heatmaps use `CHART_SEQUENTIAL` |
+| `HEATMAP_RAMP.{light,dark}` | Ten discrete steps for Matrix counts. Use `CHART_SEQUENTIAL` for continuous charts without text on the marks. |
+| `HEAT_SCALES.{light,dark}.{amount,risk,better}` (`features/reports/heatScale.ts`) | Continuous fills behind text in Capability Map and Process Map cells. The dark scales run from navy or dark paper to brand blue, critical red or RAG green so white text remains readable at every step. |
 | `SURFACE_SHADOW.sticky` / `.hover` | Hairline under a pinned bar; lift of a clickable card under the pointer |
 | `THIRD_PARTY_BRAND.{microsoft,google,okta}` | The SSO providers' logo colours on the login page's sign-in button. The colour is the brand (data, like `ROLE_COLOR_PRESETS`): never re-tuned, never reused for anything else |
 | `MEDAL_COLORS.{gold,silver,bronze}` | Ranking tiers in TurboLens (gap-analysis product ranks, Dashboard quality tiers): `fill` for the medal (border, bar, icon), `text` for its label. The colours are the convention, like a brand: never re-tuned, never reused for a status |
@@ -285,7 +287,7 @@ A screen whose meaning is not another feature's does not borrow that feature's t
 | `REPORT_ICON_COLORS.{dataQuality,costDriver,privateReport}` | `FIELD_TYPE_COLORS.{percentage,cost,other}` | Report icon accents: the Data Quality report tile, the Cost report's top-cost-driver KPI, a private saved report's lock |
 | `FAVORITE_COLOR` | `DASHBOARD_KPI_COLORS.favorites` | A favourite: the star on a card, an initiative or a diagram, the favourites-only filter, the My Favourites section |
 | `UNSET_VALUE_COLOR` | `BPM_UNSET_COLOR` | "No value" on any colour-by screen: a diagram card with no value, a PPM project with no RAG yet, a Lifecycle bar in no bucket |
-| `SCREEN_INK.{onLightFill,onDark,secondary,muted,rule,ruleDark,paper}` | `PRINT_COLORS.{text,control,inkSecondary,muted,control,subheading,paper}` | Fixed on-screen inks set by the fill, not the theme: text on a light card-type or heat fill (capability map, portfolio, process map, matrix counts), Layered Dependency View lines, labels and arrowheads |
+| `SCREEN_INK.{onLightFill,onDark,secondary,muted,rule,ruleDark,paper}` | `PRINT_COLORS.{text,control,inkSecondary,muted,control,subheading,paper}` | Fixed inks for known fills, LDV lines, labels and arrowheads. Reserve `onLightFill` for a known light fill. Use theme text on theme surfaces and `inkOn` for heat steps (§3.18). |
 | `MATRIX_DIAGONAL_COLOR` | `FIELD_TYPE_COLORS.multiple_select` (deep purple 800) | The Matrix report's hovered diagonal, as a wash: `alpha(…, 0.1)` light, `alpha(…, 0.18)` dark |
 
 ### 2.13 Value Chain bands
@@ -481,8 +483,8 @@ const cols = useMemo(() => columnOrder.applyOrder(columnFreeze.applyFrozen(withH
 `applyOrder()` is the **single owner** of order. Never set `maintainColumnOrder`
 — it makes AG Grid ignore a colDefs order, which masks the preference entirely.
 If the page also persists a `getColumnState()` snapshot, restore it with
-`applyOrder: false`: that snapshot owns width and sort only, the same way it
-already stopped owning `hide` and `pinned`. Persist the colIds as their own
+`applyOrder: false` and keep only the sort state. Remove `hide`, `pinned`,
+`width` and `flex` before restoring. Persist the colIds as their own
 `columnOrder` pref beside `frozenColumns`, and seed it from the snapshot's
 positions so an existing user's arrangement carries over.
 
@@ -495,6 +497,22 @@ colDefs reorder from moving it. Pair `syncFromGrid` with
 `columnFreeze.syncFrozenFromGrid` on one `onDragStopped` — the same drag can
 move a column *and* pin it, and `onDragStopped` also fires for resizes, so both
 syncs no-op when nothing changed.
+
+**Column widths.** Store explicit widths in a separate `colId → px` preference
+with `useColumnWidths` (`src/components/grid/useColumnWidths.ts`). Reapply
+them whenever column definitions change so a rebuild preserves a user's resize.
+Use `applyOrder(applyFrozen(applyWidths(displayColumns(cols))))`.
+You can also apply widths to the raw definitions before `displayColumns`.
+Wire `onColumnResized={columnWidths.onColumnResized}`. Record only finished
+user resizes (`uiColumnResized` or `autosizeColumns`). Ignore reflowed
+neighbours in `flexColumns`, including during a keyboard resize. Set `flex: null`
+on resized columns to stop flex sizing. Prune a width equal to the column default.
+
+Save only explicit widths with `layoutWithExplicitWidths`. On restore, pass
+`widthsFromLayout` to the hook as `offers`. Wait for each column to appear
+before comparing its offered width with its default. Adopt only differences
+so an older view containing every default preserves the user's own widths.
+Keep `resetWidths` independent of `useColumnOrder().resetOrder`.
 
 **Every AG Grid filters and sorts on the text its cells show.** Typing what a
 cell displays into its header filter must find the row, and sorting a column
@@ -681,17 +699,25 @@ Skeleton loaders are not used today — that's a deliberate choice. If introduce
 
 ### 3.10 Layered Dependency View
 
-The **Layered Dependency View (LDV)** shows dependencies between cards. Standard is the default notation in all three hosts:
+The **Layered Dependency View (LDV)** shows dependencies between cards. All three hosts start in **Standard** notation.
 
 - The **Dependencies Report** (`/reports/dependencies`)
 - The **Card Detail** dependency section (the immediate neighbourhood of one card)
 - The **TurboLens Architect** target architecture (existing + proposed cards)
 
-With Architecture Studio enabled, the report and the card section also offer **View options → Notation → ArchiMate**. Switching notation keeps the current layout. In the detailed view, **Create native ArchiMate diagram** opens the viewpoint and mapping review before saving. See the [ArchiMate guide](../docs/guide/archimate.md).
+In the report and card section, **View options → Notation** offers **Standard**, **ArchiMate 3.2** (when Architecture Studio is enabled) and **ArchiMate 4.0**. `LdvNotationSelect` changes the view without changing filters, selection, dragged positions or the viewport. `useLdvNotation` saves the choice in `localStorage` per signed-in user. Saved reports carry no notation preference. See the [ArchiMate guide](../docs/guide/archimate.md).
 
 It is implemented by `LayeredDependencyView` and `layeredDependencyLayout` (card-detail wrapper: `LayeredDependencySection`). The one remaining `c4` identifier is the toggle-button / saved-report `chartMode` value `"c4"`, kept so existing saved reports keep resolving — leave it alone, and don't reintroduce `C4*` names elsewhere.
 
-**Notation.** Standard is the initial notation. When ArchiMate is enabled, the Dependencies report and card dependency section offer ArchiMate under View options. Switching keeps the filtered graph, dragged positions and viewport; the preference belongs to the signed-in user. Native shapes use the existing editor notation and scoped Enterprise Object mappings, with exact subtype before type-wide. An existing unresolved exact scope stays unresolved. Cards and relations without a usable mapping retain their accessible reasons. The node and edge tables below describe Standard notation.
+**Notation.** The node and edge tables below describe Standard. In ArchiMate modes, resolve each visible relation record separately. Keep unmapped cards and relations visible in Standard style with accessible reasons. If mapping discovery fails, show Standard and offer **Retry**.
+
+| View | Mapping and rendering |
+| --- | --- |
+| Standard | Use the configured card types and relation verbs. |
+| ArchiMate 3.2 | Use native symbols and scoped Enterprise Object mappings. Look for an exact subtype scope first. Consult the type-wide scope only if the exact scope is absent. An unresolved exact scope stays unresolved. |
+| ArchiMate 4.0 | Use the subtype or card type's Draw.io element and the configured relationship. The generated geometry in `lib/archimateNodeShapes.ts` uses paint roles. Resolve the layer fill through `ARCHIMATE_LAYER_FILL` at render time. The **Apply ArchiMate colours** preset uses `ARCHIMATE_LAYER_ACCENT` for card types. |
+
+Keep mapped cards at 200 × 80 px. The stencil replaces the logo, type icon and handle dots. Keep its lettering dark on light fills in both themes. Use a solid outline for arriving cards and a long dash for planned, retired or proposed cards. Keep state colours for timeline changes and use ink for proposals. Extend lines to the outline with `extendPathToOutline` without moving the route or label. Use the relationship's own markers and dash pattern. Keep the verb and direction accessible in the tooltip. **Line style** applies only to ordinary lines. Keep lanes, aggregate boxes and merged connectors in Standard style.
 
 **Extension SDK contract (UI SDK 1.19+)**
 
@@ -724,7 +750,7 @@ Layer order is invariant. Layer color = `LAYER_COLORS[layer]` from `theme/tokens
 
 | Property | Convention |
 | --- | --- |
-| Shape | Rounded rectangle, 200 × 72 px (`LDV_NODE_W`, `LDV_NODE_H` in `layeredDependencyLayout.ts`) |
+| Shape | Rounded rectangle, 200 × 80 px (`LDV_NODE_W`, `LDV_NODE_H` in `ldvHandles.ts`) |
 | Color | Card type color from the metamodel (`CARD_TYPE_COLORS` / type record) |
 | Label | Card name (top, semibold) + card-type label (bottom, italic) |
 | Type icon | The metamodel icon, 16 px in the type color, top-left — moved beside the lifecycle dot when a logo takes that corner. Class `ldv-type-icon`, which image export strips (the glyph is a font ligature `html-to-image` cannot embed) |
@@ -777,7 +803,7 @@ The view ships with a top-bar toolbar and is directly manipulable:
   - **A connector must read as ONE line, or the merge is invisible.** The data rule above held on the demo landscape from the first cut and the screenshot still showed bundles, because four rendering choices each turned one line into what looks like several: (1) dagre was fed the pairs alphabetically (`lo → hi`), so the centred card had nine connectors on one side and two of them shared a handle slot — two lines leaving the same point of a card *is* a duplicate to the eye; the virtual edges are now oriented the way they are drawn (`forward`), so what points into the centre ranks above it and what it points to ranks below, and `spreadOverflow` moves the sixth-plus connector on a side to the left/right handles before staggering `pathOffset`; (2) a 1.2 px dotted idle stroke is what the eye reads as "several thin lines", so a connector is always **solid** with a width of `1.6 + min(2.8, log2(count))` px; (3) the count was 10 px text in the verb's bracket, so it is now a filled **pill** in the line's colour, with the verb beside it only while the line stands for a single relation type; (4) the card router's 12 px clearance and 12 px corridor separation are right for 1 px lines between cards and wrong beside a 400 px box, where two connectors 12 px apart along its edge read as one bundle — `routeLdvEdges` takes a `ChannelSpacing` (`ldvChannels.ts`) and aggregate mode passes `CONNECTOR_CLEARANCE` / `CONNECTOR_SEP` (28 / 22), with dagre's `ranksep` / `nodesep` derived from the same two numbers so a gap has room for the lines that will run through it. Boxes and the centred card stay obstacles: routing "around nothing" was tried and put lines straight through the centre card, which read as two lines between the boxes either side of it. `ldvAggregate.test.ts` runs every level over the demo fixture and pins pair uniqueness, conservation (`Σ count` + inside lines = relations) and that no two connectors of one node share both a handle and a `pathOffset`.
   - **A box is laid out and routed as a virtual card** — `layoutGroup` inside a lane, `alignLanesX` across lanes, `routeLdvEdges` for every line. Those engines take a `SizeLookup` (`ldvHandles.ts`) and ask each node how big it is instead of assuming 200×80; omit it and every node is a card, exactly as before. A second router was tried first and is the thing to avoid: it meant a second set of rules for ports, obstruction and label placement, and two sets drift. Two size-dependent traps the card case hid, both of which shipped as overlapping boxes: `transposeRow` swaps two x positions outright, which only preserves separation between equally wide nodes, and `alignLanesX` bucketed rows by top-edge y, which puts two boxes of different heights on one rank into different rows and so never keeps them apart.
   The count rides on `data.count`, never inside `relLabel` — the label's three-line cap would eat it, and hiding the verbs must still leave the count. **A box drags like a lane**: `buildDisplayNodes` flips `draggable` on for `ldvCluster` exactly as for `ldvGroup`, its cards ride along as its React Flow children (clamped by `extent: "parent"`), the connectors degrade to smoothstep when their stored bends go stale, and positions are not persisted — the same bargain the lanes strike. **Create diagram works while aggregating, with a caveat said first** (`LdvExportAggregatedDialog`, shown before the name prompt): the export (`collectDiagramInputs`, `ldvDiagramExport.ts`, a pure function over the LIVE nodes so a dragged box exports where it was put) turns each box into a DrawIO swimlane container (`DiagramGroupInput`) with its cards as real mxGraph children at their RELATIVE positions, stamped `groupChild="1"` — the third container-child marker `isContainerChild` accepts, so the editor's fixed-height, capped-detail-rows, never-a-paste and detach rules all apply to them and the cards stay fully live (`cardId` on every one; perspectives, logos and sync walk the flat cell map). Each merged connector becomes a **decoration** edge (`DiagramConnectorInput`): a bare `<mxCell>` with no `<object>`, no `relationType`, no `relationId`, no `pending`, so `scanDiagramItems` falls through every branch, the stale check never sees it and deleting it asks nothing; its label carries the count and `relationEdgeStyle({ weight })` thickens the stroke and boxes the label. Lines drawn inside a box export as ordinary relation lines. A line standing for N relations cannot be re-linked later, which is exactly what the dialog says. Anything resolving a node's absolute position must walk the whole parent chain (`absolutePosition`), not one level.
-- **Create native ArchiMate diagram.** The report and card section offer this separate action in either notation when the module is enabled and a viewpoint permits both viewing and management. It is disabled while aggregating. Freeze the filtered graph, including off-screen inventory cards, stored relation records, absolute positions and bends before opening the review. The author chooses a viewpoint, resolves shape conflicts and acknowledges excluded relations. Excluding a card also excludes its incident relations. Refresh a stale review before saving. Save the reviewed types and card links as an editable native Exchange diagram; a retry of the same submission opens the saved diagram.
+- **Create native ArchiMate diagram.** The report and card section offer this separate action from any detailed notation when the module is enabled and a viewpoint permits both viewing and management. It is disabled while aggregating. Freeze the filtered graph, including off-screen inventory cards, stored relation records, absolute positions and bends before opening the review. The author chooses a viewpoint, resolves shape conflicts and acknowledges excluded relations. Excluding a card also excludes its incident relations. Refresh a stale review before saving. Save the reviewed types and card links as an editable native Exchange diagram; a retry of the same submission opens the saved diagram.
 - **Bottom-left `Controls` are split into two groups** by a divider rule: a **view group** (**Fullscreen**, then zoom +/-, **Re-center**, **Reset view**) and an **exploration group** (Highlight / Expand / Reveal parent / Reveal children). Reset and Fullscreen live here, not in the top bar. The whole panel is hand-ordered: default zoom + fitView are disabled (`showZoom={false} showFitView={false}`) and every button is a custom `ControlButton`, so Fullscreen can sit first and the fitView frame icon (too like Fullscreen) is swapped for a map-pin. The divider is a full-width inline-styled `<div>` — a filled light-grey band with thin top/bottom rules (an earlier bare 1px line with margins let the canvas show through and read as a glitch).
   - **Fullscreen** (`fullscreen` / `fullscreen_exit`, first button): toggles fullscreen on the view container.
   - **Re-center** (`location_on` map-pin): custom `fitView()` button — the stock frame icon read too much like the Fullscreen button.
@@ -790,8 +816,13 @@ These are presentation/interaction concerns layered in the component — they do
 
 - It **is** an opinionated, layered EA dependency view, inspired by ArchiMate's layering principle and the C4 Model's "good defaults, fewer choices" philosophy.
 - It **is not** the [C4 Model](https://c4model.com) (Context / Container / Component / Code zoom levels of one system).
-- Standard notation uses the card types and relation labels configured in the metamodel. ArchiMate notation uses native symbols for mapped cards and relations and keeps unresolved cards visible. Native diagram creation requires a reviewed viewpoint.
-- It **is not** UML, BPMN, or a deployment diagram.
+- The metamodel supplies the Standard vocabulary and the mappings for each ArchiMate version. The user chooses the editor separately.
+- UML, BPMN and deployment diagrams are outside the scope of this view.
+
+**Choosing an editor**
+
+- **Create diagram** opens the Draw.io creation flow. Choose **Standard notation** or **ArchiMate 4.0 notation** for the diagram. From a 3.2 view the user must choose explicitly. From Standard or 4.0 the matching option is preselected. Unmapped cards keep their Standard appearance.
+- **Create native ArchiMate diagram** opens the Architecture Studio 3.2 review from any detailed view with an available viewpoint the user can view and manage. Review the viewpoint and mappings before saving. Grouped views disable native creation.
 
 **Rosetta stone**
 
@@ -860,7 +891,7 @@ Take colours from `theme/tokens.ts` (`STATUS_COLORS`, `SEVERITY_COLORS`, `LAYER_
 - The handle carries `{...attributes} {...listeners}` and **`touchAction: "none"`** — without it the browser claims a touch drag as a scroll and cancels it, so the feature is dead on a phone. Put the drag transform in an inline `style`, never `sx`: `stylis-plugin-rtl` flips X translations in emotion-processed CSS. Pass translated `accessibility.announcements` (dnd-kit's defaults are hardcoded English) and an `accessibility.container` inside the section, because the mobile filter Drawer is a MUI `Modal` and `aria-hidden`s the rest of `document.body` where dnd-kit would otherwise put its live region.
 - One `<MaterialSymbol>` per column in a second `<ListItemIcon>` (`minWidth: 24`) — the column picker is a list of glyph + label, not bare text.
 - An italic **Select all** row with an `indeterminate` checkbox.
-- A selected-count caption and a **Reset** button with a `restart_alt` icon.
+- Keep the selected count and one **Reset** button with the `restart_alt` icon. Use `ColumnsResetMenu` (`src/components/grid/ColumnsResetMenu.tsx`) for **Reset columns** (`canResetColumns` / `onResetColumns`, the sidebar's visible-column defaults) and **Reset widths** (`hasCustomWidths` / `onResetWidths`, usually `useColumnWidths().resetWidths`). Show the button if either action is available and disable the unavailable item. Keep **Reset order** in `ColumnOrderSection`. Each action preserves the other preferences.
 - Locked columns render checked + `disabled`, wrapped in a `<Tooltip placement="right">` explaining why, with `"&.Mui-disabled": { opacity: 0.7 }` so they stay readable.
 - **A freeze pin on every row** — `<ColumnFreezeToggle frozen onToggle/>` (`src/components/grid/ColumnFreezeToggle.tsx`), fed by the page's `columnFreeze.frozenColumns` / `toggleFrozen` (§3.6). It is the discoverable twin of the pin on the column header, and it must be a **sibling** of the `ListItemButton` inside a `Box sx={{ display: "flex" }}` — never a child, because a locked row disables its button and would swallow the pin's click, and a locked column is exactly the one worth freezing. Rows built with the shared `FilterCheckboxList` get it by passing `frozen` / `onToggleFrozen` on the item.
 
@@ -970,7 +1001,7 @@ Every user-visible string must use a translation key. See `CLAUDE.md` for the fu
 
 ## 5. Accessibility
 
-- WCAG AA color contrast — the named status tokens are pre-checked against white backgrounds. If you add a token, run a contrast check.
+- Check WCAG AA contrast in both themes (§3.18). Allow at least 4.5:1 for normal text and 3:1 for large text and meaningful icons, lines and chart marks. Check each new token on both papers (§7).
 - Visible focus on every interactive element. Don't override the MUI focus ring without replacing it with something equally visible.
 - Provide `aria-label` (translated) on icon-only buttons and `aria-labelledby` for chart regions.
 - Don't communicate state with color alone — pair with an icon, a label, or text.
@@ -984,8 +1015,10 @@ Every user-visible string must use a translation key. See `CLAUDE.md` for the fu
 - Use the MUI numeric spacing scale (`p: 2`, `gap: 1.5`).
 - Reuse `MetricCard`, `ApprovalStatusBadge`, `LifecycleBadge`, `ReportShell`.
 - Translate every user-visible string.
+- Inspect each UI change in both light and dark themes (§3.18).
 
 ❌ Don't
+- Use a fixed ink on a theme surface, inherit text on an opaque custom fill or assume white works on `primary.main` (§3.18).
 - Hardcode hex codes (`#4caf50`, `#1976d2`) in feature components.
 - Use pixel literals in `sx` for spacing (`gap: "4px"` ❌, `gap: 0.5` ✅).
 - Re-declare local copies of `APPROVAL_STATUS_COLORS`, `PRIORITY_COLORS`, etc.
@@ -1001,7 +1034,7 @@ Every user-visible string must use a translation key. See `CLAUDE.md` for the fu
 3. Add it to `src/theme/tokens.ts`. Use `as const`.
 4. Add a row to the table in this doc (sec. 2).
 5. If it's a status hue, also wire it into the MUI palette in `src/theme/index.ts`.
-6. Confirm WCAG AA contrast against `#ffffff` and the dark `#1e1e1e` paper.
+6. Check the token on light (`#ffffff`) and dark (`#1e1e1e`) paper. Require 4.5:1 for normal text and 3:1 for large text or a meaningful mark. If a hue works only as a fill on one paper, use `useReadableColor()` for its label and verify the resulting contrast (§3.18).
 
 ### 3.13 Naming a Relation Type in the UI
 
@@ -1244,10 +1277,45 @@ control's `<label>` it never activates or focuses the field.
 
 ---
 
+### 3.18 Colour in Both Themes
+
+Check contrast against the actual background in each theme. Normal text needs
+**4.5:1**. Large text (24 px or 18.67 px bold) and meaningful marks need
+**3:1**. An icon and its caption can need different shades of the same hue.
+
+| Background or role | How to choose the colour |
+| --- | --- |
+| Theme surface | Use `text.primary` or `text.secondary` on Paper, Card, `background.*` and `action.*`. Keep fixed inks such as `SCREEN_INK.onLightFill` off surfaces that change with the theme. |
+| Opaque custom fill | Pass the rendered `#rrggbb` to `inkOn(fill)`. It tries the soft dark ink and white, then chooses the stronger black or white contrast. Never infer the ink from the data value behind a heat step. |
+| Translucent wash | The underlying paper determines the text colour. For any value outside the opaque six-digit hex format, `inkOn` returns `"inherit"` and `washOn` returns `undefined`. |
+| Chip on a painted cell | Pair `inkOn(fill)` with `washOn(fill)`. The wash lightens the background under dark text and darkens it under white text. For heat cells, `heatInk(fill, theme)` also handles the empty cell's translucent wash. |
+| Hue on paper | Use `const readable = useReadableColor()`. For an outline or a label on paper, call `readable(hue)`. For a tinted chip, pass its actual opacity, e.g. `readable(hue, 0.12)`. The hook calls `labelInk`, which checks `readableTypeColor` against the paper or the blended tint and adjusts the shade if necessary. Use `useStateChipSx()` for filter state chips. |
+| Palette caption | Use `color: paletteInk("success")` in `sx`. It chooses the dark step on light paper and the light step on dark paper. A fixed `.dark` caption can disappear on dark paper. |
+| Primary | Write links, tabs and text buttons with `primary.main` or `color="primary"`. On a primary fill, use `primary.contrastText`. White text on the dark theme's light blue falls below 2:1. |
+| Chart or heat scale | Select the `light` or `dark` palette with `theme.palette.mode`. Pass the mode to `heatShade(scale, ratio, mode)`. Reserve `CHART_SEQUENTIAL.dark` for marks without overlaid text. |
+| Selection, hover or drop target | Use `action.selected`, `action.hover` or `alpha(theme.palette.primary.main, …)`. For a wash beneath a control that inherits text colour, use `background.paper` instead of fixed white. |
+| Third-party canvas | Use each renderer's own theme settings for bpmn-js (`--bio-*`), Draw.io, ECharts, AG Grid, React Flow and TipTap. A surface that stays light, such as an ArchiMate stencil (§3.10), needs its own dark ink. |
+
+**Admin-selected colours.** Preserve `readableTextColor` for text on configured
+card-type, tag and option fills. Its preference for white preserves the seeded
+palette and can fall below the normal text target. Keep this exception limited
+to these configured colours.
+
+**Print.** Reports print on white. Cards print their own surfaces. Keep the
+`print.css` overrides for text a dark-theme report places directly on the page.
+
+**Guard tests.** Check `lib/color.test.ts`, `features/reports/heatScale.test.ts`,
+`theme/buildTheme.test.ts`, `hooks/useReadableColor.test.tsx` and
+`components/filters/stateChipSx.test.ts`. The report cases live in
+`ProcessMapReport.mutation.test.tsx` and `CapabilityMapReport.fixes.test.tsx`.
+
+---
+
 ## 8. Related Files
 
 - [`src/theme/tokens.ts`](./src/theme/tokens.ts) — design tokens
 - [`src/theme/index.ts`](./src/theme/index.ts) — `buildTheme()` and re-exports
+- [`src/lib/color.ts`](./src/lib/color.ts) — `inkOn`, `washOn`, `labelInk`, `readableTypeColor`, `readableTextColor`, `paletteInk` and `contrastRatio` (§3.18)
 - [`src/components/LinkifiedText.tsx`](./src/components/LinkifiedText.tsx) — free text with clickable addresses (§3.14)
 - [`src/lib/richHtml.ts`](./src/lib/richHtml.ts) — the one sanitiser for stored rich text (§3.14)
 - [`src/components/MaterialSymbol.tsx`](./src/components/MaterialSymbol.tsx)

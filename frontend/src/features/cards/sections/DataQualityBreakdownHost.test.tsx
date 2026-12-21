@@ -135,6 +135,15 @@ describe("DataQualityBreakdownHost", () => {
     });
   });
 
+  it.each([true, false])("names the region with the current score when docked is %s", async (docked) => {
+    renderHost(docked, 100);
+    const role = docked ? "complementary" : "region";
+    await screen.findByText("To raise the score");
+    expect(screen.getByRole(role, { name: "75% data quality" })).toContainElement(
+      screen.getByText("75% data quality"),
+    );
+  });
+
   describe("in a drawer", () => {
     it("shows the same content in a right-hand drawer, fetched as it opens", async () => {
       renderHost(false);
@@ -188,6 +197,7 @@ describe("DataQualityBreakdownHost", () => {
     it("refetches once a save rescores the card", async () => {
       const { rerender } = renderHost(false);
       await screen.findByText("To raise the score");
+      vi.mocked(api.get).mockResolvedValue({ ...BREAKDOWN, score: 87.5 });
       rerender(87.5);
       await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
       expect(screen.getByRole("region", { name: "88% data quality" })).toBeInTheDocument();

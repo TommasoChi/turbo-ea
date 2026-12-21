@@ -81,6 +81,8 @@ Un **punto indicador de cambio** aparece en el encabezado de la pestaña «Colum
 
 Su selección de columnas, el **diseño de columnas** (orden de izquierda a derecha, anchos y columnas fijadas), los filtros activos y el orden de clasificación se **guardan automáticamente** en su navegador. Al volver a la página de inventario, se restaura su configuración anterior. Las vistas guardadas (marcadores) también conservan este diseño completo, de modo que al cambiar entre vistas se restauran exactamente las columnas que había configurado, y en la misma disposición, lo que importa al compartir una vista organizada con las partes interesadas.
 
+Los **anchos de columna** se recuerdan por columna. Arrastre el borde derecho de un encabezado para ensanchar o estrechar una columna, o haga doble clic en ese borde para ajustarla a su contenido; el ancho se mantiene al cambiar de tipo de ficha, mostrar u ocultar columnas, activar el modo de edición de la cuadrícula, reordenar o fijar columnas, y cuando vuelva más tarde. Una vista guardada almacena solo los anchos que su autor cambió respecto al ancho predeterminado de una columna: al abrirla se aplican esos y las demás columnas conservan su propio ancho. Una vista guardada con una versión anterior enumera el ancho de cada columna; al abrirla solo se aplican los que difieren del ancho predeterminado de una columna. **Restablecer** → **Restablecer anchos** en la pestaña **Columnas** (disponible en cuanto haya dimensionado una columna) devuelve todas las columnas a su ancho predeterminado.
+
 ### Tabla Principal
 
 El inventario utiliza una tabla de datos **AG Grid** con funciones avanzadas:
@@ -106,6 +108,7 @@ El inventario utiliza una tabla de datos **AG Grid** con funciones avanzadas:
 - **Selección múltiple** — Seleccione múltiples filas para operaciones masivas
 - **Vista jerárquica** — Las relaciones padre/hijo se muestran como rutas de navegación
 - **Configuración de columnas** — Mostrar, ocultar y reordenar columnas
+- **Ver el texto completo** — Cuando una columna es demasiado estrecha para un nombre, ruta, alias, descripción u otro valor de texto, pase el cursor sobre la celda para ver todo su contenido en una información sobre herramientas. Ensanche la columna si lo necesita en pantalla: su ancho se recuerda (véase arriba)
 - **Fijar una columna** — Pase el ratón sobre el encabezado de una columna y haga clic en el icono de chincheta para fijar esa columna en el borde izquierdo, de modo que permanezca visible al desplazarse lateralmente. Haga clic de nuevo en la chincheta para liberarla. Cada columna lleva también esa chincheta en la pestaña **Columnas** del panel de filtros, así que puede fijar una columna sin buscar su encabezado. Las columnas fijadas se recuerdan por tabla, y el mismo control está disponible en todas las tablas de datos de Turbo EA (Registro de riesgos, Decisiones, Hallazgos de cumplimiento, Usuarios, Recursos, Registro de auditoría, Gestión de riesgos de PML).
 - **Reordenar columnas** — Arrastre el encabezado de una columna para moverla, o abra la sección **Orden de columnas** en la parte superior de la pestaña **Columnas** y arrastre una fila por su asa. Esa lista *es* el orden de la tabla, así que ambos coinciden siempre, y las columnas fijadas se agrupan al principio porque siempre se muestran al inicio: libere allí la chincheta de una columna si desea sacarla de ese grupo. El asa también funciona con el teclado (Espacio para tomar una columna, flechas para moverla, Espacio para soltarla) y de forma táctil, así que el orden se puede cambiar en un teléfono. Su orden de columnas se recuerda por tabla, en todas las tablas de datos de Turbo EA.
 
@@ -145,6 +148,8 @@ Las etiquetas, las relaciones y el padre ofrecen un conmutador **añadir / quita
 Cuando elige **Añadir vínculo** para un tipo de relación con detalles — el sentido del flujo entre dos aplicaciones, cómo usa una organización una aplicación, los indicadores de crear / leer / actualizar / eliminar de un objeto de datos —, el diálogo muestra también esos campos. Lo que establezca se guarda en cada vínculo añadido. Las fichas ya vinculadas a un destino elegido también reciben los detalles, así que volver a usar **Añadir vínculo** es la manera de actualizar los detalles de los vínculos existentes; un detalle que deje vacío no se modifica.
 
 El control de valor se adapta al tipo de campo: un campo de selección múltiple muestra sus opciones con casillas, un campo de sí/no una lista Sí / No y un campo de fecha un selector de fecha. Si deja el valor vacío —**Ninguno** en un campo de sí/no—, el campo se borra en todas las tarjetas seleccionadas. Los campos calculados por una fórmula, y los campos de coste que no tiene permiso para ver o editar, no se ofrecen. En la cuadrícula, las celdas de coste solo son editables si su rol tiene el permiso **Editar costes**, y una tarjeta cuyos costes no puede editar conserva su valor almacenado; un rol de parte interesada que edita los costes en una ficha lo hace desde la página de la ficha.
+
+Al establecer el estado en **Aprobado** se aplican las mismas comprobaciones que al aprobar una ficha individual (véase [Qué puede bloquear la aprobación](card-details.md#what-can-block-approval)). Solo se aprueban las fichas que puede aprobar y que cumplen los requisitos. Para cada una de las demás, el diálogo permanece abierto e indica el bloqueo: relaciones o grupos de etiquetas ausentes, campos obligatorios vacíos o calidad de datos inferior al mínimo del tipo.
 
 ### Reestructurar la jerarquía { #mass-edit-parent }
 
@@ -313,7 +318,9 @@ El reparto es simple y sin excepciones: **la hoja de fichas dice qué fichas est
 
 Las fichas se identifican por **nombre** cuando es único dentro de su tipo, y en caso contrario por el **`parent_path`** completo. Una celda de relación puede contener `NexaCore ERP` directamente si solo una Application tiene ese nombre; en caso de ambigüedad se usa `Sales / Customer Mgmt / CRM`.
 
-La importación compara el archivo con todo el inventario, no con lo que muestra la cuadrícula, por lo que el filtro, la búsqueda o la vista de la cuadrícula no cambian qué fichas se detectan como existentes. Una ficha archivada se empareja por su `id` como cualquier otra y sigue archivada; la vista previa avisa cuando el archivo modifica una.
+La misma prioridad rige la actualización: las filas con un UUID en la columna `id` actualizan esa ficha; las filas sin `id` se identifican mediante `(type, parent_path, name)`; las filas sin coincidencia crean fichas nuevas.
+
+Los filtros de la cuadrícula, la búsqueda y las vistas guardadas no cambian la correspondencia de importación. Si un ID de ficha o un padre explícito hace referencia a una ficha a la que no tiene acceso, se detiene toda la importación de Excel antes de guardar ninguna fila. Una ficha archivada se identifica por su `id` y permanece archivada; la vista previa advierte de sus cambios.
 
 #### Unicidad entre hermanos
 
@@ -383,3 +390,11 @@ Haga clic en **Exportar**. El filtro activo determina el contenido: con un filtr
 También puede elegir **Exportar vista actual** en el menú Exportar: una instantánea plana de una sola hoja que refleja lo que está en pantalla (solo las columnas visibles, en su orden actual, para las filas filtradas). Está pensada para compartir y **no es apta para reimportar**. Si las columnas de relaciones aún se están cargando, la exportación espera a que terminen, por lo que nunca pueden salir vacías.
 
 Una celda de Excel admite como máximo 32.767 caracteres. Cuando un valor es más largo —una descripción muy extensa, o una ficha con alrededor de mil relaciones de un mismo tipo—, la exportación se detiene e indica la ficha y la columna en lugar de escribir un archivo dañado.
+
+### Consejos para el intercambio
+
+- Edite el libro en Excel, guárdelo como `.xlsx` y vuelva a importarlo. Las fichas se identifican mediante `(type, parent_path, name)` incluso sin conservar la columna `id`.
+- Cambiar el nombre de una ficha rompe la coincidencia por nombre. Mantenga rellena la columna `id` si va a renombrar y volver a importar en el mismo libro.
+- Las fichas nuevas que se referencian entre sí (padre-hijo u origen-destino de una relación) funcionan en cualquier orden: el servidor las ordena topológicamente antes de aplicarlas.
+- **Solo `name` y `type` son necesarios para crear una ficha.** Los campos obligatorios del metamodelo, incluidos los de Provider u otros tipos, no bloquean la importación: la ficha se crea y las omisiones se reflejan en su calidad de datos en lugar de omitirse silenciosamente.
+- **Un `/` en la columna `name` de la propia ficha no necesita escape.** Solo hay que escapar (`\/` para barra, `\\` para barra inversa) al referenciarla en `parent_path`, `rel:<key>`, `source_ref` o `target_ref`, donde `/` separa la ruta. Incluso ahí, un `/` sin escape forma parte del nombre si no existe una ficha en la ruta indicada.

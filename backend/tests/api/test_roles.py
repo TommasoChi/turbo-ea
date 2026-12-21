@@ -5,6 +5,8 @@ These tests require a PostgreSQL test database and an HTTP test client.
 
 from __future__ import annotations
 
+import pytest
+
 from app.core.permissions import VIEWER_PERMISSIONS
 from tests.conftest import auth_headers, create_role, create_user
 
@@ -829,3 +831,93 @@ async def test_default_role_creation_locks_organization_before_existing_default(
             if created_admin_role:
                 await cleanup.execute(delete(Role).where(Role.key == "admin"))
             await cleanup.commit()
+
+
+async def test_viewer_key_is_protected_even_with_stale_flags(client, db, admin_user):
+    viewer = await create_role(db, key="viewer", label="Readers", permissions={}, is_system=False)
+    await create_role(db, key="member", permissions={}, is_default=True)
+    await create_role(db, key="local", label="Viewer", permissions={}, is_system=False)
+    headers = auth_headers(admin_user)
+    assert (await client.post("/api/v1/roles/viewer/archive", headers=headers)).status_code == 403
+    assert (await client.delete("/api/v1/roles/viewer", headers=headers)).status_code == 405
+    assert (await client.post("/api/v1/roles/local/archive", headers=headers)).status_code == 200
+    viewer.is_archived = True
+    viewer.is_system = True
+    await db.flush()
+    assert (await client.post("/api/v1/roles/viewer/restore", headers=headers)).status_code == 200
+    await db.refresh(viewer)
+    assert not viewer.is_archived and viewer.is_system and not viewer.is_default
+
+
+async def test_explicit_recovery_creates_a_protected_viewer(client, db, admin_user):
+    result = await client.post(
+        "/api/v1/roles",
+        json={"key": "viewer", "label": "Read only"},
+        headers=auth_headers(admin_user),
+    )
+    assert result.status_code == 201
+    assert result.json()["is_system"] and not result.json()["is_archived"]
+
+
+@pytest.mark.parametrize("full", [False, True])
+@pytest.mark.parametrize(
+    "state, expected",
+    [
+        ("configured", "custom"),
+        ("wildcard", "viewer"),
+        ("malformed", "viewer"),
+        ("non_boolean", "viewer"),
+        ("archived", "viewer"),
+        ("none", None),
+    ],
+)
+async def test_automatic_role_matches_provisioning(client, db, full, state, expected):
+    from app.services.permission_service import active_default_role_key
+
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_role(db, key="reader", permissions={})
+    viewer = await create_role(db, key="viewer", permissions={"inventory.view": True})
+    custom = await create_role(db, key="custom", permissions={}, is_default=True)
+    viewer.sort_order = 0
+    custom.sort_order = 10
+    if state == "wildcard":
+        custom.permissions = {"*": True}
+    elif state == "malformed":
+        custom.permissions = ["inventory.view"]
+    elif state == "non_boolean":
+        custom.permissions = {"admin.users": "false"}
+    elif state == "archived":
+        custom.is_archived = True
+    elif state == "none":
+        custom.permissions = {"*": True}
+        viewer.permissions = ["inventory.view"]
+    caller = await create_user(db, email="caller@test.com", role="admin" if full else "reader")
+    await db.flush()
+    response = await client.get("/api/v1/roles?include_archived=true", headers=auth_headers(caller))
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    ordering = [(r["sort_order"], r["key"]) for r in rows]
+    assert ordering == sorted(ordering)
+    assert [r["key"] for r in rows if r["is_automatic"]] == ([expected] if expected else [])
+    assert next(r for r in rows if r["key"] == "custom")["is_default"] is True
+    assert all(("permissions" in r) is full and ("user_count" in r) is full for r in rows)
+    assert await active_default_role_key(db) == expected
+
+
+async def test_default_role_reloads_permissions_under_lock(db):
+    from sqlalchemy import update
+
+    from app.models.role import Role
+    from app.services.permission_service import active_default_role_key
+
+    await create_role(db, key="viewer", permissions={})
+    configured = await create_role(db, key="custom", permissions={}, is_default=True)
+    await db.execute(
+        update(Role)
+        .where(Role.id == configured.id)
+        .values(permissions={"*": True})
+        .execution_options(synchronize_session=False)
+    )
+    assert configured.permissions == {}
+    assert await active_default_role_key(db) == "viewer"
+    assert configured.permissions == {"*": True}

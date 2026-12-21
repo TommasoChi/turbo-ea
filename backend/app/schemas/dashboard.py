@@ -1,5 +1,5 @@
-"""Request bodies of ``/dashboards``, and the Data quality leaderboard's
-parameters and response.
+"""Request bodies of ``/dashboards``, the bubble chart's points and the
+Data quality leaderboard's parameters and response.
 
 The validators only call the plain rule functions in
 ``services/dashboard_service.py`` (decorated validators are invisible to
@@ -47,8 +47,13 @@ class DashboardWidgetIn(BaseModel):
     id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
     type: str = Field(min_length=1, max_length=40)
     title: str | None = Field(None, max_length=120)
-    config: dict[str, Any] = Field(default_factory=dict)
+    config: dict[str, Any] = Field(
+        default_factory=dict,
+        description="PATCH keeps an omitted map branch. Set beneath to null to clear it.",
+    )
     layout: WidgetLayout
+    # Projection only. A layout save may echo it, but the server rechecks access.
+    map_unavailable: bool | None = Field(None, exclude=True)
 
     @model_validator(mode="after")
     def _config_fits_the_type(self) -> DashboardWidgetIn:
@@ -164,3 +169,75 @@ class LeaderboardResponse(LeaderboardParams):
 
     rows: list[LeaderboardRow]
     total_people: int
+
+
+class DashboardPoint(BaseModel):
+    card: str
+    x: int | float
+    y: int | float
+    size: int | float | None
+    color: str | None
+
+
+class FoldedPoints(BaseModel):
+    top: int
+    cards: int
+
+
+class DashboardPointsResponse(BaseModel):
+    dimension_2: str | None
+    points: list[DashboardPoint]
+    labels: dict[str, str]
+    total: int
+    folded: FoldedPoints | None = None
+    fiscal_year: int | None = None
+    fiscal_year_start: int | None = None
+
+
+class DashboardCalendarRow(BaseModel):
+    key: str
+    value: int
+
+
+class DashboardCalendarResponse(BaseModel):
+    dimension: Literal["date"]
+    dimension_2: None = None
+    rows: list[DashboardCalendarRow]
+    total: int
+    days: int
+
+
+class PlaceCard(BaseModel):
+    id: str
+    name: str
+
+
+class DashboardBranch(PlaceCard):
+    type: str
+    path: str
+
+
+class DashboardPlace(BaseModel):
+    key: str
+    name: str
+    country: str
+    lat: float
+    lng: float
+    precision: Literal["city", "country"]
+    value: int | float
+    count: int
+    cards: list[PlaceCard]
+
+
+class UnplacedCards(BaseModel):
+    count: int
+    samples: list[str]
+
+
+class DashboardPlacesResponse(BaseModel):
+    places: list[DashboardPlace]
+    unplaced: UnplacedCards
+    no_location: int
+    total: int
+    fiscal_year: int | None = None
+    fiscal_year_start: int | None = None

@@ -156,6 +156,7 @@ describe("DataQualityBreakdownPanel", () => {
     expect(api.get).toHaveBeenCalledTimes(1);
     rerender(74.6);
     expect(api.get).toHaveBeenCalledTimes(1);
+    vi.mocked(api.get).mockResolvedValue({ ...BREAKDOWN, score: 87.5 });
     rerender(87.5);
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.get).mock.calls[1][0]).toBe("/cards/c1/data-quality");

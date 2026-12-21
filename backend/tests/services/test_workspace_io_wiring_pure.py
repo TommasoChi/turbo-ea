@@ -128,7 +128,7 @@ async def test_a_carried_timestamp_is_written():
 
 
 async def test_users_differing_only_in_case_map_to_the_one_created_user():
-    db = FakeSession({"roles.key": [("member",)]})
+    db = FakeSession({"roles.key": [("member", {})]})
     bundle = _bundle(
         Users=[
             {"email": "dup@x.com", schema.SOURCE_ID_COLUMN: SRC_A, "role": "member"},
@@ -139,6 +139,7 @@ async def test_users_differing_only_in_case_map_to_the_one_created_user():
     ids = rm.IdMap()
     await applier._apply_users(db, bundle, sr, False, id_map=ids)
     (user,) = db.added
+    assert user.role == "member" and not user.is_active
     assert ids.users == {SRC_A: str(user.id), SRC_B: str(user.id)}
     assert (sr.created, sr.skip_reasons) == (1, {"user_exists": 1})
 

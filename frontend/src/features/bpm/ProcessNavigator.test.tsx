@@ -22,6 +22,7 @@ vi.mock("./BpmnViewer", () => ({
 vi.mock("@/hooks/useMetamodel", () => ({
   useMetamodel: () => ({
     loading: false,
+    types: [],
     getType: (key: string) =>
       key === "BusinessProcess"
         ? {

@@ -1225,8 +1225,7 @@ jobs:
     # badge shows, so it runs wherever a frontend change can move that
     # figure. A PR the `frontend` filter catches for other reasons
     # (the audit-ci config) skips it, and the aggregate then merges unit
-    # coverage alone. It finishes minutes before the unit shards, so the
-    # critical path is unchanged.
+    # coverage alone. The aggregate waits for the full single-worker run.
     #
     # Verdict cache: it is its own group (it hashes the backend too, which it
     # boots), but it skips on its own marker only when Frontend Tests will not
@@ -1243,7 +1242,9 @@ jobs:
     # native-deps table; move it again only after checking the same for the
     # next release, and keep the pin.
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    # Allow for setup, all browser cases in sequence and LCOV conversion.
+    # The sync reached only 177 of 289 cases in the previous 25 minutes.
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16-alpine
@@ -1288,7 +1289,10 @@ jobs:
       - run: npm run build
         working-directory: frontend
       - name: Install the DrawIO build the image ships
-        run: scripts/e2e/install-drawio.sh frontend/dist/drawio
+        run: |
+          scripts/e2e/install-drawio.sh frontend/dist/drawio
+          # Mirror the public DrawIO path that nginx serves from the same build.
+          ln -s drawio frontend/dist/drawio-embed
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
       - name: Wait for the backend

@@ -12,6 +12,9 @@ import { useLocation } from "react-router";
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 
+import { createTheme } from "@mui/material/styles";
+import { labelInk } from "@/lib/color";
+import { MEDAL_COLORS } from "@/theme/tokens";
 import { mockApi } from "@/test/apiMock";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { CARD_TYPES } from "@/test/fixtures/metamodel";
@@ -116,6 +119,8 @@ describe("TurboLensDashboard", () => {
     renderDashboard();
 
     expect(await screen.findByText("Data Quality Distribution")).toBeInTheDocument();
+    const paperColor = createTheme().palette.background.paper;
+    expect(screen.getByText("Gold")).toHaveStyle({ color: labelInk(MEDAL_COLORS.gold.fill, false, paperColor) });
     for (const [tier, count, caption] of [
       ["Bronze", "5", "25% — Below 45% — Critical data gaps"],
       ["Silver", "10", "50% — 45–79% — Acceptable but needs improvement"],

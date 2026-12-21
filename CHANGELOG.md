@@ -5,6 +5,46 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.249.0] - 2026-12-19
+
+### Added
+
+- Choose Standard, native ArchiMate 3.2 or Draw.io ArchiMate 4.0 in Dependencies and create a diagram in the corresponding editor. Configure the two mappings independently. (Upstream #1499, #1501, #1503)
+- Preview and restore any of the last 20 saved Draw.io revisions without changing the inventory. (Upstream #1529)
+- Set required fields and a minimum Data Quality score for card approval. The card explains which requirements are missing. (Upstream #1511, #1513)
+- Add external links to PPM tasks, milestones and work packages. (Upstream #1529)
+- Preview existing attachments in the browser. Administrators can separately enable file content reads through MCP. (Upstream #1502, #1504)
+- Add radar, stacked bar, area, bubble, calendar and offline map charts to saved dashboards. (Upstream #1497, #1510, #1512)
+- Duplicate a Statement of Architecture Work as an independent draft. (Upstream #1500)
+
+### Changed
+
+- Responsible users and designated owners can approve eligible cards within their scope. Assigned project managers can approve their own initiatives. Viewer is a protected system role.
+- A planned relation satisfies a mandatory link. An ended relation counts only for a card that has reached its own End of Life. (Upstream #1528)
+- Workspace transfer preserves local connections and reports missing extensions. (Upstream #1509, #1516)
+- Extension authors can use backend SDK 1.23 and UI SDK 1.47, including metamodel, saved report and grid helpers. (Upstream #1491, #1505, #1508, #1516)
+
+### Fixed
+
+- Excel imports check all eligible records and stop when an explicit card or parent ID is denied. Manual recalculation explains when no formula ran. (Upstream #1489, #1490)
+- Grids remember widths separately from order and visibility. Card labels and PPM risk charts are easier to read in both themes. (Upstream #1516, #1523)
+- On small screens, review bulk approval results and reach the diagram history controls without leaving the dialog.
+- If a mapping changes while you edit it, the form keeps your draft and focuses the affected field.
+- Metamodel administrators can edit Draw.io 4.0 shapes even when Architecture Studio is off.
+- BPMN previews and printouts show the links for the selected revision. (Upstream #1531)
+- Installed extension versions and direct licence purchase options are easier to distinguish. (Upstream #1492, #1493)
+
+### Security
+
+- Activity and batch history show only diagrams the reader can currently open. (Upstream #1518)
+- Dashboard maps hide unavailable branches and cost charts exclude cards with restricted cost access.
+- Automatic role assignment and delegated invitations skip roles with unrestricted permissions. Administrators can still assign these roles explicitly.
+- Public Draw.io links withhold drawings whose pages cannot be checked for private metadata.
+- Spreadsheet previews check archive metadata before reading sheets in a background worker. MCP limits sheet names and error details.
+- SVG previews use an isolated image source. PDFs over 300 pages remain available for download without opening a preview.
+- Draw.io offers local drafts only to the account that saved them. Copying a Statement of Architecture Work requires both read and manage permissions.
+- The sign-in audit log records the initial role of new federated users and distinguishes an unavailable default role from a missing account.
+
 ## [2.248.0] - 2026-12-19
 
 ### Added

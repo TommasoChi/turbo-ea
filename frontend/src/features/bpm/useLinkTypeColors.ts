@@ -9,6 +9,7 @@
  * fresh closure every render — a host keys a diagram-import effect on this
  * object, and a new identity per render would re-import the diagram per render.
  */
+import { isHexColor } from "@/lib/color";
 import { useMemo } from "react";
 
 import { useMetamodel } from "@/hooks/useMetamodel";
@@ -18,16 +19,13 @@ import type { LinkKind } from "./calledProcess";
 import { LINK_TYPE_COLORS } from "./linkDots";
 
 export function useLinkTypeColors(): Record<LinkKind, string> {
-  const { types, getType } = useMetamodel();
+  const { types } = useMetamodel();
   return useMemo(() => {
     const colors = { ...LINK_TYPE_COLORS };
     for (const kind of LINK_KIND_ORDER) {
-      const color = getType(LINK_KIND_TYPE[kind])?.color;
-      if (color) colors[kind] = color;
+      const color = types.find((type) => type.key === LINK_KIND_TYPE[kind])?.color;
+      if (isHexColor(color)) colors[kind] = color;
     }
     return colors;
-    // `getType` reads `types`; it is the closure that changes per render,
-    // `types` the value that changes per metamodel refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [types]);
 }

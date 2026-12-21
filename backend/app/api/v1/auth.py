@@ -7,7 +7,7 @@ from typing import Any, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import delete, func, or_, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_optional_user
@@ -20,6 +20,7 @@ from app.core.security import (
     verify_password,
 )
 from app.database import get_db
+from app.models.role import Role
 from app.models.sso_invitation import SsoInvitation
 from app.models.user import User
 from app.schemas.auth import (
@@ -101,7 +102,7 @@ _SSO_FAILED = "auth.sso.failed"
 _PROXY_FAILED = "auth.proxy_session.failed"
 
 # What a refusal from ``_provision_federated_user`` means, by its status code.
-_PROVISION_REASONS = {409: "local_account", 403: "no_account"}
+_PROVISION_REASONS = {409: "local_account", 403: "no_account", 503: "default_role_unavailable"}
 
 
 async def _role_label(db: AsyncSession, key: str) -> str:
@@ -178,38 +179,20 @@ def _refuse_mcp_connection_token(request: Request) -> None:
         raise HTTPException(403, MCP_TOKEN_NOT_EXCHANGEABLE)
 
 
-async def _federated_user_exists(db: AsyncSession, *, subject_id: str, email: str) -> bool:
-    """Whether ``_provision_federated_user`` would find an account rather than
-    create one — what the audit row's ``created`` flag reports. Same lookup order
-    as the provisioner: the subject first, the email second."""
-    found = await db.scalar(
-        select(User.id).where(or_(User.sso_subject_id == subject_id, User.email == email))
-    )
-    return found is not None
-
-
 # ---------------------------------------------------------------------------
 # Standard auth endpoints
 # ---------------------------------------------------------------------------
 
 
 async def _default_role_key(db: AsyncSession) -> str:
-    """Return the admin-configured default role key, falling back to "member".
+    from app.services.permission_service import active_default_role_key
 
-    Prefers a non-archived role flagged ``is_default``. Mirrors the lookup the
-    roles admin UI writes via ``PATCH /roles/{key}`` (see ``api/v1/roles.py``),
-    which enforces at most one default role, so ``.first()`` is safe.
-    """
-    from app.models.role import Role
-
-    result = await db.execute(
-        select(Role).where(
-            Role.is_default == True,  # noqa: E712
-            Role.is_archived == False,  # noqa: E712
+    role = await active_default_role_key(db)
+    if role is None:
+        raise HTTPException(
+            503, "No active default role or Viewer is available. Contact an administrator."
         )
-    )
-    role = result.scalars().first()
-    return role.key if role else "member"
+    return role
 
 
 def _issue_session(request: Request, response: Response, user: User) -> TokenResponse:
@@ -229,6 +212,22 @@ def _issue_session(request: Request, response: Response, user: User) -> TokenRes
     return TokenResponse(access_token=token)
 
 
+async def _provisioning_role(
+    db: AsyncSession, email: str, mapped_role: str | None, honour_invitation: bool
+) -> str:
+    from app.services.permission_service import active_role_key
+
+    if honour_invitation:
+        invitation = await db.scalar(select(SsoInvitation).where(SsoInvitation.email == email))
+        if invitation:
+            role = mapped_role or await active_role_key(db, invitation.role)
+            if role is None:
+                role = await _default_role_key(db)
+            await db.delete(invitation)
+            return role
+    return mapped_role or await _default_role_key(db)
+
+
 async def _provision_federated_user(
     db: AsyncSession,
     *,
@@ -237,7 +236,8 @@ async def _provision_federated_user(
     display_name: str,
     allow_create: bool,
     honour_invitation: bool,
-) -> User:
+    mapped_role: str | None = None,
+) -> tuple[User, bool]:
     """Find, link, or create the user behind a federated identity.
 
     Shared by the SSO callback and trusted-proxy sign-in so the two provisioning
@@ -248,9 +248,7 @@ async def _provision_federated_user(
 
     - ``allow_create=False`` lets an identity sign in an account that already
       exists but never mint one. The proxy path passes False unless the identity
-      was signature-verified, so a forged header cannot conjure a user. The seeded
-      default role is ``member``, which can create, edit and archive across the
-      whole inventory, so "it would only be a member" is not a mitigation.
+      was signature-verified, so a forged header cannot conjure a user.
     - ``honour_invitation=False`` ignores a pending ``SsoInvitation`` role. On the
       SSO path the invitee proved control of the mailbox by completing an OIDC
       flow. On the proxy path nothing binds the asserted email to the invitation,
@@ -260,7 +258,7 @@ async def _provision_federated_user(
     result = await db.execute(select(User).where(User.sso_subject_id == subject_id))
     user = result.scalar_one_or_none()
     if user:
-        return user
+        return user, False
 
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
@@ -273,6 +271,8 @@ async def _provision_federated_user(
                 "A local account with this email already exists. "
                 "Contact an administrator to link your SSO account.",
             )
+        if _session_block(user) is not None:
+            return user, False
         # Already a federated user with a different subject id — link it.
         user.sso_subject_id = subject_id
         if display_name and not user.display_name:
@@ -282,8 +282,8 @@ async def _provision_federated_user(
         # The user has now accepted the invite; clear any pending SsoInvitation
         # row for this email (#539).
         await db.execute(delete(SsoInvitation).where(SsoInvitation.email == email))
-        await db.commit()
-        return user
+        await db.flush()
+        return user, False
 
     if not allow_create:
         raise HTTPException(
@@ -293,13 +293,7 @@ async def _provision_federated_user(
             "invite you, or enable identity-token verification on this instance.",
         )
 
-    role = await _default_role_key(db)
-    if honour_invitation:
-        inv_result = await db.execute(select(SsoInvitation).where(SsoInvitation.email == email))
-        invitation = inv_result.scalar_one_or_none()
-        if invitation:
-            role = invitation.role
-            await db.delete(invitation)
+    role = await _provisioning_role(db, email, mapped_role, honour_invitation)
 
     signed_in_at = datetime.now(timezone.utc)  # pragma: no mutate, asyncpg reads naive as local
     # No password_hash: a federated account never signs in with a password.
@@ -312,9 +306,9 @@ async def _provision_federated_user(
         last_login=signed_in_at,
     )
     db.add(user)
-    await db.commit()
+    await db.flush()
     await db.refresh(user)
-    return user
+    return user, True
 
 
 def _is_bootstrap_admin(email: str) -> bool:
@@ -354,10 +348,8 @@ async def _resolve_proxy_role(
        someone's directory role takes effect.
     3. **Only a trusted identity may be granted a role** (``role_mapping_trusted``),
        mirroring the ``allow_create`` tiering above.
-    4. **An unknown or archived target falls back to the default role**, the way
-       ``_default_role_key`` already falls back to ``member``. Validated with the
-       existence + ``is_archived`` pair used by ``impersonate`` below — the roles
-       table is the authority, not the env var.
+    4. **An unknown or archived target falls back to the default role**, if available.
+       The roles table is the authority, not the env var.
 
     Rules 2 and 4 are ``_resolve_mapped_role``'s, shared with native SSO sign-in.
     """
@@ -407,9 +399,12 @@ async def _resolve_mapped_role(
     if mapped is None:
         return await _default_role_key(db)
 
-    from app.models.role import Role
-
-    result = await db.execute(select(Role).where(Role.key == mapped))
+    result = await db.execute(
+        select(Role)
+        .where(Role.key == mapped)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
     role = result.scalar_one_or_none()
     if role is None or role.is_archived:
         logger.warning(
@@ -497,7 +492,6 @@ async def register(
     count_result = await db.execute(select(func.count(User.id)))
     user_count = count_result.scalar()
     is_first_user = user_count == 0
-    role = "admin" if is_first_user else await _default_role_key(db)
 
     # Always allow first-user bootstrap registration
     if not is_first_user:
@@ -526,6 +520,7 @@ async def register(
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Email already registered")
 
+    role = "admin" if is_first_user else await _default_role_key(db)
     user = User(
         email=body.email,
         display_name=body.display_name,
@@ -750,7 +745,6 @@ async def impersonate_role(
     (PermissionService, audit fan-out) honours it. The real ``user.role``
     column is never modified; impersonation lives entirely in the token.
     """
-    from app.models.role import Role
     from app.services.permission_service import PermissionService
 
     await PermissionService.require_permission(db, user, "admin.impersonate")
@@ -806,8 +800,6 @@ async def stop_impersonating(
     payload = request.state.token_claims
     if not payload or not payload.get("impersonated_role"):
         raise HTTPException(400, "No active impersonation session")
-
-    from app.models.role import Role
 
     role_key = payload["impersonated_role"]
     role = (await db.execute(select(Role).where(Role.key == role_key))).scalar_one_or_none()
@@ -1045,10 +1037,16 @@ async def sso_callback(
 
     email = email.lower().strip()
 
-    existed = await _federated_user_exists(db, subject_id=sso_subject_id, email=email)
     try:
-        user = await _provision_federated_user(
+        desired_role = await _resolve_mapped_role(
             db,
+            directory_roles.claim_values(claims, directory_roles.role_claim(sso)),
+            directory_roles.native_role_map(sso),
+            source="The SSO role map",
+        )
+        user, created = await _provision_federated_user(
+            db,
+            mapped_role=desired_role,
             email=email,
             subject_id=sso_subject_id,
             display_name=display_name,
@@ -1080,16 +1078,6 @@ async def sso_callback(
             details={"reason": blocked[0], "context": {"provider": provider}},
         )
 
-    # The directory role map (``general_settings["sso"]["role_map"]``), applied at
-    # every sign-in from the signature-verified ID token's claims, after the
-    # account check above so a refused sign-in never changes a role. Off unless
-    # ``directory_roles.native_role_map`` says a map is in force.
-    desired_role = await _resolve_mapped_role(
-        db,
-        directory_roles.claim_values(claims, directory_roles.role_claim(sso)),
-        directory_roles.native_role_map(sso),
-        source="The SSO role map",
-    )
     role_change, role_context = await _apply_directory_role(db, user, desired_role)
 
     await audit_log.record(
@@ -1101,7 +1089,8 @@ async def sso_callback(
         context={
             "provider": provider,
             "subject": sso_subject_id,
-            "created": not existed,
+            "created": created,
+            **({"role": user.role} if created else {}),
             **(role_context or {}),
         },
     )
@@ -1182,10 +1171,11 @@ async def proxy_session(
 
     # An unverified header may sign in an existing user but must never create one.
     # A verified identity came from a signature-checked id token, so it may.
-    existed = await _federated_user_exists(db, subject_id=identity.subject_id, email=identity.email)
     try:
-        user = await _provision_federated_user(
+        desired_role = await _resolve_proxy_role(db, identity)
+        user, created = await _provision_federated_user(
             db,
+            mapped_role=desired_role,
             email=identity.email,
             subject_id=identity.subject_id,
             display_name=identity.display_name,
@@ -1207,7 +1197,8 @@ async def proxy_session(
     success: dict[str, Any] = {
         "subject": identity.subject_id,
         "verified": identity.verified,
-        "created": not existed,
+        "created": created,
+        **({"role": user.role} if created else {}),
     }
 
     # A refused sign-in must not change a role: ``_fail`` commits what is
@@ -1224,18 +1215,6 @@ async def proxy_session(
             details={"reason": blocked[0]},
         )
 
-    # Role assignment, re-asserted on every sign-in. Two things live here: the
-    # first-admin bootstrap (a proxy-auth-only install has no other route to an
-    # admin, because /auth/register is closed while proxy auth is on) and the
-    # optional directory role map. See _resolve_proxy_role for the precedence and
-    # _apply_directory_role for the last-admin rule.
-    #
-    # Deliberately *after* provisioning rather than inside it: that covers all
-    # three of _provision_federated_user's branches — including the subject-id
-    # match, which returns early without a commit — through one code path, and
-    # _issue_session then mints the JWT from the corrected role. The commit below
-    # carries the role together with its audit row.
-    desired_role = await _resolve_proxy_role(db, identity)
     role_change, role_context = await _apply_directory_role(db, user, desired_role)
     if role_context:
         success.update(role_context)

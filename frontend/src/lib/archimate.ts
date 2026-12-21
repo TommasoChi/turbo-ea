@@ -82,7 +82,7 @@ function shade(base: string, offset: number): string {
   return base;
 }
 
-function accentFamily(layer: ArchimateLayer | undefined) {
+function accentFamily(layer: ArchimateLayer | "common" | undefined) {
   if (layer === "physical") return "technology";
   if (layer === "other") return "common";
   return layer;
@@ -100,7 +100,7 @@ export function buildArchimatePalette(
   {
     shade: shadeLayers = false,
     layerByTypeKey,
-  }: { shade?: boolean; layerByTypeKey: ReadonlyMap<string, ArchimateLayer> },
+  }: { shade?: boolean; layerByTypeKey: ReadonlyMap<string, ArchimateLayer | "common"> },
 ): PaletteChange[] {
   const byLayer = new Map<keyof typeof ARCHIMATE_LAYER_ACCENT, CardType[]>();
   for (const type of types) {

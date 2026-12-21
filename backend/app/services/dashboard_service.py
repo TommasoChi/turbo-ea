@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.dashboard import Dashboard
 from app.models.role import Role
 from app.services import audit_changes
+from app.services.dashboard_calendar import calendar_query_problem
 from app.services.dashboard_defaults import (
     CHART_KINDS,
     DEFAULT_DASHBOARDS,
@@ -45,13 +46,21 @@ from app.services.dashboard_defaults import (
     LEADERBOARD_MIN_CARDS,
     LEADERBOARD_RANKINGS,
     SERIES_SHAPES,
+    SOURCE_EXCLUDED_CHARTS,
     SOURCE_SERIES,
-    TWO_DIMENSION_CHARTS,
     WIDGET_TYPES,
     default_widgets,
 )
-from app.services.dashboard_query import DashboardQuery, query_problem
+from app.services.dashboard_places import MapAccess, places_problem
+from app.services.dashboard_points import points_problem
+from app.services.dashboard_query import (
+    DashboardQuery,
+    DashboardQueryError,
+    query_problem,
+    resolve_query,
+)
 
+MEASURE_KEY_MAX = 100
 MAX_WIDGETS = 60
 MAX_CONFIG_CHARS = 4000
 MAX_RECENT_ROWS = 50
@@ -117,6 +126,82 @@ def dashboard_payload(dashboard: Any, *, can_manage: bool) -> dict[str, Any]:
     if can_manage:
         out["allowed_roles"] = list(dashboard.allowed_roles or [])
     return out
+
+
+def _has_branch(config: Mapping[str, Any]) -> bool:
+    return config.get("chart") == "map" and config.get("beneath") is not None
+
+
+def _unavailable_map(widget: Mapping[str, Any]) -> dict[str, Any]:
+    # Titles and custom metadata may repeat an ancestor from the saved path.
+    config = widget["config"]
+    fields = ("chart", "query", "location_field", "size_field", "drill")
+    return {
+        "id": widget["id"],
+        "type": widget["type"],
+        "layout": widget["layout"],
+        "title": None,
+        "config": {key: config[key] for key in fields if key in config},
+        "map_unavailable": True,
+    }
+
+
+async def reader_payload(
+    dashboard: Dashboard, access: MapAccess, *, can_manage: bool
+) -> dict[str, Any]:
+    payload = dashboard_payload(dashboard, can_manage=can_manage)
+    for index, widget in enumerate(payload["widgets"]):
+        config = widget.get("config") or {}
+        if _has_branch(config) and not await access.available(config):
+            payload["widgets"][index] = _unavailable_map(widget)
+    return payload
+
+
+async def _map_layout_only(access: MapAccess, saved: dict, widget: dict) -> bool:
+    old = normalize_widget(saved)["config"]
+    config = widget["config"]
+    readable = await access.available(old)
+    # A redacted draft may arrive after access has returned. Its missing path
+    # and title are omissions, never instructions to clear the saved values.
+    if widget["type"] == saved["type"]:
+        projected = normalize_widget(_unavailable_map(saved))["config"]
+        if config == projected and widget["title"] is None:
+            return True
+        if (
+            not readable
+            and config.get("beneath") is not None
+            and normalize_widget(_unavailable_map(widget))["config"] == projected
+        ):
+            return True
+    if not readable:
+        raise DashboardError(403, "places_branch_unavailable")
+    return False
+
+
+async def checked_widgets(
+    access: MapAccess, previous: list[dict], incoming: list[dict]
+) -> list[dict]:
+    """The old branch belongs to this dashboard and stable widget ID, never its position."""
+    by_id = {widget["id"]: widget for widget in previous}
+    if len(by_id) != len(previous):
+        raise DashboardError(409, "duplicate_widget_id")
+    checked = []
+    for raw in incoming:
+        widget = normalize_widget(raw)
+        saved = by_id.get(widget["id"])
+        config = widget["config"]
+        if saved and _has_branch(saved.get("config") or {}):
+            if await _map_layout_only(access, saved, widget):
+                checked.append({**saved, "layout": widget["layout"]})
+                continue
+            if config.get("chart") == "map" and "beneath" not in config:
+                config["beneath"] = saved["config"]["beneath"]
+        if _has_branch(config) and not await access.available(config):
+            raise DashboardError(403, "places_branch_unavailable")
+        if config.get("chart") == "map" and config.get("beneath") is None:
+            config.pop("beneath", None)
+        checked.append(widget)
+    return checked
 
 
 def sort_dashboards(dashboards: Iterable[Any]) -> list[Any]:
@@ -200,6 +285,70 @@ def _show_values_problem(config: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _measure_key(value: Any) -> bool:
+    """A non-empty string a ``metric_field`` could hold."""
+    return isinstance(value, str) and 0 < len(value) <= MEASURE_KEY_MAX
+
+
+def _bubble_problem(config: Mapping[str, Any]) -> str | None:
+    """A bubble places cards on two measures: the query's own (``x``) and
+    ``y_field``, with an optional ``size_field`` — and its query must be one
+    ``/dashboards/points`` answers (``points_problem``). Called once the query
+    itself is valid."""
+    y = config.get("y_field")
+    if not _measure_key(y):
+        return "bubble_needs_two_measures"
+    size = config.get("size_field")
+    if size is not None and not _measure_key(size):
+        return "invalid_size_field"
+    return points_problem(DashboardQuery.model_validate(config["query"]), y, size)
+
+
+def _map_problem(config: Mapping[str, Any]) -> str | None:
+    """A map places cards by ``location_field`` (a text field), sized by the
+    optional ``size_field`` and kept to the cards ``beneath`` one parent,
+    named by name or path — never by id — and its query must be one
+    ``/dashboards/places`` answers (``places_problem``). Called once the
+    query itself is valid."""
+    location = config.get("location_field")
+    if not _measure_key(location):
+        return "map_needs_location_field"
+    size = config.get("size_field")
+    if size is not None and not _measure_key(size):
+        return "invalid_size_field"
+    beneath = config.get("beneath")
+    if beneath is not None and not isinstance(beneath, str):
+        return "places_invalid_beneath"
+    return places_problem(DashboardQuery.model_validate(config["query"]), location, size, beneath)
+
+
+def _chart_dimensions_problem(config: Mapping[str, Any]) -> str | None:
+    chart = config.get("chart")
+    query = config["query"]
+    if chart == "bubble":
+        return _bubble_problem(config)
+    if chart == "map":
+        return _map_problem(config)
+    if chart == "calendar":
+        return calendar_query_problem(DashboardQuery.model_validate(query))
+    if (chart == "sankey") != bool(query.get("relation_type")):
+        return "sankey_needs_relation_type"
+    two_dimensions = bool(query.get("group_by") and query.get("group_by_2"))
+    if chart == "heatmap" and not two_dimensions:
+        return "heatmap_needs_two_dimensions"
+    if chart in {"stacked_column", "stacked_bar"} and not two_dimensions:
+        return f"{chart}_needs_two_dimensions"
+    if chart == "area" and query.get("group_by_2"):
+        return "area_needs_one_dimension"
+    if (
+        chart in {"radar", "area"}
+        and not query.get("group_by")
+        and not (chart == "area" and config.get("series") == "kpi_history")
+    ):
+        return f"{chart}_needs_dimension"
+    return None
+
+
 def _chart_problem(config: Mapping[str, Any]) -> str | None:
     """A chart draws a ``query`` or a module ``source`` series — exactly one."""
     if ("query" in config) == ("source" in config):
@@ -208,7 +357,7 @@ def _chart_problem(config: Mapping[str, Any]) -> str | None:
     if "source" in config:
         if chart not in CHART_KINDS:
             return "unknown_chart"
-        if chart in TWO_DIMENSION_CHARTS:
+        if chart in SOURCE_EXCLUDED_CHARTS:
             return "source_chart_kind"
         problem = _source_problem(config, "single" if chart == "gauge" else "keyed")
         return (
@@ -222,14 +371,8 @@ def _chart_problem(config: Mapping[str, Any]) -> str | None:
         return problem
     if chart not in CHART_KINDS:
         return "unknown_chart"
-    query = config["query"]
-    if (chart == "sankey") != bool(query.get("relation_type")):
-        return "sankey_needs_relation_type"
-    two_dimensions = bool(query.get("group_by") and query.get("group_by_2"))
-    if chart == "heatmap" and not two_dimensions:
-        return "heatmap_needs_two_dimensions"
-    if chart == "stacked_column" and not two_dimensions:
-        return "stacked_column_needs_two_dimensions"
+    if problem := _chart_dimensions_problem(config):
+        return problem
     if "drill" in config and not isinstance(config["drill"], bool):
         return "invalid_drill"
     return _max_problem(config) or _gauge_problem(config) or _show_values_problem(config)
@@ -358,6 +501,7 @@ def normalize_widget(widget: Mapping[str, Any]) -> dict[str, Any]:
         if widget["layout"].get(extra) is not None:
             layout[extra] = widget["layout"][extra]
     config = dict(widget.get("config") or {})
+    config.pop("map_unavailable", None)
     if isinstance(config.get("query"), dict):
         config["query"] = DashboardQuery.model_validate(config["query"]).model_dump(
             exclude_none=True
@@ -442,6 +586,32 @@ async def seeded_access(db: AsyncSession, spec: Mapping[str, Any]) -> list[str]:
     return roles_holding(permission, rows)
 
 
+async def query_resolves(db: AsyncSession, raw: Any) -> bool:
+    """Whether a stored widget ``query`` still resolves against the metamodel
+    (its card type, fields and relation types exist and are not hidden)."""
+    try:
+        await resolve_query(db, DashboardQuery.model_validate(raw))
+    except (ValidationError, DashboardQueryError):
+        return False
+    return True
+
+
+async def resolvable_widgets(
+    db: AsyncSession, widgets: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """``widgets`` without the ones whose ``config.query`` no longer resolves —
+    a default naming a card type or field the install has hidden or removed
+    (the TIME model donut without Application's ``timeModel``) is left out
+    rather than seeded as a broken tile. A widget with no query is kept."""
+    kept: list[dict[str, Any]] = []
+    for widget in widgets:
+        query = (widget.get("config") or {}).get("query")
+        if isinstance(query, dict) and not await query_resolves(db, query):
+            continue
+        kept.append(dict(widget))
+    return kept
+
+
 async def seed_dashboards(db: AsyncSession) -> list[str]:
     """Insert the built-in dashboards the table lacks. Insert-only — a default
     already there keeps whatever an admin made of it — and keyed on ``key``.
@@ -466,7 +636,7 @@ async def seed_dashboards(db: AsyncSession) -> list[str]:
                 is_hidden=False,
                 sort_order=spec["sort_order"],
                 allowed_roles=await seeded_access(db, spec),
-                widgets=default_widgets(key),
+                widgets=await resolvable_widgets(db, default_widgets(key) or []),
             )
         )
         inserted.append(key)

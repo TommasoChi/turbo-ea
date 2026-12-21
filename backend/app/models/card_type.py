@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Boolean, Integer, String, Text
+from sqlalchemy import Boolean, Integer, SmallInteger, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +26,11 @@ class CardType(Base, UUIDMixin, TimestampMixin):
     # upload only — never the serving endpoint, so switching it off hides logos
     # without destroying them.
     allow_card_logo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Approval policy is independent of the scoring weights (migration 228).
+    approval_requires_fields: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    approval_min_data_quality: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     subtypes: Mapped[list | None] = mapped_column(JSONB, default=list)  # [{key, label}]
     # Vocabulary for labelling a parent/child link on hierarchical types
     # (discussion #1100): [{key, label, color, translations}]. Empty means the

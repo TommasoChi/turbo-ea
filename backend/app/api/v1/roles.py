@@ -22,7 +22,7 @@ from app.models.card_type import CardType
 from app.models.role import Role
 from app.models.user import User
 from app.services import audit_changes, audit_log
-from app.services.permission_service import PermissionService
+from app.services.permission_service import PermissionService, automatic_role_key
 
 router = APIRouter(prefix="/roles", tags=["roles"])
 
@@ -171,9 +171,12 @@ async def list_roles(
     result = await db.execute(query)
     roles = result.scalars().all()
 
+    automatic = automatic_role_key(roles)
     full = await PermissionService.has_app_permission(db, user, "admin.roles")
     if not full:
-        return [_role_response(r, full=False) for r in roles]
+        return [
+            {**_role_response(r, full=False), "is_automatic": r.key == automatic} for r in roles
+        ]
 
     # Get user counts per role (admin.roles only)
     count_result = await db.execute(
@@ -181,7 +184,10 @@ async def list_roles(
     )
     counts = dict(count_result.all())
 
-    return [_role_response(r, user_count=counts.get(r.key, 0)) for r in roles]
+    return [
+        {**_role_response(r, user_count=counts.get(r.key, 0)), "is_automatic": r.key == automatic}
+        for r in roles
+    ]
 
 
 @router.get("/permissions-schema")
@@ -251,7 +257,7 @@ async def create_role(
         color=body.color,
         permissions=body.permissions,
         is_default=body.is_default,
-        is_system=False,
+        is_system=body.key == "viewer",
     )
     db.add(role)
     await db.flush()
@@ -361,7 +367,7 @@ async def archive_role(
     if not role:
         raise HTTPException(404, "Role not found")
 
-    if role.is_system:
+    if role.is_system or role.key in {"admin", "viewer"}:
         raise HTTPException(403, "Cannot archive a system role")
 
     if role.is_default:
@@ -411,6 +417,8 @@ async def restore_role(
         raise HTTPException(400, "Role is not archived")
 
     role.is_archived = False
+    if role.key == "viewer":
+        role.is_system = True
     role.archived_at = None
     role.archived_by = None
     await audit_log.record(

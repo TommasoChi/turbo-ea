@@ -141,7 +141,7 @@ turbo-ea/
 │   └── vite.config.ts                 # __APP_VERSION__ injection from VERSION file
 │
 ├── mcp-server/turbo_ea_mcp/
-│   ├── server.py                      # FastMCP tools, resources, prompts + ASGI app (55 tools, incl. 5 fork-only ArchiMate/Value Chain ones — see mcp-server.md)
+│   ├── server.py                      # FastMCP tools, resources, prompts + ASGI app (94 built-in tools, 55 read and 39 write)
 │   ├── api_client.py / oauth.py / config.py / batches.py / logo_fetch.py / mcp_extensions.py / models.py
 │   └── __main__.py
 │
@@ -210,6 +210,9 @@ turbo-ea/
 | `MCP_ALLOW_EXTENSION_DESTRUCTIVE` | `false` | (MCP server) When `false` (default), `call_extension_write` refuses the operations an installed extension marks `destructive` (removing or overwriting its records — an extension's own tables are not reversible by `rollback_batch`). Set `true` only when an operator opts in. |
 | `MCP_LOGO_FETCH_ENABLED` | `true` | (MCP server) Allows `set_card_logos` to take an `image_url`, which the MCP server downloads and uploads through the ordinary route. `false` refuses the URL path; slugs and pasted bytes are unaffected. |
 | `MCP_LOGO_FETCH_HOSTS` | *(built-in list)* | (MCP server) Comma-separated hosts a logo may be fetched from, **exact match**. Empty ⇒ `raw.githubusercontent.com`, `cdn.jsdelivr.net`, `cdn.simpleicons.org`, `upload.wikimedia.org`. |
+| `MCP_FILE_CONTENT_ENABLED` | `false` | Opt in to `read_card_file`, `read_adr_file` and `get_document_image`. Authorized metadata remains available through `get_card_files` and `get_adr`. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Maximum text characters per call. Continue with `next_offset`. |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Maximum image size in bytes. Larger images are refused without resizing. |
 | `EXTENSION_WRITES_ENABLED` | `true` | Kill switch for the extension data bridge's write surface — set `false` to pause all extension inventory writes instantly (no restart; reads keep working). |
 | `EXTENSION_MAX_WRITES_PER_BATCH` | `500` | Per-batch cap on writes an extension may group into one audited mutation batch. |
 | `EXTENSION_MAX_BATCHES_PER_MINUTE` | `60` | Per-extension sliding-window cap on mutation batches per minute (implicit single-write batches included). |
@@ -229,9 +232,9 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 
 | Table | Model | Purpose |
 |-------|-------|---------|
-| `users` | `User` | Email, display_name, password_hash, role_key (FK to roles), is_active, SSO fields, password_reset_token / password_reset_expires_at (local-account forgot-password flow) |
-| `card_types` | `CardType` | Metamodel: types with key, label, icon, color, category, subtypes (JSONB), fields_schema (JSONB), section_config (JSONB), stakeholder_roles (JSONB), has_hierarchy, built_in, is_hidden, sort_order |
-| `relation_types` | `RelationType` | Metamodel: allowed relations between types with label, reverse_label, cardinality, attributes_schema (JSONB) |
+| `users` | `User` | Email, display_name, password_hash, `users.role` (string referencing `roles.key`), is_active, SSO fields, password_reset_token / password_reset_expires_at. Migration 022 attempts to add `fk_users_role_key`. The ORM declares no foreign key here, so check the installation before relying on database enforcement. |
+| `card_types` | `CardType` | Metamodel types with key, label, icon, color, category, subtypes (JSONB), fields_schema (JSONB), section_config (JSONB), stakeholder_roles (JSONB), has_hierarchy, built_in, is_hidden, sort_order, approval_requires_fields and approval_min_data_quality. See the versioned Enterprise Object mappings for type and subtype shapes. |
+| `relation_types` | `RelationType` | Allowed relations between types with label, reverse_label, cardinality and attributes_schema (JSONB). `archimate_relation_mappings` stores the relationship and its direction by version. |
 | `cards` | `Card` | The core entity. Type, subtype, name, description, parent_id (hierarchy), lifecycle (JSONB), attributes (JSONB), status, approval_status, data_quality (float 0-100), archived_at |
 | `relations` | `Relation` | Links between cards. Type key, source_id, target_id, attributes (JSONB) |
 
@@ -294,7 +297,8 @@ All three are instance-local: none is part of a workspace transfer.
 | `documents` | `Document` | URL/link attachments on cards |
 | `bookmarks` | `Bookmark` | Saved inventory filter/column/sort views per user |
 | `events` | `Event` | Audit trail: event_type + JSONB data, linked to card and user |
-| `diagrams` | `Diagram` | DrawIO diagram storage: name, type, data (JSONB with XML + thumbnail) |
+| `diagrams` | `Diagram` | Draw.io documents and native ArchiMate 3.2 models. Only native diagrams carry `archimate_version` and a viewpoint key. Draw.io stores its notation with the document. |
+| `diagram_versions` | `DiagramVersion` | Up to 20 Draw.io revisions per diagram, identified by `version_no`. Restoring a revision records `restored_from` and does not synchronize inventory. |
 | `diagram_initiatives` | (association) | M:N between diagrams and initiative cards |
 | `diagram_groups` | `DiagramGroup` | Named folders that organise diagrams in the gallery |
 | `diagram_favorites` | `DiagramFavorite` | Per-user favorited diagrams (M:N user × diagram) |
@@ -327,18 +331,19 @@ All three are instance-local: none is part of a workspace transfer.
 | `mcp_sessions` | `McpSession` | One row per AI tool connection to the MCP server: the refresh-token family (`generation` counts rotations; no token or hash is stored, a refresh token is an HMAC over id + generation), idle and absolute end, `revoked_at` / `revoked_reason`. Instance-local, never in a workspace transfer. Lifetimes: `MCP_SESSION_IDLE_DAYS` / `MCP_SESSION_MAX_DAYS` |
 | `workspace_transfers` | `WorkspaceTransfer` | Async preview/apply lifecycle of an uploaded full-workspace export bundle (`uploaded → parsing → previewed → applying → applied`/`failed`). Bundle binary stored on disk under `data/workspace_transfers/{id}.bin` (see Workspace Transfer Conventions) |
 
-### ArchiMate & Enterprise Object Tables (fork-only)
+### ArchiMate and Enterprise Object Tables
 
-Not present upstream — see `.claude/rules/archimate.md`.
+AREA uses a versioned catalog for native ArchiMate 3.2 and Draw.io ArchiMate 4.0 mappings. A diagram keeps its editor. See [ArchiMate rules](../.claude/rules/archimate.md).
 
 | Table | Model | Purpose |
 |-------|-------|---------|
-| `archimate_viewpoints` | `ArchimateViewpoint` | Catalog of standard (23) and admin-defined ArchiMate 3.1 viewpoints: layer, icon, `domains` (editable JSONB tagging business/application/technology tabs) |
-| `archimate_viewpoint_objects` | `ArchimateViewpointObject` | Bridge: which Enterprise Objects a viewpoint allows in its palette |
-| `archimate_viewpoint_examples` | `ArchimateViewpointExample` | Seeded example diagrams (Exchange Format XML) per viewpoint |
-| `archimate_viewpoint_tab_cards` | `ArchimateViewpointTabCard` | Which card type(s) a card-detail tab suggests creating for a viewpoint |
-| `enterprise_objects` | `EnterpriseObject` | Catalog of ArchiMate element types (standard + custom): layer, structural aspect (passive/behavior/active), color |
-| `enterprise_object_card_mappings` | `EnterpriseObjectCardMapping` | Bridge: which card type/subtype an Enterprise Object maps to |
+| `archimate_viewpoints` | `ArchimateViewpoint` | Standard and custom viewpoints keyed by version and key. Native 3.2 viewpoints include layer, icon and editable `domains` for the business, application and technology tabs. |
+| `archimate_viewpoint_objects` | `ArchimateViewpointObject` | Palette entries link each viewpoint to Enterprise Objects in the same version. |
+| `archimate_viewpoint_examples` | `ArchimateViewpointExample` | Exchange XML examples per version and viewpoint. `archimate-exchange-3.1` identifies the exchange format for native 3.2 models. |
+| `archimate_viewpoint_tab_cards` | `ArchimateViewpointTabCard` | Suggested card types per version, viewpoint and card-detail tab. |
+| `enterprise_objects` | `EnterpriseObject` | Standard and custom elements keyed by version and key, with layer, structural aspect and color. |
+| `enterprise_object_card_mappings` | `EnterpriseObjectCardMapping` | Versioned type and subtype mappings. The dependency view uses the subtype before the type and honors `is_ldv_default`. |
+| `archimate_relation_mappings` | `ArchimateRelationMapping` | Relationship, access mode and inverse direction per relation type and ArchiMate version. |
 
 ### Migration (Platform Import) Tables
 
@@ -608,7 +613,7 @@ This section covers the **runtime** security model of a deployed Turbo EA instan
 ### Docker Hardening
 - Non-root users: frontend runs as `nginx`, backend as `appuser`
 - `cap_drop: ALL` + `no-new-privileges: true`
-- Memory limits: backend 2G, frontend 256M (compose defaults; `BACKEND_MEMORY_LIMIT` / `FRONTEND_MEMORY_LIMIT`)
+- Compose memory limits default to 2G for the backend (`BACKEND_MEMORY_LIMIT`), 256M for the frontend (`FRONTEND_MEMORY_LIMIT`) and 768M for the MCP server (`MCP_MEMORY_LIMIT`).
 - Backend only exposed via internal Docker network (not to host)
 
 ### Nginx Security Headers

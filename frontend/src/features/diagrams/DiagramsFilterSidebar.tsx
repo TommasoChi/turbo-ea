@@ -50,7 +50,7 @@ interface Props {
   scope: DiagramScope;
   onScopeChange: (s: DiagramScope) => void;
   groups: DiagramGroup[];
-  onManageGroups: () => void;
+  onManageGroups?: () => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
   width: number;
@@ -390,14 +390,14 @@ export default function DiagramsFilterSidebar({
             )}
           </List>
 
-          <Button
+          {onManageGroups && (<Button
             size="small"
             startIcon={<MaterialSymbol icon="settings" size={16} />}
             onClick={onManageGroups}
             sx={{ textTransform: "none", justifyContent: "flex-start", mt: 0.5 }}
           >
             {t("sidebar.manageGroups")}
-          </Button>
+          </Button>)}
         </Box>
       </Box>
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Sequence
+from copy import deepcopy
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -11,8 +13,10 @@ from uuid import UUID
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
+from sqlalchemy import event as sa_event
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session, SessionTransaction
 
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -41,7 +45,7 @@ from app.services.archimate.sync_save import (
 )
 from app.services.card_logo_service import logo_updated_map
 from app.services.card_read_scope import CardReadScope
-from app.services.event_bus import event_bus
+from app.services.event_bus import event_bus, request_batch_id
 from app.services.extensions.sdk import (
     ApplicationCandidate,
     AuditEvent,
@@ -1093,6 +1097,61 @@ class _PermissionBridge:
         return await PermissionService.has_app_permission(self._db, self._user, permission)
 
 
+_PENDING_MESSAGES = "extensions.bridge_messages"
+
+
+@dataclass
+class _BridgeChanges:
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    auto_batch_id: UUID | None = None
+
+
+def _deliver_committed(session: Session) -> None:
+    txn = session.get_nested_transaction() or session.get_transaction()
+    pending = session.info.get(_PENDING_MESSAGES)
+    if txn is None or not pending or txn not in pending:
+        return
+    changes = pending.pop(txn)
+    # A released savepoint still rolls back with its parent, including its auto-batch.
+    if txn.parent is not None:
+        parent = pending.setdefault(txn.parent, _BridgeChanges())
+        parent.messages.extend(changes.messages)
+        if changes.auto_batch_id is not None:
+            parent.auto_batch_id = changes.auto_batch_id
+    else:
+        for message in changes.messages:
+            event_bus.fanout(message)
+
+
+def _discard_ended(session: Session, txn: SessionTransaction) -> None:
+    # after_commit has taken successful writes. Drop the rest on rollback or close.
+    pending = session.info.get(_PENDING_MESSAGES)
+    if pending is None:
+        return
+    changes = pending.pop(txn, None)
+    if changes and changes.auto_batch_id and request_batch_id.get() == changes.auto_batch_id:
+        request_batch_id.set(None)
+    if not pending:
+        session.info.pop(_PENDING_MESSAGES)
+
+
+def _queue_after_flush(
+    db: AsyncSession, messages: list[dict[str, Any]], auto_batch_id: UUID | None = None
+) -> None:
+    session = db.sync_session
+    txn = session.get_nested_transaction() or session.get_transaction()
+    if txn is None:
+        raise RuntimeError("Extension messages require an active transaction")
+    if not sa_event.contains(session, "after_commit", _deliver_committed):
+        sa_event.listen(session, "after_commit", _deliver_committed)
+        sa_event.listen(session, "after_transaction_end", _discard_ended)
+    pending = session.info.setdefault(_PENDING_MESSAGES, {})
+    changes = pending.setdefault(txn, _BridgeChanges())
+    if auto_batch_id is not None:
+        changes.auto_batch_id = auto_batch_id
+    changes.messages.extend(deepcopy(messages))
+
+
 class _AuditBridge:
     def __init__(self, key: str, db: AsyncSession, user: Any) -> None:
         self._prefix = f"ext.{key}."
@@ -1117,15 +1176,24 @@ class _AuditBridge:
                 "Extension audit identifiers must stay inside the extension namespace",
                 details={"required_prefix": self._prefix},
             )
-        await event_bus.publish(
-            event_type,
-            data,
-            db=self._db,
-            card_id=related_card_id,
-            user_id=self._user.id,
-            entity_type=entity_type,
-            entity_id=entity_id,
-        )
+        messages: list[dict[str, Any]] = []
+        previous_batch = request_batch_id.get()
+        try:
+            await event_bus.publish(
+                event_type,
+                data,
+                db=self._db,
+                card_id=related_card_id,
+                user_id=self._user.id,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                deferred_messages=messages,
+            )
+        finally:
+            # publish may have opened a batch before the event flush failed.
+            created = request_batch_id.get() if previous_batch is None else None
+            if messages or created is not None:
+                _queue_after_flush(self._db, messages, created)
         return True
 
     async def list(
@@ -1537,6 +1605,7 @@ class _NotificationBridge:
                     required_permission,
                 ):
                     continue
+            messages: list[dict[str, Any]] = []
             notification = await create_notification(
                 self._db,
                 user_id=recipient_id,
@@ -1547,9 +1616,10 @@ class _NotificationBridge:
                 data=data,
                 card_id=related_card_id,
                 actor_id=self._user.id,
-                send_email=False,
+                deferred_in_app=messages,
             )
             if notification is not None:
+                _queue_after_flush(self._db, messages)
                 receipts.append(
                     NotificationReceipt(
                         id=notification.id,

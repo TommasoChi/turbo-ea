@@ -32,11 +32,19 @@ MODULES = (
     "document_comments.py",
     "document_history.py",
     "mentions.py",
+    "diagrams.py",
 )
 
 # Helpers that publish a persisted event themselves (the route commits after
 # calling them): a call counts as a publish, so it must precede the commit.
-PUBLISHING_HELPERS = frozenset({"_publish_adr_card_event", "_review_verdict"})
+PUBLISHING_HELPERS = frozenset(
+    {
+        "_publish_adr_card_event",
+        "_review_verdict",
+        "publish_diagram_created",
+        "versions.restore_version",
+    }
+)
 
 
 def _position(node: ast.AST) -> tuple[int, int]:
@@ -104,6 +112,7 @@ def test_the_scanned_modules_have_handlers_that_publish():
         "document_comments.py": 0,
         "document_history.py": 0,
         "mentions.py": 0,
+        "diagrams.py": 4,
     }
 
 

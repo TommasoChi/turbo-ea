@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import time
 from collections.abc import AsyncIterator, Iterable
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import Uuid, any_, literal, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 from sqlalchemy.sql import Select
 
 from app.core.permissions import (
@@ -25,6 +28,52 @@ from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.user import User
 from app.services.event_bus import request_impersonation
+
+if TYPE_CHECKING:
+    from app.services.card_read_scope import ReadMode
+
+
+def permissions_allow_automatic_role(permissions: object) -> bool:
+    """Only a permission object without administrative wildcard is safe."""
+    return (
+        isinstance(permissions, dict)
+        and all(isinstance(value, bool) for value in permissions.values())
+        and not permissions.get("*")
+    )
+
+
+def role_can_be_automatic(role: Role) -> bool:
+    """Reject inactive roles and permission payloads unsafe for provisioning."""
+    return not role.is_archived and permissions_allow_automatic_role(role.permissions)
+
+
+def automatic_role_key(roles: Iterable[Role]) -> str | None:
+    """Choose from roles ordered by sort_order/key, preferring configured defaults."""
+    eligible = [role for role in roles if role_can_be_automatic(role)]
+    configured = next((role.key for role in eligible if role.is_default), None)
+    return configured or next((role.key for role in eligible if role.key == "viewer"), None)
+
+
+async def active_default_role_key(db: AsyncSession) -> str | None:
+    """Prefer the configured active role, otherwise the built-in Viewer key."""
+    candidates = await db.scalars(
+        select(Role)
+        .options(load_only(Role.key, Role.permissions, Role.is_default, Role.is_archived))
+        .execution_options(populate_existing=True)
+        .where(Role.is_archived.is_(False), Role.is_default.is_(True) | (Role.key == "viewer"))
+        .order_by(Role.sort_order, Role.key)
+        .with_for_update(read=True)
+    )
+    return automatic_role_key(candidates)
+
+
+async def active_role_key(db: AsyncSession, key: str) -> str | None:
+    """Hold the active role until account creation commits."""
+    return await db.scalar(
+        select(Role.key)
+        .where(Role.key == key, Role.is_archived.is_(False))
+        .with_for_update(read=True)
+    )
 
 
 def effective_role_key(user: User) -> str:
@@ -262,6 +311,18 @@ class PermissionService:
         )
 
     @staticmethod
+    def direct_stakeholder_grants(user_id: UUID) -> Select:
+        """Current grants, bypassing cached definitions when authorizing writes."""
+        role = StakeholderRoleDefinition
+        return (
+            select(Stakeholder.card_id, Stakeholder.role, role.permissions)
+            .select_from(Stakeholder)
+            .join(Card, Card.id == Stakeholder.card_id)
+            .join(role, (role.key == Stakeholder.role) & (role.card_type_key == Card.type))
+            .where(Stakeholder.user_id == user_id, role.is_archived.is_(False))
+        )
+
+    @staticmethod
     async def iter_stakeholder_grants(
         db: AsyncSession, rows: Iterable[tuple[UUID, str, str]]
     ) -> AsyncIterator[tuple[UUID, str, dict[str, bool]]]:
@@ -278,6 +339,7 @@ class PermissionService:
         permission: str,
         *,
         type_key: str | None = None,
+        fresh: bool = False,
     ) -> bool:
         """Check if user has permission on a specific card via stakeholder role.
 
@@ -285,25 +347,39 @@ class PermissionService:
         (``check_permission`` does, to apply per-type overrides) skip the
         lookup rather than querying the same row twice.
         """
-        stakeholder_result = await db.execute(
-            PermissionService.direct_stakeholder_roles(user.id).where(
-                Stakeholder.card_id == card_id
+        if fresh:
+            grants = await db.execute(
+                PermissionService.direct_stakeholder_grants(user.id).where(
+                    Stakeholder.card_id == card_id
+                )
             )
-        )
-        if type_key is None:
-            type_key, _ = await PermissionService._card_type_and_subtype(db, card_id)
-        if not type_key:
-            return False
-
-        rows = ((cid, type_key, role) for cid, role in stakeholder_result)
-        async for _, _, perms in PermissionService.iter_stakeholder_grants(db, rows):
-            if perms.get(permission):
+            if any(
+                isinstance(perms, dict) and perms.get(permission) is True for _, _, perms in grants
+            ):
                 return True
+        else:
+            stakeholder_result = await db.execute(
+                PermissionService.direct_stakeholder_roles(user.id).where(
+                    Stakeholder.card_id == card_id
+                )
+            )
+            if type_key is None:
+                type_key, _ = await PermissionService._card_type_and_subtype(db, card_id)
+            if not type_key:
+                return False
+
+            rows = ((cid, type_key, role) for cid, role in stakeholder_result)
+            async for _, _, perms in PermissionService.iter_stakeholder_grants(db, rows):
+                if perms.get(permission) is True:
+                    return True
 
         from app.services.organization_cones import inherited_stakeholder_grants
 
         inherited = await db.execute(inherited_stakeholder_grants(user.id, {card_id}))
-        if not any((perms or {}).get(permission) is True for _, _, perms, _, _ in inherited):
+        if not any(
+            isinstance(perms, dict) and perms.get(permission) is True
+            for _, _, perms, _, _ in inherited
+        ):
             return False
         if permission == "card.view":
             return True
@@ -334,7 +410,8 @@ class PermissionService:
                 StakeholderRoleDefinition.is_archived == False,  # noqa: E712
             )
         )
-        perms = srd.scalar_one_or_none()
+        stored = srd.scalar_one_or_none()
+        perms = stored if isinstance(stored, dict) else None
         PermissionService._srd_cache[cache_key] = (perms, now)
         return perms
 
@@ -348,6 +425,7 @@ class PermissionService:
         *,
         card_type_key: str | None = None,
         subtype: str | None = None,
+        fresh: bool = False,
     ) -> bool:
         """Combined check: returns True if app-level OR card-level grants access.
 
@@ -367,12 +445,12 @@ class PermissionService:
         if card_id and card_type_key is None:
             card_type_key, subtype = await PermissionService._card_type_and_subtype(db, card_id)
         if await PermissionService.has_app_permission(
-            db, user, app_permission, card_type_key=card_type_key, subtype=subtype
+            db, user, app_permission, card_type_key=card_type_key, subtype=subtype, fresh=fresh
         ):
             return True
         if card_id and card_permission:
             return await PermissionService.has_card_permission(
-                db, user, card_id, card_permission, type_key=card_type_key
+                db, user, card_id, card_permission, type_key=card_type_key, fresh=fresh
             )
         return False
 
@@ -509,7 +587,8 @@ class PermissionService:
         if affected_types:
             possible = await db.execute(
                 select(Card.id, Card.type, Card.subtype).where(
-                    Card.id.in_(candidates), Card.type.in_(affected_types)
+                    Card.id == any_(literal(list(candidates), ARRAY(Uuid()))),
+                    Card.type.in_(affected_types),
                 )
             )
             for card_id, card_type, subtype in possible.all():
@@ -553,7 +632,7 @@ class PermissionService:
             return set()
         held = await db.execute(
             PermissionService.direct_stakeholder_card_roles(user.id).where(
-                Stakeholder.card_id.in_(pending)
+                Stakeholder.card_id == any_(literal(list(pending), ARRAY(Uuid())))
             )
         )
         rows = ((card_id, type_key, role) for card_id, type_key, role in held)
@@ -654,7 +733,11 @@ class PermissionService:
         app_perms = role_data["permissions"] if role_data else {}
 
         # Get card type and subtype
-        type_key, subtype = await PermissionService._card_type_and_subtype(db, card_id)
+        card = await db.scalar(
+            select(Card).options(load_only(Card.type, Card.subtype)).where(Card.id == card_id)
+        )
+        type_key, subtype = (card.type, card.subtype) if card else (None, None)
+        actions = await approval_actions(db, user, card) if card else frozenset()
 
         # Per-card-type overrides for this role. These shape the *app-level*
         # half of the effective permissions below; without this the buttons on
@@ -781,9 +864,8 @@ class PermissionService:
             "can_delete": is_admin
             or _app("inventory.delete")
             or card_level.get("card.delete", False),
-            "can_approval_status": is_admin
-            or _app("inventory.approval_status")
-            or card_level.get("card.approval_status", False),
+            # Legacy clients expose all three actions together.
+            "can_approval_status": actions == _APPROVAL_ACTIONS,
             "can_manage_stakeholders": is_admin
             or _app("stakeholders.manage")
             or card_level.get("card.manage_stakeholders", False),
@@ -834,7 +916,6 @@ class PermissionService:
                 "can_archive",
                 "can_delete",
                 "can_manage_stakeholders",
-                "can_approval_status",
                 "can_manage_relations",
             ):
                 effective[key] = False
@@ -887,3 +968,101 @@ class PermissionService:
                 del PermissionService._srd_cache[k]
         else:
             PermissionService._srd_cache.clear()
+
+
+_APPROVAL_ACTIONS = frozenset({"approve", "reject", "reset"})
+
+
+def _role_approves(role: str, permissions: dict, type_key: str, subtype: str | None) -> bool:
+    if type_key == "Organization":
+        return role == "admin"
+    if permissions.get("*") is True or permissions.get("inventory.approval_status") is True:
+        return True
+    return role == "bpm_admin" and (
+        type_key == "BusinessProcess"
+        or (type_key == "BusinessContext" and subtype in {"process", "valueStream"})
+    )
+
+
+def _approval_read_mode(role: dict | None, type_key: str) -> ReadMode:
+    # Initiative detail also admits ppm.view. Module scope still honors explicit View denials.
+    if type_key == "Initiative" and role and role["permissions"].get("ppm.view") is True:
+        return "module"
+    return "inventory"
+
+
+async def role_can_approve(
+    db: AsyncSession, user: User, type_key: str, subtype: str | None
+) -> bool:
+    """Role-wide authority only. No stakeholder can be inferred for a new card."""
+    from app.services.card_read_scope import CardReadScope
+
+    scope = await CardReadScope.load(db, user, include_stakeholders=False, fresh=True)
+    key = effective_role_key(user)
+    role = await PermissionService.load_role(db, key, fresh=True)
+    if not scope.readable(
+        None, type_key, subtype=subtype, mode=_approval_read_mode(role, type_key)
+    ):
+        return False
+    return bool(role and _role_approves(key, role["permissions"], type_key, subtype))
+
+
+def _assignment_actions(card: Card, role: str, *, inherited: bool) -> frozenset[str]:
+    if card.type == "Organization":
+        return frozenset({"approve"}) if role == "responsible" else frozenset()
+    if card.type == "Initiative" and role == "itProjectManager" and inherited:
+        return frozenset()
+    if (
+        card.type == "BusinessContext"
+        and role == "businessOwner"
+        and card.subtype not in {"customerJourney", "businessProduct"}
+    ):
+        return frozenset()
+    return _APPROVAL_ACTIONS
+
+
+async def approval_actions_for_cards(
+    db: AsyncSession, user: User, cards: Iterable[Card]
+) -> dict[UUID, frozenset[str]]:
+    """One read scope and one set of current assignments for this request's candidates."""
+    from app.services.card_read_scope import CardReadScope
+    from app.services.organization_cones import inherited_stakeholder_grants
+
+    candidates = {card.id: card for card in cards}
+    scope = await CardReadScope.load(db, user, fresh=True)
+    scope = await scope.with_candidate_grants(db, candidates, mode="inventory")
+    actions: dict[UUID, frozenset[str]] = dict.fromkeys(candidates, frozenset())
+    role_key = effective_role_key(user)
+    role_data = await PermissionService.load_role(db, role_key, fresh=True)
+    pending = set()
+    for key, card in candidates.items():
+        mode = _approval_read_mode(role_data, card.type)
+        if not scope.readable(key, card.type, subtype=card.subtype, mode=mode):
+            continue
+        if (
+            role_data
+            # Once the card is readable, only an explicit View deny removes a role-wide grant.
+            and scope.readable(None, card.type, subtype=card.subtype, mode="module")
+            and _role_approves(role_key, role_data["permissions"], card.type, card.subtype)
+        ):
+            actions[key] = _APPROVAL_ACTIONS
+        else:
+            pending.add(key)
+    if not pending:
+        return actions
+
+    direct = await db.execute(
+        PermissionService.direct_stakeholder_grants(user.id).where(Stakeholder.card_id.in_(pending))
+    )
+    for key, role, permissions in direct:
+        if isinstance(permissions, dict) and permissions.get("card.approval_status") is True:
+            actions[key] |= _assignment_actions(candidates[key], role, inherited=False)
+    inherited = await db.execute(inherited_stakeholder_grants(user.id, pending))
+    for key, role, permissions, _, _ in inherited:
+        if isinstance(permissions, dict) and permissions.get("card.approval_status") is True:
+            actions[key] |= _assignment_actions(candidates[key], role, inherited=True)
+    return actions
+
+
+async def approval_actions(db: AsyncSession, user: User, card: Card) -> frozenset[str]:
+    return (await approval_actions_for_cards(db, user, [card]))[card.id]

@@ -37,6 +37,10 @@ const base: ConfigDraft = {
   relationPresence: { rt: null, has: true },
   sparkline: false,
   secondary: "",
+  yField: "",
+  sizeField: "",
+  locationField: "",
+  beneath: "",
 };
 
 function Harness({ initial, onDraft }: { initial: ConfigDraft; onDraft: (d: ConfigDraft) => void }) {

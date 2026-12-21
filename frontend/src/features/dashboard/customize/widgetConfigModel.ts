@@ -37,9 +37,11 @@ import {
 } from "../widgets/leaderboardConfig";
 import {
   CHART_KINDS,
+  hasSecondDimension,
   PERCENT_SERIES,
   TWO_DIMENSION_KINDS,
   VALUE_LABEL_KINDS,
+  isKpiHistory,
   isPercentMeasure,
   readChartConfig,
 } from "../widgets/chartConfig";
@@ -48,7 +50,8 @@ import { isModuleSource, seriesShape } from "../widgets/sourceSeries";
 /** Which form a widget's configure button opens, or null for none. */
 export type ConfigKind = "title" | "kpi" | "chart" | "activity" | "source" | "leaderboard" | "views";
 
-export function configKind(widget: Pick<DashboardWidget, "type" | "config">): ConfigKind | null {
+export function configKind(widget: Pick<DashboardWidget, "type" | "config" | "map_unavailable">): ConfigKind | null {
+  if (widget.map_unavailable) return null;
   switch (widget.type) {
     case "kpi":
       if (kpiPreset(widget.config?.metric)) return "title";
@@ -163,6 +166,11 @@ export function dimensionFields(type: CardType | undefined): FieldDef[] {
   return fieldsOf(type).filter((f) => DIMENSION_FIELD_TYPES.has(f.type));
 }
 
+/** A type's fields a map can read a location from: one-line text fields (the backend's `LOCATION_FIELD_TYPES`). */
+export function locationFields(type: CardType | undefined): FieldDef[] {
+  return fieldsOf(type).filter((f) => f.type === "text");
+}
+
 /** A type's fields a metric can add up: numbers, percentages, and costs for cost readers. */
 export function numericFields(type: CardType | undefined, canViewCosts: boolean): FieldDef[] {
   return fieldsOf(type).filter((f) => NUMERIC_TYPES.has(f.type) && (canViewCosts || f.type !== "cost"));
@@ -241,12 +249,26 @@ export function dimensionOptions(type: CardType | undefined, relationTypes: Rela
 }
 
 /**
- * The dimensions a chart kind can group by. A heatmap or stacked columns
+ * The dimensions a chart kind can group by. A chart with a second grouping
  * never takes `card`: the backend does not fold a grid, so one row per card
  * would be unbounded (and `card` is never a second grouping).
  */
+export const BUBBLE_COLOR_DIMENSIONS = [
+  "subtype",
+  "approval_status",
+  "lifecycle_phase",
+  "data_quality_bucket",
+  "eol_coverage",
+  "stakeholders",
+] as const;
+
+export function isBubbleColorDimension(dimension: string): boolean {
+  return (BUBBLE_COLOR_DIMENSIONS as readonly string[]).includes(dimension) || fieldOfDimension(dimension) !== null;
+}
+
 export function chartDimensionOptions(dimensions: string[], chart: DashboardChartKind): string[] {
-  return TWO_DIMENSION_KINDS.includes(chart) ? dimensions.filter((d) => d !== CARD_DIMENSION) : dimensions;
+  if (chart === "bubble") return dimensions.filter(isBubbleColorDimension);
+  return hasSecondDimension(chart) ? dimensions.filter((d) => d !== CARD_DIMENSION) : dimensions;
 }
 
 /** What the second grouping of a heatmap or stacked columns can be: anything but the first, or `card`. */
@@ -341,10 +363,14 @@ export function availableChartKinds(hasRelationTypes: boolean): DashboardChartKi
   return CHART_KINDS.filter((k) => k !== "sankey" || hasRelationTypes);
 }
 
+export function isSourceExcludedKind(chart: DashboardChartKind): boolean {
+  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey" || chart === "bubble" || chart === "calendar" || chart === "map";
+}
+
 /** The chart kinds a module series can be drawn as: one number on a gauge, rows on the rest. */
 export function sourceChartKinds(series: string): DashboardChartKind[] {
   if (seriesShape(series) === "single") return ["gauge"];
-  return CHART_KINDS.filter((k) => k !== "gauge" && k !== "sankey" && !TWO_DIMENSION_KINDS.includes(k));
+  return CHART_KINDS.filter((k) => k !== "gauge" && !isSourceExcludedKind(k));
 }
 
 // ── Draft ────────────────────────────────────────────────────────────────
@@ -394,6 +420,10 @@ export interface ConfigDraft {
   relationPresence: RelationPresence;
   sparkline: boolean;
   secondary: KpiSecondaryChoice;
+  yField: string;
+  sizeField: string;
+  locationField: string;
+  beneath: string;
 }
 
 /** Split a query's flags into the plain list and the first relation-presence flag. */
@@ -434,6 +464,8 @@ export function draftFromWidget(widget: DashboardWidget): ConfigDraft {
   const defaultRows = widget.type === "quality_leaderboard" ? leaderboard.maxRows : 12;
   const views = readInventoryViewsConfig(config);
   return {
+    yField: chart.yField ?? "",
+    sizeField: chart.sizeField ?? "",
     title: widget.title ?? "",
     query,
     chart: chart.chart,
@@ -457,8 +489,15 @@ export function draftFromWidget(widget: DashboardWidget): ConfigDraft {
     relationPresence,
     sparkline: config.sparkline === true,
     secondary: config.secondary === "share_of_total" || config.secondary === "base_count" ? config.secondary : "",
+    locationField: chart.locationField ?? "",
+    beneath: chart.beneath ?? "",
   };
 }
+
+// ── A map's subtree, by name path ────────────────────────────────────────
+
+/** The longest "Only beneath" path the backend takes (`dashboard_places.BENEATH_MAX`). */
+export const BENEATH_MAX = 300;
 
 const blank = (v: unknown) => v === undefined || v === null || v === "";
 
@@ -468,11 +507,14 @@ const SANKEY_KEYS = ["relation_type", "group_by", "group_by_2", "approval_status
 /**
  * The query a draft saves, cleaned for its kind: empty values dropped, the
  * default `metric=count` left out, flags canonical, and whatever the chart
- * kind cannot use removed (a gauge has no grouping, only a heatmap or stacked
- * columns a second one, a sankey only its relation, sides and filters — a
+ * kind cannot use removed (a gauge has no grouping, only a grid or radar
+ * can use a second one, a sankey only its relation, sides and filters — a
  * side left on the default `type` is not stored).
  */
 export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: DashboardChartKind): DashboardQuery {
+  if (kind === "chart" && chart === "calendar") {
+    return query.card_type ? { card_type: query.card_type } : {};
+  }
   const q: DashboardQuery = {};
   for (const [key, value] of Object.entries(query)) {
     if (!blank(value)) (q as Record<string, unknown>)[key] = value;
@@ -481,6 +523,24 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
     const flags = normalizeFlags(q.flags);
     if (flags) q.flags = flags;
     else delete q.flags;
+  }
+  if (kind === "chart" && chart === "map") {
+    // One dot per place, each card counted once; the location, size and
+    // subtree live beside the query.
+    delete q.relation_type;
+    delete q.group_by_2;
+    delete q.metric;
+    delete q.metric_field;
+    q.group_by = CARD_DIMENSION;
+    return q;
+  }
+  if (kind === "chart" && chart === "bubble") {
+    // One point per card of the type, its X measure the card's own value;
+    // `group_by_2` is the colour. The Y and size measures live beside the query.
+    delete q.relation_type;
+    q.group_by = CARD_DIMENSION;
+    q.metric = "sum";
+    return q;
   }
   if (q.metric === "count") delete q.metric;
   if (!q.metric || q.metric === "share") delete q.metric_field;
@@ -498,7 +558,7 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
     return out.relation_type ? out : {};
   } else {
     delete q.relation_type;
-    if (!TWO_DIMENSION_KINDS.includes(chart)) delete q.group_by_2;
+    if (!hasSecondDimension(chart)) delete q.group_by_2;
   }
   return q;
 }
@@ -710,6 +770,49 @@ function leaderboardProblem(draft: ConfigDraft): string | null {
   return null;
 }
 
+export function needsGrouping(chart: DashboardChartKind, series: unknown): boolean {
+  return chart !== "gauge" && chart !== "calendar" && !isKpiHistory({ chart, series });
+}
+
+const SECOND_DIMENSION_PROBLEM: Partial<Record<DashboardChartKind, string>> = {
+  stacked_column: "stackedColumnNeedsTwoDimensions",
+  stacked_bar: "stackedBarNeedsTwoDimensions",
+};
+
+function dimensionProblem(chart: DashboardChartKind, query: DashboardQuery, series: unknown): string | null {
+  if (chart === "sankey") return query.relation_type ? null : "relationTypeRequired";
+  if (!needsGrouping(chart, series)) return null;
+  if (!query.group_by) return "dimensionRequired";
+  if (TWO_DIMENSION_KINDS.includes(chart) && !query.group_by_2) {
+    return SECOND_DIMENSION_PROBLEM[chart] ?? "secondDimensionRequired";
+  }
+  return query.group_by_2 === query.group_by ? "sameDimension" : null;
+}
+
+function bubbleDraftProblem(kind: ConfigKind, draft: ConfigDraft, query: DashboardQuery): string | null {
+  if (kind !== "chart" || draft.chart !== "bubble") return null;
+  if (!query.card_type) return "pointsNeedCardType";
+  if (!query.metric_field || !draft.yField.trim()) return "bubbleNeedsTwoMeasures";
+  if (query.group_by_2 && !isBubbleColorDimension(query.group_by_2)) return "pointsColorDimension";
+  return null;
+}
+
+/**
+ * A map's own rules, ahead of the query's (the backend's `places_problem`
+ * and `_map_problem`): the cards of one type, a location field that is a text
+ * field of it, and an "Only beneath" path the backend takes.
+ */
+function mapProblem(q: DashboardQuery, draft: ConfigDraft, ctx?: ProblemContext): string | null {
+  if (!q.card_type) return "placesNeedCardType";
+  if (draft.locationField.trim() === "") return "mapNeedsLocationField";
+  if (ctx) {
+    const type = ctx.types.find((ct) => ct.key === q.card_type);
+    if (type && !locationFields(type).some((f) => f.key === draft.locationField)) return "unknownLocationField";
+  }
+  if (draft.beneath.length > BENEATH_MAX) return "placesInvalidBeneath";
+  return null;
+}
+
 /** The i18n key (under `dashboard.config.problem.`) of the first rule a draft breaks, or null. */
 export function draftProblem(
   kind: ConfigKind,
@@ -729,7 +832,7 @@ export function draftProblem(
   if (kind === "source") {
     const series = typeof widget?.config?.series === "string" ? widget.config.series : "";
     if (widget?.type === "chart") {
-      if (TWO_DIMENSION_KINDS.includes(draft.chart) || draft.chart === "sankey") return "sourceChartKind";
+      if (isSourceExcludedKind(draft.chart)) return "sourceChartKind";
       if (!sourceChartKinds(series).includes(draft.chart)) return "seriesShapeMismatch";
       if (draft.chart === "gauge") return gaugeProblem(draft, gaugeIsPercent(kind, draft, ctx, widget));
     }
@@ -737,26 +840,23 @@ export function draftProblem(
   }
 
   const q = cleanQuery(draftQuery(draft), kind, draft.chart);
-  const structural = queryProblem(q);
+  if (kind === "chart" && draft.chart === "map") {
+    const problem = mapProblem(q, draft, ctx);
+    if (problem) return problem;
+  }
+  const structural = bubbleDraftProblem(kind, draft, q) ?? queryProblem(q);
   if (structural) return structural;
   if (ctx) {
     const meta = metamodelProblem(q, ctx);
     if (meta) return meta;
   }
   if (kind === "chart") {
-    if (draft.chart === "sankey") {
-      if (!q.relation_type) return "relationTypeRequired";
-    } else if (draft.chart !== "gauge") {
-      if (!q.group_by) return "dimensionRequired";
-      if (TWO_DIMENSION_KINDS.includes(draft.chart)) {
-        if (!q.group_by_2) {
-          return draft.chart === "heatmap" ? "secondDimensionRequired" : "stackedColumnNeedsTwoDimensions";
-        }
-        if (q.group_by_2 === q.group_by) return "sameDimension";
-      }
-    }
+    // A map has no limit: its query is all there is to check.
+    if (draft.chart === "map") return null;
+    const problem = dimensionProblem(draft.chart, q, widget?.config?.series);
+    if (problem) return problem;
     if (draft.chart === "gauge") return gaugeProblem(draft, gaugeIsPercent(kind, draft, ctx));
-    if (!positiveMax(draft.max)) return "maxPositive";
+    if (draft.chart !== "calendar" && !positiveMax(draft.max)) return "maxPositive";
   }
   return null;
 }
@@ -784,6 +884,27 @@ function applyGauge(config: Record<string, unknown>, draft: ConfigDraft, percent
 function applyShowValues(config: Record<string, unknown>, draft: ConfigDraft): void {
   if (draft.showValues && VALUE_LABEL_KINDS.has(draft.chart)) config.show_values = true;
   else delete config.show_values;
+}
+
+function applyCardMeasures(config: Record<string, unknown>, draft: ConfigDraft, base: Record<string, unknown>): void {
+  if (draft.chart !== "bubble" && draft.chart !== "map") return;
+  if (draft.chart === "bubble") config.y_field = draft.yField;
+  else {
+    config.location_field = draft.locationField;
+    const branch = draft.beneath.trim();
+    // Omission tells the server to preserve a branch the reader may not see.
+    if (branch || "beneath" in base) config.beneath = branch || null;
+  }
+  if (draft.sizeField) config.size_field = draft.sizeField;
+}
+
+function keepsPresetTitle(base: Record<string, unknown>, chart: DashboardChartKind, query: DashboardQuery): boolean {
+  const original = readChartConfig(base);
+  return (
+    typeof base.title_key === "string" &&
+    original.chart === chart &&
+    JSON.stringify(cleanQuery(original.query, "chart", original.chart)) === JSON.stringify(query)
+  );
 }
 
 /** The widget a valid draft saves (`ctx` tells a percentage field's gauge from a target gauge). */
@@ -842,21 +963,15 @@ export function widgetFromDraft(
     }
     case "chart": {
       const query = cleanQuery(draftQuery(draft), "chart", draft.chart);
-      config = { query, chart: draft.chart, drill: draft.drill };
-      if (draft.max.trim() !== "") config.max = Number(draft.max);
+      config = { query, chart: draft.chart, drill: draft.chart !== "radar" && draft.chart !== "calendar" && draft.drill };
+      if (draft.chart !== "calendar" && draft.chart !== "map" && draft.max.trim() !== "") config.max = Number(draft.max);
       applyGauge(config, draft, gaugeIsPercent(kind, draft, ctx));
       applyShowValues(config, draft);
+      applyCardMeasures(config, draft, base);
       // A built-in chart names itself by an i18n key; keep it only while the
       // chart still shows what that name says.
-      const original = readChartConfig(base);
-      if (
-        typeof base.title_key === "string" &&
-        original.chart === draft.chart &&
-        JSON.stringify(cleanQuery(original.query, "chart", original.chart)) === JSON.stringify(query)
-      ) {
-        config.title_key = base.title_key;
-      }
-      if (typeof base.series === "string") config.series = base.series;
+      if (keepsPresetTitle(base, draft.chart, query)) config.title_key = base.title_key;
+      if (draft.chart !== "calendar" && draft.chart !== "map" && typeof base.series === "string") config.series = base.series;
       break;
     }
   }

@@ -13,7 +13,8 @@ import { buildLdvAggregateFlow, type LdvAggregateBy, type LdvClusterData } from 
 import demo from "./__fixtures__/demoDependencies.json";
 import type { GNode, GEdge, LdvEdgeData } from "./layeredDependencyLayout";
 import { handleBaseId } from "./ldvViewModel";
-import type { CardType } from "@/types";
+import type { CardType, RelationType } from "@/types";
+import { decorateArchimateEdges } from "./ldvArchimateEdges";
 import { ARROW_COLOR, SEVERED_ARROW_COLOR } from "./ldvLayoutShared";
 
 function makeType(overrides: Partial<CardType> & { key: string }): CardType {
@@ -591,5 +592,32 @@ describe("connector arrowheads", () => {
     );
     expect(flow.edges.map(markers)).toEqual([{ start: red, end: red }]);
     expect(edgeData(flow.edges[0]).severed).toBe(true);
+  });
+});
+
+it.each(["archimate-3.2", "archimate-4.0"] as const)("preserves CRUD on each internal row and only counts external connectors in %s", notation => {
+  const nodes = [card("a", "Application"), card("b", "Application"), card("c", "ITComponent")];
+  const row = { source: "a", target: "b", type: "uses", label: "uses" };
+  const records = [
+    { ...row, id: "read", crudRead: true },
+    { ...row, id: "write", crudCreate: true, crudUpdate: true, crudDelete: true },
+    { ...row, id: "outer", target: "c", crudRead: true },
+    { ...row, id: "other", target: "c", crudUpdate: true },
+  ];
+  const flow = buildLdvAggregateFlow(nodes, records, TYPES, "type");
+  const type = { key: "uses", archimate_type: "Access", archimate_access: "crud",
+    archimate_relationship: "access", archimate_access_mode: "crud" } as RelationType;
+  const lines = decorateArchimateEdges(flow.edges, [type], {
+    notation, elements: new Map([["a", "ApplicationComponent"], ["b", "DataObject"]]),
+  });
+  const connector = lines.find(e => e.data?.count !== undefined)!;
+  expect(connector.data?.count).toBe(2);
+  expect(connector.data?.archimate).toBeUndefined();
+  expect(lines.find(e => e.id === "read")?.data).toMatchObject({
+    crudRead: true, archimate: { accessType: "Read", sourceMarker: expect.anything(), targetMarker: null },
+  });
+  expect(lines.find(e => e.id === "write")?.data).toMatchObject({
+    crudCreate: true, crudUpdate: true, crudDelete: true,
+    archimate: { accessType: "Write", sourceMarker: null, targetMarker: expect.anything() },
   });
 });

@@ -19,7 +19,7 @@ Header: `X-Ops-Timestamp` (secondi Unix, ±5 minuti), `X-Ops-Nonce` (usato una s
 | GET | `/api/v1/ops/info` | Versione, conteggi di utenti e card, stato del database |
 | POST | `/api/v1/ops/rescue-access` | Crea un account amministratore operatore **a tempo limitato** |
 | DELETE | `/api/v1/ops/rescue-access` | Revoca immediatamente un account di soccorso |
-| GET | `/api/v1/ops/export` | Trasmette il pacchetto di esportazione dello spazio di lavoro senza segreti |
+| GET | `/api/v1/ops/export` | Trasmette il pacchetto di esportazione dello spazio di lavoro (senza segreti né impostazioni di connessione) |
 
 ## Accesso di soccorso — garanzie di trasparenza
 

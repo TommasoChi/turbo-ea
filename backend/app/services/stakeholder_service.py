@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.permissions import DEFAULT_CARD_PERMISSIONS_BY_ROLE
+from app.core.permissions import default_stakeholder_permissions
 from app.core.user_eligibility import eligible_stakeholder_user
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -404,6 +404,7 @@ async def ensure_role_definitions(
             )
         ).scalars()
     )
+    built_in = await db.scalar(select(CardType.built_in).where(CardType.key == type_key))
     added: list[str] = []
     for idx, role in enumerate(roles):
         if not isinstance(role, dict):
@@ -418,7 +419,9 @@ async def ensure_role_definitions(
                 card_type_key=type_key,
                 key=key,
                 label=label[:200],
-                permissions=dict(DEFAULT_CARD_PERMISSIONS_BY_ROLE.get(key, {})),
+                permissions=default_stakeholder_permissions(
+                    type_key, key, built_in=built_in is True
+                ),
                 sort_order=idx,
                 counts_for_quality=key not in _NON_COUNTING_ROLES,
                 translations={},
@@ -582,6 +585,28 @@ async def rescore_after_stakeholder_change(db: AsyncSession, card_id: uuid.UUID)
 class StakeholderWriteError(ValueError):
     """A stakeholder write the data refuses; the message says why."""
 
+    def __init__(self, message: str, *, code: str = "invalid"):
+        super().__init__(message)
+        self.code = code
+
+
+async def require_eligible_stakeholder_user(db: AsyncSession, user_id: uuid.UUID) -> User:
+    result = (
+        await db.execute(
+            select(User, eligible_stakeholder_user(datetime.now(timezone.utc)))
+            .where(User.id == user_id)
+            .execution_options(populate_existing=True)
+        )
+    ).one_or_none()
+    if result is None:
+        raise StakeholderWriteError(f"User {user_id} not found", code="not_found")
+    user, eligible = result
+    if not user.is_active:
+        raise StakeholderWriteError(f"User {user_id} is deactivated", code="inactive_user")
+    if not eligible:
+        raise StakeholderWriteError(f"User {user_id} has expired", code="expired_user")
+    return user
+
 
 async def assign_stakeholder(
     db: AsyncSession,
@@ -609,15 +634,7 @@ async def assign_stakeholder(
     check_card_type(card.type)
     if card.status == "ARCHIVED":
         raise StakeholderWriteError(f"Card {card_id} is archived")
-    user = (
-        await db.execute(
-            select(User).where(User.id == user_id).execution_options(populate_existing=True)
-        )
-    ).scalar_one_or_none()
-    if user is None:
-        raise StakeholderWriteError(f"User {user_id} not found")
-    if not user.is_active:
-        raise StakeholderWriteError(f"User {user_id} is deactivated")
+    user = await require_eligible_stakeholder_user(db, user_id)
     roles = await roles_for_type(db, card.type)
     labels = role_labels(roles)
     if role not in labels:

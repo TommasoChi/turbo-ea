@@ -45,7 +45,7 @@ Utilisez le dialogue **Insérer des fiches** (depuis la barre d'outils ou le men
 
 Le même dialogue s'ouvre en mode sélection unique pour **Changer la fiche liée** et **Lier à une fiche existante**.
 
-Chaque fiche sur le canevas affiche son **icône de type de fiche** sous la forme d'un petit glyphe blanc dans le coin supérieur gauche, à côté de la couleur du type — le type d'une fiche est ainsi indiqué à la fois par l'icône et par la couleur. Cela correspond aux icônes utilisées dans toute l'application et améliore la lisibilité pour les utilisateurs daltoniens. L'icône apparaît sur les fiches insérées à partir de maintenant. Pour ajouter des icônes aux fiches déjà présentes sur un diagramme plus ancien, cliquez sur **Appliquer les icônes de type de fiche** dans la barre d'outils de l'éditeur. Si une fiche possède son propre **logo**, c'est lui qui s'affiche, l'icône du type de fiche étant conservée comme petit badge dans un coin : la forme indique ainsi à la fois de quel produit et de quel type de fiche il s'agit. Les logos apparaissent à l'ouverture du diagramme et se rafraîchissent lorsqu'un logo change ; une fiche sans logo, comme toute fiche d'un type pour lequel un administrateur a désactivé les logos, est dessinée exactement comme avant. Une case **Logos des fiches** dans le même menu les désactive si vous voulez un diagramme sans ornement ; elle est cochée par défaut.
+En notation standard, chaque fiche sur le canevas affiche son **icône de type de fiche** sous la forme d'un petit glyphe blanc dans le coin supérieur gauche, à côté de la couleur du type — le type d'une fiche est ainsi indiqué à la fois par l'icône et par la couleur. Cela correspond aux icônes utilisées dans toute l'application et améliore la lisibilité pour les utilisateurs daltoniens. L'icône apparaît sur les fiches insérées à partir de maintenant. Pour ajouter des icônes aux fiches déjà présentes sur un diagramme plus ancien, cliquez sur **Appliquer les icônes de type de fiche** dans la barre d'outils de l'éditeur. Si une fiche possède son propre **logo**, c'est lui qui s'affiche, l'icône du type de fiche étant conservée comme petit badge dans un coin : la forme indique ainsi à la fois de quel produit et de quel type de fiche il s'agit. Les logos apparaissent à l'ouverture du diagramme et se rafraîchissent lorsqu'un logo change ; une fiche sans logo, comme toute fiche d'un type pour lequel un administrateur a désactivé les logos, est dessinée exactement comme avant. Une case **Logos des fiches** dans le même menu les désactive si vous voulez un diagramme sans ornement ; elle est cochée par défaut.
 
 ### Actions du clic droit
 
@@ -133,6 +133,8 @@ Cela correspond à ce que la [Layered Dependency View](reports.md) dessine déj�
 
 Chaque lien de relation porte son verbe — *fournit*, *consomme*, *soutient*. Sur un paysage dense, cela devient vite plus du bruit que de l'information : le menu **⋮** propose donc **Masquer les libellés de relation** (et **Afficher** pour les rétablir).
 
+Sur un diagramme en [notation ArchiMate](#archimate-notation), le paramètre s'applique aux relations qui ne sont pas dessinées comme des relations ArchiMate ; celles qui le sont n'affichent jamais de verbe.
+
 Il s'agit uniquement de l'affichage : la relation elle-même n'est pas modifiée, le masquage est donc réversible. Le réglage est enregistré avec le diagramme, de sorte que la visionneuse en lecture seule, tout diagramme publié et les exports PNG/SVG correspondent à ce que vous avez arrangé. Les liens tracés ensuite suivent le réglage courant. Les liens d'annotation que vous avez libellés vous-même ne sont pas touchés — seuls les liens de relation Turbo EA le sont.
 
 ### Tiroir de synchronisation
@@ -153,7 +155,58 @@ Le bouton **Sync** de la barre d'outils ouvre le tiroir latéral avec tout ce qu
 
 Turbo EA **vérifie automatiquement les changements d'inventaire à chaque ouverture d'un diagramme** -- un badge bleu sur le bouton Sync de la barre d'outils compte les changements à examiner. Rien n'est appliqué sans votre confirmation ; le badge ne fait que vous inviter dans le panneau. Le bouton **Vérifier les mises à jour** du panneau relance la même vérification à la demande.
 
-Le bouton Sync de la barre d'outils affiche une pastille pulsée « N non synchronisé(s) » dès qu'un travail est en attente. Quitter l'onglet avec des changements non synchronisés déclenche un avertissement navigateur, et le canevas est sauvegardé localement toutes les cinq secondes pour pouvoir être restauré après un rafraîchissement accidentel.
+Le bouton Sync de la barre d'outils affiche une pastille pulsée « N non synchronisé(s) » dès qu'un travail est en attente. Quitter l'onglet avec des changements non synchronisés déclenche un avertissement navigateur, et le canevas est sauvegardé localement toutes les cinq secondes pour pouvoir être restauré après un rafraîchissement accidentel. Vous pouvez récupérer un brouillon dans le même navigateur avec le même compte. Les anciens brouillons qui n’identifient pas leur propriétaire restent dans le navigateur et ne sont pas proposés à la récupération.
+
+### Notation ArchiMate® {: #archimate-notation }
+
+Un diagramme peut être dessiné dans la notation **standard** de Turbo EA — les fiches colorées avec icônes et les flèches grises décrites plus haut — ou en **notation ArchiMate**, où les fiches sont dessinées comme des formes ArchiMate 4 et les relations comme des lignes de relation ArchiMate. La notation appartient à chaque diagramme : une équipe peut donc garder les deux types côte à côte.
+
+Pour Draw.io : **La choisir.** La boîte de dialogue **Nouveau diagramme** comporte une liste **Notation** (**Standard** ou **ArchiMate®**). Un nouveau diagramme démarre en notation standard, sauf si vous choisissez **ArchiMate®**, et ce choix est enregistré avec le diagramme. La [Layered Dependency View](reports.md#archimate-notation) peut aussi être affichée à l'écran en notation ArchiMate, depuis son menu **Options d'affichage**.
+
+**Ce que dessine un diagramme en notation ArchiMate :**
+
+- **Les fiches comme éléments ArchiMate.** Chaque fiche est dessinée comme l'élément auquel son type de fiche — ou son sous-type — est associé dans le [métamodèle](../admin/metamodel.md#archimate-mapping) : une Application comme un Composant applicatif, une Organisation comme un Acteur métier, un composant IT Hardware comme un Dispositif, etc. Le nom de la fiche, son lien vers l'inventaire et ses lignes **Afficher sur la fiche** fonctionnent comme sur n'importe quelle autre fiche.
+- **Couleurs de couche.** Chaque forme est remplie avec la couleur de sa couche ArchiMate — les couleurs qu'utilise la bibliothèque ArchiMate 4 de DrawIO, de sorte qu'une fiche correspond à une forme glissée depuis cette bibliothèque — quelle que soit la couleur du type de fiche ailleurs dans Turbo EA.
+- **Les relations comme relations ArchiMate.** Une relation dont le type est associé est dessinée comme cette relation, avec sa propre ligne et sa propre pointe de flèche (Service rendu, Réalisation, Affectation, Accès, Flux, Déclenchement, …), orientée dans le sens où va la relation ArchiMate. Une relation dont le type est associé à Flux — Application vers Interface, par défaut — est orientée selon son sens de flux (fournisseur ou consommateur), comme dans la notation standard.
+- **Pas de verbe sur les lignes ArchiMate.** Une ligne dessinée comme relation ArchiMate n'affiche aucun verbe : la ligne elle-même dit ce qu'est la relation. Une ligne qui n'est pas dessinée comme relation ArchiMate — le plus souvent parce que son type de relation n'a pas d'association ArchiMate — garde la flèche standard et son verbe, et **Masquer les libellés de relation** continue de les masquer.
+- **Demi-opacité pour ce qui n'est pas encore synchronisé.** Plusieurs formes et lignes ArchiMate sont en pointillés par définition ; une fiche ou une relation qui n'a pas encore été poussée vers l'inventaire est donc dessinée à demi-opacité plutôt qu'en pointillés.
+- **La bibliothèque ArchiMate dans DrawIO.** Le panneau de formes de DrawIO ouvre aussi sa bibliothèque ArchiMate 4, afin que vous puissiez glisser des éléments qui n'ont pas de type de fiche dans Turbo EA — une Jonction, une Exigence — comme simples formes. Cela ne modifie pas les bibliothèques que vous avez choisies pour vos autres diagrammes.
+
+**Convertir un diagramme existant.** Ouvrez le menu **⋮** (**Plus d'actions**) dans l'éditeur et choisissez **Appliquer la notation ArchiMate** — ou, sur un diagramme ArchiMate, **Appliquer la notation standard**. Une boîte de dialogue indique ce qui va changer ; rien ne se passe tant que vous n'avez pas cliqué sur **Appliquer**. Turbo EA charge d'abord depuis l'inventaire les fiches et les relations présentes sur le canevas ; en cas d'échec, il le signale et ne change rien. Puis, en une seule étape :
+
+- **Vers la notation ArchiMate**, chaque fiche dont le type de fiche (ou le sous-type) a un élément est redessinée comme cet élément. Une **couleur de remplissage choisie à la main sur ces fiches est remplacée** par la couleur de couche, et les **logos de fiche sont retirés**. Les lignes de relation dont le type a une relation sont redessinées comme cette relation et perdent leur verbe.
+- **Vers la notation standard**, chaque fiche dessinée comme élément ArchiMate redevient une fiche standard, avec la couleur et l'icône de son type de fiche — là encore en remplaçant un remplissage choisi à la main — et les logos de fiche reviennent si le diagramme les affiche. Les lignes de relation redeviennent des flèches standard, et leurs verbes reviennent sauf si le diagramme masque les libellés de relation.
+- **Laissés tels quels :** les conteneurs (ils gardent leur apparence ; les fiches qu'ils contiennent sont converties), les formes non liées à une fiche, les fiches que vous avez transformées en une autre forme (une ellipse, un nuage, …), les positions et tailles des fiches, la taille et le style du texte, le routage et les points de passage des lignes, les lignes de relation dont le type n'a pas de relation ArchiMate (y compris les pointes de flèche ou pointillés que vous leur avez donnés ; seul leur verbe suit le paramètre de libellés du diagramme), les fiches dont un administrateur a masqué le type et — lors de l'application ou de la mise à jour de la notation ArchiMate — les lignes dont le type est masqué. Ces éléments restent exactement comme ils sont, et le message indique combien de fiches et de lignes ont dû être laissées telles quelles.
+
+Le redessin est **une seule étape d'annulation** : un seul Ctrl+Z (Cmd+Z sur Mac) remet chaque forme et chaque ligne comme avant. Pour rebasculer le diagramme lui-même vers l'autre notation, lancez l'action inverse depuis le même menu. Un message indique combien de fiches et de lignes de relation ont été redessinées. Enregistrez le diagramme pour conserver la modification.
+
+**Mettre à jour un diagramme ArchiMate.** Sur un diagramme ArchiMate, le même menu propose aussi **Mettre à jour les formes et lignes ArchiMate**. Il redessine les fiches et les lignes de relation selon l'association actuelle, en une seule étape d'annulation comme la conversion : les fiches et lignes déjà conformes restent exactement telles quelles, une fiche dont le type a perdu son élément redevient une fiche standard, et une ligne dont le type de relation a perdu sa relation redevient une flèche standard avec son verbe. Comme pour la conversion, un remplissage choisi à la main sur une fiche ArchiMate est remplacé ; tout ce que la notation ne dessine pas est conservé.
+
+**Limites :**
+
+- Les logos de fiche et les icônes de type de fiche ne sont pas affichés sur les formes ArchiMate — la forme indique de quel genre de chose il s'agit — ; **Appliquer les icônes de type de fiche** est donc indisponible sur un diagramme ArchiMate (le menu en donne la raison sous l'entrée).
+- Un type de fiche (ou de relation) sans association ArchiMate garde la forme (ou la flèche) standard sur un diagramme ArchiMate. Un administrateur peut l'associer dans le métamodèle.
+- Modifier plus tard une association ou la couleur d'un type de fiche ne repeint pas les diagrammes déjà dessinés. Lancez **Mettre à jour les formes et lignes ArchiMate** pour remettre un diagramme ArchiMate à jour avec l'association.
+- La [vue des dépendances en couches](reports.md#dependencies-report) permet de comparer Standard, Studio 3.2 et Draw.io 4.0. Choisissez une destination prise en charge lors de la création. Les modèles natifs existants restent dans Studio.
+
+ArchiMate® est une marque déposée de The Open Group.
+
+### Historique des versions {: #version-history }
+
+Restaurer une version Draw.io ne modifie que le dessin. Comparez les pages restaurées à l’inventaire et utilisez Sync séparément pour mettre à jour les liens si nécessaire. Si une version fait référence à une fiche que vous ne pouvez pas voir, vous ne pouvez ni prévisualiser ni restaurer cette version. Si votre accès aux fiches est restreint, il en va de même lorsque les références ne peuvent pas être vérifiées. Le dessin actuel reste inchangé.
+
+Chaque sauvegarde qui modifie le canevas est conservée comme une version du diagramme — le fichier entier, toutes les pages, avec sa vue en couleur, les champs affichés sur les fiches et sa notation. Les **20 dernières versions** sont conservées ; lorsqu'une sauvegarde en crée une 21e, la plus ancienne disparaît. Modifier uniquement le nom, la description ou les fiches liées ne crée pas de version. Modifier uniquement la vue en couleur ou les champs affichés sur les fiches non plus, mais cet état n'est pas perdu : la sauvegarde ou la restauration suivante le conserve d'abord comme une version à part entière, sans nom à côté. Les sauvegardes faites par un assistant IA via le [serveur MCP](../admin/mcp.md) sont aussi des versions et affichent une pastille **MCP**.
+
+Ouvrez-le depuis **Historique des versions** dans le menu **Plus d'actions** (⋮) de l'éditeur, ou depuis le bouton **Historique des versions** de la barre d'outils du mode lecture du diagramme. Chaque version indique quand et par qui elle a été sauvegardée, combien de pages elle compte, ainsi qu'un repère pour la version **Actuelle** (aucun tant que le diagramme contient une modification qui n'est pas encore une version, comme une nouvelle vue en couleur), une restauration (**Restaurée depuis la version N**) et, pour un diagramme dessiné avant l'historique des versions, le canevas tel qu'il était alors (**Avant l'historique des versions**).
+
+![Historique des versions d'un diagramme](../assets/img/fr/99c_diagramme_historique_versions.png)
+
+- **Aperçu** ouvre la version en lecture seule dans le même visualiseur que le mode lecture. Utilisez les contrôles de page en bas pour passer d'une page à l'autre.
+- **Restaurer** remet la version en place, toutes pages comprises, après confirmation. Le canevas que vous aviez n'est pas perdu : il reste dans la liste, et la restauration est enregistrée comme une nouvelle version, de sorte qu'une restauration peut être annulée en restaurant la version qui la précède. Le nom, la description, les fiches liées et les paramètres de partage du diagramme ne changent pas.
+
+Lorsque vous restaurez depuis l'éditeur, celui-ci se recharge avec le fichier restauré. Les modifications non enregistrées dans l'éditeur sont perdues ; la confirmation vous en avertit s'il y en a.
+
+L'historique des versions requiert la permission de modifier les diagrammes (`diagrams.manage`). Un diagramme supprimé emporte ses versions avec lui, et les versions ne font pas partie d'un [transfert d'espace de travail](../admin/workspace-transfer.md).
 
 ### Lier des diagrammes aux fiches
 
@@ -209,6 +262,8 @@ La boîte de dialogue propose deux choix et deux chaînes à copier :
 
 - **Toute personne disposant du lien** — aucune connexion. Traitez le lien comme un mot de passe : toute personne à qui il est transféré peut voir le diagramme.
 - **Uniquement les personnes connectées** — les visiteurs s'authentifient auprès de votre fournisseur d'identité, éventuellement restreint à certains domaines de messagerie. Aucun compte Turbo EA n'est créé pour eux. Dans une intégration, la connexion s'ouvre dans une petite fenêtre contextuelle, et Turbo EA doit être servi en HTTPS pour que la session soit conservée dans le cadre ; les visiteurs se connectent une fois par site dans lequel le diagramme est intégré.
+
+Toutes les pages doivent utiliser du XML Draw.io non compressé afin que Turbo EA puisse supprimer les métadonnées privées. Si une page est compressée ou illisible, le lien public ne peut pas afficher le dessin. Vous pouvez toujours modifier le diagramme privé ou désactiver le partage.
 
 La page publiée n'affiche que l'image. Elle permet le déplacement et le zoom, mais aucun accès aux détails des fiches, et les identifiants des fiches derrière les formes sont retirés avant que le diagramme ne quitte le serveur. Dépublier prend effet immédiatement, y compris pour les personnes en train de consulter. Republier ultérieurement restaure le même lien, de sorte que les URL déjà collées continuent de fonctionner.
 

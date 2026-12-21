@@ -432,11 +432,9 @@ Três outras verificações são executadas sem que você as solicite:
 
 ## Ler os resultados de uma execução manual
 
-Executar um cálculo a partir da lista avalia-o para todas as fichas do tipo de destino e relata
-o que aconteceu, não apenas quantas fichas foram processadas. Apenas os cálculos **ativos** são
-executados: o botão **Recalcular** não está disponível na linha de um inativo, e uma execução num tipo
-de ficha sem cálculo ativo indica que nada foi recalculado em vez de relatar um resultado. **Ver
-detalhes** no aviso de resultado abre o detalhamento:
+Uma execução manual avalia os cálculos ativos nas fichas disponíveis para si. Um cálculo inativo não tem a ação **Recalcular**. Se não houver fichas ativas no âmbito, o resultado indica que não havia fichas disponíveis. Se nenhuma fórmula foi executada, verifique se existem regras ativas e se os campos de destino ainda precisam de ser preenchidos. Uma regra que só preenche campos vazios pode ignorar todas as fichas se esses campos já tiverem valores.
+
+Apenas as fichas alteradas por uma fórmula precisam de uma nova pontuação de qualidade dos dados. Selecione **Ver detalhes** no resultado para ver a discriminação.
 
 * **Um bloco por cálculo**, com o número de fichas calculadas sem erros e o número com falha.
   Todos os cálculos ativos do tipo são executados juntos, por isso é isto que indica qual deles

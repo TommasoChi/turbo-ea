@@ -207,6 +207,7 @@ class CardResponse(BaseModel):
     attributes: dict | None = None
     status: str
     approval_status: str
+    approval_actions: list[str] = Field(default_factory=list)
     data_quality: float
     external_id: str | None = None
     reference: str | None = None
@@ -368,6 +369,57 @@ class DataQualityBreakdown(BaseModel):
     factors: list[DataQualityFactor]
 
 
+class ApprovalMissingRelation(BaseModel):
+    """A mandatory relation side the card does not hold (metamodel keys only)."""
+
+    key: str
+    label: str
+    side: Literal["source", "target"]
+    other_type_key: str
+
+
+class ApprovalMissingTagGroup(BaseModel):
+    id: str
+    name: str
+
+
+class ApprovalMissingField(BaseModel):
+    """A visible required field that is empty (the scorer's definition)."""
+
+    key: str
+    label: str
+    section: str | None = None
+
+
+class ApprovalScoreShortfall(BaseModel):
+    """The card's displayed score is below its type's approval minimum."""
+
+    score: int
+    minimum: int
+
+
+class ApprovalBlockers(BaseModel):
+    """What stops a card being approved (discussion #1494). All four keys are
+    always present; nothing blocks when every list is empty and
+    ``data_quality`` is null."""
+
+    missing_relations: list[ApprovalMissingRelation] = Field(default_factory=list)
+    missing_tag_groups: list[ApprovalMissingTagGroup] = Field(default_factory=list)
+    missing_required_fields: list[ApprovalMissingField] = Field(default_factory=list)
+    data_quality: ApprovalScoreShortfall | None = None
+
+
+class ApprovalReadiness(BaseModel):
+    """``GET /cards/{id}/approval-readiness``: whether the gate would let the
+    card be approved now. Says nothing about the caller's permission."""
+
+    can_approve: bool
+    # ``approval_blocked_mandatory_missing`` / ``approval_blocked_policy``; null
+    # when nothing blocks.
+    code: str | None = None
+    blockers: ApprovalBlockers
+
+
 class CardTypeCount(BaseModel):
     type: str
     count: int
@@ -522,6 +574,9 @@ class CardRestoreResponse(BaseModel):
 # ----------------------------------------------------------------------------
 
 
+BulkApprovalStatus = Literal["DRAFT", "APPROVED", "BROKEN", "REJECTED"]
+
+
 class CardBulkCreateItem(BaseModel):
     """One row of a bulk-create request. Mirrors `CardCreate` plus an
     optional parent reference + a stable `row_index` so the caller can
@@ -546,7 +601,19 @@ class CardBulkCreateItem(BaseModel):
     attributes: dict | None = None
     external_id: str | None = None
     alias: str | None = None
-    approval_status: str | None = None
+    # Any non-draft status needs approval rights for the type and subtype.
+    # APPROVED must also pass the approval gate; otherwise the card is created
+    # as DRAFT and its result says why (`approval_blocked`).
+    approval_status: BulkApprovalStatus | None = None
+
+    @field_validator("approval_status", mode="before")
+    @classmethod
+    def normalise_approval_status(cls, v: object) -> object:
+        """Case-insensitive; an empty cell means no status asked for."""
+        if isinstance(v, str):
+            v = v.strip().upper()
+            return v or None
+        return v
 
     @field_validator("lifecycle")
     @classmethod
@@ -569,13 +636,27 @@ class CardBulkCreateRequest(BaseModel):
     dry_run: bool = False
 
 
+class CardBulkApprovalBlocked(ApprovalBlockers):
+    """Why a created card was stored as DRAFT instead of the status asked for:
+    ``approval_permission_missing`` (no approval permission for this row, the
+    four blocker keys empty) or an approval-gate code with its blockers."""
+
+    requested: BulkApprovalStatus
+    code: str
+
+
 class CardBulkCreateResult(BaseModel):
-    """Per-row outcome. `id` is set on success, `error` on failure."""
+    """Per-row outcome. `id` is set on success, `error` on failure.
+
+    On a created row `approval_status` is the status the card was stored with
+    and `approval_blocked` is set when that is not the one requested."""
 
     row_index: int
     status: Literal["created", "failed"]
     id: str | None = None
     error: str | None = None
+    approval_status: str | None = None
+    approval_blocked: CardBulkApprovalBlocked | None = None
 
 
 class CardBulkCreateResponse(BaseModel):
@@ -583,6 +664,8 @@ class CardBulkCreateResponse(BaseModel):
     created: int
     failed: int
     dry_run: bool = False
+    # Created rows stored as DRAFT although another status was requested.
+    approval_downgraded: int = 0
 
 
 class CardRefInput(BaseModel):

@@ -85,7 +85,7 @@ The ADR grid mirrors the Inventory grid layout:
 | **Decided on** / **Effective from** / **Valid until** | The decision's [dates](#decision-dates) |
 | **Decision makers** | The people who took the decision |
 
-Every column has a **header filter** — text filters on text columns, date filters on the date columns — each with its own **Reset** button. As soon as any column filter is active, a **Clear column filters** button appears in the grid toolbar to clear them all at once. Column widths, order, sorting, and active filters are remembered per browser.
+Every column has a **header filter** — text filters on text columns, date filters on the date columns — each with its own **Reset** button. As soon as any column filter is active, a **Clear column filters** button appears in the grid toolbar to clear them all at once. Column widths, order, sorting, and active filters are remembered per browser. A column keeps the width you give it (drag a header's right edge, or double-click it to fit the content) when you sort, filter or change columns, **Reset** → **Reset widths** in the sidebar's **Columns** tab returns every column to its default width, and a cell whose text is cut off shows all of it when you hover it.
 
 #### Filter sidebar
 
@@ -263,7 +263,7 @@ A decision that another one amends stays in force, and its page lists the amendi
 
 #### Files {: #decision-files }
 
-The **Files** section attaches documents to a decision — a signed minute, a supporting analysis. Files accept the same formats as [card attachments](card-details.md#resources-tab), up to 20 MB each, and can be uploaded only while file uploads are enabled (deleting one is always possible). They can be added and deleted on a saved draft only: once the decision is sent for review they are locked with it. A revision carries its decision's files over.
+The **Files** section attaches documents to a decision — a signed minute, a supporting analysis. Files accept the same formats as [card attachments](card-details.md#resources-tab), up to 20 MB each, and can be uploaded only while file uploads are enabled (deleting one is always possible). They can be added and deleted on a saved draft only: once the decision is sent for review they are locked with it. A revision carries its decision's files over. Click a file's name or its eye icon to [preview](card-details.md#file-preview) a picture, PDF, text file or spreadsheet without downloading it; this also works in the decision's preview and on a signed decision.
 
 #### Diagrams {: #decision-diagrams }
 

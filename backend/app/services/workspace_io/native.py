@@ -91,15 +91,25 @@ def incoming_snapshot(bundle: WorkspaceBundle, row: dict) -> SyncSnapshot:
 async def configuration_errors(
     db: AsyncSession, bundle: WorkspaceBundle
 ) -> tuple[list[str], set[UUID]]:
-    viewpoints = {v.key: v for v in await db.scalars(select(ArchimateViewpoint))}
-    objects = {o.key: o for o in await db.scalars(select(EnterpriseObject))}
+    viewpoints = {
+        v.key: v
+        for v in await db.scalars(
+            select(ArchimateViewpoint).where(ArchimateViewpoint.archimate_version == "3.2")
+        )
+    }
+    objects = {
+        o.key: o
+        for o in await db.scalars(
+            select(EnterpriseObject).where(EnterpriseObject.archimate_version == "3.2")
+        )
+    }
     memberships = set(
         (
             await db.execute(
                 select(
                     ArchimateViewpointObject.viewpoint_key,
                     ArchimateViewpointObject.enterprise_object_key,
-                )
+                ).where(ArchimateViewpointObject.archimate_version == "3.2")
             )
         ).all()
     )

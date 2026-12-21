@@ -45,7 +45,7 @@ Verwenden Sie den Dialog **Karten einfügen** (aus der Symbolleiste oder dem Kon
 
 Derselbe Dialog öffnet sich im Einzelauswahlmodus für **Verknüpfte Karte ändern** und **Mit bestehender Karte verknüpfen**.
 
-Jede Karte auf der Arbeitsfläche zeigt ihr **Kartentyp-Symbol** als kleines weißes Glyph in der oberen linken Ecke, neben der Typfarbe — der Typ einer Karte wird also sowohl durch Symbol als auch durch Farbe vermittelt. Das entspricht den in der gesamten Anwendung verwendeten Symbolen und verbessert die Lesbarkeit für farbenblinde Benutzer. Das Symbol erscheint auf ab jetzt eingefügten Karten. Um Symbole zu Karten hinzuzufügen, die bereits auf einem älteren Diagramm liegen, klicken Sie in der Editor-Symbolleiste auf **Kartentyp-Symbole anwenden**. Trägt eine Karte ein eigenes **Logo**, wird stattdessen dieses angezeigt; das Kartentyp-Symbol bleibt als kleines Abzeichen in der Ecke erhalten — so zeigt die Form sowohl, um welches Produkt es sich handelt, als auch um welchen Kartentyp. Logos erscheinen beim Öffnen des Diagramms und werden bei einer Änderung aktualisiert; eine Karte ohne Logo und jede Karte eines Typs, für den ein Administrator Logos deaktiviert hat, wird genau wie zuvor gezeichnet. Ein Häkchen **Kartenlogos** im selben Menü schaltet sie ab, wenn Sie ein schmuckloses Diagramm möchten; standardmäßig ist es aktiv.
+In der Standardnotation zeigt jede Karte auf der Arbeitsfläche ihr **Kartentyp-Symbol** als kleines weißes Glyph in der oberen linken Ecke, neben der Typfarbe — der Typ einer Karte wird also sowohl durch Symbol als auch durch Farbe vermittelt. Das entspricht den in der gesamten Anwendung verwendeten Symbolen und verbessert die Lesbarkeit für farbenblinde Benutzer. Das Symbol erscheint auf ab jetzt eingefügten Karten. Um Symbole zu Karten hinzuzufügen, die bereits auf einem älteren Diagramm liegen, klicken Sie in der Editor-Symbolleiste auf **Kartentyp-Symbole anwenden**. Trägt eine Karte ein eigenes **Logo**, wird stattdessen dieses angezeigt; das Kartentyp-Symbol bleibt als kleines Abzeichen in der Ecke erhalten — so zeigt die Form sowohl, um welches Produkt es sich handelt, als auch um welchen Kartentyp. Logos erscheinen beim Öffnen des Diagramms und werden bei einer Änderung aktualisiert; eine Karte ohne Logo und jede Karte eines Typs, für den ein Administrator Logos deaktiviert hat, wird genau wie zuvor gezeichnet. Ein Häkchen **Kartenlogos** im selben Menü schaltet sie ab, wenn Sie ein schmuckloses Diagramm möchten; standardmäßig ist es aktiv.
 
 ### Rechtsklick-Aktionen
 
@@ -133,6 +133,8 @@ Das entspricht dem, was die [Layered Dependency View](reports.md) bereits zeichn
 
 Jede Beziehungskante trägt ihr Verb — *stellt bereit*, *nutzt*, *unterstützt*. In einer dichten Landschaft wird das schnell mehr Rauschen als Information, daher bietet das Überlaufmenü **⋮** die Option **Beziehungsbeschriftungen ausblenden** (und **einblenden**, um sie zurückzuholen).
 
+In einem Diagramm in [ArchiMate-Notation](#archimate-notation) gilt die Einstellung für die Beziehungen, die nicht als ArchiMate-Beziehungen gezeichnet sind; die als solche gezeichneten zeigen nie ein Verb.
+
 Das betrifft nur die Anzeige: Die Beziehung selbst bleibt unverändert, das Ausblenden ist also jederzeit rückgängig zu machen. Die Einstellung wird mit dem Diagramm gespeichert, sodass der schreibgeschützte Viewer, jedes veröffentlichte Diagramm sowie PNG-/SVG-Exporte genau dem entsprechen, was Sie eingerichtet haben. Danach gezeichnete Kanten folgen der aktuellen Einstellung. Selbst beschriftete Anmerkungskanten bleiben unberührt — betroffen sind nur Turbo-EA-Beziehungskanten.
 
 ### Sync-Drawer
@@ -153,7 +155,58 @@ Die **Sync**-Schaltfläche in der Symbolleiste öffnet den Seiten-Drawer mit all
 
 Turbo EA **prüft bei jedem Öffnen eines Diagramms automatisch auf Inventaränderungen** -- ein blaues Badge auf der Sync-Schaltfläche der Symbolleiste zählt die zu prüfenden Änderungen. Nichts wird ohne Ihre Bestätigung angewendet; das Badge lädt nur in die Seitenleiste ein. Die Schaltfläche **Updates prüfen** in der Seitenleiste führt dieselbe Prüfung bei Bedarf erneut aus.
 
-Die Sync-Schaltfläche der Symbolleiste zeigt eine pulsierende «N unsynchron»-Pille, sobald ausstehende Arbeit existiert. Das Verlassen des Tabs mit nicht synchronisierten Änderungen löst eine Browser-Warnung aus, und die Leinwand wird alle fünf Sekunden im lokalen Speicher gespeichert, damit ein versehentlicher Refresh beim erneuten Öffnen wiederhergestellt werden kann.
+Die Sync-Schaltfläche der Symbolleiste zeigt eine pulsierende «N unsynchron»-Pille, sobald ausstehende Arbeit existiert. Das Verlassen des Tabs mit nicht synchronisierten Änderungen löst eine Browser-Warnung aus, und die Leinwand wird alle fünf Sekunden im lokalen Speicher gespeichert, damit ein versehentlicher Refresh beim erneuten Öffnen wiederhergestellt werden kann. Sie können einen Entwurf im selben Browser mit demselben Konto wiederherstellen. Ältere Entwürfe ohne Angabe ihres Besitzers bleiben im Browser und werden nicht zur Wiederherstellung angeboten.
+
+### ArchiMate®-Notation {: #archimate-notation }
+
+Ein Diagramm kann in der **Standardnotation** von Turbo EA gezeichnet werden — den oben beschriebenen farbigen Karten mit Symbolen und grauen Pfeilen — oder in der **ArchiMate-Notation**, in der Karten als ArchiMate-4-Formen und Beziehungen als ArchiMate-Beziehungslinien gezeichnet werden. Die Notation gehört zu jedem einzelnen Diagramm, ein Team kann also beide Arten nebeneinander führen.
+
+Für Draw.io: **Auswahl.** Der Dialog **Neues Diagramm** enthält eine Auswahl **Notation** (**Standard** oder **ArchiMate®**). Ein neues Diagramm beginnt in der Standardnotation, sofern Sie nicht **ArchiMate®** wählen; die Wahl wird mit dem Diagramm gespeichert. Die [Layered Dependency View](reports.md#archimate-notation) lässt sich über ihr Menü **Ansichtsoptionen** auf dem Bildschirm ebenfalls in ArchiMate-Notation anzeigen.
+
+**Was ein Diagramm in ArchiMate-Notation zeichnet:**
+
+- **Karten als ArchiMate-Elemente.** Jede Karte wird als das Element gezeichnet, dem ihr Kartentyp — oder ihr Untertyp — im [Metamodell](../admin/metamodel.md#archimate-mapping) zugeordnet ist: eine Anwendung als Anwendungskomponente, eine Organisation als Geschäftsakteur, eine Hardware-IT-Komponente als Gerät usw. Name der Karte, Link zum Inventar und die Zeilen unter **Auf Karte anzeigen** funktionieren wie bei jeder anderen Karte.
+- **Ebenenfarben.** Jede Form wird mit der Farbe ihrer ArchiMate-Ebene gefüllt — den Farben, die die ArchiMate-4-Bibliothek von DrawIO verwendet, sodass eine Karte zu einer aus dieser Bibliothek gezogenen Form passt —, unabhängig von der Farbe des Kartentyps an anderer Stelle in Turbo EA.
+- **Beziehungen als ArchiMate-Beziehungen.** Eine Beziehung, deren Typ zugeordnet ist, wird als diese Beziehung mit eigener Linie und Pfeilspitze gezeichnet (Bedienung, Realisierung, Zuordnung, Zugriff, Fluss, Auslösung, …) und zeigt in die Richtung, in die die ArchiMate-Beziehung verläuft. Eine Beziehung, deren Typ Fluss zugeordnet ist — standardmäßig Anwendung zu Schnittstelle —, zeigt wie in der Standardnotation in die Richtung ihrer Flussrichtung (Anbieter oder Konsument).
+- **Kein Verb auf ArchiMate-Linien.** Eine als ArchiMate-Beziehung gezeichnete Linie zeigt kein Verb: Die Linie selbst sagt, was die Beziehung ist. Eine Linie, die nicht als ArchiMate-Beziehung gezeichnet wird — meist weil ihr Beziehungstyp keine ArchiMate-Zuordnung hat —, behält den Standardpfeil und ihr Verb, und **Beziehungsbeschriftungen ausblenden** blendet diese weiterhin aus.
+- **Halbe Deckkraft für Nicht-Synchronisiertes.** Mehrere ArchiMate-Formen und -Linien sind per Definition gestrichelt; eine Karte oder Beziehung, die noch nicht ins Inventar übertragen wurde, wird daher mit halber Deckkraft statt gestrichelt gezeichnet.
+- **Die ArchiMate-Bibliothek in DrawIO.** Das Formenpanel von DrawIO öffnet auch seine ArchiMate-4-Bibliothek, sodass Sie Elemente ohne Kartentyp in Turbo EA — eine Junction, eine Anforderung — als einfache Formen hineinziehen können. Die Bibliotheken, die Sie für Ihre anderen Diagramme gewählt haben, ändern sich dadurch nicht.
+
+**Ein bestehendes Diagramm umstellen.** Öffnen Sie im Editor das Menü **⋮** (**Weitere Aktionen**) und wählen Sie **ArchiMate-Notation anwenden** — oder in einem ArchiMate-Diagramm **Standardnotation anwenden**. Ein Dialog nennt die Änderungen; erst nach einem Klick auf **Anwenden** geschieht etwas. Turbo EA lädt zuerst die Karten und Beziehungen auf der Arbeitsfläche aus dem Inventar; schlägt das fehl, wird es gemeldet und nichts geändert. Dann, in einem Schritt:
+
+- **Zur ArchiMate-Notation:** Jede Karte, deren Kartentyp (oder Untertyp) ein Element hat, wird als dieses Element neu gezeichnet. Eine **von Hand gewählte Füllfarbe dieser Karten wird durch die Ebenenfarbe ersetzt**, und **Karten-Logos werden entfernt**. Beziehungslinien, deren Typ eine Beziehung hat, werden als diese Beziehung neu gezeichnet und verlieren ihr Verb.
+- **Zur Standardnotation:** Jede als ArchiMate-Element gezeichnete Karte wird wieder zu einer Standardkarte in Farbe und Symbol ihres Kartentyps — wiederum unter Ersetzung einer von Hand gewählten Füllung —, und Karten-Logos kehren zurück, wenn das Diagramm sie zeigt. Beziehungslinien werden wieder Standardpfeile, und ihre Verben kehren zurück, es sei denn, das Diagramm blendet Beziehungsbeschriftungen aus.
+- **Unberührt bleiben:** Container (sie behalten ihr Aussehen; die darin liegenden Karten werden umgestellt), nicht mit einer Karte verknüpfte Formen, Karten, die Sie in eine andere Form verwandelt haben (eine Ellipse, eine Wolke, …), Positionen und Größen der Karten, Textgröße und -stil, Routing und Wegpunkte der Linien, Beziehungslinien, deren Typ keine ArchiMate-Beziehung hat (einschließlich der von Ihnen gesetzten Pfeilspitzen oder Strichelungen; nur ihr Verb folgt der Beschriftungseinstellung des Diagramms), Karten, deren Typ ein Administrator ausgeblendet hat, und — beim Anwenden oder Aktualisieren der ArchiMate-Notation — Linien, deren Typ ausgeblendet ist. Diese bleiben genau so, wie sie sind, und die Meldung nennt, wie viele Karten und Linien unverändert bleiben mussten.
+
+Das Neuzeichnen ist **ein Rückgängig-Schritt**: Ein einzelnes Strg+Z (Cmd+Z auf dem Mac) stellt jede Form und Linie wieder her. Um das Diagramm selbst wieder auf die andere Notation umzustellen, führen Sie die entgegengesetzte Aktion im selben Menü aus. Eine Meldung nennt, wie viele Karten und Beziehungslinien neu gezeichnet wurden. Speichern Sie das Diagramm, um die Änderung zu behalten.
+
+**Ein ArchiMate-Diagramm aktualisieren.** In einem ArchiMate-Diagramm bietet dasselbe Menü auch **ArchiMate-Formen und -Linien aktualisieren**. Es zeichnet Karten und Beziehungslinien nach der aktuellen Zuordnung neu, wie die Umstellung in einem Rückgängig-Schritt: Karten und Linien, die bereits übereinstimmen, bleiben genau so, wie sie sind, eine Karte, deren Typ inzwischen sein Element verloren hat, wird wieder zur Standardkarte, und eine Linie, deren Beziehungstyp ihre Beziehung verloren hat, wird wieder zum Standardpfeil mit ihrem Verb. Wie bei der Umstellung wird eine von Hand gewählte Füllung einer ArchiMate-Karte ersetzt; alles, was die Notation nicht zeichnet, bleibt erhalten.
+
+**Grenzen:**
+
+- Karten-Logos und Kartentyp-Symbole werden auf ArchiMate-Formen nicht angezeigt — die Form sagt, um welche Art von Ding es sich handelt —, daher ist **Kartentyp-Symbole anwenden** in einem ArchiMate-Diagramm nicht verfügbar (das Menü nennt den Grund unter dem Eintrag).
+- Ein Kartentyp (oder Beziehungstyp) ohne ArchiMate-Zuordnung behält in einem ArchiMate-Diagramm die Standardform (bzw. den Standardpfeil). Ein Administrator kann ihn im Metamodell zuordnen.
+- Eine spätere Änderung einer Zuordnung oder einer Kartentypfarbe zeichnet bereits gezeichnete Diagramme nicht neu. Führen Sie **ArchiMate-Formen und -Linien aktualisieren** aus, um ein ArchiMate-Diagramm auf den Stand der Zuordnung zu bringen.
+- Die [Layered Dependency View](reports.md#dependencies-report) vergleicht Standard, Studio 3.2 und Draw.io 4.0. Wählen Sie beim Erstellen ein unterstütztes Ziel. Bestehende native Modelle bleiben in Studio.
+
+ArchiMate® ist eine eingetragene Marke von The Open Group.
+
+### Versionsverlauf {: #version-history }
+
+Das Wiederherstellen einer Draw.io-Version ändert nur die Zeichnung. Vergleichen Sie die wiederhergestellten Seiten mit dem Inventar und verwenden Sie Sync separat, wenn Sie die Verknüpfungen aktualisieren möchten. Wenn eine Version auf eine Karte verweist, die Sie nicht sehen können, können Sie diese Version weder ansehen noch wiederherstellen. Ist Ihr Kartenzugriff eingeschränkt, gilt dasselbe, wenn die Verweise nicht geprüft werden können. Die aktuelle Zeichnung bleibt unverändert.
+
+Jede Speicherung, die die Zeichenfläche ändert, wird als Version des Diagramms aufbewahrt — die gesamte Datei, alle Seiten, zusammen mit der Farbansicht, den auf Karten angezeigten Feldern und der Notation. Die **letzten 20 Versionen** bleiben erhalten; entsteht durch eine Speicherung eine 21., entfällt die älteste. Wird nur der Name, die Beschreibung oder werden nur die verknüpften Karten geändert, entsteht keine Version. Auch eine Änderung nur der Farbansicht oder der auf Karten angezeigten Felder erzeugt keine, doch dieser Zustand geht nicht verloren: Die nächste Speicherung oder Wiederherstellung bewahrt ihn zuerst als eigene Version ohne Namen auf. Speicherungen eines KI-Assistenten über den [MCP-Server](../admin/mcp.md) sind ebenfalls Versionen und zeigen einen **MCP**-Chip.
+
+Öffnen Sie ihn über **Versionsverlauf** im Menü **Weitere Aktionen** (⋮) des Editors oder über die Schaltfläche **Versionsverlauf** in der Symbolleiste des Ansichtsmodus des Diagramms. Jede Version zeigt, wann und von wem sie gespeichert wurde, wie viele Seiten sie hat, sowie eine Markierung für die **Aktuelle** Version (keine, solange das Diagramm eine Änderung enthält, die noch keine Version ist, etwa eine neue Farbansicht), eine Wiederherstellung (**Wiederhergestellt aus Version N**) und, bei einem Diagramm, das vor dem Versionsverlauf gezeichnet wurde, die damalige Zeichenfläche (**Vor dem Versionsverlauf**).
+
+![Versionsverlauf eines Diagramms](../assets/img/de/99c_diagramm_versionsverlauf.png)
+
+- **Vorschau** öffnet die Version schreibgeschützt im selben Viewer wie der Ansichtsmodus. Wechseln Sie mit den Seitensteuerungen unten zwischen ihren Seiten.
+- **Wiederherstellen** stellt die Version nach Ihrer Bestätigung wieder her, alle Seiten eingeschlossen. Die bisherige Zeichenfläche geht nicht verloren: Sie bleibt in der Liste, und die Wiederherstellung wird als neue Version aufgezeichnet, sodass sie sich durch Wiederherstellen der davorliegenden Version rückgängig machen lässt. Name, Beschreibung, verknüpfte Karten und Freigabeeinstellungen des Diagramms ändern sich nicht.
+
+Wenn Sie aus dem Editor heraus wiederherstellen, lädt der Editor mit der wiederhergestellten Datei neu. Im Editor nicht gespeicherte Änderungen werden verworfen; die Bestätigung weist darauf hin, wenn es welche gibt.
+
+Der Versionsverlauf erfordert die Berechtigung zum Bearbeiten von Diagrammen (`diagrams.manage`). Ein gelöschtes Diagramm nimmt seine Versionen mit, und Versionen sind nicht Teil einer [Workspace-Übertragung](../admin/workspace-transfer.md).
 
 ### Diagramme mit Karten verknüpfen
 
@@ -209,6 +262,8 @@ Der Dialog bietet zwei Optionen und zwei Zeichenfolgen zum Kopieren:
 
 - **Jeder mit dem Link** — keine Anmeldung. Behandeln Sie den Link wie ein Passwort: Wer ihn weitergeleitet bekommt, kann das Diagramm sehen.
 - **Nur angemeldete Personen** — Besucher authentifizieren sich über Ihren Identitätsanbieter, optional beschränkt auf bestimmte E-Mail-Domains. Es wird kein Turbo-EA-Konto für sie angelegt. In einer Einbettung öffnet sich die Anmeldung in einem kleinen Pop-up-Fenster, und Turbo EA muss über HTTPS bereitgestellt werden, damit die Sitzung im Frame erhalten bleibt; Besucher melden sich einmal pro Website an, in die das Diagramm eingebettet ist.
+
+Alle Seiten müssen unkomprimiertes Draw.io-XML verwenden, damit Turbo EA private Metadaten entfernen kann. Ist eine Seite komprimiert oder nicht lesbar, kann der öffentliche Link die Zeichnung nicht anzeigen. Sie können das private Diagramm weiterhin bearbeiten oder die Freigabe deaktivieren.
 
 Die veröffentlichte Seite zeigt nur das Bild. Sie lässt sich verschieben und zoomen, es gibt jedoch keinen Absprung zu Kartendetails, und die Kartenkennungen hinter den Formen werden entfernt, bevor das Diagramm den Server verlässt. Das Deaktivieren der Veröffentlichung wirkt sofort, auch für Personen, die gerade zusehen. Ein späteres erneutes Veröffentlichen stellt denselben Link wieder her, sodass bereits eingefügte URLs weiter funktionieren.
 

@@ -38,6 +38,7 @@ from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
+from app.services.archimate import drawio4, mapping_profiles
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
 from app.services.workspace_io import bundle as bundle_io
 from app.services.workspace_io import entities, schema
@@ -49,7 +50,7 @@ from app.services.workspace_io.sections import (
 )
 
 # Column orders for the bespoke sheets.
-CARD_TYPE_COLUMNS = (
+_CARD_TYPE_FIELDS = (
     "key",
     "label",
     "description",
@@ -59,6 +60,8 @@ CARD_TYPE_COLUMNS = (
     "has_hierarchy",
     "has_successors",
     "allow_card_logo",
+    "approval_requires_fields",
+    "approval_min_data_quality",
     "subtypes",
     "hierarchy_labels",
     "lifecycle_stages",
@@ -72,6 +75,7 @@ CARD_TYPE_COLUMNS = (
     "sort_order",
     "translations",
 )
+CARD_TYPE_COLUMNS = (*_CARD_TYPE_FIELDS, "archimate_element")
 CARD_TYPE_JSON = frozenset(
     {
         "subtypes",
@@ -86,7 +90,7 @@ CARD_TYPE_JSON = frozenset(
     }
 )
 
-RELATION_TYPE_COLUMNS = (
+_RELATION_TYPE_FIELDS = (
     "key",
     "label",
     "reverse_label",
@@ -104,6 +108,12 @@ RELATION_TYPE_COLUMNS = (
     "target_visible",
     "target_mandatory",
     "lifecycle_enabled",
+)
+RELATION_TYPE_COLUMNS = (
+    *_RELATION_TYPE_FIELDS,
+    "archimate_relationship",
+    "archimate_inverse",
+    "archimate_access_mode",
 )
 RELATION_TYPE_JSON = frozenset({"attributes_schema", "translations"})
 
@@ -217,18 +227,30 @@ async def build_bundle(db: AsyncSession, *, include_archived: bool = False) -> b
 
     # --- Metamodel -------------------------------------------------------
     card_types = (await db.execute(select(CardType))).scalars().all()
-    _emit(
-        schema.SHEET_CARD_TYPES,
-        CARD_TYPE_COLUMNS,
-        CARD_TYPE_JSON,
-        [{c: getattr(ct, c) for c in CARD_TYPE_COLUMNS} for ct in card_types],
-    )
+    elements = await drawio4.load_element_mappings(db)
+    type_records = []
+    for card_type in card_types:
+        record = {c: getattr(card_type, c) for c in _CARD_TYPE_FIELDS}
+        record["archimate_element"] = elements.get((card_type.key, None))
+        record["subtypes"] = [
+            {**sub, "archimate_element": elements.get((card_type.key, sub["key"]))}
+            if isinstance(sub, dict) and isinstance(sub.get("key"), str)
+            else sub
+            for sub in card_type.subtypes or []
+        ]
+        type_records.append(record)
+    _emit(schema.SHEET_CARD_TYPES, CARD_TYPE_COLUMNS, CARD_TYPE_JSON, type_records)
     relation_types = (await db.execute(select(RelationType))).scalars().all()
+    mappings = await mapping_profiles.relation_rows(db)
     _emit(
         schema.SHEET_RELATION_TYPES,
         RELATION_TYPE_COLUMNS,
         RELATION_TYPE_JSON,
-        [{c: getattr(rt, c) for c in RELATION_TYPE_COLUMNS} for rt in relation_types],
+        [
+            {c: getattr(rt, c) for c in _RELATION_TYPE_FIELDS}
+            | mapping_profiles.relation_values(mappings.get(rt.id))
+            for rt in relation_types
+        ],
     )
 
     # --- Declarative config tables --------------------------------------

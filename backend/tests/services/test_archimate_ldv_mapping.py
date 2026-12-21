@@ -132,7 +132,7 @@ async def test_competing_default_writers_serialize_empty_scope(test_engine, subt
 
 
 @pytest.mark.parametrize("subtype", [None, "server"])
-async def test_migration_preserves_legacy_rows_and_enforces_one_default(db, subtype):
+async def test_migration_preserves_legacy_rows_and_enforces_one_default(test_engine, subtype):
     import importlib.util
     import uuid
 
@@ -141,55 +141,81 @@ async def test_migration_preserves_legacy_rows_and_enforces_one_default(db, subt
     from alembic.operations import Operations
     from sqlalchemy.exc import IntegrityError
 
-    from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
-    from tests.conftest import create_card_type
+    from tests.services.legacy_archimate_schema import isolated_schema, legacy_schema, reflect
 
-    await create_card_type(db)
-    db.add_all([EnterpriseObject(key=k, name=k) for k in ("Device", "Node")])
-    await db.flush()
     migration_path = Path(__file__).parents[2] / "alembic/versions/222_archimate_ldv_defaults.py"
     module_spec = importlib.util.spec_from_file_location("ldv_migration", migration_path)
     migration = importlib.util.module_from_spec(module_spec)
     module_spec.loader.exec_module(migration)
-    connection = await db.connection()
-    legacy_id = uuid.uuid4()
 
-    def run_migration(sync_connection):
-        with Operations.context(MigrationContext.configure(sync_connection)):
+    def exercise(conn):
+        # The 222 mapping table stayed unchanged through 224. Keep the cycle off
+        # the live ORM schema, whose default index includes version from 227.
+        names = ("card_types", "enterprise_objects", "enterprise_object_card_mappings")
+        schema = legacy_schema("224")
+        schema.create_all(conn, tables=[schema.tables[n] for n in names])
+        with Operations.context(MigrationContext.configure(conn)):
             migration.downgrade()
-            legacy = sa.table(
-                "enterprise_object_card_mappings",
-                sa.column("id", sa.Uuid()),
-                sa.column("enterprise_object_key"),
-                sa.column("card_type_key"),
-                sa.column("card_subtype_key"),
-            )
-            sync_connection.execute(
-                legacy.insert().values(
-                    id=legacy_id,
-                    enterprise_object_key="Device",
-                    card_type_key="Application",
-                    card_subtype_key=subtype,
+            tables = reflect(conn, *names)
+            assert "is_ldv_default" not in tables[names[2]].c
+            conn.execute(
+                tables["card_types"]
+                .insert()
+                .values(
+                    id=uuid.uuid4(),
+                    key="Application",
+                    label="Application",
+                    icon="x",
+                    color="#112233",
+                    has_hierarchy=False,
+                    has_successors=False,
+                    allow_card_logo=False,
+                    fields_schema=[],
+                    built_in=True,
+                    is_hidden=False,
+                    sort_order=0,
                 )
+            )
+            for key in ("Device", "Node"):
+                conn.execute(
+                    tables["enterprise_objects"]
+                    .insert()
+                    .values(
+                        id=uuid.uuid4(),
+                        key=key,
+                        name=key,
+                        icon="x",
+                        color="#112233",
+                        is_standard=True,
+                        is_locked=False,
+                        is_hidden=False,
+                        sort_order=0,
+                    )
+                )
+            legacy_id = uuid.uuid4()
+            scope = dict(card_type_key="Application", card_subtype_key=subtype)
+            conn.execute(
+                tables[names[2]]
+                .insert()
+                .values(id=legacy_id, enterprise_object_key="Device", **scope)
             )
             migration.upgrade()
-
-    await connection.run_sync(run_migration)
-    legacy = await db.get(EnterpriseObjectCardMapping, legacy_id)
-    assert legacy.is_ldv_default is False
-    legacy.is_ldv_default = True
-    await db.flush()
-    with pytest.raises(IntegrityError), db.no_autoflush:
-        async with db.begin_nested():
-            db.add(
-                EnterpriseObjectCardMapping(
-                    enterprise_object_key="Node",
-                    card_type_key="Application",
-                    card_subtype_key=subtype,
-                    is_ldv_default=True,
+        current = reflect(conn, names[2])[names[2]]
+        assert (
+            conn.scalar(sa.select(current.c.is_ldv_default).where(current.c.id == legacy_id))
+            is False
+        )
+        conn.execute(current.update().where(current.c.id == legacy_id).values(is_ldv_default=True))
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            conn.execute(
+                current.insert().values(
+                    id=uuid.uuid4(), enterprise_object_key="Node", is_ldv_default=True, **scope
                 )
             )
-            await db.flush()
+
+    async with isolated_schema(test_engine) as engine:
+        async with engine.begin() as conn:
+            await conn.run_sync(exercise)
 
 
 @pytest.mark.parametrize("subtype", [None, "server"])
@@ -588,7 +614,7 @@ async def test_initiative_combined_edit_serializes_with_timeline_settings(
     from app.schemas.metamodel_type import MetamodelTypePatchRequest
     from app.schemas.ppm_timeline import PmlTimelineUpdate
     from app.services.ppm_timeline import save_timeline_mapping
-    from tests.conftest import create_card_type
+    from tests.conftest import auth_headers, create_card_type
 
     fields = [
         {
@@ -640,7 +666,16 @@ async def test_initiative_combined_edit_serializes_with_timeline_settings(
                     asyncio.gather(
                         update_type(
                             key="Initiative",
-                            http_request=Request({"type": "http", "query_string": b""}),
+                            http_request=Request(
+                                {
+                                    "type": "http",
+                                    "query_string": b"",
+                                    "headers": [
+                                        (key.lower().encode(), value.encode())
+                                        for key, value in auth_headers(actor).items()
+                                    ],
+                                }
+                            ),
                             request=MetamodelTypePatchRequest.model_validate(body),
                             db=combined,
                             user=actor,

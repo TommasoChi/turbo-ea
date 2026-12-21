@@ -40,6 +40,8 @@ La feuille **StakeholderRoles** transporte le réglage **Obligatoire** dans `is_
 
 ## Ce qui n'est jamais inclus
 
+Les types de fiche transportent leurs exigences d’approbation. Les correspondances Draw.io 4.0 incluent les remplacements de sous-type, le sens de la relation et le mode Access. Les viewpoints Studio 3.2, Enterprise Objects et formes préférées restent sur la destination. Un sous-type local associé mais omis est conservé. L’historique des révisions Draw.io et les reçus de soumission natifs restent locaux.
+
 Chaque instance conserve les données suivantes, y compris lors de l’import d’une ancienne archive.
 
 - **Choix personnels** — fiches et diagrammes favoris, rapports privés et vues privées de l’inventaire.
@@ -82,6 +84,7 @@ Le premier import d’un dessin enregistré des **Relations entre objets métier
 ## Après l'import
 
 - Sur une nouvelle instance, configurez le SSO, la messagerie et l’IA, puis choisissez si MCP et l’inscription sont activés.
+- Les comptes existants conservent leurs rôles. Les nouveaux utilisent le rôle actif demandé ou, à défaut, Viewer. Sans rôle de repli actif, le compte concerné est ignoré et signalé. L’import conserve les états système et archivé de Viewer sur la destination.
 - Les utilisateurs que la cible ne possède pas encore sont créés **désactivés**, car les mots de passe ne sont jamais transférés. L'aperçu et le résultat de l'import indiquent leur nombre ; activez-les sous **Administration → Utilisateurs** selon vos besoins.
 - **La propriété suit l’adresse e-mail de l’utilisateur.** Vérifiez le compte correspondant pour les tâches affectées et les nouvelles copies privées de rapports et vues publics ou partagés. Chaque utilisateur conserve ses favoris, rapports privés et vues privées existants sur la destination.
 

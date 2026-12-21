@@ -77,7 +77,7 @@ describe("loadImportReferenceCards — the workbook's types", () => {
     const erp = makeCard({ type: "Application", name: "ERP" });
     const pg = makeCard({ type: "ITComponent", name: "PostgreSQL" });
     server({ listing: [list([erp, pg])] });
-    const cards = await loadImportReferenceCards(workbook({ name: "ERP" }), [
+    const { cards } = await loadImportReferenceCards(workbook({ name: "ERP" }), [
       "Application",
       "ITComponent",
     ]);
@@ -91,7 +91,7 @@ describe("loadImportReferenceCards — the workbook's types", () => {
   it("pages until it holds `total` cards, and no further", async () => {
     const [a, b, c] = [1, 2, 3].map((n) => makeCard({ type: "Application", name: `A${n}` }));
     server({ listing: [list([a, b], 3), list([c], 3)] });
-    const cards = await loadImportReferenceCards(workbook(), ["Application"]);
+    const { cards } = await loadImportReferenceCards(workbook(), ["Application"]);
     expect(typePaths()).toEqual([
       "/cards?type=Application&page_size=10000&page=1",
       "/cards?type=Application&page_size=10000&page=2",
@@ -102,14 +102,17 @@ describe("loadImportReferenceCards — the workbook's types", () => {
   it("stops on an empty page even when `total` says there is more", async () => {
     const a = makeCard({ type: "Application", name: "A" });
     server({ listing: [list([a], 5), list([], 5)] });
-    const cards = await loadImportReferenceCards(workbook(), ["Application"]);
+    const { cards } = await loadImportReferenceCards(workbook(), ["Application"]);
     expect(typePaths()).toHaveLength(2);
     expect(ids(cards)).toEqual([a.id]);
   });
 
   it("lists nothing when the workbook names no known type", async () => {
     server();
-    expect(await loadImportReferenceCards(workbook({ name: "Rocket" }), [])).toEqual([]);
+    expect(await loadImportReferenceCards(workbook({ name: "Rocket" }), [])).toEqual({
+      cards: [],
+      withheldIds: new Set(),
+    });
     expect(mockGet).not.toHaveBeenCalled();
   });
 });
@@ -122,7 +125,7 @@ describe("loadImportReferenceCards — ids the workbook names", () => {
     const parent = makeCard({ type: "Application", name: "Parent", status: "ARCHIVED" });
     const third = makeCard({ type: "Application", name: "Third", status: "ARCHIVED" });
     server({ listing: [list([listed])], byId: [archived, other, parent, third] });
-    const cards = await loadImportReferenceCards(
+    const { cards } = await loadImportReferenceCards(
       {
         sheets: [
           { sheet: "Application", rows: [{ id: listed.id }, { id: archived.id }, { Id: other.id }] },
@@ -140,6 +143,22 @@ describe("loadImportReferenceCards — ids the workbook names", () => {
     expect(ids(cards)).toEqual(ids([listed, archived, other, parent, third]));
   });
 
+  it("retains explicit denials across batches and ancestor lookups", async () => {
+    const ids = Array.from({ length: REFERENCE_ID_BATCH + 1 }, (_, i) => uuid(i));
+    const leaf = makeCard({ type: "Application", name: "Leaf", id: ids[1], parent_id: uuid(5000) });
+    const denied = [ids[0], ids[REFERENCE_ID_BATCH], uuid(5000)];
+    mockGet.mockImplementation(async (path: string) => {
+      const requested = param(path, "ids").split(",");
+      return {
+        ...list(requested.includes(leaf.id) ? [leaf] : []),
+        withheld_ids: denied.filter((id) => requested.includes(id)),
+      };
+    });
+    const result = await loadImportReferenceCards(workbook(...ids.map((id) => ({ id }))), []);
+    expect(result.withheldIds).toEqual(new Set(denied));
+    expect(result.cards).toEqual([leaf]);
+  });
+
   it("makes no by-id request when every id was listed", async () => {
     const erp = makeCard({ type: "Application", name: "ERP" });
     server({ listing: [list([erp])] });
@@ -151,7 +170,7 @@ describe("loadImportReferenceCards — ids the workbook names", () => {
     const erp = makeCard({ type: "Application", name: "ERP", id: uuid(0xabc) });
     const crm = makeCard({ type: "Application", name: "CRM", id: uuid(0xdef) });
     server({ listing: [list([erp])], byId: [crm] });
-    const cards = await loadImportReferenceCards(
+    const { cards } = await loadImportReferenceCards(
       workbook({ id: erp.id.toUpperCase() }, { id: crm.id.toUpperCase() }),
       ["Application"],
     );
@@ -162,7 +181,7 @@ describe("loadImportReferenceCards — ids the workbook names", () => {
   it("returns each card once when two cells name it", async () => {
     const old = makeCard({ type: "Application", name: "Old", status: "ARCHIVED" });
     server({ byId: [old] });
-    const cards = await loadImportReferenceCards(
+    const { cards } = await loadImportReferenceCards(
       workbook({ id: old.id }, { parent_id: old.id.toUpperCase() }),
       ["Application"],
     );
@@ -200,7 +219,7 @@ describe("loadImportReferenceCards — ancestors", () => {
     const mid = makeCard({ type: "Application", name: "Mid", parent_id: root.id, status: "ARCHIVED" });
     const leaf = makeCard({ type: "Application", name: "Leaf", parent_id: mid.id, status: "ARCHIVED" });
     server({ listing: [list([root])], byId: [leaf, mid] });
-    const cards = await loadImportReferenceCards(workbook({ id: leaf.id }), ["Application"]);
+    const { cards } = await loadImportReferenceCards(workbook({ id: leaf.id }), ["Application"]);
     // Leaf, then its parent; the root was listed, so the walk stops there.
     expect(idPaths()).toEqual([`/cards?ids=${leaf.id}`, `/cards?ids=${mid.id}`]);
     expect(ids(cards)).toEqual(ids([root, mid, leaf]));
@@ -234,7 +253,7 @@ describe("loadImportReferenceCards — ancestors", () => {
       );
     }
     server({ byId: chain });
-    const cards = await loadImportReferenceCards(workbook({ id: chain[0].id }), ["Application"]);
+    const { cards } = await loadImportReferenceCards(workbook({ id: chain[0].id }), ["Application"]);
     expect(MAX_PATH_DEPTH).toBe(8);
     // The leaf, then one request per level, MAX_PATH_DEPTH of them.
     expect(idsAsked()).toEqual(chain.slice(0, MAX_PATH_DEPTH + 1).map((c) => c.id));

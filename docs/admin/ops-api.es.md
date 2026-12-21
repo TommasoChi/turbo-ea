@@ -19,7 +19,7 @@ Encabezados: `X-Ops-Timestamp` (segundos Unix, ±5 minutos), `X-Ops-Nonce` (se u
 | GET | `/api/v1/ops/info` | Versión, recuentos de usuarios y fichas, estado de la base de datos |
 | POST | `/api/v1/ops/rescue-access` | Crea una cuenta de administrador operador **por tiempo limitado** |
 | DELETE | `/api/v1/ops/rescue-access` | Revoca inmediatamente una cuenta de rescate |
-| GET | `/api/v1/ops/export` | Transmite el paquete de exportación del espacio de trabajo sin secretos |
+| GET | `/api/v1/ops/export` | Transmite el paquete de exportación del espacio de trabajo (sin secretos ni ajustes de conexión) |
 
 ## Acceso de rescate: garantías de transparencia
 

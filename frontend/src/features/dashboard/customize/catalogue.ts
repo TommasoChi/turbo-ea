@@ -35,8 +35,9 @@ export interface CatalogueEntry {
   single: boolean;
 }
 
-/** The homepage's four historical charts, offered ready-made. */
+/** Ready-made Overview charts that need no specific card type. */
 export const CHART_PRESETS: ChartPreset[] = [
+  { id: "update_calendar", config: { query: {}, chart: "calendar", title_key: "dashboard.preset.updateCalendar" } },
   {
     id: "cards_by_type",
     config: { query: { group_by: "type" }, chart: "bar", drill: true, title_key: "dashboard.cardsByType" },
@@ -66,6 +67,14 @@ export const CHART_PRESETS: ChartPreset[] = [
       chart: "column",
       drill: true,
       title_key: "dashboard.lifecycleOverview",
+    },
+  },
+  {
+    id: "quality_by_type",
+    config: {
+      query: { group_by: "type", metric: "avg", metric_field: "@data_quality" },
+      chart: "radar",
+      title_key: "dashboard.preset.qualityByType",
     },
   },
 ];
@@ -123,6 +132,66 @@ const NO_METAMODEL: CatalogueMetamodel = { types: [], relationTypes: [] };
 const APPLICATION = "Application";
 const ORGANIZATION = "Organization";
 
+/** The Application fields the TIME and fit presets group by. */
+const TIME_MODEL = "timeModel";
+const TECHNICAL_SUITABILITY = "technicalSuitability";
+const FUNCTIONAL_SUITABILITY = "functionalSuitability";
+
+const LOCATION = "location";
+const HEAD_COUNT = "headCount";
+
+function hasField(type: CardType | undefined, key: string, fieldType = "single_select"): boolean {
+  return (type?.fields_schema ?? []).some((section) =>
+    (section.fields ?? []).some((field) => field.key === key && field.type === fieldType),
+  );
+}
+
+function organizationMap(organization: CardType | undefined): ChartPreset | null {
+  if (!hasField(organization, LOCATION, "text")) return null;
+  return {
+    id: "organization_map",
+    config: {
+      query: { card_type: ORGANIZATION, group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: LOCATION,
+      ...(hasField(organization, HEAD_COUNT, "number") ? { size_field: HEAD_COUNT } : {}),
+      title_key: "dashboard.preset.organizationMap",
+    },
+  };
+}
+
+function assessmentPresets(application: CardType | undefined): ChartPreset[] {
+  const out: ChartPreset[] = [];
+  if (hasField(application, TIME_MODEL)) {
+    out.push({
+      id: "time_model",
+      config: {
+        query: { card_type: APPLICATION, group_by: `field:${TIME_MODEL}` },
+        chart: "donut",
+        drill: true,
+        title_key: "dashboard.preset.timeModel",
+      },
+    });
+  }
+  if (hasField(application, TECHNICAL_SUITABILITY) && hasField(application, FUNCTIONAL_SUITABILITY)) {
+    out.push({
+      id: "application_fit",
+      config: {
+        query: {
+          card_type: APPLICATION,
+          group_by: `field:${TECHNICAL_SUITABILITY}`,
+          group_by_2: `field:${FUNCTIONAL_SUITABILITY}`,
+        },
+        chart: "heatmap",
+        show_values: true,
+        title_key: "dashboard.preset.applicationFit",
+      },
+    });
+  }
+  return out;
+}
+
 /**
  * The relation type joining Organizations to Applications: the first one
  * running Organization → Application, else the first running the other way.
@@ -139,7 +208,7 @@ function organizationApplicationRelation(relationTypes: RelationType[]): Relatio
 }
 
 /**
- * Four charts and two gauges that answer common EA questions, each offered
+ * Charts and gauges that answer common EA questions, each offered
  * only when the metamodel has what it needs. Every one names itself by a
  * `title_key`, so it is titled in the reader's language and `isAlreadyAdded`
  * recognises it like the Overview presets. Keys only — never an id
@@ -184,6 +253,7 @@ export function presetsFor(types: CardType[], relationTypes: RelationType[]): Ch
       },
     });
   }
+  out.push(...assessmentPresets(application));
   if (orgRelation) {
     out.push({
       id: "organization_to_application",
@@ -195,6 +265,8 @@ export function presetsFor(types: CardType[], relationTypes: RelationType[]): Ch
       },
     });
   }
+  const map = organizationMap(organization);
+  if (map) out.push(map);
   // Rates read against bands: red below 50 %, amber to 80 %, green above.
   if (visibleTypes.length > 0) {
     out.push({

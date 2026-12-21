@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { CardType } from "@/types";
 import {
+  DEFAULT_POINTS_TOP, MAX_POINTS_TOP, pointsTop, normalizePointsResult,
   CHART_KINDS,
+  TWO_DIMENSION_KINDS,
+  OPTIONAL_SECOND_DIMENSION_KINDS,
+  TREND_KINDS,
+  isKpiHistory,
   VALUE_LABEL_KINDS,
   chartPath,
   chartTop,
   isPercentMeasure,
   normalizeChartResult,
+  normalizePlacesResult,
   readChartConfig,
   readThresholds,
   usesCardKeys,
@@ -35,7 +41,7 @@ describe("readChartConfig", () => {
       max: undefined,
       series: undefined,
     });
-    expect(readChartConfig({ chart: "radar", drill: "yes", max: -1, query: "x", series: 3 })).toEqual({
+    expect(readChartConfig({ chart: "unknown", drill: "yes", max: -1, query: "x", series: 3 })).toEqual({
       query: {},
       chart: "bar",
       drill: false,
@@ -61,6 +67,7 @@ describe("show values", () => {
       "heatmap",
       "treemap",
       "stacked_column",
+      "stacked_bar",
     ]);
   });
 });
@@ -109,6 +116,7 @@ describe("isPercentMeasure", () => {
     expect(isPercentMeasure(q({ metric: "share", approval_status: "APPROVED" }), types)).toBe(true);
     expect(isPercentMeasure(q({ metric: "avg", metric_field: "@data_quality" }), types)).toBe(true);
     expect(isPercentMeasure(q({ card_type: "Application", metric: "avg", metric_field: "coverage" }), types)).toBe(true);
+    expect(isPercentMeasure({ query: {}, source: "compliance_overview", series: "scores" }, types)).toBe(true);
     expect(isPercentMeasure({ query: {}, source: "compliance_overview", series: "score_avg" }, types)).toBe(true);
   });
 
@@ -271,5 +279,292 @@ describe("normalizeChartResult", () => {
   it("is null before data arrives", () => {
     expect(normalizeChartResult(undefined, cfg)).toBeNull();
     expect(normalizeChartResult(null, cfg)).toBeNull();
+  });
+});
+
+describe("new chart kinds", () => {
+  it("knows the three new kinds and their dimension rules", () => {
+    for (const kind of ["radar", "stacked_bar", "area"] as const) expect(CHART_KINDS).toContain(kind);
+    expect(TWO_DIMENSION_KINDS).toEqual(["heatmap", "stacked_column", "stacked_bar"]);
+    expect(OPTIONAL_SECOND_DIMENSION_KINDS).toEqual(["radar"]);
+    expect(TREND_KINDS).toEqual(["line", "area"]);
+    expect(readChartConfig({ chart: "radar" }).chart).toBe("radar");
+  });
+
+  it("draws a KPI's history as a line or an area, never as anything else", () => {
+    expect(isKpiHistory({ chart: "line", series: "kpi_history" })).toBe(true);
+    expect(isKpiHistory({ chart: "area", series: "kpi_history" })).toBe(true);
+    expect(isKpiHistory({ chart: "bar", series: "kpi_history" })).toBe(false);
+    expect(isKpiHistory({ chart: "area", series: undefined })).toBe(false);
+    const area = readChartConfig({ chart: "area", series: "kpi_history", query: { group_by: "type" } });
+    expect(chartPath(area)).toBe("/dashboards/kpi-history?group_by=type&days=90");
+    expect(normalizeChartResult({ points: [{ date: "2026-10-01", value: 3 }] }, area)).toMatchObject({
+      dimension: "date",
+      rows: [{ key: "2026-10-01", value: 3 }],
+      total: 3,
+    });
+  });
+});
+
+describe("bubble path", () => {
+  const bubble = (over: Record<string, unknown> = {}) =>
+    readChartConfig({
+      chart: "bubble",
+      query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "costTotalAnnual" },
+      y_field: "@data_quality",
+      ...over,
+    });
+
+  it("asks the points endpoint for the stored query plus the measures and top, never in the query", () => {
+    expect(chartPath(bubble())).toBe(
+      "/dashboards/points?card_type=Application&group_by=card&metric=sum&metric_field=costTotalAnnual" +
+        "&y=%40data_quality&top=100",
+    );
+    expect(chartPath(bubble({ size_field: "userCount", max: 25 }))).toBe(
+      "/dashboards/points?card_type=Application&group_by=card&metric=sum&metric_field=costTotalAnnual" +
+        "&y=%40data_quality&size=userCount&top=25",
+    );
+    expect(chartPath(bubble({ query: { card_type: "A", group_by: "card", metric: "sum", metric_field: "f", group_by_2: "lifecycle_phase" } }))).toBe(
+      "/dashboards/points?card_type=A&group_by=card&group_by_2=lifecycle_phase&metric=sum&metric_field=f&y=%40data_quality&top=100",
+    );
+  });
+
+  it("asks for nothing without a Y measure", () => {
+    expect(chartPath(bubble({ y_field: undefined }))).toBeNull();
+  });
+
+  it("keeps top within 1–500, 100 by default", () => {
+    expect([DEFAULT_POINTS_TOP, MAX_POINTS_TOP]).toEqual([100, 500]);
+    expect(pointsTop({})).toBe(100);
+    expect(pointsTop({ max: 1 })).toBe(1);
+    expect(pointsTop({ max: 0.4 })).toBe(1);
+    expect(pointsTop({ max: 12.6 })).toBe(13);
+    expect(pointsTop({ max: 500 })).toBe(500);
+    expect(pointsTop({ max: 501 })).toBe(500);
+    expect(chartPath(bubble({ max: 9000 }))).toContain("&top=500");
+  });
+});
+
+describe("normalizePointsResult", () => {
+  const cfg = readChartConfig({ chart: "bubble", query: { group_by_2: "subtype" }, y_field: "y" });
+
+  it("reads the points as rows, the colour dimension, the names and the cards left out", () => {
+    const out = normalizeChartResult(
+      {
+        dimension_2: "lifecycle_phase",
+        points: [
+          { card: "c1", x: 1, y: 2, size: 3, color: "active" },
+          { card: "c2", x: 4, y: 5 },
+        ],
+        labels: { c1: "One", c2: "Two" },
+        total: 7,
+        folded: { top: 2, cards: 5 },
+        fiscal_year: 2026,
+        fiscal_year_start: 4,
+      },
+      cfg,
+    );
+    expect(out).toEqual({
+      dimension: "card",
+      dimension2: "lifecycle_phase",
+      rows: [
+        { card: "c1", x: 1, y: 2, size: 3, color: "active" },
+        { card: "c2", x: 4, y: 5, size: null, color: null },
+      ],
+      total: 7,
+      labels: { c1: "One", c2: "Two" },
+      fiscalYear: 2026,
+      fiscalYearStart: 4,
+      folded: { top: 2, cards: 5 },
+    });
+  });
+
+  it("drops a malformed point and defaults what is missing", () => {
+    const out = normalizePointsResult(
+      {
+        points: [
+          { card: "ok", x: 1, y: 2, size: null, color: null },
+          { card: 3, x: 1, y: 2 },
+          { card: "a", x: "1", y: 2 },
+          { card: "b", x: 1, y: "2" },
+          { card: "c", x: 1, y: 2, size: "big" },
+          { card: "d", x: 1, y: 2, color: 4 },
+          null,
+          "x",
+        ],
+        labels: "nope",
+        folded: { top: "2", cards: 1 },
+        fiscal_year: "2026",
+      },
+      cfg,
+    );
+    expect(out).toEqual({
+      dimension: "card",
+      dimension2: "subtype",
+      rows: [{ card: "ok", x: 1, y: 2, size: null, color: null }],
+      total: 1,
+      labels: {},
+      fiscalYear: null,
+      fiscalYearStart: null,
+      folded: null,
+    });
+    expect(normalizePointsResult({ points: "x" }, readChartConfig({ chart: "bubble" }))).toMatchObject({
+      rows: [],
+      total: 0,
+      dimension2: null,
+    });
+    expect(normalizePointsResult({ folded: { top: 2, cards: "1" } }, cfg)?.folded).toBeNull();
+    expect(normalizePointsResult(null, cfg)).toBeNull();
+    expect(normalizePointsResult("x", cfg)).toBeNull();
+  });
+});
+
+
+it("keeps numeric zero axes and rejects missing and nonfinite measures", () => {
+  const result = normalizePointsResult({ points: [
+    { card: "zero", x: 0, y: 0, size: null },
+    { card: "missing", x: null, y: 1 },
+    { card: "nan", x: Number.NaN, y: 1 },
+    { card: "infinite", x: 1, y: Number.POSITIVE_INFINITY },
+    { card: "bad-size", x: 1, y: 2, size: Number.NaN },
+  ] }, readChartConfig({ chart: "bubble" }));
+  expect(result?.rows).toEqual([{ card: "zero", x: 0, y: 0, size: null, color: null }]);
+});
+
+
+describe("calendar endpoint", () => {
+  it("requests only the optional card type with the server's 92-day default", () => {
+    expect(chartPath(readChartConfig({ chart: "calendar", query: {} }))).toBe("/dashboards/calendar");
+    expect(chartPath(readChartConfig({ chart: "calendar", query: { card_type: "IT & Apps", group_by: "type", metric: "sum", flags: "stale" } })))
+      .toBe("/dashboards/calendar?card_type=IT+%26+Apps");
+  });
+  it("preserves distinct period totals instead of adding daily counts", () => {
+    const result = normalizeChartResult({ dimension: "date", dimension_2: null, rows: [{ key: "2026-12-14", value: 1 }, { key: "2026-12-15", value: 2 }], total: 2, days: 92 }, readChartConfig({ chart: "calendar" }));
+    expect(result).toMatchObject({ dimension: "date", dimension2: null, total: 2 });
+  });
+});
+
+describe("map path", () => {
+  const map = (over: Record<string, unknown> = {}) =>
+    readChartConfig({
+      chart: "map",
+      query: { card_type: "Organization", group_by: "card" },
+      location_field: "location",
+      ...over,
+    });
+
+  it("reads the location, size and subtree beside the query", () => {
+    const c = map({ size_field: "headCount", beneath: "Group / Sales" });
+    expect(c.chart).toBe("map");
+    expect(c.locationField).toBe("location");
+    expect(c.sizeField).toBe("headCount");
+    expect(c.beneath).toBe("Group / Sales");
+    expect(map({ location_field: "  ", beneath: 7 }).locationField).toBeUndefined();
+    expect(map({ beneath: 7 }).beneath).toBeUndefined();
+    expect(map({ beneath: "" }).beneath).toBeUndefined();
+  });
+
+  it("asks the places endpoint for the stored query plus location, size and subtree, never in the query", () => {
+    expect(chartPath(map())).toBe("/dashboards/places?card_type=Organization&group_by=card&location=location");
+    expect(chartPath(map({ size_field: "headCount", beneath: "Group / R&D" }))).toBe(
+      "/dashboards/places?card_type=Organization&group_by=card" +
+        "&location=location&size=headCount&beneath=Group+%2F+R%26D&exact_path=true",
+    );
+  });
+
+  it("asks for nothing without a location field", () => {
+    expect(chartPath(map({ location_field: undefined }))).toBeNull();
+  });
+});
+
+describe("normalizePlacesResult", () => {
+  const PLACE = {
+    key: "city:1",
+    name: "Munich",
+    country: "DE",
+    lat: 48.1,
+    lng: 11.6,
+    precision: "city",
+    value: 300,
+    count: 2,
+    cards: [{ id: "c1", name: "Eng" }, { id: 3 }, null, { id: "c2", name: "Ops" }],
+  };
+
+  it("renames each place's key to place, keeps valid cards, and reads what was left out", () => {
+    const r = normalizePlacesResult({
+      places: [PLACE],
+      unplaced: { count: 2, samples: ["Atlantis", 4, "Mordor"] },
+      no_location: 3,
+      total: 7,
+      fiscal_year: 2026,
+      fiscal_year_start: 4,
+    });
+    expect(r).toEqual({
+      dimension: "place",
+      dimension2: null,
+      rows: [
+        {
+          place: "city:1",
+          name: "Munich",
+          country: "DE",
+          lat: 48.1,
+          lng: 11.6,
+          precision: "city",
+          value: 300,
+          count: 2,
+          cards: [{ id: "c1", name: "Eng" }, { id: "c2", name: "Ops" }],
+        },
+      ],
+      total: 7,
+      labels: {},
+      fiscalYear: 2026,
+      fiscalYearStart: 4,
+      folded: null,
+      unplaced: { count: 2, samples: ["Atlantis", "Mordor"] },
+      noLocation: 3,
+    });
+    // The chart dispatcher reads a map's answer the same way.
+    expect(normalizeChartResult({ places: [PLACE] }, readChartConfig({ chart: "map" }))?.rows).toHaveLength(1);
+  });
+
+  it("drops a place without a key, a name or finite coordinates and value", () => {
+    const bad = [
+      { ...PLACE, key: 1 },
+      { ...PLACE, name: null },
+      { ...PLACE, lat: "48" },
+      { ...PLACE, lng: Number.NaN },
+      { ...PLACE, value: Infinity },
+      null,
+      "x",
+    ];
+    expect(normalizePlacesResult({ places: bad })?.rows).toEqual([]);
+  });
+
+  it("fills the gaps of a sparse answer", () => {
+    const sparse = { key: "country:FR", name: "France", lat: 46, lng: 2, value: 1, precision: "country" };
+    const r = normalizePlacesResult({ places: [sparse, { ...sparse, key: "x", precision: "town", cards: "no" }] });
+    expect(r?.rows[0]).toMatchObject({ country: "", precision: "country", count: 0, cards: [] });
+    expect(r?.rows[1].precision).toBe("city");
+    // Without a total, the places' card counts; nothing left out.
+    expect(r?.total).toBe(0);
+    expect(r?.unplaced).toEqual({ count: 0, samples: [] });
+    expect(r?.noLocation).toBe(0);
+    expect(r?.fiscalYear).toBeNull();
+    expect(r?.fiscalYearStart).toBeNull();
+    const counted = normalizePlacesResult({ places: [{ ...sparse, count: 4 }, { ...sparse, key: "y", count: 2 }] });
+    expect(counted?.total).toBe(6);
+    expect(normalizePlacesResult({ unplaced: "x" })?.unplaced).toEqual({ count: 0, samples: [] });
+    expect(normalizePlacesResult({ unplaced: null })?.unplaced).toEqual({ count: 0, samples: [] });
+    // Only a card with both an id and a name is listed.
+    const full = { id: "a", name: "A" };
+    const mixed = normalizePlacesResult({ places: [{ ...sparse, cards: [null, "x", { id: "b" }, { name: "C" }, full] }] });
+    expect(mixed?.rows[0].cards).toEqual([full]);
+    expect(normalizePlacesResult({ unplaced: { count: "2", samples: "a" } })?.unplaced).toEqual({ count: 0, samples: [] });
+  });
+
+  it("reads nothing from a non-object", () => {
+    expect(normalizePlacesResult(null)).toBeNull();
+    expect(normalizePlacesResult("x")).toBeNull();
+    expect(normalizePlacesResult({})?.rows).toEqual([]);
   });
 });

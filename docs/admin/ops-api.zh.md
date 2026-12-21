@@ -19,7 +19,7 @@ canonical = METHOD \n PATH_WITH_QUERY \n sha256(body) \n timestamp \n nonce
 | GET | `/api/v1/ops/info` | 版本、用户/卡片数量、数据库健康状况 |
 | POST | `/api/v1/ops/rescue-access` | 创建**限时**运维管理员账户 |
 | DELETE | `/api/v1/ops/rescue-access` | 立即撤销救援账户 |
-| GET | `/api/v1/ops/export` | 流式传输已剔除机密的工作区导出包 |
+| GET | `/api/v1/ops/export` | 流式传输工作区导出包（不含机密和连接设置） |
 
 ## 救援访问 — 透明性保障
 

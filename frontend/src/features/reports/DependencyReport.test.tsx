@@ -1,7 +1,14 @@
+import { expectReadableTint } from "@/test/expectReadableTint";
+import { checkCrudRows, crudGraph } from "@/test/ldvCrud";
+import type { GNode, GEdge } from "@/features/reports/layeredDependencyLayout";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
+import { readableTypeColor } from "@/lib/color";
+import { STATUS_COLORS } from "@/theme/tokens";
+import { buildTheme } from "@/theme";
 import DependencyReport from "./DependencyReport";
 
 // ---------------------------------------------------------------------------
@@ -65,7 +72,7 @@ vi.mock("@/components/TimelineSlider", () => ({
 // Props are captured so the spotlight data path can be asserted at the
 // boundary — whether the pulse reaches the canvas is a CSS question, whether
 // it is handed over is this report's job.
-type LdvProps = { archimate?: { onNotationChange: (notation: "archimate" | "standard") => void }; edges?: { id?: string }[]; pulseCards?: Record<string, "live" | "retire">; nodes?: { id: string }[] };
+type LdvProps = { archimate?: { onNotationChange: (notation: "archimate-3.2" | "archimate-4.0" | "standard") => void }; edges?: GEdge[]; layoutEdges?: GEdge[]; pulseCards?: Record<string, "live" | "retire">; nodes?: GNode[] };
 const ldvProps: LdvProps[] = [];
 vi.mock("./LayeredDependencyView", () => ({
   default: (props: LdvProps) => {
@@ -231,6 +238,48 @@ function renderReport(initialEntry = "/reports/dependencies") {
 // ---------------------------------------------------------------------------
 
 describe("DependencyReport time travel — persist retired cards", () => {
+  it.each([
+    ["light", "table"], ["dark", "table"], ["light", "tree"], ["dark", "tree"],
+  ] as const)("keeps retirement labels above 4.5:1 on tinted %s paper in the %s", async (mode, view) => {
+    const theme = buildTheme(mode);
+    const entry = view === "tree" ? "/reports/dependencies?center=portal&mode=tree" : "/reports/dependencies";
+    render(
+      <ThemeProvider theme={theme}>
+        <MemoryRouter initialEntries={[entry]}>
+          <DependencyReport />
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+    const badges = await screen.findAllByText("RETIRED");
+    for (const badge of badges) {
+      if (view === "tree") {
+        expect(badge.closest(".MuiPaper-root")).toHaveStyle({ opacity: "1", borderTopStyle: "dashed" });
+      }
+      expectReadableTint(
+        badge.closest(".MuiChip-root")!,
+        STATUS_COLORS.error,
+        0x18 / 255,
+        theme.palette.background.paper,
+      );
+    }
+  });
+
+  it("uses readable retirement labels on dark paper", async () => {
+    render(
+      <ThemeProvider theme={createTheme({ palette: { mode: "dark" } })}>
+        <MemoryRouter initialEntries={["/reports/dependencies"]}>
+          <DependencyReport />
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+    const badges = await screen.findAllByText("RETIRED");
+    for (const badge of badges) {
+      expect(badge.closest(".MuiChip-root")).toHaveStyle({
+        color: readableTypeColor(STATUS_COLORS.error, true),
+      });
+    }
+  });
+
   it("keeps a window-retired card on the table by default, badged RETIRED", async () => {
     renderReport();
     expect(await screen.findByText("Legacy ERP")).toBeInTheDocument();
@@ -1203,11 +1252,14 @@ describe("DependencyReport time travel — a relation's own dates", () => {
       expect(treeCard("Ops Desk")).not.toBeNull();
     });
 
-    it("ghosts them as RETIRED / UPCOMING cards when the toggles keep them", async () => {
+    it("keeps RETIRED / UPCOMING labels opaque inside dashed tree cards", async () => {
       await treeAt(FUTURE, { persistRetired: true, previewPlanned: true });
       expect(treeCard("Billing")?.textContent).toContain("RETIRED");
       expect(treeCard("Web Portal")?.textContent).toContain("UPCOMING");
       expect(treeCard("HR Suite")?.textContent).toContain("UPCOMING");
+      for (const name of ["Billing", "Web Portal", "HR Suite"]) {
+        expect(treeCard(name)).toHaveStyle({ opacity: "1", borderTopStyle: "dashed" });
+      }
       expect(treeCard("ERP Core")?.textContent).not.toMatch(/RETIRED|UPCOMING/);
     });
 
@@ -1244,19 +1296,36 @@ describe("DependencyReport time travel — a relation's own dates", () => {
   });
 });
 
-it("shows both live relation IDs in ArchiMate and the representative again in Standard", async () => {
+it.each(["archimate-3.2", "archimate-4.0"] as const)("filters each source row before the Standard summary and keeps opposite IDs in %s", async (notation) => {
   moduleFlag.enabled = true;
   const edge = GRAPH.edges[1];
   const graph = { nodes: GRAPH.nodes, edges: [{ ...edge, records: [
     { ...edge, id: "outgoing" },
+    { ...edge, id: "hidden", lifecycle: { active: "2999-01-01" } },
     { source: edge.target, target: edge.source, type: edge.type, id: "incoming" },
   ] }] };
   vi.mocked(api.get).mockImplementation(async path => path.startsWith("/reports/") ? graph : []);
   renderReport("/reports/dependencies?center=portal");
   await screen.findByTestId("ldv");
-  act(() => ldvProps.at(-1)!.archimate!.onNotationChange("archimate"));
+  act(() => ldvProps.at(-1)!.archimate!.onNotationChange(notation));
   await waitFor(() => expect(ldvProps.at(-1)?.edges?.map(e => e.id)).toEqual(["outgoing", "incoming"]));
   act(() => ldvProps.at(-1)!.archimate!.onNotationChange("standard"));
   expect(ldvProps.at(-1)?.edges).toHaveLength(1);
   expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/reports/"))).toHaveLength(1);
+});
+
+it.each(["archimate-3.2", "archimate-4.0"] as const)("passes each incoming CRUD record to the %s renderer", async notation => {
+  moduleFlag.enabled = true;
+  const graph = crudGraph("crm", "portal");
+  vi.mocked(api.get).mockImplementation(async path => path.startsWith("/reports/") ? graph : []);
+  renderReport("/reports/dependencies?center=portal");
+  await screen.findByTestId("ldv");
+  const getView = () => ldvProps.at(-1)!;
+  const rows = getView().layoutEdges;
+  expect(getView().edges).toHaveLength(1);
+  expect(rows).toHaveLength(16);
+  act(() => getView().archimate!.onNotationChange(notation));
+  await waitFor(() => expect(getView().edges).toHaveLength(16));
+  expect(getView().layoutEdges).toBe(rows);
+  checkCrudRows(notation, getView().nodes!, getView().edges!, "crm", "portal");
 });

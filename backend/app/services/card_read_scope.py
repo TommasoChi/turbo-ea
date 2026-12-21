@@ -182,6 +182,7 @@ class CardReadScope:
                 denied=denied,
                 allowed=allowed,
                 subtype_denials=subtype_denials,
+                fresh=fresh,
             )
         return cls(
             role_key=role_key,
@@ -418,15 +419,19 @@ async def _stakeholder_readable_ids(
     denied: set[str],
     allowed: set[str],
     subtype_denials: Mapping[str, frozenset[str]],
+    fresh: bool = False,
 ) -> frozenset[uuid.UUID]:
     """Cards readable through a ``card.view`` stakeholder role.
 
     Only cards whose type is *not* already readable in inventory mode are
-    returned — the rest need no carve-out. The role check reads through the
-    same cached map as ``PermissionService.has_card_permission`` so archived
-    roles and truthiness behave identically.
+    returned — the rest need no carve-out. Fresh authorization checks join
+    the current role definitions instead of reusing cached grants.
     """
-    q = PermissionService.direct_stakeholder_card_roles(user.id)
+    q = (
+        PermissionService.direct_stakeholder_grants(user.id)
+        if fresh
+        else PermissionService.direct_stakeholder_card_roles(user.id)
+    )
     if base_view:
         q = q.where(
             or_(
@@ -439,6 +444,12 @@ async def _stakeholder_readable_ids(
         )
     elif allowed:
         q = q.where(Card.type.not_in(allowed))
+    if fresh:
+        return frozenset(
+            cid
+            for cid, _, perms in await db.execute(q)
+            if isinstance(perms, dict) and perms.get("card.view") is True
+        )
     out: set[uuid.UUID] = set()
     rows = (
         (card_id, type_key, role)
@@ -446,7 +457,7 @@ async def _stakeholder_readable_ids(
         if card_id not in out
     )
     async for card_id, _, perms in PermissionService.iter_stakeholder_grants(db, rows):
-        if perms.get("card.view"):
+        if perms.get("card.view") is True:
             out.add(card_id)
     return frozenset(out)
 
@@ -629,6 +640,8 @@ async def _card_detail_verdict_for_type(
     card_id: uuid.UUID,
     type_key: str | None,
     subtype: str | None = None,
+    *,
+    fresh: bool = False,
 ) -> CardDetailVerdict:
     if type_key is None:
         return "missing"
@@ -640,10 +653,11 @@ async def _card_detail_verdict_for_type(
         "card.view",
         card_type_key=type_key,
         subtype=subtype,
+        fresh=fresh,
     ):
         return "readable"
     if type_key == "Initiative" and await PermissionService.has_app_permission(
-        db, user, "ppm.view", card_type_key=type_key, subtype=subtype
+        db, user, "ppm.view", card_type_key=type_key, subtype=subtype, fresh=fresh
     ):
         return "readable"
     if await PermissionService.is_type_denied(db, user, VIEW_PERMISSION, type_key, subtype=subtype):
@@ -652,7 +666,7 @@ async def _card_detail_verdict_for_type(
 
 
 async def card_detail_verdict(
-    db: AsyncSession, user: User, card_id: uuid.UUID
+    db: AsyncSession, user: User, card_id: uuid.UUID, *, fresh: bool = False
 ) -> tuple[str | None, CardDetailVerdict]:
     """May this user open this card's detail (``GET /cards/{id}``)?
 
@@ -671,7 +685,9 @@ async def card_detail_verdict(
     detail route opens them like any other.
     """
     type_key, subtype = await PermissionService._card_type_and_subtype(db, card_id)
-    return type_key, await _card_detail_verdict_for_type(db, user, card_id, type_key, subtype)
+    return type_key, await _card_detail_verdict_for_type(
+        db, user, card_id, type_key, subtype, fresh=fresh
+    )
 
 
 async def card_detail_readable_ids(

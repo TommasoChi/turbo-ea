@@ -55,7 +55,7 @@ export function summarizeLdvRelations(edges: GEdge[], representatives: readonly 
   return [...grouped].map(([key, rows]) => {
     const original = rows.find((row) => representativeKey(row) === originals.get(key));
     const selected = original ?? rows.reduce((held, candidate) => broaderRelation(candidate, held, dateMs));
-    return { ...selected, id: undefined, records: rows.flatMap((row) => row.id ? [{ ...row, id: row.id }] : row.records ?? []) };
+    return { ...selected, id: undefined, representativeId: selected.id, records: rows.flatMap((row) => row.id ? [{ ...row, id: row.id }] : row.records ?? []) };
   });
 }
 

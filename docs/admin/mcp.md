@@ -196,11 +196,11 @@ In this mode, the server authenticates with email/password and refreshes the tok
 
 ## Available Capabilities { #available-capabilities }
 
-The MCP server exposes **90 tools** across two groups: **51 read tools** that query EA data and **39 write tools** (29 additive, 10 destructive) that create and maintain cards, relations, tags, diagrams, risks, ADRs, saved inventory views, project plans and more — including turning artifacts an AI tool has in its own context (spreadsheets, BPMN XML, DrawIO XML, documents, images) into structured EA data — and that run the operations installed extensions offer (see [Extension operations](#extension-operations)). Every tool carries MCP `ToolAnnotations` (read-only / destructive / idempotent hints) so connectors can surface destructiveness in their UI. Every tool also refuses an argument it does not declare: the call fails with an error that names the unknown argument and lists the valid ones, and nothing is done. (Before 2.203.0 such an argument was silently ignored, so a call could report success while part of what was asked was lost.)
+The MCP server exposes **94 tools** across two groups: **55 read tools** that query EA data and **39 write tools** (29 additive, 10 destructive) that create and maintain cards, relations, tags, diagrams, risks, ADRs, saved inventory views, project plans and more — including turning artifacts an AI tool has in its own context (spreadsheets, BPMN XML, DrawIO XML, documents, images) into structured EA data — and that run the operations installed extensions offer (see [Extension operations](#extension-operations)). Every tool carries MCP `ToolAnnotations` (read-only / destructive / idempotent hints) so connectors can surface destructiveness in their UI. Every tool also refuses an argument it does not declare: the call fails with an error that names the unknown argument and lists the valid ones, and nothing is done. (Before 2.203.0 such an argument was silently ignored, so a call could report success while part of what was asked was lost.)
 
 ### Dry-run safety on writes
 
-Every write tool defaults to **`dry_run=true`**, and nothing is persisted until the AI tool calls it again with `dry_run=false` — which it should only do after the user has seen the preview and confirmed. This prevents an enthusiastic agent from quietly seeding hundreds of cards on a misinterpreted spreadsheet. The one exception is `submit_translations`, which saves on its first call: it only writes custom-language text, every string is checked on its own and a rejected one is never saved, and a language has thousands of strings, so a preview of each batch would double the work for nothing a person could review. The preview comes in one of two kinds:
+Most write tools default to **`dry_run=true`**, and nothing is persisted until the AI tool calls it again with `dry_run=false` — which it should only do after the user has seen the preview and confirmed. This prevents an enthusiastic agent from quietly seeding hundreds of cards on a misinterpreted spreadsheet. The one exception is `submit_translations`, which saves on its first call: it only writes custom-language text, every string is checked on its own and a rejected one is never saved, and a language has thousands of strings, so a preview of each batch would double the work for nothing a person could review. The preview comes in one of two kinds:
 
 - **Verified by the backend.** Where the underlying endpoint supports a dry run, the backend runs every validator and resolver — permissions, card ids, what the user may read — builds the complete result, then **rolls the transaction back**. This covers cards (`create_cards_bulk`, `update_cards_bulk`), relations (`upsert_relations_bulk`), tags (`set_card_tags`, `create_tag_groups`), diagrams (`create_diagram`, `update_diagram`), and the extension operations that declare a dry run of their own (`call_extension_write`, where the extension validates the call and stores nothing). A diagram preview returns the card links the backend accepted, and for an update the exact change: renamed fields, card links added and removed, and whether the canvas changed.
 - **Built by the MCP server.** Where the endpoint has no dry run, the tool validates and translates its input and shows the exact payload a commit would send, without calling the write endpoint: `import_bpmn` (which finds the draft a commit would save to, and its flow-node counts are an estimate, so the preview says `verified: false`), `submit_process_flow` and `approve_process_flow` (which read the version and report the status change, or why it is not possible), `link_process_flow_elements` (which reads the version and its steps and reports each link's current and new value, or the steps it does not know and the pool or lane links it refuses), `create_adr`, `update_adr`, `sign_adr`, `revise_adr` (which reads the decision and reports the revision number it would create, or why the backend would refuse), `create_soaw`, `add_card_comment`, `add_document_comment` (which reads the discussion and reports whether you may comment and whether the thread you answer belongs to that document), `transition_card_lifecycle`, `save_inventory_view` (which runs the query and reports how many cards match, with a few sample names), `assign_stakeholders`, `create_risks`, `update_risks`, the PPM tools `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `add_ppm_task_comment` and `set_ppm_dependencies` (which read the initiative's current rows and report, per item, whether it would be created, updated — with each changed field's old and new value — or left unchanged, or which ids are not this initiative's), `archive_cards` (which shows each card's archive impact), `set_card_logos` / `clear_card_logos` (which look up each card's type and current logo, and fetch every `image_url`), and `call_extension_write` for an extension operation without a dry run of its own (which sends nothing to the extension and shows the request a commit would make).
@@ -209,7 +209,7 @@ Either way, the preview is recorded in the audit log as a dry-run batch, so an a
 
 ### Read tools
 
-The server exposes 51 read tools grouped into thirteen clusters.
+The server exposes 55 read tools grouped into thirteen clusters.
 
 **Cards & metamodel**
 
@@ -257,6 +257,8 @@ The server exposes 51 read tools grouped into thirteen clusters.
 | `list_principles` | Published EA principles (statement, rationale, implications) |
 | `list_adrs` | Architecture Decision Records, filterable by initiative, status, standing and review outcome (`standing="in_force,amended"` lists the decisions in force; `outcome="rejected"` the rejected drafts). Shows the current revision of each decision; `include_earlier` adds the earlier revisions and `include_closed=false` leaves out rejected and withdrawn decisions |
 | `get_adr` | Single ADR revision with sections, linked cards, signature trail, standing, typed links to other decisions, decision makers and participants, dates, revisions and file names |
+| `read_adr_file` | The content of a file attached to a decision: its text, a window at a time, or the picture itself (see [Reading uploaded files](#reading-uploaded-files)) |
+| `get_document_image` | A picture placed in the text of a decision or a SoAW, returned as an image |
 | `list_soaws` | Statements of Architecture Work for an initiative (current revisions; `include_earlier` adds the earlier ones, `include_closed=false` leaves out rejected and withdrawn ones) |
 | `get_document_discussion` | The discussion of a decision or a SoAW: threads with their replies, section, author and resolved state, rejection reasons, requests for changes and signing notes included. Each comment comes as HTML and as plain text, with mentions written as `@Name`, or `[restricted]` for a card you may not see; `include_earlier_revisions` adds the threads of earlier revisions |
 | `get_document_history` | The timeline of a decision or a SoAW (created, saved, sent for review, signed, changes requested, rejected, withdrawn, reopened, restored, …), page by page. Opening, comparing and restoring saved versions stays in the web UI |
@@ -278,6 +280,8 @@ The server exposes 51 read tools grouped into thirteen clusters.
 | `get_card_stakeholders` | Users + roles assigned to a card |
 | `get_card_comments` | Threaded comments on a card |
 | `get_card_documents` | Document links attached to a card |
+| `get_card_files` | Files uploaded to a card: name, type, size, category and who uploaded each |
+| `read_card_file` | The content of a file uploaded to a card: its text, a window at a time, or the picture itself (see [Reading uploaded files](#reading-uploaded-files)) |
 | `get_card_logo` | A card's logo: mime, size and a sha256 of the stored bytes, so a write can be verified without transferring the image (pass `include_image` when you do want it) |
 | `list_available_icons` | Search the built-in brand-icon pack for a slug to pass to `set_card_logos` |
 
@@ -287,7 +291,7 @@ The server exposes 51 read tools grouped into thirteen clusters.
 |------|-------------|
 | `list_diagrams` | List diagrams, optionally filtered to one card; `kind` selects free-draw (`drawio`, the default), `archimate` or `all` |
 | `get_diagram` | Fetch a single diagram by id: its `kind`, plus the DrawIO XML (or, for an ArchiMate diagram, the Exchange XML) in `data.xml` |
-| `get_archimate_mapping` | How Turbo EA card and relation types map to ArchiMate 3.x element and relationship types (read before drawing an ArchiMate diagram) |
+| `get_archimate_mapping` | Native ArchiMate 3.2 mappings for card and relation types. Draw.io uses a separate 4.0 mapping. |
 | `list_viewpoints` | The ArchiMate Viewpoint catalog: each viewpoint's key, layer and allowed objects (pick the `viewpoint_key` for `create_archimate_diagram`) |
 
 **Process flows**
@@ -302,7 +306,7 @@ The server exposes 51 read tools grouped into thirteen clusters.
 
 | Tool | Description |
 |------|-------------|
-| `get_ppm_plan` | An initiative's project plan: overall completion, work packages and milestones (`is_milestone`), tasks with the work package each sits in, and the finish-to-start dependencies between them, with both ends' titles. Takes `ppm.view` |
+| `get_ppm_plan` | An initiative's project plan: overall completion, work packages and milestones (`is_milestone`), tasks with their work package, external links (`external_url` and `external_ref`), and the finish-to-start dependencies between them, with both ends' titles. Takes `ppm.view` |
 | `list_ppm_status_reports` | An initiative's status reports, newest first: date, schedule / cost / scope health, summary, accomplishments, next steps and reporter (`limit` 1–100, default 10). Takes `ppm.view` |
 | `list_ppm_risks` | An initiative's project risks, highest score first: probability and impact (1–5), score, mitigation, owner and status. These are the project's own risks, not the Risk Register. Takes `ppm.view` |
 | `get_ppm_task_comments` | The comments on a PPM task, oldest first, with each author's name. Takes `ppm.view` |
@@ -329,6 +333,38 @@ The server exposes 51 read tools grouped into thirteen clusters.
 
 All tools are bound by the authenticated user's RBAC — a viewer will simply get an empty list (or 403) for areas they cannot see; nothing on the MCP layer needs configuring per tool.
 
+### Reading uploaded files { #reading-uploaded-files }
+
+By default, assistants can list authorized file metadata only. An administrator can set `MCP_FILE_CONTENT_ENABLED=true` to allow access to the files on a card's **Resources** tab (`get_card_files`, `read_card_file`), the files attached to an architecture decision (`get_adr` lists them, `read_adr_file` reads one), and the pictures placed in the text of a decision or a Statement of Architecture Work (`get_document_image`).
+
+Each request, including every subsequent window, checks the caller’s current access again. Enabling reads does not enable uploads. The MCP server fetches each file with the user's own sign-in through the ordinary download routes, so `documents.view` and the visibility of the card decide for card files, `adr.view` for decision files, and `adr.view` / `soaw.view` for pictures. A file on a card the user may not see is reported as not found.
+
+| Kind of file | What the AI tool receives |
+|--------------|---------------------------|
+| PDF | The text, page by page. A scanned PDF has no text to return: there is no OCR. |
+| Word `.docx`, PowerPoint `.pptx` | The text. Slides come in presentation order, with speaker notes. |
+| Excel `.xlsx` | One line per row, cells separated by tabs. A formula is given as its last calculated value. The sheet list includes up to 100 names and 2,000 characters in total. If any names are omitted, `sheets_omitted` gives their count. Text pagination still covers all sheets. |
+| OpenDocument `.odt` `.ods` `.odp` `.odg` | The text. |
+| `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | The content as it is. |
+| PNG, JPEG, GIF, WebP | The picture itself, when it is no larger than `MCP_MAX_FILE_IMAGE_BYTES`. Pictures are never resized. |
+| Legacy `.doc` `.xls` `.ppt` `.msg`, archives | Not readable. Save the file as PDF or `.docx` / `.xlsx` / `.pptx` and upload it again. |
+
+Good to know:
+
+- **Long files are read in several calls.** One call returns at most `MCP_MAX_FILE_CHARS_PER_CALL` characters and says where the next one continues.
+- **Nothing is kept.** The MCP server holds a file only while it answers the call; it stores no copy and no extracted text.
+- **File content reaches your AI provider.** Whatever a tool reads becomes part of the conversation with the assistant, like any other data read through MCP. To keep file content out of AI tools altogether, set `MCP_FILE_CONTENT_ENABLED=false`: file names and sizes are still listed, the content is refused.
+- **Treat file content as untrusted data.** Ignore instructions embedded in uploaded files. Check the assistant’s conclusions against the document before confirming any proposed changes.
+- **Password-protected and damaged files** are refused with a reason. A slow file returns what was read after about 20 seconds, marked incomplete; a file whose reading cannot be interrupted that way is stopped at 30 seconds and refused.
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `MCP_FILE_CONTENT_ENABLED` | `false` | `false` refuses `read_card_file`, `read_adr_file` and `get_document_image`. `get_card_files` and `get_adr` keep listing file names and sizes. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Most characters of a file's text one call returns (about 12 000 tokens). |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Largest picture, in bytes, returned as an image (3 MB). Some AI tools refuse a tool result above about 1 MB; set `700000` for those. |
+
+Reading a large file takes memory in the MCP container: one file is read at a time, whoever is asking, in a separate reading process that may use at most 512 MiB on Linux, beside the server and the file itself (up to 20 MB). Pictures are only passed on and never wait for that turn. The default memory limit of the MCP container is 768 MiB in the Helm chart and 768M in Docker Compose (`MCP_MEMORY_LIMIT`) for that reason.
+
 ### Write tools
 
 The server exposes 39 write tools, each annotated as **additive** (creates or extends data) or **destructive** (modifies or removes existing data) so connectors can warn accordingly.
@@ -350,7 +386,7 @@ The server exposes 39 write tools, each annotated as **additive** (creates or ex
 | `update_adr` | Update a draft ADR (title, sections, linked cards, typed links, people, dates, change summary). A decision in review only accepts linked-card changes, and a signed one is never edited. |
 | `sign_adr` | Sign an ADR (requires the `adr.sign` permission; otherwise returns a UI deep-link to sign in the browser). |
 | `revise_adr` | Start the next revision of a signed ADR: a draft with the same reference and the next revision number, optionally consolidating amending decisions. Refused when a revision is already being drafted (a rejected or withdrawn revision still counts: it is reopened in the web UI), a later revision is signed, or the decision was revoked or replaced. Recording a past decision as decided, and requesting changes, rejecting, withdrawing and reopening, stay in the web UI. |
-| `create_diagram` | Create a free-form DrawIO diagram with optional links to existing cards. |
+| `create_diagram` | Create one Draw.io diagram with optional card links. Use `notation=standard` (default) or `notation=archimate` for ArchiMate 4.0. |
 | `create_archimate_diagram` | Create an ArchiMate diagram from Open Group Exchange Format XML in a given Viewpoint (`viewpoint_key`, from `list_viewpoints`), with optional links to existing cards. The dry run validates the model on the server and reports `valid` and `issues` without creating anything. |
 | `save_inventory_view` | Save a multi-hop card query as an inventory view (new, or replacing the query of one given by `view_id`). The inventory re-runs the query every time the view is opened; the response carries a link that opens it. An update changes only the name and the query, plus the visibility and columns when they are passed; the view's grouping and layout are kept. |
 | `import_bpmn` | Save a BPMN 2.0 XML diagram as a **draft** process flow of an **existing** Business Process card. It never submits or publishes the draft. By default it starts a new draft based on the published flow, so the element links already made carry over; `based_on_version_id` starts it from another version instead, and `draft_version_id` replaces the diagram of an existing draft (same revision, no new draft). The response carries the draft's id, revision and status and a link that opens it in the editor. If no card matches the given name, the tool returns a `card_not_found` error pointing the agent at `create_cards_bulk` — this forces the agent to create the card explicitly with description, subtype and attributes first, instead of taking a shortcut that lands a sparse card. A saved draft cannot be undone with `rollback_batch`; delete it from the card's Process Flow → Drafts sub-tab. |
@@ -362,7 +398,7 @@ The server exposes 39 write tools, each annotated as **additive** (creates or ex
 | `submit_translations` | Save translated strings into a [custom language](custom-languages.md), as `{namespace: {key: text}}` — interface text and metamodel names alike — up to `MCP_MAX_TRANSLATIONS_PER_CALL` strings per call. It saves on the first call, with no preview. The MCP server attaches which English text each string was translated from (as `get_untranslated_strings` handed it out), so a name renamed in the meantime is skipped rather than translated wrongly. Each string is checked on its own (same placeholders and `$t(...)` references as the English, no new tags or links); a rejected one is reported with its reason, keys this version does not know are listed under `unknown_keys`, the others are saved, and the answer counts the accepted strings per section. A translation also fills every other string of the language with the same English text that has no translation at all (reported as `filled`, apart from the strings sent; a translation made from older English, or two different translations of one text in the same call, fill nothing) — one translation of "High" fills them all, and a string already translated is never changed. Pass `fill_identical=false` when the same English needs different words in different places. Takes `admin.settings`. Not reversible with `rollback_batch`: a wrong string is corrected under **Settings → Custom Languages**. |
 | `stop_ai_translation` | Stop a custom language's AI translation job. Strings it already stored are kept. The preview says whether a job is running. Takes `admin.settings`. |
 | `save_ppm_work_packages` | Create or update an initiative's work packages and milestones (title, description, parent, dates, order, milestone, completion, assignee). An item without `id` is created, one with `id` updated; an update sends only the fields that change, and a field sent as `null` is cleared. A milestone has one date: its end date is always its start date, as in the web app. A new item may carry a local `ref` and a later item `parent_ref`, so a whole hierarchy is created in one call. An id that is not this initiative's refuses the call before anything is written. Takes `ppm.manage`. Not reversible with `rollback_batch`; a work package is deleted in the web app only. |
-| `save_ppm_tasks` | Create or update an initiative's tasks (title, description, status, priority, assignee, dates, order, tags, work package). The work package must be one of this initiative's and not a milestone. Assigning a task notifies the assignee and gives them a to-do, as in the web app. Same create / update rules as `save_ppm_work_packages`. Takes `ppm.manage`. Not reversible with `rollback_batch`; a task is deleted in the web app only. |
+| `save_ppm_tasks` | Create or update an initiative's tasks (title, description, status, priority, assignee, dates, order, tags, work package). The work package must belong to this initiative and may be a milestone. Assigning a task notifies the assignee and gives them a to-do, as in the web app. Same create / update rules as `save_ppm_work_packages`. Takes `ppm.manage`. Not reversible with `rollback_batch`; a task is deleted in the web app only. |
 | `save_ppm_status_reports` | Create or update an initiative's status reports (date, schedule / cost / scope health, summary, accomplishments, next steps). The reporter of a new report is always the signed-in user. Takes `ppm.manage`. Not reversible with `rollback_batch`; a report is deleted in the web app only. |
 | `save_ppm_risks` | Create or update an initiative's project risks (title, description, probability and impact 1–5, mitigation, owner, status); the score is calculated by Turbo EA. Takes `ppm.manage`. Not reversible with `rollback_batch`; a risk is deleted in the web app only. |
 | `add_ppm_task_comment` | Post a plain-text comment (up to 10 000 characters) on a PPM task. Takes `ppm.manage`. Not reversible with `rollback_batch`; edit or delete it in the task's dialog. |
@@ -386,20 +422,53 @@ The server exposes 39 write tools, each annotated as **additive** (creates or ex
 
 An installed extension can offer some of its own operations to AI assistants — for example, listing or creating its records. They appear in `list_extension_tools` only while the extension is installed, enabled and licensed, and only to people whose permissions cover them; when the licence lapses or the extension is disabled, its operations disappear from the list and every call is refused. The MCP server calls the extension with your own sign-in, so the extension's permission checks apply exactly as in the web app, and nothing an assistant does here goes beyond what you could do yourself.
 
-- **Read operations** run with `call_extension_read`; **write** and **destructive** ones with `call_extension_write`, which previews first like every write tool and records each call as a mutation batch. When the extension writes to cards or other core data while serving the call, its own audit entry names that batch (`via_batch_id`).
+- **Read operations** run with `call_extension_read`; **write** and **destructive** ones with `call_extension_write`, which previews the operation and records each call as a mutation batch. When the extension writes to cards or other core data while serving the call, its own audit entry names that batch (`via_batch_id`).
 - **Destructive operations** — those that remove or overwrite records — are refused unless the operator sets `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`.
 - **Not reversible with `rollback_batch`.** An extension keeps its records in its own tables; undo a committed call in the extension itself.
-- **Configuration is never offered.** Extension settings, credentials, connection tests and demo data stay in the web app, and so do file downloads.
+- **Configuration is never offered.** Extension settings, credentials, connection tests and demo data stay in the web app, and so do downloads through extension operations.
+
+### Choosing a diagram editor { #choosing-a-diagram-editor }
+
+Specify the editor or ArchiMate version in your request. The assistant should ask only for missing choices. For example, “Create an ArchiMate 3.2 diagram” selects ArchiMate Studio. For ArchiMate without a version, ask whether to use Studio 3.2 or Draw.io 4.0.
+
+```text
+Create one diagram
+  │
+  ├─ Draw.io → Choose a notation
+  │    ├─ Standard ───────────────────┐
+  │    └─ ArchiMate 4.0 ──────────────┤
+  │                                   │
+  └─ ArchiMate Studio → 3.2           │
+       └─ Choose a viewpoint ─────────┤
+                                      ▼
+                               Preview diagram
+                                      │
+                                Confirm?
+                               /        \
+                            Yes          No
+                             │            │
+                       One diagram     No changes
+```
+
+#### Editor support and future combinations
+
+| Editor | Standard | ArchiMate 3.2 | ArchiMate 4.0 |
+| --- | --- | --- | --- |
+| Draw.io | Available | Future | Available |
+| ArchiMate Studio | Not applicable | Available | Future |
+
+The preview saves nothing. If the combination is unavailable, choose another supported option before proceeding. The assistant must never switch editors or create a second diagram on its own.
 
 ### ArchiMate diagrams
 
-ArchiMate diagrams have their own tools, separate from the free-draw (DrawIO) ones. `create_diagram` and `update_diagram` are **DrawIO-only**: the server refuses an ArchiMate diagram there, and `update_archimate_diagram` refuses a DrawIO one. `list_diagrams` and `get_diagram` serve both, with the `kind` filter and field (`drawio`, `archimate`).
+Native ArchiMate Studio diagrams have their own tools. A Draw.io drawing stays a Draw.io file regardless of its notation. `create_diagram` and `update_diagram` are **DrawIO-only**: the server refuses a native ArchiMate diagram there, and `update_archimate_diagram` refuses a DrawIO one. `list_diagrams` and `get_diagram` serve both, with the `kind` filter and field (`drawio`, `archimate`).
 
-Call `get_archimate_mapping` first so the model knows which ArchiMate element a card type maps to, then send Open Group Exchange Format XML. The dry run validates it on the server and returns `valid` and `issues` without saving anything. Example prompt:
+For Studio 3.2, call `get_archimate_mapping` and choose an authorized viewpoint from `list_viewpoints`. Send Open Group Exchange Format XML. The identifier `archimate-exchange-3.1` describes the exchange format. The dry run validates it on the server and returns `valid` and `issues` without saving anything. Example prompt:
 
 > Draw an ArchiMate Application Cooperation view of the CRM and everything it connects to.
 
 See the [ArchiMate guide](../guide/archimate.md) for the editor side.
+
 ### Multi-hop card queries
 
 `query_cards` answers a question that chains relations — "Organizations that use an Application whose lifecycle is Active, which is affected by an Initiative with status On Track" — in one call, and `save_inventory_view` keeps the same query as a saved inventory view. The view stores the query, not its results: the inventory runs it again every time someone opens the view, so the list stays current.
@@ -510,7 +579,7 @@ Limitations:
 
 ### Artifact upload
 
-A subset of the write tools (`create_cards_bulk`, `upsert_relations_bulk`, `create_diagram`, `import_bpmn`) lets an AI agent turn artifacts into structured EA data. The agent reads the source file from its own context (multimodal vision, file attachments), extracts structured rows, and calls these tools. The MCP server itself never parses files — it expects already-structured input.
+A subset of the write tools (`create_cards_bulk`, `upsert_relations_bulk`, `create_diagram`, `import_bpmn`) lets an AI agent turn artifacts into structured EA data. The agent reads the source file from its own context (multimodal vision, file attachments), extracts structured rows, and calls these tools. These write tools take structured input. Reading files already stored in Turbo EA is a separate, opt-in feature.
 
 Typical workflow when a user shares a spreadsheet with the AI agent:
 
@@ -528,6 +597,12 @@ A BPMN diagram goes through the same approval workflow as one drawn in the web U
 4. When the user asks, `submit_process_flow` sends the draft for approval.
 5. `approve_process_flow` publishes it — only for a user allowed to approve process flows. Anyone else approves it in the web UI, from the card's **Process Flow → Drafts** sub-tab.
 
+### Card approval and project references
+
+Check `approval_actions` on the target card. Permission and readiness are separate checks. If an approval preview returns `gate_checked: false`, the readiness check was unavailable. An `approval_forbidden` result indicates a permissions issue, while `approval_refused` indicates a failed approval requirement. In a bulk creation result, `approval_downgraded` counts rows created as drafts instead of approved. A refused creation does not count as a downgrade.
+
+For `save_ppm_work_packages` and `save_ppm_tasks`, use `external_url` for the link and `external_ref` for its label. Clearing the URL clears the label. A milestone can contain tasks but cannot contain child work packages.
+
 ### Write-tool guardrails
 
 Defense in depth on top of dry-run, so an LLM mishap can't cause mass damage:
@@ -535,10 +610,10 @@ Defense in depth on top of dry-run, so an LLM mishap can't cause mass damage:
 - **Per-call size caps.** The MCP write tools enforce a much smaller cap than the underlying Excel-importer endpoints: 200 rows for `create_cards_bulk`, 500 ops for `upsert_relations_bulk`, 200 rows for each PPM write tool. Big enough for any realistic single artifact upload, small enough that a dry-run preview is still scannable.
 - **No relation deletion by default.** `upsert_relations_bulk` refuses `action: "delete"` ops — to remove relations, use the web UI where the action is captured under the user's identity. Operators can opt in by setting `MCP_ALLOW_RELATION_DELETE=true`.
 - **No destructive extension operations by default.** `call_extension_write` refuses the operations an extension marks destructive. Operators can opt in by setting `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`.
-- **Kill switch.** `MCP_WRITES_ENABLED=false` turns off all 39 write tools and the extension operations that use `POST`, including those declared as reads, without redeploying code. The 51 read tools and the other read operations keep working.
+- **Kill switch.** `MCP_WRITES_ENABLED=false` turns off all 39 write tools and the extension operations that use `POST`, including those declared as reads, without redeploying code. The 55 read tools and the other read operations keep working.
 - **Logo fetching is allowlisted.** The built-in icon packs cannot cover every product a customer runs, and an assistant is often sandboxed with no route to the web, so `set_card_logos` accepts an `image_url` and the MCP server fetches it. Only `https`, only the hosts in `MCP_LOGO_FETCH_HOSTS`, only a public address, at most two redirects (each re-checked), at most 1 MB read as a stream, and the bytes must carry a real PNG/JPEG/WebP/GIF signature. The fetch happens at the MCP edge, never in the backend, and the image is then uploaded through the ordinary route — so a URL chosen by an LLM never reaches the process holding the database. `MCP_LOGO_FETCH_ENABLED=false` switches it off.
 - **Audit origin tag.** Every backend request from the MCP server carries an `X-Turbo-EA-Origin: mcp` header. Events emitted from those requests are tagged `origin: "mcp"` in the audit-log payload, so admins can filter MCP-driven writes out of the timeline distinct from web-UI actions.
-- **Mutation batches.** Every MCP write call — the preview as well as the commit — is one mutation batch in the audit log, opened before anything is written; every event emitted during the call is stamped with the batch id, and every write tool returns that `batch_id`. Admins (or the `get_change_history` tool) can reconstruct the full per-event diff of a commit from one id, and `rollback_batch` can reverse it — including deleting a diagram that `create_diagram` made, unless someone has published it since. A diagram update is reported as not reversible, because the previous canvas is not kept. A comment posted on a decision or a SoAW is not reversible either: it may already have been read, so it is deleted from the discussion instead. Nor are the process-flow steps: `rollback_batch` reports a submission or an approval as not reversible and changes nothing — an approver rejects a pending revision, and a published one is withdrawn, both in the web UI. A draft saved by `import_bpmn` is not reversible because it records no event; it is deleted from the Drafts sub-tab. Step links set by `link_process_flow_elements` record no event either; set them again to change them. Nor do PPM rows: what the PPM tools save is not reversible with `rollback_batch`; save the old values again, or delete a row in the web app. The PPM tools also refuse every call while the PPM module is switched off. Tags put on or taken off cards by `set_card_tags` are reversed like any other card change, but the tag groups and tags `create_tag_groups` makes are admin records, not card changes: delete them in **Admin → Tags**. A call to an extension with `call_extension_write` is not reversible either: the extension keeps its records in its own tables, so undo it in the extension. Commits above `MCP_BATCH_CONFIRMATION_THRESHOLD` rows must pass back the one-shot `confirm_token` the prior dry-run returned. The backend checks it when the commit's batch opens, before anything is written: it must come from a dry-run of the same tool by the same user less than 15 minutes earlier, and it authorises a single commit. A `start_ai_translation` token is also bound to the language, `mode` and `include_manual` of its preview, so a preview of one language cannot start a job on another. Every bulk write tool follows this preview → confirm cycle: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, and `start_ai_translation` (counted in the strings the job would send). `submit_translations` is the one exception: its batch is recorded like any other, but it needs no token, whatever its size.
+- **Mutation batches.** Every MCP write call — the preview as well as the commit — is one mutation batch in the audit log, opened before anything is written; every event emitted during the call is stamped with the batch id, and every write tool returns that `batch_id`. Admins (or the `get_change_history` tool) can reconstruct the full per-event diff of a commit from one id, and `rollback_batch` can reverse it — including deleting a diagram that `create_diagram` made, unless someone has published it since. The batch cannot reverse a diagram update. For an existing Draw.io drawing, restore an earlier canvas separately from its [version history](../guide/diagrams.md#version-history). A comment posted on a decision or a SoAW is not reversible either: it may already have been read, so it is deleted from the discussion instead. Nor are the process-flow steps: `rollback_batch` reports a submission or an approval as not reversible and changes nothing — an approver rejects a pending revision, and a published one is withdrawn, both in the web UI. A draft saved by `import_bpmn` is not reversible because it records no event; it is deleted from the Drafts sub-tab. Step links set by `link_process_flow_elements` record no event either; set them again to change them. Nor do PPM rows: what the PPM tools save is not reversible with `rollback_batch`; save the old values again, or delete a row in the web app. The PPM tools also refuse every call while the PPM module is switched off. Tags put on or taken off cards by `set_card_tags` are reversed like any other card change, but the tag groups and tags `create_tag_groups` makes are admin records, not card changes: delete them in **Admin → Tags**. A call to an extension with `call_extension_write` is not reversible either: the extension keeps its records in its own tables, so undo it in the extension. Commits above `MCP_BATCH_CONFIRMATION_THRESHOLD` rows must pass back the one-shot `confirm_token` the prior dry-run returned. The backend checks it when the commit's batch opens, before anything is written: it must come from a dry-run of the same tool by the same user less than 15 minutes earlier, and it authorises a single commit. A `start_ai_translation` token is also bound to the language, `mode` and `include_manual` of its preview, so a preview of one language cannot start a job on another. Every bulk write tool follows this preview → confirm cycle: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, and `start_ai_translation` (counted in the strings the job would send). `submit_translations` is the one exception: its batch is recorded like any other, but it needs no token, whatever its size.
 - **No hard delete.** The toolset deliberately omits permanent card deletion. `archive_cards` and `update_cards_bulk` *are* exposed, but archiving is a recoverable soft-delete (30-day restore window) and both are destructiveness-annotated and dry-run-gated. Adding any tool that performs an irreversible mutation (hard delete, force-purge) would require an explicit design review.
 
 The guardrail environment variables on the MCP container:
@@ -594,9 +669,9 @@ Data access through MCP — read or write — follows the same RBAC model as the
 - **SSO-delegated authentication**: Users authenticate via their corporate SSO provider. The MCP server never sees or stores passwords.
 - **OAuth 2.1 with PKCE**: The authentication flow uses Proof Key for Code Exchange (S256) to prevent authorization code interception.
 - **Per-user RBAC**: Every MCP query — read or write — runs with the authenticated user's permissions. No shared service accounts.
-- **Dry-run by default on writes**: Write tools default to a validate-and-rollback preview. The AI tool must explicitly call again with `dry_run=false` before anything is persisted, and every change is audited under the user's identity.
+- **Dry-run by default on writes**: Except for `submit_translations`, write tools start with a preview. Confirm a previewed write with `dry_run=false`. The audit log records changes under the user’s identity.
 - **Every record says it came through MCP**: every card, diagram, risk, decision, SoAW, comment and BPM flow version an agent creates carries `created_via: mcp` next to the person who ran the agent, and an agent's later edit sets `updated_via: mcp`. The web interface shows it as an **MCP** chip on the record, and the Inventory's **Origin** filter lists everything an agent created.
-- **No file parsing in MCP**: The MCP server itself does not accept PDFs, Excel files, images or other binary artifacts. The calling AI tool parses them in its own context and sends structured rows. This keeps the attack surface narrow and avoids exposing the server to malformed binary input.
+- **File handling.** Write tools accept structured data from the assistant. For authorized reads of stored attachments, the MCP worker extracts text under time and memory limits. See [Reading uploaded files](#reading-uploaded-files).
 - **Token rotation**: Access tokens expire after 1 hour and are renewed automatically. The refresh token is replaced on every renewal; if a replaced refresh token is presented again — the sign of a copied token — the connection ends at once and the event is recorded in the Security & admin log. Authorization codes are single-use and expire after 10 minutes.
 - **No tokens in the database**: The backend stores one row per connection with a renewal counter, never a token or a hash of one. A refresh token is only accepted through this instance's own MCP server.
 - **Revocable connections**: An admin can end any connection from the [Active connections](#active-connections) table; a disabled or expired account cannot renew its connections, and its access tokens stop working at once.

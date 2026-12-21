@@ -533,11 +533,14 @@ Three more checks run without you asking:
 
 ## Reading the Results of a Manual Run
 
-Running a calculation from the list evaluates it for every card of the target type and reports
-what happened, not just how many cards it touched. Only **active** calculations run: the
-**Recalculate** button is unavailable on the row of an inactive one, and a run on a card type
-that has no active calculation says that nothing was recalculated instead of reporting a
-result. **View details** on the result banner opens the breakdown:
+A manual run evaluates active calculations on the cards available to you. An inactive
+calculation has no **Recalculate** action. If there are no active cards in scope, the
+result tells you that no cards were available. If no formula ran, check whether any
+rules are active and whether their target fields still need filling. A rule that only
+fills empty fields can skip every card when all those fields already have values.
+
+Only cards changed by a formula need a new Data Quality score. Select **View details**
+on the result banner to see the breakdown.
 
 * **One block per calculation**, with the number of cards that computed cleanly and the number
   that failed. Every active calculation on the type runs together, so this is what tells you

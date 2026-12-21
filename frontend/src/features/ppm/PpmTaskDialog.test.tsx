@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +44,8 @@ function task(overrides: Partial<PpmTask> = {}): PpmTask {
     tags: [],
     wbs_id: null,
     comment_count: 0,
+    external_url: null,
+    external_ref: null,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
     ...overrides,
@@ -54,7 +56,7 @@ function renderDialog(
   props: Partial<React.ComponentProps<typeof PpmTaskDialog>> = {},
 ) {
   const onSaved = vi.fn();
-  render(
+  const view = render(
     <PpmTaskDialog
       initiativeId="i1"
       onClose={vi.fn()}
@@ -62,7 +64,7 @@ function renderDialog(
       {...props}
     />,
   );
-  return { onSaved };
+  return { ...view, onSaved };
 }
 
 function descriptionField(): HTMLTextAreaElement {
@@ -170,5 +172,184 @@ describe("PpmTaskDialog description", () => {
       description: "Steps\nand checks",
     });
     expect(patch).not.toHaveBeenCalled();
+  });
+});
+
+describe("PpmTaskDialog external reference", () => {
+  const URL = "https://jira.example.com/browse/PROJ-123";
+  const urlField = () => screen.getByRole("textbox", { name: "External link" });
+  const nameField = () => screen.getByRole("textbox", { name: "Display name" });
+  const saveButton = () => screen.getByRole("button", { name: "Save" });
+
+  it.each([null, URL])("omits untouched reference fields on an unrelated edit, starting with %s", async (storedUrl) => {
+    const user = userEvent.setup();
+    renderDialog({ task: task({ external_url: storedUrl, external_ref: storedUrl ? "REF-1" : null }) });
+    await user.type(screen.getByRole("textbox", { name: /Title/ }), " updated");
+    await user.click(saveButton());
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    const payload = vi.mocked(patch).mock.calls[0][1];
+    expect(payload).not.toHaveProperty("external_url");
+    expect(payload).not.toHaveProperty("external_ref");
+  });
+
+  it("sends only a changed display name and preserves a concurrently changed URL", async () => {
+    const user = userEvent.setup();
+    renderDialog({ task: task({ external_url: URL, external_ref: "REF-1" }) });
+    await user.clear(nameField());
+    await user.type(nameField(), "REF-2");
+    await user.click(saveButton());
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(vi.mocked(patch).mock.calls[0][1]).toHaveProperty("external_ref", "REF-2");
+    expect(vi.mocked(patch).mock.calls[0][1]).not.toHaveProperty("external_url");
+  });
+
+  it("compares against the opening values when live props change", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    const { rerender } = renderDialog({ task: task(), onSaved });
+    rerender(<PpmTaskDialog initiativeId="i1"  task={task({ external_url: URL, external_ref: "REF-1" })} onClose={vi.fn()} onSaved={onSaved} />);
+    await user.type(screen.getByRole("textbox", { name: /Title/ }), " updated");
+    await user.click(saveButton());
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(vi.mocked(patch).mock.calls[0][1]).not.toHaveProperty("external_url");
+    expect(vi.mocked(patch).mock.calls[0][1]).not.toHaveProperty("external_ref");
+  });
+
+  it("sends only a changed URL", async () => {
+    const user = userEvent.setup();
+    renderDialog({ task: task({ external_url: URL, external_ref: "REF-1" }) });
+    await user.type(urlField(), "/updated");
+    await user.click(saveButton());
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(vi.mocked(patch).mock.calls[0][1]).toHaveProperty("external_url", URL + "/updated");
+    expect(vi.mocked(patch).mock.calls[0][1]).not.toHaveProperty("external_ref");
+  });
+
+  it("clears the stored label when removing its URL", async () => {
+    const user = userEvent.setup();
+    renderDialog({ task: task({ external_url: URL, external_ref: "REF-1" }) });
+    await user.clear(urlField());
+    expect(nameField()).toHaveValue("");
+    await user.click(saveButton());
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(vi.mocked(patch).mock.calls[0][1]).toEqual(expect.objectContaining({ external_url: null, external_ref: null }));
+  });
+
+  it("keeps the reference fields disabled for a reader while the link can still open", async () => {
+    renderDialog({ task: task({ external_url: URL, external_ref: "REF-1" }), readOnly: true });
+    expect(urlField()).toBeDisabled();
+    expect(nameField()).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Open in a new tab" })).toHaveAttribute("href", URL);
+    await waitFor(() => expect(get).toHaveBeenCalled());
+  });
+
+  it("shows the stored link and name, with an open button for the link", async () => {
+    renderDialog({ task: task({ external_url: URL, external_ref: "PROJ-123" }) });
+    expect(urlField()).toHaveValue(URL);
+    expect(nameField()).toHaveValue("PROJ-123");
+    const open = screen.getByRole("link", { name: "Open in a new tab" });
+    expect(open).toHaveAttribute("href", URL);
+    expect(open).toHaveAttribute("target", "_blank");
+    expect(open).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("sends the trimmed link and name on save", async () => {
+    const user = userEvent.setup();
+    const { onSaved } = renderDialog({ task: task() });
+    expect(screen.queryByRole("link", { name: "Open in a new tab" })).not.toBeInTheDocument();
+    await user.type(urlField(), `  ${URL} `);
+    await user.type(nameField(), " PROJ-123 ");
+    await user.click(saveButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(patch).toHaveBeenCalledWith(
+      "/ppm/tasks/t1",
+      expect.objectContaining({ external_url: URL, external_ref: "PROJ-123" }),
+    );
+  });
+
+  it("sends null for both when they are cleared", async () => {
+    const user = userEvent.setup();
+    const { onSaved } = renderDialog({
+      task: task({ external_url: URL, external_ref: "PROJ-123" }),
+    });
+    await user.clear(nameField());
+    await user.clear(urlField());
+    await user.click(saveButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(patch).toHaveBeenCalledWith(
+      "/ppm/tasks/t1",
+      expect.objectContaining({ external_url: null, external_ref: null }),
+    );
+  });
+
+  it("creates a task with the reference", async () => {
+    const user = userEvent.setup();
+    const { onSaved } = renderDialog();
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "New");
+    await user.type(urlField(), URL);
+    await user.click(screen.getByRole("button", { name: "Create Task" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(post).toHaveBeenCalledWith(
+      "/ppm/initiatives/i1/tasks",
+      expect.objectContaining({ external_url: URL, external_ref: null }),
+    );
+  });
+
+  it("blocks the save on a link that is not http(s)", async () => {
+    const user = userEvent.setup();
+    renderDialog({ task: task() });
+    await user.type(urlField(), "javascript:alert(1)");
+    expect(
+      await screen.findByText("Enter a web address starting with http:// or https://"),
+    ).toBeInTheDocument();
+    expect(urlField()).toHaveAttribute("aria-invalid", "true");
+    expect(saveButton()).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "Open in a new tab" })).not.toBeInTheDocument();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("blocks the save on a display name without a link", async () => {
+    const user = userEvent.setup();
+    renderDialog({ task: task() });
+    await user.type(nameField(), "PROJ-1");
+    expect(await screen.findByText("A display name needs an external link")).toBeInTheDocument();
+    expect(nameField()).toHaveAttribute("aria-invalid", "true");
+    expect(saveButton()).toBeDisabled();
+    await user.type(urlField(), URL);
+    expect(saveButton()).toBeEnabled();
+  });
+});
+
+describe("PpmTaskDialog Save button", () => {
+  const titleField = () => screen.getByRole("textbox", { name: "Title" });
+
+  it("is disabled while the title is empty or only spaces", async () => {
+    const user = userEvent.setup();
+    renderDialog({ task: task() });
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    await user.clear(titleField());
+    expect(save).toBeDisabled();
+    await user.type(titleField(), "   ");
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(patch).not.toHaveBeenCalled();
+    await user.type(titleField(), "Ship");
+    expect(save).toBeEnabled();
+  });
+
+  it("is disabled while a save is in flight", async () => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    patch.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { onSaved } = renderDialog({ task: task() });
+    const save = screen.getByRole("button", { name: "Save" });
+    await user.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    fireEvent.click(save);
+    expect(patch).toHaveBeenCalledTimes(1);
+    finish({});
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(save).toBeEnabled());
   });
 });

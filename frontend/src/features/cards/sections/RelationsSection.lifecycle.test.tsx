@@ -7,14 +7,16 @@
  *  - the clock that edits the dates is offered only when the type tracks a
  *    lifecycle AND the person may manage relations, and saves a PATCH whose
  *    response is merged into the row;
- *  - ended rows are tucked behind a per-group toggle, and the counts and the
- *    mandatory hint read the relations IN EFFECT — exactly what the backend's
- *    completeness score reads, so the two never disagree.
+ *  - ended rows are tucked behind a per-group toggle, and the counts read the
+ *    relations IN EFFECT; the mandatory hint reads what the backend's
+ *    completeness score reads — a relation that has not ended (in effect or
+ *    planned, #1429), or an ended one once the card itself has reached its
+ *    End of Life — so the two never disagree.
  *
  * Dates sit far in the past (2000) or the future (2999) so the cases hold
  * whatever day the suite runs.
  */
-import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
@@ -382,10 +384,50 @@ describe("ended relations are tucked away", () => {
   });
 });
 
-describe("counts and the mandatory hint read relations in effect", () => {
+describe("counts read relations in effect, the mandatory hint relations not ended", () => {
   const mandatory = { ...usedBy, source_mandatory: true };
+  const ALL_ENDED = "All of these relations have ended — this relation is required.";
 
-  it("flags a required side whose only relations are planned or ended", async () => {
+  it("does not flag a required side whose only relations are planned", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([
+      relation("1", "Finance", { active: FUTURE }),
+      relation("2", "Legal", { plan: PAST }),
+    ]);
+    await openSection();
+    await screen.findByText("Finance");
+    expect(screen.getByText("Legal")).toBeInTheDocument();
+    expect(screen.queryByText(/this relation is required/)).toBeNull();
+  });
+
+  it("flags a required side whose relations have all ended", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([
+      relation("1", "Finance", { endOfLife: PAST }),
+      relation("2", "Legal", { active: PAST, endOfLife: PAST }),
+    ]);
+    await openSection();
+    expect(await screen.findByText(ALL_ENDED)).toBeInTheDocument();
+    // Not the "no relations yet" hint: there are rows, tucked behind the toggle.
+    expect(screen.queryByText("No relations yet — this relation is required.")).toBeNull();
+  });
+
+  it("does not flag a required side whose relations have all ended on a card past its End of Life", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([relation("1", "Finance", { endOfLife: PAST })]);
+    await openSection({ cardLifecycle: { active: PAST, endOfLife: "2001-01-01" } });
+    expect(await screen.findByRole("button", { name: /Show ended \(1\)$/ })).toBeInTheDocument();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
+  });
+
+  it("flags it on a card whose End of Life is still ahead", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([relation("1", "Finance", { endOfLife: PAST })]);
+    await openSection({ cardLifecycle: { active: PAST, endOfLife: FUTURE } });
+    expect(await screen.findByText(ALL_ENDED)).toBeInTheDocument();
+  });
+
+  it("does not flag a required side with one ended and one planned relation", async () => {
     mm.relationTypes = [mandatory];
     mockRows([
       relation("1", "Finance", { active: FUTURE }),
@@ -393,26 +435,22 @@ describe("counts and the mandatory hint read relations in effect", () => {
     ]);
     await openSection();
     await screen.findByText("Finance");
-    expect(
-      screen.getByText("None of these relations is in effect today — this relation is required."),
-    ).toBeInTheDocument();
-    // Not the "no relations yet" hint: there are rows.
-    expect(screen.queryByText("No relations yet — this relation is required.")).toBeNull();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
   });
 
   it("does not flag a required side with a relation in effect", async () => {
     mm.relationTypes = [mandatory];
-    mockRows([relation("1", "Finance"), relation("2", "Legal", { active: FUTURE })]);
+    mockRows([relation("1", "Finance"), relation("2", "Legal", { endOfLife: PAST })]);
     await openSection();
     await screen.findByText("Finance");
-    expect(screen.queryByText(/None of these relations is in effect today/)).toBeNull();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
   });
 
-  it("does not flag an optional side whose relations are all planned", async () => {
-    mockRows([relation("1", "Finance", { active: FUTURE })]);
+  it("does not flag an optional side whose relations have all ended", async () => {
+    mockRows([relation("1", "Finance", { endOfLife: PAST })]);
     await openSection();
-    await screen.findByText("Finance");
-    expect(screen.queryByText(/None of these relations is in effect today/)).toBeNull();
+    expect(await screen.findByRole("button", { name: /ended/i })).toBeInTheDocument();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
   });
 
   it("keeps the plain empty hint for a required side with no relation at all", async () => {
@@ -422,7 +460,88 @@ describe("counts and the mandatory hint read relations in effect", () => {
     expect(
       await screen.findByText("No relations yet — this relation is required."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/None of these relations is in effect today/)).toBeNull();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
+  });
+
+  it.each([
+    ["app-1", "Application", "2030-07-01", false],
+    ["org-1", "Organization", "2030-07-02", true],
+  ] as const)("checks the %s end date independently at UTC midnight", async (fsId, cardTypeKey, endOfLife, missing) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2030-07-01T00:00:00Z"));
+      mm.relationTypes = [{ ...mandatory, target_mandatory: true }];
+      mockRows([relation("1", "Finance", { endOfLife: "2030-07-01" })]);
+      await openSection({ fsId, cardTypeKey, cardLifecycle: { endOfLife } });
+      await screen.findByRole("button", { name: /Show ended \(1\)$/ });
+      expect(!!screen.queryByText(ALL_ENDED)).toBe(missing);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["2030-07-01T08:00:00+02:00", PAST, false],
+    [FUTURE, "2030-07-01T08:00:00+02:00", true],
+    ["2030-07-02T00:05:00+12:00", PAST, true],
+  ] as const)("reads the ISO day of card %s and relation %s", async (cardEnd, linkEnd, missing) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-07-01T00:00:00Z") });
+    try {
+      mm.relationTypes = [mandatory];
+      mockRows([relation("1", "Finance", { endOfLife: linkEnd })]);
+      await openSection({ cardLifecycle: { endOfLife: cardEnd } });
+      await screen.findByText(/Show ended|Finance/);
+      expect(!!screen.queryByText(ALL_ENDED)).toBe(missing);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("updates the hint on an open card at the relation and card UTC end dates", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      vi.setSystemTime(new Date("2030-06-30T23:59:59Z"));
+      mm.relationTypes = [mandatory];
+      mockRows([relation("1", "Finance", { endOfLife: "2030-07-01" })]);
+      await act(async () => {
+        render(
+          <RelationsSection
+            fsId={FS}
+            cardTypeKey="Application"
+            initialExpanded
+            cardLifecycle={{ endOfLife: "2030-07-02" }}
+          />,
+        );
+      });
+      expect(screen.getByText("Finance")).toBeInTheDocument();
+      expect(screen.queryByText(ALL_ENDED)).toBeNull();
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(screen.getByText(ALL_ENDED)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(86_400_000); });
+      expect(screen.queryByText(ALL_ENDED)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("requires a matching side even after the card retires", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([]);
+    await openSection({ cardLifecycle: { endOfLife: PAST } });
+    expect(await screen.findByText(/No relations yet .*this relation is required/)).toBeInTheDocument();
+  });
+
+  it("does not satisfy an incoming requirement with an outgoing row under a shared BO heading", async () => {
+    const key = "relDataObjectToDataObject";
+    mm.relationTypes = [{
+      ...mandatory, key, label: "links", reverse_label: "links",
+      target_type_key: "Application", target_mandatory: true,
+    }];
+    mockRows([{ ...relation("1", "Finance"), type: key }]);
+    await openSection({ existingBoRelationsOnly: true });
+    await screen.findByText("Finance");
+    expect(screen.getAllByText(/^links/)).toHaveLength(1);
+    expect(screen.getByText(/this relation is required/)).toBeInTheDocument();
   });
 
   it("counts only relations in effect in the section header", async () => {

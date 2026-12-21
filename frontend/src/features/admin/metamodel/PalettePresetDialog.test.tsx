@@ -477,3 +477,22 @@ it("blocks every close path during a deferred refresh-only retry",async()=>{
  expect(screen.getByRole("button",{name:i18n.t("common:actions.cancel")})).toBeEnabled();
  expect(api.patch).toHaveBeenCalledOnce();
 });
+
+it("keeps the two palette sources independent and ignores subtype mappings", async () => {
+  const { user } = renderDialog("archimate", [
+    { ...APP, archimate_element: "node" },
+    { ...GOAL, subtypes: [{ key: "one", label: "One", archimate_element: "device" }] },
+  ]);
+  expect(within(changesList()).getByText(ARCHIMATE_LAYER_ACCENT.application)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "4.0" }));
+  expect(within(changesList()).getByText(ARCHIMATE_LAYER_ACCENT.technology)).toBeInTheDocument();
+  expect(screen.getByText(/1 type skipped/)).toBeInTheDocument();
+  expect(api.patch).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: /Apply to 1 type/ }));
+  await waitFor(() =>
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith("/metamodel/types/Application", {
+      color: ARCHIMATE_LAYER_ACCENT.technology,
+      expected_color: APP.color,
+    }),
+  );
+});

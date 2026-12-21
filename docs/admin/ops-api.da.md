@@ -19,7 +19,7 @@ Headere: `X-Ops-Timestamp` (Unix-sekunder, ±5 minutter), `X-Ops-Nonce` (bruges 
 | GET | `/api/v1/ops/info` | Version, antal brugere/kort, databasens tilstand |
 | POST | `/api/v1/ops/rescue-access` | Opretter en **tidsbegrænset** operatør-administratorkonto |
 | DELETE | `/api/v1/ops/rescue-access` | Tilbagekalder straks en nødkonto |
-| GET | `/api/v1/ops/export` | Streamer eksportpakken for arbejdsområdet uden hemmeligheder |
+| GET | `/api/v1/ops/export` | Streamer eksportpakken for arbejdsområdet (uden hemmeligheder og forbindelsesindstillinger) |
 
 ## Nødadgang — garantier for gennemsigtighed
 

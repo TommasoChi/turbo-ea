@@ -777,7 +777,7 @@ BPM_ADMIN_PERMISSIONS: dict[str, bool] = {
     "inventory.archive": True,
     "inventory.delete": False,
     "inventory.export": True,
-    "inventory.approval_status": True,
+    "inventory.approval_status": False,
     "inventory.bulk_edit": True,
     "relations.view": True,
     "relations.manage": True,
@@ -873,7 +873,7 @@ MEMBER_PERMISSIONS: dict[str, bool] = {
     "inventory.archive": True,
     "inventory.delete": False,
     "inventory.export": True,
-    "inventory.approval_status": True,
+    "inventory.approval_status": False,
     "inventory.bulk_edit": True,
     "relations.view": True,
     "relations.manage": True,
@@ -1110,7 +1110,7 @@ PROCESS_OWNER_CARD_PERMISSIONS: dict[str, bool] = {
     "card.edit_costs": True,
     "card.archive": False,
     "card.delete": False,
-    "card.approval_status": True,
+    "card.approval_status": False,
     "card.manage_stakeholders": True,
     "card.manage_relations": True,
     "card.manage_documents": True,
@@ -1134,7 +1134,7 @@ TECH_APP_OWNER_CARD_PERMISSIONS: dict[str, bool] = {
     "card.edit_costs": True,
     "card.archive": False,
     "card.delete": False,
-    "card.approval_status": False,
+    "card.approval_status": True,
     "card.manage_stakeholders": False,
     "card.manage_relations": True,
     "card.manage_documents": True,
@@ -1210,6 +1210,26 @@ DEFAULT_CARD_PERMISSIONS_BY_ROLE: dict[str, dict[str, bool]] = {
     "itProjectManager": IT_PROJECT_MANAGER_CARD_PERMISSIONS,
     "costController": COST_CONTROLLER_CARD_PERMISSIONS,
     "businessSponsor": {**OBSERVER_CARD_PERMISSIONS, "card.view_costs": True},
-    "technicalComponentOwner": TECH_APP_OWNER_CARD_PERMISSIONS,
-    "processDesign": TECH_APP_OWNER_CARD_PERMISSIONS,
+    "technicalComponentOwner": TECH_APP_OWNER_CARD_PERMISSIONS.copy(),
+    "processDesign": {**TECH_APP_OWNER_CARD_PERMISSIONS, "card.approval_status": False},
+    "businessOwner": {"card.view": True, "card.approval_status": True},
 }
+
+
+_APPROVAL_TYPE_BY_ROLE = {
+    "technicalApplicationOwner": "Application",
+    "technicalComponentOwner": "ITComponent",
+    "itProjectManager": "Initiative",
+    "businessOwner": "BusinessContext",
+}
+
+
+def default_stakeholder_permissions(
+    type_key: str, role_key: str, *, built_in: bool
+) -> dict[str, bool]:
+    """Only the intended built-in type receives each specialized approval default."""
+    permissions = DEFAULT_CARD_PERMISSIONS_BY_ROLE.get(role_key, {}).copy()
+    approval_type = _APPROVAL_TYPE_BY_ROLE.get(role_key)
+    if approval_type and (not built_in or type_key != approval_type):
+        permissions["card.approval_status"] = False
+    return permissions

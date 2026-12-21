@@ -29,7 +29,7 @@ A two-tab sidebar (**Filters** and **Columns**) sits on the left of the grid:
 - **Pending password setup only** — quick toggle for finding invited users who haven't completed onboarding yet.
 - **Columns** tab — show/hide individual columns.
 
-Filter state, visible columns, the sidebar width and its collapsed state are persisted **per user** in `localStorage` under the `turboea_usersAdmin` key — they survive logouts and page reloads.
+Filter state, visible columns, column widths, the sidebar width and its collapsed state are persisted **per user** in `localStorage` under the `turboea_usersAdmin` key — they survive logouts and page reloads. **Reset** → **Reset widths** in the **Columns** tab returns every column to its default width, and a cell whose text is cut off shows all of it when you hover it.
 
 #### Creating a User
 
@@ -118,7 +118,7 @@ The **Roles** tab allows managing application-level roles. Each role defines a s
 | **Admin** | Full access to all features and administration |
 | **BPM Admin** | Full BPM permissions plus inventory access, no admin settings |
 | **Member** | Create, edit, and manage cards, relations, and comments. Cannot manage stakeholders. No admin access |
-| **Viewer** | Read-only access across all areas |
+| **Viewer** | Default system role for ordinary users. It cannot be archived or deleted. Assignments on individual cards can grant specific actions, including approval. |
 | **PPM Manager** | The Viewer's read-only rights plus `ppm.manage`. The profile of Project Managers and Cost Controllers: what they may do on a card comes from their stakeholder role on it |
 
 **Member** and **BPM Admin** do not hold `ppm.manage`, `costs.view` or `stakeholders.manage` (Manage stakeholders; they keep `ppm.view`), on new installs and, after the upgrade, on existing ones. Custom roles are not changed. A Project Manager who held a Member role needs the **PPM Manager** role to keep managing initiatives, and a user who needs the cost report needs `costs.view` or a stakeholder role that shows costs. Only roles that still hold `stakeholders.manage` (Admin, and custom roles you grant it to) can assign stakeholders, the Cost Controller included; a stakeholder role with **card.manage_stakeholders** does so on its own cards. No default role holds `costs.edit`; cost editing comes from a stakeholder role with **card.edit_costs** (see [Metamodel](metamodel.md#stakeholder-roles)).

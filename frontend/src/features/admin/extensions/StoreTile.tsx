@@ -52,12 +52,8 @@ interface Props {
 /**
  * The one chip a tile has room for.
  *
- * Ordered by what needs acting on. A trial countdown or a lapsed licence
- * outranks everything; an available update outranks plain "Installed",
- * because it is the one thing on an installed tile the admin can still do —
- * "Installed 1.0.0" on a tile whose button says "Update to 2.0.0" spends the
- * only chip slot restating the version the button is offering to replace.
- * Knowing an extension is installed is the least surprising thing here.
+ * Trial and lapsed entitlements outrank update information. Otherwise an
+ * update names the installed version; its action names the offered version.
  */
 function StateChip({ item }: { item: StoreItem }) {
   const { t } = useTranslation("admin");
@@ -70,7 +66,11 @@ function StateChip({ item }: { item: StoreItem }) {
       <Chip
         size="small"
         color="info"
-        label={t("extensions.store.updateAvailableChip", "Update available")}
+        label={t(
+          "extensions.store.installedUpdateChip",
+          "Installed {{version}} · update available",
+          { version: item.installed_version },
+        )}
       />
     );
   }

@@ -31,12 +31,31 @@ def test_extension_bridge_error_defaults_details_to_an_empty_dict():
     assert err.details == {}
 
 
-def test_sdk_version_is_1_5():
-    # Fork note: SDK_VERSION is pinned at 1.5 (frozen — see CLAUDE.md's SDK
-    # surface section). Upstream has since moved this to 1.16; the new 1.6-1.16
-    # surface (notification channels, batch reads, decisions, surveys, ...) is present
-    # without the constant following it.
-    assert sdk.SDK_VERSION == "1.5"
+def test_extension_compatibility():
+    # The unchanged AREA packages import these alongside the upstream SDK.
+    from app.services.extensions.sdk import (
+        ApplicationCandidate,
+        CardRef,
+        CoreQueryGateway,
+        ExtensionBridgeError,
+        ExtensionRequestContext,
+        ResolvedCard,
+        extension_context,
+    )
+
+    assert sdk.SDK_VERSION == "1.23"
+    assert sdk.sdk_compatible("1.5")
+    assert all(
+        (
+            extension_context,
+            ExtensionRequestContext,
+            ExtensionBridgeError,
+            CardRef,
+            CoreQueryGateway,
+            ApplicationCandidate,
+            ResolvedCard,
+        )
+    )
 
 
 def test_sdk_reexports_route_dependencies_verbatim():
@@ -288,18 +307,9 @@ def test_dependency_subgraph_is_an_immutable_tuple_projection():
 
 
 def test_sdk_minor_newer_truth_table():
-    # Fork note: SDK_VERSION is pinned at 1.5, so "newer" starts at 1.6
-    # (upstream's constant is 1.16 and its own table starts at 1.17).
-    # Newer minor on the same major → warn (still loads).
-    assert sdk.sdk_minor_newer("1.6")
-    assert sdk.sdk_minor_newer("1.16")
-    assert sdk.sdk_minor_newer("1.17")
-    # Same or older minor → no warning.
-    assert not sdk.sdk_minor_newer("1.5")
-    assert not sdk.sdk_minor_newer("1.4")
-    assert not sdk.sdk_minor_newer("1.3")
-    assert not sdk.sdk_minor_newer("1.2")
-    assert not sdk.sdk_minor_newer("1.0")
+    assert sdk.sdk_minor_newer("1.24")
+    for minor in range(24):
+        assert not sdk.sdk_minor_newer(f"1.{minor}")
     # Different major is handled by sdk_compatible, not the minor warning.
     assert not sdk.sdk_minor_newer("2.0")
     # Garbage never warns.

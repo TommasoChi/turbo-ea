@@ -81,6 +81,8 @@ Un **point indicateur de modification** apparaît sur l'en-tête de l'onglet « 
 
 Votre sélection de colonnes, la **disposition des colonnes** (ordre de gauche à droite, largeurs et colonnes épinglées), vos filtres actifs et votre ordre de tri sont **automatiquement conservés** dans votre navigateur. Lorsque vous revenez à la page d'inventaire, votre configuration précédente est restaurée. Les vues enregistrées (signets) conservent également cette disposition complète, de sorte que le passage d'une vue à l'autre restaure exactement les colonnes que vous aviez configurées — et dans la même disposition —, ce qui est important lorsque vous partagez une vue organisée avec des parties prenantes.
 
+Les **largeurs de colonnes** sont mémorisées colonne par colonne. Faites glisser le bord droit d'un en-tête pour élargir ou rétrécir une colonne, ou double-cliquez sur ce bord pour l'ajuster à son contenu ; la largeur est conservée lorsque vous changez de type de fiche, affichez ou masquez des colonnes, activez le mode d'édition de la grille, réorganisez ou figez des colonnes, et lorsque vous revenez plus tard. Une vue enregistrée ne stocke que les largeurs que son auteur a modifiées par rapport à la largeur par défaut d'une colonne : son ouverture les applique et laisse toutes les autres colonnes à votre propre largeur. Une vue enregistrée avec une version antérieure répertorie la largeur de chaque colonne ; son ouverture n'applique que celles qui diffèrent de la largeur par défaut d'une colonne. **Réinitialiser** → **Réinitialiser les largeurs** dans l'onglet **Colonnes** (disponible dès que vous avez redimensionné une colonne) ramène chaque colonne à sa largeur par défaut.
+
 ### Tableau principal
 
 L'inventaire utilise un tableau de données **AG Grid** avec des fonctionnalités puissantes :
@@ -106,6 +108,7 @@ L'inventaire utilise un tableau de données **AG Grid** avec des fonctionnalité
 - **Sélection multiple** -- Sélectionnez plusieurs lignes pour des opérations en masse
 - **Affichage hiérarchique** -- Les relations parent/enfant sont affichées sous forme de chemins de navigation
 - **Configuration des colonnes** -- Afficher, masquer et réorganiser les colonnes
+- **Voir le texte complet** -- Lorsqu'une colonne est trop étroite pour un nom, un chemin, un alias, une description ou une autre valeur textuelle, survolez la cellule pour en afficher l'intégralité dans une infobulle. Élargissez la colonne si vous en avez besoin à l'écran : sa largeur est mémorisée (voir ci-dessus)
 - **Figer une colonne** -- Survolez l'en-tête d'une colonne et cliquez sur l'icône d'épingle pour figer cette colonne sur le bord gauche, afin qu'elle reste visible lors du défilement horizontal. Cliquez à nouveau sur l'épingle pour la libérer. Chaque colonne porte également cette épingle dans l'onglet **Colonnes** du panneau de filtres, ce qui permet de figer une colonne sans chercher son en-tête. Les colonnes figées sont mémorisées par tableau, et le même contrôle est disponible dans tous les tableaux de Turbo EA (Registre des risques, Décisions, Constats de conformité, Utilisateurs, Ressources, Journal d'audit, Gestion des risques PML).
 - **Réorganiser les colonnes** -- Faites glisser un en-tête de colonne pour la déplacer, ou ouvrez la section **Ordre des colonnes** en haut de l'onglet **Colonnes** et faites glisser une ligne par sa poignée. Cette liste *est* l'ordre du tableau : les deux concordent donc toujours, et les colonnes figées sont regroupées en tête parce qu'elles s'affichent toujours au début — libérez-y l'épingle d'une colonne si vous souhaitez la sortir de ce groupe. La poignée fonctionne aussi au clavier (Espace pour saisir une colonne, flèches pour la déplacer, Espace pour la déposer) et au toucher, l'ordre peut donc être modifié sur un téléphone. Votre ordre de colonnes est mémorisé par tableau, dans tous les tableaux de données de Turbo EA.
 
@@ -145,6 +148,8 @@ Les étiquettes, les relations et le parent proposent chacun un bouton **ajouter
 Lorsque vous choisissez **Ajouter un lien** pour un type de relation qui porte des détails — le sens du flux entre deux applications, la manière dont une organisation utilise une application, les indicateurs créer / lire / mettre à jour / supprimer d'un objet de données —, la boîte de dialogue affiche aussi ces champs. Ce que vous définissez est enregistré sur chaque lien ajouté. Les fiches déjà liées à une cible choisie reçoivent aussi ces détails : relancer **Ajouter un lien** est donc la façon de mettre à jour les détails des liens existants ; un détail laissé vide n'est pas modifié.
 
 Le champ de saisie s'adapte au type de champ : une liste à choix multiples affiche ses options avec des cases à cocher, un champ oui/non une liste Oui / Non, un champ date un sélecteur de date. Laisser la valeur vide — **Aucun** pour un champ oui/non — efface le champ sur toutes les fiches sélectionnées. Les champs calculés par une formule, ainsi que les champs de coût que vous n'êtes pas autorisé à voir ou à modifier, ne sont pas proposés. Dans la grille, les cellules de coût ne sont modifiables que si votre rôle détient la permission **Modifier les coûts**, et une fiche dont vous ne pouvez pas modifier les coûts conserve sa valeur enregistrée ; un rôle de partie prenante qui modifie les coûts sur une fiche le fait depuis la page de la fiche.
+
+Définir le statut sur **Approuvé** applique les mêmes contrôles que pour une fiche individuelle (voir [Ce qui peut bloquer l’approbation](card-details.md#what-can-block-approval)). Seules les fiches que vous êtes autorisé à approuver et qui remplissent les conditions sont approuvées. Pour chaque autre fiche, la boîte de dialogue reste ouverte et indique le blocage : relations ou groupes de tags manquants, champs obligatoires vides ou qualité des données inférieure au minimum du type.
 
 ### Restructurer la hiérarchie { #mass-edit-parent }
 
@@ -313,7 +318,9 @@ La répartition est simple et sans exception : **la feuille de fiches dit quelle
 
 Les fiches sont identifiées par leur **nom** lorsqu'il est unique dans son type, sinon par leur **`parent_path`** complet. Une cellule de relation peut écrire `NexaCore ERP` directement si une seule Application porte ce nom ; en cas d'homonymie, on utilise `Sales / Customer Mgmt / CRM`.
 
-L’import compare le fichier à l’ensemble de l’inventaire, et non à ce qu’affiche la grille ; le filtre, la recherche ou la vue de la grille ne change donc pas les fiches détectées comme existantes. Une fiche archivée est rapprochée par son `id` comme toute autre et reste archivée ; l’aperçu avertit lorsque le fichier en modifie une.
+La même priorité s’applique aux mises à jour : les lignes avec un UUID dans la colonne `id` mettent à jour cette fiche ; les lignes sans `id` sont rapprochées par `(type, parent_path, name)` ; les lignes sans correspondance créent de nouvelles fiches.
+
+Les filtres de grille, la recherche et les vues enregistrées ne modifient pas la correspondance à l’import. Si un identifiant de fiche ou un parent explicite désigne une fiche à laquelle vous n’avez pas accès, tout l’import Excel s’arrête avant l’enregistrement de la moindre ligne. Une fiche archivée est rapprochée par son `id` et reste archivée ; l’aperçu signale toute modification.
 
 #### Unicité des fiches sœurs
 
@@ -383,3 +390,11 @@ Cliquez sur **Exporter**. Le filtre courant détermine le contenu : avec un filt
 Vous pouvez aussi choisir **Exporter la vue actuelle** dans le menu Exporter — un instantané plat sur une seule feuille qui reflète ce qui est affiché (uniquement les colonnes visibles, dans leur ordre actuel, pour les lignes filtrées). Il est destiné au partage et **ne convient pas à la réimportation**. Si les colonnes de relations sont encore en cours de chargement, l'export les attend : elles ne peuvent donc jamais être vides.
 
 Une cellule Excel contient au maximum 32 767 caractères. Lorsqu'une valeur est plus longue — une description très longue, ou une fiche avec environ un millier de relations d'un même type —, l'export s'arrête et nomme la fiche et la colonne au lieu d'écrire un fichier corrompu.
+
+### Conseils pour l’aller-retour
+
+- Modifiez le classeur dans Excel, enregistrez-le en `.xlsx`, puis réimportez-le. Les fiches sont rapprochées par `(type, parent_path, name)` même sans colonne `id`.
+- Renommer une fiche rompt la correspondance par nom. Conservez la colonne `id` renseignée si vous prévoyez de renommer et réimporter dans le même classeur.
+- Les nouvelles fiches qui se référencent (parent-enfant ou source-cible d’une relation) fonctionnent dans tout ordre : le serveur effectue un tri topologique avant application.
+- **Seuls `name` et `type` sont nécessaires pour créer une fiche.** Les champs obligatoires du métamodèle, y compris pour Provider et les autres types, ne bloquent pas l’import : la fiche est créée et les champs manquants influent sur sa qualité des données au lieu d’entraîner une omission silencieuse.
+- **Un `/` dans la colonne `name` propre à une fiche ne nécessite pas d’échappement.** L’échappement (`\/` pour une barre oblique, `\\` pour une barre inverse) n’est nécessaire que pour référencer cette fiche dans `parent_path`, `rel:<key>`, `source_ref` ou `target_ref`, où `/` sépare les chemins. Même là, un `/` non échappé fait partie du nom si aucune fiche ne correspond au chemin indiqué.

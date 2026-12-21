@@ -17,13 +17,19 @@ import {
   HeatmapChart,
   LineChart,
   PieChart,
+  RadarChart,
   SankeyChart,
+  ScatterChart,
   TreemapChart,
 } from "echarts/charts";
 import {
   AriaComponent,
+  GeoComponent,
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
+  RadarComponent,
+  CalendarComponent,
   TooltipComponent,
   VisualMapComponent,
 } from "echarts/components";
@@ -32,22 +38,40 @@ import type { DashboardChartKind, DashboardQueryRow } from "@/types";
 import { CHART_KINDS, VALUE_LABEL_KINDS } from "../widgets/chartConfig";
 import { buildOption, type BuildContext } from "./buildOption";
 import { buildEChartsChrome } from "@/components/charts/echartsTheme";
+import { WORLD_MAP } from "@/components/charts/worldMap";
 
 echarts.use([
   BarChart,
   LineChart,
   PieChart,
+  RadarChart,
   GaugeChart,
   HeatmapChart,
   TreemapChart,
   SankeyChart,
+  ScatterChart,
   GridComponent,
   TooltipComponent,
   LegendComponent,
+  MarkLineComponent,
+  RadarComponent,
+  CalendarComponent,
+  GeoComponent,
   VisualMapComponent,
   AriaComponent,
   SVGRenderer,
 ]);
+
+// A stand-in world: two rectangular "countries", enough for the geo component
+// to lay out and project onto (the real outline is loaded lazily in the app).
+const box = (w: number, s: number, e: number, n: number) => [[[w, s], [e, s], [e, n], [w, n], [w, s]]];
+echarts.registerMap(WORLD_MAP, {
+  type: "FeatureCollection",
+  features: [
+    { type: "Feature", properties: { name: "West" }, geometry: { type: "Polygon", coordinates: box(-170, -50, 0, 80) } },
+    { type: "Feature", properties: { name: "East" }, geometry: { type: "Polygon", coordinates: box(0, -50, 170, 80) } },
+  ],
+} as unknown as Parameters<typeof echarts.registerMap>[1]);
 
 /** Average glyph width at 12 px — the builders' estimate too. */
 const CHAR_WIDTH_12 = 6.6;
@@ -86,9 +110,34 @@ const TARGETS = Array.from({ length: 8 }, (_, i) => longName("Target", i));
 
 function rowsFor(kind: DashboardChartKind): DashboardQueryRow[] {
   switch (kind) {
+    case "calendar":
+      return Array.from({ length: 92 }, (_, i) => ({ key: new Date(Date.UTC(2026, 8, 18 + i)).toLocaleDateString("sv-SE", { timeZone: "UTC" }), value: i % 8 }));
+    case "map":
+      // Places named with the long names: none of them is printed on the map.
+      return CATEGORIES.map((name, i) => ({
+        place: `city:${i}`,
+        name,
+        country: "DE",
+        lat: -40 + i * 9,
+        lng: -150 + i * 25,
+        precision: i % 3 === 0 ? ("country" as const) : ("city" as const),
+        value: 1 + i * 10,
+        count: 1 + (i % 4),
+        cards: [{ id: `card-${i}`, name }],
+      }));
+    case "bubble":
+      // Cards coloured by a dimension: the legend carries the long names.
+      return CATEGORIES.map((card, i) => ({
+        card,
+        x: 5 + ((i * 37) % 90),
+        y: 3 + ((i * 53) % 95),
+        size: 1 + i * 4,
+        color: SERIES[i % SERIES.length],
+      }));
     case "gauge":
       return [{ key: "total", value: 73 }];
     case "heatmap":
+    case "stacked_bar":
     case "stacked_column":
       return CATEGORIES.flatMap((x, xi) => SERIES.map((y, yi) => ({ x, y, value: 1 + ((xi * 7 + yi * 3) % 11) })));
     case "sankey":
@@ -108,6 +157,8 @@ function ctxFor(kind: DashboardChartKind, isRtl: boolean, showValues = false): B
     theme: chrome,
     isRtl,
     showValues,
+    ...(kind === "calendar" ? { weekdayName: (d: number) => longName("Weekday", d), monthName: (m: number) => longName("Month", m) } : {}),
+    ...(kind === "bubble" ? { measures: { x: longName("Measure", 1), y: longName("Measure", 2) } } : {}),
     seriesName: longName("Measure", 0),
     // A printed value can be longer than the axis' own tick label (a share
     // with a decimal and a unit): the plot must keep room for it.
@@ -299,15 +350,21 @@ function overflowing(
   height: number,
   isRtl: boolean,
   showValues = false,
+  rows: DashboardQueryRow[] = rowsFor(kind),
 ): string[] {
   const div = document.createElement("div");
   document.body.appendChild(div);
   chart = echarts.init(div, null, { renderer: "svg", width, height });
-  const option = buildOption(kind, rowsFor(kind), ctxFor(kind, isRtl, showValues)) as Record<string, unknown>;
+  const option = buildOption(kind, rows, ctxFor(kind, isRtl, showValues)) as Record<string, unknown>;
   chart.setOption({ ...option, animation: false });
   const boxes = textBoxes(div);
+  // A map prints no text at all: its places are named in the tooltip only.
+  if (kind === "map") {
+    expect(boxes).toEqual([]);
+    return problemsOf(boxes, width, height);
+  }
   // The guard must see the text it guards: the long names, or the gauge's reading.
-  const drawn = kind === "gauge" ? /^73%$/ : /^(Category|Series|Source|Target) \d/;
+  const drawn = kind === "gauge" ? /^73%$/ : kind === "calendar" ? /^Weekday \d/ : /^(Category|Series|Source|Target) \d/;
   expect(boxes.some((b) => drawn.test(b.text))).toBe(true);
   return problemsOf(boxes, width, height);
 }
@@ -340,6 +397,21 @@ describe("every chart that prints its values keeps them inside the canvas", () =
     // The widest bar's value is drawn, through the widget's formatter, past the bar's end.
     const texts = Array.from(document.querySelectorAll("text")).map((t) => t.textContent);
     expect(texts).toContain("120.0%");
+  });
+});
+
+describe("a map dot explains itself on hover", () => {
+  it("shows the dot's tooltip through the geo it sits on", () => {
+    // ECharts reads a scatter dot's tooltip through its coordinate system's
+    // model too: a geo that turned tooltips off hid every dot's.
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    chart = echarts.init(div, null, { renderer: "svg", width: 600, height: 300 });
+    const option = buildOption("map", rowsFor("map"), ctxFor("map", false)) as Record<string, unknown>;
+    chart.setOption({ ...option, animation: false });
+    chart.dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex: 0 });
+    // The largest place is drawn first: the last of the long names.
+    expect(div.textContent).toContain(`${CATEGORIES[CATEGORIES.length - 1]}, DE`);
   });
 });
 
@@ -388,4 +460,16 @@ describe("the guard itself", () => {
       `no whole entry in a clipped group: ${"x".repeat(40)}`,
     ]);
   });
+});
+
+describe("a radar over two dimensions keeps its text inside the canvas", () => {
+  // One polygon per second-dimension key, with a legend of their long names.
+  const grid = rowsFor("stacked_column");
+  for (const { width, height } of SIZES) {
+    for (const isRtl of [false, true]) {
+      it(`at ${width}×${height}${isRtl ? " (RTL)" : ""}`, () => {
+        expect(overflowing("radar", width, height, isRtl, false, grid)).toEqual([]);
+      });
+    }
+  }
 });

@@ -4,7 +4,11 @@ import re
 import secrets
 import uuid
 from dataclasses import asdict
+from typing import Annotated
+from xml.etree.ElementTree import ParseError
 
+from defusedxml.common import DefusedXmlException
+from defusedxml.ElementTree import fromstring
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
@@ -43,8 +47,15 @@ from app.schemas.archimate_version import (
     resolve_version_query,
 )
 from app.schemas.archimate_view import NativeFullDetailAccess
-from app.schemas.diagrams import DiagramCreate, DiagramUpdate
+from app.schemas.diagrams import (
+    DiagramCreate,
+    DiagramRestoreResult,
+    DiagramUpdate,
+    DiagramVersionDetail,
+    DiagramVersionSummary,
+)
 from app.services import audit_log
+from app.services import diagram_versions as versions
 from app.services.archimate.filtered_view import (
     RESTRICTED_TITLE,
     NativeRead,
@@ -80,6 +91,7 @@ from app.services.archimate.validate import validate_exchange
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.diagram_creation import persist_diagram, publish_diagram_created
 from app.services.diagram_legend import build_public_legend
+from app.services.diagram_version_access import accessible_version
 from app.services.drawio_refs import extract_card_refs
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
@@ -91,6 +103,7 @@ from app.services.public_access import (
     resolve_sso_visitor_email,
     set_access_cookie,
 )
+from app.services.reauthorization import reauthorize_after_lock
 
 router = APIRouter(prefix="/diagrams", tags=["diagrams"])
 
@@ -105,7 +118,7 @@ _extract_card_refs = extract_card_refs
 # the inventory. Without this the "no drill-through" decision would be enforced
 # only by the UI, while the raw XML still handed every visitor the card UUIDs
 # and the relation graph behind the picture.
-_PRIVATE_CELL_ATTRS = (
+_PRIVATE_CELL_ATTRS = {
     "cardId",
     "cardName",
     "cardDetail",
@@ -117,13 +130,17 @@ _PRIVATE_CELL_ATTRS = (
     "cardType",
     "relationId",
     "relationType",
+    "flowDirection",
+    "crudCreate",
+    "crudRead",
+    "crudUpdate",
+    "crudDelete",
     "parentGroupCell",
     "childCellIds",
     "expanded",
-)
-_PRIVATE_ATTR_RE = re.compile(
-    r"\s(?:" + "|".join(_PRIVATE_CELL_ATTRS) + r')="[^"]*"',
-)
+}
+# Consume whole values so attribute-like text inside a label stays visible.
+_CELL_ATTR_RE = re.compile(r"""\s([\w:.-]+)\s*=\s*(?:"[^"<]*"|'[^'<]*')""")
 
 
 def sanitise_public_xml(xml: str | None) -> str:
@@ -140,9 +157,19 @@ def sanitise_public_xml(xml: str | None) -> str:
     all — so the attribute can hold a name the published picture deliberately
     does not show.
     """
-    if not xml:
+    if xml is None or xml == "":
         return ""
-    return _PRIVATE_ATTR_RE.sub("", xml)
+    try:
+        root = fromstring(xml, forbid_dtd=True)
+    except (DefusedXmlException, ParseError, ValueError, TypeError) as exc:
+        raise ValueError("Diagram XML cannot be published") from exc
+    # Encoded pages hide attributes from the sanitiser; never expand them here.
+    for page in root.iter():
+        if page.tag.rsplit("}", 1)[-1] != "diagram":
+            continue
+        if (page.text or "").strip() or any((child.tail or "").strip() for child in page):
+            raise ValueError("Diagram XML cannot be published")
+    return _CELL_ATTR_RE.sub(lambda match: "" if match[1] in _PRIVATE_CELL_ATTRS else match[0], xml)
 
 
 def _public_cookie_path(slug: str) -> str:
@@ -151,13 +178,15 @@ def _public_cookie_path(slug: str) -> str:
 
 async def _load_published_diagram(slug: str, db: AsyncSession) -> Diagram:
     result = await db.execute(
-        select(Diagram).where(
+        select(Diagram)
+        .where(
             Diagram.public_slug == slug,
             Diagram.is_published.is_(True),
             # Defence in depth: an ArchiMate row never serves publicly, even
             # if it arrives published (e.g. via a workspace import).
             Diagram.kind == "drawio",
         )
+        .execution_options(populate_existing=True)
     )
     d = result.scalar_one_or_none()
     if not d:
@@ -194,6 +223,11 @@ DIAGRAM_KINDS = ("drawio", "archimate")
 
 def check_kind_data(kind: str, data: dict | None) -> None:
     """422 unless ``data`` has the shape its ``kind`` stores."""
+    if data is not None and "notation" in data:
+        if kind != "drawio":
+            raise HTTPException(422, "data.notation is only valid for Draw.io diagrams")
+        if data["notation"] not in ("standard", "archimate"):
+            raise HTTPException(422, "data.notation must be 'standard' or 'archimate'")
     is_archimate = isinstance(data, dict) and data.get("format") == ARCHIMATE_FORMAT
     if kind == "archimate":
         xml = data.get("xml") if isinstance(data, dict) else None
@@ -245,9 +279,11 @@ async def _get_card_ids(db: AsyncSession, diagram_id: uuid.UUID) -> list[str]:
     return [str(row[0]) for row in result.all()]
 
 
-async def _readable_card_ids(db: AsyncSession, user: User, card_ids: list[str]) -> list[str]:
+async def _readable_card_ids(
+    db: AsyncSession, user: User, card_ids: list[str], *, fresh: bool = False
+) -> list[str]:
     """``card_ids`` minus the cards hidden from ``user`` (order kept)."""
-    read_scope = await CardReadScope.load(db, user)
+    read_scope = await CardReadScope.load(db, user, fresh=fresh)
     if read_scope.is_unrestricted(mode="module"):
         return card_ids
     ok = {
@@ -683,9 +719,8 @@ async def create_diagram(
     if body.kind != "archimate":
         await PermissionService.require_permission(db, user, "diagrams.manage")
     _check_create_kind(body)
-    if body.viewpoint_key:
-        await require_creation_viewpoint(db, body.viewpoint_key)
     if body.kind == "archimate":
+        await require_creation_viewpoint(db, body.viewpoint_key)
         await require_archimate_permission(db, user, body.viewpoint_key, "manage")
         await require_module(db)
     check_kind_data(body.kind, body.data)
@@ -719,6 +754,8 @@ async def create_diagram(
             and "archimate_version" in body.data
         )
     )
+    if body.kind != "archimate" and body.viewpoint_key is not None:
+        raise HTTPException(422, "viewpoint_key is only valid for archimate diagrams")
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:
@@ -812,23 +849,27 @@ async def list_viewpoints_for_tab(
     resolve_version_query(versions, misplaced=await has_body_version(http_request))
     vp_result = await db.execute(
         select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
         .where(ArchimateViewpoint.is_hidden == False)  # noqa: E712
         .order_by(ArchimateViewpoint.sort_order)
     )
     viewpoints = vp_result.scalars().all()
 
     layer_rows = await db.execute(
-        select(ArchimateViewpointObject.viewpoint_key, EnterpriseObject.layer).join(
-            EnterpriseObject,
-            EnterpriseObject.key == ArchimateViewpointObject.enterprise_object_key,
-        )
+        select(ArchimateViewpointObject.viewpoint_key, EnterpriseObject.layer)
+        .where(ArchimateViewpointObject.archimate_version == "3.2")
+        .join(EnterpriseObject)
     )
     layers_by_viewpoint: dict[str, set[str]] = {}
     for viewpoint_key, layer in layer_rows.all():
         if layer is not None:
             layers_by_viewpoint.setdefault(viewpoint_key, set()).add(layer)
 
-    examples_result = await db.execute(select(ArchimateViewpointExample))
+    examples_result = await db.execute(
+        select(ArchimateViewpointExample).where(
+            ArchimateViewpointExample.archimate_version == "3.2"
+        )
+    )
     examples_by_viewpoint: dict[str, list[dict]] = {}
     for e in examples_result.scalars().all():
         examples_by_viewpoint.setdefault(e.viewpoint_key, []).append(
@@ -882,7 +923,9 @@ async def suggested_cards_for_viewpoint_tab(
         raise HTTPException(400, f"Unknown tab {tab!r}")
 
     vp_result = await db.execute(
-        select(ArchimateViewpoint.key).where(ArchimateViewpoint.key == viewpoint_key)
+        select(ArchimateViewpoint.key)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .where(ArchimateViewpoint.key == viewpoint_key)
     )
     if not vp_result.scalar_one_or_none():
         raise HTTPException(404, "Viewpoint not found")
@@ -891,51 +934,45 @@ async def suggested_cards_for_viewpoint_tab(
     card_type_keys: list[str] = []
     if tab is not None:
         override_result = await db.execute(
-            select(ArchimateViewpointTabCard.card_type_key).where(
+            select(ArchimateViewpointTabCard.card_type_key)
+            .where(ArchimateViewpointTabCard.archimate_version == "3.2")
+            .where(
                 ArchimateViewpointTabCard.viewpoint_key == viewpoint_key,
                 ArchimateViewpointTabCard.tab_key == tab,
             )
         )
         card_type_keys = list(override_result.scalars().all())
 
-    if not card_type_keys:
-        fallback_result = await db.execute(
-            select(EnterpriseObjectCardMapping.card_type_key)
-            .join(
-                ArchimateViewpointObject,
-                ArchimateViewpointObject.enterprise_object_key
-                == EnterpriseObjectCardMapping.enterprise_object_key,
-            )
-            .where(ArchimateViewpointObject.viewpoint_key == viewpoint_key)
-            .distinct()
-        )
-        card_type_keys = list(fallback_result.scalars().all())
-
-    if not card_type_keys:
-        return []
-
-    eo_result = await db.execute(
+    # Both override and fallback resolve through the same profile and key.
+    pairs = (
         select(
             EnterpriseObjectCardMapping.card_type_key,
             EnterpriseObjectCardMapping.enterprise_object_key,
         )
+        .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
         .join(
             ArchimateViewpointObject,
-            ArchimateViewpointObject.enterprise_object_key
-            == EnterpriseObjectCardMapping.enterprise_object_key,
+            (
+                ArchimateViewpointObject.archimate_version
+                == EnterpriseObjectCardMapping.archimate_version
+            )
+            & (
+                ArchimateViewpointObject.enterprise_object_key
+                == EnterpriseObjectCardMapping.enterprise_object_key
+            ),
         )
-        .where(
-            ArchimateViewpointObject.viewpoint_key == viewpoint_key,
-            EnterpriseObjectCardMapping.card_type_key.in_(card_type_keys),
-        )
+        .where(ArchimateViewpointObject.viewpoint_key == viewpoint_key)
     )
+    if card_type_keys:
+        pairs = pairs.where(EnterpriseObjectCardMapping.card_type_key.in_(card_type_keys))
+    eo_result = await db.execute(pairs)
     eo_key_by_card_type: dict[str, str] = {}
     for card_type_key, enterprise_object_key in eo_result.all():
         eo_key_by_card_type.setdefault(card_type_key, enterprise_object_key)
 
     return [
         {"card_type_key": k, "enterprise_object_key": eo_key_by_card_type.get(k)}
-        for k in card_type_keys
+        for k in card_type_keys or eo_key_by_card_type
     ]
 
 
@@ -962,7 +999,9 @@ async def get_viewpoint_tab_example(
     except ValueError:
         raise HTTPException(404, "Example not found") from None
     result = await db.execute(
-        select(ArchimateViewpointExample).where(
+        select(ArchimateViewpointExample)
+        .where(ArchimateViewpointExample.archimate_version == "3.2")
+        .where(
             ArchimateViewpointExample.id == example_uuid,
             ArchimateViewpointExample.viewpoint_key == viewpoint_key,
         )
@@ -1037,6 +1076,8 @@ async def diagram_sso_callback(
 
 @router.get("/public/{slug}")
 async def get_public_diagram(
+    slug: str,
+    request: Request,
     d: Diagram = Depends(require_public_diagram),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1049,9 +1090,18 @@ async def get_public_diagram(
     type): labels, colours and counts only, never a card's identity or value —
     see ``build_public_legend``.
     """
+    source_xml = (d.data or {}).get("xml")
+    await db.commit()
+    try:
+        xml = await run_in_threadpool(sanitise_public_xml, source_xml)
+    except ValueError:
+        raise HTTPException(404, "Diagram not found") from None
+    d = await require_public_diagram(slug, request, db)
+    if (d.data or {}).get("xml") != source_xml:
+        raise HTTPException(404, "Diagram not found")
     return {
         "name": d.name,
-        "xml": sanitise_public_xml((d.data or {}).get("xml")),
+        "xml": xml,
         "legend": await build_public_legend(db, d.data, _extract_card_refs(d.data)),
     }
 
@@ -1171,6 +1221,10 @@ async def update_diagram(
         )
         body.require_profile(immutable=True, misplaced=misplaced_version)
     _check_update_kind(d, body)
+    drawio_locked = d.kind == "drawio" and body.data is not None and not body.dry_run
+    if drawio_locked:
+        d = await _drawio_or_404(db, diagram_id, for_write=True)
+        user = await reauthorize_after_lock(db, request, user, "diagrams.manage")
     native_state = None
     if d.kind == "archimate":
         native_id = d.id
@@ -1215,7 +1269,7 @@ async def update_diagram(
     if native_state is not None:
         read_scope, current, wanted = native_state
     elif body.card_ids is not None:
-        read_scope = await CardReadScope.load(db, user)
+        read_scope = await CardReadScope.load(db, user, fresh=drawio_locked)
         wanted = {uuid.UUID(c) for c in body.card_ids}
         # Only a NEW link to a card the saver cannot see is refused: a link that
         # is already there (hidden from them) is not theirs to re-authorise.
@@ -1227,7 +1281,8 @@ async def update_diagram(
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:
-        old_xml = _xml_of(d.data)
+        old_data, previous_updated_at = d.data, d.updated_at
+        old_xml = _xml_of(old_data)
         new_xml = old_xml
         changes = update_diagram_metadata(d, body)
         if body.data is not None:
@@ -1277,6 +1332,16 @@ async def update_diagram(
         await dry_run_savepoint.rollback()
         return preview
 
+    if xml_changed and d.kind == "drawio":
+        await versions.record_version(
+            db,
+            d,
+            user=user,
+            kind=versions.KIND_SAVE,
+            old_data=old_data,
+            previous_updated_at=previous_updated_at,
+        )
+
     # Never the XML itself in an event: a canvas can be megabytes. A PATCH that
     # changed nothing writes no event — the audit log would say "updated"
     # about a diagram whose row SQLAlchemy never touched.
@@ -1315,7 +1380,9 @@ async def update_diagram(
         return response
     await db.commit()
     await db.refresh(d)
-    linked_card_ids = await _readable_card_ids(db, user, await _get_card_ids(db, d.id))
+    linked_card_ids = await _readable_card_ids(
+        db, user, await _get_card_ids(db, d.id), fresh=drawio_locked
+    )
     return {
         "id": str(d.id),
         "name": d.name,
@@ -1339,6 +1406,105 @@ async def delete_diagram(
     await db.delete(d)
     await event_bus.publish("diagram.deleted", deleted, db=db, card_id=None, user_id=user.id)
     await db.commit()
+
+
+def _uuid_or_404(value: str, what: str) -> uuid.UUID:
+    """A path id as a UUID; a malformed one is simply not found."""
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise HTTPException(404, f"{what} not found") from None
+
+
+async def _drawio_or_404(db: AsyncSession, diagram_id: str, *, for_write: bool = False) -> Diagram:
+    d = await versions.get_drawio(db, _uuid_or_404(diagram_id, "Diagram"), for_write=for_write)
+    if d is None:
+        raise HTTPException(404, "Diagram not found")
+    return d
+
+
+@router.get("/{diagram_id}/versions", response_model=list[DiagramVersionSummary])
+async def list_diagram_versions(
+    diagram_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+):
+    """The diagram's saved versions, newest first — never their content."""
+    await PermissionService.require_permission(db, user, "diagrams.manage")
+    d = await _drawio_or_404(db, diagram_id)
+    return await versions.list_versions(db, d.id)
+
+
+@router.get("/{diagram_id}/versions/{version_id}", response_model=DiagramVersionDetail)
+async def get_diagram_version(
+    request: Request,
+    diagram_id: str,
+    version_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+):
+    """One version with its ``data`` (every page), for the read-only preview."""
+    if not await PermissionService.has_app_permission(db, user, "diagrams.manage", fresh=True):
+        raise HTTPException(403, "Insufficient permissions")
+    d, v, user = await accessible_version(
+        db,
+        user,
+        _uuid_or_404(diagram_id, "Diagram"),
+        _uuid_or_404(version_id, "Version"),
+        for_write=False,
+        release=db.commit,
+        reauthenticate=lambda: reauthenticate_native(db, request, user),
+    )
+    name = await versions.saver_name(db, v)
+    return {
+        "id": str(v.id),
+        "version_no": v.version_no,
+        "kind": v.kind,
+        "restored_from": v.restored_from,
+        "created_at": v.created_at.isoformat() if v.created_at else None,
+        "saved_by": {"id": str(v.saved_by), "display_name": name} if v.saved_by else None,
+        "saved_via": v.saved_via,
+        "page_count": v.page_count,
+        "xml_chars": v.xml_chars,
+        "notation": versions.notation_of(v.data.get("notation")),
+        "is_current": await versions.is_current(db, v),
+        "data": v.data,
+    }
+
+
+@router.post("/{diagram_id}/versions/{version_id}/restore", response_model=DiagramRestoreResult)
+async def restore_diagram_version(
+    request: Request,
+    diagram_id: str,
+    version_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+):
+    """Put a version's canvas back. The canvas it replaces stays a version, and
+    the restore is recorded as a new one, so a restore can itself be undone."""
+    if not await PermissionService.has_app_permission(db, user, "diagrams.manage", fresh=True):
+        raise HTTPException(403, "Insufficient permissions")
+    d, v, user = await accessible_version(
+        db,
+        user,
+        _uuid_or_404(diagram_id, "Diagram"),
+        _uuid_or_404(version_id, "Version"),
+        for_write=True,
+        release=db.commit,
+        reauthenticate=lambda: reauthenticate_native(db, request, user),
+    )
+    restored = await versions.restore_version(db, d, v, user=user, previous_updated_at=d.updated_at)
+    linked_card_ids = await _readable_card_ids(db, user, await _get_card_ids(db, d.id))
+    result = DiagramRestoreResult(
+        id=d.id,
+        name=d.name,
+        card_ids=[uuid.UUID(cid) for cid in linked_card_ids],
+        created_via=d.created_via,
+        updated_via=d.updated_via,
+        version_no=restored.version_no,
+    )
+    await db.commit()
+    return result
 
 
 # ── publishing ────────────────────────────────────────────────────────────────
@@ -1375,6 +1541,7 @@ def slug_hint(slug: str | None) -> str | None:
 async def publish_diagram(
     diagram_id: str,
     body: DiagramPublishRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1398,6 +1565,20 @@ async def publish_diagram(
     mode = normalise_access_mode(body.access_mode)
     if body.access_mode not in ("public", "sso"):
         raise HTTPException(422, "access_mode must be 'public' or 'sso'")
+
+    source_xml = (d.data or {}).get("xml")
+    diagram_uuid = d.id
+    await db.commit()
+    try:
+        await run_in_threadpool(sanitise_public_xml, source_xml)
+    except ValueError as exc:
+        raise HTTPException(422, "Diagram XML cannot be published") from exc
+    d = await acquire_diagram_lock(db, diagram_uuid)
+    user = await reauthenticate_native(db, request, user)
+    if not await PermissionService.has_app_permission(db, user, "diagrams.publish", fresh=True):
+        raise HTTPException(403, "Insufficient permissions")
+    if d.kind != "drawio" or (d.data or {}).get("xml") != source_xml:
+        raise HTTPException(409, "diagram_changed")
 
     # Mint the slug once and keep it: re-publishing after an unpublish would
     # otherwise silently break every link already pasted into a wiki page.

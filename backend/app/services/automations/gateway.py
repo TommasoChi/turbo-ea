@@ -774,6 +774,8 @@ def _refusal(error: Exception) -> Refused:
             code = str(detail.get("code") or detail.get("error") or f"http_{error.status_code}")
             return Refused(code, str(detail.get("message") or code))
         return Refused(f"http_{error.status_code}", str(detail))
+    if isinstance(error, stakeholder_service.StakeholderWriteError):
+        return Refused(error.code, str(error))
     if isinstance(error, todo_service.TodoError):
         return Refused("invalid", error.message)
     return Refused("invalid", str(error))
@@ -1130,16 +1132,17 @@ async def assign_stakeholder(
         _check_card_type(card.type)
         if card.status == "ARCHIVED":
             raise Refused("archived", f"Card {card_id} is archived")
-        await _active_user(db, user_id, "user id")
-        labels = stakeholder_service.role_labels(
-            await stakeholder_service.roles_for_type(db, card.type)
-        )
-        if role_key not in labels:
-            raise Refused(
-                "invalid",
-                f"Invalid role {role_key!r} for {card.type} (one of: {', '.join(sorted(labels))})",
-            )
         if dry_run:
+            await stakeholder_service.require_eligible_stakeholder_user(db, uid)
+            labels = stakeholder_service.role_labels(
+                await stakeholder_service.roles_for_type(db, card.type)
+            )
+            if role_key not in labels:
+                raise Refused(
+                    "invalid",
+                    f"Invalid role {role_key!r} for {card.type} "
+                    f"(one of: {', '.join(sorted(labels))})",
+                )
             if await stakeholder_service.find_assignment(db, cid, uid, role_key) is None:
                 _record_write(True)
             return StakeholderData(str(cid), str(uid), role_key)

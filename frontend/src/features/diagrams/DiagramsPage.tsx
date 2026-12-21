@@ -44,6 +44,7 @@ import FilteredArchimateView from "@/features/archimate/FilteredArchimateView";
 import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ViewpointTab } from "@/api/diagrams";
 import { hasPermission } from "@/components/RequirePermission";
+import { useDiagramAccess } from "./useDiagramAccess";
 import { ARCHIMATE_STUDIO_LIST } from "@/lib/routePermissions";
 import type { ArchimateViewpoint, Card, DiagramSummary, DiagramGalleryRow, DiagramGroup, FilteredArchimateView as Projection, NativeVersion } from "@/types";
 import CreateDiagramDialog from "./CreateDiagramDialog";
@@ -177,6 +178,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
     allowed_email_domains: string[];
   } | null>(null);
   const { user } = useAuthContext();
+  const { canCreateDrawio, canCreate, canEdit } = useDiagramAccess(user?.permissions);
   const permissionIdentity = JSON.stringify([user?.id, user?.role, user?.impersonated_role, user?.permissions, user?.type_permissions]);
   const permissionIdentityRef = useRef(permissionIdentity);
   permissionIdentityRef.current = permissionIdentity;
@@ -500,15 +502,15 @@ export default function DiagramsPage({ initialLayer }: Props) {
   };
 
   const renderCardMenu = (d: DiagramGalleryRow) => {
-    if (d.native_access === "filtered") return null;
+    if (d.native_access === "filtered" || (!canEdit(d) && !canPublish)) return null;
     return <IconButton
       size="small"
       sx={{
         position: "absolute",
         top: 2,
         right: 2,
-        bgcolor: alpha(theme.palette.common.white, 0.85),
-        "&:hover": { bgcolor: alpha(theme.palette.common.white, 0.95) },
+        bgcolor: alpha(theme.palette.background.paper, 0.85),
+        "&:hover": { bgcolor: alpha(theme.palette.background.paper, 0.95) },
       }}
       onClick={(e) => openMenu(e, d)}
     >
@@ -597,8 +599,8 @@ export default function DiagramsPage({ initialLayer }: Props) {
             position: "absolute",
             top: 2,
             left: 2,
-            bgcolor: alpha(theme.palette.common.white, 0.85),
-            "&:hover": { bgcolor: alpha(theme.palette.common.white, 0.95) },
+            bgcolor: alpha(theme.palette.background.paper, 0.85),
+            "&:hover": { bgcolor: alpha(theme.palette.background.paper, 0.95) },
           }}
         >
           <MaterialSymbol
@@ -661,13 +663,12 @@ export default function DiagramsPage({ initialLayer }: Props) {
       // Non-fatal — the menu simply closes.
     }
   };
-  const renderDialogs = () => (
+  const renderMenu = () => (
     <>
-      {/* Context menu */}
       {menuDiagram && nativeSurfaceVisible(menuDiagram) && <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
         <MenuItem
           onClick={() => {
-            if (currentRow(menuDiagram)) navigate(`/diagrams/${menuDiagram.id}`);
+            if (currentRow(menuDiagram)) openDiagram(menuDiagram);
             setMenuAnchor(null);
           }}
         >
@@ -676,7 +677,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
           </ListItemIcon>
           <ListItemText>{t("gallery.menu.open")}</ListItemText>
         </MenuItem>
-        <MenuItem
+        {canEdit(menuDiagram) && (<MenuItem
           onClick={() => {
             if (menuDiagram) openEdit(menuDiagram);
           }}
@@ -685,8 +686,8 @@ export default function DiagramsPage({ initialLayer }: Props) {
             <MaterialSymbol icon="edit" size={18} />
           </ListItemIcon>
           <ListItemText>{t("gallery.menu.renameEdit")}</ListItemText>
-        </MenuItem>
-        <MenuItem
+        </MenuItem>)}
+        {canCreateDrawio && canEdit(menuDiagram) && (<MenuItem
           onClick={() => {
             if (menuDiagram) openAssign(menuDiagram);
           }}
@@ -695,7 +696,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
             <MaterialSymbol icon="folder" size={18} />
           </ListItemIcon>
           <ListItemText>{t("gallery.menu.addToGroups")}</ListItemText>
-        </MenuItem>
+        </MenuItem>)}
         {canPublish && (
           <MenuItem
             onClick={openShare}
@@ -706,7 +707,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
             <ListItemText>{t("gallery.menu.share")}</ListItemText>
           </MenuItem>
         )}
-        <MenuItem
+        {canEdit(menuDiagram) && (<MenuItem
           onClick={() => {
             if (menuDiagram) openDelete(menuDiagram);
           }}
@@ -716,30 +717,13 @@ export default function DiagramsPage({ initialLayer }: Props) {
             <MaterialSymbol icon="delete" size={18} color={theme.palette.error.main} />
           </ListItemIcon>
           <ListItemText>{t("common:actions.delete")}</ListItemText>
-        </MenuItem>
+        </MenuItem>)}
       </Menu>}
+    </>
+  );
 
-      {shareTarget && nativeSurfaceVisible(shareTarget) && (
-        <ShareDiagramDialog
-          open
-          diagramId={shareTarget.id}
-          diagramName={shareTarget.name}
-          initial={{
-            is_published: shareTarget.is_published,
-            public_slug: shareTarget.public_slug,
-            access_mode: shareTarget.access_mode,
-            allowed_email_domains: shareTarget.allowed_email_domains,
-          }}
-          onClose={() => setShareTarget(null)}
-        />
-      )}
-
-      <CreateDiagramDialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        archimateTab={initialLayer ?? null}
-      />
-
+  const renderGroups = () => (
+    <>
       <ManageGroupsDialog
         open={manageOpen}
         onClose={() => setManageOpen(false)}
@@ -772,6 +756,34 @@ export default function DiagramsPage({ initialLayer }: Props) {
         }}
         onGroupsChanged={() => { if (assignCurrent()) loadGroups(); }}
       />}
+    </>
+  );
+
+  const renderDialogs = () => (
+    <>
+      {renderMenu()}
+      {shareTarget && nativeSurfaceVisible(shareTarget) && (
+        <ShareDiagramDialog
+          open
+          diagramId={shareTarget.id}
+          diagramName={shareTarget.name}
+          initial={{
+            is_published: shareTarget.is_published,
+            public_slug: shareTarget.public_slug,
+            access_mode: shareTarget.access_mode,
+            allowed_email_domains: shareTarget.allowed_email_domains,
+          }}
+          onClose={() => setShareTarget(null)}
+        />
+      )}
+
+      <CreateDiagramDialog
+        open={createOpen && canCreate}
+        onClose={() => setCreateOpen(false)}
+        archimateTab={initialLayer ?? null}
+      />
+
+      {canCreateDrawio && renderGroups()}
 
       {/* Edit Dialog */}
       <Dialog open={viewerId !== null} onClose={closeViewer} maxWidth="lg" fullWidth>
@@ -786,7 +798,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
         <DialogActions><Button onClick={closeViewer}>{t("common:actions.close")}</Button></DialogActions>
       </Dialog>
       {editOpen && editDiagram?.kind === "archimate" && nativeSurfaceVisible(editDiagram) && <NativeDiagramEditDialog key={editDiagram.id} diagramId={editDiagram.id} onClose={() => { setEditOpen(false); setEditDiagram(null); }} onSaved={() => { setEditOpen(false); setEditDiagram(null); loadDiagrams(); }} onInvalidate={() => { loadDiagrams(); }} />}
-      {editDiagram && editDiagram.kind !== "archimate" && nativeSurfaceVisible(editDiagram) && <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
+      {canCreateDrawio && editDiagram && editDiagram.kind !== "archimate" && nativeSurfaceVisible(editDiagram) && <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{t("gallery.editDiagram")}</DialogTitle>
         <DialogContent>
           <TextField
@@ -848,7 +860,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       </Dialog>}
 
       {/* Delete Confirmation */}
-      {deleteDiagram && nativeSurfaceVisible(deleteDiagram) && <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs" fullWidth>
+      {deleteDiagram && canEdit(deleteDiagram) && nativeSurfaceVisible(deleteDiagram) && <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{t("gallery.delete.title")}</DialogTitle>
         <DialogContent>
           <Typography>
@@ -870,6 +882,16 @@ export default function DiagramsPage({ initialLayer }: Props) {
     </>
   );
 
+  const openGroups = () => {
+    setFiltersOpen(false);
+    setManageOpen(true);
+  };
+  const onManageGroups = canCreateDrawio ? openGroups : undefined;
+  const emptyLabel = () => {
+    if (search || scope.kind !== "all" || typeFilter.kind !== "all") return t("gallery.noResults");
+    return t(canCreate ? "gallery.empty" : "gallery.emptyViewer");
+  };
+
   return (
     <Box sx={{ display: "flex", height: "calc(100vh - 64px)", m: { xs: -1.5, sm: -3 } }}>
       {/* Sidebar — temporary Drawer on mobile, inline collapsible rail on desktop */}
@@ -883,10 +905,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
             scope={scope}
             onScopeChange={setScope}
             groups={groups}
-            onManageGroups={() => {
-              setFiltersOpen(false);
-              setManageOpen(true);
-            }}
+            onManageGroups={onManageGroups}
             collapsed={false}
             onToggleCollapse={() => setFiltersOpen(false)}
             width={300}
@@ -903,7 +922,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
           scope={scope}
           onScopeChange={setScope}
           groups={groups}
-          onManageGroups={() => setManageOpen(true)}
+          onManageGroups={onManageGroups}
           collapsed={sidebarCollapsed}
           onToggleCollapse={toggleSidebarCollapse}
           width={sidebarWidth}
@@ -960,22 +979,20 @@ export default function DiagramsPage({ initialLayer }: Props) {
             <MenuItem value="created_at">{t("gallery.sort.created")}</MenuItem>
             <MenuItem value="name">{t("gallery.sort.name")}</MenuItem>
           </Select>
-          <Button
+          {canCreate && (<Button
             variant="contained"
             startIcon={<MaterialSymbol icon="add" size={18} />}
             onClick={() => setCreateOpen(true)}
             sx={{ textTransform: "none" }}
           >
             {t("gallery.newDiagram")}
-          </Button>
+          </Button>)}
         </Box>
 
         {/* Empty state */}
         {visibleDiagrams.length === 0 && (
           <Typography color="text.secondary" sx={{ textAlign: "center", py: 6 }}>
-            {search || scope.kind !== "all" || typeFilter.kind !== "all"
-              ? t("gallery.noResults")
-              : t("gallery.empty")}
+            {emptyLabel()}
           </Typography>
         )}
 

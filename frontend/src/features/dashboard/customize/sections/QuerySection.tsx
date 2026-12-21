@@ -1,17 +1,18 @@
 /**
  * The query of a KPI or a (non-sankey) chart: the card type, what it groups
- * by (and by what next, for a heatmap or stacked columns), and what it
+ * by (and by what next, for a heatmap, stacks or radar), and what it
  * measures — a count, a share of the unfiltered count, or a sum / average of
  * a numeric field or a computed measure (`@relations:`, `@data_quality`).
  * Both menus are grouped under headings (`dimensionGroup`, `measureGroup`).
  */
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import type { CardType, DashboardMetric } from "@/types";
 import { dimensionGroup, measureGroup, secondDimensionOptions } from "../widgetConfigModel";
-import SelectField from "./SelectField";
+import SelectField, { type SelectOption } from "./SelectField";
 import type { DraftProps } from "./types";
 import { useConfigLabels } from "./useConfigLabels";
 
@@ -24,8 +25,16 @@ interface Props extends DraftProps {
   measures: string[];
   /** Show the grouping selects (a chart other than a gauge). */
   grouping: boolean;
-  /** Show the second grouping (heatmap, stacked columns). */
+  /** Show the second grouping (optional for radar). */
   secondGrouping: boolean;
+}
+
+function secondGroupingProps(options: SelectOption[], optional: boolean, t: TFunction<"common">) {
+  if (!optional) return { options, required: true };
+  return {
+    options: [{ value: NONE, label: t("dashboard.config.optionNone") }, ...options],
+    helperText: t("dashboard.config.radarSecondHelp"),
+  };
 }
 
 export default function QuerySection({ draft, setQuery, cardTypes, dimensions, measures, grouping, secondGrouping }: Props) {
@@ -33,6 +42,7 @@ export default function QuerySection({ draft, setQuery, cardTypes, dimensions, m
   const typeLabel = useTypeLabel();
   const labels = useConfigLabels();
   const query = draft.query;
+  const secondOptional = draft.chart === "radar";
   const typeKey = query.card_type ?? null;
   const metric = query.metric ?? "count";
   const needsField = metric === "sum" || metric === "avg";
@@ -69,8 +79,7 @@ export default function QuerySection({ draft, setQuery, cardTypes, dimensions, m
           label={t("dashboard.config.secondDimension")}
           value={query.group_by_2 ?? NONE}
           onChange={(v) => setQuery({ group_by_2: v || null })}
-          options={secondDimensionOptions(dimensions, query.group_by).map(dimensionOption)}
-          required
+          {...secondGroupingProps(secondDimensionOptions(dimensions, query.group_by).map(dimensionOption), secondOptional, t)}
           testId="config-dimension-2"
         />
       )}

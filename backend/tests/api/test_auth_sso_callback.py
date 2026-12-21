@@ -23,7 +23,7 @@ BODY = {"code": "authz-code", "redirect_uri": "http://test/auth/callback"}
 async def env(db):
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
     await create_role(db, key="member", label="Member", permissions=MEMBER_PERMISSIONS)
-    return {}
+    return await create_role(db, key="viewer", label="Viewer", permissions={})
 
 
 def _exchange(monkeypatch, claims: dict, *, provider="microsoft", sso_cfg: dict | None = None):
@@ -45,7 +45,7 @@ async def _user(db, email) -> User | None:
 
 
 class TestProvisioning:
-    async def test_a_new_identity_becomes_a_member_with_a_session(
+    async def test_a_new_identity_becomes_a_viewer_with_a_session(
         self, client, db, env, monkeypatch
     ):
         fake = _exchange(
@@ -64,7 +64,7 @@ class TestProvisioning:
 
         user = await _user(db, "new.person@acme.com")  # lowercased and stripped
         assert user is not None
-        assert user.role == "member" and user.is_active
+        assert user.role == "viewer" and user.is_active
         assert user.auth_provider == "sso" and user.sso_subject_id == "sub-1"
         assert user.display_name == "New Person"
 
@@ -127,6 +127,7 @@ class TestProvisioning:
     ):
         from app.models.sso_invitation import SsoInvitation
 
+        env.is_archived = True
         db.add(SsoInvitation(email="invited@acme.com", role="admin"))
         await db.flush()
         _exchange(monkeypatch, {"oid": "inv-oid", "email": "Invited@acme.com"})
@@ -244,7 +245,6 @@ class TestDirectoryRoleMap:
 
     @pytest.fixture
     async def roles(self, db, env):
-        await create_role(db, key="viewer", label="Viewer", permissions={})
         old = await create_role(db, key="old_role", label="Old", permissions={})
         old.is_archived = True
         await db.flush()
@@ -256,6 +256,19 @@ class TestDirectoryRoleMap:
             provider=provider,
             sso_cfg=ROLE_MAP_CFG if sso_cfg is None else sso_cfg,
         )
+
+    async def test_trusted_mapping_without_viewer(self, client, db, env, monkeypatch):
+        env.is_archived = True
+        await db.flush()
+        self._sign_in(monkeypatch, {"sub": "new", "email": "new@acme.com", "groups": ["ea-admins"]})
+        assert (await client.post(CALLBACK, json=BODY)).status_code == 200
+        assert await stored_role(db, User, "new@acme.com") == "admin"
+        self._sign_in(monkeypatch, {"sub": "new", "email": "new@acme.com"})
+        assert (await client.post(CALLBACK, json=BODY)).status_code == 200
+        assert await stored_role(db, User, "new@acme.com") == "admin"
+        self._sign_in(monkeypatch, {"sub": "other", "email": "other@acme.com"})
+        assert (await client.post(CALLBACK, json=BODY)).status_code == 503
+        assert await _user(db, "other@acme.com") is None
 
     async def test_a_mapped_group_promotes(self, client, db, roles, monkeypatch):
         await _sso_user(db, "p@acme.com", "viewer", "s-1")
@@ -281,11 +294,11 @@ class TestDirectoryRoleMap:
         assert await stored_role(db, User, "p@acme.com") == "viewer"
 
     async def test_no_match_gives_the_default_role(self, client, db, roles, monkeypatch):
-        await _sso_user(db, "p@acme.com", "viewer", "s-1")
+        await _sso_user(db, "p@acme.com", "member", "s-1")
         self._sign_in(monkeypatch, {"sub": "s-1", "email": "p@acme.com", "groups": ["sales"]})
 
         assert (await client.post(CALLBACK, json=BODY)).status_code == 200
-        assert await stored_role(db, User, "p@acme.com") == "member"
+        assert await stored_role(db, User, "p@acme.com") == "viewer"
 
     @pytest.mark.parametrize("groups", ["absent", [], "", ["  "]])
     async def test_an_absent_or_empty_claim_leaves_the_role(
@@ -308,18 +321,18 @@ class TestDirectoryRoleMap:
         assert await stored_role(db, User, "p@acme.com") == "viewer"
 
     async def test_an_undefined_target_gives_the_default_role(self, client, db, roles, monkeypatch):
-        await _sso_user(db, "p@acme.com", "viewer", "s-1")
+        await _sso_user(db, "p@acme.com", "member", "s-1")
         self._sign_in(monkeypatch, {"sub": "s-1", "email": "p@acme.com", "groups": ["EA-Gone"]})
 
         assert (await client.post(CALLBACK, json=BODY)).status_code == 200
-        assert await stored_role(db, User, "p@acme.com") == "member"
+        assert await stored_role(db, User, "p@acme.com") == "viewer"
 
     async def test_an_archived_target_gives_the_default_role(self, client, db, roles, monkeypatch):
-        await _sso_user(db, "p@acme.com", "viewer", "s-1")
+        await _sso_user(db, "p@acme.com", "member", "s-1")
         self._sign_in(monkeypatch, {"sub": "s-1", "email": "p@acme.com", "groups": ["EA-Old"]})
 
         assert (await client.post(CALLBACK, json=BODY)).status_code == 200
-        assert await stored_role(db, User, "p@acme.com") == "member"
+        assert await stored_role(db, User, "p@acme.com") == "viewer"
 
     async def test_without_a_map_the_role_is_never_touched(self, client, db, roles, monkeypatch):
         await _sso_user(db, "p@acme.com", "viewer", "s-1")

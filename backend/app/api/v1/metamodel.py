@@ -23,6 +23,7 @@ from app.core.permissions import (
     validate_type_role_permissions,
 )
 from app.database import get_db
+from app.models.archimate_relation_mapping import ArchimateRelationMapping
 from app.models.archimate_viewpoint import (
     ArchimateViewpoint,
     ArchimateViewpointExample,
@@ -61,6 +62,8 @@ from app.schemas.archimate_version import (
 from app.schemas.lifecycle_stages import LifecycleStagesResponse, LifecycleStagesUpdate
 from app.schemas.metamodel_type import (
     MetamodelDefaultConflict,
+    MetamodelRelationCreateRequest,
+    MetamodelRelationPatchRequest,
     MetamodelTypeConflict,
     MetamodelTypeCreateRequest,
     MetamodelTypePatchRequest,
@@ -82,12 +85,14 @@ from app.services import (
     lifecycle_stages,
     principle_service,
 )
-from app.services.archimate import taxonomy
+from app.services.archimate import mapping_profiles, taxonomy
 from app.services.archimate.archi_native_import import convert_archi_native_to_exchange
 from app.services.archimate.card_type_mapping import get_card_type_mapping
+from app.services.archimate.drawio4 import initial_relation_mapping, load_element_mappings
 from app.services.archimate.ldv_creation import require_module
 from app.services.archimate.ldv_mapping import (
     apply_type_shape_choice,
+    check_shape_default,
     load_ldv_scopes,
     replace_ldv_default,
 )
@@ -102,6 +107,7 @@ from app.services.hierarchy import (
     hierarchy_level_field_def,
 )
 from app.services.permission_service import PermissionService
+from app.services.reauthorization import reauthorize_after_lock
 from app.services.relation_orientation import side_key
 from app.services.seed import (
     DEFAULT_TYPE_COLORS,
@@ -138,6 +144,9 @@ _TYPE_AUDIT_SCALARS = (
     "has_hierarchy",
     "has_successors",
     "allow_card_logo",
+    "approval_requires_fields",
+    "approval_min_data_quality",
+    "archimate_element",
     "sort_order",
     "is_hidden",
 )
@@ -164,6 +173,12 @@ _RELATION_TYPE_AUDIT_SCALARS = (
     "target_visible",
     "target_mandatory",
     "lifecycle_enabled",
+    "archimate_type",
+    "archimate_access",
+    "archimate_reversed",
+    "archimate_relationship",
+    "archimate_inverse",
+    "archimate_access_mode",
 )
 _RELATION_TYPE_AUDIT_JSON = (
     "source_type_key",
@@ -349,7 +364,7 @@ def _type_audit_changes(
                     before["subtypes"],
                     after["subtypes"],
                     noun="subtype",
-                    props=("color", "hidden_fields", "optional_relations"),
+                    props=("color", "hidden_fields", "optional_relations", "archimate_element"),
                 ),
                 _field_labels(after["fields_schema"], before["fields_schema"]),
             ),
@@ -692,7 +707,9 @@ async def _validated_role_permissions(
         raise HTTPException(400, str(exc)) from exc
 
 
-def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> dict:
+def _serialize_type(
+    t: CardType, elements: mapping_profiles.Elements, *, include_role_permissions: bool = True
+) -> dict:
     """Serialise a card type.
 
     ``role_permissions`` is the per-role RBAC matrix of the type — which roles
@@ -711,6 +728,8 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
         "has_hierarchy": t.has_hierarchy,
         "has_successors": t.has_successors,
         "allow_card_logo": t.allow_card_logo,
+        "approval_requires_fields": t.approval_requires_fields,
+        "approval_min_data_quality": t.approval_min_data_quality,
         "subtypes": contribution_guard.flag_protected_subtypes(
             t.subtypes or [], contribution_guard.active_extension_keys()
         ),
@@ -729,13 +748,22 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
         # admin "reset to default color" affordance.
         "default_color": DEFAULT_TYPE_COLORS.get(t.key),
         "archimate_type": t.archimate_type,
+        "archimate_element": elements.get((t.key, None)),
     }
+    out["subtypes"] = [
+        {**sub, "archimate_element": element}
+        if isinstance(sub, dict)
+        and isinstance(sub.get("key"), str)
+        and (element := elements.get((t.key, sub["key"])))
+        else sub
+        for sub in out["subtypes"]
+    ]
     if not include_role_permissions:
         out.pop("role_permissions", None)
     return out
 
 
-def _serialize_relation_type(r: RelationType) -> dict:
+def _serialize_relation_type(r: RelationType, mapping: ArchimateRelationMapping | None) -> dict:
     return {
         "key": r.key,
         "label": r.label,
@@ -756,6 +784,7 @@ def _serialize_relation_type(r: RelationType) -> dict:
         "archimate_type": r.archimate_type,
         "archimate_access": r.archimate_access,
         "archimate_reversed": r.archimate_reversed,
+        **mapping_profiles.relation_values(mapping),
         "lifecycle_enabled": bool(r.lifecycle_enabled),
     }
 
@@ -1065,7 +1094,10 @@ async def list_types(
         q = q.where(CardType.is_hidden == False)  # noqa: E712
     result = await db.execute(q)
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
-    return [_serialize_type(t, include_role_permissions=rbac) for t in result.scalars().all()]
+    elements = await load_element_mappings(db)
+    return [
+        _serialize_type(t, elements, include_role_permissions=rbac) for t in result.scalars().all()
+    ]
 
 
 @router.get("/types/{key}")
@@ -1077,7 +1109,9 @@ async def get_type(
     if not t:
         raise HTTPException(404, "Card type not found")
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
-    return _serialize_type(t, include_role_permissions=rbac)
+    return _serialize_type(
+        t, await load_element_mappings(db, type_key=t.key), include_role_permissions=rbac
+    )
 
 
 @router.put("/types/{key}/lifecycle-stages", response_model=LifecycleStagesResponse)
@@ -1470,7 +1504,7 @@ async def create_type(
     await PermissionService.require_permission(db, user, "admin.metamodel")
     shape_choice = request.archimate_shape_choice
     body = request.model_dump(
-        exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
+        mode="json", exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
     )
     if shape_choice is not None:
         await require_module(db)
@@ -1481,6 +1515,7 @@ async def create_type(
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Type key already exists")
 
+    element_changes = await mapping_profiles.prepare_elements(db, body)
     # Determine next sort_order
     max_order = await db.execute(select(func.max(CardType.sort_order)))
     next_order = (max_order.scalar() or 0) + 1
@@ -1518,6 +1553,8 @@ async def create_type(
         has_hierarchy=body.get("has_hierarchy", False),
         has_successors=body.get("has_successors", False),
         allow_card_logo=body.get("allow_card_logo", False),
+        approval_requires_fields=request.approval_requires_fields,
+        approval_min_data_quality=request.approval_min_data_quality,
         subtypes=_strip_subtype_archimate_type(subtypes),
         hierarchy_labels=body.get("hierarchy_labels", []),
         fields_schema=fields_schema,
@@ -1533,6 +1570,8 @@ async def create_type(
     )
     db.add(t)
     await db.flush()
+    shape_audits = await apply_type_shape_choice(db, user, t, shape_choice) if shape_choice else []
+    await mapping_profiles.save_elements(db, t.key, element_changes)
     # The roles need definition rows, not just the legacy JSONB list: without
     # them they grant nothing and vanish once an admin adds a role (#1437).
     # An empty or malformed list gets the defaults the picker showed for it.
@@ -1554,15 +1593,14 @@ async def create_type(
             "fields": sum(len(s.get("fields") or []) for s in t.fields_schema or []),
         },
     )
-    if shape_choice is not None:
-        for shape_audit in await apply_type_shape_choice(db, user, t, shape_choice):
-            await audit_log.record(db, **shape_audit)
+    for shape_audit in shape_audits:
+        await audit_log.record(db, **shape_audit)
     await db.commit()
     await db.refresh(t)
     # A lookup of this key before it existed cached "no overrides"; drop it so
     # overrides created with the type apply at once, not a TTL later.
     PermissionService.invalidate_type_permission_cache(t.key)
-    return _serialize_type(t)
+    return _serialize_type(t, await load_element_mappings(db, type_key=t.key))
 
 
 def _fields_by_key(schema: list | None, field_key: str) -> list[tuple[str | None, dict]]:
@@ -1616,7 +1654,7 @@ async def update_type(
     shape_choice = request.archimate_shape_choice
     expected_color = request.expected_color
     body = request.model_dump(
-        exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
+        mode="json", exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
     )
     if shape_choice is not None:
         await require_module(db)
@@ -1630,15 +1668,14 @@ async def update_type(
         await db.execute(
             select(AppSettings.id).where(AppSettings.id == "default").with_for_update()
         )
-    query = select(CardType).where(CardType.key == key)
-    if (
-        timeline_fields_edit
-        or shape_choice is not None
-        or expected_color is not None
-        or (key == "Organization" and "role_permissions" in body)
-    ):
-        query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
+    query = (
+        select(CardType)
+        .where(CardType.key == key)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     result = await db.execute(query)
+    user = await reauthorize_after_lock(db, http_request, user, "admin.metamodel")
     t = result.scalar_one_or_none()
     if not t:
         raise HTTPException(404, "Type not found")
@@ -1650,6 +1687,15 @@ async def update_type(
             raise HTTPException(409, "type_color_changed")
         if body["color"].lower() == t.color.lower():
             body["color"] = t.color
+
+    await extension_registry.refresh_from_db(db)
+    elements = await load_element_mappings(db, type_key=key)
+    original = _serialize_type(t, elements)
+    element_changes = await mapping_profiles.prepare_elements(
+        db, body, original, shape_choice, elements
+    )
+    if shape_choice is not None:
+        await check_shape_default(db, t, shape_choice)
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
@@ -1679,12 +1725,13 @@ async def update_type(
 
     audit_fields = _TYPE_AUDIT_SCALARS + _TYPE_AUDIT_JSON
     audit_before = _audit_snapshot(t, audit_fields)
+    audit_before["archimate_element"] = original["archimate_element"]
+    audit_before["subtypes"] = original["subtypes"]
 
     # What an active extension contributed survives the save (stamps, sections,
     # fields, subtypes, the section order) — before anything else reads the
     # body, so neither the cleanup nor anything after it can see a field the
     # body tried to delete, unlock or claim.
-    await extension_registry.refresh_from_db(db)
     _guard_ext_contributions(body, t, contribution_guard.active_extension_keys())
 
     # Protect fields used by PML Timeline before any field cleanup runs.
@@ -1747,6 +1794,8 @@ async def update_type(
         "has_hierarchy",
         "has_successors",
         "allow_card_logo",
+        "approval_requires_fields",
+        "approval_min_data_quality",
         "subtypes",
         "hierarchy_labels",
         "fields_schema",
@@ -1835,7 +1884,13 @@ async def update_type(
                 t.role_permissions, role_keys
             )
 
+    shape_audits = await apply_type_shape_choice(db, user, t, shape_choice) if shape_choice else []
+    await mapping_profiles.save_elements(db, key, element_changes)
+    elements = await load_element_mappings(db, type_key=key)
+    updated = _serialize_type(t, elements)
     audit_after = _audit_snapshot(t, audit_fields)
+    audit_after["archimate_element"] = updated["archimate_element"]
+    audit_after["subtypes"] = updated["subtypes"]
     role_labels = (
         await audit_labels.role_labels(
             db,
@@ -1867,9 +1922,8 @@ async def update_type(
             changes=changes,
             items=items,
         )
-    if shape_choice is not None:
-        for shape_audit in await apply_type_shape_choice(db, user, t, shape_choice):
-            await audit_log.record(db, **shape_audit)
+    for shape_audit in shape_audits:
+        await audit_log.record(db, **shape_audit)
     await db.commit()
     await db.refresh(t)
 
@@ -1885,7 +1939,7 @@ async def update_type(
     if new_signature != old_signature:
         await _recompute_data_quality_for_type(db, key)
 
-    return _serialize_type(t)
+    return _serialize_type(t, elements)
 
 
 async def _recompute_data_quality_for_type(db: AsyncSession, type_key: str) -> None:
@@ -2122,23 +2176,25 @@ async def _ensure_successor_relation_type(db: AsyncSession, card_type_key: str) 
 
     max_order = await db.execute(select(func.max(RelationType.sort_order)))
     next_order = (max_order.scalar() or 0) + 1
-    db.add(
-        RelationType(
-            key=key,
-            label=_SUCCESSOR_LABEL,
-            reverse_label=_SUCCESSOR_REVERSE_LABEL,
-            source_type_key=card_type_key,
-            target_type_key=card_type_key,
-            cardinality="n:m",
-            attributes_schema=[],
-            built_in=False,
-            is_hidden=False,
-            sort_order=next_order,
-            # Deep-copy: assigning the module constant by reference would let an
-            # in-place edit of one row's translations corrupt it process-wide.
-            translations=copy.deepcopy(_SUCCESSOR_TRANSLATIONS),
-        )
+    successor = RelationType(
+        key=key,
+        label=_SUCCESSOR_LABEL,
+        reverse_label=_SUCCESSOR_REVERSE_LABEL,
+        source_type_key=card_type_key,
+        target_type_key=card_type_key,
+        cardinality="n:m",
+        attributes_schema=[],
+        built_in=False,
+        is_hidden=False,
+        sort_order=next_order,
+        # Deep-copy: assigning the module constant by reference would let an
+        # in-place edit of one row's translations corrupt it process-wide.
+        translations=copy.deepcopy(_SUCCESSOR_TRANSLATIONS),
     )
+    db.add(successor)
+    await db.flush()
+    if mapping := initial_relation_mapping(successor):
+        db.add(mapping)
 
 
 @router.get("/relation-types")
@@ -2156,7 +2212,8 @@ async def list_relation_types(
             (RelationType.source_type_key == type_key) | (RelationType.target_type_key == type_key)
         )
     result = await db.execute(q)
-    return [_serialize_relation_type(r) for r in result.scalars().all()]
+    mappings = await mapping_profiles.relation_rows(db)
+    return [_serialize_relation_type(r, mappings.get(r.id)) for r in result.scalars().all()]
 
 
 @router.get("/relation-types/{key}")
@@ -2167,14 +2224,21 @@ async def get_relation_type(
     r = result.scalar_one_or_none()
     if not r:
         raise HTTPException(404, "Relation type not found")
-    return _serialize_relation_type(r)
+    return _serialize_relation_type(r, await mapping_profiles.relation_row(db, r.id))
 
 
 @router.post("/relation-types", status_code=201)
 async def create_relation_type(
-    body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    http_request: Request,
+    request: MetamodelRelationCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    request.require_profile(
+        misplaced=request._version_supplied or bool(collect_version_query(http_request))
+    )
+    body = request.validated_body()
     _validate_archimate(body, relation=True)
     existing = await db.execute(select(RelationType).where(RelationType.key == body.get("key", "")))
     if existing.scalar_one_or_none():
@@ -2217,6 +2281,8 @@ async def create_relation_type(
         lifecycle_enabled=body.get("lifecycle_enabled", False),
     )
     db.add(rt)
+    await db.flush()
+    mapping = mapping_profiles.apply_relation(db, rt, body)
     labels = await audit_labels.card_type_labels(db, (rt.source_type_key, rt.target_type_key))
     await audit_log.record(
         db,
@@ -2232,19 +2298,36 @@ async def create_relation_type(
     )
     await db.commit()
     await db.refresh(rt)
-    return _serialize_relation_type(rt)
+    return _serialize_relation_type(rt, mapping)
 
 
 @router.patch("/relation-types/{key}")
 async def update_relation_type(
-    key: str, body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    key: str,
+    http_request: Request,
+    request: MetamodelRelationPatchRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    request.require_profile(
+        misplaced=request._version_supplied or bool(collect_version_query(http_request))
+    )
+    body = request.validated_body()
     _validate_archimate(body, relation=True)
-    result = await db.execute(select(RelationType).where(RelationType.key == key))
+    result = await db.execute(
+        select(RelationType)
+        .where(RelationType.key == key)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+    user = await reauthorize_after_lock(db, http_request, user, "admin.metamodel")
     r = result.scalar_one_or_none()
     if not r:
         raise HTTPException(404, "Relation type not found")
+
+    mapping = await mapping_profiles.relation_row(db, r.id)
+    original = _serialize_relation_type(r, mapping)
 
     # Allow changing source/target only when no instances exist
     changing_endpoints = (
@@ -2267,7 +2350,7 @@ async def update_relation_type(
                     raise HTTPException(400, f"Type '{body[fk]}' does not exist")
 
     audit_fields = _RELATION_TYPE_AUDIT_SCALARS + _RELATION_TYPE_AUDIT_JSON
-    audit_before = _audit_snapshot(r, audit_fields)
+    audit_before = {field: copy.deepcopy(original[field]) for field in audit_fields}
 
     updatable = [
         "label",
@@ -2290,6 +2373,7 @@ async def update_relation_type(
         "lifecycle_enabled",
     ]
     _validate_lifecycle_enabled(body)
+    mapping = mapping_profiles.apply_relation(db, r, body, mapping, original)
     for field in updatable:
         if field not in body:
             continue
@@ -2309,6 +2393,7 @@ async def update_relation_type(
     _sync_english_verb_translations(r, body)
 
     audit_after = _audit_snapshot(r, audit_fields)
+    audit_after.update(mapping_profiles.relation_values(mapping))
     endpoints_moved = any(
         audit_before[f] != audit_after[f] for f in ("source_type_key", "target_type_key")
     )
@@ -2338,7 +2423,7 @@ async def update_relation_type(
         )
     await db.commit()
     await db.refresh(r)
-    return _serialize_relation_type(r)
+    return _serialize_relation_type(r, mapping)
 
 
 @router.get("/relation-types/{key}/instance-count")
@@ -2438,7 +2523,7 @@ async def restore_relation_type(
     )
     await db.commit()
     await db.refresh(r)
-    return _serialize_relation_type(r)
+    return _serialize_relation_type(r, await mapping_profiles.relation_row(db, r.id))
 
 
 # ── EA Principles ─────────────────────────────────────────────────────
@@ -3044,13 +3129,21 @@ async def list_enterprise_objects(
     metamodel, so there is no ``admin.metamodel`` gate here.
     """
     resolve_version_query(versions, misplaced=await has_body_version(http_request))
-    q = select(EnterpriseObject).order_by(EnterpriseObject.sort_order)
+    q = (
+        select(EnterpriseObject)
+        .where(EnterpriseObject.archimate_version == "3.2")
+        .order_by(EnterpriseObject.sort_order)
+    )
     if not include_hidden:
         q = q.where(EnterpriseObject.is_hidden == False)  # noqa: E712
     result = await db.execute(q)
     objects = result.scalars().all()
 
-    mappings_result = await db.execute(select(EnterpriseObjectCardMapping))
+    mappings_result = await db.execute(
+        select(EnterpriseObjectCardMapping).where(
+            EnterpriseObjectCardMapping.archimate_version == "3.2"
+        )
+    )
     mappings_by_object: dict[str, list[EnterpriseObjectCardMapping]] = {}
     for m in mappings_result.scalars().all():
         mappings_by_object.setdefault(m.enterprise_object_key, []).append(m)
@@ -3080,14 +3173,22 @@ async def create_enterprise_object(
         # Reject even if no row for this standard key exists yet (e.g. a
         # fresh DB that hasn't been seeded) — the key is reserved regardless.
         raise HTTPException(409, "Key collides with a standard ArchiMate element type")
-    existing = await db.execute(select(EnterpriseObject).where(EnterpriseObject.key == key))
+    existing = await db.execute(
+        select(EnterpriseObject)
+        .where(EnterpriseObject.archimate_version == "3.2")
+        .where(EnterpriseObject.key == key)
+    )
     if existing.scalar_one_or_none():
         raise HTTPException(409, "Enterprise object key already exists")
     aspect = body.get("aspect")
     if aspect is not None and aspect not in _VALID_ASPECTS:
         raise HTTPException(422, f"aspect must be one of {sorted(_VALID_ASPECTS)} or null")
 
-    max_order = await db.execute(select(func.max(EnterpriseObject.sort_order)))
+    max_order = await db.execute(
+        select(func.max(EnterpriseObject.sort_order)).where(
+            EnterpriseObject.archimate_version == "3.2"
+        )
+    )
     next_order = (max_order.scalar() or 0) + 1
 
     o = EnterpriseObject(
@@ -3125,7 +3226,11 @@ async def update_enterprise_object(
     versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(EnterpriseObject).where(EnterpriseObject.key == key))
+    result = await db.execute(
+        select(EnterpriseObject)
+        .where(EnterpriseObject.archimate_version == "3.2")
+        .where(EnterpriseObject.key == key)
+    )
     o = result.scalar_one_or_none()
     if not o:
         raise HTTPException(404, "Enterprise object not found")
@@ -3167,9 +3272,9 @@ async def update_enterprise_object(
     await db.commit()
     await db.refresh(o)
     mappings_result = await db.execute(
-        select(EnterpriseObjectCardMapping).where(
-            EnterpriseObjectCardMapping.enterprise_object_key == o.key
-        )
+        select(EnterpriseObjectCardMapping)
+        .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
+        .where(EnterpriseObjectCardMapping.enterprise_object_key == o.key)
     )
     return _serialize_enterprise_object(o, mappings_result.scalars().all())
 
@@ -3180,6 +3285,7 @@ async def update_enterprise_object(
     responses={422: VERSION_ERROR_RESPONSE},
 )
 async def add_card_mapping(
+    http_request: Request,
     key: str,
     command: CardMappingCreate,
     db: AsyncSession = Depends(get_db),
@@ -3188,7 +3294,11 @@ async def add_card_mapping(
 ):
     """Add one card-type (or card-type+subtype) mapping row to an Enterprise Object."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(EnterpriseObject).where(EnterpriseObject.key == key))
+    result = await db.execute(
+        select(EnterpriseObject)
+        .where(EnterpriseObject.archimate_version == "3.2")
+        .where(EnterpriseObject.key == key)
+    )
     if not result.scalar_one_or_none():
         raise HTTPException(404, "Enterprise object not found")
 
@@ -3197,7 +3307,10 @@ async def add_card_mapping(
     card_type_key = body.get("card_type_key")
     if not card_type_key:
         raise HTTPException(400, "card_type_key is required")
-    type_exists = await db.execute(select(CardType.key).where(CardType.key == card_type_key))
+    type_exists = await db.execute(
+        select(CardType.key).where(CardType.key == card_type_key).with_for_update(key_share=True)
+    )
+    user = await reauthorize_after_lock(db, http_request, user, "admin.metamodel")
     if not type_exists.scalar_one_or_none():
         raise HTTPException(400, f"Card type '{card_type_key}' does not exist")
 
@@ -3254,11 +3367,17 @@ async def remove_card_mapping(
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(EnterpriseObjectCardMapping).where(
+        select(EnterpriseObjectCardMapping)
+        .join(CardType)
+        .with_for_update(of=CardType, key_share=True)
+        .execution_options(populate_existing=True)
+        .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
+        .where(
             EnterpriseObjectCardMapping.id == uuid.UUID(mapping_id),
             EnterpriseObjectCardMapping.enterprise_object_key == key,
         )
     )
+    user = await reauthorize_after_lock(db, http_request, user, "admin.metamodel")
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "Card mapping not found")
@@ -3314,7 +3433,9 @@ def _serialize_viewpoint(
 
 async def _viewpoint_examples(db: AsyncSession, key: str) -> list[dict]:
     result = await db.execute(
-        select(ArchimateViewpointExample).where(ArchimateViewpointExample.viewpoint_key == key)
+        select(ArchimateViewpointExample)
+        .where(ArchimateViewpointExample.archimate_version == "3.2")
+        .where(ArchimateViewpointExample.viewpoint_key == key)
     )
     return [_serialize_viewpoint_example(e) for e in result.scalars().all()]
 
@@ -3362,18 +3483,28 @@ async def list_viewpoints(
     ``admin.metamodel`` gate here.
     """
     resolve_version_query(versions, misplaced=await has_body_version(http_request))
-    q = select(ArchimateViewpoint).order_by(ArchimateViewpoint.sort_order)
+    q = (
+        select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .order_by(ArchimateViewpoint.sort_order)
+    )
     if not include_hidden:
         q = q.where(ArchimateViewpoint.is_hidden == False)  # noqa: E712
     result = await db.execute(q)
     viewpoints = result.scalars().all()
 
-    objects_result = await db.execute(select(ArchimateViewpointObject))
+    objects_result = await db.execute(
+        select(ArchimateViewpointObject).where(ArchimateViewpointObject.archimate_version == "3.2")
+    )
     objects_by_viewpoint: dict[str, list[str]] = {}
     for o in objects_result.scalars().all():
         objects_by_viewpoint.setdefault(o.viewpoint_key, []).append(o.enterprise_object_key)
 
-    examples_result = await db.execute(select(ArchimateViewpointExample))
+    examples_result = await db.execute(
+        select(ArchimateViewpointExample).where(
+            ArchimateViewpointExample.archimate_version == "3.2"
+        )
+    )
     examples_by_viewpoint: dict[str, list[dict]] = {}
     for e in examples_result.scalars().all():
         examples_by_viewpoint.setdefault(e.viewpoint_key, []).append(
@@ -3396,15 +3527,19 @@ async def get_viewpoint(
     user: User = Depends(get_current_user),
     versions: tuple[str, ...] = Depends(collect_version_query),
 ):
-    result = await db.execute(select(ArchimateViewpoint).where(ArchimateViewpoint.key == key))
+    result = await db.execute(
+        select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .where(ArchimateViewpoint.key == key)
+    )
     v = result.scalar_one_or_none()
     if not v:
         raise HTTPException(404, "Viewpoint not found")
     resolve_version_query(versions, misplaced=await has_body_version(http_request))
     objects_result = await db.execute(
-        select(ArchimateViewpointObject.enterprise_object_key).where(
-            ArchimateViewpointObject.viewpoint_key == key
-        )
+        select(ArchimateViewpointObject.enterprise_object_key)
+        .where(ArchimateViewpointObject.archimate_version == "3.2")
+        .where(ArchimateViewpointObject.viewpoint_key == key)
     )
     objects = list(objects_result.scalars().all())
     return _serialize_viewpoint(v, objects, await _viewpoint_examples(db, key))
@@ -3436,12 +3571,18 @@ async def create_viewpoint(
     resolve_version_query(versions, misplaced=command._version_supplied)
     body = command.validated_body()
     existing = await db.execute(
-        select(ArchimateViewpoint).where(ArchimateViewpoint.key == body.get("key", ""))
+        select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .where(ArchimateViewpoint.key == body.get("key", ""))
     )
     if existing.scalar_one_or_none():
         raise HTTPException(409, "Viewpoint key already exists")
 
-    max_order = await db.execute(select(func.max(ArchimateViewpoint.sort_order)))
+    max_order = await db.execute(
+        select(func.max(ArchimateViewpoint.sort_order)).where(
+            ArchimateViewpoint.archimate_version == "3.2"
+        )
+    )
     next_order = (max_order.scalar() or 0) + 1
 
     v = ArchimateViewpoint(
@@ -3477,7 +3618,11 @@ async def update_viewpoint(
     versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(ArchimateViewpoint).where(ArchimateViewpoint.key == key))
+    result = await db.execute(
+        select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .where(ArchimateViewpoint.key == key)
+    )
     v = result.scalar_one_or_none()
     if not v:
         raise HTTPException(404, "Viewpoint not found")
@@ -3505,9 +3650,9 @@ async def update_viewpoint(
     await db.commit()
     await db.refresh(v)
     objects_result = await db.execute(
-        select(ArchimateViewpointObject.enterprise_object_key).where(
-            ArchimateViewpointObject.viewpoint_key == v.key
-        )
+        select(ArchimateViewpointObject.enterprise_object_key)
+        .where(ArchimateViewpointObject.archimate_version == "3.2")
+        .where(ArchimateViewpointObject.viewpoint_key == v.key)
     )
     objects = list(objects_result.scalars().all())
     return _serialize_viewpoint(v, objects, await _viewpoint_examples(db, v.key))
@@ -3523,7 +3668,11 @@ async def add_viewpoint_object(
 ):
     """Add one allowed Enterprise Object to a Viewpoint's allowed-objects list."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(ArchimateViewpoint).where(ArchimateViewpoint.key == key))
+    result = await db.execute(
+        select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .where(ArchimateViewpoint.key == key)
+    )
     if not result.scalar_one_or_none():
         raise HTTPException(404, "Viewpoint not found")
 
@@ -3533,7 +3682,9 @@ async def add_viewpoint_object(
     if not enterprise_object_key:
         raise HTTPException(400, "enterprise_object_key is required")
     eo_exists = await db.execute(
-        select(EnterpriseObject.key).where(EnterpriseObject.key == enterprise_object_key)
+        select(EnterpriseObject.key)
+        .where(EnterpriseObject.archimate_version == "3.2")
+        .where(EnterpriseObject.key == enterprise_object_key)
     )
     if not eo_exists.scalar_one_or_none():
         raise HTTPException(400, f"Enterprise object '{enterprise_object_key}' does not exist")
@@ -3576,7 +3727,9 @@ async def remove_viewpoint_object(
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ArchimateViewpointObject).where(
+        select(ArchimateViewpointObject)
+        .where(ArchimateViewpointObject.archimate_version == "3.2")
+        .where(
             ArchimateViewpointObject.viewpoint_key == key,
             ArchimateViewpointObject.enterprise_object_key == enterprise_object_key,
         )
@@ -3606,7 +3759,11 @@ async def delete_viewpoint(
     versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(ArchimateViewpoint).where(ArchimateViewpoint.key == key))
+    result = await db.execute(
+        select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .where(ArchimateViewpoint.key == key)
+    )
     v = result.scalar_one_or_none()
     if not v:
         raise HTTPException(404, "Viewpoint not found")
@@ -3614,7 +3771,9 @@ async def delete_viewpoint(
     resolve_version_query(versions, misplaced=await has_body_version(http_request))
     diagram_count = (
         await db.execute(
-            select(func.count()).select_from(Diagram).where(Diagram.viewpoint_key == key)
+            select(func.count())
+            .select_from(Diagram)
+            .where(Diagram.archimate_version == "3.2", Diagram.viewpoint_key == key)
         )
     ).scalar() or 0
     if diagram_count > 0:
@@ -3644,7 +3803,9 @@ async def delete_viewpoint(
 
     # The bridge tables' FKs have no ON DELETE, so clear them first.
     for model in (ArchimateViewpointObject, ArchimateViewpointExample, ArchimateViewpointTabCard):
-        await db.execute(delete(model).where(model.viewpoint_key == key))
+        await db.execute(
+            delete(model).where(model.archimate_version == "3.2", model.viewpoint_key == key)
+        )
     await db.delete(v)
     await db.commit()
     return {"status": "deleted", "key": key}
@@ -3667,7 +3828,11 @@ async def upload_viewpoint_example(
     own issue list and nothing is saved.
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(ArchimateViewpoint).where(ArchimateViewpoint.key == key))
+    result = await db.execute(
+        select(ArchimateViewpoint)
+        .where(ArchimateViewpoint.archimate_version == "3.2")
+        .where(ArchimateViewpoint.key == key)
+    )
     if not result.scalar_one_or_none():
         raise HTTPException(404, "Viewpoint not found")
 
@@ -3719,7 +3884,9 @@ async def delete_viewpoint_example(
     except ValueError:
         raise HTTPException(404, "Example not found") from None
     result = await db.execute(
-        select(ArchimateViewpointExample).where(
+        select(ArchimateViewpointExample)
+        .where(ArchimateViewpointExample.archimate_version == "3.2")
+        .where(
             ArchimateViewpointExample.id == example_uuid,
             ArchimateViewpointExample.viewpoint_key == key,
         )

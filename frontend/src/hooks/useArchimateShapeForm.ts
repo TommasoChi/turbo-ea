@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invalidateArchimateShapeData } from "@/api/enterpriseObjects";
 import { elementLabel } from "@/features/archimate/engine/elementLabel";
 import { resolveLdvShape } from "@/features/archimate/mapping/resolveLdvShape";
@@ -8,7 +8,6 @@ import type {
   ArchimateElementOption,
   ArchimateLdvScope,
   ArchimateShapeChoice,
-  ArchimateVersion,
   EnterpriseObject,
 } from "@/types";
 import { useAuthContext } from "./AuthContext";
@@ -64,19 +63,52 @@ function draftChoice(
   };
 }
 
-export function useArchimateShapeForm(typeKey: string, subtypeKey: string | null, active: boolean, version: ArchimateVersion = "3.2") {
+function mappingFields(
+  key: string | null,
+  choice: ArchimateShapeChoice | undefined,
+  drawDraft: { original: string | null } | null,
+) {
+  if (!(choice || drawDraft)) return {};
+  const scope = key === null ? "type" : "subtype:" + key;
+  const expected_mappings: Record<string, unknown> = {};
+  if (choice)
+    expected_mappings["3.2"] = {
+      [scope]: { default_mapping_id: choice.expected_default_mapping_id },
+    };
+  if (drawDraft) expected_mappings["4.0"] = { [scope]: { archimate_element: drawDraft.original } };
+  return choice
+    ? { archimate_shape_choice: { ...choice, subtype_key: key }, expected_mappings }
+    : { expected_mappings };
+}
+
+export function useArchimateShapeForm(
+  typeKey: string,
+  subtypeKey: string | null,
+  active: boolean,
+  storedElement: string | null = null,
+) {
   const { user } = useAuthContext();
   const { can } = usePermissions(user);
   const { archimateLoaded, archimateEnabled } = useArchimateEnabled();
-  const visible = archimateLoaded && archimateEnabled && can("admin.metamodel");
-  const enabled = visible && active && version === "3.2";
+  const drawVisible = archimateLoaded && can("admin.metamodel");
+  const drawEnabled = drawVisible && active;
+  const visible = drawVisible && archimateEnabled;
+  const enabled = visible && active;
   const registry = useEnterpriseObjectRegistry(enabled);
   const mapping = useArchimateLdvScopes(enabled);
   const identity = authReadScope(user);
-  const session = JSON.stringify([identity, typeKey, subtypeKey, enabled]);
+  const session = JSON.stringify([identity, typeKey, subtypeKey, enabled, drawEnabled]);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [draw, setDraw] = useState<{
+    session: string;
+    original: string | null;
+    value: string | null;
+  } | null>(null);
+  const drawDraft = draw?.session === session ? draw : null;
+  const field = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setDraft((current) => (current?.session === session ? current : null));
+    setDraw((current) => (current?.session === session ? current : null));
   }, [session]);
   const currentDraft = draft?.session === session ? draft : null;
   const { exact, effective, explicit, status, storedValue } = readShape(
@@ -90,13 +122,24 @@ export function useArchimateShapeForm(typeKey: string, subtypeKey: string | null
   const value = currentDraft ? currentDraft.element : storedValue;
   const choice = draftChoice(currentDraft, subtypeKey, ready, exact?.default_mapping_id ?? null);
   return {
+    field,
+    subtype: subtypeKey !== null,
+    drawValue: drawDraft ? drawDraft.value : storedElement,
+    drawChange: (value: string | null) => {
+      if (!drawEnabled) return;
+      const original = drawDraft ? drawDraft.original : storedElement;
+      setDraw(value === original ? null : { session, original, value });
+    },
+    drawFields: drawDraft ? { archimate_element: drawDraft.value } : {},
+    mappingFields: (key = subtypeKey) => mappingFields(key, choice, drawDraft),
     visible,
+    drawVisible,
     ready,
     options,
     value,
     status,
     choice,
-    dirty: !!currentDraft,
+    dirty: !!currentDraft || !!drawDraft,
     blocked: !!currentDraft && !ready,
     effectiveElement: effective.element_type,
     identity,
@@ -118,6 +161,9 @@ export function useArchimateShapeForm(typeKey: string, subtypeKey: string | null
       setDraft((current) => (current?.session === session ? { ...current, stale: true } : null));
       invalidateArchimateShapeData();
     },
-    reset: () => setDraft(null),
+    reset: () => {
+      setDraft(null);
+      setDraw(null);
+    },
   };
 }

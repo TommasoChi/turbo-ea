@@ -63,11 +63,16 @@ async def test_upgrade_is_additive_and_idempotent(db):
     assert er.source_type_key == er.target_type_key == "DataObject"
     er_defaults = next(entry for entry in RELATIONS if entry["key"] == er.key)
     assert er.sort_order == er_defaults["sort_order"]
-    assert (er.archimate_type, er.archimate_reversed, er.archimate_access) == (
-        "Association",
-        False,
-        None,
-    )
+    # Migration 180 predates the versioned mapping backfill in migration 227.
+    legacy = RelationType.__table__.c
+    mapping = (
+        await db.execute(
+            select(legacy.archimate_type, legacy.archimate_reversed, legacy.archimate_access).where(
+                legacy.id == er.id
+            )
+        )
+    ).one()
+    assert tuple(mapping) == ("Association", False, None)
     assert {o["key"] for o in er.attributes_schema[0]["options"]} == {"1:1", "1:n", "n:1", "n:m"}
     diagrams = (
         (await db.execute(select(Diagram).where(Diagram.kind == "boRelationship"))).scalars().all()

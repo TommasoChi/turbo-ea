@@ -98,3 +98,58 @@ async def test_get_example_xml_404s_for_wrong_viewpoint(client, db, admin_user):
         headers=headers,
     )
     assert resp.status_code == 404
+
+
+async def test_picker_isolates_same_key_examples_overrides_and_fallback(client, db, admin_user):
+    from app.models.archimate_viewpoint import (
+        ArchimateViewpoint,
+        ArchimateViewpointExample,
+        ArchimateViewpointObject,
+        ArchimateViewpointTabCard,
+    )
+    from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
+
+    await seed.seed_metamodel(db)
+    headers = auth_headers(admin_user)
+    path = "/api/v1/diagrams/viewpoints-for-tab"
+    key = "implementation-and-deployment"
+
+    async def suggestions():
+        data = []
+        for suffix in ("?tab=technology", ""):
+            resp = await client.get(f"{path}/{key}/suggested-cards{suffix}", headers=headers)
+            assert resp.status_code == 200 and resp.json()
+            data.append(sorted(resp.json(), key=lambda x: x["card_type_key"]))
+        return data
+
+    before = await suggestions()
+    other = dict(archimate_version="4.0")
+    db.add_all(
+        [
+            ArchimateViewpoint(**other, key=key, name="Foreign", layer="business"),
+            EnterpriseObject(**other, key="Node", name="Foreign", layer="business"),
+        ]
+    )
+    await db.flush()
+    example = ArchimateViewpointExample(
+        **other, viewpoint_key=key, name="Foreign", exchange_xml=VALID_EXCHANGE_XML
+    )
+    db.add_all(
+        [
+            example,
+            ArchimateViewpointObject(**other, viewpoint_key=key, enterprise_object_key="Node"),
+            ArchimateViewpointTabCard(
+                **other, viewpoint_key=key, tab_key="technology", card_type_key="Objective"
+            ),
+            EnterpriseObjectCardMapping(
+                **other, enterprise_object_key="Node", card_type_key="Objective"
+            ),
+        ]
+    )
+    await db.flush()
+    assert await suggestions() == before
+    response = await client.get(f"{path}?tab=technology", headers=headers)
+    assert response.status_code == 200 and "Foreign" not in response.text
+    assert (
+        await client.get(f"{path}/{key}/examples/{example.id}", headers=headers)
+    ).status_code == 404

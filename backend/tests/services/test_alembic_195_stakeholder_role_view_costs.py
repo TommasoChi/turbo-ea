@@ -106,9 +106,13 @@ def test_the_importer_applies_the_same_rule(role, stored):
 
 
 def test_the_seed_defaults_are_what_the_migration_writes():
-    # A fresh install (seed) and an upgraded one (this migration) agree on
-    # every built-in role.
+    # Historical defaults retain the migration policy; later scoped roles do not inherit it.
     for role, perms in DEFAULT_CARD_PERMISSIONS_BY_ROLE.items():
+        if role == "businessOwner":
+            # This scoped role was introduced after the historical cost defaults.
+            assert perms == {"card.view": True, "card.approval_status": True}
+            assert mig.plan_permissions(role, perms) == {**perms, "card.view_costs": True}
+            continue
         baseline = {k: v for k, v in perms.items() if k != "card.view_licenses"}
         without = {k: v for k, v in baseline.items() if k != "card.view_costs"}
         assert mig.plan_permissions(role, without) == baseline, role

@@ -471,11 +471,9 @@ Trois autres contrôles s'exécutent sans que vous ayez à les demander :
 
 ## Lire les résultats d'une exécution manuelle
 
-Exécuter un calcul depuis la liste l'évalue pour toutes les fiches du type cible et rend compte
-de ce qui s'est passé, pas seulement du nombre de fiches traitées. Seuls les calculs **actifs**
-s'exécutent : le bouton **Recalculer** est indisponible sur la ligne d'un calcul inactif, et une
-exécution sur un type de fiche sans calcul actif indique que rien n'a été recalculé au lieu de
-rapporter un résultat. **Voir le détail** dans le bandeau de résultat ouvre la ventilation :
+Une exécution manuelle évalue les calculs actifs sur les fiches auxquelles vous avez accès. Un calcul inactif ne propose pas l’action **Recalculer**. Si aucune fiche active n’est dans le périmètre, le résultat indique qu’aucune fiche n’était disponible. Si aucune formule n’a été exécutée, vérifiez que les règles sont actives et que leurs champs cibles restent à remplir. Une règle qui ne remplit que les champs vides peut ignorer toutes les fiches si ces champs contiennent déjà des valeurs.
+
+Seules les fiches modifiées par une formule nécessitent un nouveau score de qualité des données. Sélectionnez **Voir les détails** dans le résultat pour afficher la répartition.
 
 * **Un bloc par calcul**, avec le nombre de fiches calculées sans erreur et le nombre en échec.
   Tous les calculs actifs du type s'exécutent ensemble : c'est donc ce qui indique lequel est en

@@ -222,6 +222,11 @@ def test_the_importer_applies_the_same_rule(stored):
 
 def test_the_seed_defaults_are_what_the_migration_writes():
     for role, perms in DEFAULT_CARD_PERMISSIONS_BY_ROLE.items():
+        if role == "businessOwner":
+            # This scoped role was introduced after the historical cost defaults.
+            assert perms == {"card.view": True, "card.approval_status": True}
+            assert mig.plan_stakeholder_permissions(perms) == {**perms, "card.edit_costs": False}
+            continue
         if role == "costController":  # the role post-dates migration 202
             continue
         without = {k: v for k, v in perms.items() if k != "card.edit_costs"}

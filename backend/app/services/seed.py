@@ -12,10 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.permissions import (
     ADMIN_PERMISSIONS,
     BPM_ADMIN_PERMISSIONS,
-    DEFAULT_CARD_PERMISSIONS_BY_ROLE,
     MEMBER_PERMISSIONS,
     PPM_MANAGER_APP_PERMISSIONS,
     VIEWER_PERMISSIONS,
+    default_stakeholder_permissions,
 )
 from app.models.card_type import CardType
 from app.models.compliance_regulation import ComplianceRegulation
@@ -24,6 +24,7 @@ from app.models.resource_type import ResourceType
 from app.models.role import Role
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services.archimate import default_mapping as _archimate
+from app.services.archimate.drawio4 import seed_notation
 from app.services.archimate.enterprise_object_seed import (
     seed_card_mappings,
     seed_enterprise_objects,
@@ -6689,6 +6690,38 @@ _DEFAULT_ROLES: list[dict[str, Any]] = [
 next(t for t in TYPES if t["key"] == "ITComponent")["stakeholder_roles"] = _DEFAULT_ROLES + [
     _COST_CONTROLLER_ROLE
 ]
+next(t for t in TYPES if t["key"] == "BusinessContext")["stakeholder_roles"] = [
+    *_DEFAULT_ROLES,
+    {
+        "key": "businessOwner",
+        "label": "Business Owner",
+        "description": "Approves customer journeys and business products.",
+        "translations": {
+            "label": {
+                "de": "Geschäftsverantwortlicher",
+                "fr": "Responsable métier",
+                "es": "Responsable de negocio",
+                "it": "Responsabile di business",
+                "pt": "Responsável de negócio",
+                "zh": "业务负责人",
+                "ru": "Владелец бизнес-направления",
+                "da": "Forretningsejer",
+                "ar": "مسؤول الأعمال",
+            },
+            "description": {
+                "de": "Genehmigt Kundenreisen und Geschäftsprodukte.",
+                "fr": "Approuve les parcours clients et les produits métier.",
+                "es": "Aprueba recorridos de cliente y productos de negocio.",
+                "it": "Approva i percorsi cliente e i prodotti di business.",
+                "pt": "Aprova percursos de cliente e produtos de negócio.",
+                "zh": "审批客户旅程和业务产品。",
+                "ru": "Утверждает клиентские пути и бизнес-продукты.",
+                "da": "Godkender kunderejser og forretningsprodukter.",
+                "ar": "يعتمد رحلات العملاء ومنتجات الأعمال.",
+            },
+        },
+    },
+]
 _APP_ROLES: list[dict[str, Any]] = _DEFAULT_ROLES + [
     {
         "key": "technicalApplicationOwner",
@@ -7273,6 +7306,8 @@ async def seed_metamodel(db: AsyncSession) -> None:
     # TYPES / RELATIONS are module constants that the demo seeders and tests
     # read too, so injecting into them in place made those readers depend on
     # whether a seed had already run in the same process.
+    new_types: list[CardType] = []
+    new_relations: list[RelationType] = []
     types = _with_archimate(copy.deepcopy(TYPES))
     relations = copy.deepcopy(RELATIONS)
 
@@ -7414,6 +7449,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
             translations=t.get("translations", {}),
         )
         db.add(fst)
+        new_types.append(fst)
 
     existing_rels_by_key = {r.key: r for r in existing_rels_list}
 
@@ -7455,6 +7491,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
             **_relation_archimate(r["key"]),
         )
         db.add(rt)
+        new_relations.append(rt)
 
     # ── Seed RBAC roles ──────────────────────────────────────────────────
     existing_roles_result = await db.execute(select(Role))
@@ -7486,7 +7523,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
             "label": "Member",
             "description": "Standard access to create, edit, and manage cards.",
             "is_system": False,
-            "is_default": True,
+            "is_default": False,
             "color": "#1976d2",
             "permissions": MEMBER_PERMISSIONS,
             "sort_order": 2,
@@ -7495,8 +7532,8 @@ async def seed_metamodel(db: AsyncSession) -> None:
             "key": "viewer",
             "label": "Viewer",
             "description": "Read-only access to the EA landscape.",
-            "is_system": False,
-            "is_default": False,
+            "is_system": True,
+            "is_default": not any(role.is_default for role in existing_roles.values()),
             "color": "#757575",
             "permissions": VIEWER_PERMISSIONS,
             "sort_order": 3,
@@ -7518,6 +7555,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
         if existing is None:
             db.add(Role(**r))
             continue
+        existing.is_system = existing.is_system or existing.key == "viewer"
         permissions = existing.permissions
         if (
             r["permissions"].get("boRelationship.view")
@@ -7576,7 +7614,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
                     if merged != (existing_srd.translations or {}):
                         existing_srd.translations = merged
                 continue
-            permissions = DEFAULT_CARD_PERMISSIONS_BY_ROLE.get(sr_key, {})
+            permissions = default_stakeholder_permissions(type_key, sr_key, built_in=True)
             db.add(
                 StakeholderRoleDefinition(
                     card_type_key=type_key,
@@ -7646,6 +7684,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
     # ── ArchiMate Viewpoint Catalog (needs EnterpriseObject rows for its FK) ─
     await seed_viewpoints(db)
     await seed_viewpoint_examples(db)
+    await seed_notation(db, new_types, new_relations)
 
     # ── Built-in card type categories (the four EA layers, insert-only) ──
     from app.services.card_type_categories import seed_default_categories

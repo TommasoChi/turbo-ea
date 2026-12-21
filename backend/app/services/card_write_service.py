@@ -53,7 +53,16 @@ from app.models.card_type import CardType
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
-from app.services import card_approval, card_lifecycle, card_reference, notification_service
+from app.models.user import User
+from app.services import (
+    approval_gate,
+    card_approval,
+    card_completeness,
+    card_lifecycle,
+    card_reference,
+    data_quality,
+    notification_service,
+)
 from app.services.bo_inventory_deletions import record_inventory_relation_deletion
 from app.services.bo_relationship_constants import APPLICATION_RELATION, ER_RELATION, OWNERSHIP_KEY
 from app.services.calculation_engine import (
@@ -863,6 +872,59 @@ async def validate_timeline_attributes(
     except TimelineValidationError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
     return candidate
+
+
+class BulkCardApprovals:
+    """Request-local rules for new cards. Bulk rows have no links, tags or assignments."""
+
+    def __init__(self) -> None:
+        self.allowed: dict[tuple[str, str | None], bool] = {}
+        self.scoring: dict[str, data_quality.ScoringContext | None] = {}
+        self.policies: dict[str, approval_gate.ApprovalPolicy] = {}
+        self.mandatory: dict[str, card_completeness.MandatoryConfig] = {}
+
+    async def apply(
+        self, db: AsyncSession, user: User, card: Card, requested: str | None
+    ) -> dict | None:
+        """Score the row after calculations and set its authorized initial status."""
+        from app.services.permission_service import role_can_approve
+
+        key = card.type
+        if key not in self.scoring:
+            self.scoring[key] = await data_quality.load_scoring_context(db, key)
+        ctx = self.scoring[key]
+        breakdown = (
+            data_quality.score_breakdown(card, ctx, data_quality.CardFacts()) if ctx else None
+        )
+        card.data_quality = breakdown.score if breakdown else 0.0
+
+        pair = (key, card.subtype)
+        if requested not in (None, "DRAFT") and pair not in self.allowed:
+            self.allowed[pair] = await role_can_approve(db, user, key, card.subtype)
+        allowed = self.allowed.get(pair, False)
+        blockers = None
+        if allowed and requested == "APPROVED":
+            if key not in self.policies:
+                # Mandatory links count even when their quality weights are zero.
+                mandatory = ctx.mandatory if ctx else None
+                self.mandatory[key] = mandatory or await card_completeness.load_mandatory_config(
+                    db, key
+                )
+                self.policies[key] = await approval_gate.load_policy(db, key)
+            missing = card_completeness.evaluate(
+                self.mandatory[key],
+                card_completeness.NO_LINKS,
+                card_completeness.optional_relation_sides(
+                    ctx.subtypes if ctx else None, card.subtype
+                ),
+            )
+            blockers = approval_gate.evaluate(
+                self.policies[key], missing, breakdown, ctx.fields_schema if ctx else None
+            )
+        card.approval_status, reason = approval_gate.resolve_created_status(
+            requested, allowed, blockers
+        )
+        return reason
 
 
 async def create_card(

@@ -16,7 +16,7 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { DEFAULT_GAUGE_THRESHOLDS } from "../../charts/buildOption";
-import { VALUE_LABEL_KINDS } from "../../widgets/chartConfig";
+import { DEFAULT_POINTS_TOP, MAX_POINTS_TOP, VALUE_LABEL_KINDS } from "../../widgets/chartConfig";
 import type { DashboardChartKind } from "@/types";
 import type { KpiSecondaryChoice } from "../widgetConfigModel";
 import SelectField from "./SelectField";
@@ -106,6 +106,24 @@ export function ShowValuesSwitch({ draft, set }: Pick<DraftProps, "draft" | "set
   );
 }
 
+function ChartLimit({ draft, set }: Pick<DraftProps, "draft" | "set">) {
+  const { t } = useTranslation("common");
+  const isBubble = draft.chart === "bubble";
+  return (
+        <TextField
+          size="small"
+          type="number"
+          fullWidth
+          label={isBubble ? t("dashboard.config.maxBubbles") : t("dashboard.config.limit")}
+          value={draft.max}
+          placeholder={isBubble ? String(DEFAULT_POINTS_TOP) : undefined}
+          helperText={isBubble ? t("dashboard.config.maxBubblesHelp", { max: MAX_POINTS_TOP }) : undefined}
+          onChange={(e) => set("max", e.target.value)}
+          slotProps={{ htmlInput: { min: 1, "data-testid": "config-max" } }}
+        />
+  );
+}
+
 export default function PresentationSection({ draft, set, kind, chartKinds, secondaryAvailable, percent = false }: Props) {
   const { t } = useTranslation("common");
 
@@ -156,6 +174,8 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
   }
 
   const isGauge = draft.chart === "gauge";
+  const isMap = draft.chart === "map";
+  const isBubble = draft.chart === "bubble";
   return (
     <Stack spacing={2}>
       <SelectField
@@ -167,21 +187,14 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
       />
       {isGauge ? (
         <GaugeFields draft={draft} set={set} percent={percent} />
-      ) : (
-        <TextField
-          size="small"
-          type="number"
-          fullWidth
-          label={t("dashboard.config.limit")}
-          value={draft.max}
-          onChange={(e) => set("max", e.target.value)}
-          slotProps={{ htmlInput: { min: 1, "data-testid": "config-max" } }}
-        />
+      ) : draft.chart !== "calendar" && !isMap && (
+        <ChartLimit draft={draft} set={set} />
       )}
-      {!isGauge && draft.chart !== "heatmap" && (
+      {!isGauge && draft.chart !== "heatmap" && draft.chart !== "radar" && draft.chart !== "calendar" && (
         <FormControlLabel
+          data-testid="config-drill"
           control={<Switch checked={draft.drill} onChange={(e) => set("drill", e.target.checked)} />}
-          label={t("dashboard.config.drill")}
+          label={isBubble || isMap ? t("dashboard.config.drillCard") : t("dashboard.config.drill")}
         />
       )}
       <ShowValuesSwitch draft={draft} set={set} />

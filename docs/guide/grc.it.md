@@ -81,7 +81,7 @@ La griglia ADR rispecchia il layout della griglia Inventario:
 | **Decisa il** / **In vigore dal** / **Valida fino al** | Le [date](#decision-dates) della decisione |
 | **Decisori** | Le persone che hanno preso la decisione |
 
-Ogni colonna dispone di un **filtro di intestazione** — filtri di testo sulle colonne testuali, filtri di data sulle colonne di data — ciascuno con il proprio pulsante **Ripristina**. Non appena un filtro di colonna è attivo, nella barra degli strumenti della griglia compare il pulsante **Cancella filtri di colonna** per cancellarli tutti in una volta. Larghezza, ordine e ordinamento delle colonne e i filtri attivi vengono memorizzati per browser.
+Ogni colonna dispone di un **filtro di intestazione** — filtri di testo sulle colonne testuali, filtri di data sulle colonne di data — ciascuno con il proprio pulsante **Ripristina**. Non appena un filtro di colonna è attivo, nella barra degli strumenti della griglia compare il pulsante **Cancella filtri di colonna** per cancellarli tutti in una volta. Larghezza, ordine e ordinamento delle colonne e i filtri attivi vengono memorizzati per browser. Una colonna mantiene la larghezza che le si dà (trascinando il bordo destro di un'intestazione o facendovi doppio clic per adattarla al contenuto) quando si ordina, si filtra o si cambiano le colonne, **Ripristina** → **Reimposta larghezze** nella scheda **Colonne** della barra laterale riporta ogni colonna alla larghezza predefinita, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
 
 #### Barra laterale dei filtri
 
@@ -259,7 +259,7 @@ Una decisione modificata da un'altra resta in vigore, e la sua pagina elenca le 
 
 #### File allegati {: #decision-files }
 
-La sezione **File allegati** allega documenti a una decisione — un verbale firmato, un'analisi di supporto. I file accettano gli stessi formati degli [allegati delle card](card-details.md#resources-tab), fino a 20 MB ciascuno, e possono essere caricati solo mentre il caricamento di file è abilitato (eliminarne uno è sempre possibile). Possono essere aggiunti ed eliminati solo su una bozza salvata: una volta che la decisione è inviata per la revisione, sono bloccati insieme a essa. Una revisione riprende i file della sua decisione.
+La sezione **File allegati** allega documenti a una decisione — un verbale firmato, un'analisi di supporto. I file accettano gli stessi formati degli [allegati delle card](card-details.md#resources-tab), fino a 20 MB ciascuno, e possono essere caricati solo mentre il caricamento di file è abilitato (eliminarne uno è sempre possibile). Possono essere aggiunti ed eliminati solo su una bozza salvata: una volta che la decisione è inviata per la revisione, sono bloccati insieme a essa. Una revisione riprende i file della sua decisione. Cliccate sul nome di un file o sulla sua icona a forma di occhio per vedere l'[anteprima](card-details.md#file-preview) di un'immagine, di un PDF, di un file di testo o di un foglio di calcolo senza scaricarlo; funziona anche nell'anteprima della decisione e su una decisione firmata.
 
 #### Diagrammi {: #decision-diagrams }
 

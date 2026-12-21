@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { AuthProvider } from "@/hooks/AuthContext";
 import { hookState } from "@/test/hooks";
+import i18n from "@/i18n";
 import type { User } from "@/types";
 import CreateDiagramDialog from "./CreateDiagramDialog";
 
@@ -177,4 +178,125 @@ describe("native profile creation", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+});
+
+describe("independent diagram creation grants", () => {
+  beforeEach(() => {
+    hookState.reset();
+    hookState.archimate = { archimateEnabled: true, archimateLoaded: true };
+    createDiagram.mockReset().mockResolvedValue({ id: "created" });
+  });
+
+  it("a viewer cannot create a diagram", () => {
+    renderAs({ "diagrams.view": true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(createDiagram).not.toHaveBeenCalled();
+  });
+
+  it("a native-only manager starts in Studio and Enter cannot create Draw.io", async () => {
+    renderAs({ "archimatediagrams.technology.manage": true });
+    expect(screen.queryByRole("combobox", { name: "Notation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /draw/i })).toBeNull();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Name"), "Native only{Enter}");
+    expect(createDiagram).not.toHaveBeenCalled();
+    await user.click(screen.getByLabelText(/viewpoint/i));
+    await user.click(await screen.findByText("Organization"));
+    await user.click(screen.getByText("Blank"));
+    await waitFor(() => expect(createDiagram).toHaveBeenCalledTimes(1));
+    expect(createDiagram.mock.calls[0][0]).toMatchObject({ kind: "archimate", archimate_version: "3.2" });
+  });
+});
+
+const manager = { id: "manager", permissions: { "diagrams.manage": true } } as unknown as User;
+
+function renderDialog() {
+  return render(
+    <MemoryRouter>
+      <AuthProvider user={manager} refreshUser={vi.fn()}><CreateDiagramDialog open onClose={() => {}} navigateOnCreate={false} /></AuthProvider>
+    </MemoryRouter>,
+  );
+}
+
+async function create(name: string) {
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: name } });
+  fireEvent.click(screen.getByRole("button", { name: "Create" }));
+  await waitFor(() => expect(createDiagram).toHaveBeenCalledTimes(1));
+  return createDiagram.mock.calls[0][0] as { name: string; data: { notation: string } };
+}
+
+beforeEach(() => {
+  hookState.reset();
+  createDiagram.mockReset().mockResolvedValue({ id: "d-new" });
+});
+
+
+function pickNotation(label: string) {
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Notation" }));
+  fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: label }));
+}
+
+describe("CreateDiagramDialog notation", () => {
+  it("starts on standard and stamps it on the new diagram", async () => {
+    renderDialog();
+    const select = await screen.findByRole("combobox", { name: "Notation" });
+    expect(select).toHaveTextContent("Standard");
+    // The choice explains itself under the field.
+    const helper = document.getElementById(select.getAttribute("aria-describedby")!.split(" ")[0])!;
+    expect(helper.textContent!.length).toBeGreaterThan(0);
+    expect(helper.textContent).toBe(i18n.t("diagrams:gallery.notation.helperText"));
+    const body = await create("Landscape");
+    expect(body).toMatchObject({ name: "Landscape", data: { notation: "standard" } });
+  });
+
+  it("writes ArchiMate when the user picks it", async () => {
+    renderDialog();
+    await screen.findByRole("combobox", { name: "Notation" });
+    pickNotation("ArchiMate® 4.0");
+    expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate® 4.0");
+    const body = await create("Layered");
+    expect(body.data).toEqual({ notation: "archimate" });
+  });
+
+  it("keeps what was typed when a notation is picked", async () => {
+    renderDialog();
+    const name = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Half typed" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+      target: { value: "Notes" },
+    });
+    pickNotation("ArchiMate® 4.0");
+    expect(name).toHaveValue("Half typed");
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Notes");
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(createDiagram).toHaveBeenCalledTimes(1));
+    expect(createDiagram.mock.calls[0][0]).toMatchObject({
+      name: "Half typed",
+      description: "Notes",
+      data: { notation: "archimate" },
+    });
+  });
+
+  it("starts on standard again when it is reopened after ArchiMate was picked", async () => {
+    const view = render(
+      <MemoryRouter>
+        <AuthProvider user={manager} refreshUser={vi.fn()}><CreateDiagramDialog open onClose={() => {}} navigateOnCreate={false} /></AuthProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByRole("combobox", { name: "Notation" });
+    pickNotation("ArchiMate® 4.0");
+    expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate® 4.0");
+    for (const open of [false, true]) {
+      view.rerender(
+        <MemoryRouter>
+          <AuthProvider user={manager} refreshUser={vi.fn()}><CreateDiagramDialog open={open} onClose={() => {}} navigateOnCreate={false} /></AuthProvider>
+        </MemoryRouter>,
+      );
+    }
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("Standard"),
+    );
+    const body = await create("Again");
+    expect(body.data).toEqual({ notation: "standard" });
+  });
 });

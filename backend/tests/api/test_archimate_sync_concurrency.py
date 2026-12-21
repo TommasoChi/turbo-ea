@@ -695,3 +695,105 @@ async def test_access_remap_locks_existing_semantics(concurrent_env, monkeypatch
     await asyncio.wait_for(ordinary, 10)
     assert was_blocked, "Existing Access semantics were not locked during final planning"
     assert parse_sync_snapshot(result.data["xml"]).relationships["r"].access_type == "ReadWrite"
+
+
+@pytest.mark.parametrize("version", ["3.2", "4.0"])
+async def test_native_reference_vector_and_apply_isolate_profiles(concurrent_env, version):
+    from app.models.archimate_relation_mapping import ArchimateRelationMapping
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+
+    env = concurrent_env
+    body = await reviewed(env)
+    async with env["factory"]() as db:
+        diagram = await db.get(Diagram, env["diagram_id"])
+        user = await db.get(User, env["user_id"])
+        snapshot = parse_sync_snapshot(diagram.data["xml"])
+        before = await sync_apply._dependency_vector(db, user, snapshot, diagram)
+        native = await db.scalar(
+            select(ArchimateRelationMapping).filter_by(archimate_version="3.2")
+        )
+        if version == "4.0":
+            db.add(
+                ArchimateRelationMapping(
+                    relation_type_id=native.relation_type_id,
+                    archimate_version=version,
+                    relationship="flow",
+                    inverse=True,
+                )
+            )
+            db.add(EnterpriseObject(key="Device", name="Foreign", archimate_version=version))
+            await db.flush()
+            db.add(
+                EnterpriseObjectCardMapping(
+                    archimate_version=version,
+                    enterprise_object_key="Device",
+                    card_type_key="ITComponent",
+                    is_ldv_default=True,
+                )
+            )
+        else:
+            native.relationship = "Flow"
+        await db.commit()
+        after = await sync_apply._dependency_vector(db, user, snapshot, diagram)
+    if version == "4.0":
+        assert after == before
+        assert not (await apply(env, body)).replayed
+    else:
+        assert after != before
+        with pytest.raises(HTTPException) as exc:
+            await apply(env, body)
+        assert exc.value.status_code == 409
+
+
+@pytest.mark.parametrize("version", ["3.2", "4.0"])
+@pytest.mark.parametrize("parallel", [False, True])
+async def test_reviewed_link_follows_only_native_inversion(concurrent_env, version, parallel):
+    from app.models.archimate_relation_mapping import ArchimateRelationMapping
+
+    env = concurrent_env
+    async with env["factory"]() as db:
+        row = await create_relation(
+            db, type_key="uses", source_id=env["source_id"], target_id=env["target_id"]
+        )
+        if parallel:
+            # A different type can still offer link_existing for the original axis.
+            other = await create_relation_type(
+                db, key="alsoUses", source_type_key="ITComponent", target_type_key="ITComponent"
+            )
+            other.archimate_type = "Serving"
+            await create_relation(
+                db, type_key=other.key, source_id=env["source_id"], target_id=env["target_id"]
+            )
+        rt = await db.scalar(select(sync_apply.RelationType).filter_by(key="uses"))
+        db.add(
+            ArchimateRelationMapping(
+                archimate_version="4.0",
+                relation_type_id=rt.id,
+                relationship="serving",
+                inverse=False,
+            )
+        )
+        await db.commit()
+    body = await reviewed(
+        env, choices=[{"subject_id": "r", "action": "link_existing", "relation_type_key": "uses"}]
+    )
+    async with env["factory"]() as db:
+        mapping = await db.scalar(
+            select(ArchimateRelationMapping).filter_by(
+                archimate_version=version, relation_type_id=rt.id
+            )
+        )
+        mapping.inverse = True
+        await db.commit()
+    if version == "4.0":
+        result = await apply(env, body)
+        assert result.summary.links == 1 and result.operations[0].relation_id == row.id
+    else:
+        with pytest.raises(HTTPException) as exc:
+            await apply(env, body)
+        assert (exc.value.status_code, exc.value.detail) == (409, "sync_review_stale")
+        # A forged operation does not carry the identifier of the original selection.
+        forged = body.model_copy(update={"selected_operation_ids": ["0" * 64]})
+        with pytest.raises(HTTPException) as invalid:
+            await apply(env, forged)
+        assert (invalid.value.status_code, invalid.value.detail) == (422, "sync_invalid_operation")

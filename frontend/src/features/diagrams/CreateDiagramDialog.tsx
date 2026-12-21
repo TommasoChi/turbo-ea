@@ -10,6 +10,7 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
@@ -17,14 +18,12 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
 import { createDiagram } from "@/api/diagrams";
 import type { DiagramCreateBody, ViewpointTab } from "@/api/diagrams";
-import { hasPermission } from "@/components/RequirePermission";
 import { ARCHIMATE_FORMAT } from "@/features/archimate/exchange/exchangeModel";
 import { useOptionalAuthUser } from "@/hooks/AuthContext";
-import { useArchimateEnabled } from "@/hooks/useArchimateEnabled";
+import { useDiagramAccess } from "./useDiagramAccess";
 import { useMetamodel } from "@/hooks/useMetamodel";
-import { ARCHIMATE_MANAGE_ANY_LAYER } from "@/lib/routePermissions";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
-import type { Card } from "@/types";
+import type { Card, DiagramNotation } from "@/types";
 import { ArchimateVersionSelect } from "@/features/archimate/ArchimateVersionSelect";
 import { versionError } from "@/features/archimate/versionError";
 import ArchimateViewpointPicker from "./ArchimateViewpointPicker";
@@ -58,11 +57,7 @@ export default function CreateDiagramDialog({
   const typeLabel = useTypeLabel();
   const user = useOptionalAuthUser();
   const identityKey = JSON.stringify([user?.id, user?.permissions]);
-  const { archimateEnabled } = useArchimateEnabled();
-  // Unscoped ArchiMate creation (any viewpoint): offered to anyone who may
-  // create ArchiMate diagrams on at least one layer, and only with the module on.
-  const canCreateArchimate =
-    archimateEnabled && hasPermission(user?.permissions, ARCHIMATE_MANAGE_ANY_LAYER);
+  const { canCreateDrawio, canCreateArchimate, canCreate, canChoose, defaultKind } = useDiagramAccess(user?.permissions);
 
   const submittingRef = useRef(false);
 
@@ -71,7 +66,9 @@ export default function CreateDiagramDialog({
   const [description, setDescription] = useState("");
   const [cardIds, setCardIds] = useState<string[]>(initialCardIds ?? []);
   const [submitting, setSubmitting] = useState(false);
-  const [kind, setKind] = useState<"drawio" | "archimate">("drawio");
+  const [notation, setNotation] = useState<DiagramNotation>("standard");
+  const [choice, setKind] = useState<"drawio" | "archimate">("drawio");
+  const kind = canChoose ? choice : defaultKind;
   const [archimateError, setArchimateError] = useState<string | null>(null);
   const generation = useRef({ open, kind, archimateTab, identityKey, canCreateArchimate });
   useEffect(() => {
@@ -90,6 +87,7 @@ export default function CreateDiagramDialog({
       setName("");
       setDescription("");
       setCardIds(initialCardIds ?? []);
+      setNotation("standard");
       setKind("drawio");
       setArchimateError(null);
     }
@@ -152,10 +150,11 @@ export default function CreateDiagramDialog({
   };
 
   const handleCreate = () => {
-    if (!open || kind !== "drawio" || !name.trim() || submittingRef.current) return;
+    if (!canCreateDrawio || !open || kind !== "drawio" || !name.trim() || submittingRef.current) return;
     return submit({
       name: name.trim(),
       description: description.trim() || undefined,
+      data: { notation },
       card_ids: cardIds.length > 0 ? cardIds : undefined,
     });
   };
@@ -184,6 +183,8 @@ export default function CreateDiagramDialog({
     }, suggestedCardIds);
   };
 
+  if (!canCreate) return null;
+
   return (
     <Dialog open={open} onClose={close} maxWidth={kind === "archimate" ? "md" : "xs"} fullWidth>
       <DialogTitle>{t("gallery.newDiagram")}</DialogTitle>
@@ -199,7 +200,7 @@ export default function CreateDiagramDialog({
             if (e.key === "Enter" && name.trim() && kind === "drawio") handleCreate();
           }}
         />
-        {canCreateArchimate && (
+        {canChoose && (
           <ToggleButtonGroup
             exclusive
             size="small"
@@ -232,6 +233,18 @@ export default function CreateDiagramDialog({
               rows={2}
               sx={{ mb: 2 }}
             />
+            <TextField
+              select
+              fullWidth
+              label={t("gallery.notation.label")}
+              value={notation}
+              onChange={(e) => setNotation(e.target.value as DiagramNotation)}
+              helperText={t("gallery.notation.helperText")}
+              sx={{ mb: 2 }}
+            >
+              <MenuItem value="standard">{t("gallery.notation.standard")}</MenuItem>
+              <MenuItem value="archimate">{t("gallery.notation.archimate")}</MenuItem>
+            </TextField>
             <Autocomplete
               multiple
               options={allCards}

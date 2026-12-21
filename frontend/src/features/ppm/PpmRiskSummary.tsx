@@ -3,14 +3,15 @@
  * draw: three tiles, the exposure donut, the status bars and a compact heat
  * map, all over the ACTIVE risks (open or mitigating) except Total and Status.
  */
-import { useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { useTheme } from "@mui/material/styles";
+import { getContrastRatio, getOverlayAlpha, useTheme } from "@mui/material/styles";
+import { labelInk, opaqueTint } from "@/lib/color";
 import EChart from "@/components/charts/EChart";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
 import { legend, tooltip } from "@/components/charts/chrome";
@@ -45,6 +46,18 @@ export default function PpmRiskSummary({
   const { t } = useTranslation("ppm");
   const theme = useTheme();
   const chartTheme = useEChartsTheme();
+  const chartColor = useCallback((color: string | undefined) => {
+    if (!color) return color;
+    const paper = theme.palette.background.paper;
+    const isDark = theme.palette.mode === "dark";
+    // The Overview uses an elevation-1 Paper; card sections also use flat paper.
+    const elevated = isDark
+      ? opaqueTint(paper, theme.palette.common.white, getOverlayAlpha(1))
+      : paper;
+    return getContrastRatio(color, paper) >= 3 && getContrastRatio(color, elevated) >= 3
+      ? color
+      : labelInk(color, isDark, elevated);
+  }, [theme]);
   const titleId = useId();
   const exposureId = useId();
   const statusId = useId();
@@ -90,12 +103,12 @@ export default function PpmRiskSummary({
           data: RISK_SCORE_BANDS.map((b) => ({
             name: scoreBandLabel(b, t),
             value: model.bands[b],
-            itemStyle: { color: bandColor(b) },
+            itemStyle: { color: chartColor(bandColor(b)) },
           })),
         },
       ],
     };
-  }, [model, selected, t, chartTheme]);
+  }, [model, selected, t, chartTheme, chartColor]);
 
   const statusOption = useMemo(() => {
     if (!model) return null;
@@ -119,13 +132,13 @@ export default function PpmRiskSummary({
           data: model.statuses.map((s) => ({
             value: s.count,
             itemStyle: {
-              color: paletteColor(theme.palette, riskStatusPaletteColor(s.status)),
+              color: chartColor(paletteColor(theme.palette, riskStatusPaletteColor(s.status))),
             },
           })),
         },
       ],
     };
-  }, [model, t, theme, chartTheme]);
+  }, [model, t, theme, chartTheme, chartColor]);
 
   const header = (
     <PpmSectionHeader

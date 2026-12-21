@@ -31,8 +31,23 @@ vi.mock("@/features/reports/LayeredDependencyView", () => ({
 
 import { api } from "@/api/client";
 import { AuthProvider } from "@/hooks/AuthContext";
+import { useMetamodel } from "@/hooks/useMetamodel";
+import {
+  relationLabel,
+  subtypeLabel,
+  typeLabel,
+  useRelationLabel,
+  useSubtypeLabel,
+  useTypeLabel,
+} from "@/hooks/useResolveLabel";
+import { isAliveAtDate } from "@/lib/lifecycleAtDate";
+import { todayLifecycleMs } from "@/lib/relationLifecycle";
 import { itSourceScan } from "@/test/sourceScan";
 import type { User } from "@/types";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
+import TruncatedText from "@/components/grid/TruncatedText";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
 import {
   ExtensionBoundary,
   ExtensionSlot,
@@ -81,11 +96,11 @@ describe("extensionHost", () => {
     expect(typeof window.TurboEA?.register).toBe("function");
   });
 
-  it("exposes DependencyGraph through UI SDK 1.19", () => {
+  it("keeps the UI SDK 1.19 DependencyGraph on the 1.47 host", () => {
     initExtensionHost();
 
-    expect(UI_SDK_VERSION).toBe("1.19");
-    expect(window.TurboEA?.sdk.uiSdkVersion).toBe("1.19");
+    expect(UI_SDK_VERSION).toBe("1.47");
+    expect(window.TurboEA?.sdk.uiSdkVersion).toBe("1.47");
     expect(window.TurboEA?.sdk.DependencyGraph).toBe(ExtensionDependencyGraph);
   });
 
@@ -125,7 +140,7 @@ describe("extensionHost", () => {
       "data-layer-overrides",
       JSON.stringify({ typeGroups: { DataObject: "data_object" } }),
     );
-    expect(UI_SDK_VERSION).toBe("1.19");
+    expect(UI_SDK_VERSION).toBe("1.47");
   });
 
   it("forwards uniform group sizing without changing UI SDK version", async () => {
@@ -141,7 +156,7 @@ describe("extensionHost", () => {
       "data-layer-overrides",
       JSON.stringify({ groupSizeMode: "uniform" }),
     );
-    expect(UI_SDK_VERSION).toBe("1.19");
+    expect(UI_SDK_VERSION).toBe("1.47");
   });
 
   it("exposes the SDK 1.6–1.8 report/dashboard surface", () => {
@@ -227,6 +242,7 @@ describe("extensionHost", () => {
     expect(sdk.FilterSectionHeader).toBeDefined();
     expect(sdk.FilterCheckboxList).toBeDefined();
     expect(sdk.ColumnFreezeToggle).toBeDefined();
+    expect(sdk.ColumnsResetMenu).toBe(ColumnsResetMenu);
     expect(typeof sdk.loadReportExport).toBe("function");
     // 1.25 — the card-detail lifecycle line plus gantt arrow routing.
     expect(sdk.LifecycleSection).toBeTruthy();
@@ -325,6 +341,9 @@ describe("extensionHost", () => {
     // SDK 1.18 — the documented grid-template hooks ride the same chunk.
     expect(typeof loaded.useColumnFreeze).toBe("function");
     expect(typeof loaded.useColumnOrder).toBe("function");
+    expect(loaded.useColumnWidths).toBe(useColumnWidths);
+    expect(loaded.TruncatedText).toBe(TruncatedText);
+    expect(loaded.titleWhenTruncated).toBe(titleWhenTruncated);
     // SDK 1.22 — the shared cell context-menu hook rides it too.
     expect(typeof loaded.useCellContextMenu).toBe("function");
     // SDK 1.30 — the drag-fill hook, so an extension grid with editable
@@ -788,7 +807,68 @@ describe("extensionHost", () => {
 
   it("pins the current UI SDK version", () => {
     // The fork keeps the SDK version pinned while incorporating upstream surfaces.
-    expect(UI_SDK_VERSION).toBe("1.19");
+    expect(UI_SDK_VERSION).toBe("1.47");
+  });
+
+  it("exposes the SDK 1.45 metamodel hook, label resolvers and in-effect rule", () => {
+    initExtensionHost();
+    const sdk = window.TurboEA?.sdk as Record<string, unknown>;
+    // Core's own functions, not lookalikes.
+    expect(sdk.useMetamodel).toBe(useMetamodel);
+    expect(sdk.useTypeLabel).toBe(useTypeLabel);
+    expect(sdk.typeLabel).toBe(typeLabel);
+    expect(sdk.useRelationLabel).toBe(useRelationLabel);
+    expect(sdk.relationLabel).toBe(relationLabel);
+    expect(sdk.useSubtypeLabel).toBe(useSubtypeLabel);
+    expect(sdk.subtypeLabel).toBe(subtypeLabel);
+    expect(sdk.isAliveAtDate).toBe(isAliveAtDate);
+    expect(sdk.todayLifecycleMs).toBe(todayLifecycleMs);
+    expect(sdk.isPpmCostField).toBeTypeOf("function");
+
+    // The relation verb, forward and reverse.
+    const relLabel = sdk.relationLabel as (rt: unknown, locale?: string, reverse?: boolean) => string;
+    const rt = {
+      key: "relAppToComponent",
+      label: "uses",
+      reverse_label: "is used by",
+      translations: { label: { de: "nutzt" } },
+    };
+    expect(relLabel(rt, "en")).toBe("uses");
+    expect(relLabel(rt, "en", true)).toBe("is used by");
+    expect(relLabel(rt, "de")).toBe("nutzt");
+
+    // A card type's translated label, else its own label — never its key.
+    const tLabel = sdk.typeLabel as (entity: unknown, locale?: string) => string;
+    const type = { key: "itAsset", label: "IT Asset", translations: { label: { de: "IT-Anlage" } } };
+    expect(tLabel(type, "fr")).toBe("IT Asset");
+    expect(tLabel(type, "de")).toBe("IT-Anlage");
+
+    // A subtype's inline translation, else its own label.
+    const sLabel = sdk.subtypeLabel as (entity: unknown, locale?: string) => string;
+    const subtype = { key: "saas", label: "SaaS", translations: { de: "SaaS-Dienst" } };
+    expect(sLabel(subtype, "de")).toBe("SaaS-Dienst");
+    expect(sLabel(subtype, "fr")).toBe("SaaS");
+
+    // The PPM-fed cost fields are the Initiative's, and only theirs.
+    const ppmCost = sdk.isPpmCostField as (typeKey: string, fieldKey: string) => boolean;
+    expect(ppmCost("Initiative", "costBudget")).toBe(true);
+    expect(ppmCost("Initiative", "costActual")).toBe(true);
+    expect(ppmCost("Initiative", "costErp")).toBe(true);
+    expect(ppmCost("Application", "costTotalAnnual")).toBe(false);
+
+    // "Today" is the UTC calendar day, at UTC midnight.
+    const today = sdk.todayLifecycleMs as (now?: Date) => number;
+    expect(today(new Date("2026-03-05T17:00:00Z"))).toBe(Date.UTC(2026, 2, 5));
+
+    // In effect up to the day before end of life; the end-of-life day itself
+    // and every day after it are out.
+    const alive = sdk.isAliveAtDate as (lifecycle: unknown, dateMs: number) => boolean;
+    const lifecycle = { active: "2025-01-01", endOfLife: "2026-03-05" };
+    expect(alive(lifecycle, Date.UTC(2026, 2, 4))).toBe(true);
+    expect(alive(lifecycle, Date.UTC(2026, 2, 5))).toBe(false);
+    expect(alive(lifecycle, Date.UTC(2026, 2, 6))).toBe(false);
+    // ...and not before its go-live date.
+    expect(alive(lifecycle, Date.UTC(2024, 11, 31))).toBe(false);
   });
 
   it("whitelists the nav groups an extension route may request", () => {

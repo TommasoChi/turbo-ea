@@ -25,9 +25,50 @@ vi.mock("@/hooks/useMetamodel", () => ({
 }));
 
 import { api } from "@/api/client";
+import { decomposeColor, getContrastRatio, ThemeProvider } from "@mui/material/styles";
+import { buildTheme } from "@/theme";
+import ApprovalStatusBadge from "@/components/ApprovalStatusBadge";
+import LifecycleBadge from "@/components/LifecycleBadge";
 import type { CardType, DataQualityBreakdown, DataQualityFactor, RelationType } from "@/types";
 import type { ScoreGain } from "@/features/cards/gamification/scoreGain";
 import { DataQualityPill } from "./DataQualityPill";
+
+describe("card header contrast", () => {
+  it.each(["light", "dark"] as const)("keeps all three status labels legible on the %s page", (mode) => {
+    const theme = buildTheme(mode);
+    const page = theme.palette.background.default;
+    render(
+      <ThemeProvider theme={theme}>
+        <header style={{ backgroundColor: page }}>
+          <DataQualityPill value={87} cardId="sap" onOpenBreakdown={vi.fn()} />
+          <LifecycleBadge lifecycle={{ active: "2024-06-01" }} />
+          <ApprovalStatusBadge status="APPROVED" actions={["reset"]} onAction={vi.fn()} />
+        </header>
+      </ThemeProvider>,
+    );
+    const background = getComputedStyle(screen.getByRole("banner")).backgroundColor;
+    for (const label of ["Active", "Approved"]) {
+      const chip = screen.getByText(label).closest(".MuiChip-root")!;
+      const style = getComputedStyle(chip);
+      expect(chip).toHaveClass("MuiChip-outlined");
+      expect.soft(getContrastRatio(style.color, background), label).toBeGreaterThanOrEqual(4.5);
+    }
+    const figure = screen.getByText("87%");
+    const ink = getComputedStyle(figure).color;
+    // The score is drawn across the painted bar and the unfilled part of the pill.
+    const bar = getComputedStyle(figure.previousElementSibling!);
+    expect(bar.width).toBe("87%");
+    const fill = decomposeColor(bar.backgroundColor).values;
+    const opacity = Number(bar.opacity);
+    expect(opacity).toBeCloseTo(0.18);
+    const channels = decomposeColor(background).values.map((channel, i) =>
+      Math.round(channel * (1 - opacity) + fill[i] * opacity),
+    );
+    expect.soft(getContrastRatio(ink, background), "plain score").toBeGreaterThanOrEqual(4.5);
+    expect.soft(getContrastRatio(ink, `rgb(${channels.join(",")})`), "tinted score")
+      .toBeGreaterThanOrEqual(4.5);
+  });
+});
 
 const TYPES = [
   {

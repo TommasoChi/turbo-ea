@@ -2,13 +2,13 @@
  * The Layered Dependency View (React Flow): a deep link centres the card, the
  * graph draws its neighbours and edges, and a neighbour opens the card panel.
  */
+import { randomUUID } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import type { ArchimateLdvScope, EnterpriseObject, LdvNotation } from "../src/types";
 import { blockedCreator, captureProfile, storedProfile, watchVersion4 } from "./archimate-profile-support";
 import { expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
 import { json, requireDisposableStack, Scratch } from "./ppm-support";
-import type { Page } from "@playwright/test";
-import type { ArchimateLdvScope } from "../src/types";
-import type { EnterpriseObject } from "../src/types";
 import { createReviewedDependency, exchangeContents, nativeDependencyGraph } from "./native-dependency-support";
 
 let archimateWasEnabled: boolean | undefined;
@@ -24,13 +24,40 @@ test.afterAll(async ({ request }) => {
   await json(await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: archimateWasEnabled } }));
 });
 
-async function notation(page: Page, label: string) {
+const notationLabels: Record<LdvNotation, string> = {
+  standard: "reports:dependency.viewStandard",
+  "archimate-3.2": "reports:dependency.viewArchimate32",
+  "archimate-4.0": "reports:dependency.viewArchimate40",
+};
+
+async function openNotation(page: Page) {
   await page.getByRole("button", { name: t("reports:dependency.viewSettings") }).click();
-  const group = page.getByRole("group", { name: t("reports:dependency.notation") });
-  await group.getByRole("button", { name: label, exact: true }).click();
-  await expect(group.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true");
+  return page.getByRole("group", { name: t("reports:dependency.notation"), exact: true });
+}
+
+async function notation(page: Page, value: LdvNotation) {
+  const group = await openNotation(page);
+  const choice = group.getByRole("button", { name: t(notationLabels[value]), exact: true });
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(group).toBeHidden();
+}
+
+async function expectAccessMarkerAt(edge: Locator, markerType: string, endpoint: "source" | "target") {
+  await expect(edge.locator("[data-archimate-marker]")).toHaveCount(1);
+  const marker = edge.locator(`[data-archimate-marker="${markerType}"]`);
+  await expect(marker).toBeAttached();
+  await expect.poll(() => marker.evaluate((element) => {
+    const path = element.closest(".react-flow__edge")!.querySelector<SVGPathElement>("path.react-flow__edge-path")!;
+    const start = path.getPointAtLength(0);
+    const end = path.getPointAtLength(path.getTotalLength());
+    // Both renderers translate the marker to its terminal before applying its rotation and size.
+    const terminal = (element as SVGGElement).transform.baseVal.getItem(0).matrix;
+    const fromStart = Math.hypot(terminal.e - start.x, terminal.f - start.y);
+    const fromEnd = Math.hypot(terminal.e - end.x, terminal.f - end.y);
+    return fromStart < fromEnd ? "source" : "target";
+  })).toBe(endpoint);
 }
 
 test("the dependency view centres a deep-linked card and opens a neighbour", async ({ page, demo, request }) => {
@@ -64,6 +91,14 @@ test("the dependency view centres a deep-linked card and opens a neighbour", asy
   const card = (await (await request.get(`/api/v1/cards/${neighbourId}`)).json()) as { name: string };
   await neighbour.click();
   await expect(page.getByRole("presentation").getByText(card.name, { exact: true }).first()).toBeVisible();
+});
+
+test("a mobile dependency deep link renders its centred card on first access", async ({ page, demo }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  const centre = page.getByTestId(`rf__node-${demo.sapId}`);
+  await expect(centre).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("dependency-direct-mobile-centred-390x844.png") });
 });
 
 test("shows a card's alias under its name once the Alias line is ticked", async ({ page, demo, request }) => {
@@ -107,7 +142,7 @@ test("switches native ArchiMate shapes and lines, drags a card, and shares notat
   const centre = page.locator(`.react-flow__node[data-id="${demo.sapId}"]`);
   await expect(centre).toBeVisible();
   await expect(page.locator("[data-archimate-element]")).toHaveCount(0);
-  await notation(page, t("reports:dependency.createDiagramArchimate"));
+  await notation(page, "archimate-3.2");
   await expect(centre.locator(`[data-archimate-element="${element}"]`)).toHaveCount(1);
   await expect(centre.locator(".ldv-type-icon")).toHaveCount(0);
   await expect.poll(() => page.locator("[data-archimate-marker]").count()).toBeGreaterThan(0);
@@ -139,18 +174,18 @@ test("switches native ArchiMate shapes and lines, drags a card, and shares notat
   await expect.poll(async () => (await centre.boundingBox())!.x - start.x).toBeGreaterThan(50);
   const dragged = (await centre.boundingBox())!;
   await expect(centre.locator(`[data-archimate-element="${element}"]`)).toBeVisible();
-  await notation(page, t("reports:dependency.createDiagramStandard"));
+  await notation(page, "standard");
   await expect(page.locator("[data-archimate-element]")).toHaveCount(0);
   await expect(page.locator("[data-archimate-marker]")).toHaveCount(0);
   await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
   await expect.poll(async () => Math.hypot((await centre.boundingBox())!.x - dragged.x, (await centre.boundingBox())!.y - dragged.y)).toBeLessThan(2);
-  await notation(page, t("reports:dependency.createDiagramArchimate"));
+  await notation(page, "archimate-3.2");
   await expect(centre.locator(`[data-archimate-element="${element}"]`)).toHaveCount(1);
   await expect.poll(async () => Math.hypot((await centre.boundingBox())!.x - dragged.x, (await centre.boundingBox())!.y - dragged.y)).toBeLessThan(2);
 
   await gotoApp(page, `/cards/${demo.sapId}`);
   await expect(centre.locator(`[data-archimate-element="${element}"]`)).toBeVisible();
-  await notation(page, t("reports:dependency.createDiagramStandard"));
+  await notation(page, "standard");
   await page.reload();
   await expect(centre).toBeVisible();
   await expect(page.locator("[data-archimate-element]")).toHaveCount(0);
@@ -158,17 +193,206 @@ test("switches native ArchiMate shapes and lines, drags a card, and shares notat
   await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
 });
 
+test("both dependency hosts render the same permitted records in all three notations", async ({ page, request }, info) => {
+  requireDisposableStack();
+  test.setTimeout(120_000);
+  const suffix = randomUUID().slice(0, 8);
+  const type = `E2eLdvProfiles${suffix}`;
+  const relationType = `E2eLdvAccess${suffix}`;
+  const typesPath = "/api/v1/metamodel/types";
+  const relationTypesPath = "/api/v1/metamodel/relation-types";
+  const scratch = new Scratch(request);
+  let typeCreated = false;
+  let relationTypeCreated = false;
+  try {
+    await json(await request.post(typesPath, {
+      data: {
+        key: type,
+        label: type,
+        archimate_element: "artifact",
+        subtypes: [
+          { key: "hardware", label: "Hardware", archimate_element: "device" },
+          { key: "data", label: "Data" },
+          { key: "private", label: "Private" },
+        ],
+        role_permissions: { viewer: { "inventory.view": { value: false, subtypes: ["private"] } } },
+      },
+    }));
+    typeCreated = true;
+    for (const [subtype, element] of [["hardware", "Device"], ["data", "Artifact"], ["private", "Artifact"]]) {
+      await json(await request.post(`/api/v1/metamodel/enterprise-objects/${element}/card-mappings`, {
+        data: { card_type_key: type, card_subtype_key: subtype },
+      }));
+    }
+    await json(await request.post(relationTypesPath, {
+      data: {
+        key: relationType,
+        label: "Synthetic Access",
+        source_type_key: type,
+        target_type_key: type,
+        archimate_type: "Access",
+        archimate_access: "crud",
+        archimate_relationship: "access",
+        archimate_inverse: true,
+        archimate_access_mode: "crud",
+        attributes_schema: [{ key: "crudRead", label: "Read", type: "boolean" }],
+      },
+    }));
+    relationTypeCreated = true;
+    const hardware = await scratch.card(type, `E2E Device ${suffix}`, { subtype: "hardware" });
+    const data = await scratch.card(type, `E2E Artifact ${suffix}`, { subtype: "data" });
+    const hidden = await scratch.card(type, `E2E Private ${suffix}`, { subtype: "private" });
+    const record = async (source_id: string, target_id: string, description: string) =>
+      json<{ id: string }>(await request.post("/api/v1/relations", {
+        data: { type: relationType, source_id, target_id, description, attributes: { crudRead: true } },
+      }));
+    const forward = await record(hardware, data, "Read inventory data");
+    const reverse = await record(data, hardware, "Opposite inventory relationship");
+    const excluded = await record(data, hidden, "Read private data");
+
+    const viewer = await scratch.user("viewer");
+    const admin = await json<{ id: string }>(await request.get("/api/v1/auth/me"));
+    const report = `/reports/dependencies?center=${data}`;
+    const card = `/cards/${data}`;
+    const hardwareNode = page.getByTestId(`rf__node-${hardware}`);
+    const hiddenNode = page.getByTestId(`rf__node-${hidden}`);
+    const edges = page.locator(".react-flow__edge");
+    const verb = page.locator(".react-flow__edgelabel-renderer").getByText(/^Synthetic Access/);
+    const readEdge = page.getByTestId(`rf__edge-${forward.id}`);
+    const reverseEdge = page.getByTestId(`rf__edge-${reverse.id}`);
+    const excludedEdge = page.getByTestId(`rf__edge-${excluded.id}`);
+    const viewport = page.locator(".react-flow__viewport");
+
+    // The target centres the graph, so the recorded read is reached as an incoming edge.
+    await gotoApp(page, report);
+    await expect(hiddenNode).toBeVisible();
+    await page.evaluate((id) => localStorage.setItem(`tea.ldv.notation.v1:${id}`, "archimate"), admin.id);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(hardwareNode.locator('svg[data-archimate-element="Device"]')).toBeVisible();
+    await notation(page, "standard");
+    await notation(page, "archimate-3.2");
+    await expect(excludedEdge).toBeAttached();
+    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`tea.ldv.notation.v1:${id}`), admin.id))
+      .toBe("archimate-3.2");
+    await page.evaluate(() => localStorage.setItem("tea.ldv.display.v3", JSON.stringify({ notation: "archimate" })));
+
+    // Switch accounts on the same origin: the other user's saved selection and legacy global
+    // value both exist in this browser when the viewer gets a fresh Standard view.
+    await json(await page.request.post("/api/v1/auth/login", { data: { email: viewer.email, password: viewer.password } }));
+    await gotoApp(page, report);
+    await expect(hardwareNode.locator(".ldv-type-icon")).toHaveCount(1);
+
+    const capture = (host: string, mode: string) => captureProfile(page, info, `ldv-${host}-${mode}`, hardwareNode, {
+      reveal: async () => {
+        const recenter = page.getByRole("button").and(page.getByTitle(t("reports:dependency.recenter"), { exact: true }));
+        await expect(recenter).toBeVisible();
+        await expect(recenter).toBeEnabled();
+        await recenter.click();
+      },
+    });
+    for (const [host, path] of [["report", report], ["card", card]] as const) {
+      if (host === "card") {
+        await gotoApp(page, path);
+        await expect(hardwareNode.locator('svg[data-archimate-element="device"]')).toBeVisible();
+        await notation(page, "standard");
+      }
+      await expect(hardwareNode.locator(".ldv-type-icon")).toHaveCount(1);
+      await expect(edges).toHaveCount(1);
+      await expect(verb).toBeVisible();
+      await expect(edges.locator("[data-archimate-marker]")).toHaveCount(0);
+      await expect(hiddenNode).toHaveCount(0);
+      await capture(host, "standard");
+
+      await notation(page, "archimate-3.2");
+      await expect(hardwareNode.locator('svg[data-archimate-element="Device"]')).toBeVisible();
+      await expect(hardwareNode.locator(".ldv-type-icon")).toHaveCount(0);
+      await expect(edges).toHaveCount(2);
+      await expect(readEdge.locator("title")).toContainText("Read inventory data");
+      const reverseTitle = reverseEdge.locator("title");
+      await expect(reverseTitle).toContainText("Opposite inventory relationship");
+      await expect(reverseTitle).toContainText(t("reports:dependency.edgeReason.invalid_relationship"));
+      await expectAccessMarkerAt(readEdge, "arrow-open", "source");
+      await expect(reverseEdge.locator("[data-archimate-marker]")).toHaveCount(0);
+      await expect(excludedEdge).toHaveCount(0);
+      await expect(hiddenNode).toHaveCount(0);
+      await capture(host, "archimate-3-2");
+      const transform = await viewport.evaluate((node) => node.style.transform);
+
+      await notation(page, "archimate-4.0");
+      await expect(hardwareNode.locator('svg[data-archimate-element="device"]')).toBeVisible();
+      await expect(hardwareNode.locator(".ldv-type-icon")).toHaveCount(0);
+      await expect(edges).toHaveCount(2);
+      await expectAccessMarkerAt(readEdge, "open-hollow", "target");
+      await expectAccessMarkerAt(reverseEdge, "open-hollow", "target");
+      await expect(verb).toHaveCount(0);
+      await expect(excludedEdge).toHaveCount(0);
+      await expect(hiddenNode).toHaveCount(0);
+      await expect.poll(() => viewport.evaluate((node) => node.style.transform)).toBe(transform);
+      await capture(host, "archimate-4-0");
+    }
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(hardwareNode.locator('svg[data-archimate-element="device"]')).toBeVisible();
+    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`tea.ldv.notation.v1:${id}`), viewer.id))
+      .toBe("archimate-4.0");
+  } finally {
+    await scratch.dispose();
+    if (relationTypeCreated) await json(await request.delete(`${relationTypesPath}/${relationType}`));
+    if (typeCreated) expect((await request.delete(`${typesPath}/${type}?delete_cards=true`)).ok()).toBeTruthy();
+  }
+});
+
+test("retries native mapping discovery without losing the selected notation", async ({ page, demo }) => {
+  const scopes = "**/api/v1/metamodel/archimate-ldv/scopes?*";
+  await page.route(scopes, (route) => route.fulfill({ status: 503, json: { detail: "E2E temporary failure" } }));
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  const centre = page.getByTestId(`rf__node-${demo.sapId}`);
+  await expect(centre).toBeVisible();
+  await notation(page, "archimate-3.2");
+  const warning = page.getByRole("alert").filter({ hasText: t("reports:dependency.mappingError") });
+  await expect(warning).toBeVisible();
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
+  const nativeCreate = page.getByRole("button", { name: t("reports:dependency.nativeCreate.action"), exact: true });
+  await expect(nativeCreate).toBeDisabled();
+  await expect(page.getByRole("button", { name: t("reports:dependency.createDiagram"), exact: true })).toBeEnabled();
+
+  await page.unroute(scopes);
+  await warning.getByRole("button", { name: t("common:actions.retry"), exact: true }).click();
+  await expect(centre.locator("svg[data-archimate-element]")).toBeVisible();
+  await expect(warning).toBeHidden();
+  await expect(nativeCreate).toBeEnabled();
+  const group = await openNotation(page);
+  await expect(group.getByRole("button", { name: t(notationLabels["archimate-3.2"]), exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+});
+
+test("disabling native ArchiMate leaves Standard and 4.0 available", async ({ page, demo }) => {
+  await page.route("**/api/v1/settings/archimate-enabled", (route) => route.fulfill({ json: { enabled: false } }));
+  await page.route("**/api/v1/settings/bootstrap", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), archimate_enabled: false } });
+  });
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  const group = await openNotation(page);
+  await expect(group.getByRole("button", { name: t(notationLabels.standard), exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect(group.getByRole("button", { name: t(notationLabels["archimate-3.2"]), exact: true })).toHaveCount(0);
+  const drawio = group.getByRole("button", { name: t(notationLabels["archimate-4.0"]), exact: true });
+  await drawio.click();
+  await expect(drawio).toHaveAttribute("aria-pressed", "true");
+});
+
 test("unresolved native shapes keep their cards and expose an accessible reason", async ({ page, demo }) => {
   await page.route("**/api/v1/metamodel/archimate-ldv/scopes?*", (route) => route.fulfill({ json: [] }));
   await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
   const centre = page.locator(`.react-flow__node[data-id="${demo.sapId}"]`);
   await expect(centre).toBeVisible();
-  await notation(page, t("reports:dependency.createDiagramArchimate"));
+  await notation(page, "archimate-3.2");
   await expect(centre.getByRole("button")).toHaveAccessibleName(new RegExp(t("reports:dependency.shapeReason.unmapped").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
   await expect(page.locator("[data-archimate-element]")).toHaveCount(0);
   await expect.poll(() => page.locator(".react-flow__edge").count()).toBeGreaterThan(0);
-  await notation(page, t("reports:dependency.createDiagramStandard"));
+  await notation(page, "standard");
   await expect(centre.getByRole("button")).not.toHaveAccessibleName(new RegExp(t("reports:dependency.shapeReason.unmapped").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
 
@@ -190,7 +414,7 @@ test("an administrator's default shape changes the native report rendering", asy
     const cardId = await scratch.card(key, key);
     await gotoApp(page, `/reports/dependencies?center=${cardId}`);
     await expect(page.locator(`.react-flow__node[data-id="${cardId}"]`)).toBeVisible();
-    await notation(page, t("reports:dependency.createDiagramArchimate"));
+    await notation(page, "archimate-3.2");
     await expect(page.getByRole("button", { name: new RegExp(t("reports:dependency.shapeReason.ambiguous").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) })).toBeVisible();
 
     const objects = await json<EnterpriseObject[]>(await request.get("/api/v1/metamodel/enterprise-objects?include_hidden=true"));
@@ -206,7 +430,8 @@ test("an administrator's default shape changes the native report rendering", asy
     await page.getByRole("option", { name: service.name, exact: true }).click();
     const saved = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/metamodel/archimate-ldv/default") && response.request().method() === "PUT");
     await page.getByRole("button", { name: t("admin:metamodel.ldvSaveDefault") }).click();
-    await json(await saved);
+    const response = await saved;
+    expect(response.ok(), await response.text()).toBeTruthy();
     await page.reload();
     await gotoApp(page, `/reports/dependencies?center=${cardId}`);
     await expect(page.locator(`[data-id="${cardId}"] [data-archimate-element="ApplicationService"]`)).toBeVisible();
@@ -221,7 +446,7 @@ test("card dependencies create a reviewed native snapshot that later mapping def
   const graph = await nativeDependencyGraph(request);
   try {
     await gotoApp(page, `/cards/${graph.hardwareId}`);
-    await notation(page, t("reports:dependency.createDiagramArchimate"));
+    await notation(page, "archimate-3.2");
     const saved = await createReviewedDependency(page, request, graph, `E2E card snapshot ${Date.now().toString(36)}`);
     await graph.changeHardwareDefault();
     await gotoApp(page, `/reports/dependencies?center=${graph.hardwareId}`);
@@ -324,7 +549,7 @@ for (const host of ["report", "card"] as const) {
       });
       try {
         await gotoApp(page, host === "report" ? `/reports/dependencies?center=${graph.hardwareId}` : `/cards/${graph.hardwareId}`);
-        await notation(page, t("reports:dependency.createDiagramArchimate"));
+        await notation(page, "archimate-3.2");
         // Cancel a review before creating; the graph and its selected notation remain intact.
         await page.getByRole("button", { name: t("reports:dependency.nativeCreate.action"), exact: true }).click();
         const dialog = page.getByRole("dialog", { name: t("reports:dependency.nativeCreate.title"), exact: true });
@@ -381,7 +606,7 @@ test("standard dependency creation remains DrawIO and omits the native profile",
   const graph = await nativeDependencyGraph(request);
   try {
     await gotoApp(page, `/reports/dependencies?center=${graph.hardwareId}`);
-    await notation(page, t("reports:dependency.createDiagramStandard"));
+    await notation(page, "standard");
     await page.getByRole("button", { name: t("reports:dependency.createDiagram"), exact: true }).click();
     const dialog = page.getByRole("dialog", { name: t("reports:dependency.createDiagramTitle"), exact: true });
     await expect(dialog.getByRole("group", { name: t("archimate:version.label"), exact: true })).toHaveCount(0);

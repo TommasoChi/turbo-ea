@@ -584,13 +584,12 @@ export default function RolesAdmin({ onRolesChanged }: RolesAdminProps) {
                     )}
                   </Box>
                   <Box sx={{ display: "flex", gap: 1 }}>
-                    {!isArchived && !isAdminRole && (
+                    {!isArchived && !isAdminRole && selectedRole.key !== "viewer" && (
                       <Tooltip title={t("roles.archiveTooltip")}>
                         <IconButton
                           size="small"
                           color="warning"
                           onClick={() => openArchiveConfirm(selectedRole)}
-                          disabled={isSystemRole && isAdminRole}
                         >
                           <MaterialSymbol icon="archive" size={20} />
                         </IconButton>

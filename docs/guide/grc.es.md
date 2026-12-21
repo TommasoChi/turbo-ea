@@ -85,7 +85,7 @@ La cuadrícula de ADR refleja el diseño de la cuadrícula de Inventario:
 | **Decidida el** / **Vigente desde** / **Válida hasta** | Las [fechas](#decision-dates) de la decisión |
 | **Responsables de la decisión** | Las personas que tomaron la decisión |
 
-Cada columna dispone de un **filtro de encabezado** — filtros de texto en las columnas de texto, filtros de fecha en las columnas de fecha — cada uno con su propio botón **Restablecer**. En cuanto algún filtro de columna está activo, aparece un botón **Borrar filtros de columna** en la barra de herramientas de la cuadrícula para borrarlos todos a la vez. El ancho, el orden y la ordenación de las columnas, así como los filtros activos, se recuerdan por navegador.
+Cada columna dispone de un **filtro de encabezado** — filtros de texto en las columnas de texto, filtros de fecha en las columnas de fecha — cada uno con su propio botón **Restablecer**. En cuanto algún filtro de columna está activo, aparece un botón **Borrar filtros de columna** en la barra de herramientas de la cuadrícula para borrarlos todos a la vez. El ancho, el orden y la ordenación de las columnas, así como los filtros activos, se recuerdan por navegador. Una columna conserva el ancho que le da (arrastre el borde derecho de un encabezado, o haga doble clic en él para ajustarlo al contenido) al ordenar, filtrar o cambiar de columnas, **Restablecer** → **Restablecer anchos** en la pestaña **Columnas** de la barra lateral devuelve todas las columnas a su ancho predeterminado, y una celda cuyo texto está cortado muestra todo al pasar el cursor por encima.
 
 #### Barra lateral de filtros
 
@@ -263,7 +263,7 @@ Una decisión modificada por otra sigue vigente, y su página lista las decision
 
 #### Archivos {: #decision-files }
 
-La sección **Archivos** adjunta documentos a una decisión — un acta firmada, un análisis de apoyo. Los archivos admiten los mismos formatos que los [adjuntos de las fichas](card-details.md#pestana-de-recursos), hasta 20 MB cada uno, y solo se pueden subir mientras la subida de archivos esté activada (eliminarlos siempre es posible). Solo se pueden añadir y eliminar en un borrador guardado: una vez que la decisión se envía a revisión, quedan bloqueados con ella. Una revisión conserva los archivos de su decisión.
+La sección **Archivos** adjunta documentos a una decisión — un acta firmada, un análisis de apoyo. Los archivos admiten los mismos formatos que los [adjuntos de las fichas](card-details.md#pestana-de-recursos), hasta 20 MB cada uno, y solo se pueden subir mientras la subida de archivos esté activada (eliminarlos siempre es posible). Solo se pueden añadir y eliminar en un borrador guardado: una vez que la decisión se envía a revisión, quedan bloqueados con ella. Una revisión conserva los archivos de su decisión. Haga clic en el nombre de un archivo o en su icono de ojo para ver una [vista previa](card-details.md#file-preview) de una imagen, un PDF, un archivo de texto o una hoja de cálculo sin descargarlo; también funciona en la vista previa de la decisión y en una decisión firmada.
 
 #### Diagramas {: #decision-diagrams }
 

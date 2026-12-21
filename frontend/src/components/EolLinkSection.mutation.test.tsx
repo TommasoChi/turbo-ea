@@ -30,6 +30,9 @@ const FUZZY_URL = "/eol/products/fuzzy?search=Ubuntu%20LTS&limit=5";
 const SEARCH = "/eol/products?search=*";
 /** Headroom for a wait that sits behind the picker's 300/600 ms debounces. */
 const DEBOUNCED = 3000;
+// Contrast-corrected text on the original semantic status tint.
+const ERROR_DETAIL_STYLE = { color: "rgb(195, 53, 43)", backgroundColor: STATUS_COLORS.error + "20" };
+const SUCCESS_DETAIL_STYLE = { color: "rgb(45, 105, 48)", backgroundColor: STATUS_COLORS.success + "20" };
 // Typing that a test counts requests for runs with `delay: null`: a real pause
 // between keystrokes can outlast the debounce on a loaded runner.
 
@@ -130,10 +133,10 @@ describe("EOL status and details", () => {
     expect(screen.getAllByText("End of Life")).toHaveLength(3);
     expect(screen.getByText("cancel")).toBeInTheDocument();
     expect(rowChip("End of life")).toHaveTextContent("Yes (EOL)");
-    expect(rowChip("End of life")).toHaveStyle({ color: STATUS_COLORS.error });
+    expect(rowChip("End of life")).toHaveStyle(ERROR_DETAIL_STYLE);
     // support=false means active support has ended: "No", in the ended colour.
     expect(rowChip("Active support")).toHaveTextContent(/^No$/);
-    expect(rowChip("Active support")).toHaveStyle({ color: STATUS_COLORS.error });
+    expect(rowChip("Active support")).toHaveStyle(ERROR_DETAIL_STYLE);
   });
 
   it("paints the header and badge chips white on the status colour", async () => {
@@ -150,17 +153,17 @@ describe("EOL status and details", () => {
     expect(screen.getAllByText("Supported")).toHaveLength(2);
     expect(screen.getByText("check_circle")).toBeInTheDocument();
     expect(rowChip("End of life")).toHaveTextContent(/^No$/);
-    expect(rowChip("End of life")).toHaveStyle({ color: STATUS_COLORS.success });
+    expect(rowChip("End of life")).toHaveStyle(SUCCESS_DETAIL_STYLE);
     // support=true means still supported — never read with EOL semantics.
     expect(rowChip("Active support")).toHaveTextContent(/^Yes$/);
-    expect(rowChip("Active support")).toHaveStyle({ color: STATUS_COLORS.success });
+    expect(rowChip("Active support")).toHaveStyle(SUCCESS_DETAIL_STYLE);
     expect(screen.queryByText("Yes (EOL)")).not.toBeInTheDocument();
     expect(screen.queryByText("Approaching EOL")).not.toBeInTheDocument();
   });
 
   it("colours the active-support date by whether support is still running", async () => {
     await renderLinkedWith({ eol: future(48), support: future(24) });
-    expect(rowChip("Active support")).toHaveStyle({ color: STATUS_COLORS.success });
+    expect(rowChip("Active support")).toHaveStyle(SUCCESS_DETAIL_STYLE);
   });
 
   it("renders every details row the cycle carries", async () => {

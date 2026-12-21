@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.models.stakeholder import Stakeholder
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -18,6 +19,7 @@ from tests.conftest import (
     create_relation,
     create_relation_type,
     create_role,
+    create_stakeholder_role_def,
     create_user,
 )
 
@@ -121,6 +123,117 @@ class TestApprovalMandatoryRelation:
             headers=auth_headers(admin),
         )
         assert resp2.status_code == 200, resp2.text
+
+
+class TestApprovalMandatoryRelationLifecycle:
+    """A planned relation satisfies a mandatory relation side — for the
+    approval gate, its readiness read and the data-quality score — and an
+    ended one does not (discussion #1429)."""
+
+    async def _card_with_only(self, db, approval_env, window: str):
+        from tests.relation_windows import WINDOWS
+
+        admin = approval_env["admin"]
+        card = approval_env["card"]
+        org = await create_card(db, card_type="Organization", name="Acme", user_id=admin.id)
+        rt = await create_relation_type(
+            db,
+            key="app_operated_by_org",
+            label="operated by",
+            source_type_key="Application",
+            target_type_key="Organization",
+        )
+        rt.source_mandatory = True
+        await db.flush()
+        await create_relation(
+            db,
+            type_key="app_operated_by_org",
+            source_id=card.id,
+            target_id=org.id,
+            lifecycle=WINDOWS[window],
+        )
+        return admin, card
+
+    @staticmethod
+    def _relation_slot(breakdown: dict) -> dict:
+        (slot,) = [
+            f
+            for f in breakdown["factors"]
+            if f["kind"] == "relation" and f["key"] == "app_operated_by_org"
+        ]
+        return slot
+
+    async def test_a_planned_relation_meets_the_mandatory_side(self, client, db, approval_env):
+        admin, card = await self._card_with_only(db, approval_env, "planned")
+
+        ready = await client.get(
+            f"/api/v1/cards/{card.id}/approval-readiness", headers=auth_headers(admin)
+        )
+        assert ready.status_code == 200, ready.text
+        assert ready.json()["blockers"]["missing_relations"] == []
+
+        dq = await client.get(f"/api/v1/cards/{card.id}/data-quality", headers=auth_headers(admin))
+        assert dq.status_code == 200, dq.text
+        assert self._relation_slot(dq.json())["filled"] is True
+
+        resp = await client.post(
+            f"/api/v1/cards/{card.id}/approval-status?action=approve",
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["approval_status"] == "APPROVED"
+
+    async def test_an_ended_relation_leaves_the_mandatory_side_missing(
+        self, client, db, approval_env
+    ):
+        admin, card = await self._card_with_only(db, approval_env, "ended")
+
+        ready = await client.get(
+            f"/api/v1/cards/{card.id}/approval-readiness", headers=auth_headers(admin)
+        )
+        assert ready.status_code == 200, ready.text
+        body = ready.json()
+        assert body["can_approve"] is False
+        assert [m["key"] for m in body["blockers"]["missing_relations"]] == ["app_operated_by_org"]
+
+        dq = await client.get(f"/api/v1/cards/{card.id}/data-quality", headers=auth_headers(admin))
+        assert dq.status_code == 200, dq.text
+        assert self._relation_slot(dq.json())["filled"] is False
+
+        resp = await client.post(
+            f"/api/v1/cards/{card.id}/approval-status?action=approve",
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 400, resp.text
+        detail = resp.json()["detail"]
+        assert detail["code"] == "approval_blocked_mandatory_missing"
+        assert [m["key"] for m in detail["missing_relations"]] == ["app_operated_by_org"]
+
+    async def test_an_ended_relation_meets_the_side_on_a_card_past_its_end_of_life(
+        self, client, db, approval_env
+    ):
+        """A retired card's relation history is the complete record (#1429,
+        15 Dec 2026): its ended relations hold the mandatory side."""
+        admin, card = await self._card_with_only(db, approval_env, "ended")
+        card.lifecycle = {"active": "2000-01-01", "endOfLife": "2001-01-01"}
+        await db.flush()
+
+        ready = await client.get(
+            f"/api/v1/cards/{card.id}/approval-readiness", headers=auth_headers(admin)
+        )
+        assert ready.status_code == 200, ready.text
+        assert ready.json()["blockers"]["missing_relations"] == []
+
+        dq = await client.get(f"/api/v1/cards/{card.id}/data-quality", headers=auth_headers(admin))
+        assert dq.status_code == 200, dq.text
+        assert self._relation_slot(dq.json())["filled"] is True
+
+        resp = await client.post(
+            f"/api/v1/cards/{card.id}/approval-status?action=approve",
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["approval_status"] == "APPROVED"
 
 
 class TestApprovalMandatoryRelationPerSubtype:
@@ -324,3 +437,362 @@ class TestDataQualityWithMandatory:
         )
         assert after.status_code == 200
         assert after.json()["data_quality"] < baseline_dq
+
+
+async def _actions(client, user, card):
+    resp = await client.get(f"/api/v1/cards/{card.id}", headers=auth_headers(user))
+    assert resp.status_code == 200, resp.text
+    return resp.json()["approval_actions"]
+
+
+async def _status(client, user, card, action="approve"):
+    return await client.post(
+        f"/api/v1/cards/{card.id}/approval-status?action={action}", headers=auth_headers(user)
+    )
+
+
+async def test_ready_designer_needs_an_independent_assignment(client, db, approval_env):
+    from app.core.permissions import DEFAULT_CARD_PERMISSIONS_BY_ROLE
+
+    viewer = await create_user(db, role="viewer")
+    await create_card_type(db, key="BusinessProcess")
+    for role in ("processDesign", "responsible"):
+        await create_stakeholder_role_def(
+            db,
+            card_type_key="BusinessProcess",
+            key=role,
+            permissions=DEFAULT_CARD_PERMISSIONS_BY_ROLE[role],
+        )
+    card = await create_card(db, card_type="BusinessProcess", data_quality=100)
+    db.add(Stakeholder(card_id=card.id, user_id=viewer.id, role="processDesign"))
+    await db.flush()
+    ready = await client.get(
+        f"/api/v1/cards/{card.id}/approval-readiness", headers=auth_headers(viewer)
+    )
+    assert ready.json()["can_approve"] is True
+    assert await _actions(client, viewer, card) == []
+    before = card.approval_status
+    designer_response = await _status(client, viewer, card)
+    await db.refresh(card)
+    assert designer_response.status_code == 403 and before == card.approval_status
+    db.add(Stakeholder(card_id=card.id, user_id=viewer.id, role="responsible"))
+    await db.flush()
+    assert await _actions(client, viewer, card) == ["approve", "reject", "reset"]
+    assert (await _status(client, viewer, card)).json() == {"approval_status": "APPROVED"}
+
+
+async def test_organization_only_responsible_can_approve_without_admin(
+    client, db, approval_env, patched_async_session
+):
+    await create_role(
+        db,
+        key="custom",
+        permissions={
+            "inventory.view": True,
+            "inventory.approval_status": True,
+            "inventory.edit": True,
+        },
+    )
+    user = await create_user(db, role="custom")
+    admin = approval_env["admin"]
+    card = await create_card(db, card_type="Organization")
+    for role in ("custom", "responsible"):
+        await create_stakeholder_role_def(
+            db, card_type_key="Organization", key=role, permissions={"card.approval_status": True}
+        )
+        db.add(Stakeholder(card_id=card.id, user_id=user.id, role=role))
+        await db.flush()
+        if role == "custom":
+            assert await _actions(client, user, card) == []
+            assert (await _status(client, user, card)).status_code == 403
+    assert await _actions(client, user, card) == ["approve"]
+    assert (await _status(client, user, card)).json() == {"approval_status": "APPROVED"}
+    for action in ("reject", "reset"):
+        assert (await _status(client, user, card, action)).status_code == 403
+    assert (await _status(client, user, card, "break")).status_code == 422
+    edit = await client.patch(
+        f"/api/v1/cards/{card.id}", headers=auth_headers(user), json={"name": "No"}
+    )
+    assert edit.status_code == 403
+    await db.refresh(card)
+    assert card.approval_status == "APPROVED"
+    db.add(Stakeholder(card_id=card.id, user_id=admin.id, role="responsible"))
+    await db.flush()
+    assert await _actions(client, admin, card) == ["approve", "reject", "reset"]
+    for action, target in (("reject", "REJECTED"), ("reset", "DRAFT"), ("approve", "APPROVED")):
+        assert (await _status(client, admin, card, action)).json() == {"approval_status": target}
+
+
+async def test_bulk_order(client, db, approval_env, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy import delete, event
+
+    from app.services import notification_service
+
+    viewer = await create_user(db, role="viewer")
+    await create_stakeholder_role_def(
+        db, card_type_key="Organization", permissions={"card.approval_status": True}
+    )
+    cards = []
+    for i in range(10):
+        card = await create_card(db, card_type="Organization", name=f"Org {i}")
+        cards.append(card)
+        if i < 7:
+            db.add(Stakeholder(card_id=card.id, user_id=viewer.id, role="responsible"))
+    db.add(Stakeholder(card_id=cards[0].id, user_id=approval_env["admin"].id, role="responsible"))
+    await db.flush()
+
+    async def by_id(order, size=10):
+        response = await client.get(
+            f"/api/v1/cards?type=Organization&sort_by=name&sort_dir={order}&page_size={size}",
+            headers=auth_headers(viewer),
+        )
+        assert response.status_code == 200, response.text
+        return {r["id"]: r["approval_actions"] for r in response.json()["items"]}
+
+    forward = await by_id("asc")
+    reverse = await by_id("desc")
+    assert list(forward) == list(reversed(reverse))
+    assert (
+        forward == reverse == {str(c.id): ["approve"] if i < 7 else [] for i, c in enumerate(cards)}
+    )
+
+    # Both pages include an assigned card. Authorization must not query per row.
+    statements = []
+    bind = db.sync_session.get_bind()
+
+    def count_query(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    event.listen(bind, "before_cursor_execute", count_query)
+    try:
+        assert len(await by_id("asc", 2)) == 2
+        small = len(statements)
+        statements.clear()
+        assert await by_id("asc") == forward
+        assert len(statements) == small
+    finally:
+        event.remove(bind, "before_cursor_execute", count_query)
+
+    execute = db.execute
+
+    async def revoke_on_lock(statement, *args, **kwargs):
+        if getattr(statement, "_for_update_arg", None) is not None:
+            await execute(
+                delete(Stakeholder).where(
+                    Stakeholder.user_id == viewer.id, Stakeholder.card_id == cards[0].id
+                )
+            )
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", revoke_on_lock)
+    notify = AsyncMock()
+    monkeypatch.setattr(notification_service, "deliver_notification_batch", notify)
+    outcomes = []
+    for card in cards:
+        if not forward[str(card.id)]:
+            outcomes.append("skip")
+            continue
+        response = await _status(client, viewer, card)
+        outcomes.append(response.status_code)
+        await db.refresh(card)
+        if card is cards[0]:
+            assert response.status_code == 403 and card.approval_status == "DRAFT"
+            notify.assert_not_awaited()
+        else:
+            assert card.approval_status == "APPROVED"
+    assert (outcomes.count(200), outcomes.count("skip"), outcomes.count(403)) == (6, 3, 1)
+
+
+@pytest.mark.parametrize("operation", ["approve", "bulk-create"])
+async def test_approval_rechecks_mcp_session_after_lock(
+    client, db, approval_env, monkeypatch, operation
+):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select, update
+
+    from app.core.security import create_access_token
+    from app.models.card import Card
+    from app.models.mcp_session import McpSession
+    from app.services import mcp_session_service
+
+    actor = approval_env["admin"]
+    card = approval_env["card"]
+    session, _ = await mcp_session_service.create(
+        db, actor.id, client_name="Test", scope="mcp:write"
+    )
+    token = create_access_token(actor.id, actor.role, mcp_session_id=session.id)
+    headers = {"Authorization": f"Bearer {token}"}
+    execute = db.execute
+
+    async def revoke_on_lock(statement, *args, **kwargs):
+        if getattr(statement, "_for_update_arg", None) is not None:
+            # Leave the cached connection live, as when another transaction revokes it.
+            await execute(
+                update(McpSession)
+                .where(McpSession.id == session.id)
+                .values(revoked_at=datetime.now(UTC))
+                .execution_options(synchronize_session=False)
+            )
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", revoke_on_lock)
+    if operation == "approve":
+        result = await client.post(
+            f"/api/v1/cards/{card.id}/approval-status?action=approve", headers=headers
+        )
+    else:
+        row = {"type": "Application", "row_index": 1, "name": "Late", "approval_status": "APPROVED"}
+        result = await client.post(
+            "/api/v1/cards/bulk-create", json={"cards": [row]}, headers=headers
+        )
+
+    assert result.status_code == 401
+    assert result.json()["detail"] == "MCP connection ended"
+    await db.refresh(card)
+    assert card.approval_status == "DRAFT"
+    assert not await db.scalar(select(Card.id).where(Card.name == "Late"))
+
+
+@pytest.mark.parametrize("change", ["role", "inactive", "expired"])
+async def test_approval_rechecks_actor_role_after_lock(
+    client, db, approval_env, monkeypatch, change
+):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import update
+
+    from app.models.user import User
+
+    actor = approval_env["admin"]
+    card = approval_env["card"]
+    execute = db.execute
+
+    changed = {
+        "role": {"role": "viewer"},
+        "inactive": {"is_active": False},
+        "expired": {"access_expires_at": datetime(2000, 1, 1, tzinfo=UTC)},
+    }
+
+    async def demote_on_lock(statement, *args, **kwargs):
+        if getattr(statement, "_for_update_arg", None) is not None:
+            await execute(
+                update(User)
+                .where(User.id == actor.id)
+                .values(**changed[change])
+                .execution_options(synchronize_session=False)
+            )
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", demote_on_lock)
+    assert (await _status(client, actor, card)).status_code == 403
+    await db.refresh(card)
+    assert card.approval_status == "DRAFT"
+
+
+@pytest.mark.parametrize(
+    ("kind", "subtype", "role", "assignment", "expected"),
+    [
+        ("BusinessContext", "process", "bpm_admin", None, ["approve", "reject", "reset"]),
+        ("BusinessContext", "process", "viewer", "businessOwner", []),
+        ("Organization", None, "viewer", "responsible", ["approve"]),
+        ("Initiative", None, "ppm_manager", None, []),
+        ("Initiative", None, "ppm_manager", "itProjectManager", ["approve", "reject", "reset"]),
+    ],
+)
+async def test_legacy_switch_only_grants_all_actions(
+    client, db, approval_env, kind, subtype, role, assignment, expected
+):
+    if role != "viewer":
+        await create_role(db, key=role, permissions={"inventory.view": True, "ppm.view": True})
+    if kind != "Organization":
+        await create_card_type(db, key=kind)
+    user = await create_user(db, role=role)
+    card = await create_card(db, card_type=kind, subtype=subtype)
+    if assignment:
+        await create_stakeholder_role_def(
+            db, card_type_key=kind, key=assignment, permissions={"card.approval_status": True}
+        )
+        db.add(Stakeholder(card_id=card.id, user_id=user.id, role=assignment))
+        await db.flush()
+    assert await _actions(client, user, card) == expected
+    result = await client.get(f"/api/v1/cards/{card.id}/my-permissions", headers=auth_headers(user))
+    assert result.json()["effective"]["can_approval_status"] is (len(expected) == 3)
+    response = await _status(client, user, card)
+    assert response.status_code == (200 if expected else 403)
+    await db.refresh(card)
+    assert card.approval_status == ("APPROVED" if expected else "DRAFT")
+
+
+async def test_readiness_and_actions_honor_new_subtype_denial(client, db, approval_env):
+    from sqlalchemy import select
+
+    from app.models.card_type import CardType
+
+    user = await create_user(db, role="viewer")
+    card = await create_card(db, subtype="restricted")
+    kind = await db.scalar(select(CardType).filter_by(key="Application"))
+    url = f"/api/v1/cards/{card.id}/approval-readiness"
+    headers = auth_headers(user)
+    assert (await client.get(url, headers=headers)).status_code == 200
+    kind.role_permissions = {
+        "viewer": {"inventory.view": {"value": False, "subtypes": ["restricted"]}}
+    }
+    await db.flush()
+    assert (await client.get(url, headers=headers)).status_code == 404
+    assert (await _status(client, user, card)).status_code == 404
+
+
+async def test_readiness_does_not_use_a_cached_stakeholder_view(client, db, approval_env):
+    await create_role(db, key="assigned", permissions={})
+    user = await create_user(db, role="assigned")
+    card = approval_env["card"]
+    role = await create_stakeholder_role_def(db, permissions={"card.view": True})
+    db.add(Stakeholder(card_id=card.id, user_id=user.id, role=role.key))
+    await db.flush()
+    url = f"/api/v1/cards/{card.id}/approval-readiness"
+    headers = auth_headers(user)
+    assert (await client.get(url, headers=headers)).status_code == 200
+    role.permissions = {}
+    await db.flush()
+    assert (await client.get(url, headers=headers)).status_code == 403
+
+
+async def test_ppm_detail_approval_without_inventory(client, db, approval_env, monkeypatch):
+    from sqlalchemy import update
+
+    from app.models.role import Role
+
+    grants = {"ppm.view": True, "inventory.approval_status": True}
+    role = await create_role(db, key="portfolio_reviewer", permissions=grants)
+    user = await create_user(db, role=role.key)
+    await create_card_type(db, key="Initiative")
+    card = await create_card(db, card_type="Initiative")
+    headers = auth_headers(user)
+    path = f"/api/v1/cards/{card.id}"
+    assert (await client.get("/api/v1/cards?type=Initiative", headers=headers)).status_code == 403
+    readiness = await client.get(path + "/approval-readiness", headers=headers)
+    assert readiness.json()["can_approve"] is True
+    assert await _actions(client, user, card) == ["approve", "reject", "reset"]
+    assert (await _status(client, user, card)).json() == {"approval_status": "APPROVED"}
+    assert (await _status(client, user, card, "reset")).json() == {"approval_status": "DRAFT"}
+
+    execute = db.execute
+
+    async def revoke_ppm_on_lock(statement, *args, **kwargs):
+        if getattr(statement, "_for_update_arg", None) is not None:
+            await execute(
+                update(Role)
+                .where(Role.key == role.key)
+                .values(permissions={**grants, "ppm.view": False})
+                .execution_options(synchronize_session=False)
+            )
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", revoke_ppm_on_lock)
+    assert (await _status(client, user, card)).status_code == 403
+    await db.refresh(card)
+    assert card.approval_status == "DRAFT"
+    assert (await client.get(path + "/approval-readiness", headers=headers)).status_code == 403
