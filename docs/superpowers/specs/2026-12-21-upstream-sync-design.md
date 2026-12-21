@@ -1,6 +1,6 @@
 # AREA · Upstream sync through 2.247.1
 
-**Working draft · 21 December 2026.** The owner approved decisions 1–3. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
+**Working draft · 21 December 2026.** The owner approved decisions 1–4. The remaining topics, the complete specification and the implementation plan each await review. No upstream code has been merged for this draft.
 
 | Reference | Revision |
 | --- | --- |
@@ -122,29 +122,50 @@ In both paths, keep assignment changes, card history and stored scores consisten
 | Repeat the same import or skip all rows | No new entries | None |
 | Refused deletion or transaction rollback | No persisted assignment events | No persisted score changes |
 
-## 4. Self-built extensions, Store and Community · open for discussion
+## 4. Self-built extensions, Store and Community
 
-AREA currently installs signed files and ships with the official Store disabled. The fork has additional signing keys in [its trust configuration](../../../backend/app/core/extension_signing.py). Upstream introduces [operator-signed packages](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/extensions.md#self-built-extensions) with a reserved `local-` prefix and public keys in `EXTENSION_LOCAL_PUBLIC_KEYS`. This model requires no license for self-built extensions. Existing AREA package identifiers, signatures, grants and data need a compatibility check before any transition.
+**Decision 4.5 · approved.** Adopt the upstream extension capabilities. Keep signed internal extensions available. All external extension distribution channels default to off. This decision covers extension distribution and does not change networking for unrelated AREA features.
 
-**Proposal pending owner decision.** Support self-built files while keeping both external catalogues off by default. Preserve AREA’s empty Store URL and explicitly disable the separate [Community index](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/config.py#L343-L351). Check that neither catalogue makes requests when disabled, including on opening the administration page, listing installed extensions and scheduled checks. Review the official Store, data-only Community packs, third-party code and migration of current packages separately. No changes to installed extensions are authorised by this draft.
+### Distribution and trust
 
-There are two separate decisions about Community. Disabling the index removes catalogue requests. Upstream still accepts a manually uploaded, validly signed Community data pack when its signer is trusted. The proposed AREA default also disallows Community data packs and third-party publishers until explicitly enabled. Check both the backend default and the Compose fallback, which upstream points at the public index. Keep Helm consistent. Acquiring upstream’s catalogue code does not by itself authorise network access.
+| Channel | AREA default | Expected behaviour |
+| --- | --- | --- |
+| New internal extensions | Available to authorised operators with configured trust | Upload a signed `.teax` through the existing administration flow. Require a `local-` identifier and a matching internal public key. No Store access or licence is required. |
+| Existing internal extensions | Preserve compatibility | Check the package identity, signer, installed data, grants, routes and upgrade path before transitioning. Do not silently rename, duplicate, disable or reinstall an existing extension. |
+| Official Store | Off | Keep AREA’s empty `EXTENSION_STORE_URL`. No catalogue, downloads, reachability checks, remote release notes, licence portal requests or scheduled Store notices. |
+| Community catalogue | Off | Set `EXTENSION_COMMUNITY_URL` to an empty default in the backend and Compose. Keep Helm and example configuration consistent. No index reads, downloads or remote withdrawal checks. |
+| Community data packs | Off, including manual import | Refuse installation even for a signed file when the channel is disabled. A hidden catalogue alone cannot enforce this. |
+| Third-party publishers | Off, including manual import | No publisher trust by default. An internal key cannot authorise an external publisher or its reserved `local-<publisher>--<name>` namespace. |
 
-For existing AREA packages, verify each bundle’s identity and signing key before deciding any migration. Renaming an extension to use the new prefix could create a second identity. Preserve existing installs and their data pending that check. For new self-built packages, use the operator’s configured public keys only for the corresponding local bundles. Verify an install and a backend restart in an isolated environment before claiming compatibility.
+Use upstream’s [self-built extension model](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/extensions.md#self-built-extensions) and [signer rules](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/extensions/bundle.py#L347-L395). Only public keys belong in `EXTENSION_LOCAL_PUBLIC_KEYS`. Keep private signing material outside the application. Scope new internal keys to internal packages. They cannot sign licences. Retain signature and origin checks at installation and backend startup, preview, permission grants, audit and data protections. Internal package installation is distinct from document uploads on cards.
+
+AREA has [additional trust entries](../../../backend/app/core/extension_signing.py). Test existing internal packages before changing their trust path. A change of identifier can create a second installation. Preserve existing grants and data and report unverified packages explicitly. The decision does not authorise migrating or changing a live installation.
+
+### Acceptance checks
+
+- With no overrides, verify zero outbound Store and Community requests on startup, the installed list, catalogue access, refresh, checks in Settings and scheduled jobs. Exercise backend, Compose and Helm defaults. Check explicit empty values as well as missing settings.
+- Verify that direct API calls and manual uploads enforce the same channel restrictions as the UI. Reject a Community data pack and an untrusted publisher package without changing inventory. Keep signed internal installation usable when both catalogues are off. Do not grant new permissions through the package origin.
+- Verify a representative signed internal package through preview, installation, restart and update on an isolated stack. Check existing packages with their original identifiers and confirm no duplicate records or lost settings. Record results separately for each package. Use synthetic data and mocked remote services.
+- Preserve upstream checks for any future explicitly enabled catalogue. Free status follows the signed package version. Do not silently convert older licensed Store installations or alter existing entitlements.
+
+## 5. UI SDK 1.48 · open for discussion
+
+[Upstream 1.48](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/frontend/src/lib/extensionHost.tsx#L920-L974) exposes `FieldValue`, `FieldEditor` and six field helpers. The controls consume props and return changes to the caller. They do not fetch, save or authorise card changes. The backend extension SDK remains at 1.23.
+
+**Proposal pending owner decision.** Add the new exports to [AREA’s UI host](../../../frontend/src/lib/extensionHost.tsx) while preserving existing exports, navigation groups and compatibility with 1.47 callers. Reuse [AREA’s card controls](../../../frontend/src/features/cards/sections/cardDetailUtils.tsx) and keep separate read and edit permissions for costs. A user with read access alone can see a cost but cannot edit it. A user without read access cannot see or edit it. Backend authorisation remains authoritative. Verify hidden subtype fields, locked fields, custom field types and cost access states. The field helpers do not replace the approval checks in sections 1 and 2.
 
 ## Other open topics
 
 | # | To assess before approval |
 | --- | --- |
-| 5 | UI SDK 1.48 and existing AREA extension contracts. |
 | 6 | Session activity, Last Login and safeguards for administrator changes. |
 | 7 | Dependency versions, typing, mutation coverage, Docker Scout, PR template, manual and translations. Verify existing fixes before importing changes. |
 
-The feature map below covers decisions 1–3. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
+The feature map below covers decisions 1–4. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md) for cards, card page, metamodel, stakeholders, quality, users, history and platform migration. Additional platform checks follow the same contract.
+[Capability relationships](../../../.claude/rules/feature-map.md) for cards, card page, metamodel, stakeholders, quality, users, history, platform migration, settings, deployment and extensions. Additional platform checks follow the same contract.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -231,3 +252,22 @@ The feature map below covers decisions 1–3. Expand it with each subsequent dec
 | 33 Users & auth | 35 Audit & history | Record each assignment removed by an actual deletion. |
 | 37 Platform migration | 5 Stakeholders | Record each new assignment and retain source attribution. |
 | 37 Platform migration | 8 Data quality & flags | Rescore distinct affected cards after the pass. |
+| 6 Org chart & cones | 34 Settings | Keep cone settings independent of distribution channels. |
+| 12 PPM / Initiatives | 34 Settings | Preserve PPM configuration. |
+| 34 Settings | 10 Costs | No fiscal-year changes or cost recomputation. |
+| 34 Settings | 41 AI features | Keep AI provider settings separate. |
+| 34 Settings | 29 Notifications | Preserve email configuration. No external catalogue notices by default. |
+| 34 Settings | 42 Extensions | Skip disabled catalogue reachability checks and announcements. |
+| 30 Live updates | 44 Deploy | No change to replication or watch registry. |
+| 11 Licensing | 42 Extensions | Preserve core licensing data and grants. |
+| 29 Notifications | 42 Extensions | Retain installed channel contracts. |
+| 31 Documents & resources | 42 Extensions | Preserve extension-owned resource isolation. |
+| 41 AI & ServiceNow | 42 Extensions | Keep extension lifecycle restrictions. |
+| 42 Extensions | 36 Workspace transfer | Preserve pack preview and reject disabled origins before applying data. |
+| 42 Extensions | 23 ADR & SoAW | Preserve draft decision bridge. |
+| 42 Extensions | 24 Risk Register | Keep risk grants and bridge methods. |
+| 42 Extensions | 28 Surveys & Todos | Preserve survey and todo events. |
+| 42 Extensions | 18 Diagrams | Preserve the diagram gateway. |
+| 42 Extensions | 16 ArchiMate | Retain version and permission checks. |
+| 42 Extensions | 43 MCP server | Preserve existing tool contracts and grants. |
+| 44 Deploy | 42 Extensions | Align backend, Compose and Helm defaults for trust and external channels. |
