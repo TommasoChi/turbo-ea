@@ -793,7 +793,7 @@ def _validate_trigger(
 ) -> list[Problem]:
     """Problems with the trigger; a non-empty result means the rest cannot be judged."""
     kind = trigger.get("kind") if isinstance(trigger, dict) else None
-    if kind not in TRIGGER_KINDS:
+    if not isinstance(kind, str) or kind not in TRIGGER_KINDS:
         allowed = [k for k in TRIGGER_KINDS if k in RELEASED_TRIGGERS and k in available_triggers]
         return [_p("trigger_invalid", "trigger.kind", allowed=allowed)]
     if kind not in RELEASED_TRIGGERS or kind not in available_triggers:

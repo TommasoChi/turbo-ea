@@ -344,11 +344,13 @@ export function tableHandles({ editor, store, labels }: TableHandlesOptions): Pl
     props: {
       handleDOMEvents: {
         mousemove: (view, event) => {
-          if (!view.editable) return false;
-          const target = hoverTarget(view, event.target);
-          // In the table's gutter (its wrapper's padding) the hover stays.
-          if (target === "wrapper") return false;
-          setHover(view, target === null ? null : cellPosOf(view, target));
+          if (view.editable) {
+            const target = hoverTarget(view, event.target);
+            // In the table's gutter (its wrapper's padding) the hover stays.
+            if (target !== "wrapper") {
+              setHover(view, target === null ? null : cellPosOf(view, target));
+            }
+          }
           return false;
         },
         mouseleave: (view) => {
