@@ -232,7 +232,7 @@ function SoawRow({
           size="small"
           onClick={(e) => {
             e.stopPropagation();
-            navigate(`/ea-delivery/soaw/${soaw.id}/preview`);
+            void navigate(`/ea-delivery/soaw/${soaw.id}/preview`);
           }}
         >
           <MaterialSymbol icon="visibility" size={18} />

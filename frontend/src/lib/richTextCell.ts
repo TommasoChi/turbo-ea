@@ -37,8 +37,7 @@ const BLOCK_TAGS = new Set([
 ]);
 
 const HTML_TAG_RE = /<\/?(p|br|ul|ol|li|strong|em|b|i|u|s|a|h[1-6]|div|span|blockquote|code|pre)\b[^>]*>/i;
-const BULLET_RE = /^\s*[-*•]\s+(.*)$/;
-const NUMBERED_RE = /^\s*\d+[.)]\s+(.*)$/;
+const LIST_PREFIX_RE = /^\s*(?:([-*•])|\d+[.)])\s+/;
 
 /** Whether a cell already holds markup, rather than plain text to convert. */
 export function looksLikeHtml(text: string): boolean {
@@ -126,6 +125,12 @@ function walk(node: Node, out: string[], opts: PlainTextOptions): void {
   if (block) out.push("\n\n");
 }
 
+function trimCellLine(line: string): string {
+  let end = line.length;
+  while (line[end - 1] === " " || line[end - 1] === "\t") end--;
+  return line.slice(0, end).replace(/^ +/, "");
+}
+
 /**
  * Stored section HTML → the plain text a spreadsheet cell shows. With
  * `labels`, a restricted or deleted mention (an empty span) reads as the
@@ -146,7 +151,7 @@ export function htmlToPlainText(
   return out
     .join("")
     .split("\n")
-    .map((line) => line.replace(/[ \t]+$/g, "").replace(/^ +/, ""))
+    .map(trimCellLine)
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -157,10 +162,12 @@ type Run = { kind: "ul" | "ol" | "text"; lines: string[] };
 function blockToHtml(block: string): string {
   const runs: Run[] = [];
   for (const line of block.split("\n")) {
-    const bullet = BULLET_RE.exec(line);
-    const numbered = bullet ? null : NUMBERED_RE.exec(line);
-    const kind: Run["kind"] = bullet ? "ul" : numbered ? "ol" : "text";
-    const content = bullet ? bullet[1] : numbered ? numbered[1] : line.trim();
+    const prefix = LIST_PREFIX_RE.exec(line);
+    const item = prefix && line.slice(prefix[0].length);
+    // Unicode line and paragraph separators are allowed in the prefix only.
+    const plain = item === null || /[\u2028\u2029]/.test(item);
+    const kind: Run["kind"] = plain ? "text" : prefix?.[1] ? "ul" : "ol";
+    const content = plain ? line.trim() : item;
     const last = runs[runs.length - 1];
     if (last && last.kind === kind) last.lines.push(content);
     else runs.push({ kind, lines: [content] });
@@ -181,7 +188,6 @@ export function plainTextToHtml(text: string | null | undefined): string {
   if (looksLikeHtml(value)) return value;
   return value
     .split(/\n[ \t]*\n+/)
-    .map((block) => block.replace(/^\n+|\n+$/g, ""))
     .filter((block) => block.trim() !== "")
     .map(blockToHtml)
     .join("");

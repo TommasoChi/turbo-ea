@@ -1,3 +1,4 @@
+import Alert from "@mui/material/Alert";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -50,6 +51,7 @@ export default function MyRolesSection() {
   const canViewOthers = can("stakeholders.view");
 
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [items, setItems] = useState<CardType[]>([]);
   const [rolesByCard, setRolesByCard] = useState<Record<string, RoleDescriptor[]>>({});
 
@@ -59,6 +61,7 @@ export default function MyRolesSection() {
   const [showPicker, setShowPicker] = useState(false);
   const [pickerUsers, setPickerUsers] = useState<User[]>([]);
   const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerFailed, setPickerFailed] = useState(false);
 
   const targetName = pickedUser?.display_name ?? null;
 
@@ -69,12 +72,16 @@ export default function MyRolesSection() {
     if (!showPicker || pickerUsers.length > 0) return;
     let cancelled = false;
     setPickerLoading(true);
-    api
+    setPickerFailed(false);
+    void api
       .get<User[]>("/users")
       .then((data) => {
         if (cancelled) return;
         // Exclude the current user — picking yourself is the default state.
         setPickerUsers(data.filter((u) => u.id !== currentUser?.id));
+      })
+      .catch(() => {
+        if (!cancelled) setPickerFailed(true);
       })
       .finally(() => {
         if (!cancelled) setPickerLoading(false);
@@ -87,15 +94,19 @@ export default function MyRolesSection() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadFailed(false);
     const url = pickedUser
       ? `/cards/my-stakeholder?user_id=${encodeURIComponent(pickedUser.id)}`
       : "/cards/my-stakeholder";
-    api
+    void api
       .get<MyStakeholderResponse>(url)
       .then((data) => {
         if (cancelled) return;
         setItems(data.items);
         setRolesByCard(data.roles_by_card_id || {});
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -133,6 +144,7 @@ export default function MyRolesSection() {
     ? t("dashboard.workspace.empty.rolesForUser", { name: targetName })
     : t("dashboard.workspace.empty.roles");
 
+  const noOptionsText = pickerFailed ? t("errors.generic") : undefined;
   const headerAction = canViewOthers ? (
     showPicker || pickedUser ? (
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
@@ -141,6 +153,7 @@ export default function MyRolesSection() {
           sx={{ minWidth: 200 }}
           options={pickerUsers}
           loading={pickerLoading}
+          noOptionsText={noOptionsText}
           value={pickedUser}
           getOptionLabel={(u) => u.display_name || u.email || ""}
           isOptionEqualToValue={(a, b) => a.id === b.id}
@@ -183,6 +196,13 @@ export default function MyRolesSection() {
     )
   ) : undefined;
 
+  function renderStatus() {
+    if (loading) return <LinearProgress />;
+    if (loadFailed) return <Alert severity="error">{t("errors.generic")}</Alert>;
+    if (groups.length === 0) return <EmptyState message={emptyMessage} />;
+    return null;
+  }
+
   return (
     <SectionPaper
       icon="groups"
@@ -190,11 +210,7 @@ export default function MyRolesSection() {
       title={title}
       action={headerAction}
     >
-      {loading ? (
-        <LinearProgress />
-      ) : groups.length === 0 ? (
-        <EmptyState message={emptyMessage} />
-      ) : (
+      {renderStatus() ?? (
         <Box>
           {groups.map(({ role, cards }) => {
             const visible = cards.slice(0, MAX_CARDS_PER_ROLE);

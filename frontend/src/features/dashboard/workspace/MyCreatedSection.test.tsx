@@ -61,6 +61,12 @@ beforeEach(() => {
 });
 
 describe("MyCreatedSection", () => {
+  it("reports a failed initial request instead of showing an empty list", async () => {
+    mockApi.fail("get", FIRST_PAGE);
+    renderSection();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
   it("lists the cards the user created with their type pills", async () => {
     renderSection(3);
     expect(screen.getByText("Cards I Created")).toBeInTheDocument();

@@ -40,6 +40,9 @@
         "noUnusedVariables": "error",
         "useExhaustiveDependencies": "error"
       },
+      "nursery": {
+        "noFloatingPromises": "warn"
+      },
       "security": {
         "noDangerouslySetInnerHtml": "warn"
       },

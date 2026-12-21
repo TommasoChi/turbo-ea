@@ -58,7 +58,7 @@ export function useCalculatedFields() {
   useEffect(() => {
     _listeners.add(setFields);
     let active = true;
-    fetchCalculatedFields().finally(() => {
+    void fetchCalculatedFields().finally(() => {
       if (active) setLoading(false);
     });
     return () => {

@@ -177,7 +177,7 @@ export default function PpmProjectDetail() {
   }, [t, dataRequest]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [id, loadData]);
 
   // When PPM has budget/cost lines, mark card cost fields as auto-computed

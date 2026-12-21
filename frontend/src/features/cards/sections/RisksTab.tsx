@@ -57,7 +57,7 @@ export default function RisksTab({ cardId }: Props) {
   }, [cardId]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   if (loading) {
@@ -176,8 +176,8 @@ export default function RisksTab({ cardId }: Props) {
         onClose={() => setDialogSeed(null)}
         onCreated={(risk) => {
           setDialogSeed(null);
-          load();
-          navigate(`/grc/risks/${risk.id}`);
+          void load();
+          void navigate(`/grc/risks/${risk.id}`);
         }}
       />
     </Paper>

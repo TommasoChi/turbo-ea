@@ -116,9 +116,14 @@ export default function ProcessFlowPreview({ processId, open, onClose }: Process
       return;
     }
     let cancelled = false;
-    api.get<{ id: string; name: string }>(`/cards/${processId}`).then((card) => {
-      if (!cancelled) setNode({ id: card.id, name: card.name });
-    });
+    api.get<{ id: string; name: string }>(`/cards/${processId}`).then(
+      (card) => {
+        if (!cancelled) setNode({ id: card.id, name: card.name });
+      },
+      () => {
+        if (!cancelled) setNode(null);
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -133,7 +138,7 @@ export default function ProcessFlowPreview({ processId, open, onClose }: Process
         onClose={onClose}
         onNavigate={(path) => {
           onClose();
-          navigate(path);
+          void navigate(path);
         }}
       />
     </ProcessNavigatorProvider>

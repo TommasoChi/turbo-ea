@@ -26,7 +26,7 @@ export interface LifecycleSortItem {
 export function parseDate(s: unknown): number | null {
   if (typeof s !== "string" || !s) return null;
   const d = new Date(s).getTime();
-  return isNaN(d) ? null : d;
+  return Number.isNaN(d) ? null : d;
 }
 
 /** The latest phase whose date has passed; a card with none is in planning. */

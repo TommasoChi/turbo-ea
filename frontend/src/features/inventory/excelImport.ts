@@ -392,7 +392,7 @@ function str(v: unknown): string {
   if (v == null) return "";
   // Excel auto-formats date strings into native Date cells; convert back to
   // YYYY-MM-DD so lifecycle / date-attribute validation still works.
-  if (v instanceof Date && !isNaN(v.getTime())) {
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
     const y = v.getFullYear();
     const m = String(v.getMonth() + 1).padStart(2, "0");
     const d = String(v.getDate()).padStart(2, "0");
@@ -1202,7 +1202,7 @@ export function validateImport(
       switch (field.type) {
         case "percentage": {
           const num = Number(val);
-          if (isNaN(num) || num < 0 || num > 100) {
+          if (Number.isNaN(num) || num < 0 || num > 100) {
             errors.push({
               row: rowNum,
               column: colKey,
@@ -1218,7 +1218,7 @@ export function validateImport(
         case "number": {
           // Rule 11
           const num = Number(val);
-          if (isNaN(num)) {
+          if (Number.isNaN(num)) {
             errors.push({
               row: rowNum,
               column: colKey,
@@ -2200,10 +2200,10 @@ export async function validateMultiSheet(
         // Type coercion mirrors the card attribute path; cost/number → Number, boolean, etc.
         if (f.type === "number" || f.type === "cost") {
           const n = Number(cell);
-          if (!isNaN(n)) attributes[f.key] = n;
+          if (!Number.isNaN(n)) attributes[f.key] = n;
         } else if (f.type === "percentage") {
           const n = Number(cell);
-          if (!isNaN(n) && n >= 0 && n <= 100) attributes[f.key] = n;
+          if (!Number.isNaN(n) && n >= 0 && n <= 100) attributes[f.key] = n;
         } else if (f.type === "boolean") {
           const lower = cell.toLowerCase();
           if (TRUTHY.has(lower)) attributes[f.key] = true;

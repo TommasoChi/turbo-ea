@@ -129,6 +129,22 @@ describe("MyRolesSection", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("does not show the previous person's cards if the selected user's request fails", async () => {
+    vi.mocked(useAuthContext).mockReturnValue(adminUser());
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/cards/my-stakeholder") return SELF_RESPONSE;
+      if (url === "/users") return USERS;
+      throw new Error("Load failed");
+    });
+    renderSection();
+    await screen.findByText("NexaCore ERP");
+    await userEvent.click(screen.getByLabelText("View another user's roles"));
+    await userEvent.type(screen.getByPlaceholderText("View another user's roles"), "Alic");
+    await userEvent.click(await screen.findByText("Alice"));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("NexaCore ERP")).not.toBeInTheDocument();
+  });
+
   it("refetches with ?user_id=... when another user is picked", async () => {
     vi.mocked(useAuthContext).mockReturnValue(adminUser());
     vi.mocked(api.get).mockImplementation(async (url: string) => {

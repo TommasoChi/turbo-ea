@@ -1,3 +1,4 @@
+import Alert from "@mui/material/Alert";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -76,6 +77,7 @@ export default function StakeholderDirectorySection() {
   const resolveTypeLabel = useTypeLabel();
   const { getType } = useMetamodel();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [data, setData] = useState<DirectoryResponse | null>(null);
   const [expandedTypes, setExpandedTypes] = useState<Set<string>>(new Set());
   const [expandedUsers, setExpandedUsers] = useState<Set<string>>(new Set());
@@ -83,7 +85,7 @@ export default function StakeholderDirectorySection() {
 
   useEffect(() => {
     let cancelled = false;
-    api
+    void api
       .get<DirectoryResponse>("/reports/stakeholder-directory")
       .then((res) => {
         if (cancelled) return;
@@ -94,6 +96,9 @@ export default function StakeholderDirectorySection() {
         if (res.card_types[0]) {
           setExpandedTypes(new Set([res.card_types[0].type_key]));
         }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -156,17 +161,20 @@ export default function StakeholderDirectorySection() {
     });
   };
 
+  function renderStatus() {
+    if (loading) return <LinearProgress />;
+    if (loadFailed) return <Alert severity="error">{t("errors.generic")}</Alert>;
+    if (!data || data.card_types.length === 0) return <EmptyState message={t("dashboard.admin.stakeholderDirectory.empty")} />;
+    return null;
+  }
+
   return (
     <SectionPaper
       icon="groups_3"
       iconColor={DASHBOARD_KPI_COLORS.stakeholders}
       title={t("dashboard.admin.stakeholderDirectory")}
     >
-      {loading ? (
-        <LinearProgress />
-      ) : !data || data.card_types.length === 0 ? (
-        <EmptyState message={t("dashboard.admin.stakeholderDirectory.empty")} />
-      ) : (
+      {renderStatus() ?? (
         <Box>
           <TextField
             size="small"

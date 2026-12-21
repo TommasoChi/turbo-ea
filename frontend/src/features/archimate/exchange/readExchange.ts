@@ -76,7 +76,7 @@ function identifierOf(e: Element, what: string): string {
 function intAttr(e: Element, attr: string, owner: string): number {
   const raw = e.getAttribute(attr);
   // Plain decimal integers only: no whitespace, fraction, hex or exponent.
-  const n = raw === null || !/^-?\d+$/.test(raw) ? NaN : Number(raw);
+  const n = raw === null || !/^-?\d+$/.test(raw) ? Number.NaN : Number(raw);
   // A 400-digit string matches the pattern but becomes Infinity (or loses precision).
   if (!Number.isSafeInteger(n)) {
     throw new ExchangeParseError("xml_invalid", `Attribute ${attr} of ${owner} is not an integer`, owner);

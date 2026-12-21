@@ -128,8 +128,8 @@ export default function TurboLensDuplicates() {
   }, []);
 
   useEffect(() => {
-    loadClusters();
-    loadModernizations();
+    void loadClusters();
+    void loadModernizations();
   }, [loadClusters, loadModernizations]);
 
   // ── Filtered data ──────────────────────────────────────────────────

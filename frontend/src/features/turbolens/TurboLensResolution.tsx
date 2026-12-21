@@ -75,7 +75,7 @@ export default function TurboLensResolution() {
   }, []);
 
   useEffect(() => {
-    loadHierarchy();
+    void loadHierarchy();
   }, [loadHierarchy]);
 
   const handleResolve = async () => {

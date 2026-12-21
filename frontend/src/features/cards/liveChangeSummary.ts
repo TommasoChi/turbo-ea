@@ -143,7 +143,7 @@ export function liveChangeAreas(before: Card, after: Card, view: LiveChangeView)
         areas.push({ key, anchor: sectionAnchor("tags"), label: labels.tags });
       }
     } else if (key.startsWith("custom:")) {
-      const section = view.customSections[parseInt(key.split(":")[1], 10)];
+      const section = view.customSections[Number.parseInt(key.split(":")[1], 10)];
       if (!section || typeof section !== "object") continue;
       if (fieldsChanged(fieldsOf(section), before, after, view)) {
         areas.push({

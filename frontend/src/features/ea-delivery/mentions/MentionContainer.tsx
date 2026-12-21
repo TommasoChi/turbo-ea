@@ -47,14 +47,14 @@ function useMentionNavigation() {
       const href = mentionHrefFromTarget(event.target);
       if (!href) return;
       event.preventDefault();
-      navigate(href);
+      void navigate(href);
     },
     onKeyDown: (event: KeyboardEvent) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       const href = mentionHrefFromTarget(event.target);
       if (!href) return;
       event.preventDefault();
-      navigate(href);
+      void navigate(href);
     },
   };
 }

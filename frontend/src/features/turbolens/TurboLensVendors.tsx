@@ -89,7 +89,7 @@ export default function TurboLensVendors() {
   }, []);
 
   useEffect(() => {
-    loadVendors();
+    void loadVendors();
   }, [loadVendors]);
 
   const handleAnalyse = async () => {

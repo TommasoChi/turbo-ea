@@ -239,13 +239,13 @@ export default function ImportDialog({
     // Cleared once the file is read out of the event, so picking the same
     // file again (after a failed load, say) fires `change` again.
     e.target.value = "";
-    if (file) handleFile(file);
+    if (file) void handleFile(file);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     const file = e.dataTransfer.files?.[0];
-    if (file) handleFile(file);
+    if (file) void handleFile(file);
   };
 
   const handleImport = async () => {

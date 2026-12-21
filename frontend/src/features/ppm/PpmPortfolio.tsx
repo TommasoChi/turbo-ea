@@ -168,13 +168,9 @@ function PpmPortfolioBoard({ onReset, userId, role }: {
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<PpmGanttItem[]>([]);
   const [dashboard, setDashboard] = useState<PpmDashboardData | null>(null);
-  const [groupOptions, setGroupOptions] = useState<PpmGroupOption[]>([]);
+  const { data: groupOptions = [] } = useApiQuery<PpmGroupOption[]>("/reports/ppm/group-options");
   // The view owns the control; this mirrors it so the fetch can key off it.
   const [groupBy, setGroupBy] = useState(searchParams.get("groupBy") || "Organization");
-
-  useEffect(() => {
-    api.get<PpmGroupOption[]>("/reports/ppm/group-options").then(setGroupOptions);
-  }, []);
 
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
@@ -400,7 +396,7 @@ function PpmPortfolioBoard({ onReset, userId, role }: {
 
   const handleOpen = useCallback(
     (item: PpmPortfolioItem, target?: "detail" | "reports") => {
-      navigate(target === "reports" ? `/ppm/${item.id}?tab=reports` : `/ppm/${item.id}`);
+      void navigate(target === "reports" ? `/ppm/${item.id}?tab=reports` : `/ppm/${item.id}`);
     },
     [navigate],
   );

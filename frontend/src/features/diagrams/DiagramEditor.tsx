@@ -687,7 +687,7 @@ function EditorSession() {
   );
   useEffect(() => {
     // Consume a viewer restore once, so Back or Refresh cannot replay it.
-    if (restoredFrom) navigate(location.pathname, { replace: true, state: null });
+    if (restoredFrom) void navigate(location.pathname, { replace: true, state: null });
   }, [restoredFrom, location.pathname, navigate]);
   const onVersionRestored = useCallback(
     (version: number) => {
@@ -1252,12 +1252,12 @@ function DiagramEditorView({
     }
     discardDiagramDraft(diagramId, ownerId);
     setSnackMsg(t("editor.saved"));
-    if (exit && iframeRef.current) navigate(`/diagrams/${diagramId}`);
+    if (exit && iframeRef.current) void navigate(`/diagrams/${diagramId}`);
   }, [diagramId, postToDrawIO, t, navigate, ownerId]);
 
   const requestExit = useCallback(() => {
     if (saves.current.queue.length) saves.current.exit = true;
-    else navigate(`/diagrams/${id}`);
+    else void navigate(`/diagrams/${id}`);
   }, [id, navigate]);
 
   /* ---------- Expand / collapse ---------- */

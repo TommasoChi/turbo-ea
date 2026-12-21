@@ -117,7 +117,7 @@ const STATUS_CONFIG = {
 function parseDate(s: string | undefined | null): number | null {
   if (!s) return null;
   const d = new Date(s);
-  return isNaN(d.getTime()) ? null : d.getTime();
+  return Number.isNaN(d.getTime()) ? null : d.getTime();
 }
 
 /**

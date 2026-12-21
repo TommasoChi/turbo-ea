@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from uuid import UUID
 
 import pytest
+from fastapi import HTTPException
 
+from app.api.v1.ppm_field_settings import _reference_pairs
 from app.schemas.ppm_fields import PmlSectionConfig
 from app.services.ppm_fields import (
     UNAVAILABLE,
@@ -32,6 +35,61 @@ def _calculated(key, inputs, **calculation):
         "calculated",
         calculation={"result_type": "text", "inputs": inputs, **calculation},
     )
+
+
+def test_reference_pairs_include_the_default_without_a_calculation():
+    owner = UUID(int=1)
+    config = _config(
+        _field("owner", "card_reference", card_type="Organization", default=str(owner))
+    )
+    assert _reference_pairs(config, config.fields[0]) == {(owner, "Organization")}
+
+
+def test_reference_pairs_resolve_card_and_provider_aliases_in_nested_rules():
+    owner, provider = UUID(int=1), UUID(int=2)
+    vendor = {"op": "eq", "input": "vendor", "value": str(provider)}
+    group = {
+        "op": "all",
+        "conditions": [
+            {"op": "eq", "input": "team", "value": str(owner)},
+            {"op": "not", "condition": vendor},
+            {"op": "eq", "input": "name", "value": "ordinary text"},
+        ],
+    }
+    config = _config(
+        _field("owner", "card_reference", card_type="Organization"),
+        _field("title", "text"),
+        _calculated(
+            "label",
+            {"team": "owner", "vendor": "provider.effective", "name": "title"},
+            rules=[{"when": group, "then": "yes"}],
+        ),
+    )
+    assert _reference_pairs(config, config.fields[-1]) == {
+        (owner, "Organization"),
+        (provider, "Provider"),
+    }
+
+
+def test_reference_pairs_include_provider_constants_without_rules():
+    provider = UUID(int=1)
+    config = _config(
+        _calculated(
+            "label",
+            {"vendor": "provider.effective"},
+            provider_constants={"preferred": str(provider)},
+            expression='IF(vendor == preferred, "yes", "no")',
+        )
+    )
+    assert _reference_pairs(config, config.fields[0]) == {(provider, "Provider")}
+
+
+def test_invalid_card_reference_reports_the_field():
+    config = _config(_field("owner", "card_reference", card_type="Organization", default="bad"))
+    with pytest.raises(HTTPException) as exc:
+        _reference_pairs(config, config.fields[0])
+    assert exc.value.status_code == 422
+    assert exc.value.detail == {"owner": "Invalid card reference"}
 
 
 def test_create_defaults_and_partial_update_preserve_existing():

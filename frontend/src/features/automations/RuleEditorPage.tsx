@@ -284,7 +284,7 @@ function useTestRunOpen(canManage: boolean) {
     if (canManage) setTesting(true);
     const rest = new URLSearchParams(search);
     rest.delete("test");
-    navigate({ pathname, search: rest.toString() }, { replace: true });
+    void navigate({ pathname, search: rest.toString() }, { replace: true });
   }, [wanted, canManage, navigate, pathname, search]);
   return [testing, setTesting] as const;
 }
@@ -327,7 +327,7 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
     if (!savedId) return;
     let live = true;
     // The guard drops its history entry with an asynchronous Back: moving on before it lands would be undone by it.
-    whenSettled().then(() => live && navigate(`${BASE}/rules/${savedId}`, { replace: true, state: { saved: true } }));
+    void whenSettled().then(() => live && navigate(`${BASE}/rules/${savedId}`, { replace: true, state: { saved: true } }));
     return () => {
       live = false;
     };
@@ -335,7 +335,7 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   const savedBefore = (location.state as { saved?: boolean } | null)?.saved;
   useEffect(() => {
     // The notice is read once; a reload or a Back to this entry must not replay it.
-    if (savedBefore) navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+    if (savedBefore) void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
   }, [savedBefore, navigate, location.pathname, location.search]);
   useEffect(() => {
     if (pendingFocus && showMore) {

@@ -172,7 +172,7 @@ export default function RulesPage() {
           name: t("copyName", { name: rule.name }).slice(0, limit),
           enabled: false,
         });
-        navigate(`/admin/automations/rules/${copy.id}`);
+        void navigate(`/admin/automations/rules/${copy.id}`);
       } catch (e) {
         fail("notice.duplicateFailed", e);
       }

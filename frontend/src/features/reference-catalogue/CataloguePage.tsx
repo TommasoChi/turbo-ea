@@ -105,7 +105,7 @@ export default function CataloguePage({ config }: Props) {
   }, [activeLocale, config.basePath]);
 
   useEffect(() => {
-    reload();
+    void reload();
   }, [reload]);
 
   /** The data array is at a different key per catalogue (`capabilities` vs

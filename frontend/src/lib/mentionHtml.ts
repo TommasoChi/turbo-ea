@@ -67,7 +67,7 @@ export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, body: string) => {
     if (body[0] === "#") {
       const hex = body[1] === "x" || body[1] === "X";
-      const code = parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+      const code = Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
       return String.fromCodePoint(code);
     }
     return ENTITIES[body.toLowerCase()] ?? whole;

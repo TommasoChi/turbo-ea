@@ -169,6 +169,23 @@ afterEach(() => {
 });
 
 describe("PpmGanttTab", () => {
+  it("restores server dates and reports a failed drag", async () => {
+    serve([wbs("w1")], [task("t1")]);
+    mockApi.fail("patch", "/ppm/tasks/t1");
+    await renderTab();
+    const original = row("task-t1");
+    await act(() =>
+      gantt.props!.onDateChange({
+        ...original,
+        start: new Date(2026, 3, 1),
+        end: new Date(2026, 3, 4),
+      }),
+    );
+    expect(await screen.findByText("The item could not be moved")).toBeInTheDocument();
+    expect(row("task-t1").start).toEqual(original.start);
+    expect(reloads()).toBe(2);
+  });
+
   it("renders the chart library's today marker as a visible narrow line", async () => {
     serve([wbs("w1")], []);
     await renderTab();

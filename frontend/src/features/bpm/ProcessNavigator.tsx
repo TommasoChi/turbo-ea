@@ -2200,9 +2200,9 @@ export function ProcessNavigatorBody() {
       // Navigate first — don't clear drawer state before navigating,
       // because the URL sync effect would override the navigation.
       if (path.startsWith("/")) {
-        navigate(path);
+        void navigate(path);
       } else {
-        navigate(`/cards/${path}`);
+        void navigate(`/cards/${path}`);
       }
     },
     [navigate],

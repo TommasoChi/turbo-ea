@@ -1,3 +1,4 @@
+import Alert from "@mui/material/Alert";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -34,19 +35,21 @@ export default function MyCreatedSection({ createdCount }: Props) {
   const { t } = useTranslation("common");
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [cards, setCards] = useState<CardType[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [total, setTotal] = useState(createdCount);
 
   useEffect(() => {
-    api
+    void api
       .get<MyCreatedResponse>(`/cards/my-created?limit=${INITIAL_PAGE_SIZE}&offset=0`)
       .then((data) => {
         setCards(data.items);
         setHasMore(data.has_more);
         setTotal(data.total);
       })
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -65,6 +68,13 @@ export default function MyCreatedSection({ createdCount }: Props) {
     }
   };
 
+  function renderStatus() {
+    if (loading) return <LinearProgress />;
+    if (loadFailed) return <Alert severity="error">{t("errors.generic")}</Alert>;
+    if (cards.length === 0) return <EmptyState message={t("dashboard.workspace.empty.created")} />;
+    return null;
+  }
+
   return (
     <SectionPaper
       icon="edit_note"
@@ -78,11 +88,7 @@ export default function MyCreatedSection({ createdCount }: Props) {
         ) : undefined
       }
     >
-      {loading ? (
-        <LinearProgress />
-      ) : cards.length === 0 ? (
-        <EmptyState message={t("dashboard.workspace.empty.created")} />
-      ) : (
+      {renderStatus() ?? (
         <Box>
           {cards.map((card) => (
             <Box

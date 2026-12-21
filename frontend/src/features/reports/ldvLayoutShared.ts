@@ -420,7 +420,7 @@ function placeRowByPriority(
     .map((id) => ({ id, d: desired.get(id)! }))
     .sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const nRow = entries.length;
-  const xs = new Array<number>(nRow).fill(NaN);
+  const xs = new Array<number>(nRow).fill(Number.NaN);
   const order = entries
     .map((e, seq) => ({ seq, deg: degree.get(e.id) ?? 0, d: e.d, id: e.id }))
     .sort((a, b) => b.deg - a.deg || a.d - b.d || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

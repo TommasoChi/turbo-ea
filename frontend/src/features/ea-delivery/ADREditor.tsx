@@ -384,7 +384,7 @@ export default function ADREditor() {
         const payload = savePayload();
         if (isNew) {
           const created = await api.post<ArchitectureDecision>("/adr", payload);
-          navigate(`/ea-delivery/adr/${created.id}`, { replace: true });
+          void navigate(`/ea-delivery/adr/${created.id}`, { replace: true });
         } else {
           applyReply(await api.patch<ArchitectureDecision>(`/adr/${id}`, payload));
         }
@@ -442,7 +442,7 @@ export default function ADREditor() {
         setError(out.error);
         return;
       }
-      navigate(`/ea-delivery/adr/${out.id}`);
+      void navigate(`/ea-delivery/adr/${out.id}`);
       setSnackbar(out.notice);
     });
 
@@ -455,7 +455,7 @@ export default function ADREditor() {
           `/adr/${id}/duplicate`,
           {},
         );
-        navigate(`/ea-delivery/adr/${dup.id}`);
+        void navigate(`/ea-delivery/adr/${dup.id}`);
         setSnackbar(t("adr.editor.duplicated"));
       } catch {
         setError(t("adr.editor.error.duplicateFailed"));
@@ -1267,7 +1267,7 @@ export default function ADREditor() {
                         href={`/cards/${card.id}`}
                         onClick={(e) => {
                           e.preventDefault();
-                          navigate(`/cards/${card.id}`);
+                          void navigate(`/cards/${card.id}`);
                         }}
                       >
                         {card.name}
@@ -1425,7 +1425,7 @@ export default function ADREditor() {
           <CardPicker
             value={null}
             onChange={(card) => {
-              if (card) handleLinkCard(card.id);
+              if (card) void handleLinkCard(card.id);
             }}
             excludeIds={linkedCards.map((c) => c.id)}
             enabled={cardLinkOpen}

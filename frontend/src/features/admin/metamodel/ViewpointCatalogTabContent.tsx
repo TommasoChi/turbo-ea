@@ -125,7 +125,7 @@ function ViewpointCatalogSession({ versionControl, onEditStateChange }: Catalogu
     try {
       const result = await deleteViewpoint(vp.key);
       setViewpoints((rows) => applyViewpointDeletion(rows, vp.key, result.status));
-      fetchViewpoints();
+      void fetchViewpoints();
     } catch (e) {
       setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.deleteFailed")));
     } finally { setMutating(false); }

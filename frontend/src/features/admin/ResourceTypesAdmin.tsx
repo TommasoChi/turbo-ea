@@ -88,7 +88,7 @@ export default function ResourceTypesAdmin() {
       const data = await api.get<ResourceType[]>("/metamodel/resource-types");
       setItems(data);
       // Push the fresh list into the singleton so the Resources tab sees it.
-      refresh();
+      void refresh();
     } catch {
       setError(t("metamodel.resourceTypes.loadError"));
     } finally {
@@ -97,7 +97,7 @@ export default function ResourceTypesAdmin() {
   }, [t, refresh]);
 
   useEffect(() => {
-    fetchItems();
+    void fetchItems();
   }, [fetchItems]);
 
   const byKind = useMemo(() => {
@@ -156,7 +156,7 @@ export default function ResourceTypesAdmin() {
         });
       }
       setDialogOpen(false);
-      fetchItems();
+      void fetchItems();
     } catch (e) {
       setError(
         e instanceof Error ? e.message : t("metamodel.resourceTypes.saveError"),
@@ -169,7 +169,7 @@ export default function ResourceTypesAdmin() {
     try {
       await api.delete(`/metamodel/resource-types/${deleteConfirm.id}`);
       setDeleteConfirm(null);
-      fetchItems();
+      void fetchItems();
     } catch {
       setError(t("metamodel.resourceTypes.deleteError"));
     }
@@ -180,7 +180,7 @@ export default function ResourceTypesAdmin() {
       await api.patch(`/metamodel/resource-types/${r.id}`, {
         is_enabled: !r.is_enabled,
       });
-      fetchItems();
+      void fetchItems();
     } catch (e) {
       setError(
         e instanceof Error ? e.message : t("metamodel.resourceTypes.saveError"),

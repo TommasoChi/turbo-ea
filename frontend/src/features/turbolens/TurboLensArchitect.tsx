@@ -846,7 +846,7 @@ export default function TurboLensArchitect() {
   // Load all objectives + capabilities once on mount
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       setObjectiveLoading(true);
       setCapabilityLoading(true);
       try {
@@ -878,7 +878,7 @@ export default function TurboLensArchitect() {
   useEffect(() => {
     if (!resumeId || resumeHandled.current) return;
     resumeHandled.current = true;
-    (async () => {
+    void (async () => {
       try {
         interface AssessmentResponse {
           id: string;

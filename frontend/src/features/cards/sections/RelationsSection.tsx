@@ -897,7 +897,7 @@ function RelationsSection({
 
   /** Reload the relation list *and* the card, after a relation mutation. */
   const reloadAll = useCallback(() => {
-    load();
+    void load();
     onCardUpdate?.();
   }, [load, onCardUpdate]);
 

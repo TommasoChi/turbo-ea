@@ -106,6 +106,18 @@ describe("ManageGroupsDialog", () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
+  it("preserves the rename for retry if the patch fails", async () => {
+    mockApi.fail("patch", "/diagram-groups/g1");
+    const { user, onChanged } = renderDialog();
+    await user.click(within(rowOf("Architecture")).getByTitle("Rename"));
+    const input = screen.getByDisplayValue("Architecture");
+    await user.clear(input);
+    await user.type(input, "Revised{Enter}");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(input).toHaveValue("Revised");
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
   it("renames a group inline and patches the trimmed name on Enter", async () => {
     const { user, onChanged } = renderDialog();
     await user.click(within(rowOf("Architecture")).getByTitle("Rename"));

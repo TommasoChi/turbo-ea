@@ -143,7 +143,7 @@ export default function ReviseMenu({ adr, canManage, onNotice, onError }: Revise
   const state = reviseMenuState(adr, canManage);
 
   const go = (id: string, notice: string) => {
-    navigate(decisionHref(id));
+    void navigate(decisionHref(id));
     onNotice(notice);
   };
 

@@ -20,6 +20,6 @@ export function isNumericText(v: unknown): v is string {
 
 /** `v` as a finite number, or 0 when it is not one. */
 export function costValue(v: unknown): number {
-  const n = typeof v === "number" ? v : isNumericText(v) ? Number(v) : NaN;
+  const n = typeof v === "number" ? v : isNumericText(v) ? Number(v) : Number.NaN;
   return Number.isFinite(n) ? n : 0;
 }

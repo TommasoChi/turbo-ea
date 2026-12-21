@@ -8,12 +8,12 @@ import type { PpmTask, User } from "@/types";
 
 import PpmTaskBoard from "./PpmTaskBoard";
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
 vi.mock("@/api/client", () => ({
   api: {
     get,
-    post: vi.fn().mockResolvedValue({}),
+    post,
     patch: vi.fn().mockResolvedValue({}),
     delete: vi.fn().mockResolvedValue({}),
   },
@@ -76,6 +76,26 @@ describe("PpmTaskBoard — My tasks shortcut", () => {
     get.mockImplementation((path: string) =>
       Promise.resolve(path.endsWith("/tasks") ? TASKS : []),
     );
+  });
+
+  it("keeps a quick-add draft after a rejected save", async () => {
+    const user = userEvent.setup();
+    post.mockRejectedValueOnce(new Error("offline"));
+    renderBoard();
+    await user.click((await screen.findAllByRole("button", { name: /Quick Add/ }))[0]);
+    const title = screen.getByPlaceholderText("Title");
+    await user.type(title, "Review tasks{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to save");
+    expect(title).toHaveValue("Review tasks");
+    expect(post).toHaveBeenCalledOnce();
+  });
+
+  it("reports a failed board load", async () => {
+    get.mockImplementation((path: string) =>
+      path.endsWith("/tasks") ? Promise.reject(new Error("offline")) : Promise.resolve([]),
+    );
+    renderBoard();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
   });
 
   it("shows every task until the shortcut is on, then only the viewer's", async () => {

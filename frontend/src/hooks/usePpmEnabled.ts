@@ -49,7 +49,7 @@ export function usePpmEnabled() {
     };
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setEnabled(_cached);
       setLoaded(true);
@@ -64,7 +64,7 @@ export function usePpmEnabled() {
       _notify(newVal);
     } else {
       _cached = null;
-      _fetch();
+      void _fetch();
     }
   }, []);
 

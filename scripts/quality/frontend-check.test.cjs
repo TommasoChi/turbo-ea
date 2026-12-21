@@ -219,3 +219,12 @@ test('sorting without a comparator is a local Biome warning', t => {
   assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext,
     /^Warning: .*lint\/suspicious\/useArraySortCompare:/m);
 });
+
+test('unhandled promises produce a non-blocking local Biome warning', t => {
+  const { file, run } = hookFixture(t);
+  fs.writeFileSync(file, 'async function load() {}\nload();\n');
+  const result = run('Write', { file_path: file });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext,
+    /^Warning: .*lint\/nursery\/noFloatingPromises:/m);
+});

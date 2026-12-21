@@ -1008,7 +1008,7 @@ export default function CardDetailContent({
       );
     }
     if (key.startsWith("custom:")) {
-      const idx = parseInt(key.split(":")[1], 10);
+      const idx = Number.parseInt(key.split(":")[1], 10);
       const section = customSections[idx];
       if (!section) return null;
       // Skip section if all its fields are hidden for the active subtype
@@ -1236,7 +1236,7 @@ export default function CardDetailContent({
         value={tab}
         onChange={(_, v: string) => {
           if (v === "ppm") {
-            navigate(`/ppm/${card.id}`);
+            void navigate(`/ppm/${card.id}`);
             return;
           }
           setRequestedTab(v);

@@ -70,7 +70,7 @@ export default function CostItemDialog({
   }
 
   const editing = line !== null;
-  const amountNumber = amount.trim() === "" ? NaN : Number(amount);
+  const amountNumber = amount.trim() === "" ? Number.NaN : Number(amount);
   const amountValid = Number.isFinite(amountNumber) && amountNumber >= 0;
   const canSave = !busy && !source.busy && key !== "" && amountValid;
 

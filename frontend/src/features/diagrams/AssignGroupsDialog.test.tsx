@@ -105,6 +105,16 @@ describe("AssignGroupsDialog", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
+  it("keeps the typed group after an unsuccessful inline creation", async () => {
+    mockApi.fail("post", "/diagram-groups");
+    const { user, onGroupsChanged } = renderDialog();
+    const input = screen.getByPlaceholderText("Create new group");
+    await user.type(input, "Finance{Enter}");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(input).toHaveValue("Finance");
+    expect(onGroupsChanged).not.toHaveBeenCalled();
+  });
+
   it("creates a group inline on Enter, ticks it and asks for a refetch", async () => {
     const { user, onGroupsChanged, onSaved } = renderDialog();
     const input = screen.getByPlaceholderText("Create new group");

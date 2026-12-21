@@ -21,6 +21,7 @@ import Collapse from "@mui/material/Collapse";
 import Tooltip from "@mui/material/Tooltip";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
+import Alert from "@mui/material/Alert";
 import DialogContent from "@mui/material/DialogContent";
 import DialogActions from "@mui/material/DialogActions";
 import FormControl from "@mui/material/FormControl";
@@ -648,6 +649,7 @@ export default function InventoryFilterSidebar({
 
   // Views state
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [editingBookmark, setEditingBookmark] = useState<Bookmark | null>(null);
   const [viewName, setViewName] = useState("");
@@ -674,7 +676,7 @@ export default function InventoryFilterSidebar({
   }, []);
 
   useEffect(() => {
-    loadBookmarks();
+    void loadBookmarks();
   }, [loadBookmarks, bookmarksRevision]);
 
   // Card types bucketed by EA layer — see `lib/cardTypeOrder.ts`. The API
@@ -935,11 +937,17 @@ export default function InventoryFilterSidebar({
   }, [pendingSave]);
 
   const closeSaveDialog = () => {
+    setSaveFailed(false);
     setSaveDialogOpen(false);
     setPendingQuery(null);
   };
 
-  const handleSaveView = async () => {
+  const handleSaveView = () => {
+    setSaveFailed(false);
+    saveView().catch(() => setSaveFailed(true));
+  };
+
+  const saveView = async () => {
     if (!viewName.trim()) return;
     const sharedWithPayload =
       dialogVisibility === "shared"
@@ -1001,7 +1009,7 @@ export default function InventoryFilterSidebar({
       setSaveDialogOpen(false);
       setEditingBookmark(null);
       setViewName("");
-      loadBookmarks();
+      void loadBookmarks();
       return;
     }
     // A query is evaluated against its start types (an OR may hold several);
@@ -1066,7 +1074,7 @@ export default function InventoryFilterSidebar({
     setPendingQuery(null);
     setEditingBookmark(null);
     setViewName("");
-    loadBookmarks();
+    void loadBookmarks();
   };
 
   const handleApplyView = (bm: Bookmark) => {
@@ -1114,7 +1122,7 @@ export default function InventoryFilterSidebar({
   const handleDeleteView = async (bm: Bookmark) => {
     await api.delete(`/bookmarks/${bm.id}`);
     if (activeViewId === bm.id) setActiveViewId(null);
-    loadBookmarks();
+    void loadBookmarks();
   };
 
   const handleEditView = (bm: Bookmark) => {
@@ -2421,6 +2429,7 @@ export default function InventoryFilterSidebar({
           {editingBookmark ? t("views.editView") : t("views.saveCurrentView")}
         </DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: "8px !important" }}>
+          {saveFailed && <Alert severity="error">{t("common:errors.generic")}</Alert>}
           <TextField
             autoFocus
             fullWidth

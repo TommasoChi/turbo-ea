@@ -255,7 +255,7 @@ export default function MitigationTaskDialog({
                   type="number"
                   value={recurrenceInterval}
                   onChange={(e) =>
-                    setRecurrenceInterval(Math.max(1, parseInt(e.target.value, 10) || 1))
+                    setRecurrenceInterval(Math.max(1, Number.parseInt(e.target.value, 10) || 1))
                   }
                   disabled={submitting}
                   inputProps={{ min: 1, max: 365, style: { width: 64 } }}
@@ -284,7 +284,7 @@ export default function MitigationTaskDialog({
                 value={leadTimeDays}
                 onChange={(e) => {
                   setLeadTimeDirty(true);
-                  const v = parseInt(e.target.value, 10);
+                  const v = Number.parseInt(e.target.value, 10);
                   setLeadTimeDays(Number.isNaN(v) ? 0 : Math.max(0, v));
                 }}
                 disabled={submitting}

@@ -22,9 +22,9 @@ import { isConnector } from "./taxonomy/elements";
 const hex = (color?: Rgb | null) =>
   `#${[color?.r ?? 0, color?.g ?? 0, color?.b ?? 0].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 const parseColor = (value: string): Rgb => ({
-  r: parseInt(value.slice(1, 3), 16),
-  g: parseInt(value.slice(3, 5), 16),
-  b: parseInt(value.slice(5, 7), 16),
+  r: Number.parseInt(value.slice(1, 3), 16),
+  g: Number.parseInt(value.slice(3, 5), 16),
+  b: Number.parseInt(value.slice(5, 7), 16),
 });
 
 function Colour({

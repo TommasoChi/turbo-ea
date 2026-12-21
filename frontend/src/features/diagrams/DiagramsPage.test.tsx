@@ -169,6 +169,20 @@ beforeEach(() => {
 });
 
 describe("DiagramsPage", () => {
+  it("keeps the Draw.io draft open if renaming fails", async () => {
+    setupApi([diagrams[0]]);
+    vi.mocked(api.patch).mockRejectedValueOnce(new Error("Rename failed"));
+    renderPage({ "diagrams.view": true, "diagrams.manage": true });
+    await screen.findByText(diagrams[0].name);
+    await userEvent.click(screen.getByText("more_vert").closest("button")!);
+    await userEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
+    const input = await screen.findByDisplayValue(diagrams[0].name);
+    await userEvent.clear(input);
+    await userEvent.type(input, "Revised{Enter}");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(input).toHaveValue("Revised");
+  });
+
   it("discards native Edit copies immediately when foreground access becomes unconfirmed", async () => {
     const full = { ...diagrams[0], kind: "archimate", native_access: "full", viewpoint_key: "vp-biz" };
     setupApi([full]);

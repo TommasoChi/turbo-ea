@@ -96,6 +96,12 @@ describe("plainTextToHtml", () => {
     );
   });
 
+  it("keeps Unicode separators in marker whitespace but treats them inside items as plain text", () => {
+    expect(plainTextToHtml("-\t\u2028a & b\n12)\u00a0\u2029c\n \t\n\n- a\u2028b\n1. c\u2029d")).toBe(
+      "<ul><li>a &amp; b</li></ul><ol><li>c</li></ol><p>- a\u2028b<br>1. c\u2029d</p>",
+    );
+  });
+
   it("escapes text so a cell cannot inject markup", () => {
     expect(plainTextToHtml("a < b & \"c\"")).toBe("<p>a &lt; b &amp; &quot;c&quot;</p>");
     expect(plainTextToHtml("- <img src=x onerror=alert(1)>")).toBe(
@@ -127,6 +133,13 @@ describe("htmlToPlainText — document pictures", () => {
       }),
     ).toBe("a\n\n[Picture]\n\nb");
     expect(htmlToPlainText(`<img src="${PIC}">`, undefined, { imageToken: "[P]" })).toBe("[P]");
+  });
+
+  it("strips only leading spaces and trailing spaces or tabs on each picture token line", () => {
+    const imageToken = "  \tA\t \n  B\u00a0 \t";
+    expect(htmlToPlainText(`<p>a</p><img src="${PIC}"><p>b</p>`, undefined, { imageToken })).toBe(
+      "a\n\n\tA\nB\u00a0\n\nb",
+    );
   });
 
   it("gives no token for a picture the sanitiser would remove, or for an empty token", () => {

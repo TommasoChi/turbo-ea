@@ -87,7 +87,7 @@ export default function RegulationsAdmin() {
       setItems(data);
       // Push the fresh list into the singleton so the rest of the app
       // sees the change without needing to refetch.
-      refresh();
+      void refresh();
     } catch {
       setError(t("metamodel.regulations.loadError"));
     } finally {
@@ -96,7 +96,7 @@ export default function RegulationsAdmin() {
   }, [t, refresh]);
 
   useEffect(() => {
-    fetchItems();
+    void fetchItems();
   }, [fetchItems]);
 
   const openCreate = () => {
@@ -139,7 +139,7 @@ export default function RegulationsAdmin() {
         });
       }
       setDialogOpen(false);
-      fetchItems();
+      void fetchItems();
     } catch (e) {
       setError(
         e instanceof Error ? e.message : t("metamodel.regulations.saveError"),
@@ -152,7 +152,7 @@ export default function RegulationsAdmin() {
     try {
       await api.delete(`/metamodel/compliance-regulations/${deleteConfirm.id}`);
       setDeleteConfirm(null);
-      fetchItems();
+      void fetchItems();
     } catch {
       setError(t("metamodel.regulations.deleteError"));
     }
@@ -163,7 +163,7 @@ export default function RegulationsAdmin() {
       await api.patch(`/metamodel/compliance-regulations/${r.id}`, {
         is_enabled: !r.is_enabled,
       });
-      fetchItems();
+      void fetchItems();
     } catch (e) {
       setError(
         e instanceof Error ? e.message : t("metamodel.regulations.saveError"),

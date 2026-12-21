@@ -32,9 +32,13 @@ export default function FullscreenPanel({
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  const toggle = () => {
-    if (isFullscreen) document.exitFullscreen();
-    else ref.current?.requestFullscreen();
+  const toggle = async () => {
+    try {
+      if (isFullscreen) await document.exitFullscreen?.();
+      else await ref.current?.requestFullscreen?.();
+    } catch {
+      // The browser can deny fullscreen. Only fullscreenchange updates the mode.
+    }
   };
 
   return (

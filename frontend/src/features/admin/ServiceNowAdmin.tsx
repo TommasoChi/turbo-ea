@@ -182,7 +182,7 @@ function ConnectionsTab() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const handleTest = async (id: string) => {
     setTesting(id);
@@ -190,7 +190,7 @@ function ConnectionsTab() {
     try {
       const res = await api.post<{ success: boolean; message: string }>(`/servicenow/connections/${id}/test`);
       setTestResult({ id, ...res });
-      load();
+      void load();
     } catch (e) {
       setTestResult({ id, success: false, message: e instanceof Error ? e.message : t("common:errors.generic") });
     } finally {
@@ -202,7 +202,7 @@ function ConnectionsTab() {
     if (!confirm(t("servicenow.connections.deleteConfirm"))) return;
     try {
       await api.delete(`/servicenow/connections/${id}`);
-      load();
+      void load();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));
     }
@@ -495,13 +495,13 @@ function MappingsTab() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const handleDelete = async (id: string) => {
     if (!confirm(t("common:actions.delete") + "?")) return;
     try {
       await api.delete(`/servicenow/mappings/${id}`);
-      load();
+      void load();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));
     }
@@ -510,7 +510,7 @@ function MappingsTab() {
   const handleToggleActive = async (mapping: SnowMapping) => {
     try {
       await api.patch(`/servicenow/mappings/${mapping.id}`, { is_active: !mapping.is_active });
-      load();
+      void load();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));
     }
@@ -1122,7 +1122,7 @@ function SyncDashboardTab() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const triggerSync = async (mappingId: string, direction: "pull" | "push") => {
     setSyncing(mappingId);
@@ -1131,7 +1131,7 @@ function SyncDashboardTab() {
         ? `/servicenow/sync/pull/${mappingId}`
         : `/servicenow/sync/push/${mappingId}`;
       await api.post(endpoint);
-      load();
+      void load();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));
     } finally {

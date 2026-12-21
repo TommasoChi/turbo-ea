@@ -1377,6 +1377,18 @@ describe("InventoryFilterSidebar — stakeholders facet", () => {
     });
   });
 
+  it("keeps the view name and reports a rejected save on Enter", async () => {
+    mockApi.fail("post", "/bookmarks");
+    await renderSidebar({ initialFilters: { types: ["Application"] } });
+    fireEvent.click(screen.getByRole("button", { name: /Save view/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    const name = dialog.getByLabelText("View name");
+    fireEvent.change(name, { target: { value: "Apps" } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(name).toHaveValue("Apps");
+  });
+
   it("leaves filters.stakeholders out of a view saved without a pick", async () => {
     mockApi.on("post", "/bookmarks", { id: "bm-new" });
     await renderSidebar({ stakeholderFacets: STAKEHOLDER_FACETS, initialFilters: { types: ["Application"] } });

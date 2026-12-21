@@ -50,7 +50,7 @@ export function useGrcEnabled() {
     };
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setEnabled(_cached);
       setLoaded(true);
@@ -65,7 +65,7 @@ export function useGrcEnabled() {
       _notify(newVal);
     } else {
       _cached = null;
-      _fetch();
+      void _fetch();
     }
   }, []);
 

@@ -158,6 +158,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const [assignDiagram, setAssignDiagram] = useState<DiagramSummary | null>(null);
 
   const [editOpen, setEditOpen] = useState(false);
+  const [editFailed, setEditFailed] = useState(false);
   const [editDiagram, setEditDiagram] = useState<DiagramGalleryRow | null>(null);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
@@ -394,6 +395,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
     setEditName(row.name);
     setEditDesc(row.description || "");
     setEditCardIds(row.card_ids || []);
+    setEditFailed(false);
     setEditOpen(true);
     setMenuAnchor(null);
   };
@@ -401,15 +403,20 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const handleEdit = async () => {
     if (!editDiagram || !editName.trim() || !currentRow(editDiagram)) return;
     const current = nativeOperationCurrent(editDiagram);
-    await api.patch(`/diagrams/${editDiagram.id}`, {
-      name: editName.trim(),
-      description: editDesc.trim() || null,
-      card_ids: editCardIds,
-    });
-    if (!current()) return;
-    setEditOpen(false);
-    setEditDiagram(null);
-    loadDiagrams();
+    setEditFailed(false);
+    try {
+      await api.patch(`/diagrams/${editDiagram.id}`, {
+        name: editName.trim(),
+        description: editDesc.trim() || null,
+        card_ids: editCardIds,
+      });
+      if (!current()) return;
+      setEditOpen(false);
+      setEditDiagram(null);
+      loadDiagrams();
+    } catch {
+      setEditFailed(true);
+    }
   };
 
   const openDelete = (d: DiagramGalleryRow) => {
@@ -498,7 +505,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       openFiltered(d.id);
       return;
     }
-    navigate(d.kind === "archimate" ? `/admin/architectureStudio/${d.id}` : `/diagrams/${d.id}`);
+    void navigate(d.kind === "archimate" ? `/admin/architectureStudio/${d.id}` : `/diagrams/${d.id}`);
   };
 
   const renderCardMenu = (d: DiagramGalleryRow) => {
@@ -801,6 +808,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       {canCreateDrawio && editDiagram && editDiagram.kind !== "archimate" && nativeSurfaceVisible(editDiagram) && <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{t("gallery.editDiagram")}</DialogTitle>
         <DialogContent>
+          {editFailed && <Alert severity="error">{t("common:errors.generic")}</Alert>}
           <TextField
             fullWidth
             label={t("common:labels.name")}
@@ -809,7 +817,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
             sx={{ mt: 1, mb: 2 }}
             autoFocus
             onKeyDown={(e) => {
-              if (e.key === "Enter" && editName.trim()) handleEdit();
+              if (e.key === "Enter" && editName.trim()) void handleEdit();
             }}
           />
           <TextField
