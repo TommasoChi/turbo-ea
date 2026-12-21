@@ -15,6 +15,7 @@ import {
   flattenTree,
   visibleForQuery,
 } from "@/lib/cardTree";
+import { compareStrings } from "@/lib/compareStrings";
 import { cardSearchRank, compareByRank } from "@/lib/searchRank";
 
 /** Minimal card shape a picker needs. The full card from the API is a superset. */
@@ -201,7 +202,7 @@ export default function CardPicker(props: CardPickerProps) {
    * partial set.
    */
   const [flatMode, setFlatMode] = useState(false);
-  const typeKey = useMemo(() => [...typeList].sort().join(","), [typeList]);
+  const typeKey = useMemo(() => [...typeList].sort(compareStrings).join(","), [typeList]);
 
   // A tree can only be built for exactly one hierarchical type.
   const treeAttempt =

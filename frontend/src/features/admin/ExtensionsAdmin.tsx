@@ -51,6 +51,7 @@ function readStoredTab(): TabKey | null {
     return null;
   }
 }
+import { compareStrings } from "@/lib/compareStrings";
 import { ExtensionBoundary, useExtensionUI } from "@/lib/extensionHost";
 import EntitlementChip from "./extensions/EntitlementChip";
 import ExtensionLogo from "./extensions/ExtensionLogo";
@@ -205,7 +206,7 @@ export default function ExtensionsAdmin() {
     );
     return [
       ...MODEL_TAGS.filter((tag) => union.has(tag)),
-      ...[...union].filter((tag) => !MODEL_TAGS.includes(tag)).sort(),
+      ...[...union].filter((tag) => !MODEL_TAGS.includes(tag)).sort(compareStrings),
     ];
   }, [catalog]);
   const filteredItems = useMemo(() => {

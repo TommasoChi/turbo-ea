@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
+import { compareStrings } from "@/lib/compareStrings";
 import type { Card, CardListResponse } from "@/types";
 
 type SearchItem = Pick<Card, "id" | "name" | "type" | "parent_id" | "alias">;
@@ -63,7 +64,7 @@ export function useCardSearch({ types, search, enabled, pageSize = 1000, searchS
   const inflight = useRef(false);
 
   // Stable key for filter dependency; types array identity isn't.
-  const typeKey = [...types].sort().join(",");
+  const typeKey = [...types].sort(compareStrings).join(",");
   const trimmedSearch = search.trim();
 
   const fetchPage = useCallback(

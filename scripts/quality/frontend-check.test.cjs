@@ -210,3 +210,12 @@ test('Biome honors ESLint any waivers without hiding an any outside their scope'
   assert.match(additionalContext, /^[^\r\n]+with space\.tsx:6:24: lint\/suspicious\/noExplicitAny:[^\r\n]+$/);
   assert.equal(fs.readFileSync(file, 'utf8'), edited);
 });
+
+test('sorting without a comparator is a local Biome warning', t => {
+  const { file, run } = hookFixture(t);
+  fs.writeFileSync(file, 'export const labels = ["B", "A"].sort();\n');
+  const result = run('Write', { file_path: file });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext,
+    /^Warning: .*lint\/suspicious\/useArraySortCompare:/m);
+});

@@ -24,6 +24,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import MetricCard from "@/features/reports/MetricCard";
 import { api, ApiError } from "@/api/client";
+import { compareStrings } from "@/lib/compareStrings";
 import type { TurboLensDuplicateCluster, TurboLensModernization } from "@/types";
 import { statusColor, priorityColor, effortColor } from "./utils";
 import { useAnalysisPolling } from "./useAnalysisPolling";
@@ -145,7 +146,7 @@ export default function TurboLensDuplicates() {
 
   const clusterTypes = useMemo(() => {
     const types = new Set(clusters.map(c => c.card_type));
-    return Array.from(types).sort();
+    return Array.from(types).sort(compareStrings);
   }, [clusters]);
 
   const filteredMods = useMemo(() => {
@@ -155,7 +156,7 @@ export default function TurboLensDuplicates() {
 
   const modTypes = useMemo(() => {
     const types = new Set(modernizations.map(m => m.target_type));
-    return Array.from(types).sort();
+    return Array.from(types).sort(compareStrings);
   }, [modernizations]);
 
   // ── KPI calculations ──────────────────────────────────────────────
@@ -231,7 +232,7 @@ export default function TurboLensDuplicates() {
     const known = ["critical", "high", "medium", "low"];
     const others = Object.keys(modsByPriority)
       .filter((p) => !known.includes(p))
-      .sort();
+      .sort(compareStrings);
     return [...known, ...others];
   }, [modsByPriority]);
 

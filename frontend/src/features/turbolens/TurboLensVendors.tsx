@@ -28,6 +28,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import MetricCard from "@/features/reports/MetricCard";
 import { api, ApiError } from "@/api/client";
+import { compareStrings } from "@/lib/compareStrings";
 import type { TurboLensVendor } from "@/types";
 import { formatCost } from "./utils";
 import { useAnalysisPolling } from "./useAnalysisPolling";
@@ -109,7 +110,7 @@ export default function TurboLensVendors() {
   // Derived data
   const allCategories = useMemo(() => {
     const cats = new Set(vendors.map(v => v.category || uncategorized));
-    return Array.from(cats).sort();
+    return Array.from(cats).sort(compareStrings);
   }, [vendors, uncategorized]);
 
   const filtered = useMemo(() => {

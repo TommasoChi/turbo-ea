@@ -23,6 +23,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import MetricCard from "@/features/reports/MetricCard";
 import { api, ApiError } from "@/api/client";
+import { compareStrings } from "@/lib/compareStrings";
 import type { TurboLensVendorHierarchy } from "@/types";
 import { formatCost, vendorTypeColor } from "./utils";
 import { useAnalysisPolling } from "./useAnalysisPolling";
@@ -101,7 +102,7 @@ export default function TurboLensResolution() {
 
   const allCategories = useMemo(() => {
     const cats = new Set(hierarchy.map(v => v.category).filter(Boolean) as string[]);
-    return Array.from(cats).sort();
+    return Array.from(cats).sort(compareStrings);
   }, [hierarchy]);
 
   const filtered = useMemo(() => {

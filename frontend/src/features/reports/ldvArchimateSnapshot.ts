@@ -2,6 +2,7 @@ import type { Edge, Node } from "@xyflow/react";
 import { resolveLdvShape } from "@/features/archimate/mapping/resolveLdvShape";
 import { orientedEnds, resolveRelation } from "@/features/archimate/mapping/resolveMapping";
 import { isRelationshipAllowed } from "@/features/archimate/taxonomy/relationships";
+import { compareStrings } from "@/lib/compareStrings";
 import { runsAgainstType } from "@/lib/relationSort";
 import { isRelationInEffect, todayLifecycleMs } from "@/lib/relationLifecycle";
 import { parseDate } from "@/lib/lifecycleAtDate";
@@ -27,7 +28,7 @@ import { boxSize } from "./ldvLaneSizing";
 export type LdvArchimateSnapshot = ReturnType<typeof captureLdvArchimateSnapshot>;
 export type LdvArchimateChoices = Record<string, string>;
 
-const relationPairKey = (edge: GEdge) => JSON.stringify([edge.type, ...[edge.source, edge.target].sort()]);
+const relationPairKey = (edge: GEdge) => JSON.stringify([edge.type, ...[edge.source, edge.target].sort(compareStrings)]);
 const representativeKey = (edge: GEdge) => JSON.stringify([edge.source, edge.target, edge.description ?? null, edge.lifecycle ?? {}, edge.attributes ?? {}]);
 
 function lifecycleBreadth(edge: GEdge, dateMs: number): [number, number] {
@@ -114,7 +115,7 @@ export function captureLdvArchimateSnapshot(
     drawn.map((edge) => [
       JSON.stringify([
         (edge.data as LdvEdgeData | undefined)?.relType,
-        ...[edge.source, edge.target].sort(),
+        ...[edge.source, edge.target].sort(compareStrings),
       ]),
       edge,
     ]),
@@ -131,7 +132,7 @@ export function captureLdvArchimateSnapshot(
     seen.add(record.id);
     const edge =
       drawnById.get(record.id) ??
-      drawnByPair.get(JSON.stringify([record.type, ...[record.source, record.target].sort()]));
+      drawnByPair.get(JSON.stringify([record.type, ...[record.source, record.target].sort(compareStrings)]));
     const data = edge?.data as LdvEdgeData | undefined;
     const route = edge
       ? exportRoute({

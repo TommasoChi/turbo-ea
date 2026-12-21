@@ -22,6 +22,7 @@ import { useCalculatedFields } from "@/hooks/useCalculatedFields";
 import { hasTypePermission } from "@/components/RequirePermission";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { STATUS_COLORS } from "@/theme/tokens";
+import { compareStrings } from "@/lib/compareStrings";
 import type { CardType, Relation, RelationType, TagGroup } from "@/types";
 
 import {
@@ -153,7 +154,7 @@ export default function ImportDialog({
       if (deniedTypes.length > 0) {
         if (isCurrent()) {
           setParseError(
-            t("cards:import.noTypePermission", { types: deniedTypes.sort().join(", ") }),
+            t("cards:import.noTypePermission", { types: deniedTypes.sort(compareStrings).join(", ") }),
           );
         }
         return;

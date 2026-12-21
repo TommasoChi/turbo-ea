@@ -7,6 +7,7 @@
  * screen and the card the re-read brought: no extra request. Pure, so the
  * rules are unit-tested without React (`liveChangeSummary.test.ts`).
  */
+import { compareStrings } from "@/lib/compareStrings";
 import type {
   Card,
   LiveChangeArea,
@@ -40,7 +41,7 @@ export function normalizeValue(value: unknown, numeric = false): unknown {
   }
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+    for (const key of Object.keys(value as Record<string, unknown>).sort(compareStrings)) {
       const v = normalizeValue((value as Record<string, unknown>)[key], numeric);
       if (v !== undefined) out[key] = v;
     }
@@ -88,7 +89,7 @@ function fieldsChanged(
   );
 }
 
-const tagIds = (card: Card) => (card.tags ?? []).map((t) => t.id).sort();
+const tagIds = (card: Card) => (card.tags ?? []).map((t) => t.id).sort(compareStrings);
 
 /**
  * The areas of the page a live re-read changed, in the order the page shows

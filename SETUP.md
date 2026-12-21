@@ -258,7 +258,8 @@ when Git cannot confirm that a file is new.
 The formatter aims for lines of about 100 columns. This setting does not affect lint-only runs.
 A clean result produces no Biome feedback. On both new and edited files the agent sees one line
 per remaining error or warning. Warnings are prefixed with `Warning:` and appear even when Biome
-exits successfully. A warning alone does not fail CI. The CI command `npm run lint:biome` checks
+exits successfully. `useArraySortCompare` warns locally when an array sort omits its comparator.
+A warning alone does not fail CI. The CI command `npm run lint:biome` checks
 the five selected accessibility rules and the unused imports and variables rules on `src`, `e2e`,
 `scripts` and the root config files. The hook and the manual check honor existing ESLint waivers for the matching
 `no-explicit-any` location. An `any` outside those waivers still produces an error.
@@ -373,8 +374,8 @@ Keep the protected release, test and documentation stacks separate.
 ```mermaid
 flowchart TD
     edit["Create or edit a Python file"] --> hook{"Did the post-edit hook run?"}
-    hook -->|Yes| automatic["Claude or Codex runs Ruff<br/>Safe fixes, formatting, concise diagnostics"]
-    hook -->|No| manual["Run the Ruff check using the PowerShell example below"]
+    hook -->|Yes| automatic["Claude or Codex runs Ruff<br/>Then Mypy on the edited files"]
+    hook -->|No| manual["Run Ruff and Mypy using the PowerShell example below"]
     automatic --> review["Resolve findings and review the diff"]
     manual --> review
     review --> tests["Before handoff, backend-dev runs targeted Pytest once"]
@@ -391,6 +392,11 @@ Ruff feedback. Each remaining finding appears once. `Error:` means the file also
 check under the CI configuration in `backend/pyproject.toml` (for example, `F401`).
 `Warning:` identifies a finding from the expanded local check (for example, `S102` in
 application code). Promoting a rule in the CI configuration changes its hook label automatically.
+
+After Ruff, both the hook and the manual command run Mypy on the selected backend Python
+files, including tests. They use Python from `backend/venv`, `backend/.venv` or `PATH`, in that order.
+Mypy checks imported types silently and reports local findings as `Warning: Mypy:` without
+changing the Ruff exit code. Keep the full `python -m mypy app/` check before handoff.
 
 See [project hook approval](#review-project-hooks).
 
@@ -744,11 +750,11 @@ The checked-in hook definitions are in [.claude/settings.json](.claude/settings.
 [.codex/hooks.json](.codex/hooks.json). Open the project at its repository root.
 In Codex, review the exact project commands in **Settings → Hooks** or use `/hooks` in the CLI.
 Under `PostToolUse`, identify the quality hook by the command `node scripts/quality/post-edit.cjs`.
-Its progress message is **Ruff e Biome: controllo dopo la modifica**. The menu can show a numbered
+Its progress message is **Ruff, Mypy e Biome: controllo dopo la modifica**. The menu can show a numbered
 entry. Review changed commands again when Codex asks and open a fresh chat after changing the hook configuration.
 
-The shared quality hook selects Ruff or Biome from the paths in the edit event. Test runners and
-type checking belong to the agent's handoff checks. Graphify's Git hooks schedule graph refreshes
+The shared quality hook runs Ruff and Mypy for backend Python files and Biome for frontend
+TypeScript files. The agent runs tests and full type checks before handoff. Graphify's Git hooks schedule graph refreshes
 after Git operations. Trail's chat hooks supply project context.
 
 #### Local workflow from change to PR and release

@@ -12,6 +12,7 @@ import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import { alpha, useTheme } from "@mui/material/styles";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { compareStrings } from "@/lib/compareStrings";
 import IndustryFilter from "./IndustryFilter";
 import type { CatalogueNode, CatalogueKindConfig } from "./types";
 import "./referenceCatalogue.css";
@@ -114,7 +115,7 @@ export default function CatalogueBrowser({
   const allIndustries = useMemo(() => {
     const s = new Set<string>();
     for (const c of data) for (const ind of splitIndustry(c.industry ?? null)) s.add(ind);
-    return Array.from(s).sort();
+    return Array.from(s).sort(compareStrings);
   }, [data]);
 
   // Filter / view state ----------------------------------------------------

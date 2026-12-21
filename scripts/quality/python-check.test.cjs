@@ -29,15 +29,26 @@ function fixture(t) {
   }
 
   write('backend/pyproject.toml', fs.readFileSync(path.join(project, 'backend/pyproject.toml')));
+  // The tooling CI installs Ruff only. Keep the Mypy response independent of the host.
+  const testEnv = { ...env, PYTHONPATH: path.join(cwd, 'stubs') };
+  write('stubs/mypy.py', `import sys
+from pathlib import Path
+for name in sys.argv[sys.argv.index('--') + 1:]:
+    if Path(name).name == 'optional.py':
+        print(f'{name}:2: error: Item "None" has no attribute "strip"  [union-attr]')
+        sys.exit(1)
+    if Path(name).name == 'unavailable.py':
+        sys.exit('mypy: configuration unavailable')
+`);
   const hookScript = 'scripts/quality/post-edit.cjs';
   for (const name of ['frontend-check.cjs', 'python-check.cjs', 'post-edit.cjs']) {
     write(`scripts/quality/${name}`, fs.readFileSync(path.join(__dirname, name)));
   }
   const check = (...args) => spawnSync(process.execPath, [script, ...args], {
-    cwd, env, encoding: 'utf8',
+    cwd, env: testEnv, encoding: 'utf8',
   });
   const hook = (tool_name, tool_input) => spawnSync(process.execPath, [hookScript], {
-    cwd, env, encoding: 'utf8',
+    cwd, env: testEnv, encoding: 'utf8',
     input: JSON.stringify({ cwd, hook_event_name: 'PostToolUse', tool_name, tool_input }),
   });
   const read = file => fs.readFileSync(path.join(cwd, file), 'utf8').replaceAll('\r\n', '\n');
@@ -184,4 +195,35 @@ test('lints at the target of pyproject.toml, so Python 3.12 syntax is valid', t 
   const result = check(file);
   assert.doesNotMatch(result.stdout, /SyntaxError|invalid-syntax/, result.stdout);
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('Mypy findings are advisory after Ruff for Claude, Codex and the manual check', t => {
+  const { write, check, hook } = fixture(t);
+  const file = 'backend/app/optional.py';
+  write(file, 'def clean(s: str | None) -> str:\n    return s.strip()\n');
+  const expected = /^Warning: Mypy: app[\\/]optional\.py:2: Item .*strip.*\[union-attr\]$/;
+  for (const result of [
+    hook('Write', { file_path: file }),
+    hook('apply_patch', { command: '*** Update File: ' + file }),
+  ]) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, expected);
+  }
+  const manual = check(file);
+  assert.equal(manual.status, 0, manual.stderr);
+  assert.match(manual.stdout.trim(), expected);
+  write(file, 'import os\n');
+  const context = JSON.parse(hook('Edit', { file_path: file }).stdout).hookSpecificOutput.additionalContext;
+  assert.match(context, /^Error: .*F401 /m);
+  assert.match(context, /^Warning: Mypy: /m);
+});
+
+test('a failed Mypy invocation is visible without blocking an edit', t => {
+  const { write, hook } = fixture(t);
+  const file = 'backend/tests/unavailable.py';
+  write(file, 'VALUE = 1\n');
+  const result = hook('Edit', { file_path: file });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext,
+    /^Warning: Mypy: .*configuration unavailable/);
 });

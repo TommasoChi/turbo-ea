@@ -33,6 +33,7 @@ import Autocomplete from "@mui/material/Autocomplete";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
+import { compareStrings } from "@/lib/compareStrings";
 import { resetFilterKeys } from "@/lib/filterSections";
 import {
   sanitizeStakeholderFilters,
@@ -835,7 +836,7 @@ export default function InventoryFilterSidebar({
         for (const ref of arr) names.add(ref.name);
       }
       if (names.size > 0) {
-        result.set(facetKey, Array.from(names).sort());
+        result.set(facetKey, Array.from(names).sort(compareStrings));
       }
     }
     return result;

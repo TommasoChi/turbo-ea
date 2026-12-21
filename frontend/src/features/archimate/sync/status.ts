@@ -1,3 +1,4 @@
+import { compareStrings } from "@/lib/compareStrings";
 import type {
   ArchimateSyncPreviewResponse,
   InventoryState,
@@ -38,7 +39,7 @@ function linkedEnds(
       const element = elements.get(id);
       return element ? (getCardId(element) ?? "") : "";
     })
-    .sort();
+    .sort(compareStrings);
 }
 
 function relationshipStatus(
@@ -56,7 +57,7 @@ function relationshipStatus(
   const row = inventory.relationById.get(link.relationId);
   if (!row || row.type !== link.relationType) return "unavailable";
   const ends = linkedEnds(relationship, elements);
-  const rowEnds = [row.source_id, row.target_id].sort();
+  const rowEnds = [row.source_id, row.target_id].sort(compareStrings);
   if (!ends.every((end, index) => end === rowEnds[index])) return "unavailable";
   return difference ? "pending" : "current";
 }

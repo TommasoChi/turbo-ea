@@ -36,6 +36,7 @@ import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import { api } from "@/api/client";
 import { paletteInk } from "@/lib/color";
 import { useReadableColor } from "@/hooks/useReadableColor";
+import { compareStrings } from "@/lib/compareStrings";
 import { toLocalDate } from "@/lib/dates";
 import { eolProductLabel } from "@/lib/eolCustom";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -311,7 +312,7 @@ export default function EolReport() {
   // The type filter offers the types the report actually holds — whichever
   // types track End of Life (each type's End of Life section toggle).
   const reportTypes = useMemo(
-    () => Array.from(new Set((data?.items ?? []).map((i) => i.type))).sort(),
+    () => Array.from(new Set((data?.items ?? []).map((i) => i.type))).sort(compareStrings),
     [data],
   );
 
