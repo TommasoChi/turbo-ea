@@ -1,5 +1,7 @@
 # `pre-commit install` installs both stages below.
 default_install_hook_types: [pre-commit, pre-push]
+# A hook runs at commit unless it names another stage.
+default_stages: [pre-commit]
 
 repos:
   # ── General checks ──────────────────────────────────────────────────
@@ -34,15 +36,15 @@ repos:
       - id: ruff-format
         files: ^(backend|mcp-server)/
 
-  # ── Frontend: ESLint & TypeScript ─────────────────────────────────────
+  # ── Frontend: ESLint, TypeScript & Biome ─────────────────────────────
   - repo: local
     hooks:
       - id: frontend-lint
-        name: Frontend ESLint
-        entry: bash -c 'cd frontend && npx eslint --max-warnings=0 "$@"' --
+        name: Frontend ESLint (as CI runs it)
+        entry: bash -c 'cd frontend && npm run --silent lint'
         language: system
-        files: ^frontend/src/.*\.(ts|tsx)$
-        types: [file]
+        files: ^frontend/
+        pass_filenames: false
 
       - id: frontend-typecheck
         name: Frontend TypeScript
@@ -55,7 +57,7 @@ repos:
         name: Frontend Biome (the CI rule set)
         entry: bash -c 'cd frontend && npm run --silent lint:biome'
         language: system
-        files: ^frontend/.*\.(ts|tsx)$
+        files: ^frontend/
         pass_filenames: false
 
   # ── Before a push: the slower whole-project checks CI runs ────────────

@@ -566,10 +566,9 @@ after reviewing a change to the helper. Editing the private list takes effect im
 
 ### Lint checks before a commit and a push
 
-[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the CI lint checks locally: Ruff on
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs most CI lint checks locally: Ruff on
 `backend/` and `mcp-server/`, ESLint, TypeScript and Biome's CI rule set on every commit, and
-mypy and knip before a push. Install it once per clone, with `backend/venv` and
-`frontend/node_modules` already set up:
+mypy and knip before a push. Vulture stays in CI only. Install it once per clone:
 
 ```powershell
 uv tool install pre-commit
@@ -577,7 +576,9 @@ pre-commit install
 ```
 
 It installs `.git/hooks/pre-commit` and `.git/hooks/pre-push`; Git runs them after the named
-hooks above, which stay in place. Each assistant installs it in its own clone.
+hooks above, which stay in place. Each assistant installs it in its own clone. mypy uses the
+worktree's `backend/venv`, else the primary checkout's. The frontend checks need
+`frontend/node_modules` in the worktree that commits frontend changes: run `npm ci` there first.
 
 ### Codex project skill links
 
