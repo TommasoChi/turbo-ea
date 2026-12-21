@@ -576,7 +576,9 @@ pre-commit install
 ```
 
 It installs `.git/hooks/pre-commit` and `.git/hooks/pre-push`; Git runs them after the named
-hooks above, which stay in place. Each assistant installs it in its own clone. mypy uses the
+hooks above, which stay in place. Each assistant installs it in its own clone. It works only
+while `core.hooksPath` is unset: with the Graphify setting below, `pre-commit install` refuses
+to run, and if the setting comes later Git skips these hooks silently. mypy uses the
 worktree's `backend/venv`, else the primary checkout's. The frontend checks need
 `frontend/node_modules` in the worktree that commits frontend changes: run `npm ci` there first.
 
