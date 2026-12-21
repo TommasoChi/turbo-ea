@@ -305,6 +305,96 @@ npm run lint          # ESLint
 npm run build         # TypeScript check + production build
 ```
 
+### Code quality checks
+
+| Tool | Scope | What it checks | Local | CI |
+|---|---|---|---|---|
+| Ruff | `backend/`, `mcp-server/` | Python errors, security patterns, style, formatting | On commit | Yes |
+| mypy | `backend/app/` | Python type consistency | On push | Reported only |
+| ESLint | `frontend/` | TypeScript and React errors | On commit | Yes |
+| TypeScript | `frontend/src/`, without tests | Frontend type consistency | On commit | Yes |
+| Biome | `frontend/` | Accessibility, unused code | On commit | Yes |
+| Vulture | `backend/app/`, `mcp-server/turbo_ea_mcp/` | Unused Python code | – | Yes |
+| Knip | `frontend/` | Unused files, exports, dependencies | – | Yes |
+| CodeQL | Python, TypeScript/JavaScript, GitHub Actions | Security flaws found by following data through the code, such as injection, path traversal and cross-site scripting | – | Pull requests, `main` and weekly |
+| SonarQube Cloud | `backend/app/`, `mcp-server/`, `frontend/src/`, `Dockerfile` | Probable bugs, duplicated code, complexity, security | – | `main` only, after the merge |
+
+The local checks need a one-time install: see [Lint checks before a commit and a push](SETUP.md#lint-checks-before-a-commit-and-a-push).
+
+In the tables below, **Error** stops the commit locally and fails the CI job. **Warning** is only reported. **Edit hook** marks a finding shown only when an AI agent edits the file.
+
+| Ruff rule | Meaning | Local | CI |
+|---|---|---|---|
+| `E`, `W`, `F`, `I`, `N` | Style, code errors, import order, naming | Error | Error |
+| `S101` | `assert` in product code | Error | Error |
+| `S104` | Listening on all network interfaces | Error | Error |
+| `S105`, `S106`, `S107` | Hardcoded passwords | Error | Error |
+| `S108`, `S324` | Unsafe temporary paths, weak hashes | Error | Error |
+| `S110`, `S112` | Silently ignored exceptions | Error | Error |
+| `S314`, `S608` | Unsafe XML parsing, SQL built from strings | Error | Error |
+| `S603`, `S607` | Unsafe process launches | Error | Error |
+| `B007`, `B018`, `B023` | Unused loop variable, useless expression, loop variable captured by a function | Error | Error |
+| `B008` | Function call as a default argument | Error | Error |
+| `B010`, `B017` | `setattr` with a fixed name, test expecting any exception | Error | Error |
+| `B904`, `B905` | `raise` without its cause, `zip()` without `strict` | Error | Error |
+| `RET501` | Needless `return None` | Error | Error |
+| `UP007`, `UP017`, `UP018`, `UP031`, `UP034`, `UP035`, `UP037`, `UP041`, `UP042`, `UP045`, `UP046`, `UP047` | Outdated Python syntax | Error | Error |
+| `C901` | Function too complex | Warning (edit hook, `backend/` only) | – |
+| Other `B`, `S` and `UP` rules | Not enforced yet | Warning (edit hook, `backend/` only) | – |
+
+Tests and historical migrations are exempt from some of these rules. The enforced list and its exemptions live in [`backend/pyproject.toml`](backend/pyproject.toml) and [`mcp-server/pyproject.toml`](mcp-server/pyproject.toml).
+
+| Frontend rule | Meaning | Local | CI |
+|---|---|---|---|
+| Biome: `useSemanticElements`, `noStaticElementInteractions`, `noSvgWithoutTitle`, `useKeyWithClickEvents`, `useAriaPropsSupportedByRole` | Accessibility: keyboard, roles, SVG titles | Error | Error |
+| Biome: `noUnusedImports`, `noUnusedVariables` | Unused code | Error | Error |
+| Biome: `noExplicitAny`, `useExhaustiveDependencies` | `any` types, missing hook dependencies | Error (edit hook) | – |
+| Biome: `noExcessiveCognitiveComplexity`, `noDangerouslySetInnerHtml` | Complex functions, raw HTML | Warning (edit hook) | – |
+| ESLint: recommended rules, `no-restricted-syntax`, `no-restricted-imports` | Code errors, React hooks, UTC dates, icon imports | Error | Error |
+| ESLint: `no-explicit-any`, `no-unused-vars`, `no-unused-expressions`, `prefer-const`, `prefer-rest-params`, `only-export-components`, `exhaustive-deps` | Cleanup, missing hook dependencies | Warning | Warning |
+
+#### CodeQL
+
+CodeQL runs only on GitHub: on pull requests, on `main` and once a week. It uses GitHub's default setup with the `extended` query suite, without custom rules.
+
+| Area | What it looks for | Python | TypeScript/JavaScript | GitHub Actions |
+|---|---|---|---|---|
+| Injection | User input that reaches SQL, commands, code or templates | Yes | Yes | Yes |
+| Cross-site scripting | User input rendered as HTML | Yes | Yes | – |
+| Files and paths | Access to files outside the intended folder | Yes | Yes | – |
+| Requests and redirects | Server requests to user-chosen addresses, unchecked redirects | Yes | Yes | – |
+| Sensitive data | Passwords and private data exposed in logs, files or errors | Yes | Yes | Yes |
+| Cryptography | Weak algorithms, keys and TLS versions | Yes | Yes | – |
+| Cookies and CSRF | Unprotected cookies, missing CSRF protection | Yes | Yes | – |
+| XML and deserialization | Files crafted to read data or exhaust the server | Yes | Yes | – |
+| Regular expressions | Very slow or easily bypassed patterns | Yes | Yes | – |
+| Workflows | Untrusted code, poisoned caches, missing permissions | – | – | Yes |
+
+The `extended` suite also includes less precise checks, which can report more false positives. The most relevant here are:
+
+| Extended check | Python | TypeScript/JavaScript | GitHub Actions |
+|---|---|---|---|
+| Server requests where user input controls part of the address | Yes | – | – |
+| User input written to logs without cleaning | Yes | Yes | – |
+| HTTPS requests that skip certificate validation | Yes | – | – |
+| `postMessage` handlers that do not check the sender | – | Yes | – |
+| Actions not pinned to a fixed version | – | – | Yes |
+
+A new alert with severity error, high or critical fails the `CodeQL` check of the pull request that introduces it. The problem is then fixed before the merge, or dismissed with a reason if it is a false positive. Milder alerts do not fail it. All alerts on `main` are listed under **Security → Code scanning**.
+
+#### SonarQube Cloud
+
+SonarQube Cloud analyses `main` after every merge. It is informational: it does not analyse pull requests and never blocks a merge. Results are on the [project page](https://sonarcloud.io/project/overview?id=TommasoChi_turbo-ea).
+
+| Area | What it measures |
+|---|---|
+| Reliability | Code that is probably wrong, such as a missing value used as if it were there |
+| Security | Unsafe use of user input, a second opinion next to CodeQL |
+| Maintainability | Code that is hard to read or change, function complexity |
+| Duplication | Blocks of code repeated in several places |
+
+Coverage is not measured here, because CI already checks it. A false positive gets a bare `NOSONAR` on its line and a `Sonar Sxxxx: <reason>` comment above it. In the `Dockerfile`, `# NOSONAR` goes on its own line above the instruction.
+
 ---
 
 ## Architecture
