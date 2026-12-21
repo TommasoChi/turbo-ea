@@ -10,6 +10,14 @@
 
 Preserve AREA customisations and existing data. Evaluate subsequent upstream commits separately. Version numbers refer to the respective repositories.
 
+### Owner decisions still needed before final approval
+
+| Question | Recommendation for review |
+| --- | --- |
+| A. Restored approvals (§§1, 3, 4) | Preserve an existing approval on authorised workspace transfer and LeanIX migration. Apply the new checks to every new approval request. Community packs can only create drafts. |
+| B. Obsolete subtype keys (§2) | Preserve the stored key. While choices exist, only a currently defined key earns credit or meets the requirement. |
+| C. Visual scope (§§1, 2, 4) | Reuse existing controls and upstream layouts without additional mockups for the built-in settings, Subtype weight and extension administration. Require visual acceptance of all changed screens before the review chain. |
+
 ## 1. Required stakeholder roles and Data Quality
 
 **Decision C · approved.** Keep AREA’s weighted Data Quality score. Whenever a card is about to be approved, refuse approval if any required stakeholder role lacks an eligible holder. This check applies even with the required-fields switch off, no minimum score and zero stakeholder weight.
@@ -18,7 +26,7 @@ Preserve AREA customisations and existing data. Evaluate subsequent upstream com
 
 - Use the active role definitions for the card type. Each unarchived required role needs at least one directly assigned user whose account is active and whose access has no expiry or expires strictly after the check. Inherited permissions and organisation visibility do not fill a role. A second eligible holder suffices if another is ineligible. A person may cover several roles. Preserve existing rules for assigning and replacing holders, including position-specific rules.
 - Read current assignments and eligibility when checking readiness and again when approving. A cached percentage cannot establish eligibility. Return every missing required role through the existing approval reasons, with its stable key and translated label where available. Do not expose user details. A missing role must block independently of the optional scoring policy.
-- Keep the same backend decision for readiness, individual approval, bulk approval and any caller requesting initial approved status. Apply it consistently to the existing UI, API and MCP paths. Respect each caller’s visibility, authorisation and failure handling. A refused approval must not emit a successful approval event. No new endpoints, tools or approval rights.
+- Keep the same backend decision for readiness, individual approval, bulk approval and any caller requesting a new approval at creation. See open question A for historical state restoration. Apply it consistently to the existing UI, API and MCP paths. Respect each caller’s visibility, authorisation and failure handling. A refused approval must not emit a successful approval event. No new endpoints, tools or approval rights.
 - Keep the existing rules for saving drafts, rejecting, resetting and previously approved cards. This check alone does not revoke a past approval. Once all required roles are covered, the other approval checks still apply.
 
 ### Agent's calls · contract details for review
@@ -81,7 +89,7 @@ Engineering references include the [scorer](../../../backend/app/services/data_q
 
 - Use the same presence check for scoring and approval. The proposed interpretation of a selection is a non-blank key among the type’s currently defined subtypes. Blank or obsolete values receive no credit and an applicable requirement stays unmet. This is stricter for legacy data than upstream’s non-empty value check. Keep stored data intact and preserve the existing DataObject validation on write. Confirm this interpretation before final approval.
 - Refresh the breakdown and stored scores when a positive Subtype weight becomes applicable or stops applying. Test adding the first subtype and removing the last even without hidden fields or optional relations. The [current metamodel comparison](../../../backend/app/api/v1/metamodel.py) skips such changes. If checking declared keys, account for changes to the set of valid keys too. A label-only change does not alter credit.
-- The owner’s mockup waiver in section 1 applies to the stakeholder flow. Confirm visual design coverage for the additional Subtype weight control before full spec approval. Check save, suspension, reactivation, refusal and successful retry on desktop and, where supported, mobile.
+- The owner’s mockup waiver in section 1 applies only to the stakeholder flow. Open question C covers built-in settings, the Subtype weight and extension administration, including origin badges and installation dialogs where enabled. Check save, suspension, reactivation, refusal and successful retry on desktop and, where supported, mobile.
 
 ### Acceptance examples
 
@@ -108,7 +116,9 @@ For [single and bulk deletion](../../../backend/app/api/v1/users.py), preserve t
 
 ### Platform migration
 
-In the [subscription pass](../../../backend/app/services/migration/apply.py) for external platform migration (currently LeanIX), record `stakeholder.added` for every new assignment with the actor, role, holder and migration source. Collect the distinct affected card IDs and use [AREA’s batch scorer](../../../backend/app/services/data_quality.py) after the additions are visible in the transaction. Preserve identity resolution and skip semantics. Do not change Excel inventory import or workspace transfer.
+In the [subscription pass](../../../backend/app/services/migration/apply.py) for external platform migration (currently LeanIX), record `stakeholder.added` for every new assignment with the actor, role, holder and migration source. Collect the distinct affected card IDs and use [AREA’s batch scorer](../../../backend/app/services/data_quality.py) after the additions are visible in the transaction. Preserve identity resolution and skip semantics. Keep Excel inventory import unchanged. The subscription history correction does not change ordinary workspace transfer.
+
+**Open question A.** The [workspace importer](../../../backend/app/services/workspace_io/applier.py) and the migration pass can restore a recorded approval before loading the assignments. Preserve that historical status provisionally in the design, subject to owner confirmation. Verify that restoration does not issue a new approval notification. A later approval request uses the live checks even for an imported card. Never use this exception for bulk creation or Community packs.
 
 Apply [AREA’s lock order](../../../.claude/rules/card-read-scope.md) to new assignments during migration. Coordinate earlier passes in the same transaction so that users are locked before cards, each group in ID order. Verify a concurrent user deletion cannot leave a committed assignment change without its corresponding history. Keep the existing import exemption from the last-holder rule.
 
@@ -141,6 +151,13 @@ In both paths, keep assignment changes, card history and stored scores consisten
 Use upstream’s [self-built extension model](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/docs/admin/extensions.md#self-built-extensions) and [signer rules](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/app/services/extensions/bundle.py#L347-L395). Only public keys belong in `EXTENSION_LOCAL_PUBLIC_KEYS`. Keep private signing material outside the application. Scope new internal keys to internal packages. They cannot sign licences. Retain signature and origin checks at installation and backend startup, preview, permission grants, audit and data protections. Internal package installation is distinct from document uploads on cards.
 
 AREA has [additional trust entries](../../../backend/app/core/extension_signing.py). Test existing internal packages before changing their trust path. A change of identifier can create a second installation. Preserve existing grants and data and report unverified packages explicitly. The decision does not authorise migrating or changing a live installation.
+
+### Agent's calls · cross-feature safeguards
+
+- Ordinary [workspace transfers](../../../.claude/rules/workspace-transfer.md) keep `StakeholderRoles.is_required`, position role validation and selective recalculation. Apply explicit true and false. When the flag is absent, preserve it on update and default it to false on insert. Do not introduce a second role flag.
+- If Community is explicitly enabled, retain upstream’s append-only restrictions. Adapt its package validation and import rules to AREA’s `is_required`. Do not allow either spelling of the required flag to impose a requirement. Force `is_required` and `is_position_role` to false for newly imported Community roles. Classify every AREA column on permitted sheets in the [upstream classification test](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/tests/services/test_append_only_columns.py), including the fork’s additional fields. Preserve existing rows. Reject unapproved sheets. Community cards always start as drafts.
+- A Community contribution must skip adding the first subtype to an existing type when that would activate a suspended requirement or a positive Subtype weight. With a trusted internal extension, apply section 2’s normal recalculation when adding, removing or restoring subtype choices affects scoring. Preserve stored keys through disable and re-enable. Verify that a label change alone does not cause a rescore.
+- Preserve the existing manual installation path for trusted internal packages. Verify the default UI does not offer disabled external channels. Use synthetic packages and mocked catalogues for any enabled-channel visual checks.
 
 ### Acceptance checks
 
@@ -213,7 +230,7 @@ These decisions cover the 12 upstream commits in scope. Retain AREA’s quality 
 
 **CI compatibility.** The [upstream Scout test](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/tests/services/test_scan_workflow_scout_observer.py#L76-L80) assumes one Trivy gate in each workflow. Check both `linux/amd64` and `linux/arm64` in AREA’s publish workflow, resolving the shared `&critical_scan` and `*critical_scan` settings. Keep the single scheduled gate. Assert effective exit code 1 on every gate and allow only the Scout scan to continue on error. Extend the existing CI filter test without dropping AREA’s paths.
 
-The feature map below covers decisions 1–7. The remaining visual design question is recorded in section 2.
+**Project rules for the sync.** Keep AREA’s protected guidance intact until the owner authorises precise edits. Reconcile upstream changes in `CLAUDE.md`, `.claude/rules/extensions-backend.md`, `.claude/rules/extensions-ui.md` and `dev/ARCHITECTURE.md` under that rule. Maintain parity with `AGENTS.md`. The product sync takes one minor version bump in `VERSION` with a matching dated `CHANGELOG.md` entry. Recheck the target against main before release. This specification alone changes no product version and grants no publication authority.
 
 ## Feature map coverage
 
@@ -289,6 +306,8 @@ The feature map below covers decisions 1–7. The remaining visual design questi
 | 33 Users & auth | 8 Data quality & flags | Retain the existing single rescore on user deletion and check expiry at decision time. |
 | 41 AI & ServiceNow | 1 Cards & inventory | Existing integrations cannot bypass approval checks. |
 | 42 Extensions | 1 Cards & inventory | Retain extension grants and prevent any approval bypass. |
+| 36 Workspace transfer | 16 ArchiMate | Keep native version, viewpoint, local mapping and Enterprise Object checks on normal imports. |
+| 36 Workspace transfer | 18 Diagrams | Preserve diagram kind and version checks. Community packs cannot add unauthorised sheets. |
 | 36 Workspace transfer | 5 Stakeholders | Retain AREA role settings and round-trip built-in requirements and weights. |
 | 38 Excel | 1 Cards | Preserve import behaviour and existing approval boundaries. |
 | 39 REST | 1 Cards | Keep existing clients compatible and document any reason payload changes. |
