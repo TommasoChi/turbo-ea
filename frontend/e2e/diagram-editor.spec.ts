@@ -69,7 +69,7 @@ test.describe("diagram editor", () => {
     expect(before.cards.some((c) => c.cardId === candidate!.id)).toBe(false);
 
     // Right-click an empty spot of the canvas: DrawIO's popup menu carries the
-    // SPA's own entries, which post back to the parent window.
+    // SPA's Insert Existing Card action, which opens the picker.
     const container = drawio(page).locator(".geDiagramContainer");
     const box = await container.boundingBox();
     if (!box) throw new Error("no canvas box");

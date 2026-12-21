@@ -348,7 +348,7 @@ interface DrawIOMessage {
 /*  Bootstrap: graph ref, context menu, edge interception              */
 /* ------------------------------------------------------------------ */
 
-function bootstrapDrawIO(iframe: HTMLIFrameElement) {
+function bootstrapDrawIO(iframe: HTMLIFrameElement, emit: (msg: DrawIOMessage) => void) {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const win = iframe.contentWindow as any;
@@ -363,7 +363,7 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
       /* ---------- Persist "Remember this setting" shape libraries ---------- */
       // Draw.io keeps the enabled "More Shapes" libraries on window.mxSettings.
       // In embed mode it does not reliably persist them itself, so we observe
-      // the enabled set and post it to the parent, which saves it to the user
+      // the enabled set and notify the editor, which saves it to the user
       // profile and restores it via the iframe `libs` param on the next open.
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -378,10 +378,7 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
         };
         let lastLibs = readLibs();
         const postLibs = (libs: string) => {
-          win.parent.postMessage(
-            JSON.stringify({ event: "librariesChanged", libraries: libs }),
-            "*",
-          );
+          emit({ event: "librariesChanged", libraries: libs });
         };
         // Primary: mxSettings.save() is Draw.io's "persist settings" call,
         // fired when the user ticks "Remember this setting" and clicks Apply.
@@ -495,7 +492,7 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
         popupHandler.showMenu = function (...args: unknown[]) {
           fitMenuToBand(this.div, visibleBand(win), 8, false);
           enableMenuTouchScroll(this.div);
-          win.parent.postMessage(JSON.stringify({ event: "popupMenu", open: true }), "*");
+          emit({ event: "popupMenu", open: true });
           const result = origShowMenu.apply(this, args);
           // DrawIO fits the menu to the frame in a deferred callback; this one
           // is queued after it, so the on-screen band gets the last word.
@@ -506,7 +503,7 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
       if (popupHandler && typeof popupHandler.hideMenu === "function") {
         const origHideMenu = popupHandler.hideMenu;
         popupHandler.hideMenu = function (...args: unknown[]) {
-          win.parent.postMessage(JSON.stringify({ event: "popupMenu", open: false }), "*");
+          emit({ event: "popupMenu", open: false });
           return origHideMenu.apply(this, args);
         };
       }
@@ -558,24 +555,15 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
           // cells reference a temp id that the backend doesn't know about.
           if (isSyncedCard) {
             menu.addItem("View Card Details\u2026", null, () => {
-              win.parent.postMessage(
-                JSON.stringify({ event: "cardClicked", cardId }),
-                "*",
-              );
+              emit({ event: "cardClicked", cardId });
             });
           }
           if (isSyncedCard && cardCell) {
             menu.addItem("Change Linked Card\u2026", null, () => {
-              win.parent.postMessage(
-                JSON.stringify({ event: "relinkCell", cellId: cardCell.id }),
-                "*",
-              );
+              emit({ event: "relinkCell", cellId: cardCell.id });
             });
             menu.addItem("Unlink Card", null, () => {
-              win.parent.postMessage(
-                JSON.stringify({ event: "unlinkCell", cellId: cardCell.id }),
-                "*",
-              );
+              emit({ event: "unlinkCell", cellId: cardCell.id });
             });
             // Move-out-of-container: only show when this cell is
             // currently nested inside another vertex (i.e. lives in a
@@ -592,58 +580,34 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
               parent.getId() !== "1";
             if (parentIsContainer) {
               menu.addItem("Move out of container", null, () => {
-                win.parent.postMessage(
-                  JSON.stringify({ event: "detachCell", cellId: cardCell.id }),
-                  "*",
-                );
+                emit({ event: "detachCell", cellId: cardCell.id });
               });
             }
           }
           if (hasNoCardId && cell) {
             menu.addItem("Link to Existing Card\u2026", null, () => {
-              win.parent.postMessage(
-                JSON.stringify({ event: "relinkCell", cellId: cell.id }),
-                "*",
-              );
+              emit({ event: "relinkCell", cellId: cell.id });
             });
             menu.addItem("Convert to Card\u2026", null, () => {
-              win.parent.postMessage(
-                JSON.stringify({ event: "convertCell", cellId: cell.id }),
-                "*",
-              );
+              emit({ event: "convertCell", cellId: cell.id });
             });
             menu.addItem("Convert to Container", null, () => {
-              win.parent.postMessage(
-                JSON.stringify({ event: "containerizeCell", cellId: cell.id }),
-                "*",
-              );
+              emit({ event: "containerizeCell", cellId: cell.id });
             });
           }
           if (isSyncedCard && cardCell) {
             menu.addItem("Convert to Container", null, () => {
-              win.parent.postMessage(
-                JSON.stringify({
-                  event: "containerizeCell",
-                  cellId: cardCell.id,
-                }),
-                "*",
-              );
+              emit({ event: "containerizeCell", cellId: cardCell.id });
             });
           }
           if (cardId || hasNoCardId) menu.addSeparator();
 
           menu.addItem("Insert Existing Card\u2026", null, () => {
-            win.parent.postMessage(
-              JSON.stringify({ event: "insertCard", x: gx, y: gy }),
-              "*",
-            );
+            emit({ event: "insertCard", x: gx, y: gy });
           });
 
           menu.addItem("Create New Card\u2026", null, () => {
-            win.parent.postMessage(
-              JSON.stringify({ event: "createCard", x: gx, y: gy }),
-              "*",
-            );
+            emit({ event: "createCard", x: gx, y: gy });
           });
         };
       }
@@ -680,21 +644,18 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
                 return m ? m[1] : DEFAULT_LAYER_COLOR;
               };
 
-              win.parent.postMessage(
-                JSON.stringify({
-                  event: "edgeConnected",
-                  edgeCellId: edge.id,
-                  sourceCardId: srcFsId,
-                  targetCardId: tgtFsId,
-                  sourceType: srcType,
-                  targetType: tgtType,
-                  sourceName: readCardName(src.value),
-                  targetName: readCardName(tgt.value),
-                  sourceColor: pick(srcStyle),
-                  targetColor: pick(tgtStyle),
-                }),
-                "*",
-              );
+              emit({
+                event: "edgeConnected",
+                edgeCellId: edge.id,
+                sourceCardId: srcFsId,
+                targetCardId: tgtFsId,
+                sourceType: srcType,
+                targetType: tgtType,
+                sourceName: readCardName(src.value),
+                targetName: readCardName(tgt.value),
+                sourceColor: pick(srcStyle),
+                targetColor: pick(tgtStyle),
+              });
             }
           },
         );
@@ -3179,24 +3140,18 @@ function DiagramEditorView({
   const [versionsUnsaved, setVersionsUnsaved] = useState(false);
   const versionRestoredRef = useRef(false);
 
-  /* ---------- PostMessage handler ---------- */
+  /* ---------- DrawIO messages ---------- */
+  const pluginDispatch = useRef<((msg: DrawIOMessage) => void) | null>(null);
   useEffect(() => {
-    const handler = (e: MessageEvent) => {
-      // The DrawIO iframe is same-origin; any other window could be a page that opened this one.
-      if (e.origin !== window.location.origin) return;
-      // A late save/export can belong to the old canvas or the read-only preview.
-      if (versionRestoredRef.current || (e.source && e.source !== iframeRef.current?.contentWindow)) return;
-      if (typeof e.data !== "string") return;
-      let msg: DrawIOMessage;
-      try {
-        msg = JSON.parse(e.data);
-      } catch {
-        return;
-      }
-
+    const dispatch = (msg: DrawIOMessage) => {
       if (versionsOpen && (msg.event === "save" || msg.event === "export" || msg.event === "exit")) return;
       switch (msg.event) {
-        case "init":
+        case "init": {
+          const frame = iframeRef.current;
+          if (!frame) return;
+          const doc = frame.contentDocument;
+          const current = () =>
+            !versionRestoredRef.current && iframeRef.current === frame && frame.contentDocument === doc;
           postToDrawIO({
             action: "load",
             xml: diagram?.data?.xml || EMPTY_DIAGRAM,
@@ -3205,20 +3160,25 @@ function DiagramEditorView({
           // Poll for Draw.loadPlugin instead of a hardcoded delay — behind
           // Cloudflare (or slow networks) the iframe may need more than 300 ms.
           (function tryBootstrap(attempt: number) {
-            const frame = iframeRef.current;
-            if (!frame) return;
+            if (!current()) return;
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const win = frame.contentWindow as any;
             if (win?.Draw?.loadPlugin) {
-              bootstrapDrawIO(frame);
+              // Injected callbacks run in the parent realm. Defer until DrawIO has
+              // finished handling the menu, without accepting parent postMessages.
+              bootstrapDrawIO(frame, (message) => {
+                setTimeout(() => {
+                  if (current()) pluginDispatch.current?.(message);
+                }, 0);
+              });
               setTimeout(() => {
-                if (iframeRef.current) {
+                if (current()) {
                   refreshCardOverlays(
-                    iframeRef.current,
+                    frame,
                     requestCollapseGroup,
                     handleChevron,
                   );
-                  attachLifecycleListenersOnce(iframeRef.current);
+                  attachLifecycleListenersOnce(frame);
                   // The verb self-heal runs once DrawIO is ready: see the
                   // effect on `drawioReady` below.
                   setDrawioReady(true);
@@ -3229,6 +3189,7 @@ function DiagramEditorView({
             }
           })(0);
           break;
+        }
 
         case "save":
           if (msg.xml) {
@@ -3343,8 +3304,29 @@ function DiagramEditorView({
       }
     };
 
+    const handler = (e: MessageEvent) => {
+      // Ignore other origins, the preview and messages from a replaced canvas.
+      if (
+        e.origin !== window.location.origin ||
+        versionRestoredRef.current ||
+        (e.source && e.source !== iframeRef.current?.contentWindow) ||
+        typeof e.data !== "string"
+      ) return;
+      let msg: DrawIOMessage;
+      try {
+        msg = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      dispatch(msg);
+    };
+
+    pluginDispatch.current = dispatch;
     window.addEventListener("message", handler);
-    return () => window.removeEventListener("message", handler);
+    return () => {
+      pluginDispatch.current = null;
+      window.removeEventListener("message", handler);
+    };
   }, [
     diagram,
     postToDrawIO,

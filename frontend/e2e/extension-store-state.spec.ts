@@ -1,6 +1,12 @@
 import { expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
 
+// Block the two font stylesheets requested by index.html separately from Store traffic.
+const fontStylesheets = new Set([
+  "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200",
+  "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap",
+]);
+
 const extension = {
   key: "e2e-store-state",
   name: "Synthetic Store State",
@@ -66,7 +72,9 @@ for (const viewport of [
         const storeRequest = url.pathname.startsWith("/api/v1/admin/extensions")
           || url.pathname.startsWith("/api/v1/settings/extension-store-")
           || url.pathname.startsWith("/synthetic-store");
-        if (url.origin !== origin || (storeRequest && request.method() !== "GET")) {
+        if (request.method() === "GET" && request.resourceType() === "stylesheet" && fontStylesheets.has(url.href)) {
+          await route.abort("blockedbyclient");
+        } else if (url.origin !== origin || (storeRequest && request.method() !== "GET")) {
           unexpected.push(`${request.method()} ${url.pathname}`);
           await route.abort();
         } else if (Object.hasOwn(responses, url.pathname)) {
