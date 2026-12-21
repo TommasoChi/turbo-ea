@@ -2,7 +2,7 @@
  * The task board's card: its external reference (discussion 1525) is a
  * compact new-tab link that neither opens the task nor starts a drag.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { DndContext, KeyboardSensor, MouseSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
 import userEvent from "@testing-library/user-event";
@@ -97,7 +97,19 @@ describe("PpmTaskCard external reference", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     fireEvent.mouseDown(title, { button: 0 });
     expect(onDragStart).toHaveBeenCalledTimes(1);
-    fireEvent.mouseUp(title);
+    // dnd-kit briefly captures document clicks after a drag. Release that
+    // listener here so it cannot swallow the next test's keyboard click.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.mouseUp(title);
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    fireEvent.click(title);
+    expect(onClick).toHaveBeenCalledTimes(2);
   });
 
   it("activates the link by keyboard without opening or dragging the task", async () => {
