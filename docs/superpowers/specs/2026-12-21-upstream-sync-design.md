@@ -192,18 +192,24 @@ For each domain also verify that an edit grant without effective visibility perm
 
 **Acceptance.** Keep AREA’s sign-in, session and refresh protections. Test missing timestamps, requests before and exactly at five minutes, MCP tokens and the dashboard’s existing 30/90-day rules. With one active and one disabled administrator, verify that the latter can be deleted individually or in bulk, or demoted individually, and that an authorised operator cannot delete, demote or deactivate the sole active administrator. Retain the stakeholder history and recalculation checks from section 3.
 
+**Agent's call for review.** Apply the last-active-administrator rule to concurrent requests too. Test two authorised operations against different administrator accounts, including a mix of individual and bulk changes. Starting with two active administrators, both operations must never commit if the combined effect would leave none. Counting administrators in independent transactions alone is insufficient.
+
 ## 7. Dependencies, code quality, Docker Scout and CI · open for discussion
 
 The following proposals apply only to the 12 upstream commits in scope. They do not change AREA’s quality thresholds or release requirements.
 
 | Topic | Proposed integration and verification |
 | --- | --- |
-| 7.1 Dependencies | AREA already declares Vite `^7.3.8` and locks 7.3.8. Retain the fork’s lockfile changes. Add upstream’s explicit `setuptools>=75.0` development dependency for the offline sample extension wheel test. Keep it out of runtime dependencies. |
+| 7.1 Dependencies | AREA already declares Vite `^7.3.8` and locks 7.3.8. The seven changed semver entries also match AREA. Retain the fork’s lockfile. Add upstream’s explicit `setuptools>=75.0` development dependency for the offline sample extension wheel test. Keep it out of runtime dependencies. |
 | 7.2 Typing and regression tests | Verify the eight mypy cases against AREA’s existing typed implementations before adopting any remaining changes. Keep the typed EOL return without adding an ignore. Preserve AREA’s map test for omitted retired cards and totals, which already avoids searching random IDs for the amount. Adapt the upstream required-field and stakeholder tests to sections 1–2. |
 | 7.3 Mutation tests | Integrate [upstream’s test selection fix](https://github.com/vincentmakes/turbo-ea/commit/5cc2992f4) into [AREA’s runner](../../../scripts/mutation/mutmut_scope.py). Reconsider extracted functions even when they already have some tests. Preserve changed-line selection, progress reporting and stale test cleanup. Verify PR and nightly paths, selective rechecks, cache reuse and first-run cost. |
 | 7.4 Docker Scout | Apply [upstream’s warning](https://github.com/vincentmakes/turbo-ea/commit/c9145875a) only to the Scout scan step in publication and scheduled image scans. Keep credential checks, reports when available and existing blocking checks. Confirm an unavailable Scout produces a visible warning. A failed signature check or either platform’s Trivy gate must still prevent stable tags on that digest. |
 | 7.5 CI and pull requests | Include changes under `scripts/extension-tools/**` and `examples/extensions/**` in backend CI selection. Check each path independently. Add upstream’s merge assessment alongside AREA’s existing PR checks and Test Plan. Keep existing CI and Sonar requirements. |
 | 7.6 Documentation | Reconcile upstream manuals and translations with the approved AREA decisions. The 48-hour delay after acceptance only concerns the optional Community library. Preserve disabled external channels by default. Check all supported languages and affected links. |
+
+**Merge rehearsal.** A three-way text comparison of 18 selected files at the pinned revisions found five conflicting files. Preserve AREA’s typed implementations in `eol.py`, `dashboard_query.py` and `dashboard_service.py` and its retired-card behaviour in `test_dashboards_places.py`. In `.github/SECURITY_PIPELINE.md`, retain the two blocking platform scans and tagging sequence and add the Scout warning.
+
+**CI compatibility.** The [upstream Scout test](https://github.com/vincentmakes/turbo-ea/blob/c9145875a/backend/tests/services/test_scan_workflow_scout_observer.py#L76-L80) assumes one Trivy gate in each workflow. Check both `linux/amd64` and `linux/arm64` in AREA’s publish workflow, resolving the shared `&critical_scan` and `*critical_scan` settings. Keep the single scheduled gate. Assert effective exit code 1 on every gate and allow only the Scout scan to continue on error. Extend the existing CI filter test without dropping AREA’s paths.
 
 The feature map below covers decisions 1–6. Expand it with each subsequent decision. Review mockup needs for any additional interface changes separately.
 
@@ -286,6 +292,9 @@ The feature map below covers decisions 1–6. Expand it with each subsequent dec
 | 39 REST | 1 Cards | Keep existing clients compatible and document any reason payload changes. |
 | 43 MCP | 1 Cards | Surface missing roles and built-ins through existing tools without a second policy. |
 | 40 Locales | 5 Stakeholders | Reuse translated role labels with the existing fallback. |
+| 45 Manual | 33 Users & auth | Explain what an open browser session means for Last Login. |
+| 33 Users & auth | 21 Reports | Preserve admin dashboard time windows and enabled-account filters when session activity updates the timestamp. |
+| 43 MCP | 33 Users & auth | A token carrying `msid` must never advance Last Login. |
 | 45 Manual | 8 Data quality | Explain why a high score can coexist with a blocked approval. |
 | 26 EOL | 35 Audit & history | Keep EOL audit events unchanged. |
 | 27 Calculations | 35 Audit & history | Preserve calculation batch history. |
