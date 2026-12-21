@@ -14,7 +14,7 @@ Preserve AREA customisations and existing data. Evaluate subsequent upstream com
 
 | Topic | Owner decision |
 | --- | --- |
-| A. Restored approvals (§§1, 3, 4) | Preserve an existing approval on authorised workspace transfer and LeanIX migration. Apply the new checks to every new approval request. Community packs can only create drafts. |
+| A. Restored approvals (§§1, 3, 4) | Restore only an explicit historical approval from an authorised transfer. New cards from LeanIX files start as drafts, regardless of `qualitySeal`. Apply the new checks to every new approval request. Community packs can only create drafts. |
 | B. Obsolete subtype keys (§2) | Preserve the stored key. While choices exist, only a currently defined key earns credit or meets the requirement. |
 | C. Visual scope (§§1, 2, 4) | Reuse existing controls and upstream layouts without additional mockups for the built-in settings, Subtype weight and extension administration. Require visual acceptance of all changed screens before the review chain. |
 
@@ -118,7 +118,11 @@ For [single and bulk deletion](../../../backend/app/api/v1/users.py), preserve t
 
 In the [subscription pass](../../../backend/app/services/migration/apply.py) for external platform migration (currently LeanIX), record `stakeholder.added` for every new assignment with the actor, role, holder and migration source. Collect the distinct affected card IDs and use [AREA’s batch scorer](../../../backend/app/services/data_quality.py) after the additions are visible in the transaction. Preserve identity resolution and skip semantics. Keep Excel inventory import unchanged. The subscription history correction does not change ordinary workspace transfer.
 
-**Decision A · approved.** The [workspace importer](../../../backend/app/services/workspace_io/applier.py) and the migration pass can restore a recorded approval before loading the assignments. Preserve the historical approval on authorised workspace transfers and LeanIX migrations. Verify that restoration does not issue a new approval notification. A later approval request uses the live checks even for an imported card. Never use this exception for bulk creation or Community packs.
+**Decision A · approved.** Preserve an explicit historical `approval_status=APPROVED` only where an authorised restore path already accepts it, including the [workspace importer](../../../backend/app/services/workspace_io/applier.py). Retain the existing handling of other statuses. A restore sends no new approval notification. A later request for approval must pass the live checks. Bulk creation and Community packs never qualify for this exception.
+
+Keep [LeanIX staging](../../../backend/app/services/migration/staging.py) unchanged. A new card from a LeanIX file starts as `DRAFT`. Never derive an approval from `qualitySeal`, even if its value is `GREEN` or `APPROVED`. Updating an existing card through LeanIX leaves its approval status unchanged.
+
+Verify both paths separately. Process a synthetic LeanIX workbook through parsing, staging and persistence, covering new and existing cards with a missing seal, `GREEN` and `APPROVED`. Separately verify an authorised transfer carrying an explicit historical approval. A test starting with a prepared payload alone cannot verify the file import.
 
 Apply [AREA’s lock order](../../../.claude/rules/card-read-scope.md) to new assignments during migration. Coordinate earlier passes in the same transaction so that users are locked before cards, each group in ID order. Verify a concurrent user deletion cannot leave a committed assignment change without its corresponding history. Keep the existing import exemption from the last-holder rule.
 
@@ -308,7 +312,7 @@ These decisions cover the 12 upstream commits in scope. Retain AREA’s quality 
 | 42 Extensions | 1 Cards & inventory | Retain extension grants and prevent any approval bypass. |
 | 36 Workspace transfer | 16 ArchiMate | Keep native version, viewpoint, local mapping and Enterprise Object checks on normal imports. |
 | 36 Workspace transfer | 18 Diagrams | Preserve diagram kind and version checks. Community packs cannot add unauthorised sheets. |
-| 36 Workspace transfer | 5 Stakeholders | Retain AREA role settings and round-trip built-in requirements and weights. |
+| 36 Workspace transfer | 5 Stakeholders | Retain AREA role settings and round-trip built-in requirements and weights. Preserve explicit historical approvals under decision A. |
 | 38 Excel | 1 Cards | Preserve import behaviour and existing approval boundaries. |
 | 39 REST | 1 Cards | Keep existing clients compatible and document any reason payload changes. |
 | 43 MCP | 1 Cards | Surface missing roles and built-ins through existing tools without a second policy. |
@@ -326,7 +330,7 @@ These decisions cover the 12 upstream commits in scope. Retain AREA’s quality 
 | 37 Platform migration | 10 Costs | Retain imported cost total recomputation. |
 | 37 Platform migration | 12 PPM / Initiatives | Keep existing timeline constraints. |
 | 33 Users & auth | 35 Audit & history | Record each assignment removed by an actual deletion. Session renewal alone is not a new sign-in event. |
-| 37 Platform migration | 5 Stakeholders | Record each new assignment and retain source attribution. |
+| 37 Platform migration | 5 Stakeholders | Record new assignments and their source. Importing assignments or a LeanIX quality seal never grants approval. |
 | 37 Platform migration | 8 Data quality & flags | Rescore distinct affected cards after the pass. |
 | 6 Org chart & cones | 34 Settings | Keep cone settings independent of distribution channels. |
 | 12 PPM / Initiatives | 34 Settings | Preserve PPM configuration. |
