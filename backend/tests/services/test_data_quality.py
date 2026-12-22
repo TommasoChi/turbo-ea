@@ -1925,6 +1925,28 @@ class TestRequiredBuiltinsGate:
         # Filled, it no longer blocks.
         assert score_breakdown(_rb_card(), ctx, _held()).blocked_by_required_builtins == []
 
+    @pytest.mark.parametrize(
+        ("weight", "hidden", "lifecycle", "blocked", "score"),
+        [
+            (0, False, {"active": "   "}, ["lifecycle"], 100),
+            (2, False, {"phaseIn": "2025-02-29"}, ["lifecycle"], 100),
+            (1, False, {"unknown": "2024-02-29"}, ["lifecycle"], 80),
+            (1, True, {"active": "invalid"}, [], 100),
+            (0, False, {"plan": "invalid", "endOfLife": "2028-02-29T12:00:00Z"}, [], 100),
+        ],
+    )
+    async def test_required_lifecycle_checks_dates_without_rescoring(
+        self, weight, hidden, lifecycle, blocked, score
+    ):
+        from app.services.data_quality import effective_required_builtins, score_breakdown
+
+        config = {"__required": ["lifecycle"], "lifecycle": {"hidden": hidden}}
+        ctx = _rb_ctx(effective_required_builtins(config), dq_cfg={"lifecycle": weight})
+        bd = score_breakdown(_rb_card(lifecycle=lifecycle), ctx, _held())
+        assert bd.blocked_by_required_builtins == blocked
+        assert bd.score == bd.ungated_score == score
+        assert bd.total_weight == 4 + weight
+
     async def test_a_stray_stakeholders_requirement_gates_nothing(self):
         from app.services.data_quality import CardFacts, score_breakdown
 

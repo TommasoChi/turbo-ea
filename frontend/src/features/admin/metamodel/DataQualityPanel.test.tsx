@@ -97,6 +97,41 @@ describe("DataQualityPanel saving", () => {
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
   });
 
+  it.each([["bad"], [true], [-1], ["Infinity"], ["0x2"], [[2]]])(
+    "ignores invalid imported Subtype weight %j in the slider and score",
+    (subtype) => {
+      const cardType = makeType({
+        subtypes: [{ key: "app", label: "App" }],
+        section_config: { __dataQuality: { subtype } } as unknown as CardType["section_config"],
+      });
+      render(<DataQualityPanel cardType={cardType} onRefresh={vi.fn()} />);
+      const row = within(screen.getByTitle("Subtype").parentElement!);
+      expect(row.getByText("Ignore (0)")).toBeInTheDocument();
+      expect(screen.queryByLabelText(/^Subtype —/)).toBeNull();
+      expect(screen.getByLabelText("Vendor — 29%")).toBeInTheDocument();
+    },
+  );
+
+  it("counts a numeric imported Subtype weight without rewriting it on another edit", async () => {
+    const config = { __dataQuality: { subtype: "2" }, __required: ["subtype"] };
+    const cardType = makeType({
+      subtypes: [{ key: "app", label: "App" }],
+      section_config: config as unknown as CardType["section_config"],
+    });
+    const onRefresh = vi.fn();
+    render(<DataQualityPanel cardType={cardType} onRefresh={onRefresh} />);
+    const row = within(screen.getByTitle("Subtype").parentElement!);
+    expect(row.getByText("Important (2)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Subtype — 22%")).toBeInTheDocument();
+    expect(screen.getByLabelText("Vendor — 22%")).toBeInTheDocument();
+    fireEvent.change(lifecycleSlider(), { target: { value: 3 } });
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
+      section_config: { __dataQuality: { subtype: "2", lifecycle: 3 }, __required: ["subtype"] },
+      expected_fields: { section_config: { __dataQuality: { subtype: "2" }, __required: ["subtype"] } },
+    });
+  });
+
   it("rejects a stale Subtype weight and preserves a concurrent requirement after reload", async () => {
     const original = { __dataQuality: { subtype: 1 } };
     const stale = makeType({

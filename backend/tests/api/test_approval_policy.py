@@ -457,6 +457,26 @@ class TestRequiredBuiltins:
         assert resp.status_code == 200, resp.text
         assert resp.json() == {"approval_status": "APPROVED"}
 
+    async def test_required_lifecycle_rejects_an_impossible_date(self, client, db, env):
+        await _require(db, env, "lifecycle")
+        card = await _card(db, env, attributes={"owner": "Ops"}, lifecycle={"active": "2025-02-29"})
+
+        readiness = await _readiness(client, card.id, env["viewer"])
+        assert readiness.json()["can_approve"] is False
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"]["missing_required_fields"] == [
+            _builtin("lifecycle", "Lifecycle")
+        ]
+        await db.refresh(card)
+        assert card.approval_status == "DRAFT"
+
+        card.lifecycle = {"phaseOut": "2028-02-29T12:00:00Z"}
+        await db.flush()
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"approval_status": "APPROVED"}
+
     async def test_fields_come_first_then_the_builtins(self, client, db, env):
         env["type"].subtypes = [{"key": "saas", "label": "SaaS"}]
         await _policy(db, env, requires_fields=True)

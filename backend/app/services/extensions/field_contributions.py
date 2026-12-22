@@ -616,10 +616,11 @@ def _would_switch_on_subtype_requirement(ct: CardType, existing: list) -> bool:
 
 
 def _subtype_score_changed(ct: CardType, updated: list) -> bool:
-    from app.services.data_quality import subtype_keys, subtype_weight
+    from app.services.data_quality import scoring_signature
 
-    return subtype_weight(ct.section_config) > 0 and subtype_keys(ct.subtypes) != subtype_keys(
-        updated
+    # Subtypes can exempt fields and relations even when Subtype itself has zero weight.
+    return scoring_signature([], ct.section_config, ct.subtypes) != scoring_signature(
+        [], ct.section_config, updated
     )
 
 

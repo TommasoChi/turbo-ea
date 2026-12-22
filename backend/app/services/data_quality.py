@@ -53,6 +53,7 @@ from app.services.card_completeness import (
     optional_relation_sides,
 )
 from app.services.derived_writes import derived_maintenance
+from app.services.lifecycle import PHASE_CHRONOLOGICAL, parse_lifecycle_date
 
 # Reserved key on CardType.section_config holding the built-in weights.
 DATA_QUALITY_CONFIG_KEY = "__dataQuality"
@@ -496,13 +497,18 @@ def score_breakdown(card: Card, ctx: ScoringContext, facts: CardFacts) -> ScoreB
     choices = subtype_keys(subtypes)
     builtins = {
         "description": bool(card.description and card.description.strip()),
-        "lifecycle": any(lc.get(p) for p in ("plan", "phaseIn", "active", "phaseOut", "endOfLife")),
+        "lifecycle": any(lc.get(p) for p in PHASE_CHRONOLOGICAL),
     }
     if choices:
         builtins["subtype"] = card.subtype in choices
     blocked_builtins = []
     for key, filled in builtins.items():
-        if key in ctx.required_builtins and not filled:
+        # Approval needs a real date. Scoring keeps the historical truthiness check.
+        if key in ctx.required_builtins and not (
+            any(parse_lifecycle_date(lc.get(p)) is not None for p in PHASE_CHRONOLOGICAL)
+            if key == "lifecycle"
+            else filled
+        ):
             blocked_builtins.append(key)
         weight = _bucket_weight(dq_cfg, key)
         if weight > 0:

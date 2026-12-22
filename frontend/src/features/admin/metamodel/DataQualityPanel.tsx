@@ -32,6 +32,16 @@ interface DataQualityPanelProps {
 
 const BUILT_IN_BUCKETS = ["description", "lifecycle", "subtype", "relations", "tags", "stakeholders"] as const;
 
+// Match _bucket_weight for imported Subtype values without changing the saved config.
+function subtypeWeight(value: unknown): number {
+  if (typeof value === "string") {
+    // Python accepts digit separators in decimal numbers, but not hex or binary literals.
+    const decimal = value.trim().replace(/(\d)_(?=\d)/g, "$1");
+    value = /^[\d.eE+-]+$/.test(decimal) ? Number(decimal) : 0;
+  }
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
 /** The minimum data quality a newly switched-on approval requirement starts at. */
 const DEFAULT_APPROVAL_MIN = 70;
 
@@ -108,7 +118,7 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
   ).map((bucket) => ({
     id: `builtin:${bucket}`,
     label: t(`metamodel.dataQuality.${bucket}`),
-    weight: dqConfig[bucket] ?? (bucket === "subtype" ? 0 : 1),
+    weight: bucket === "subtype" ? subtypeWeight(dqConfig.subtype) : (dqConfig[bucket] ?? 1),
     set: (w) => setBuiltin(bucket, w),
   }));
 
