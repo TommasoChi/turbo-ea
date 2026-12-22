@@ -23,6 +23,7 @@ The page tests a toggle entry with JavaScript truthiness, so these do too.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
@@ -66,8 +67,10 @@ def _js_truthy(value: Any) -> bool:
     """
     if value is None or value is False:
         return False
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return value == value and value != 0  # NaN and 0 are falsy
+    if isinstance(value, float):
+        return value != 0 and not math.isnan(value)
+    if isinstance(value, int):
+        return value != 0
     if isinstance(value, str):
         return value != ""
     return True

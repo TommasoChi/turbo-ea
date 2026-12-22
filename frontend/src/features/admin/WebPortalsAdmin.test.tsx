@@ -1062,10 +1062,13 @@ describe("WebPortalsAdmin — PPM portfolio board", () => {
     await user.click(screen.getByRole("combobox", { name: t("webPortals.ppm.defaultGroupBy") }));
     const program = await screen.findByRole("option", { name: "Program" });
     expect(program).toHaveAttribute("aria-disabled", "true");
-    await user.hover(within(program).getByText("Program"));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(t("webPortals.ppm.subtypeNotPublished"));
+    expect(program).toHaveAttribute("aria-description", t("webPortals.ppm.subtypeNotPublished"));
     const project = screen.getByRole("option", { name: "Project" });
     expect(project).not.toHaveAttribute("aria-disabled");
+    await user.keyboard("{End}");
+    expect(project).toHaveFocus();
+    await user.hover(within(program).getByText("Program"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(t("webPortals.ppm.subtypeNotPublished"));
 
     // A click on the disabled label picks nothing, and leaves the menu open.
     await user.click(within(program).getByText("Program"));

@@ -15,8 +15,6 @@ import pytest
 
 from tests.shard_plugin import assign_shards, parse_shard
 
-pytest_plugins = ["pytester"]
-
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 FILES = 12
 COUNT = 4

@@ -18,8 +18,6 @@ import pytest
 from tests import mutation_plugin
 from tests.conftest import _worker_schema
 
-pytest_plugins = ["pytester"]
-
 BACKEND = Path(__file__).resolve().parents[2]
 DB_TEST = "tests/api/test_auth.py::TestRegister::test_first_user_gets_admin_role"
 

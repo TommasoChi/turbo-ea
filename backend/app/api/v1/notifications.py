@@ -47,7 +47,7 @@ def _summary_names_unreadable_card(clause: ColumnElement[bool] | None) -> Column
     return exists(select(listed.c.value).where(~readable))
 
 
-async def _readable_notifications(db: AsyncSession, user: User) -> tuple:
+async def _readable_notifications(db: AsyncSession, user: User) -> tuple[ColumnElement[bool], ...]:
     """Keep notifications about a card hidden from the user out of the bell.
 
     The rows stay: they come back if the card-type View deny is lifted.
@@ -59,15 +59,15 @@ async def _readable_notifications(db: AsyncSession, user: User) -> tuple:
         Notification.type != "automation_notice",
         ~_summary_names_unreadable_card(clause),
     )
-    if clause is None:
-        return (summaries,)
-    return (
-        summaries,
-        or_(
-            Notification.card_id.is_(None),
-            Notification.card_id.in_(select(Card.id).where(clause)),
-        ),
-    )
+    conditions = [summaries]
+    if clause is not None:
+        conditions.append(
+            or_(
+                Notification.card_id.is_(None),
+                Notification.card_id.in_(select(Card.id).where(clause)),
+            )
+        )
+    return tuple(conditions)
 
 
 @router.get("")

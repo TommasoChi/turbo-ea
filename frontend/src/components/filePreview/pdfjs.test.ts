@@ -200,6 +200,13 @@ describe("PDF cancellation", () => {
     await expect(openPdf(new ArrayBuffer(1), controller.signal)).rejects.toThrow();
     expect(pdfjs.getDocument).not.toHaveBeenCalled();
   });
+  it("preserves the PDF error when cleanup throws synchronously", async () => {
+    pdfjs.getDocument.mockReturnValue({
+      promise: Promise.reject(new Error("invalid PDF")),
+      destroy: () => { throw new Error("cleanup failed"); },
+    });
+    await expect(openPdf(new ArrayBuffer(1))).rejects.toThrow("invalid PDF");
+  });
   it("preserves the PDF error when cleanup rejects", async () => {
     pdfjs.getDocument.mockReturnValue({
       promise: Promise.reject(new Error("invalid PDF")),

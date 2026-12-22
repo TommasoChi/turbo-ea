@@ -391,6 +391,14 @@ describe("AiSuggestPanel — details", () => {
     expect(screen.queryByText(/Sources/)).not.toBeInTheDocument();
   });
 
+  it("keeps the model but omits an empty sources line when no source has a title", () => {
+    renderPanel({
+      response: { ...DESCRIPTION_ONLY, sources: [{ url: "https://untitled.example" }, { title: "   " }] },
+    });
+    expect(screen.getByText("gemma3:4b")).toBeInTheDocument();
+    expect(screen.queryByText(/^Sources:/)).not.toBeInTheDocument();
+  });
+
   it("shows neither model nor sources when the response reports none", () => {
     renderPanel({ response: { ...DESCRIPTION_ONLY, sources: [], model: undefined } });
     expect(screen.queryByText("smart_toy")).not.toBeInTheDocument();

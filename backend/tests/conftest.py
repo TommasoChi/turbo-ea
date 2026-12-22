@@ -44,6 +44,8 @@ from tests.shard_plugin import (  # noqa: F401
 )
 from tests.shard_plugin import pytest_configure as _shard_configure
 
+pytest_plugins = ["pytester"]
+
 
 def pytest_configure(config: pytest.Config) -> None:
     _shard_configure(config)

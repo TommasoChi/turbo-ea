@@ -48,6 +48,7 @@ import TableSortLabel from "@mui/material/TableSortLabel";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api, ApiError } from "@/api/client";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { CHART_SEQUENTIAL, brand } from "@/theme/tokens";
 import PpmWbsDialog from "./PpmWbsDialog";
 import PpmTaskDialog from "./PpmTaskDialog";
@@ -413,24 +414,29 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
   // Initiative timeline range
   const timelineRange = useMemo(() => deriveRange(card), [card]);
 
-  const loadData = useCallback(async () => {
-    try {
-      const [w, t, d] = await Promise.all([
-        api.get<PpmWbs[]>(`/ppm/initiatives/${initiativeId}/wbs`),
-        api.get<PpmTask[]>(`/ppm/initiatives/${initiativeId}/tasks`),
-        api.get<PpmDependency[]>(`/ppm/initiatives/${initiativeId}/dependencies`),
-      ]);
-      setWbsList(w);
-      setTasks(t);
-      setDependencies(d);
-      return true;
-    } catch {
-      showSnack(t("common:errors.generic"));
-      return false;
-    } finally {
-      setLoading(false);
-    }
-  }, [initiativeId, showSnack, t]);
+  const dataRequest = useLatestRequest();
+  const loadData = useCallback(async (saveError?: string) => {
+    let loaded = false;
+    await dataRequest.run(async ({ signal, isCurrent }) => {
+      try {
+        const [wbs, tasks, dependencies] = await Promise.all([
+          api.get<PpmWbs[]>(`/ppm/initiatives/${initiativeId}/wbs`, { signal }),
+          api.get<PpmTask[]>(`/ppm/initiatives/${initiativeId}/tasks`, { signal }),
+          api.get<PpmDependency[]>(`/ppm/initiatives/${initiativeId}/dependencies`, { signal }),
+        ]);
+        if (!isCurrent()) return;
+        setWbsList(wbs);
+        setTasks(tasks);
+        setDependencies(dependencies);
+        loaded = true;
+      } catch {
+        if (isCurrent()) showSnack(saveError ?? t("common:errors.generic"));
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
+    });
+    return loaded;
+  }, [dataRequest, initiativeId, showSnack, t]);
 
   useEffect(() => {
     void loadData();
@@ -552,68 +558,69 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
     ],
   );
 
-  const handleDateChange: OnDateChange = useCallback(
-    async (task) => {
-      if (!("start" in task)) return;
-      const dated = task as Task;
-      const id = dated.id;
-      const newStart = toIsoDate(dated.start);
-      const newEnd = toIsoDate(dated.end);
-
-      // Optimistic local update — prevents the bar from jumping back to old dates
+  // The Gantt ignores callback return values. Reload even on failure to
+  // restore the dates, progress or row order already shown by the chart.
+  const saveAndReload = useCallback(
+    async (write: Promise<unknown>, failure: string) => {
       try {
-        if (id.startsWith("wbs-")) {
-          const realId = id.slice(4);
-          setWbsList((prev) =>
-            prev.map((w) =>
-              w.id === realId ? { ...w, start_date: newStart, end_date: newEnd } : w,
-            ),
-          );
-          await api.patch(`/ppm/wbs/${realId}`, { start_date: newStart, end_date: newEnd });
-        } else if (id.startsWith("task-")) {
-          const realId = id.slice(5);
-          setTasks((prev) =>
-            prev.map((tk) =>
-              tk.id === realId ? { ...tk, start_date: newStart, due_date: newEnd } : tk,
-            ),
-          );
-          await api.patch(`/ppm/tasks/${realId}`, { start_date: newStart, due_date: newEnd });
-        } else {
-          return;
-        }
+        await write;
       } catch {
-        showSnack(t("ganttMoveFailed"));
+        showSnack(failure);
+        await loadData(failure);
+        return;
       }
       await loadData();
     },
-    [loadData, showSnack, t],
+    [loadData, showSnack],
+  );
+
+  const handleDateChange: OnDateChange = useCallback(
+    (task) => {
+      if (!("start" in task)) return;
+      const id = task.id;
+      const newStart = toIsoDate(task.start);
+      const newEnd = toIsoDate(task.end);
+
+      // Optimistic local update — prevents the bar from jumping back to old dates
+      if (id.startsWith("wbs-")) {
+        const realId = id.slice(4);
+        const dates = { start_date: newStart, end_date: newEnd };
+        setWbsList((prev) => prev.map((w) => (w.id === realId ? { ...w, ...dates } : w)));
+        void saveAndReload(api.patch(`/ppm/wbs/${realId}`, dates), t("ganttMoveFailed"));
+      } else if (id.startsWith("task-")) {
+        const realId = id.slice(5);
+        const dates = { start_date: newStart, due_date: newEnd };
+        setTasks((prev) => prev.map((tk) => (tk.id === realId ? { ...tk, ...dates } : tk)));
+        void saveAndReload(api.patch(`/ppm/tasks/${realId}`, dates), t("ganttMoveFailed"));
+      }
+    },
+    [saveAndReload, t],
   );
 
   const handleProgressChange: OnProgressChange = useCallback(
-    async (task) => {
+    (task) => {
       const id = task.id;
       if (id.startsWith("wbs-")) {
-        // Only allow progress change on leaf WBS (no children)
-        if (parentIds.has(id.slice(4))) return;
         const realId = id.slice(4);
-        await api.patch(`/ppm/wbs/${realId}`, {
-          completion: Math.round(task.progress),
-        });
-        await loadData();
-      } else if (id.startsWith("task-")) {
-        // A task's fill follows its status, so a drag picks the status the
-        // dragged value means. Reload either way: the library has already
-        // painted the dragged fill, and the bar must snap back to its stop.
-        const tk = tasks.find((x) => x.id === id.slice(5));
-        if (!tk) return;
-        const status = statusFromPercent(task.progress, tk.status);
-        if (status !== tk.status) {
-          await api.patch(`/ppm/tasks/${tk.id}`, { status });
-        }
-        await loadData();
+        if (parentIds.has(realId)) return;
+        void saveAndReload(
+          api.patch(`/ppm/wbs/${realId}`, { completion: Math.round(task.progress) }),
+          t("saveFailed"),
+        );
+        return;
       }
+      if (!id.startsWith("task-")) return;
+      const tk = tasks.find((x) => x.id === id.slice(5));
+      if (!tk) return;
+      const status = statusFromPercent(task.progress, tk.status);
+      if (status === tk.status) {
+        // Snap the dragged fill back to the current status stop.
+        void loadData();
+        return;
+      }
+      void saveAndReload(api.patch(`/ppm/tasks/${tk.id}`, { status }), t("saveFailed"));
     },
-    [loadData, parentIds, tasks],
+    [loadData, parentIds, tasks, saveAndReload, t],
   );
 
   /** Lookup helpers — read end-/start-dates from our state, accounting
@@ -653,7 +660,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
    *  meaningful schedule dependency (and would create implicit cycles via the
    *  WBS rollup), so skip those drags silently. */
   const handleRelationChange: OnRelationChange = useCallback(
-    async (from, to, isOneDescendant) => {
+    (from, to, isOneDescendant) => {
       if (isOneDescendant) {
         showSnack(t("dependencyCycleError"));
         return;
@@ -665,13 +672,12 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
       const link = dependencyFromDrag(fromTask.id, fromTarget, toTask.id);
       if (!link) return;
       const { pred, succ } = link;
-      try {
-        await api.post(`/ppm/initiatives/${initiativeId}/dependencies`, {
-          pred_kind: pred.kind,
-          pred_id: pred.id,
-          succ_kind: succ.kind,
-          succ_id: succ.id,
-        });
+      api.post(`/ppm/initiatives/${initiativeId}/dependencies`, {
+        pred_kind: pred.kind,
+        pred_id: pred.id,
+        succ_kind: succ.kind,
+        succ_id: succ.id,
+      }).then(async () => {
         if (!(await loadData())) return;
         // Always offer to snap the successor's start to the day AFTER the
         // predecessor's end — that's the natural FS reading (pred finishes
@@ -688,15 +694,12 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
         } else {
           showSnack(t("dependencyCreated"));
         }
-      } catch (err) {
-        if (err instanceof ApiError) {
-          if (err.status === 409) showSnack(t("dependencyDuplicateError"));
-          else if (err.status === 422) showSnack(t("dependencyCycleError"));
-          else showSnack(err.message || t("dependencyCreateFailed"));
-        } else {
-          showSnack(t("dependencyCreateFailed"));
-        }
-      }
+      }).catch((err: unknown) => {
+        if (!(err instanceof ApiError)) return showSnack(t("dependencyCreateFailed"));
+        if (err.status === 409) return showSnack(t("dependencyDuplicateError"));
+        if (err.status === 422) return showSnack(t("dependencyCycleError"));
+        showSnack(err.message || t("dependencyCreateFailed"));
+      });
     },
     [
       initiativeId,
@@ -715,7 +718,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
    *  is on the list is not in the stored order, so a drop there saves nothing
    *  either (the library keeps rows draggable whatever `canMoveTasks` says). */
   const handleRowDrop = useCallback(
-    async (drop: GanttDropKind, targetId: string, movedId: string) => {
+    (drop: GanttDropKind, targetId: string, movedId: string) => {
       if (!canEdit) return;
       if (effectiveSort) {
         showSnack(t("ganttMoveWhileSorted"));
@@ -723,14 +726,12 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
       }
       const move = resolveGanttMove(drop, targetId, movedId, wbsList, tasks, collapsed);
       if (!move) return;
-      try {
-        await api.post(`/ppm/initiatives/${initiativeId}/gantt/move`, move);
-      } catch {
-        showSnack(t("ganttMoveFailed"));
-      }
-      await loadData();
+      void saveAndReload(
+        api.post(`/ppm/initiatives/${initiativeId}/gantt/move`, move),
+        t("ganttMoveFailed"),
+      );
     },
-    [canEdit, effectiveSort, initiativeId, wbsList, tasks, collapsed, loadData, showSnack, t],
+    [canEdit, effectiveSort, initiativeId, wbsList, tasks, collapsed, saveAndReload, showSnack, t],
   );
   const handleMoveTaskBefore: OnMoveTaskBeforeAfter = useCallback(
     (target, taskForMove) => handleRowDrop("before", target.id, taskForMove.id),

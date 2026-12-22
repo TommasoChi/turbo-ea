@@ -159,6 +159,7 @@ async def worker() -> None:
             continue
         message = _queue.popleft()
         try:
-            await asyncio.create_task(_handle(message), context=contextvars.Context())
+            task = asyncio.create_task(_handle(message), context=contextvars.Context())
+            await task
         except Exception:
             logger.exception("Automation intake failed on %s", message.get("event"))
