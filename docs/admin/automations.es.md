@@ -1,6 +1,6 @@
 # Automatizaciones
 
-**Automatizaciones** (**Admin > Automatizaciones**) permite a un administrador escribir **reglas** que mantienen el inventario en orden sin que nadie tenga que acordarse: *cuando* ocurre algo con una ficha, *si* la ficha cumple ciertas condiciones, *entonces* se hace algo al respecto.
+**Automatizaciones** (**Administración > Automatizaciones**) permite a un administrador escribir **reglas** que mantienen el inventario en orden sin que nadie tenga que acordarse: *cuando* ocurre algo con una ficha, *si* la ficha cumple ciertas condiciones, *entonces* se hace algo al respecto.
 
 ![Automatizaciones: la lista de reglas](../assets/img/es/124_admin_automatizaciones.png)
 
@@ -27,7 +27,7 @@ Ejemplos de para qué se usan las reglas:
 
 ## Quién puede hacer qué
 
-Tres permisos, configurados en **Admin > Usuarios y roles**:
+Tres permisos, configurados en **Administración > Usuarios y roles**:
 
 | Permiso | Qué permite |
 |---------|-------------|
@@ -35,7 +35,7 @@ Tres permisos, configurados en **Admin > Usuarios y roles**:
 | `automations.manage` | Crear, editar, probar, activar, ejecutar y eliminar reglas; cambiar los ajustes |
 | `automations.grant_roles` | Escribir reglas que asignan o quitan un rol de interesado, dando a las personas los permisos sobre fichas de ese rol (incluido el acceso a costes) |
 
-Por defecto, solo el rol **Admin** tiene estos permisos.
+Por defecto, solo el rol **Administración** tiene estos permisos.
 
 !!! warning "Una regla puede cambiar cualquier ficha que coincida con ella"
     Una regla actúa con la autoridad del sistema, no con la autoridad de la persona que la escribió. Quien tenga `automations.manage` puede, por tanto, escribir una regla que cambie fichas que solo puede leer. Conceda este permiso únicamente a personas en las que confíe para todo el inventario. `automations.grant_roles` es independiente, porque un rol de interesado da a la persona que lo recibe permisos sobre la ficha.
@@ -53,12 +53,12 @@ Crear, editar, activar o desactivar y eliminar una regla se registra en el [regi
 
 ## Crear una regla
 
-1. Abra **Admin > Automatizaciones** y haga clic en **Nueva regla**
+1. Abra **Administración > Automatizaciones** y haga clic en **Nueva regla**
 2. Dé un nombre a la regla
 3. Complete los tres pasos: **Cuando**, **Si**, **Entonces**
 4. Haga clic en **Guardar**
 
-Una regla nueva se guarda **Pausada**. No hace nada hasta que la active.
+Una regla nueva se guarda **Pausadas**. No hace nada hasta que la active.
 
 ![Automatizaciones: una regla abierta en el editor](../assets/img/es/125_admin_automatizaciones_editor.png)
 
@@ -70,10 +70,10 @@ En **Sobre**, elija un tipo de ficha o **Encuestas** (vea [Reglas sobre encuesta
 
 | Se inicia | Significado |
 |-----------|-------------|
-| **Cuando se crea la ficha** | Se crea una ficha de este tipo |
-| **Cuando se actualiza la ficha** | Se modifica una ficha de este tipo. Puede limitarlo a un cambio en campos concretos |
-| **Cuando se archiva la ficha** | Se archiva una ficha de este tipo |
-| **Cuando se restaura la ficha** | Se restaura una ficha archivada de este tipo |
+| **Al crear** | Se crea una ficha de este tipo |
+| **Al actualizar** | Se modifica una ficha de este tipo. Puede limitarlo a un cambio en campos concretos |
+| **Al archivar** | Se archiva una ficha de este tipo |
+| **Al restaurar** | Se restaura una ficha archivada de este tipo |
 | **Cuando se añade una relación** | Se añade una relación del tipo elegido a una ficha de este tipo |
 | **Cuando se elimina una relación** | Se quita una relación del tipo elegido de una ficha de este tipo |
 | **Cuando se completa una tarea** | Se marca como hecha una tarea vinculada a una ficha de este tipo |
@@ -101,17 +101,17 @@ Las acciones se ejecutan en el orden mostrado; use las flechas para reordenarlas
 | **Vaciar un campo** | Vacía un campo |
 | **Poner una fecha del ciclo de vida** | Establece la fecha de una fase del ciclo de vida |
 | **Poner el subtipo** | Cambia el subtipo de la ficha |
-| **Poner el padre** | Mueve la ficha bajo otra ficha |
+| **Poner la ficha superior** | Mueve la ficha bajo otra ficha |
 | **Poner el nombre** | Renombra la ficha |
-| **Poner la descripción** | Reemplaza la descripción |
-| **Poner etiquetas** | Añade o quita etiquetas |
+| **Actualizar la descripción** | Reemplaza la descripción |
+| **Cambiar etiquetas** | Añade o quita etiquetas |
 | **Crear una ficha relacionada** | Crea una ficha nueva y la relaciona con esta |
-| **Vincular una relación** | Relaciona la ficha con una ficha existente |
+| **Añadir una relación** | Relaciona la ficha con una ficha existente |
 | **Archivar la ficha** | Archiva la ficha |
-| **Asignar un rol de interesado** | Da a una persona un rol sobre la ficha (requiere `automations.grant_roles`) |
-| **Quitar un rol de interesado** | Quita un rol a una persona (requiere `automations.grant_roles`) |
+| **Asignar una persona** | Da a una persona un rol sobre la ficha (requiere `automations.grant_roles`) |
+| **Quitar una persona** | Quita un rol a una persona (requiere `automations.grant_roles`) |
 | **Crear una tarea** | Crea una tarea vinculada a la ficha, para una persona que indique o para quien tenga un rol |
-| **Abrir un riesgo** | Crea un riesgo en el registro de riesgos, vinculado a la ficha |
+| **Registrar un riesgo** | Crea un riesgo en el registro de riesgos, vinculado a la ficha |
 | **Actualizar un riesgo** | Cambia el riesgo que esta regla abrió antes para la misma ficha |
 | **Redactar una decisión** | Crea una decisión de arquitectura como borrador. Una regla nunca firma una decisión |
 | **Notificar a personas** | Envía una notificación a las personas que elija (vea [Notificar a personas](#notificar-a-personas)) |
@@ -121,7 +121,7 @@ Las acciones se ejecutan en el orden mostrado; use las flechas para reordenarlas
 
 Los textos, como el título de una tarea, pueden contener marcadores como `{{card.name}}`, que se rellenan con los valores de la ficha cuando la regla actúa. Un marcador para un campo de coste queda vacío, porque el texto puede leerlo gente que no tiene permiso para ver costes.
 
-Cuando una acción necesita a una persona, puede nombrar a un usuario o señalar a alguien que la ficha ya conoce: quien creó la ficha, quien la modificó por última vez o los titulares de un rol de interesado. Si resulta que no hay nadie, la **persona de reserva** de los ajustes ocupa su lugar.
+Cuando una acción necesita a una persona, puede nombrar a un usuario o señalar a alguien que la ficha ya conoce: quien creó la ficha, quien la modificó por última vez o los titulares de un rol de interesado. Si resulta que no hay nadie, la **Persona de respaldo** de los ajustes ocupa su lugar.
 
 ### Notificar a personas
 
@@ -132,17 +132,17 @@ Cuando una acción necesita a una persona, puede nombrar a un usuario o señalar
 Una regla no inunda a nadie de notificaciones:
 
 - Cuando una regla se ejecuta sobre muchas fichas a la vez (una programación, la comprobación nocturna, **Ejecutar ahora**), cada persona recibe **una** notificación que enumera las fichas.
-- Cuando una regla reacciona a los cambios según se producen, la primera notificación se envía de inmediato. Lo que llega en los minutos siguientes se retiene y se envía junto como un único **resumen**. La duración la fija el ajuste **Agrupar notificaciones durante**. Una importación que cambia 300 fichas envía, por tanto, primero una notificación y después un resumen por periodo, nunca 300.
+- Cuando una regla reacciona a los cambios según se producen, la primera notificación se envía de inmediato. Lo que llega en los minutos siguientes se retiene y se envía junto como un único **resumen**. La duración la fija el ajuste **Agrupar notificaciones durante (minutos)**. Una importación que cambia 300 fichas envía, por tanto, primero una notificación y después un resumen por periodo, nunca 300.
 
-Un resumen abre sus detalles en la aplicación: la regla y una pastilla por ficha. Para ello se usa el **título del resumen** de la acción; puede contener `{{rule.name}}`, `{{count}}` y `{{cards}}`.
+Un resumen abre sus detalles en la aplicación: la regla y una pastilla por ficha. Para ello se usa el **Título del resumen** de la acción; puede contener `{{rule.name}}`, `{{count}}` y `{{cards}}`.
 
 A una persona solo se le informa sobre fichas que puede leer: una ficha que no puede leer se omite del resumen, y no se envía una notificación que solo trate de esas fichas. Un resumen ya entregado sale de la lista de esa persona cuando una de sus fichas se elimina u oculta después. Una notificación nunca nombra otra ficha, por lo que aquí no se ofrecen los marcadores de los dos extremos de una relación. Cada persona decide en sus [preferencias de notificación](../guide/notifications.md#preferencias-de-notificaciones) si el **Aviso de automatización** llega a la campana, a su bandeja de entrada o a ninguna de las dos; el correo electrónico está desactivado por defecto.
 
 ### Enviar una encuesta
 
-**Enviar una encuesta** hace que una regla envíe una [encuesta](surveys.md) sobre las fichas que coinciden, por ejemplo cada trimestre sobre las aplicaciones que no están completamente documentadas. Solo se ofrece a una regla que se ejecuta **Según una programación**, y una regla solo puede tenerla una vez.
+**Enviar una encuesta** hace que una regla envíe una [encuesta](surveys.md) sobre las fichas que coinciden, por ejemplo cada trimestre sobre las aplicaciones que no están completamente documentadas. Solo se ofrece a una regla que se ejecuta **Según una programación**, y una regla solo puede tenerla una vez. Una regla así puede ejecutarse como máximo una vez al día.
 
-![Automatizaciones: la acción Enviar una encuesta](../assets/img/en/129_admin_automations_survey.png)
+![Automatizaciones: la acción Enviar una encuesta](../assets/img/es/129_admin_automatizaciones_encuesta.png)
 
 Rellena:
 
@@ -152,7 +152,7 @@ Rellena:
 
 Una ejecución envía **una** encuesta para todas sus fichas, hasta 500. A cada persona solo se le consulta sobre las fichas que puede abrir, y solo si su cuenta está activa y no ha caducado. Cada persona recibe una notificación, sin importar cuántas fichas le afecten. Una ficha sin nadie a quien consultar se omite. Cuando no se puede consultar a nadie sobre ninguna de las fichas coincidentes, no se envía ninguna encuesta; con **Actuar una vez por ficha** esas fichas cuentan como tratadas y no se consulta sobre ellas más tarde, hasta que dejen de cumplir las condiciones o use **Permitir que actúe de nuevo**.
 
-La encuesta es una encuesta normal sin autor: usted sigue las respuestas, las aplica y la cierra en **Admin > Encuestas**. Una regla nunca cierra una encuesta ni aplica una respuesta.
+La encuesta es una encuesta normal sin autor: usted sigue las respuestas, las aplica y la cierra en **Administración > Encuestas**. Una regla nunca cierra una encuesta ni aplica una respuesta.
 
 **Más de 500 fichas.** Las fichas más allá de las primeras 500 no se tocan: ninguna acción de la regla se ejecuta sobre ellas, y esperan a la siguiente ejecución. Una regla con **Actuar una vez por ficha** desactivado encuentra siempre esas mismas primeras 500, así que limite sus condiciones.
 
@@ -161,12 +161,12 @@ La encuesta es una encuesta normal sin autor: usted sigue las respuestas, las ap
 !!! warning "No deje que una regla de encuesta cambie el campo que leen sus condiciones"
     Si otra acción de la misma regla ya sacó una ficha de las condiciones propias de la regla (por ejemplo, rellenó el campo que la condición espera vacío) y la encuesta después no se envía, esa ficha **no** se consulta. Aun así puede enviar una encuesta a mano.
 
-**Deshacer** la ejecución en el [registro de auditoría](audit-log.md) cierra la encuesta y retira las solicitudes que nadie ha respondido todavía. Las respuestas ya dadas se conservan. Las notificaciones ya enviadas no se retiran.
+**Revertir** la ejecución en el [registro de auditoría](audit-log.md) cierra la encuesta y retira las solicitudes que nadie ha respondido todavía. Las respuestas ya dadas se conservan. Las notificaciones ya enviadas no se retiran.
 
 ### Más opciones
 
 - **Actuar una vez por ficha** — la regla actúa una vez sobre una ficha y luego la deja en paz hasta que la ficha deja de cumplir las condiciones. Cuando vuelve a cumplirlas más tarde, la regla actúa de nuevo. Esta opción viene activada por defecto y evita que una regla cree la misma tarea cada vez que se edita una ficha.
-- **Comprobar de nuevo cada noche** — para reglas que se inician al crear o actualizar una ficha: cada noche a las 03:00 UTC la regla también comprueba todas las fichas del tipo. Úselo para condiciones que se cumplen con el tiempo y no mediante una edición, como *fin de vida dentro de 90 días*.
+- **Volver a comprobar cada noche** — para reglas que se inician al crear o actualizar una ficha: cada noche a las 03:00 UTC la regla también comprueba todas las fichas del tipo. Úselo para condiciones que se cumplen con el tiempo y no mediante una edición, como *fin de vida dentro de 90 días*.
 - **Descripción** — una nota para sus colegas sobre por qué existe la regla.
 
 ## Reglas sobre encuestas
@@ -180,7 +180,7 @@ Una regla sobre encuestas se diferencia de una regla sobre fichas en estos aspec
 - Solo se ejecuta **Según una programación**.
 - Sus condiciones leen la encuesta: el tipo de ficha objetivo, los días desde el envío, las solicitudes enviadas, las respuestas recibidas y pendientes, la finalización en porcentaje y el número de personas consultadas.
 - Sus acciones son **Recordar a las personas**, **Notificar a personas** y **Parar**. Solo puede tener **Recordar a las personas** una vez.
-- **Actuar una vez por ficha** y **Comprobar de nuevo cada noche** no se aplican.
+- **Actuar una vez por ficha** y **Volver a comprobar cada noche** no se aplican.
 - **Notificar a personas** solo admite usuarios nombrados, y llega solo a quienes pueden gestionar encuestas. Cuando coinciden varias encuestas, cada persona recibe un resumen.
 
 ### Recordar a las personas
@@ -190,7 +190,7 @@ Una regla sobre encuestas se diferencia de una regla sobre fichas en estos aspec
 Dos límites contienen los recordatorios:
 
 - **Esperar al menos (días)**: cuántos días deben haber pasado desde que se envió la encuesta, o desde el último recordatorio. De 1 a 365; 7 por defecto.
-- **Como máximo (recordatorios por persona y encuesta)**: de 1 a 20; 3 por defecto.
+- **Como máximo (por persona y encuesta)**: de 1 a 20; 3 por defecto.
 
 Ambos se cuentan por persona y encuesta **en todas las reglas**, de modo que dos reglas no pueden recordar a la misma persona dos veces sobre la misma encuesta dentro del tiempo de espera. Los días son días naturales en UTC.
 
@@ -221,19 +221,19 @@ Una prueba iniciada por usted abarca solo las fichas que puede leer. Una condici
 
 ## Activar una regla
 
-Use el interruptor de la lista o **Activar** en el editor. Turbo EA ofrece **probarla primero**; es la opción recomendada para una regla nueva.
+Use el interruptor de la lista o **Activar** en el editor. Turbo EA ofrece la opción **Probarla primero**; es la opción recomendada para una regla nueva.
 
-A partir de entonces, la regla se ejecuta por sí sola: cuando ocurre su evento, o a su hora programada. Desactivarla la devuelve a **Pausada**; lo que ya hizo no se deshace.
+A partir de entonces, la regla se ejecuta por sí sola: cuando ocurre su evento, o a su hora programada. Desactivarla la devuelve a **Pausadas**; lo que ya hizo no se deshace.
 
 ## Ejecutar ahora
 
-**Ejecutar ahora** hace que una regla compruebe de inmediato todas las fichas de su tipo. La regla debe estar activada. Antes de empezar, Turbo EA dice lo que hará y pregunta si debe **incluir las fichas en las que ya actuó**.
+**Ejecutar ahora** hace que una regla compruebe de inmediato todas las fichas de su tipo. La regla debe estar activada. Antes de empezar, Turbo EA dice lo que hará y ofrece la opción **Incluir las fichas en las que ya actuó**.
 
 Ejecutar ahora abarca cada ficha del tipo de la regla y cuenta cada relación, como una ejecución programada o iniciada por un evento. Por eso no puede usarlo cuando su rol oculta algunas fichas; una prueba sigue disponible.
 
 ## Permitir que actúe de nuevo
 
-**Permitir que actúe de nuevo** (en el menú **⋮** de la regla) hace que la regla olvide en qué fichas ya actuó. Úselo después de cambiar lo que hace una regla, cuando quiera aplicar la nueva versión a fichas que la anterior ya había tratado.
+**Permitir que actúe de nuevo** (en el menú **⋮** de la regla) hace que la regla olvide en qué fichas ya actuó. Úselo después de cambiar lo que hace una regla, cuando quiera aplicar la nueva versión a fichas que la anterior ya había tratado. En una regla que envía una encuesta, esto también requiere `surveys.manage`.
 
 ## Actividad
 
@@ -251,7 +251,7 @@ Una ficha sobre la que han actuado reglas muestra una pastilla en su cabecera, p
 
 ### Deshacer lo que hizo una regla
 
-Todo lo que cambió una ejecución se agrupa como una única entrada del [registro de auditoría](audit-log.md), con el nombre de la regla. Cada fila de Actividad enlaza a ella. **Deshacer** en esa entrada revierte los cambios de la ejecución en fichas, relaciones, etiquetas, interesados, riesgos, decisiones y tareas que sigan abiertas.
+Todo lo que cambió una ejecución se agrupa como una única entrada del [registro de auditoría](audit-log.md), con el nombre de la regla. Cada fila de Actividad enlaza a ella. **Revertir** en esa entrada revierte los cambios de la ejecución en fichas, relaciones, etiquetas, interesados, riesgos, decisiones y tareas que sigan abiertas.
 
 En la pestaña **Historial** de una ficha, un cambio hecho por una regla se muestra como **Automatización: _nombre de la regla_**.
 
@@ -269,7 +269,7 @@ Un cambio hecho por una regla es un cambio normal en la ficha:
 - la puntuación de calidad de datos se actualiza
 - las personas que siguen la ficha reciben una notificación, como en cualquier otro cambio
 - una ficha que alguien tiene abierta se actualiza y indica que el cambio lo hizo una automatización
-- una ficha aprobada pasa a **Rota**, como después de cualquier edición
+- una ficha aprobada pasa a **Defectuoso**, como después de cualquier edición
 
 ## Lo que una regla no puede hacer
 
@@ -285,7 +285,7 @@ La pestaña **Ajustes** (requiere `automations.manage`):
 
 | Ajuste | Significado | Por defecto |
 |--------|-------------|-------------|
-| **Persona de reserva** | Quién recibe una tarea, una notificación, un rol o la responsabilidad de un riesgo cuando la regla no señala a nadie. Como esta persona puede recibir roles, cambiarla también requiere `automations.grant_roles` | Ninguna |
+| **Persona de respaldo** | Quién recibe una tarea, una notificación, un rol o la responsabilidad de un riesgo cuando la regla no señala a nadie. Como esta persona puede recibir roles, cambiarla también requiere `automations.grant_roles` | Ninguna |
 | **Fichas por análisis programado** | El máximo de fichas de un tipo que lee una ejecución programada antes de detenerse (de 100 a 20.000) | 2.000 |
 | **Agrupar notificaciones durante (minutos)** | Minutos durante los que las notificaciones posteriores de la misma regla a la misma persona se retienen y se envían como un único resumen (de 0 a 1.440). Con 0, cada una se envía de inmediato | 15 |
 
@@ -293,7 +293,7 @@ Los ajustes pertenecen a esta instancia: una [transferencia de espacio de trabaj
 
 ## Conviene saber
 
-- **Los eventos pueden perderse.** Una regla reacciona a un cambio en pocos segundos, pero si el servidor se reinicia justo en ese momento, el evento se pierde. Active **Comprobar de nuevo cada noche** en las reglas que no deben perder ninguna ficha.
+- **Los eventos pueden perderse.** Una regla reacciona a un cambio en pocos segundos, pero si el servidor se reinicia justo en ese momento, el evento se pierde. Active **Volver a comprobar cada noche** en las reglas que no deben perder ninguna ficha.
 - **Un solo proceso de backend.** Las automatizaciones mantienen su cola de eventos y sus trabajos en ejecución en la memoria del backend. Están diseñadas para una implantación con un único proceso de backend, como el resto de funciones en vivo de Turbo EA.
 - **Una prueba o una ejecución inmediata larga se olvida tras un reinicio.** La página indica entonces que perdió el seguimiento de la ejecución; no queda nada a medio hacer que una nueva ejecución no retomaría.
 - **Las reglas creadas a partir de datos de demostración están pausadas.** Una instancia de demostración contiene algunas reglas de ejemplo; ninguna actúa hasta que las active.

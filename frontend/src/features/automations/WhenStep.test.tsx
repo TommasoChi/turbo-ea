@@ -186,4 +186,15 @@ describe("WhenStep: surveys", () => {
       options: { once_per_subject: false, reconcile: false },
     });
   });
+
+  it.each([
+    ["a rule that sends a survey offers no hourly schedule", [{ kind: "send_survey" }], "0 6 * * *", false],
+    ["any other rule offers the hourly schedule", [{ kind: "stop" }], "0 6 * * *", true],
+    ["a survey rule already hourly keeps showing its choice", [{ kind: "send_survey" }], "0 * * * *", true],
+  ])("%s", async (_, actions, cron, offered) => {
+    const { user } = setup(filled({ trigger: { kind: "schedule", cron }, actions }));
+    await user.click(screen.getByRole("combobox", { name: "Every" }));
+    expect(screen.getByRole("option", { name: "day" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "hour" }) !== null).toBe(offered);
+  });
 });

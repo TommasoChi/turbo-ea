@@ -294,6 +294,7 @@
   "problems.condition_value_not_list": "条件需要一个值列表。",
   "problems.condition_value_not_number": "条件需要一个数字。",
   "problems.cron_invalid": "计划无效。",
+  "problems.survey_schedule_too_often": "发送调查的规则最多每天运行一次。",
   "problems.group_members_not_list": "条件分组的写法不正确。",
   "problems.group_mode_invalid": "分组必须满足其全部条件或其中任一条件。",
   "problems.group_not_object": "条件分组的写法不正确。",

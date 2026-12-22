@@ -294,6 +294,7 @@
   "problems.condition_value_not_list": "En betingelse kræver en liste over værdier.",
   "problems.condition_value_not_number": "En betingelse kræver et tal.",
   "problems.cron_invalid": "Tidsplanen er ugyldig.",
+  "problems.survey_schedule_too_often": "En regel, der sender en undersøgelse, kan højst køre én gang om dagen.",
   "problems.group_members_not_list": "En gruppe af betingelser er ikke skrevet korrekt.",
   "problems.group_mode_invalid": "En gruppe skal være enten alle dens betingelser eller en af dem.",
   "problems.group_not_object": "En gruppe af betingelser er ikke skrevet korrekt.",

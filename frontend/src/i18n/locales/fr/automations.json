@@ -294,6 +294,7 @@
   "problems.condition_value_not_list": "Une condition demande une liste de valeurs.",
   "problems.condition_value_not_number": "Une condition demande un nombre.",
   "problems.cron_invalid": "Le planning n'est pas valide.",
+  "problems.survey_schedule_too_often": "Une règle qui envoie une enquête peut s'exécuter au plus une fois par jour.",
   "problems.group_members_not_list": "Un groupe de conditions n'est pas correctement écrit.",
   "problems.group_mode_invalid": "Un groupe doit correspondre à toutes ses conditions ou à l'une d'elles.",
   "problems.group_not_object": "Un groupe de conditions n'est pas correctement écrit.",

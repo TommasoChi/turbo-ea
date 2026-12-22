@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Automations: a scheduled rule can send one survey about the cards it matches. Sending a survey from a rule needs the permission to manage surveys.
+- Automations: a scheduled rule can send one survey about the cards it matches. Sending a survey from a rule needs the permission to manage surveys, and such a rule runs at most once a day.
 - Automations: a rule can watch surveys and remind the people who have not answered.
 - Automations: two templates, Quarterly data refresh and Weekly survey reminder.
 

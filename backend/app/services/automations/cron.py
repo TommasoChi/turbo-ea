@@ -88,6 +88,12 @@ def validate(expr: str) -> str | None:
     return None
 
 
+def at_most_daily(expr: str) -> bool:
+    """One minute of one hour: no two firings of a valid ``expr`` are under 24 hours apart."""
+    minute, hour = parse(expr)[:2]
+    return len(minute) == len(hour) == 1
+
+
 def matches(expr: str, at: datetime) -> bool:
     minute, hour, dom, month, dow, dom_star, dow_star = parse(expr)
     if at.minute not in minute or at.hour not in hour or at.month not in month:

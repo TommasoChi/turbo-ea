@@ -140,7 +140,7 @@ A person is told only about cards they can read: a card they cannot read is left
 
 ### Send a survey
 
-**Send a survey** makes a rule send a [survey](surveys.md) about the cards it matches, for example every quarter about the applications that are not fully documented. It is offered only to a rule that runs **On a schedule**, and a rule can have it only once.
+**Send a survey** makes a rule send a [survey](surveys.md) about the cards it matches, for example every quarter about the applications that are not fully documented. It is offered only to a rule that runs **On a schedule**, and a rule can have it only once. Such a rule can run at most once a day.
 
 ![Automations: the Send a survey action](../assets/img/en/129_admin_automations_survey.png)
 
@@ -190,7 +190,7 @@ A rule about surveys differs from a card rule in these ways:
 Two limits keep reminders in check:
 
 - **Wait at least (days)**: how many days must have passed since the survey was sent, or since the last reminder. From 1 to 365; 7 by default.
-- **At most (reminders per person and survey)**: from 1 to 20; 3 by default.
+- **At most (per person and survey)**: from 1 to 20; 3 by default.
 
 Both are counted per person and survey **across all rules**, so two rules cannot remind the same person twice about the same survey within the waiting time. Days are calendar days in UTC.
 
@@ -233,7 +233,7 @@ Run now covers every card of the rule's type and counts every relation, like a s
 
 ## Let it act again
 
-**Let it act again** (in the rule's **⋮** menu) makes the rule forget which cards it already acted on. Use it after changing what a rule does, when you want the new version applied to cards the old one already handled.
+**Let it act again** (in the rule's **⋮** menu) makes the rule forget which cards it already acted on. Use it after changing what a rule does, when you want the new version applied to cards the old one already handled. For a rule that sends a survey, this also needs `surveys.manage`.
 
 ## Activity
 

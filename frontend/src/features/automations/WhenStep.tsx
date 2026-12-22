@@ -109,7 +109,12 @@ export default function WhenStep({ draft, vocabulary, types, relations, onChange
         </Box>
       )}
       {trigger.kind === "schedule" && (
-        <SchedulePicker value={trigger.cron ?? ""} disabled={disabled} onChange={(cron) => onChange({ ...draft, trigger: { kind: "schedule", cron } })} />
+        <SchedulePicker
+          value={trigger.cron ?? ""}
+          disabled={disabled}
+          atMostDaily={draft.actions.some((a) => a.kind === "send_survey")}
+          onChange={(cron) => onChange({ ...draft, trigger: { kind: "schedule", cron } })}
+        />
       )}
 
       <Dialog open={pending !== null} onClose={() => setPending(null)} maxWidth="xs" fullWidth disableRestoreFocus>

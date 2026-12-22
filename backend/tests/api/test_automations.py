@@ -2060,6 +2060,19 @@ async def test_a_survey_rule_is_created_by_a_manager_only(client, world):
     assert denied.status_code == 403
 
 
+async def test_a_survey_rule_scheduled_more_than_once_a_day_is_refused(client, world, db):
+    trigger = {"kind": "schedule", "cron": "* * * * *"}
+    body = rule_body(**{**SURVEY_RULE, "trigger": trigger}, enabled=True)
+    refused = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["admin"]
+    )
+    assert refused.status_code == 422, refused.text
+    assert [(p["code"], p["path"]) for p in refused.json()["detail"]["problems"]] == [
+        ("survey_schedule_too_often", "trigger.cron")
+    ]
+    assert await repo.list_rules(db) == []
+
+
 async def test_a_survey_rule_asking_for_a_cost_field_cannot_be_enabled(client, world):
     action = {**SURVEY_RULE["actions"][0], "fields": [{"key": COST_FIELD, "action": "confirm"}]}
     body = rule_body(**{**SURVEY_RULE, "actions": [action]}, enabled=True)

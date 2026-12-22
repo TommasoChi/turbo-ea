@@ -1,6 +1,6 @@
 # Automatiseringer
 
-**Automatiseringer** (**Admin > Automatiseringer**) gør det muligt for en administrator at skrive **regler**, der holder inventaret i orden uden at nogen skal huske det: *når* der sker noget med et kort, *hvis* kortet ser ud på en bestemt måde, *så* gør man noget ved det.
+**Automatiseringer** (**Administration > Automatiseringer**) gør det muligt for en administrator at skrive **regler**, der holder inventaret i orden uden at nogen skal huske det: *når* der sker noget med et kort, *hvis* kortet ser ud på en bestemt måde, *så* gør man noget ved det.
 
 ![Automatiseringer: listen over regler](../assets/img/da/124_admin_automations.png)
 
@@ -27,7 +27,7 @@ Eksempler på, hvad regler bruges til:
 
 ## Hvem der må hvad
 
-Tre tilladelser, der angives under **Admin > Brugere og roller**:
+Tre tilladelser, der angives under **Administration > Brugere og roller**:
 
 | Tilladelse | Hvad den giver adgang til |
 |------------|---------------------------|
@@ -35,7 +35,7 @@ Tre tilladelser, der angives under **Admin > Brugere og roller**:
 | `automations.manage` | Oprette, redigere, teste, slå til, køre og slette regler; ændre indstillingerne |
 | `automations.grant_roles` | Skrive regler, der tildeler eller fjerner en interessentrolle, så personer får rollens korttilladelser (også adgang til omkostninger) |
 
-Som standard er det kun rollen **Admin**, der har disse tilladelser.
+Som standard er det kun rollen **Administration**, der har disse tilladelser.
 
 !!! warning "En regel kan ændre ethvert kort, den passer på"
     En regel handler med systemets myndighed, ikke med myndigheden hos den person, der skrev den. Den, der har `automations.manage`, kan derfor skrive en regel, der ændrer kort, de kun kan læse. Giv kun denne tilladelse til personer, du har tillid til for hele inventaret. `automations.grant_roles` er adskilt, fordi en interessentrolle giver den person, der får den, tilladelser på kortet.
@@ -53,7 +53,7 @@ Oprettelse, redigering, til- og frakobling og sletning af en regel registreres i
 
 ## Oprettelse af en regel
 
-1. Åbn **Admin > Automatiseringer** og klik på **Ny regel**
+1. Åbn **Administration > Automatiseringer** og klik på **Ny regel**
 2. Giv reglen et navn
 3. Udfyld de tre trin: **Når**, **Hvis**, **Så**
 4. Klik på **Gem**
@@ -70,14 +70,14 @@ Under **Vedrører** vælger du en korttype eller **Undersøgelser** (se [Regler 
 
 | Den starter | Betydning |
 |-------------|-----------|
-| **Når kortet oprettes** | Et kort af denne type oprettes |
-| **Når kortet opdateres** | Et kort af denne type ændres. Du kan begrænse det til en ændring af bestemte felter |
-| **Når kortet arkiveres** | Et kort af denne type arkiveres |
-| **Når kortet gendannes** | Et arkiveret kort af denne type gendannes |
+| **Ved oprettelse** | Et kort af denne type oprettes |
+| **Ved opdatering** | Et kort af denne type ændres. Du kan begrænse det til en ændring af bestemte felter |
+| **Ved arkivering** | Et kort af denne type arkiveres |
+| **Ved gendannelse** | Et arkiveret kort af denne type gendannes |
 | **Når en relation tilføjes** | En relation af den valgte relationstype tilføjes et kort af denne type |
 | **Når en relation fjernes** | En relation af den valgte relationstype fjernes fra et kort af denne type |
 | **Når en opgave fuldføres** | En opgave, der er knyttet til et kort af denne type, markeres som udført |
-| **Efter en plan** | På faste tidspunkter: hver time, dag, uge, måned eller kvartal |
+| **Efter en tidsplan** | På faste tidspunkter: hver time, dag, uge, måned eller kvartal |
 
 For en plan vælger du, hvor ofte og på hvilket tidspunkt, og editoren viser den næste kørsel i din egen tidszone og i UTC. **Avanceret** viser det underliggende udtryk med fem felter til tilfælde, som formularen ikke dækker. Planer kører i UTC.
 
@@ -97,23 +97,23 @@ Handlinger køres i den viste rækkefølge; brug pilene til at ændre rækkeføl
 
 | Handling | Hvad den gør |
 |----------|--------------|
-| **Angiv et felt** | Skriver en værdi i et af kortets felter |
+| **Sæt et felt** | Skriver en værdi i et af kortets felter |
 | **Ryd et felt** | Tømmer et felt |
-| **Angiv en livscyklusdato** | Sætter datoen for en livscyklusfase |
-| **Angiv undertypen** | Ændrer kortets undertype |
-| **Angiv det overordnede kort** | Flytter kortet under et andet kort |
-| **Angiv navnet** | Omdøber kortet |
-| **Angiv beskrivelsen** | Erstatter beskrivelsen |
-| **Angiv mærkater** | Tilføjer eller fjerner mærkater |
+| **Sæt en livscyklusdato** | Sætter datoen for en livscyklusfase |
+| **Sæt undertypen** | Ændrer kortets undertype |
+| **Sæt det overordnede kort** | Flytter kortet under et andet kort |
+| **Sæt navnet** | Omdøber kortet |
+| **Opdater beskrivelsen** | Erstatter beskrivelsen |
+| **Ændr mærkater** | Tilføjer eller fjerner mærkater |
 | **Opret et relateret kort** | Opretter et nyt kort og relaterer det til dette |
-| **Knyt en relation** | Relaterer kortet til et eksisterende kort |
+| **Tilføj en relation** | Relaterer kortet til et eksisterende kort |
 | **Arkiver kortet** | Arkiverer kortet |
-| **Tildel en interessentrolle** | Giver en person en rolle på kortet (kræver `automations.grant_roles`) |
-| **Fjern en interessentrolle** | Fratager en person en rolle (kræver `automations.grant_roles`) |
+| **Tildel en person** | Giver en person en rolle på kortet (kræver `automations.grant_roles`) |
+| **Fjern en person** | Fratager en person en rolle (kræver `automations.grant_roles`) |
 | **Opret en opgave** | Opretter en opgave knyttet til kortet, til en person, du angiver, eller til den, der har en rolle |
 | **Opret en risiko** | Opretter en risiko i risikoregistret, knyttet til kortet |
 | **Opdater en risiko** | Ændrer den risiko, som reglen tidligere oprettede for det samme kort |
-| **Opret en beslutning som kladde** | Opretter en arkitekturbeslutning som kladde. En regel underskriver aldrig en beslutning |
+| **Udkast til en beslutning** | Opretter en arkitekturbeslutning som kladde. En regel underskriver aldrig en beslutning |
 | **Underret personer** | Sender en notifikation til de personer, du vælger (se [Underret personer](#underret-personer)) |
 | **Send en undersøgelse** | Beder indehaverne af interessentroller om at gennemgå felter på de kort, der matcher (se [Send en undersøgelse](#send-en-undersgelse)). Kun for en regel, der kører efter en plan |
 | **Mind personerne** | Minder de personer, der ikke har svaret på en undersøgelse (se [Regler om undersøgelser](#regler-om-undersgelser)). Kun for en regel om undersøgelser |
@@ -121,7 +121,7 @@ Handlinger køres i den viste rækkefølge; brug pilene til at ændre rækkeføl
 
 Tekster, for eksempel en opgaves titel, kan indeholde pladsholdere som `{{card.name}}`, der udfyldes med kortets værdier, når reglen handler. En pladsholder for et omkostningsfelt efterlades tom, fordi teksten kan læses af personer, der ikke må se omkostninger.
 
-Når en handling har brug for en person, kan du nævne en bruger eller pege på en, kortet allerede kender: den, der oprettede kortet, den, der sidst ændrede det, eller indehaverne af en interessentrolle. Viser det sig, at ingen passer, træder **reservepersonen** fra indstillingerne i stedet.
+Når en handling har brug for en person, kan du nævne en bruger eller pege på en, kortet allerede kender: den, der oprettede kortet, den, der sidst ændrede det, eller indehaverne af en interessentrolle. Viser det sig, at ingen passer, træder **Reserveperson** fra indstillingerne i stedet.
 
 ### Underret personer
 
@@ -132,17 +132,17 @@ Når en handling har brug for en person, kan du nævne en bruger eller pege på 
 En regel oversvømmer ingen med notifikationer:
 
 - Når en regel kører over mange kort på én gang (en plan, den nattlige kontrol, **Kør nu**), modtager hver person **én** notifikation, der lister kortene.
-- Når en regel reagerer på ændringer, efterhånden som de sker, sendes den første notifikation med det samme. Det, der følger i de næste minutter, holdes tilbage og sendes samlet som ét **resumé**. Hvor lang tid det er, bestemmes af indstillingen **Gruppér notifikationer i**. En import, der ændrer 300 kort, sender derfor først én notifikation og derefter ét resumé pr. periode, aldrig 300.
+- Når en regel reagerer på ændringer, efterhånden som de sker, sendes den første notifikation med det samme. Det, der følger i de næste minutter, holdes tilbage og sendes samlet som ét **resumé**. Hvor lang tid det er, bestemmes af indstillingen **Gruppér notifikationer for (minutter)**. En import, der ændrer 300 kort, sender derfor først én notifikation og derefter ét resumé pr. periode, aldrig 300.
 
-Et resumé åbner sine detaljer i appen: reglen og ét chip pr. kort. Til det bruges handlingens **titel til resuméet**; den kan indeholde `{{rule.name}}`, `{{count}}` og `{{cards}}`.
+Et resumé åbner sine detaljer i appen: reglen og ét chip pr. kort. Til det bruges handlingens **Titel på resumé**; den kan indeholde `{{rule.name}}`, `{{count}}` og `{{cards}}`.
 
 En person får kun besked om kort, de må læse: Et kort, de ikke kan læse, udelades fra resuméet, og en notifikation, der kun handler om sådanne kort, sendes ikke. Et resumé, der allerede er leveret, forlader personens liste, når et af dets kort senere slettes eller skjules for dem. En notifikation nævner aldrig et andet kort, så pladsholdere for de to ender af en relation tilbydes ikke her. Hver person afgør i sine [notifikationsindstillinger](../guide/notifications.md#notifikationsprferencer), om **Meddelelse om automatisering** når klokken, deres indbakke eller ingen af delene; e-mail er slået fra som standard.
 
 ### Send en undersøgelse
 
-**Send en undersøgelse** får en regel til at sende en [undersøgelse](surveys.md) om de kort, den matcher, for eksempel hvert kvartal om de applikationer, der ikke er fuldt dokumenteret. Den tilbydes kun til en regel, der kører **Efter en plan**, og en regel kan kun have den én gang.
+**Send en undersøgelse** får en regel til at sende en [undersøgelse](surveys.md) om de kort, den matcher, for eksempel hvert kvartal om de applikationer, der ikke er fuldt dokumenteret. Den tilbydes kun til en regel, der kører **Efter en tidsplan**, og en regel kan kun have den én gang. En sådan regel kan højst køre én gang om dagen.
 
-![Automatiseringer: handlingen Send en undersøgelse](../assets/img/en/129_admin_automations_survey.png)
+![Automatiseringer: handlingen Send en undersøgelse](../assets/img/da/129_admin_automations_survey.png)
 
 Du udfylder:
 
@@ -152,7 +152,7 @@ Du udfylder:
 
 En kørsel sender **én** undersøgelse for alle sine kort, op til 500. Hver person spørges kun om kort, de kan åbne, og kun hvis deres konto er aktiv og ikke er udløbet. Hver person får én notifikation, uanset hvor mange kort de spørges om. Et kort uden nogen at spørge udelades. Når ingen kan spørges om nogen af de matchede kort, sendes der ingen undersøgelse; med **Handl én gang pr. kort** tæller disse kort som håndteret og spørges ikke senere, før de holder op med at matche betingelserne, eller du bruger **Lad den handle igen**.
 
-Undersøgelsen er en almindelig undersøgelse uden forfatter: Du følger svarene, anvender dem og lukker den under **Admin > Undersøgelser**. En regel lukker aldrig en undersøgelse og anvender aldrig et svar.
+Undersøgelsen er en almindelig undersøgelse uden forfatter: Du følger svarene, anvender dem og lukker den under **Administration > Undersøgelser**. En regel lukker aldrig en undersøgelse og anvender aldrig et svar.
 
 **Mere end 500 kort.** Kortene ud over de første 500 røres ikke: Ingen af reglens handlinger køres på dem, og de venter på næste kørsel. En regel med **Handl én gang pr. kort** slået fra møder de samme første 500 hver gang, så indsnævr dens betingelser.
 
@@ -161,7 +161,7 @@ Undersøgelsen er en almindelig undersøgelse uden forfatter: Du følger svarene
 !!! warning "Lad ikke en undersøgelsesregel ændre det felt, dens betingelser læser"
     Hvis en anden handling i samme regel allerede har fjernet et kort fra reglens egne betingelser (for eksempel ved at udfylde det felt, betingelsen forventer tomt) og undersøgelsen derefter ikke kan sendes, spørges det kort **ikke**. Du kan stadig sende en undersøgelse manuelt.
 
-**Tilbagerulning** af kørslen i [revisionsloggen](audit-log.md) lukker undersøgelsen og trækker de anmodninger tilbage, som ingen endnu har besvaret. Svar, der allerede er givet, bevares. Notifikationer, der allerede er sendt, tilbagekaldes ikke.
+**Rul tilbage** af kørslen i [revisionsloggen](audit-log.md) lukker undersøgelsen og trækker de anmodninger tilbage, som ingen endnu har besvaret. Svar, der allerede er givet, bevares. Notifikationer, der allerede er sendt, tilbagekaldes ikke.
 
 ### Flere valgmuligheder
 
@@ -177,7 +177,7 @@ En regel kan handle om selve undersøgelserne i stedet for kort: vælg **Unders�
 
 En regel om undersøgelser adskiller sig fra en kortregel på disse punkter:
 
-- Den kører kun **Efter en plan**.
+- Den kører kun **Efter en tidsplan**.
 - Dens betingelser læser undersøgelsen: måltypen for kortet, antal dage siden afsendelse, de sendte anmodninger, de modtagne og manglende svar, besvarelsen i procent og antallet af personer, der blev spurgt.
 - Dens handlinger er **Mind personerne**, **Underret personer** og **Stop**. Den kan kun have **Mind personerne** én gang.
 - **Handl én gang pr. kort** og **Tjek igen hver nat** gælder ikke.
@@ -190,7 +190,7 @@ En regel om undersøgelser adskiller sig fra en kortregel på disse punkter:
 To grænser holder påmindelserne i ave:
 
 - **Vent mindst (dage)**: hvor mange dage der skal være gået siden undersøgelsen blev sendt, eller siden den sidste påmindelse. Fra 1 til 365; 7 som standard.
-- **Højst (påmindelser pr. person og undersøgelse)**: fra 1 til 20; 3 som standard.
+- **Højst (pr. person og undersøgelse)**: fra 1 til 20; 3 som standard.
 
 Begge tælles pr. person og undersøgelse **på tværs af alle regler**, så to regler ikke kan minde den samme person to gange om den samme undersøgelse inden for ventetiden. Dage er kalenderdage i UTC.
 
@@ -213,7 +213,7 @@ En skabelon, som dette arbejdsområde ikke kan køre, siger, hvad der mangler, f
 
 ## Testkørsel
 
-**Testkørsel** viser, hvad reglen *ville* gøre, og skriver ingenting: først summerne (*ville opdatere 3 kort, oprette 2 risici*), derefter kort for kort. Du kan teste en regel, før du gemmer den.
+**Test** viser, hvad reglen *ville* gøre, og skriver ingenting: først summerne (*ville opdatere 3 kort, oprette 2 risici*), derefter kort for kort. Du kan teste en regel, før du gemmer den.
 
 For undersøgelser viser den også, hvor mange der ville blive sendt, og til hvor mange personer om hvor mange kort, eller hvor mange personer der ville blive mindet.
 
@@ -221,19 +221,19 @@ En testkørsel, du starter, dækker kun de kort, du kan læse. En betingelse om 
 
 ## Slå en regel til
 
-Brug kontakten på listen eller **Slå til** i editoren. Turbo EA tilbyder at **teste den først**; det er det anbefalede valg for en ny regel.
+Brug kontakten på listen eller **Slå til** i editoren. Turbo EA tilbyder valgmuligheden **Test den først**; det er det anbefalede valg for en ny regel.
 
 Fra da af kører reglen af sig selv: når dens hændelse indtræffer, eller på det planlagte tidspunkt. Hvis du slår den fra, vender den tilbage til **På pause**; det, den allerede har gjort, fortrydes ikke.
 
 ## Kør nu
 
-**Kør nu** får en regel til straks at kontrollere alle kort af sin type. Reglen skal være slået til. Før den starter, fortæller Turbo EA, hvad den vil gøre, og spørger, om den skal **inkludere kort, den allerede har handlet på**.
+**Kør nu** får en regel til straks at kontrollere alle kort af sin type. Reglen skal være slået til. Før den starter, fortæller Turbo EA, hvad den vil gøre, og tilbyder valgmuligheden **Medtag kort, den allerede har handlet på**.
 
 Kør nu dækker hvert kort af reglens type og tæller hver relation, ligesom en planlagt kørsel eller en kørsel startet af en hændelse. Derfor kan du ikke bruge den, når din rolle skjuler nogle kort for dig; en testkørsel er stadig tilgængelig.
 
 ## Lad den handle igen
 
-**Lad den handle igen** (i reglens **⋮**-menu) får reglen til at glemme, hvilke kort den allerede har handlet på. Brug den, efter at du har ændret, hvad en regel gør, når du vil have den nye version anvendt på kort, den gamle allerede har behandlet.
+**Lad den handle igen** (i reglens **⋮**-menu) får reglen til at glemme, hvilke kort den allerede har handlet på. Brug den, efter at du har ændret, hvad en regel gør, når du vil have den nye version anvendt på kort, den gamle allerede har behandlet. For en regel, der sender en undersøgelse, kræver det også `surveys.manage`.
 
 ## Aktivitet
 
@@ -251,7 +251,7 @@ Et kort, som regler har handlet på, viser et chip i sin overskrift, for eksempe
 
 ### Fortryd det, en regel gjorde
 
-Alt, en kørsel har ændret, er samlet som én post i [revisionsloggen](audit-log.md), navngivet efter reglen. Hver række i Aktivitet linker til den. **Tilbagerul** på den post fortryder kørslens ændringer af kort, relationer, mærkater, interessenter, risici, beslutninger og opgaver, der stadig er åbne.
+Alt, en kørsel har ændret, er samlet som én post i [revisionsloggen](audit-log.md), navngivet efter reglen. Hver række i Aktivitet linker til den. **Rul tilbage** på den post fortryder kørslens ændringer af kort, relationer, mærkater, interessenter, risici, beslutninger og opgaver, der stadig er åbne.
 
 På fanen **Historik** for et kort vises en ændring, en regel har lavet, som **Automatisering: _regelens navn_**.
 
@@ -269,7 +269,7 @@ En ændring foretaget af en regel er en almindelig ændring af kortet:
 - værdien for datakvalitet opdateres
 - de personer, der følger kortet, får besked, ligesom ved enhver anden ændring
 - et kort, som nogen har åbent, opdateres og viser, at ændringen blev foretaget af en automatisering
-- et godkendt kort bliver **Ødelagt**, som efter enhver redigering
+- et godkendt kort bliver **Defekt**, som efter enhver redigering
 
 ## Hvad en regel ikke kan
 
@@ -285,9 +285,9 @@ Fanen **Indstillinger** (kræver `automations.manage`):
 
 | Indstilling | Betydning | Standard |
 |-------------|-----------|----------|
-| **Reservepersonen** | Hvem der modtager en opgave, en notifikation, en rolle eller ansvaret for en risiko, når reglen ikke peger på nogen. Fordi denne person kan modtage roller, kræver ændring af den også `automations.grant_roles` | Ingen |
-| **Kort pr. planlagt kontrol** | Det højeste antal kort af en type, som en planlagt kørsel læser, før den stopper (100 til 20.000) | 2.000 |
-| **Gruppér notifikationer i (minutter)** | Minutter, hvor senere notifikationer fra den samme regel til den samme person holdes tilbage og sendes som ét resumé (0 til 1.440). Ved 0 sendes hver enkelt med det samme | 15 |
+| **Reserveperson** | Hvem der modtager en opgave, en notifikation, en rolle eller ansvaret for en risiko, når reglen ikke peger på nogen. Fordi denne person kan modtage roller, kræver ændring af den også `automations.grant_roles` | Ingen |
+| **Kort pr. planlagt tjek** | Det højeste antal kort af en type, som en planlagt kørsel læser, før den stopper (100 til 20.000) | 2.000 |
+| **Gruppér notifikationer for (minutter)** | Minutter, hvor senere notifikationer fra den samme regel til den samme person holdes tilbage og sendes som ét resumé (0 til 1.440). Ved 0 sendes hver enkelt med det samme | 15 |
 
 Indstillingerne hører til denne instans: En [overførsel af arbejdsområde](workspace-transfer.md) medtager dem ikke.
 

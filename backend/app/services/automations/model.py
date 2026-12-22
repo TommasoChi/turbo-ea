@@ -333,6 +333,7 @@ PROBLEM_CODES = frozenset(
         "cost_edit_required",
         "cron_required",
         "cron_invalid",
+        "survey_schedule_too_often",
         "relation_not_reaching",
         "group_not_object",
         "group_mode_invalid",
@@ -1038,6 +1039,18 @@ def _survey_placement(actions: list, trigger_kind: str) -> list[Problem]:
     return problems
 
 
+def _survey_frequency(actions: list, trigger: dict, found: list[Problem]) -> list[Problem]:
+    """A survey writes to people: its schedule fires at most once a day."""
+    if (
+        trigger["kind"] != "schedule"
+        or any(p.path == "trigger.cron" for p in found)
+        or not any(isinstance(a, dict) and a.get("kind") == "send_survey" for a in actions)
+        or cron.at_most_daily(trigger["cron"])
+    ):
+        return []
+    return [_p("survey_schedule_too_often", "trigger.cron")]
+
+
 def validate_rule(
     rule: Any,
     mm: Metamodel,
@@ -1075,6 +1088,7 @@ def validate_rule(
                 action, subject_type, mm, available_actions, f"actions[{i}]"
             )
         problems += _survey_placement(actions, rule["trigger"]["kind"])
+        problems += _survey_frequency(actions, rule["trigger"], problems)
     return problems + _validate_options(rule.get("options") or {})
 
 

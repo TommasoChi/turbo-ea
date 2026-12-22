@@ -8,11 +8,11 @@
 
 **Tech Stack:** FastAPI, SQLAlchemy async ORM, Alembic, pytest; React 19, MUI 6, Vitest, Playwright; MkDocs.
 
-**Status:** draft. It needs the `spec-plan-reviewer` pass before it is presented as approved.
+**Status:** reviewed by a fresh `spec-plan-reviewer` on 22 December 2026; findings applied.
 
 **Spec:** `docs/superpowers/specs/2026-12-18-automations-core-design.md`. The owner split the spec's PR 3 on 22 December 2026: surveys here, webhooks and workspace transfer in PR 4, lifecycle from relations in PR 5. Task 1 writes that into the spec.
 
-**Reference source (read-only, private, never copied into the repo as a file, never committed or quoted in public text):** `SRC` = `C:\Users\tommaso.chiarella\claude-work\software\automations-porting\automations-src`. "Port" means: rewrite in the core location under the core names. If the folder is gone, stop and tell the calling session.
+**Reference source (read-only, private, never copied into the repo as a file, never committed or quoted in public text):** `SRC` = a private folder the calling session names. "Port" means: rewrite in the core location under the core names. If the folder is gone, stop and tell the calling session.
 
 ## Global Constraints
 
@@ -227,7 +227,7 @@
 - `survey-reminder`, category `data_quality`: about surveys, cron `0 8 * * 1`, `completion` below 100 and `sent_days_ago` at least 7, `after_days` 7, `max_reminders` 3, title "Reminder: {{count}} survey requests waiting for you", message naming `{{surveys}}`. Both options false.
 - `seed_demo_automation_surveys(db) -> dict`, marker `automations_surveys`, called from `_migrate_and_seed` after the templates seeder: one paused rule, "Mission-critical application below the data-quality target", cron `0 7 * * 1`, `attributes.businessCriticality` is `missionCritical` and `data_quality` below 90, a survey to `technicalApplicationOwner` with the two fields above, once per card. Nothing is sent, no survey and no run row is created.
 
-- [ ] **Step 1: tests.** The existing template tests run over ten templates; `test_the_quarterly_template_asks_again_every_quarter` (both options false), `test_no_survey_template_asks_for_a_cost_field`; API: using each of the two gives 201, paused, with its `template_key`, 403 with view only, and `survey-reminder` 422 without `surveys.manage`. Seed: `test_the_survey_rule_is_seeded_once_and_paused`, `test_a_stack_seeded_by_pr2_gets_the_survey_rule`, `test_seeding_sends_no_survey`, and `test_no_two_demo_rules_share_a_name` still green.
+- [ ] **Step 1: tests.** The existing template tests run over ten templates; `test_the_quarterly_template_asks_again_every_quarter` (both options false), `test_no_survey_template_asks_for_a_cost_field`; API: using each of the two gives 201, paused, with its `template_key`, 403 with view only, and both 422 without `surveys.manage`. Seed: `test_the_survey_rule_is_seeded_once_and_paused`, `test_a_stack_seeded_by_pr2_gets_the_survey_rule`, `test_seeding_sends_no_survey`, and `test_no_two_demo_rules_share_a_name` still green.
 - [ ] **Step 2:** fail. **Step 3:** implement. **Step 4:** green; Ruff, mypy. Commit `Offer the survey templates`.
 
 ### Task 6: The survey forms
@@ -263,10 +263,10 @@
 - *Activity.* "Survey sent to 8 people about 12 cards", linked to the survey's results for a person with `surveys.manage`; "Nobody to ask"; "3 people reminded about 2 surveys"; "Nobody to remind"; a failed delivery with its reason. A row about a survey links to its results, never to a card. Started by: "Survey" and "Survey reminder".
 - *Bell.* `automation_survey_reminder` has the icon `assignment_late`, a colour token and a row in the preferences. A click follows its link.
 - *Rules list and log.* The type chip and filter say "Surveys"; the survey condition fields have words in the security log.
-- *Templates.* Name, description and texts of the two templates, in English. Without `surveys.manage`, **Use this template** is disabled on a template about surveys, with the sentence of `survey_permission_required` beside it. The route keeps refusing it (Task 5): the button is a courtesy, not the gate.
+- *Templates.* Name, description and texts of the two templates, in English. Without `surveys.manage`, **Use this template** is disabled on a template about surveys or that sends one, with the sentence of `survey_permission_required` beside it. The route keeps refusing it (Task 5): the button is a courtesy, not the gate.
 - `actionCodes.test.ts` also reads `survey_batch.py` and `survey_reminders.py`: every delivery code has a `delivery.*` sentence and every refusal a `failure.*` one.
 
-- [ ] **Step 1: tests** for each sentence above, in the file next to its source; `NotificationBell.test.tsx`: the icon, its colour, and a click that navigates; `ActivityPage.test.tsx`: a survey row has no card link, and no results link without `surveys.manage`; `TemplatesPage.test.tsx`: `survey-reminder` is disabled with its reason without `surveys.manage` and posts with it, and `quarterly-data-refresh` stays enabled in both cases; `JobPanel.test.tsx`: a failed delivery is not counted as a card with a problem. **Step 2:** fail. **Step 3:** implement. **Step 4:** green, with `actionCodes.test.ts` and `TemplatesPage.test.tsx`; lint, Biome, knip, `tsc`. Commit `Show surveys and reminders in Automations`.
+- [ ] **Step 1: tests** for each sentence above, in the file next to its source; `NotificationBell.test.tsx`: the icon, its colour, and a click that navigates; `ActivityPage.test.tsx`: a survey row has no card link, and no results link without `surveys.manage`; `TemplatesPage.test.tsx`: `survey-reminder` and `quarterly-data-refresh` are disabled with their reason without `surveys.manage` and post with it; `JobPanel.test.tsx`: a failed delivery is not counted as a card with a problem. **Step 2:** fail. **Step 3:** implement. **Step 4:** green, with `actionCodes.test.ts` and `TemplatesPage.test.tsx`; lint, Biome, knip, `tsc`. Commit `Show surveys and reminders in Automations`.
 
 ### Task 8: Manual and screenshot
 
@@ -313,14 +313,14 @@ The spec deletes the rules, surveys and cards it creates.
 - "**One scan sends one survey, and a rule has at most one survey action.** The send and the closing of the holds are one transaction (`survey_batch.py`, `gateway.send_survey`). A hold with `survey_pending` resumes only `send_survey`: never run the rule's other actions for it."
 - "**Never call `survey_service.resolve_targets` with an empty card list**: it surveys every card of the type."
 - "**A reminder is claimed before it is sent** (`repository.claim_reminders`), and days are UTC calendar days."
-- "**A rule about surveys needs `surveys.manage`**, and so does seeing its runs in Activity."
+- "**A rule about surveys, or with a `send_survey` action, needs `surveys.manage`**, and so does seeing the runs of a rule about surveys in Activity."
 
 **`.claude/rules/feature-map.md`**
 - §1, row 47: add surveys and reminders.
 - §2a, 28 → 47: "A to-do event starts the rules that listen for it; an active survey is a subject a scheduled rule can check"; breaks if "the `todo.*` events, or the survey status and answer columns change".
 - §2a, 47 → 28: "Rules create to-dos with origin Automation, send surveys through the survey service, and remind people who have not answered".
 - §2a, 47 → 29: add `automation_survey_reminder` and `survey_request`.
-- §2a, 47 → 33: add that a rule about surveys needs `surveys.manage`.
+- §2a, 47 → 33: add that a rule about surveys or with a `send_survey` action needs `surveys.manage`.
 - §2b, row 36: add the reminder counts to what stays local. Row 46: one more paused rule.
 
 ## Rule files by feature changed
@@ -394,7 +394,7 @@ One row per relation of `.claude/rules/feature-map.md` that starts or ends at a 
 | 47 Automations | 24 Risk Register | Nothing: a retry of the survey raises no second risk | 3 |
 | 47 Automations | 28 Surveys & Todos | Rules send surveys and remind people; a retry creates no second to-do | 3, 4 |
 | 47 Automations | 29 Notifications | `survey_request` and `automation_survey_reminder`, only about cards the person can open | 3, 4 |
-| 47 Automations | 33 Users & auth | No new key: a rule about surveys needs `surveys.manage`; inactive and expired people are neither asked nor reminded | 3, 4 |
+| 47 Automations | 33 Users & auth | No new key: a rule about surveys or with a `send_survey` action needs `surveys.manage`; inactive and expired people are neither asked nor reminded | 3, 4 |
 | 47 Automations | 34 Settings | Nothing | — |
 | 47 Automations | 35 Audit & history | The survey joins the scan's batch and Rollback closes it; a reminder is no audited write | 3, 4 |
 | 47 Automations | 44 Deploy | Nothing | — |

@@ -294,6 +294,7 @@
   "problems.condition_value_not_list": "Una condición necesita una lista de valores.",
   "problems.condition_value_not_number": "Una condición necesita un número.",
   "problems.cron_invalid": "La programación no es válida.",
+  "problems.survey_schedule_too_often": "Una regla que envía una encuesta puede ejecutarse como máximo una vez al día.",
   "problems.group_members_not_list": "Un grupo de condiciones no está escrito correctamente.",
   "problems.group_mode_invalid": "Un grupo debe cumplir todas sus condiciones o alguna de ellas.",
   "problems.group_not_object": "Un grupo de condiciones no está escrito correctamente.",

@@ -298,6 +298,7 @@
   "problems.condition_value_not_list": "يحتاج الشرط إلى قائمة قيم.",
   "problems.condition_value_not_number": "يحتاج الشرط إلى رقم.",
   "problems.cron_invalid": "الجدول الزمني غير صالح.",
+  "problems.survey_schedule_too_often": "يمكن أن تعمل القاعدة التي ترسل استبيانًا مرة واحدة في اليوم على الأكثر.",
   "problems.group_members_not_list": "مجموعة الشروط مكتوبة بشكل غير صحيح.",
   "problems.group_mode_invalid": "يجب أن تستوفي المجموعة كل شروطها أو أيًّا منها.",
   "problems.group_not_object": "مجموعة الشروط مكتوبة بشكل غير صحيح.",

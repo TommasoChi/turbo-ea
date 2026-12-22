@@ -296,6 +296,7 @@
   "problems.condition_value_not_list": "Условию нужен список значений.",
   "problems.condition_value_not_number": "Условию нужно число.",
   "problems.cron_invalid": "Расписание некорректно.",
+  "problems.survey_schedule_too_often": "Правило, которое отправляет опрос, может срабатывать не чаще одного раза в день.",
   "problems.group_members_not_list": "Группа условий записана неправильно.",
   "problems.group_mode_invalid": "Группа должна выполняться полностью или хотя бы одним из своих условий.",
   "problems.group_not_object": "Группа условий записана неправильно.",

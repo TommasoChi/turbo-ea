@@ -294,6 +294,7 @@
   "problems.condition_value_not_list": "A condition needs a list of values.",
   "problems.condition_value_not_number": "A condition needs a number.",
   "problems.cron_invalid": "The schedule is not valid.",
+  "problems.survey_schedule_too_often": "A rule that sends a survey can run at most once a day.",
   "problems.group_members_not_list": "A group of conditions is not written correctly.",
   "problems.group_mode_invalid": "A group must be either all of its conditions or any of them.",
   "problems.group_not_object": "A group of conditions is not written correctly.",

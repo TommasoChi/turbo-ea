@@ -70,14 +70,14 @@ Sous **Concerne**, choisissez un type de fiche ou **Enquêtes** (voir [Règles s
 
 | Elle démarre | Signification |
 |--------------|---------------|
-| **Lorsque la fiche est créée** | Une fiche de ce type est créée |
-| **Lorsque la fiche est mise à jour** | Une fiche de ce type est modifiée. Vous pouvez restreindre à la modification de certains champs |
-| **Lorsque la fiche est archivée** | Une fiche de ce type est archivée |
-| **Lorsque la fiche est restaurée** | Une fiche archivée de ce type est restaurée |
+| **Lors de la création** | Une fiche de ce type est créée |
+| **Lors de la mise à jour** | Une fiche de ce type est modifiée. Vous pouvez restreindre à la modification de certains champs |
+| **Lors de l'archivage** | Une fiche de ce type est archivée |
+| **Lors de la restauration** | Une fiche archivée de ce type est restaurée |
 | **Lorsqu'une relation est ajoutée** | Une relation du type choisi est ajoutée à une fiche de ce type |
-| **Lorsqu'une relation est supprimée** | Une relation du type choisi est retirée d'une fiche de ce type |
+| **Lorsqu'une relation est retirée** | Une relation du type choisi est retirée d'une fiche de ce type |
 | **Lorsqu'une tâche est terminée** | Une tâche liée à une fiche de ce type est marquée comme faite |
-| **Selon un calendrier** | À heures fixes : chaque heure, jour, semaine, mois ou trimestre |
+| **Selon un planning** | À heures fixes : chaque heure, jour, semaine, mois ou trimestre |
 
 Pour un calendrier, vous choisissez la fréquence et l'heure, et l'éditeur affiche la prochaine exécution dans votre fuseau horaire et en UTC. **Avancé** affiche l'expression sous-jacente à cinq champs pour les cas que le formulaire ne couvre pas. Les calendriers s'exécutent en UTC.
 
@@ -101,17 +101,17 @@ Les actions s'exécutent dans l'ordre affiché ; utilisez les flèches pour les 
 | **Vider un champ** | Vide un champ |
 | **Définir une date de cycle de vie** | Définit la date d'une phase du cycle de vie |
 | **Définir le sous-type** | Modifie le sous-type de la fiche |
-| **Définir le parent** | Déplace la fiche sous une autre fiche |
+| **Définir la fiche parente** | Déplace la fiche sous une autre fiche |
 | **Définir le nom** | Renomme la fiche |
-| **Définir la description** | Remplace la description |
-| **Définir les étiquettes** | Ajoute ou retire des étiquettes |
+| **Mettre à jour la description** | Remplace la description |
+| **Modifier les tags** | Ajoute ou retire des étiquettes |
 | **Créer une fiche liée** | Crée une nouvelle fiche et la relie à celle-ci |
-| **Lier une relation** | Relie la fiche à une fiche existante |
+| **Ajouter une relation** | Relie la fiche à une fiche existante |
 | **Archiver la fiche** | Archive la fiche |
-| **Attribuer un rôle de partie prenante** | Donne à une personne un rôle sur la fiche (nécessite `automations.grant_roles`) |
-| **Retirer un rôle de partie prenante** | Retire un rôle à une personne (nécessite `automations.grant_roles`) |
+| **Attribuer une personne** | Donne à une personne un rôle sur la fiche (nécessite `automations.grant_roles`) |
+| **Retirer une personne** | Retire un rôle à une personne (nécessite `automations.grant_roles`) |
 | **Créer une tâche** | Crée une tâche liée à la fiche, pour une personne désignée ou pour quiconque détient un rôle |
-| **Ouvrir un risque** | Crée un risque dans le registre des risques, lié à la fiche |
+| **Créer un risque** | Crée un risque dans le registre des risques, lié à la fiche |
 | **Mettre à jour un risque** | Modifie le risque que cette règle a ouvert précédemment pour la même fiche |
 | **Rédiger une décision** | Crée une décision d'architecture à l'état de brouillon. Une règle ne signe jamais une décision |
 | **Notifier des personnes** | Envoie une notification aux personnes que vous choisissez (voir [Notifier des personnes](#notifier-des-personnes)) |
@@ -121,7 +121,7 @@ Les actions s'exécutent dans l'ordre affiché ; utilisez les flèches pour les 
 
 Les textes, comme le titre d'une tâche, peuvent contenir des espaces réservés, par exemple `{{card.name}}`, qui sont remplacés par les valeurs de la fiche lorsque la règle agit. Un espace réservé pour un champ de coût reste vide, car le texte peut être lu par des personnes qui ne sont pas autorisées à voir les coûts.
 
-Lorsqu'une action a besoin d'une personne, vous pouvez désigner un utilisateur ou viser quelqu'un que la fiche connaît déjà : la personne qui a créé la fiche, celle qui l'a modifiée en dernier, ou les titulaires d'un rôle de partie prenante. Si personne ne correspond, la **personne de repli** des paramètres prend leur place.
+Lorsqu'une action a besoin d'une personne, vous pouvez désigner un utilisateur ou viser quelqu'un que la fiche connaît déjà : la personne qui a créé la fiche, celle qui l'a modifiée en dernier, ou les titulaires d'un rôle de partie prenante. Si personne ne correspond, la **Personne de repli** des paramètres prend leur place.
 
 ### Notifier des personnes
 
@@ -132,21 +132,21 @@ Lorsqu'une action a besoin d'une personne, vous pouvez désigner un utilisateur 
 Une règle n'inonde pas les personnes de notifications :
 
 - Lorsqu'une règle s'exécute sur de nombreuses fiches à la fois (un calendrier, la vérification nocturne, **Exécuter maintenant**), chaque personne reçoit **une** notification qui liste les fiches.
-- Lorsqu'une règle réagit aux modifications au fur et à mesure, la première notification part immédiatement. Ce qui suit dans les minutes suivantes est retenu et envoyé ensemble, sous forme d'un seul **récapitulatif**. La durée est fixée par le paramètre **Regrouper les notifications pendant**. Un import qui modifie 300 fiches envoie donc d'abord une notification, puis un récapitulatif par période, jamais 300.
+- Lorsqu'une règle réagit aux modifications au fur et à mesure, la première notification part immédiatement. Ce qui suit dans les minutes suivantes est retenu et envoyé ensemble, sous forme d'un seul **récapitulatif**. La durée est fixée par le paramètre **Regrouper les notifications pendant (minutes)**. Un import qui modifie 300 fiches envoie donc d'abord une notification, puis un récapitulatif par période, jamais 300.
 
-Un récapitulatif ouvre ses détails dans l'application : la règle et une puce par fiche. Le **titre du récapitulatif** de l'action est utilisé ; il peut contenir `{{rule.name}}`, `{{count}}` et `{{cards}}`.
+Un récapitulatif ouvre ses détails dans l'application : la règle et une puce par fiche. Le **Titre de la synthèse** de l'action est utilisé ; il peut contenir `{{rule.name}}`, `{{count}}` et `{{cards}}`.
 
-Une personne n'est informée que des fiches qu'elle peut lire : une fiche qu'elle ne peut pas lire est omise du récapitulatif, et une notification portant uniquement sur de telles fiches n'est pas envoyée. Un récapitulatif déjà remis quitte la liste de cette personne lorsqu'une de ses fiches est ensuite supprimée ou masquée. Une notification ne nomme jamais une autre fiche ; les espaces réservés pour les deux extrémités d'une relation ne sont donc pas proposés ici. Chaque personne décide, dans ses [préférences de notification](../guide/notifications.md#preferences-de-notification), si l'**Avis d'automatisation** atteint la cloche, sa boîte de réception ou aucun des deux ; l'e-mail est désactivé par défaut.
+Une personne n'est informée que des fiches qu'elle peut lire : une fiche qu'elle ne peut pas lire est omise du récapitulatif, et une notification portant uniquement sur de telles fiches n'est pas envoyée. Un récapitulatif déjà remis quitte la liste de cette personne lorsqu'une de ses fiches est ensuite supprimée ou masquée. Une notification ne nomme jamais une autre fiche ; les espaces réservés pour les deux extrémités d'une relation ne sont donc pas proposés ici. Chaque personne décide, dans ses [préférences de notification](../guide/notifications.md#preferences-de-notification), si l'**Avis d’automatisation** atteint la cloche, sa boîte de réception ou aucun des deux ; l'e-mail est désactivé par défaut.
 
 ### Envoyer une enquête
 
-**Envoyer une enquête** permet à une règle d'envoyer une [enquête](surveys.md) au sujet des fiches qu'elle retient, par exemple chaque trimestre au sujet des applications qui ne sont pas entièrement documentées. L'action n'est proposée qu'à une règle qui s'exécute **Selon un calendrier**, et une règle ne peut la comporter qu'une seule fois.
+**Envoyer une enquête** permet à une règle d'envoyer une [enquête](surveys.md) au sujet des fiches qu'elle retient, par exemple chaque trimestre au sujet des applications qui ne sont pas entièrement documentées. L'action n'est proposée qu'à une règle qui s'exécute **Selon un planning**, et une règle ne peut la comporter qu'une seule fois. Une telle règle ne peut s'exécuter qu'au plus une fois par jour.
 
-![Automatisations : l'action Envoyer une enquête](../assets/img/en/129_admin_automations_survey.png)
+![Automatisations : l'action Envoyer une enquête](../assets/img/fr/129_admin_automatisations_enquete.png)
 
 Vous renseignez :
 
-- **Nom de l'enquête**, **Message** et **Description**. Ils peuvent utiliser le nom de la règle et la date du jour, mais aucune valeur de fiche ni aucun décompte, car le même texte est envoyé à tous.
+- **Nom de l’enquête**, **Message** et **Description**. Ils peuvent utiliser le nom de la règle et la date du jour, mais aucune valeur de fiche ni aucun décompte, car le même texte est envoyé à tous.
 - **Rôles à interroger** : les rôles de partie prenante dont les titulaires sont interrogés.
 - **Champs à vérifier** : jusqu'à 20 champs du type de fiche, chacun défini sur **Confirmer** ou **Mettre à jour**. Les champs de coût ne sont pas proposés.
 
@@ -177,7 +177,7 @@ Une règle peut porter sur les enquêtes elles-mêmes plutôt que sur des fiches
 
 Une règle sur les enquêtes diffère d'une règle sur les fiches sur les points suivants :
 
-- Elle ne s'exécute **que selon un calendrier**.
+- Elle ne s'exécute **Selon un planning**.
 - Ses conditions portent sur l'enquête : le type de fiche cible, le nombre de jours depuis l'envoi, les demandes envoyées, les réponses reçues et manquantes, le taux de réponse en pourcentage et le nombre de personnes interrogées.
 - Ses actions sont **Relancer les personnes**, **Notifier des personnes** et **Arrêter**. Elle ne peut comporter **Relancer les personnes** qu'une seule fois.
 - **Agir une fois par fiche** et **Revérifier chaque nuit** ne s'appliquent pas.
@@ -190,13 +190,13 @@ Une règle sur les enquêtes diffère d'une règle sur les fiches sur les points
 Deux limites maîtrisent les relances :
 
 - **Attendre au moins (jours)** : le nombre de jours qui doivent s'être écoulés depuis l'envoi de l'enquête, ou depuis la dernière relance. De 1 à 365 ; 7 par défaut.
-- **Au plus (relances par personne et par enquête)** : de 1 à 20 ; 3 par défaut.
+- **Au plus (par personne et par enquête)** : de 1 à 20 ; 3 par défaut.
 
 Les deux sont comptés par personne et par enquête, **pour l'ensemble des règles**, de sorte que deux règles ne peuvent pas relancer deux fois la même personne au sujet de la même enquête pendant le délai d'attente. Les jours sont des jours calendaires en UTC.
 
 Les personnes ne sont relancées qu'au sujet des fiches qu'elles peuvent ouvrir, et seulement si leur compte est actif. Une exécution prend en compte au plus 5 000 demandes en attente ; l'exécution suivante poursuit avec le reste. Un test indique combien de personnes seraient relancées et n'envoie rien.
 
-Le type de notification est **Relance d'enquête** dans les [préférences de notification](../guide/notifications.md#preferences-de-notification) de chaque personne, avec l'e-mail activé par défaut.
+Le type de notification est **Relance d’enquête** dans les [préférences de notification](../guide/notifications.md#preferences-de-notification) de chaque personne, avec l'e-mail activé par défaut.
 
 ## Modèles
 
@@ -221,19 +221,19 @@ Un test lancé par vous ne couvre que les fiches que vous pouvez lire. Une condi
 
 ## Activer une règle
 
-Utilisez le bouton de la liste ou **Activer** dans l'éditeur. Turbo EA propose de **la tester d'abord** ; c'est le choix recommandé pour une nouvelle règle.
+Utilisez le bouton de la liste ou **Activer** dans l'éditeur. Turbo EA propose l'option **Tester d'abord** ; c'est le choix recommandé pour une nouvelle règle.
 
 Dès lors, la règle s'exécute d'elle-même : lorsque son événement survient, ou à son heure planifiée. La désactiver la remet **En pause** ; ce qu'elle a déjà fait n'est pas annulé.
 
 ## Exécuter maintenant
 
-**Exécuter maintenant** fait examiner immédiatement toutes les fiches de son type par une règle. La règle doit être active. Avant de démarrer, Turbo EA indique ce qu'elle fera et demande s'il faut **inclure les fiches sur lesquelles elle a déjà agi**.
+**Exécuter maintenant** fait examiner immédiatement toutes les fiches de son type par une règle. La règle doit être active. Avant de démarrer, Turbo EA indique ce qu'elle fera et propose l'option **Inclure les fiches sur lesquelles elle a déjà agi**.
 
 Exécuter maintenant couvre chaque fiche du type de la règle et compte chaque relation, comme une exécution planifiée ou déclenchée par un événement. C'est pourquoi vous ne pouvez pas l'utiliser lorsque votre rôle masque certaines fiches ; un test reste disponible.
 
 ## Laisser agir à nouveau
 
-**Laisser agir à nouveau** (dans le menu **⋮** de la règle) fait oublier à la règle les fiches sur lesquelles elle a déjà agi. Utilisez-le après avoir modifié ce que fait une règle, lorsque vous voulez appliquer la nouvelle version aux fiches que l'ancienne a déjà traitées.
+**Laisser agir à nouveau** (dans le menu **⋮** de la règle) fait oublier à la règle les fiches sur lesquelles elle a déjà agi. Utilisez-le après avoir modifié ce que fait une règle, lorsque vous voulez appliquer la nouvelle version aux fiches que l'ancienne a déjà traitées. Pour une règle qui envoie une enquête, cela exige aussi `surveys.manage`.
 
 ## Activité
 
@@ -247,13 +247,13 @@ Vous ne voyez que les exécutions sur les fiches que vous pouvez lire. Une exéc
 
 L'activité conserve les 90 derniers jours. Les lignes plus anciennes sont supprimées ; les modifications elles-mêmes restent dans l'**Historique** de chaque fiche.
 
-Une fiche sur laquelle des règles ont agi affiche une pastille dans son en-tête, par exemple **3 exécutions d'automatisation**, colorée selon le dernier résultat. Elle ouvre l'activité filtrée sur cette fiche.
+Une fiche sur laquelle des règles ont agi affiche une pastille dans son en-tête, par exemple **3 exécutions d’automatisation**, colorée selon le dernier résultat. Elle ouvre l'activité filtrée sur cette fiche.
 
 ### Annuler ce qu'une règle a fait
 
 Tout ce qu'une exécution a modifié est regroupé en une seule entrée du [journal d'audit](audit-log.md), nommée d'après la règle. Chaque ligne de l'activité renvoie vers celle-ci. **Annuler** sur cette entrée défait les modifications de l'exécution apportées aux fiches, relations, étiquettes, parties prenantes, risques, décisions et tâches encore ouvertes.
 
-Dans l'onglet **Historique** d'une fiche, une modification faite par une règle s'affiche sous la forme **Automatisation : _nom de la règle_**.
+Dans l'onglet **Historique** d'une fiche, une modification faite par une règle s'affiche sous la forme **Automatisation : _nom de la règle_**.
 
 ## Ce qui déclenche les règles, et ce qui ne le fait pas
 
@@ -269,7 +269,7 @@ Une modification faite par une règle est une modification ordinaire de la fiche
 - le score de qualité des données est mis à jour
 - les personnes qui suivent la fiche sont notifiées, comme pour toute autre modification
 - une fiche qu'une personne a ouverte se rafraîchit et indique que la modification provient d'une automatisation
-- une fiche approuvée devient **Défectueuse**, comme après toute modification
+- une fiche approuvée devient **Défectueux**, comme après toute modification
 
 ## Ce qu'une règle ne peut pas faire
 

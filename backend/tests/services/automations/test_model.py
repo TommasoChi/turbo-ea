@@ -1400,6 +1400,24 @@ class TestSendSurvey:
             ("action_needs_schedule", "actions[0].kind")
         ]
 
+    @pytest.mark.parametrize("expr", ["* * * * *", "*/30 * * * *", "0 */6 * * *", "0 8,20 * * *"])
+    def test_a_survey_is_scheduled_at_most_once_a_day(self, expr):
+        trigger = {"kind": "schedule", "cron": expr}
+        assert survey_problems(SEND, trigger=trigger) == [
+            ("survey_schedule_too_often", "trigger.cron")
+        ]
+        assert one_action(NOTIFY) == []
+        assert check(rule(trigger=trigger, actions=[NOTIFY])) == []
+
+    @pytest.mark.parametrize("expr", ["0 7 * * *", "0 7 * * 1", "0 7 1 */3 *"])
+    def test_a_daily_or_rarer_survey_is_accepted(self, expr):
+        assert survey_problems(SEND, trigger={"kind": "schedule", "cron": expr}) == []
+
+    def test_an_invalid_cron_is_only_reported_as_invalid(self):
+        assert survey_problems(SEND, trigger={"kind": "schedule", "cron": "* * * *"}) == [
+            ("cron_invalid", "trigger.cron")
+        ]
+
     def test_at_most_one_in_a_rule(self):
         assert survey_problems(SEND, SEND) == [("survey_action_repeated", "actions[1].kind")]
 

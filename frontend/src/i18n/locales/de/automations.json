@@ -294,6 +294,7 @@
   "problems.condition_value_not_list": "Eine Bedingung braucht eine Liste von Werten.",
   "problems.condition_value_not_number": "Eine Bedingung braucht eine Zahl.",
   "problems.cron_invalid": "Der Zeitplan ist nicht gültig.",
+  "problems.survey_schedule_too_often": "Eine Regel, die eine Umfrage versendet, kann höchstens einmal am Tag laufen.",
   "problems.group_members_not_list": "Eine Gruppe von Bedingungen ist nicht korrekt aufgebaut.",
   "problems.group_mode_invalid": "Eine Gruppe muss entweder alle ihrer Bedingungen oder eine davon erfüllen.",
   "problems.group_not_object": "Eine Gruppe von Bedingungen ist nicht korrekt aufgebaut.",

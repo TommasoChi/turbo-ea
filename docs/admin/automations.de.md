@@ -58,7 +58,7 @@ Das Anlegen, Bearbeiten, Ein- und Ausschalten sowie das Löschen einer Regel wir
 3. Füllen Sie die drei Schritte aus: **Wenn**, **Falls**, **Dann**
 4. Klicken Sie auf **Speichern**
 
-Eine neue Regel wird **pausiert** gespeichert. Sie tut nichts, bis Sie sie einschalten.
+Eine neue Regel wird **Pausiert** gespeichert. Sie tut nichts, bis Sie sie einschalten.
 
 ![Automatisierungen: eine Regel im Editor geöffnet](../assets/img/de/125_admin_automatisierungen_editor.png)
 
@@ -70,10 +70,10 @@ Wählen Sie unter **Betrifft** einen Kartentyp oder **Umfragen** (siehe [Regeln 
 
 | Sie startet | Bedeutung |
 |-------------|-----------|
-| **Wenn die Karte angelegt wird** | Eine Karte dieses Typs wird angelegt |
-| **Wenn die Karte aktualisiert wird** | Eine Karte dieses Typs wird geändert. Sie können dies auf eine Änderung bestimmter Felder eingrenzen |
-| **Wenn die Karte archiviert wird** | Eine Karte dieses Typs wird archiviert |
-| **Wenn die Karte wiederhergestellt wird** | Eine archivierte Karte dieses Typs wird wiederhergestellt |
+| **Beim Anlegen** | Eine Karte dieses Typs wird angelegt |
+| **Beim Aktualisieren** | Eine Karte dieses Typs wird geändert. Sie können dies auf eine Änderung bestimmter Felder eingrenzen |
+| **Beim Archivieren** | Eine Karte dieses Typs wird archiviert |
+| **Beim Wiederherstellen** | Eine archivierte Karte dieses Typs wird wiederhergestellt |
 | **Wenn eine Beziehung hinzugefügt wird** | Eine Beziehung des gewählten Beziehungstyps wird einer Karte dieses Typs hinzugefügt |
 | **Wenn eine Beziehung entfernt wird** | Eine Beziehung des gewählten Beziehungstyps wird von einer Karte dieses Typs entfernt |
 | **Wenn eine Aufgabe erledigt wird** | Eine Aufgabe, die mit einer Karte dieses Typs verknüpft ist, wird als erledigt markiert |
@@ -103,21 +103,21 @@ Aktionen laufen in der angezeigten Reihenfolge; mit den Pfeilen ordnen Sie sie n
 | **Den Untertyp setzen** | Ändert den Untertyp der Karte |
 | **Die übergeordnete Karte setzen** | Verschiebt die Karte unter eine andere Karte |
 | **Den Namen setzen** | Benennt die Karte um |
-| **Die Beschreibung setzen** | Ersetzt die Beschreibung |
-| **Schlagwörter setzen** | Fügt Schlagwörter hinzu oder entfernt sie |
+| **Die Beschreibung aktualisieren** | Ersetzt die Beschreibung |
+| **Schlagwörter ändern** | Fügt Schlagwörter hinzu oder entfernt sie |
 | **Eine verwandte Karte anlegen** | Legt eine neue Karte an und verknüpft sie mit dieser |
-| **Eine Beziehung verknüpfen** | Verknüpft die Karte mit einer bestehenden Karte |
+| **Eine Beziehung hinzufügen** | Verknüpft die Karte mit einer bestehenden Karte |
 | **Die Karte archivieren** | Archiviert die Karte |
-| **Eine Stakeholder-Rolle zuweisen** | Gibt einer Person eine Rolle auf der Karte (benötigt `automations.grant_roles`) |
-| **Eine Stakeholder-Rolle entfernen** | Nimmt einer Person eine Rolle weg (benötigt `automations.grant_roles`) |
+| **Eine Person zuweisen** | Gibt einer Person eine Rolle auf der Karte (benötigt `automations.grant_roles`) |
+| **Eine Person entfernen** | Nimmt einer Person eine Rolle weg (benötigt `automations.grant_roles`) |
 | **Eine Aufgabe anlegen** | Legt eine Aufgabe an, die mit der Karte verknüpft ist, für eine genannte Person oder für jede Person mit einer Rolle |
 | **Ein Risiko erfassen** | Legt im Risikoregister ein Risiko an, verknüpft mit der Karte |
 | **Ein Risiko aktualisieren** | Ändert das Risiko, das diese Regel zuvor für dieselbe Karte erfasst hat |
-| **Eine Entscheidung als Entwurf anlegen** | Legt eine Architekturentscheidung als Entwurf an. Eine Regel unterzeichnet nie eine Entscheidung |
+| **Eine Entscheidung entwerfen** | Legt eine Architekturentscheidung als Entwurf an. Eine Regel unterzeichnet nie eine Entscheidung |
 | **Personen benachrichtigen** | Sendet eine Benachrichtigung an die Personen Ihrer Wahl (siehe [Personen benachrichtigen](#personen-benachrichtigen)) |
 | **Umfrage senden** | Bittet die Inhaber von Stakeholder-Rollen, Felder der passenden Karten zu prüfen (siehe [Eine Umfrage senden](#eine-umfrage-senden)). Nur für eine Regel, die nach Zeitplan läuft |
 | **Personen erinnern** | Erinnert die Personen, die eine Umfrage noch nicht beantwortet haben (siehe [Regeln zu Umfragen](#regeln-zu-umfragen)). Nur für eine Regel über Umfragen |
-| **Stoppen** | Beendet die Regel hier für diese Karte |
+| **Beenden** | Beendet die Regel hier für diese Karte |
 
 Texte wie der Titel einer Aufgabe können Platzhalter wie `{{card.name}}` enthalten, die beim Ausführen der Regel mit den Werten der Karte gefüllt werden. Ein Platzhalter für ein Kostenfeld bleibt leer, weil der Text von Personen gelesen werden kann, die die Kosten nicht sehen dürfen.
 
@@ -132,17 +132,17 @@ Wo eine Aktion eine Person braucht, können Sie eine Benutzerin oder einen Benut
 Eine Regel überflutet niemanden mit Benachrichtigungen:
 
 - Läuft eine Regel über viele Karten auf einmal (ein Zeitplan, die nächtliche Prüfung, **Jetzt ausführen**), erhält jede Person **eine** Benachrichtigung, die die Karten auflistet.
-- Reagiert eine Regel auf Änderungen, sobald sie geschehen, wird die erste Benachrichtigung sofort gesendet. Was in den folgenden Minuten hinzukommt, wird zurückgehalten und gemeinsam als eine **Zusammenfassung** gesendet. Wie lang das ist, bestimmt die Einstellung **Benachrichtigungen bündeln für**. Ein Import, der 300 Karten ändert, sendet deshalb zuerst eine Benachrichtigung und danach pro Zeitraum eine Zusammenfassung, nie 300.
+- Reagiert eine Regel auf Änderungen, sobald sie geschehen, wird die erste Benachrichtigung sofort gesendet. Was in den folgenden Minuten hinzukommt, wird zurückgehalten und gemeinsam als eine **Zusammenfassung** gesendet. Wie lang das ist, bestimmt die Einstellung **Benachrichtigungen bündeln für (Minuten)**. Ein Import, der 300 Karten ändert, sendet deshalb zuerst eine Benachrichtigung und danach pro Zeitraum eine Zusammenfassung, nie 300.
 
 Eine Zusammenfassung öffnet ihre Details in der App: die Regel und je einen Chip pro Karte. Dafür wird der **Titel der Zusammenfassung** der Aktion verwendet; er darf `{{rule.name}}`, `{{count}}` und `{{cards}}` enthalten.
 
-Eine Person erfährt nur von Karten, die sie lesen darf: Eine Karte, die sie nicht lesen kann, fehlt in der Zusammenfassung, und eine Benachrichtigung nur über solche Karten wird nicht gesendet. Eine bereits zugestellte Zusammenfassung verlässt die Liste dieser Person, wenn eine ihrer Karten später gelöscht oder ihr verborgen wird. Eine Benachrichtigung nennt nie eine andere Karte, deshalb werden hier keine Platzhalter für die beiden Enden einer Beziehung angeboten. Jede Person entscheidet in ihren [Benachrichtigungseinstellungen](../guide/notifications.md#benachrichtigungseinstellungen), ob der **Automatisierungshinweis** die Glocke, den Posteingang oder keines von beiden erreicht; E-Mail ist standardmäßig aus.
+Eine Person erfährt nur von Karten, die sie lesen darf: Eine Karte, die sie nicht lesen kann, fehlt in der Zusammenfassung, und eine Benachrichtigung nur über solche Karten wird nicht gesendet. Eine bereits zugestellte Zusammenfassung verlässt die Liste dieser Person, wenn eine ihrer Karten später gelöscht oder ihr verborgen wird. Eine Benachrichtigung nennt nie eine andere Karte, deshalb werden hier keine Platzhalter für die beiden Enden einer Beziehung angeboten. Jede Person entscheidet in ihren [Benachrichtigungseinstellungen](../guide/notifications.md#benachrichtigungseinstellungen), ob der **Hinweis zur Automatisierung** die Glocke, den Posteingang oder keines von beiden erreicht; E-Mail ist standardmäßig aus.
 
 ### Eine Umfrage senden
 
-**Umfrage senden** lässt eine Regel eine [Umfrage](surveys.md) zu den passenden Karten senden, zum Beispiel jedes Quartal zu den Anwendungen, die nicht vollständig dokumentiert sind. Die Aktion wird nur einer Regel angeboten, die **Nach Zeitplan** läuft, und eine Regel kann sie nur einmal enthalten.
+**Umfrage senden** lässt eine Regel eine [Umfrage](surveys.md) zu den passenden Karten senden, zum Beispiel jedes Quartal zu den Anwendungen, die nicht vollständig dokumentiert sind. Die Aktion wird nur einer Regel angeboten, die **Nach Zeitplan** läuft, und eine Regel kann sie nur einmal enthalten. Eine solche Regel kann höchstens einmal am Tag laufen.
 
-![Automatisierungen: die Aktion Umfrage senden](../assets/img/en/129_admin_automations_survey.png)
+![Automatisierungen: die Aktion Umfrage senden](../assets/img/de/129_admin_automatisierungen_umfrage.png)
 
 Sie füllen aus:
 
@@ -161,7 +161,7 @@ Die Umfrage ist eine normale Umfrage ohne Verfasser: Sie verfolgen die Antworten
 !!! warning "Eine Umfrageregel darf das Feld nicht ändern, das ihre Bedingungen lesen"
     Hat eine andere Aktion derselben Regel eine Karte bereits aus den eigenen Bedingungen der Regel herausgenommen (etwa indem sie das Feld füllte, von dem die Bedingung ein leeres Feld erwartet), und die Umfrage schlägt danach fehl, wird diese Karte **nicht** befragt. Sie können trotzdem von Hand eine Umfrage senden.
 
-**Zurücksetzen** des Laufs im [Audit-Protokoll](audit-log.md) schließt die Umfrage und zieht die Anfragen zurück, die noch niemand beantwortet hat. Bereits gegebene Antworten bleiben erhalten. Bereits gesendete Benachrichtigungen werden nicht zurückgeholt.
+**Zurücknehmen** des Laufs im [Audit-Protokoll](audit-log.md) schließt die Umfrage und zieht die Anfragen zurück, die noch niemand beantwortet hat. Bereits gegebene Antworten bleiben erhalten. Bereits gesendete Benachrichtigungen werden nicht zurückgeholt.
 
 ### Weitere Optionen
 
@@ -179,7 +179,7 @@ Eine Regel über Umfragen unterscheidet sich von einer Kartenregel in diesen Pun
 
 - Sie läuft nur **Nach Zeitplan**.
 - Ihre Bedingungen lesen die Umfrage: den Zielkartentyp, die Tage seit dem Versand, die gesendeten Anfragen, die erhaltenen und fehlenden Antworten, die Abschlussquote in Prozent und die Zahl der befragten Personen.
-- Ihre Aktionen sind **Personen erinnern**, **Personen benachrichtigen** und **Stoppen**. **Personen erinnern** kann sie nur einmal enthalten.
+- Ihre Aktionen sind **Personen erinnern**, **Personen benachrichtigen** und **Beenden**. **Personen erinnern** kann sie nur einmal enthalten.
 - **Einmal pro Karte handeln** und **Jede Nacht erneut prüfen** gelten nicht.
 - **Personen benachrichtigen** nimmt nur benannte Benutzer und erreicht nur jene, die Umfragen verwalten können. Passen mehrere Umfragen, erhält jede Person eine Zusammenfassung.
 
@@ -190,7 +190,7 @@ Eine Regel über Umfragen unterscheidet sich von einer Kartenregel in diesen Pun
 Zwei Grenzen halten die Erinnerungen in Schach:
 
 - **Mindestens warten (Tage)**: Wie viele Tage seit dem Versand der Umfrage oder seit der letzten Erinnerung vergangen sein müssen. Von 1 bis 365; standardmäßig 7.
-- **Höchstens (Erinnerungen je Person und Umfrage)**: von 1 bis 20; standardmäßig 3.
+- **Höchstens (je Person und Umfrage)**: von 1 bis 20; standardmäßig 3.
 
 Beide werden je Person und Umfrage **über alle Regeln hinweg** gezählt, sodass zwei Regeln dieselbe Person innerhalb der Wartezeit nicht zweimal zur selben Umfrage erinnern können. Die Tage sind Kalendertage in UTC.
 
@@ -221,19 +221,19 @@ Ein von Ihnen gestarteter Testlauf umfasst nur die Karten, die Sie lesen dürfen
 
 ## Eine Regel einschalten
 
-Verwenden Sie den Schalter in der Liste oder **Einschalten** im Editor. Turbo EA bietet an, sie **zuerst zu testen**; das ist für eine neue Regel die empfohlene Wahl.
+Verwenden Sie den Schalter in der Liste oder **Einschalten** im Editor. Turbo EA bietet die Option **Zuerst testen** an; das ist für eine neue Regel die empfohlene Wahl.
 
-Von da an läuft die Regel selbstständig: wenn ihr Ereignis eintritt oder zu ihrer geplanten Zeit. Wenn Sie sie ausschalten, wird sie wieder **pausiert**; was sie bereits getan hat, wird nicht rückgängig gemacht.
+Von da an läuft die Regel selbstständig: wenn ihr Ereignis eintritt oder zu ihrer geplanten Zeit. Wenn Sie sie ausschalten, wird sie wieder **Pausiert**; was sie bereits getan hat, wird nicht rückgängig gemacht.
 
 ## Jetzt ausführen
 
-**Jetzt ausführen** lässt eine Regel sofort alle Karten ihres Typs prüfen. Die Regel muss eingeschaltet sein. Bevor sie startet, sagt Turbo EA, was sie tun wird, und fragt, ob **Karten eingeschlossen werden sollen, auf die sie bereits reagiert hat**.
+**Jetzt ausführen** lässt eine Regel sofort alle Karten ihres Typs prüfen. Die Regel muss eingeschaltet sein. Bevor sie startet, sagt Turbo EA, was sie tun wird, und bietet die Option **Karten einschließen, auf die sie bereits reagiert hat** an.
 
 Jetzt ausführen umfasst jede Karte des Regeltyps und zählt jede Beziehung, wie ein geplanter Lauf oder ein durch ein Ereignis gestarteter Lauf. Deshalb können Sie es nicht verwenden, wenn Ihre Rolle manche Karten vor Ihnen verbirgt; ein Testlauf bleibt verfügbar.
 
 ## Erneut handeln lassen
 
-**Erneut handeln lassen** (im Menü **⋮** der Regel) lässt die Regel vergessen, auf welche Karten sie bereits reagiert hat. Verwenden Sie es, nachdem Sie ändern, was eine Regel tut, wenn Sie die neue Version auf Karten anwenden möchten, die die alte bereits bearbeitet hat.
+**Erneut handeln lassen** (im Menü **⋮** der Regel) lässt die Regel vergessen, auf welche Karten sie bereits reagiert hat. Verwenden Sie es, nachdem Sie ändern, was eine Regel tut, wenn Sie die neue Version auf Karten anwenden möchten, die die alte bereits bearbeitet hat. Bei einer Regel, die eine Umfrage sendet, braucht es außerdem `surveys.manage`.
 
 ## Aktivität
 
@@ -243,7 +243,7 @@ Der Reiter **Aktivität** listet auf, was die Regeln getan haben: wann, welche R
 
 Umfragen und Erinnerungen haben eigene Zeilen: *Umfrage an 8 Personen zu 12 Karten gesendet* (oder *Niemand zu befragen*) und *3 Personen zu 2 Umfragen erinnert* (oder *Niemand zu erinnern*). Konnte eine nicht gesendet werden, nennt die Zeile den Grund. Mit `surveys.manage` verlinkt eine Zeile zu einer Umfrage auf deren Ergebnisse. Die Zeilen einer Regel über Umfragen sehen nur Personen mit `surveys.manage`, die jede Karte lesen können.
 
-Sie sehen nur die Läufe auf Karten, die Sie lesen dürfen. Ein fehlgeschlagener Lauf nennt den Grund, und seine Regel erscheint in der Regelliste unter **Benötigt Aufmerksamkeit**. Eine Zusammenfassung erhält eine eigene Zeile (*Zusammenfassung an 3 Personen zu 12 Karten gesendet*); sie wird Personen angezeigt, die jede Karte lesen dürfen.
+Sie sehen nur die Läufe auf Karten, die Sie lesen dürfen. Ein fehlgeschlagener Lauf nennt den Grund, und seine Regel erscheint in der Regelliste unter **Braucht Aufmerksamkeit**. Eine Zusammenfassung erhält eine eigene Zeile (*Zusammenfassung an 3 Personen zu 12 Karten gesendet*); sie wird Personen angezeigt, die jede Karte lesen dürfen.
 
 Die Aktivität behält die letzten 90 Tage. Ältere Zeilen werden gelöscht; die Änderungen selbst bleiben im **Verlauf** jeder Karte erhalten.
 
@@ -251,7 +251,7 @@ Eine Karte, auf die Regeln reagiert haben, zeigt in ihrem Kopfbereich einen Chip
 
 ### Rückgängig machen, was eine Regel getan hat
 
-Alles, was ein Lauf geändert hat, ist als ein Eintrag im [Audit-Protokoll](audit-log.md) zusammengefasst und nach der Regel benannt. Jede Zeile in der Aktivität verlinkt darauf. **Zurücksetzen** bei diesem Eintrag macht die Änderungen des Laufs an Karten, Beziehungen, Schlagwörtern, Stakeholdern, Risiken, Entscheidungen und noch offenen Aufgaben rückgängig.
+Alles, was ein Lauf geändert hat, ist als ein Eintrag im [Audit-Protokoll](audit-log.md) zusammengefasst und nach der Regel benannt. Jede Zeile in der Aktivität verlinkt darauf. **Zurücknehmen** bei diesem Eintrag macht die Änderungen des Laufs an Karten, Beziehungen, Schlagwörtern, Stakeholdern, Risiken, Entscheidungen und noch offenen Aufgaben rückgängig.
 
 Im Reiter **Verlauf** einer Karte wird eine Änderung, die eine Regel vorgenommen hat, als **Automatisierung: _Name der Regel_** angezeigt.
 
@@ -269,7 +269,7 @@ Eine Änderung durch eine Regel ist eine normale Änderung an der Karte:
 - der Wert der Datenqualität wird aktualisiert
 - die Personen, die der Karte folgen, werden benachrichtigt, wie bei jeder anderen Änderung
 - eine Karte, die jemand geöffnet hat, wird aktualisiert und zeigt an, dass die Änderung durch eine Automatisierung erfolgte
-- eine genehmigte Karte wird **fehlerhaft**, wie nach jeder Bearbeitung
+- eine genehmigte Karte wird **Fehlerhaft**, wie nach jeder Bearbeitung
 
 ## Was eine Regel nicht kann
 

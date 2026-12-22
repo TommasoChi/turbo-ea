@@ -294,6 +294,7 @@
   "problems.condition_value_not_list": "Una condizione richiede un elenco di valori.",
   "problems.condition_value_not_number": "Una condizione richiede un numero.",
   "problems.cron_invalid": "La pianificazione non è valida.",
+  "problems.survey_schedule_too_often": "Una regola che invia un sondaggio può essere eseguita al massimo una volta al giorno.",
   "problems.group_members_not_list": "Un gruppo di condizioni non è scritto correttamente.",
   "problems.group_mode_invalid": "Un gruppo deve soddisfare tutte le sue condizioni o almeno una.",
   "problems.group_not_object": "Un gruppo di condizioni non è scritto correttamente.",
