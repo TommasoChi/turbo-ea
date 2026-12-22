@@ -13,7 +13,7 @@
 
 Self-hosted Enterprise Architecture Management platform that creates a **digital twin of your IT landscape**. Inspired by LeanIX, with a fully admin-configurable metamodel — card types, fields, subtypes, and relations are all data, not code.
 
-> **Docker runtime note:** The bundled Docker stack uses custom non-root images for all services and defaults to running as uid:gid `1000:1000`, including PostgreSQL, edge nginx, and the MCP server. The optional Ollama container is upstream's own image and runs as upstream ships it, with capabilities dropped and no host port.
+> **Docker runtime note:** The bundled Docker stack uses custom non-root images for Turbo EA services and defaults to running as uid:gid `1000:1000`, including PostgreSQL, edge nginx, and the MCP server. The optional Ollama container is upstream's own image and runs as upstream ships it, with capabilities dropped and no host port.
 
 
 ## Features
@@ -64,148 +64,118 @@ New to Turbo EA? Start with the [beginner's guide](docs/beginners-guide/index.md
 
 ## Quick Start
 
-The recommended way to deploy Turbo EA. The bundled `docker-compose.yml` stack starts PostgreSQL, the backend, the frontend, and the public edge nginx, and it can terminate HTTPS directly when you provide certificate files.
+**Deploy only a published stable [release](https://github.com/TommasoChi/turbo-ea/releases).** Choose an exact `vX.Y.Z` release with a successful [image publication](.github/workflows/docker-publish.yml). Check that its `VERSION` file contains `X.Y.Z`. Use the same release for the deployment files, all Turbo EA images and the Helm chart. Branch builds, commit tags, prereleases, `latest` and moving major/minor tags are excluded.
 
-### Prerequisites
+| Where | Value for that release |
+|---|---|
+| Git tag and raw file URLs | `vX.Y.Z` |
+| Compose `.env` and GHCR image tags | `TURBO_EA_TAG=X.Y.Z` (omit the leading `v`) |
+| Helm chart | `--version X.Y.Z` with no image tag overrides |
 
-- [Docker](https://docs.docker.com/get-docker/) (v20.10+)
-- [Docker Compose](https://docs.docker.com/compose/install/) (v2.0+)
+[Test thresholds and E2E inventory](#automated-tests-and-minimum-thresholds) · [Environment variables](#environment-variables) · [Upgrades](#updating)
 
-### 1. Create a deployment directory and fetch the compose file
+The deployment examples use Bash, Docker with Compose v2 or newer, curl and cosign 2.6 or newer. Use a separate deployment directory. For an existing installation, start with [Updating](#updating). For isolated development, use [Development from source](#development-from-source).
+
+### 1. Download the files for the release
+
+Run this in a fresh Bash session. Enter the published tag when prompted. Keep the same shell for the remaining steps.
 
 ```bash
-mkdir turbo-ea && cd turbo-ea
-curl -O https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/docker-compose.yml
-curl -O https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/.env.example
+set -euo pipefail
+umask 077
+read -r -p 'Published release tag (vX.Y.Z): ' release
+[[ "$release" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+version=${release#v}
+base="https://raw.githubusercontent.com/TommasoChi/turbo-ea/$release"
+[[ "$(curl -fsSL "$base/VERSION" | tr -d '\r')" == "$version" ]] || exit 1
+mkdir turbo-ea-deploy
+cd turbo-ea-deploy
+curl -fsSLo docker-compose.yml "$base/docker-compose.yml"
+curl -fsSLo .env.example "$base/.env.example"
+sed '/^TURBO_EA_TAG=/d' .env.example > .env
+printf '\nTURBO_EA_TAG=%s\n' "$version" >> .env
 ```
 
-### 2. Create your environment file
+### 2. Configure the instance
 
-```bash
-cp .env.example .env
-```
+Edit `.env` before starting anything. Replace both example credentials. Generate an independent `POSTGRES_PASSWORD` and a long random `SECRET_KEY` (for example with `python3 -c "import secrets; print(secrets.token_urlsafe(64))"`). Keep these values private and stable across upgrades. Set the public URL and matching origins for your deployment. See [Environment Variables](#environment-variables).
 
-Edit `.env` and configure:
-
-```dotenv
-# PostgreSQL credentials
-POSTGRES_PASSWORD=<choose-a-strong-password>
-
-# JWT signing key — generate one with:
-#   python3 -c "import secrets; print(secrets.token_urlsafe(64))"
-SECRET_KEY=<your-generated-secret>
-
-# Port the app will be available on over HTTP (default: 8920)
-HOST_PORT=8920
-```
-
-For direct HTTPS from the bundled docker stack, also set:
-
-> The Turbo EA compose file does **not** include a certbot container. You must provide the certificate and private key yourself, either by placing them in a local `./certs` directory or by pointing `TLS_CERTS_DIR` at a sibling certbot / letsencrypt folder that another process manages.
+Example for direct HTTPS with an operator-provided certificate and private key in `./certs`:
 
 ```dotenv
 HOST_PORT=80
 TLS_HOST_PORT=443
-TURBO_EA_PUBLIC_URL=https://ea.yourdomain.com
-ALLOWED_ORIGINS=https://ea.yourdomain.com
+TURBO_EA_PUBLIC_URL=https://ea.example.com
+ALLOWED_ORIGINS=https://ea.example.com
+MCP_PUBLIC_URL=https://ea.example.com/mcp
 TURBO_EA_TLS_ENABLED=true
-
-# If you use a companion certbot repo or sibling letsencrypt folder:
-TLS_CERTS_DIR=../certbot/certs
+TLS_CERTS_DIR=./certs
 TURBO_EA_TLS_CERT_FILE=cert.pem
 TURBO_EA_TLS_KEY_FILE=key.pem
 ```
 
-### 3. Start the app
+Compose starts PostgreSQL, the backend, frontend and edge nginx. For an [external database](#use-an-existing-postgresql-server), adapt the deployment file before the next step. Set `COMPOSE_PROFILES=mcp` to add just the MCP server. The separate `ai` profile adds Ollama. With no profiles both are off. Keep the same profiles for verification, pull and startup.
+
+### 3. Verify and start the release
+
+Run these checks in the deployment directory. A shell variable can override the value in `.env`. Stop if any Turbo EA image has a different version or the signature check fails.
 
 ```bash
+unset TURBO_EA_TAG
+docker compose config --quiet
+images=$(docker compose config --images)
+printf '%s\n' "$images"
+[[ "$images" == *"ghcr.io/tommasochi/turbo-ea/backend:$version"* ]] || exit 1
+while IFS= read -r image; do
+  case "$image" in
+    ghcr.io/tommasochi/turbo-ea/*)
+      [[ "${image##*:}" == "$version" ]] || exit 1
+      cosign verify \
+        --certificate-identity "https://github.com/TommasoChi/turbo-ea/.github/workflows/docker-publish.yml@refs/tags/$release" \
+        --certificate-oidc-issuer https://token.actions.githubusercontent.com "$image"
+      ;;
+    ollama/ollama:*) ;; # separate third-party image pinned by the release
+    *) exit 1 ;;
+  esac
+done <<< "$images"
 docker compose pull
-docker compose up -d
+docker compose up -d --no-build
+docker compose ps
 ```
 
-This uses the single `docker-compose.yml` stack, which includes PostgreSQL and the public nginx edge. Data is persisted in the `postgres_data` Docker volume.
-
-That's it. Open **http://localhost:8920** in your browser, or `https://your-domain` if you enabled direct TLS. When TLS is enabled, the bundled nginx serves both HTTP and HTTPS and redirects HTTP traffic to HTTPS automatically.
-
-The **first user to register** automatically gets the **admin** role.
-
-The production stack supports optional profiles:
-
-| Profile | Command flag | What it adds |
-|---------|-------------|-------------|
-| `ai` | `--profile ai` | Bundled Ollama container for AI description suggestions |
-| `mcp` | `--profile mcp` | MCP server for AI tool integration (Claude Desktop, Cursor, etc.) |
-
-Example combining everything:
-
-```bash
-docker compose --profile ai --profile mcp pull
-docker compose --profile ai --profile mcp up -d
-```
+Check service health and open the configured public URL. Restrict access during initial setup. With local registration, the first registered user becomes administrator. The database and application files live in separate volumes (`postgres_data` and `backend_data`).
 
 ### Run from pre-built images (GHCR)
 
-Every push to `main` and every `v*.*.*` tag automatically publishes multi-arch (`amd64` + `arm64`) images to the [GitHub Container Registry](https://ghcr.io):
-
-- `ghcr.io/tommasochi/turbo-ea/db`
-- `ghcr.io/tommasochi/turbo-ea/backend`
-- `ghcr.io/tommasochi/turbo-ea/frontend`
-- `ghcr.io/tommasochi/turbo-ea/nginx`
-- `ghcr.io/tommasochi/turbo-ea/mcp-server`
-- `ghcr.io/tommasochi/turbo-ea/charts/turbo-ea` *(the Helm chart, as an OCI artifact — published on release tags only)*
-
-The root compose file is production-only and pulls published images from GHCR:
-
-```bash
-docker compose pull
-docker compose up -d
-```
-
-Pin a specific version with `TURBO_EA_TAG` (defaults to `latest`):
-
-```bash
-TURBO_EA_TAG=<X.Y.Z> docker compose up -d
-```
+The [Docker workflow](.github/workflows/docker-publish.yml) publishes multi-architecture images for `db`, `backend`, `frontend`, `nginx` and `mcp-server` under `ghcr.io/tommasochi/turbo-ea/`. The release procedure above checks the tag and signing workflow on the active services. This is an operator policy. The shipped Compose file still falls back to `latest` if the pin is missing. A successful build on `main` alone does not qualify as a release.
 
 ### Kubernetes (Helm)
 
-For EKS, AKS, GKE or any conformant cluster, the published Helm chart installs the same images in one command against a PostgreSQL server you provide (a managed database is the recommended setup):
+Set `version` to the same validated release number without the leading `v` as in [step 1](#1-download-the-files-for-the-release). Wait for the matching [Helm publication](.github/workflows/helm-publish.yml). Use an external PostgreSQL instance. Set `publicUrl`, `postgresql.host` and `existingSecret` in your private values file. Remove any component-specific tag and global `image.tag` overrides so the chart selects the release images.
 
 ```bash
-helm install turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
-  --version <X.Y.Z> --namespace turbo-ea --create-namespace \
-  --set publicUrl=https://ea.example.com \
-  --set postgresql.host=postgres.example.internal \
-  --set postgresql.password='…' \
-  --set secretKey="$(openssl rand -base64 48)"
+helm upgrade --install turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
+  --version "$version" --namespace turbo-ea --create-namespace \
+  --values values.production.yaml --wait
 ```
 
-The chart version is the Turbo EA version. Cloud-specific starting points (ALB, App Routing, GCE Ingress, storage classes, managed-database notes) live in [`charts/turbo-ea/examples/`](charts/turbo-ea/examples/), and the full guide — including the AWS, Azure and GCP walkthroughs — is at [docs/admin/kubernetes.md](docs/admin/kubernetes.md).
+See the [chart examples](charts/turbo-ea/examples/) and [Kubernetes guide](docs/admin/kubernetes.md) for secret keys, ingress and storage.
 
 ### Managed container services (no Kubernetes)
 
-Azure Container Apps, Google Cloud Run and AWS ECS Fargate can run the same images as one container group — the edge nginx, frontend, backend and optional MCP server as sidecars sharing `localhost` — against a managed PostgreSQL. Ready-to-edit templates live under [`deploy/`](deploy/) (Bicep, a Cloud Run service manifest, CloudFormation) and the walkthroughs, including what each platform can and cannot do, are at [docs/admin/managed-containers.md](docs/admin/managed-containers.md).
+Azure Container Apps, Google Cloud Run and AWS ECS Fargate can run the same images as one container group — the edge nginx, frontend, backend and optional MCP server as sidecars sharing `localhost` — against a managed PostgreSQL. Pin the exact release version in Azure `imageTag`, ECS `ImageTag` or every Cloud Run image reference. Ready-to-edit templates live under [`deploy/`](deploy/) (Bicep, a Cloud Run service manifest, CloudFormation) and the walkthroughs, including what each platform can and cannot do, are at [docs/admin/managed-containers.md](docs/admin/managed-containers.md).
 
 ### Terraform
 
-Every deployment above also exists as a Terraform root module under [`deploy/terraform/`](deploy/terraform/): `ecs-fargate`, `azure-container-apps` and `cloud-run` build the same container group as the templates and create the managed PostgreSQL by default (with a bring-your-own switch), and `kubernetes` installs the Helm chart through `helm_release`. Networks are inputs, never created; the release is an explicit `image_tag`. Mock-provider tests, `terraform validate` and `tflint` run in CI. Guide: [Terraform](docs/admin/terraform.md).
+Every deployment above also exists as a Terraform root module under [`deploy/terraform/`](deploy/terraform/): `ecs-fargate`, `azure-container-apps` and `cloud-run` build the same container group as the templates and create the managed PostgreSQL by default (with a bring-your-own switch), and `kubernetes` installs the Helm chart through `helm_release`. Networks are inputs, never created; use `chart_version` for Kubernetes and `image_tag` for the other modules, both with the exact release number. Mock-provider tests, `terraform validate` and `tflint` run in CI. Guide: [Terraform](docs/admin/terraform.md).
 
 ### Verifying images
 
-Every published image is signed with [cosign](https://github.com/sigstore/cosign) using GitHub's keyless OIDC flow — no shared signing key, the certificate is bound to the publish workflow identity. Verification before pulling into production is one command, with **cosign 2.6 or newer (or any 3.x)**:
-
-```bash
-cosign verify \
-  --certificate-identity-regexp 'https://github.com/TommasoChi/turbo-ea/.+' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  ghcr.io/tommasochi/turbo-ea/backend:<version>
-```
-
-The same command works for `db`, `frontend`, `nginx`, `mcp-server` and the Helm chart (`ghcr.io/tommasochi/turbo-ea/charts/turbo-ea:<version>`). Releases since 1.37.0 store the signature as a Sigstore bundle, which cosign 2.5 and older cannot see (they report `no signatures found`); every publish verifies its own signature with cosign 2.6 before it goes green. A buildkit-generated SPDX SBOM is attached to each image as an OCI referrer; pull it with `docker buildx imagetools inspect --format '{{ json .SBOM }}' <image>:<tag>`. See [`docs/admin/supply-chain.md`](docs/admin/supply-chain.md) for details.
+[Step 3](#3-verify-and-start-the-release) checks each selected Turbo EA image with cosign against the exact release tag and the Docker publication workflow. For the OCI chart, verify `ghcr.io/tommasochi/turbo-ea/charts/turbo-ea:$version` using the same issuer and the identity ending in `helm-publish.yml@refs/tags/$release`. See [supply chain verification](docs/admin/supply-chain.md) for signing and SBOM details.
 
 ### Development from source
 
-Set development credentials in this checkout's `.env`. The [development launcher](dev/README.md) assigns a separate project, images, database and loopback ports to each checkout. Use Python 3.9+ and Docker Compose 2.24.4+.
+Source builds are for isolated development only. Set development credentials in this checkout's `.env`. The [development launcher](dev/README.md) assigns a separate project, images, database and loopback ports to each checkout. Use Python 3.9+ and Docker Compose 2.24.4+.
 
 ```bash
 python dev/compose.py up
@@ -238,13 +208,7 @@ If you already run a managed or shared PostgreSQL instance, you can skip the bun
    POSTGRES_PASSWORD=your-password
    ```
 
-3. Start everything except the bundled database:
-
-   ```bash
-   docker compose up -d backend frontend nginx
-   ```
-
-   (Add `mcp-server` / `ollama` to the list, or use `--profile mcp --profile ai`, as needed.)
+3. In the deployment copy of `docker-compose.yml`, remove the bundled `db` service and the backend's `depends_on.db` entry (remove the empty `depends_on` block too). Setting `POSTGRES_HOST` alone leaves that dependency active. Confirm that PostgreSQL is reachable from the backend, then follow [step 3](#3-verify-and-start-the-release). Use the external database's backup procedure.
 
 The backend can reach external hosts via the host's network. If your PostgreSQL is in another container on the same Docker host, attach it to the same network or use `host.docker.internal`.
 
@@ -296,17 +260,14 @@ The dev server starts at `http://localhost:5173` and proxies `/api` requests to 
 
 ### Linting & Testing
 
-```bash
-# Backend
-cd backend
-ruff check .          # Lint
-ruff format .         # Auto-format
-pytest                # Run tests
+From the repository root, with the corresponding development dependencies installed, run the checks relevant to the change, one at a time. The backend launcher uses a disposable database. See [SETUP.md](SETUP.md) for Windows and the [test matrix](#automated-tests-and-minimum-thresholds) for CI.
 
-# Frontend
-cd frontend
-npm run lint          # ESLint
-npm run build         # TypeScript check + production build
+```bash
+(cd backend && ruff format --check . && ruff check .)
+bash scripts/test.sh tests/services/test_data_quality.py
+(cd frontend && npm run lint && npm run lint:biome && npm run build)
+(cd frontend && npm run test:run -- src/features/admin/metamodel/DataQualityPanel.test.tsx)
+(cd mcp-server && python -m pytest -q tests/test_config.py)
 ```
 
 ### Code quality checks
@@ -399,6 +360,71 @@ SonarQube Cloud analyses `main` after every merge. It is informational: it does 
 
 Coverage is not measured here, because CI already checks it. A false positive gets a bare `NOSONAR` on its line and a `Sonar Sxxxx: <reason>` comment above it. In the `Dockerfile`, `# NOSONAR` goes on its own line above the instruction.
 
+### Automated tests and minimum thresholds
+
+[CI](.github/workflows/ci.yml) evaluates pull requests and pushes to `main`. Path filters select affected jobs. On a PR, [cached verdicts](scripts/ci/verdicts.py) can reuse a previous pass when the job inputs are unchanged. A skipped job is not a fresh test run. Required tests must pass. Coverage and mutation scores are separate checks.
+
+The filters include `backend/**`, `frontend/**`, `mcp-server/**` and their supporting files. For example, English UI strings trigger backend tests too. Changes to `.github/workflows/**` or `scripts/ci/**` select all three areas. The backend migration rollback check runs on backend changes and reports separately as informational.
+
+| Area | What runs | When | Minimum |
+|---|---|---|---|
+| Backend unit | pytest on `tests/core` and `tests/services` | Backend, mutation tooling or image inputs | All selected tests pass. No separate unit-only coverage floor. |
+| Backend integration | Full pytest suite, including `tests/api`, with PostgreSQL 16 in four shards | Backend inputs | [93% combined coverage](backend/pyproject.toml) across the suite and 80% of changed lines on PRs. |
+| Frontend unit and component integration | Vitest and Testing Library in three shards | Frontend inputs. PRs run [related tests](frontend/scripts/pr-test-scope.mjs) plus source scans when safe. Shared setup, locale or configuration changes can force a full run. Selected pushes to `main` run the full suite. | Full [Vitest](frontend/vitest.config.ts) runs require 88% lines, 87% statements, 82% branches and 85% functions. PRs require 80% of changed lines even on a related run. |
+| Frontend race probe | Run the selected Vitest checks under altered timing to expose missing waits | PRs with frontend inputs only | All selected checks pass. |
+| Frontend browser integration | Playwright in Chromium against the seeded test backend | PRs and pushes to `main` matching the E2E filter below | All selected tests pass. A full frontend run with successful E2E requires [88.2% merged line coverage](frontend/package.json) from Vitest and Chromium. |
+| MCP unit and integration | One pytest job for tools, protocol and API client tests | MCP inputs | [88% coverage](mcp-server/pyproject.toml) and 80% of changed lines on PRs. There is no separate MCP integration percentage. |
+
+#### Mutation tests
+
+Mutation testing changes small pieces of code to check whether the tests notice. The [shared scoring script](scripts/mutation/gate.py) calculates `killed / (killed + survived)`. An uncovered mutant counts as a survivor. A timed-out job gives no passing verdict.
+
+| Area | Engine | PR, changed lines | Nightly, whole suite |
+|---|---|---:|---:|
+| Backend | mutmut | 60% | 76% |
+| Frontend | StrykerJS | 60% | 59% |
+| MCP | mutmut | 60% | 97% |
+
+- **Pull requests** run the relevant suite when its area changes. Changes to `scripts/mutation/**` can trigger all three. The 60% floor applies from 10 scored mutants per suite. Below 10, review survivors in the Test Plan. Files with [individual floors](scripts/mutation/floors.toml) must meet those floors even for a single scored mutant. Pending mutants fail the PR check.
+- **[Mutation nightly](.github/workflows/mutation-nightly.yml)** runs on `main` Sunday through Thursday at **17:13 UTC**, with manual dispatch available. Each shard has a 280-minute default budget. Results accumulate across runs. A suite or module floor applies once its scope is complete. A PR editing the nightly workflow itself triggers a 15-minute budget per shard.
+- A push to `main` does not start the three PR mutation jobs. See the [mutation guide](scripts/mutation/README.md) for local runs and reports.
+
+#### Browser tests by feature
+
+The **2.251.0** inventory contains **305 Chromium cases in 44 spec files**. Each parameter or theme variant counts once. The two authentication setup cases and the optional legacy case enabled by `E2E_PML_LEGACY_ID` are excluded. This is a count of collected cases, independent of the last CI result.
+
+| Feature | Cases | [Spec files](frontend/e2e/) without `.spec.ts` |
+|---|---:|---|
+| Card approval and mandatory roles | 17 | `approval-actions` (11), `approval-requirements` (4), `required-stakeholder-roles` (2) |
+| ArchiMate Studio | 27 | `archimate-editor` (11), `archimate-metamodel-shapes` (13), `archimate-sync` (3) |
+| Automations | 12 | `automations-notify` (5), `automations-rules` (6), `automations-run` (1) |
+| Process modelling | 9 | `bpmn-modeler` (2), `process-revisions` (7) |
+| Calculated fields | 8 | `calculations-fill-when-empty` |
+| Cost and licensing reports | 5 | `cost-report` (1), `cost-report-refresh` (1), `licensing-report` (3) |
+| Dashboards | 12 | `dashboard-sync` |
+| Dependency view | 14 | `dependency-view` |
+| Draw.io diagrams | 18 | `diagram-archimate` (6), `diagram-draft` (3), `diagram-editor` (5), `diagram-pages` (3), `diagram-versions` (1) |
+| Architecture delivery | 4 | `ea-delivery-copy` |
+| Extensions | 4 | `extension-store-state` |
+| File preview | 28 | `file-preview` |
+| Grid tooltips | 10 | `grid-hover-title` |
+| Initiative card | 20 | `initiative-card-page` |
+| Inventory and workspace transfers | 9 | `inventory-transfer` (6), `workspace-transfer` (3) |
+| Login, viewer access and visibility | 5 | `login` (1), `viewer-access` (3), `visibility-cones` (1) |
+| Metamodel graph | 1 | `metamodel-graph` |
+| Navigation | 4 | `navigation-hierarchy` |
+| Financials | 11 | `pml-financials` |
+| PPM build costs and budget | 33 | `ppm-build-cost` (19), `ppm-plan-budget` (14) |
+| PPM planning and portfolio | 27 | `ppm-gantt` (8), `ppm-overview` (16), `ppm-portfolio-dates` (3) |
+| PPM risk permissions | 11 | `ppm-risk-access` |
+| Print | 3 | `report-print` |
+| Shared appearance | 12 | `shared-appearance` |
+| Surveys | 1 | `survey-costs-licenses` |
+
+CI runs the full browser suite for `frontend/**`, `scripts/e2e/**`, `Dockerfile`, `.github/workflows/**` and `scripts/ci/**` changes. A backend-only change does not by itself select E2E. Chromium runs serially with one worker and zero retries. CI can reuse a PR verdict only when the coverage job does not need fresh browser results.
+
+Locally, use the [isolated E2E runner](scripts/e2e/README.md) with synthetic data. Select the affected specs, for example `bash scripts/e2e/docker-e2e.sh all e2e/approval-requirements.spec.ts`. On an already running isolated stack, `bash scripts/e2e/docker-e2e.sh test --list` collects cases without executing them. `make e2e` selects the whole suite. The default `make e2e-stack` selects five PPM files (80 cases).
+
 ---
 
 ## Architecture
@@ -429,43 +455,158 @@ Coverage is not measured here, because CI already checks it. A false positive ge
 
 ## Environment Variables
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `POSTGRES_HOST` | `db` | PostgreSQL hostname |
-| `POSTGRES_PORT` | `5432` | PostgreSQL port |
-| `POSTGRES_DB` | `turboea` | Database name |
-| `POSTGRES_USER` | `turboea` | Database user |
-| `POSTGRES_PASSWORD` | *(required)* | Database password |
-| `SECRET_KEY` | *(required)* | HMAC key for JWT signing |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | JWT token lifetime (24h default) |
-| `HOST_PORT` | `8920` | Public HTTP port exposed on the host by the bundled edge nginx. Set `80` for direct HTTPS deployments with redirect support. |
-| `TLS_HOST_PORT` | `9443` | Public HTTPS port exposed on the host when direct TLS is enabled. Set `443` for standard HTTPS deployments. |
-| `ALLOWED_ORIGINS` | `http://localhost:8920` | CORS allowed origins (comma-separated) |
-| `TURBO_EA_TLS_ENABLED` | `false` | Enable direct TLS termination in the bundled edge nginx. Turbo EA does not bundle certbot; you must provide certificate files yourself. |
-| `TLS_CERTS_DIR` | `./certs` | Host path mounted read-only at `/certs` inside the nginx container. Point this at your own certbot / letsencrypt output directory if another process manages renewal. |
-| `TURBO_EA_TLS_CERT_FILE` | `cert.pem` | Certificate filename inside `TLS_CERTS_DIR` |
-| `TURBO_EA_TLS_KEY_FILE` | `key.pem` | Private-key filename inside `TLS_CERTS_DIR` |
-| `RESET_DB` | `false` | Drop all tables and re-seed on startup |
-| `ENVIRONMENT` | `production` | Runtime environment (`development` enables API docs) |
-| `SMTP_HOST` | *(empty)* | SMTP server hostname (optional) |
-| `SMTP_PORT` | `587` | SMTP server port |
-| `SMTP_USER` | *(empty)* | SMTP username |
-| `SMTP_PASSWORD` | *(empty)* | SMTP password |
-| `SMTP_FROM` | `noreply@turboea.local` | Sender email address |
-| `SMTP_TLS` | `true` | Use TLS for SMTP |
-| `AI_PROVIDER_URL` | *(empty)* | Ollama-compatible LLM provider URL |
-| `AI_MODEL` | *(empty)* | LLM model name (e.g., `gemma3:4b`) |
-| `AI_SEARCH_PROVIDER` | `duckduckgo` | Web search provider: `duckduckgo`, `google`, or `searxng` |
-| `AI_SEARCH_URL` | *(empty)* | Search provider URL (SearXNG URL or `API_KEY:CX` for Google) |
-| `AI_AUTO_CONFIGURE` | `false` | Auto-enable AI on startup if provider is reachable |
-| `LANGUAGE_CATALOGUE_URL` | *(empty)* | `index.json` of a community language library listed in Custom Languages; empty switches it off |
-| `OLLAMA_MEMORY_LIMIT` | `4G` | Memory limit for bundled Ollama container |
-| `MCP_PUBLIC_URL` | `http://localhost:8920/mcp` (docker compose; code default `http://localhost:8001`) | (MCP server) Public URL for OAuth metadata |
-| `TURBO_EA_PUBLIC_URL` | `http://localhost:8920` | Public-facing Turbo EA URL (also drives bundled nginx hostname/proto, and is the base of links MCP tools return; unset, the MCP server uses the origin of `MCP_PUBLIC_URL`) |
-| `NGINX_BACKEND_UPSTREAM` | `http://backend:8000` | Edge nginx: address of the backend. Override with a fully-qualified Service name on Kubernetes, where nginx's resolver ignores DNS search domains (the Helm chart sets all three) |
-| `NGINX_FRONTEND_UPSTREAM` | `http://frontend:8080` | Edge nginx: address of the frontend |
-| `NGINX_MCP_UPSTREAM` | `http://mcp-server:8001` | Edge nginx: address of the MCP server |
-| `NGINX_HTTP_PORT` | `8080` | Edge nginx: port its HTTP server listens on. Only a sidecar layout where the frontend image already owns 8080 changes it (the managed-container templates use 8920) |
+Use the settings for the release you deploy. The **Compose** tables show the fallback in [docker-compose.yml](docker-compose.yml) when no value is supplied. The [example file](.env.example) sets some values explicitly, including ports 80/443 and URLs on `http://localhost`. Shell exports can take precedence. Check resolved images with `docker compose config --images` and avoid sharing full configuration output, which can include secrets.
+
+**Where to set a variable.** Compose substitutes the names it references. Putting a service-only name in `.env` has no effect unless the service receives it. For example, to disable MCP writes add this to a private `docker-compose.override.yml` alongside the release file, and use both files on every deployment:
+
+```yaml
+services:
+  mcp-server:
+    environment:
+      MCP_WRITES_ENABLED: "false"
+```
+
+For Helm, use the [chart values](charts/turbo-ea/values.yaml) and the matching `backend.extraEnv`, `mcp.extraEnv` or `nginx.extraEnv` for additional inputs. The chart sets `HOME=/tmp` and `PYTHONDONTWRITEBYTECODE=1` for the Python containers.
+
+[Compose and database](#compose-and-database) · [Edge](#edge-and-tls) · [Authentication](#authentication-and-sessions) · [Email](#email) · [Extensions](#extensions-and-catalogues) · [AI](#ai-and-search) · [MCP](#mcp-server) · [Development and tests](#development-and-tests)
+
+### Compose and database
+
+| Compose variable | Default | Purpose |
+|---|---|---|
+| `TURBO_EA_TAG` | `latest` | **Replace before deployment** with the exact stable release number, without `v`. |
+| `COMPOSE_PROFILES` | empty | Compose profile list. Use `mcp`, `ai`, or `ai,mcp` if needed. |
+| `APP_UID`, `APP_GID` | `1000`, `1000` | Runtime user and group of the Turbo EA images. Match volume ownership. |
+| `BACKEND_MEMORY_LIMIT`, `FRONTEND_MEMORY_LIMIT` | `2G`, `256M` | Container memory limits. |
+| `MCP_MEMORY_LIMIT`, `OLLAMA_MEMORY_LIMIT` | `768M`, `4G` | Optional service memory limits. |
+| `ENVIRONMENT` | `production` | Backend mode. Running Python directly defaults to `development` with Swagger at `/api/docs`. |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | `db`, `5432` | Database address as seen by the backend. The standalone backend defaults to `localhost`. |
+| `POSTGRES_DB`, `POSTGRES_USER` | both `turboea` | Database and login role. |
+| `POSTGRES_PASSWORD` | required | Database credential. Changing the environment alone does not rotate a password in an existing volume. |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `20`, `10` | Persistent and extra database connections per process. Allow for both when sizing PostgreSQL. |
+| `DB_POOL_TIMEOUT` | `30` | Seconds to wait for a connection. |
+| `RESET_DB` | `false` | Destructive reset. Keep false on any persistent installation. |
+| `SEED_DEMO`, `SEED_BPM`, `SEED_PPM` | all `false` | Demo data and BPM/PPM sample content for disposable databases only. |
+
+Backend only: `MUTATION_BATCH_RETENTION_DAYS` (15, minimum 1) controls mutation history retention. `SEED_SECURITY` (false) is a test seed. The bundled database fixes `PGDATA` to `/var/lib/postgresql/data`.
+
+### Edge and TLS
+
+| Compose variable | Default | Purpose |
+|---|---|---|
+| `HOST_PORT`, `TLS_HOST_PORT` | `8920`, `9443` | Host ports mapped to 8080 and 8443. The example uses 80 and 443. |
+| `TURBO_EA_PUBLIC_URL` | `http://localhost:8920` at the edge | Browser-facing origin. MCP can also derive it from its public URL. Pass it separately to the backend for workspace export metadata. |
+| `ALLOWED_ORIGINS` | `http://localhost:8920` | Comma-separated backend CORS origins, including scheme and any nonstandard port. |
+| `TURBO_EA_EMBED_ALLOWED_ORIGINS` | empty | Additional origins allowed to embed the application. |
+| `TURBO_EA_TLS_ENABLED` | `false` | Terminate HTTPS at the bundled edge and redirect HTTP. |
+| `TLS_CERTS_DIR` | `./certs` | Host directory mounted read-only at `/certs`. Supply and renew your own certificates. |
+| `TURBO_EA_TLS_CERT_FILE`, `TURBO_EA_TLS_KEY_FILE` | `cert.pem`, `key.pem` | Certificate chain and private key filenames in that directory. |
+| `NGINX_ENABLE_IPV6` | `false` | Enable IPv6 listeners where supported. |
+| `NGINX_RESOLVER` | empty | Override automatic DNS resolver selection. |
+| `NGINX_TRUSTED_PROXIES` | empty | Trusted proxy addresses or CIDRs for forwarded client IPs. |
+| `TRUST_PROXY_HEADERS` | `true` | Backend trust in forwarded headers behind the edge. Restrict direct backend access. Standalone Python defaults to false. |
+
+[Edge image](Dockerfile) inputs for custom topologies: `NGINX_BACKEND_UPSTREAM` (`http://backend:8000`), `NGINX_FRONTEND_UPSTREAM` (`http://frontend:8080`), `NGINX_MCP_UPSTREAM` (`http://mcp-server:8001`), `NGINX_HTTP_PORT` (8080), `NGINX_SERVER_NAME` and `NGINX_FORWARDED_PROTO` (derived from the public URL). Compose supplies `NGINX_TLS_HOST_PORT` from `TLS_HOST_PORT`. The entrypoint generates `NGINX_TLS_CERT_PATH`, `NGINX_TLS_KEY_PATH`, `NGINX_EMBED_FRAME_ANCESTORS`, `NGINX_HTTP_SERVER_BLOCK` and `NGINX_HTTPS_SERVER_BLOCK`. Leave these derived settings to the image.
+
+### Authentication and sessions
+
+| Compose variable | Default | Purpose |
+|---|---|---|
+| `SECRET_KEY` | required | Shared secret for backend and MCP. Preserve it securely across upgrades. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | Access token lifetime in minutes. |
+| `MCP_SESSION_IDLE_DAYS`, `MCP_SESSION_MAX_DAYS` | `30`, `180` | Inactivity and absolute session limits. Zero disables only the absolute limit. |
+| `TURBO_EA_PROXY_AUTH_ENABLED` | `false` | Accept identity from an explicitly trusted authentication proxy. |
+| `TURBO_EA_PROXY_AUTH_MODE` | `azure_easyauth` | Choose Azure Easy Auth or generic `header` mode. |
+| `TURBO_EA_PROXY_AUTH_SHARED_SECRET`, `TURBO_EA_PROXY_AUTH_SECRET_HEADER` | empty, `X-Turbo-EA-Proxy-Secret` | Shared proof and its header for a trusted proxy. Required in header mode. |
+| `TURBO_EA_PROXY_AUTH_TRUST_PLATFORM_HEADERS` | `false` | Trust platform-provided identity only when the platform guarantees header isolation. |
+| `TURBO_EA_PROXY_AUTH_EMAIL_HEADER`, `TURBO_EA_PROXY_AUTH_NAME_HEADER`, `TURBO_EA_PROXY_AUTH_SUBJECT_HEADER` | `X-Forwarded-Email`, `X-Forwarded-User`, `X-Forwarded-Subject` | Email, display name and stable subject in header mode. |
+| `TURBO_EA_PROXY_AUTH_VERIFY_ID_TOKEN` | `false` | Require verification of the forwarded ID token. |
+| `TURBO_EA_PROXY_AUTH_ISSUER`, `TURBO_EA_PROXY_AUTH_AUDIENCE`, `TURBO_EA_PROXY_AUTH_JWKS_URI` | empty | Expected issuer, audience and signing key endpoint for ID token validation. |
+| `TURBO_EA_PROXY_AUTH_ALLOWED_DOMAINS`, `TURBO_EA_PROXY_AUTH_ALLOW_ANY_DOMAIN` | empty, `false` | Comma-separated email domain allowlist and explicit unrestricted-domain opt-in. |
+| `TURBO_EA_PROXY_AUTH_BOOTSTRAP_ADMIN_EMAIL` | empty | Designate the first proxy administrator during bootstrap. |
+| `TURBO_EA_PROXY_AUTH_ROLE_CLAIM`, `TURBO_EA_PROXY_AUTH_ROLE_HEADER` | `roles`, `X-Forwarded-Groups` | Directory role claim or proxy group header. |
+| `TURBO_EA_PROXY_AUTH_ROLE_MAP` | empty | Comma-separated `directory-role:application-role` mappings. |
+| `TURBO_EA_PROXY_AUTH_LOGOUT_URL` | empty | Proxy logout target. |
+
+Backend only: `PORTAL_TOKEN_EXPIRE_MINUTES` (480) sets portal token lifetime. `OPS_PUBLIC_KEY` (empty) enables signed control-plane requests when configured. Leave it empty for self-hosting.
+
+### Email
+
+| Compose variable | Default | Purpose |
+|---|---|---|
+| `SMTP_HOST`, `SMTP_PORT` | empty, `587` | Outbound mail server and port. |
+| `SMTP_USER`, `SMTP_PASSWORD` | empty | SMTP login. |
+| `SMTP_FROM`, `SMTP_TLS` | `noreply@turboea.local`, `true` | Sender and TLS setting. |
+
+The template also lists the following **backend-only** settings. Supply them to the backend or configure email under Admin → Settings. Saved settings take precedence.
+
+| Backend variable | Default | Purpose |
+|---|---|---|
+| `EMAIL_METHOD`, `EMAIL_OAUTH_PROVIDER` | `smtp_basic`, `microsoft` | Other transports are `smtp_oauth` and `graph_api`. Google Workspace uses `google` with SMTP OAuth. |
+| `EMAIL_OAUTH_TENANT_ID`, `EMAIL_OAUTH_CLIENT_ID`, `EMAIL_OAUTH_CLIENT_SECRET` | empty | Dedicated email application registration. |
+| `EMAIL_OAUTH_SCOPE`, `EMAIL_OAUTH_TOKEN_ENDPOINT` | empty | Override provider defaults. |
+| `EMAIL_GRAPH_SENDER` | empty | Microsoft Graph mailbox identifier. |
+| `EMAIL_SERVICE_ACCOUNT_JSON` | empty | Private Google Workspace service account JSON. |
+
+### Extensions and catalogues
+
+| Variable | Set in | Default and effect |
+|---|---|---|
+| `EXTENSION_COMMUNITY_URL` | Compose | Empty disables Community. Set the full trusted `index.json` URL to enable browsing, downloads and applicable daily revocation checks independently of the Store. |
+| `EXTENSION_LOCAL_PUBLIC_KEYS` | Compose | Empty adds no operator trust. Register only trusted public keys. Use bare keys for local bundles or `publisher=key` entries for approved publishers. Separate entries with commas or whitespace. Recreate the backend after changes. |
+| `EXTENSION_WRITES_ENABLED` | Backend | `true`. Controls extension write operations through the SDK. |
+| `EXTENSION_MAX_WRITES_PER_BATCH`, `EXTENSION_MAX_BATCHES_PER_MINUTE` | Backend | `500` writes per batch and `60` batches per minute. |
+| `LANGUAGE_CATALOGUE_URL` | Compose | Empty disables the language pack index. Set a full index URL for an approved source. |
+| `I18N_EN_DIR` | Backend | Empty uses the built-in lookup for English locale files. |
+| `CAPABILITY_CATALOGUE_PYPI_URL` | Backend | Capability catalogue metadata endpoint. Defaults to `https://pypi.org/pypi/turbo-ea-capabilities/json`. |
+| `NVD_API_KEY` | Compose | Empty. Forwarded by Compose, currently unused by the application. |
+
+`EXTENSION_STORE_URL` is a fixed empty constant in [backend configuration](backend/app/config.py). A value in `.env` cannot activate the Store. Internal file installation remains available under the [extension trust policy](docs/admin/extensions.md). The signing CLI accepts `TEAX_SIGNING_KEY` separately. `TEAX_PRIVATE_KEY` and `TEAX_PUBLIC_KEY` label the output of key generation. `SIGNING_KEY_FILE` in the [authoring guide](docs/admin/extension-authoring.md) is a shell variable passed to `--key-file`. Keep private signing material out of application containers.
+
+### AI and search
+
+| Compose variable | Default | Purpose |
+|---|---|---|
+| `AI_PROVIDER_URL`, `AI_MODEL` | empty | AI endpoint and model for initial setup. The bundled Ollama endpoint is `http://ollama:11434`. |
+| `AI_AUTO_CONFIGURE` | `false` | Allow initial AI configuration from the environment. |
+| `AI_SEARCH_PROVIDER`, `AI_SEARCH_URL` | `duckduckgo`, empty | Read by configuration. The current bootstrap uses DuckDuckGo and an empty URL. Configure search in the application. |
+| `OLLAMA_KEEP_ALIVE` | `5m` | Model retention in memory for the optional AI profile. The container stores models at `OLLAMA_MODELS=/models`. |
+
+### MCP server
+
+| Compose variable | Default | Purpose |
+|---|---|---|
+| `TURBO_EA_URL` | `http://backend:8000` | Internal API base. Standalone MCP defaults to `http://localhost:8000`. |
+| `MCP_PORT` | `8001` | Listener. Changing this also requires matching the health check and nginx upstream. |
+| `MCP_PUBLIC_URL` | `http://localhost:8920/mcp` | External MCP endpoint for OAuth metadata. Standalone defaults to localhost on the MCP port. |
+| `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` | empty | Additional comma-separated hosts and browser origins beyond the public URLs. |
+| `MCP_OAUTH_ALLOWED_REDIRECT_URIS` | empty | Comma-separated exact redirect URIs for clients without dynamic registration. |
+| `MCP_LOGO_FETCH_ENABLED`, `MCP_LOGO_FETCH_HOSTS` | `true`, built-in list | Remote logo fetching. An empty list selects the [default hosts](mcp-server/turbo_ea_mcp/config.py). Disable the flag to prevent fetching. |
+| `MCP_ALLOW_RELATION_DELETE`, `MCP_ALLOW_EXTENSION_DESTRUCTIVE` | both `false` | Opt into relation deletion or destructive extension operations separately. |
+| `MCP_FILE_CONTENT_ENABLED` | `false` | Opt into reading file contents, subject to normal access checks. |
+| `MCP_MAX_FILE_CHARS_PER_CALL`, `MCP_MAX_FILE_IMAGE_BYTES` | `50000`, `3145728` | Text character limit and image byte limit. |
+| `MCP_MAX_TRANSLATIONS_PER_CALL`, `MCP_MAX_PPM_ROWS_PER_CALL` | `2000`, `200` | Translation and PPM row limits. |
+
+| MCP service only | Default | Purpose |
+|---|---|---|
+| `MCP_WRITES_ENABLED`, `MCP_REQUIRE_DRYRUN_FIRST` | both `true` | Enable writes and require a preview for applicable operations. |
+| `MCP_MAX_CARDS_PER_CALL`, `MCP_MAX_RELATIONS_PER_CALL`, `MCP_MAX_LOGOS_PER_CALL` | `200`, `500`, `50` | Per-call batch limits. |
+| `MCP_BATCH_CONFIRMATION_THRESHOLD` | `20` | MCP confirmation threshold. The backend still enforces its own confirmation rules. |
+| `TURBO_EA_EMAIL`, `TURBO_EA_USERNAME`, `TURBO_EA_PASSWORD` | empty | Stdio login only. Email takes precedence over the username alias. HTTP clients use OAuth. |
+
+See the [MCP guide](docs/admin/mcp.md) for authentication and write controls.
+
+### Development and tests
+
+These are inputs to local tools or test runners. Keep them out of the deployment environment. Use the launchers to generate isolated targets.
+
+| Tool | Variables |
+|---|---|
+| [Development](dev/README.md) | `TURBO_EA_DEV_PORT` selects a port in the development range. The launcher owns `TURBO_EA_DEV_TAG`. `VITE_DRAWIO_URL` (default `/drawio/index.html`) selects the editor and viewer at build time. `VITE_DRAWIO_EMBED_URL` (default `/drawio-embed/index.html`) selects the public viewer. |
+| Backend tests | `TEST_DB_PORT` is assigned by [scripts/test.sh](scripts/test.sh). `TEST_DB_REQUIRED=1` fails if the test database is unavailable. `TEST_POSTGRES_DB` selects the test database. |
+| [Browser tests](scripts/e2e/README.md) | `E2E_HOST_PORT`, `E2E_TLS_PORT` select port preferences. The runner manages `E2E_PROJECT`, `E2E_BASE_URL`, `E2E_PML_DISPOSABLE` and `E2E_IMAGE_PREFIX`. Keep the destination checks enabled. `E2E_PW_IMAGE` and `E2E_CHROMIUM_PATH` choose the runtime. `E2E_COVERAGE` enables coverage and `E2E_PML_LEGACY_ID` selects the optional legacy fixture. |
+| [Manual and screenshots](scripts/docs/docker-docs.sh) | `DOCS_HOST_PORT`, `DOCS_TLS_PORT`, `DOCS_PY_IMAGE`, `DOCS_NODE_IMAGE` control the sandbox. The launcher owns `DOCS_ORIGIN`, `BASE_URL` and `TURBOEA_DOCS_FIXTURE_ORIGIN`. Leave these unset. `SCREENSHOT_EMAIL` and `SCREENSHOT_PASSWORD` override synthetic login credentials. |
+| [Mutation tooling](scripts/mutation/README.md) | `MUTATION_PY_IMAGE`, `MUTATION_PG_IMAGE` select the Python and PostgreSQL images. The runners manage `MUTATION_SANDBOX`, `MUTMUT_VMEM_KB` and `MUTANT_UNDER_TEST`. |
 
 > **API Documentation**: Swagger UI is available at `/api/docs` when running in development mode (`ENVIRONMENT=development`).
 
@@ -479,21 +620,21 @@ Alembic migrations run automatically on startup:
 
 - **Fresh database** — Tables are created and stamped at the latest migration.
 - **Existing database** — Pending migrations are applied automatically.
-- **Reset** — Set `RESET_DB=true` to drop all tables and re-create from scratch.
+- **Persistent deployments** — keep `RESET_DB=false`. Reserve resets and demo seeding for disposable test instances.
 
 ### Backups
 
-The bundled PostgreSQL container stores data in the `postgres_data` Docker volume.
+Back up the database and application files before every upgrade. For a bundled database, run from the deployment directory:
 
 ```bash
-# Backup
-docker compose exec db \
-  pg_dump -U turboea turboea > backup.sql
-
-# Restore
-docker compose exec -T db \
-  psql -U turboea turboea < backup.sql
+set -euo pipefail
+umask 077
+backup="turbo-ea-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup"
+docker compose exec -T db pg_restore --list < "$backup" > /dev/null
 ```
+
+This checks that the archive directory is readable. Validate a restore in a separate database. Include the `backend_data` volume in the same backup window and store the backups securely off-host. See [Operations](docs/admin/operations.md) for recovery.
 
 ---
 
@@ -516,14 +657,10 @@ ALLOWED_ORIGINS=https://ea.yourdomain.com
 
 ### Updating
 
-```bash
-docker compose pull
-docker compose up -d
-```
-
-On Kubernetes: `helm upgrade turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea --version <new>`.
-
-Migrations run automatically on startup, so the database schema is updated as needed.
+1. Read the target [release notes](https://github.com/TommasoChi/turbo-ea/releases). Record the running tag, Compose files, enabled profiles and private configuration. Back up PostgreSQL and `backend_data` together. **Stop if the backup cannot be verified.**
+2. Follow [step 1](#1-download-the-files-for-the-release) in a separate staging directory to validate the new tag and fetch the matching files. Keep `release` and `version` in the same shell. Compare the new template with the current configuration. Preserve credentials, the database target, persistent volumes, profiles and local overrides.
+3. Return to the original deployment directory and install the reviewed Compose file there. In the existing `.env`, change `TURBO_EA_TAG` to the new exact `X.Y.Z`. Keep the existing Compose project name. Repeat [step 3](#3-verify-and-start-the-release) to verify signatures, pull and start that release. Check service health, startup logs, sign-in and the installed version.
+4. For Kubernetes, use the [Helm command](#kubernetes-helm) with the matching chart release and reviewed values instead. For rollback after a migration, restore the matching pre-upgrade data and configuration before starting the previous release. Never reset the database or remove volumes to upgrade.
 
 ---
 
