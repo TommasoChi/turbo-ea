@@ -123,16 +123,15 @@ def _event_visible_to(is_events_admin: bool, message: dict[str, Any], user_id: s
     whose payload holds operator emails. The `GET /events` history read is
     gated by `admin.events`, so the live SSE stream must not be a wider hole:
 
-    - `admin.events` holders get the full stream (they can read the same data
-      via the history endpoint anyway).
-    - Everyone else gets only *user-directed* events — those whose payload
-      carries their own `user_id`. In practice that is `notification.created`
-      (the driver behind the notification bell and badge refresh), which stamps
-      `data.user_id` = recipient. Card / relation / risk / ops events carry no
-      matching `user_id` and are therefore withheld from non-admins.
+    - Only callers with admin.events and scope=all get the full audit stream.
+    - Personal streams use data.user_id to match the recipient of events such
+      as notification.created. On stakeholder.* audit events that field names
+      the assignee, so even a matching ID grants no personal delivery.
     """
     if is_events_admin:
         return True
+    if str(message.get("event")).startswith("stakeholder."):
+        return False
     data = message.get("data")
     if not isinstance(data, dict):
         return False
