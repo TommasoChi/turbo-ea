@@ -676,7 +676,7 @@ class TestCommunityAtBoot:
         assert load_extensions(root).loaded == []
 
 
-@pytest.mark.parametrize("configured", [None, "", "   "])
+@pytest.mark.parametrize("configured", [None, "", "   "], ids=["unset", "empty", "whitespace"])
 def test_external_channels_default_off(monkeypatch, configured):
     import runpy
 
