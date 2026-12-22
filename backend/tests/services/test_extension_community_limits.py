@@ -453,26 +453,23 @@ class TestFieldContributions:
     ):
         import logging
 
-        ext_key = f"{KEY}\nextra"
-        blocked = await create_card_type(
-            db, key="App\r\nType", section_config={"__required": ["subtype"]}
-        )
+        await self._dormant_subtype_requirement(db)
         other = await create_card_type(db, key="ITComponent", label="IT Component")
         mm = {
             "subtypes": [
-                {"card_type": blocked.key, "subtypes": [{"key": "comm_s", "label": "S"}]},
+                {"card_type": "Application", "subtypes": [{"key": "comm_s", "label": "S"}]},
                 {"card_type": "ITComponent", "subtypes": [{"key": "comm_t", "label": "T"}]},
             ]
         }
         logger = "app.services.extensions.field_contributions"
         with caplog.at_level(logging.WARNING, logger=logger):
-            await apply_subtype_contributions(db, ext_key, {"key": ext_key, "metamodel": mm})
+            await apply_subtype_contributions(db, KEY, {"key": KEY, "metamodel": mm})
         await db.refresh(other)
         assert [s["key"] for s in other.subtypes] == ["comm_t"]
         lines = [r.getMessage() for r in caplog.records if r.name == logger]
         assert lines == [
-            f"Extension '{KEY}\\nextra': a first subtype on 'App\\r\\nType' would activate "
-            "a requirement or a data quality weight — skipped"
+            "Skipped the first subtype from a Community pack because it would activate "
+            "a subtype requirement or a data quality weight."
         ]
 
     async def test_a_community_section_takes_the_default_place_not_its_own(self, db, admin):
