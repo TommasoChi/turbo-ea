@@ -35,6 +35,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging_config import log_field
 from app.models.extension import Extension
 from app.services.extensions.bundle import (
     KEY_PATTERN,
@@ -229,13 +230,13 @@ async def uninstall(
     if KEY_PATTERN.match(key) and ext_dir.startswith(root + os.sep):
         shutil.rmtree(ext_dir, ignore_errors=True)
     else:
-        logger.error("Refusing to remove suspicious extension directory for key %r", key)
+        logger.error("Refusing to remove suspicious extension directory for key %r", log_field(key))
     row.status = "removed"
     row.enabled = False
     await db.flush()
     logger.info(
         "Uninstalled extension %s (files removed, %d metamodel entries hidden, data retained)",
-        key,
+        log_field(key),
         hidden,
     )
     return row

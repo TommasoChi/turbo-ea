@@ -142,7 +142,7 @@ class TestApply:
         rating = next(f for f in sec["fields"] if f["key"] == "esgRating")
         assert rating["label"] == "ESG Score"
 
-    async def test_conflicting_field_key_is_skipped(self, db):
+    async def test_conflicting_field_key_is_skipped(self, db, caplog):
         ct = await create_card_type(
             db,
             key="Application",
@@ -156,30 +156,64 @@ class TestApply:
         )
         n = await apply_field_contributions(db, EXT, manifest_with([contribution()]))
         assert n == 1  # only esgAudited landed
+        assert (
+            "Extension esg-pack: field 'esgRating' already exists on Application outside the "
+            "extension — skipped (never hijack an existing field)"
+        ) in caplog.messages
         core = section_named(ct, "Core")
         assert core["fields"][0]["label"] == "Theirs"  # never hijacked
         sec = section_named(ct, "ESG Metrics")
         assert [f["key"] for f in sec["fields"]] == ["esgAudited"]
 
-    async def test_missing_card_type_is_skipped(self, db):
+    async def test_missing_card_type_is_skipped(self, db, caplog):
         n = await apply_field_contributions(
-            db, EXT, manifest_with([contribution(card_type="Nope")])
+            db, "esg\r\npack", manifest_with([contribution(card_type="Nope")])
         )
         assert n == 0
+        assert (
+            r"Extension esg\r\npack contributes fields to missing card type 'Nope' — skipped"
+        ) in caplog.messages
 
-    async def test_retargeting_cleans_the_old_type(self, db):
+    async def test_retargeting_cleans_the_old_type(self, db, caplog):
         app = await create_card_type(db, key="Application", label="Application")
         itc = await create_card_type(db, key="ITComponent", label="IT Component")
         await apply_field_contributions(db, EXT, manifest_with([contribution()]))
         assert section_named(app, "ESG Metrics") is not None
+        caplog.set_level("INFO", logger="app.services.extensions.field_contributions")
         await apply_field_contributions(
             db, EXT, manifest_with([contribution(card_type="ITComponent")])
         )
+        assert (
+            "Extension esg-pack: removed 2 stale contributed field(s) from retargeted types"
+        ) in caplog.messages
         assert section_named(app, "ESG Metrics") is None
         assert section_named(itc, "ESG Metrics") is not None
 
 
 class TestRemove:
+    async def test_uninstall_logs_invalid_key_on_one_line_and_removes_fields(
+        self, db, tmp_path, caplog
+    ):
+        from app.services.extensions.installer import uninstall
+
+        key = "esg\r\npack"
+        await extension_row(db, key, manifest={})
+        ct = await create_card_type(db, key="Application", label="Application")
+        await apply_field_contributions(db, key, manifest_with([contribution()]))
+        assert section_named(ct, "ESG Metrics") is not None
+
+        caplog.set_level("INFO", logger="app.services.extensions.installer")
+        await uninstall(db, key, extensions_dir=tmp_path)
+        assert section_named(ct, "ESG Metrics") is None
+        assert (
+            r"Refusing to remove suspicious extension directory for key 'esg\\r\\npack'"
+        ) in caplog.messages
+        assert any(
+            msg.startswith(r"Uninstalled extension esg\r\npack (")
+            and "2 metamodel entries hidden" in msg
+            for msg in caplog.messages
+        )
+
     async def test_remove_strips_fields_but_preserves_values(self, db):
         ct = await create_card_type(db, key="Application", label="Application")
         await apply_field_contributions(db, EXT, manifest_with([contribution()]))
@@ -542,7 +576,7 @@ class TestSubtypeContributions:
         assert await apply_subtype_contributions(db, EXT, subtype_manifest()) == 1
         assert [s["key"] for s in ct.subtypes] == ["legalEntity", "branch"]
 
-    async def test_existing_subtype_is_never_hijacked(self, db):
+    async def test_existing_subtype_is_never_hijacked(self, db, caplog):
         ct = await create_card_type(
             db,
             key="Organization",
@@ -552,6 +586,10 @@ class TestSubtypeContributions:
         applied = await apply_subtype_contributions(db, EXT, subtype_manifest())
         assert applied == 0
         assert ct.subtypes == [{"key": "branch", "label": "Admin's Branch"}]
+        assert (
+            "Extension esg-pack: subtype 'branch' already exists on Organization outside the "
+            "extension — skipped (never hijack an existing subtype)"
+        ) in caplog.messages
 
     async def test_remove_strips_stamped_but_card_values_survive(self, db):
         ct = await create_card_type(db, key="Organization", label="Organization", subtypes=[])
@@ -565,17 +603,24 @@ class TestSubtypeContributions:
         await apply_subtype_contributions(db, EXT, subtype_manifest())
         assert ct.subtypes[0]["key"] == "branch"
 
-    async def test_retargeted_contribution_cleans_old_type(self, db):
+    async def test_retargeted_contribution_cleans_old_type(self, db, caplog):
         org = await create_card_type(db, key="Organization", label="Organization", subtypes=[])
         prov = await create_card_type(db, key="Provider", label="Provider", subtypes=[])
         await apply_subtype_contributions(db, EXT, subtype_manifest("Organization"))
         assert [s["key"] for s in org.subtypes] == ["branch"]
+        caplog.set_level("INFO", logger="app.services.extensions.field_contributions")
         await apply_subtype_contributions(db, EXT, subtype_manifest("Provider"))
+        assert (
+            "Extension esg-pack: removed 1 stale contributed subtype(s) from retargeted types"
+        ) in caplog.messages
         assert org.subtypes == []
         assert [s["key"] for s in prov.subtypes] == ["branch"]
 
-    async def test_missing_card_type_is_skipped(self, db):
+    async def test_missing_card_type_is_skipped(self, db, caplog):
         assert await apply_subtype_contributions(db, EXT, subtype_manifest("NoSuchType")) == 0
+        assert (
+            "Extension esg-pack contributes subtypes to missing card type 'NoSuchType' — skipped"
+        ) in caplog.messages
 
     async def test_unknown_props_are_dropped_and_stamped(self, db):
         ct = await create_card_type(db, key="Organization", label="Organization", subtypes=[])

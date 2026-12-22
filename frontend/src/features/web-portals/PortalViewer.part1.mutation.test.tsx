@@ -1286,7 +1286,7 @@ describe("PortalViewer field values", () => {
     expect(odd.getByText(/^medium$/i)).toBeInTheDocument();
     expect(odd.getByText(/^web$/i)).toBeInTheDocument();
     // The link target is the trimmed address.
-    expect(odd.getByRole("link", { name: /docs\.example\.com/ })).toHaveAttribute(
+    expect(odd.getByRole("link", { name: "https://docs.example.com/guide" })).toHaveAttribute(
       "href",
       "https://docs.example.com/guide",
     );

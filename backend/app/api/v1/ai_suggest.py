@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.core.logging_config import log_field
 from app.database import get_db
 from app.models.app_settings import AppSettings
 from app.models.card_type import CardType
@@ -73,12 +74,12 @@ def _log_provider_failure(what: str, exc: httpx.HTTPError) -> None:
     if isinstance(exc, httpx.HTTPStatusError):
         logger.warning(
             "%s failed: provider answered %s — %s",
-            what,
+            log_field(what),
             exc.response.status_code,
-            openai_chat.error_detail(exc.response),
+            log_field(openai_chat.error_detail(exc.response)),
         )
     else:
-        logger.warning("%s failed: %s", what, exc)
+        logger.warning("%s failed: %s", log_field(what), log_field(exc))
 
 
 def _get_ai_config(general: dict) -> dict:
@@ -136,7 +137,7 @@ async def _suggest_or_502(label: str, **kwargs: Any) -> dict:
         _log_provider_failure(f"AI suggestion for '{label}'", exc)
         raise HTTPException(status_code=502, detail=provider_failure_detail(exc)) from exc
     except Exception as exc:
-        logger.exception("AI suggestion failed for '%s'", label)
+        logger.error("AI suggestion failed for '%s' (%s)", log_field(label), type(exc).__name__)
         raise HTTPException(
             status_code=502,
             detail="AI suggestion failed. Check server logs for details.",

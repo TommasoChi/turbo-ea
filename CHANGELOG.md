@@ -5,6 +5,13 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.251.1] - 2026-12-22
+
+### Security
+
+- Backend logs keep line breaks in user-supplied values from creating misleading entries.
+- Spreadsheet previews ignore messages from other origins.
+
 ## [2.251.0] - 2026-12-22
 
 ### Added

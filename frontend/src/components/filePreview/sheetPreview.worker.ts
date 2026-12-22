@@ -2,7 +2,9 @@ import { isWorkbookContainer, readSheetPreview } from "./sheetData";
 import { MAX_DELIMITED_BYTES } from "./sheetLimits";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachmentFormats";
 
-self.onmessage = async (event: MessageEvent<{ blob: Blob; index: number }>) => {
+async function previewSheet(event: MessageEvent<{ blob: Blob; index: number }>) {
+  // The dedicated worker channel can deliver messages with an empty origin.
+  if (event.origin !== "" && event.origin !== self.location.origin) return;
   try {
     const { blob, index } = event.data;
     if (blob.size > MAX_ATTACHMENT_BYTES) throw new Error("Spreadsheet file too large");
@@ -14,4 +16,6 @@ self.onmessage = async (event: MessageEvent<{ blob: Blob; index: number }>) => {
   } catch {
     self.postMessage({ failed: true });
   }
-};
+}
+
+if (typeof self.document === "undefined") self.onmessage = previewSheet;
