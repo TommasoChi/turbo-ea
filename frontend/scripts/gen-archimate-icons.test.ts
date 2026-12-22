@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 import { readDrawioAsset } from "./drawio-asset.mjs";
 
 it("returns no asset for directories and missing files only", () => {
-  expect(readDrawioAsset(tmpdir())).toBeNull();
+  expect(readDrawioAsset(import.meta.dirname)).toBeNull();
   expect(readDrawioAsset(join(import.meta.dirname, "missing-viewer.js"))).toBeNull();
   expect(readDrawioAsset(join(import.meta.filename, "missing"))).toBeNull();
   expect(() => readDrawioAsset("invalid\0name")).toThrow(
