@@ -109,6 +109,8 @@ Una vez que su encuesta está en estado **Activa**:
 
 Una encuesta también puede ser creada y enviada por una extensión instalada — por ejemplo, una regla programada que pide a los responsables de cada tarjeta que cumple una condición que la completen. Esa encuesta no muestra autor, sus campos son los que define el tipo de tarjeta y se comporta como cualquier otra: aquí la cierra y aplica sus respuestas. Revertir la ejecución de la extensión en **Admin → Configuración → Registro de auditoría** cierra la encuesta y retira las solicitudes que nadie había respondido todavía.
 
+Una [regla de automatización](automations.md#enviar-una-encuesta) también puede enviar una encuesta según una programación. Esa encuesta no tiene autor y se comporta como cualquier otra: la cierra y aplica sus respuestas aquí. Una regla también puede [recordar a las personas que no han respondido](automations.md#reglas-sobre-encuestas).
+
 ## Visualización de Resultados
 
 Navegue a **Administrador > Encuestas > [Nombre de la Encuesta] > Resultados** para ver:

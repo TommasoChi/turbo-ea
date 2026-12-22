@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.251.0] - 2026-12-22
+
+### Added
+
+- Automations: a scheduled rule can send one survey about the cards it matches. Sending a survey from a rule needs the permission to manage surveys.
+- Automations: a rule can watch surveys and remind the people who have not answered.
+- Automations: two templates, Quarterly data refresh and Weekly survey reminder.
+
 ## [2.250.1] - 2026-12-22
 
 ### Fixed

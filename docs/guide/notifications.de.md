@@ -29,6 +29,7 @@ Klicken Sie auf eine beliebige Benachrichtigung, um direkt zur relevanten Karte 
 | **Erwähnungen in Diskussionen** | Jemand erwähnt Sie mit **@** in einem Kommentar zu einer Entscheidung oder einem SoAW, das Sie öffnen können |
 | **Umfrageanfrage** | Eine Umfrage wurde gesendet, die Ihre Antwort erfordert |
 | **Automatisierungshinweis** | Eine [Automatisierungsregel](../admin/automations.md#personen-benachrichtigen) wurde eingerichtet, um Sie über eine Karte zu informieren |
+| **Umfrage-Erinnerung** | Eine [Automatisierungsregel](../admin/automations.md#personen-erinnern) erinnert Sie an Umfrageanfragen, die Sie nicht beantwortet haben; E-Mail ist standardmäßig aktiv |
 
 **Genehmigungsstatus geändert** deckt auch den automatischen Fall ab. Eine
 genehmigte Karte wird auf **Ungültig** gesetzt, sobald sie jemand bearbeitet oder

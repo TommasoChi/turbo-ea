@@ -561,4 +561,26 @@ describe("RuleEditorPage: a rule about surveys", () => {
       trigger: { kind: "schedule" },
     });
   });
+
+  it("words the step hints for surveys, and for cards again on a card rule", async () => {
+    const { user } = renderEditor("/admin/automations/rules/new", "automations.view", "automations.manage", "surveys.manage");
+    await nameBox();
+    const card = [
+      "Choose the cards the rule watches and what starts it.",
+      "Narrow it down. With no condition the rule applies to every card.",
+      "What the rule does to the card.",
+    ];
+    const survey = [
+      "Choose what the rule watches and what starts it.",
+      "Narrow it down. With no condition the rule applies to every active survey.",
+      "What the rule does about each survey.",
+      "No condition: the rule applies to every active survey.",
+    ];
+    for (const text of card) expect(screen.getByText(text)).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "About" }));
+    await user.click(screen.getByRole("option", { name: "Surveys" }));
+    for (const text of survey) expect(screen.getByText(text)).toBeInTheDocument();
+    for (const text of card) expect(screen.queryByText(text)).toBeNull();
+    expect(screen.queryByText("No condition: the rule applies to every card.")).toBeNull();
+  });
 });

@@ -69,5 +69,6 @@
   "preferences.extensionUpdateAvailable": "يتوفر تحديث للإضافة",
   "preferences.extensionUpdated": "تم تحديث الإضافة",
   "preferences.extensionNotice": "إشعار من إضافة",
-  "preferences.automationNotice": "إشعار الأتمتة"
+  "preferences.automationNotice": "إشعار الأتمتة",
+  "preferences.automationSurveyReminder": "تذكير الاستبيان"
 }

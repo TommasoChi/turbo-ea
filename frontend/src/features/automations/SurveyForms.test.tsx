@@ -83,7 +83,7 @@ describe("remind people", () => {
     const wait = screen.getByRole("textbox", { name: "Wait at least (days)" });
     await user.clear(wait);
     await user.type(wait, "14");
-    const max = screen.getByRole("textbox", { name: "At most (reminders per person and survey)" });
+    const max = screen.getByRole("textbox", { name: "At most (per person and survey)" });
     await user.clear(max);
     await user.type(max, "5");
     expect(out()).toMatchObject({ after_days: 14, max_reminders: 5 });

@@ -250,6 +250,7 @@ function IfStep({ draft, vocabulary, failed, labels, tagGroups, disabled, onChan
       tagGroups={tagGroups}
       triggerKind={draft.trigger.kind}
       disabled={disabled}
+      surveys={draft.subject_type === SURVEY_SUBJECT}
       onChange={(conditions) => onChange({ ...draft, conditions })}
     />
   );
@@ -389,6 +390,7 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
   const labels = labelsFor(draft.subject_type, vocabulary, { tagNames, userNames, cardNames });
   const problems = withoutRepeats([...clientProblems(draft, vocabulary), ...serverProblems]);
 
+  const surveys = draft.subject_type === SURVEY_SUBJECT;
   const typeOptions = types
     .filter((ty) => !ty.is_hidden || ty.key === draft.subject_type)
     .map((ty) => ({ key: ty.key, label: typeName(ty.key) }))
@@ -444,7 +446,7 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
 
       <Box sx={{ display: "grid", gap: 3, mt: 2, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 380px" }, alignItems: "start" }}>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <Step n={1} title={t("steps.when")} help={t("steps.whenHelp")} path="trigger">
+          <Step n={1} title={t("steps.when")} help={t(surveys ? "steps.whenHelpSurveys" : "steps.whenHelp")} path="trigger">
             <WhenStep
               draft={draft}
               vocabulary={vocabulary}
@@ -456,10 +458,10 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
               canManageSurveys={hasPermission(user?.permissions, "surveys.manage")}
             />
           </Step>
-          <Step n={2} title={t("steps.if")} help={t("steps.ifHelp")}>
+          <Step n={2} title={t("steps.if")} help={t(surveys ? "steps.ifHelpSurveys" : "steps.ifHelp")}>
             <IfStep draft={draft} vocabulary={vocabulary} failed={vocabularyFailed || vocabularyMissing} labels={labels} tagGroups={tagGroups ?? []} disabled={!canManage} onChange={(d) => edit(d, "conditions")} />
           </Step>
-          <Step n={3} title={t("steps.then")} help={t("steps.thenHelp")} path="actions">
+          <Step n={3} title={t("steps.then")} help={t(surveys ? "steps.thenHelpSurveys" : "steps.thenHelp")} path="actions">
             <ThenStep
               draft={draft}
               vocabulary={vocabulary}

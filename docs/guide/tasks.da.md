@@ -76,6 +76,8 @@ Hver afventende undersøgelse viser:
 - Undersøgelsesnavnet og målkortet
 - En **Besvar**-knap, der navigerer til svarformularen
 
+Hvis du ikke har svaret efter et stykke tid, kan en [automatiseringsregel](../admin/automations.md#mind-personerne) sende dig en påmindelse.
+
 Svarformularen til undersøgelsen præsenterer spørgsmål konfigureret af administratoren. Dine svar kan automatisk opdatere kortattributter, afhængigt af hvordan undersøgelsen blev konfigureret.
 
 Kortets navn øverst i svarformularen åbner kortet i et sidepanel, så du kan tjekke kortets aktuelle oplysninger, før du svarer, uden at forlade formularen eller miste det, du har skrevet. Panelets knap **Åbn fuld side** fører til selve kortet. Linket vises, når du må se kortet.
