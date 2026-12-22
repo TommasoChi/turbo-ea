@@ -1,6 +1,6 @@
 """Demo Automations data: paused example rules and a few example runs.
 
-Runs after the base demo seeder, in two steps, each guarded by its own durable ``seed_markers``
+Runs after the base demo seeder, in three steps, each guarded by its own durable ``seed_markers``
 entry, never by the rows it created. Nothing here runs a rule, opens a job, sends a notification
 or publishes an event: the rules stay paused and the runs are history rows only.
 """
@@ -39,7 +39,36 @@ TEMPLATE_KEYS = (
     "component-end-of-life",
 )
 
+# Its own marker too, for a stack both steps above already seeded.
+SURVEYS_SEEDER_KEY = "automations_surveys"
+
 _OPTIONS = {"once_per_subject": True, "reconcile": True}
+
+SURVEY_RULE: dict[str, Any] = {
+    "name": "Mission-critical application below the data-quality target",
+    "description": "Every Monday, surveys the technical owner of such an Application, once.",
+    "subject_type": "Application",
+    "trigger": {"kind": "schedule", "cron": "0 7 * * 1"},
+    "conditions": {
+        "mode": "all",
+        "members": [
+            {"field": "attributes.businessCriticality", "op": "is", "value": "missionCritical"},
+            {"field": "data_quality", "op": "lt", "value": 90},
+        ],
+    },
+    "actions": [
+        {
+            "kind": "send_survey",
+            "name_template": "Mission-critical data check, {{today}}",
+            "roles": ["technicalApplicationOwner"],
+            "fields": [
+                {"key": "businessCriticality", "action": "confirm"},
+                {"key": "hostingType", "action": "maintain"},
+            ],
+        }
+    ],
+    "options": _OPTIONS,
+}
 
 RULES: list[dict[str, Any]] = [
     {
@@ -338,3 +367,14 @@ async def seed_demo_automation_templates(db: AsyncSession) -> dict:
     await mark_demo_seed_completed(db, TEMPLATES_SEEDER_KEY)
     await db.flush()
     return {"skipped": False, "rules": len(rules), "invalid": invalid}
+
+
+async def seed_demo_automation_surveys(db: AsyncSession) -> dict:
+    if await demo_seed_completed(db, SURVEYS_SEEDER_KEY):
+        return {"skipped": True, "reason": "already seeded"}
+
+    rule = await _add_rule(db, SURVEY_RULE, await _metamodel(db), None)
+    await mark_demo_seed_completed(db, SURVEYS_SEEDER_KEY)
+    await db.flush()
+    invalid = [] if rule else [SURVEY_RULE["name"]]
+    return {"skipped": False, "rules": 1 - len(invalid), "invalid": invalid}

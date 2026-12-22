@@ -66,3 +66,39 @@ describe("JobPanel", () => {
     expect(screen.getByRole("link", { name: "See what it did in Activity" })).toHaveAttribute("href", "/admin/automations/activity?rule=r1");
   });
 });
+
+describe("JobPanel: what a run sends", () => {
+  beforeEach(() => mockApi.reset());
+
+  it("lists each delivery and does not count a failed one as a card with a problem", async () => {
+    mockApi.on("get", "/automations/jobs/j1", () =>
+      jobFixture({
+        state: "done",
+        result: resultFixture({
+          failed: 2,
+          note: "survey_full",
+          counters: { reminded: 3 },
+          deliveries: [
+            { kind: "survey", state: "failed", code: "survey_field_unknown", params: {} },
+            { kind: "survey_reminder", state: "done", code: "reminders_sent", params: { people: 3, surveys: 2 } },
+          ],
+        }),
+      }),
+    );
+    renderPanel({ phase: "started", jobId: "j1", kind: "simulate", followed: false });
+    expect(await screen.findByText("It would remind 3 people.")).toBeInTheDocument();
+    expect(screen.getByText("The survey could not be sent: a field the survey asks for no longer exists")).toBeInTheDocument();
+    expect(screen.getByText("3 people would be reminded about 2 surveys")).toBeInTheDocument();
+    expect(screen.getByText("1 card would run into a problem.")).toBeInTheDocument();
+    expect(screen.getByText("A survey holds at most 500 cards. The other cards were not touched.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["survey_scan_limit", /Only 200 surveys were checked/],
+    ["reminder_limit", /5,000 requests/],
+  ])("words the note %s", async (note, text) => {
+    mockApi.on("get", "/automations/jobs/j1", () => jobFixture({ kind: "run", state: "done", result: resultFixture({ note }) }));
+    renderPanel({ phase: "started", jobId: "j1", kind: "run", followed: false });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+});

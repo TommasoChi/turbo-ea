@@ -52,6 +52,7 @@ from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
+from app.models.survey import Survey, SurveyResponse
 from app.models.tag import Tag, TagGroup
 from app.models.todo import Todo
 from app.models.user import User
@@ -63,6 +64,7 @@ from app.services import (
     notification_service,
     risk_service,
     stakeholder_service,
+    survey_service,
     tag_service,
     todo_service,
 )
@@ -172,6 +174,26 @@ class EolData:
     eol_date: str | None
     support_date: str | None
     latest: str | None
+
+
+@dataclass(frozen=True)
+class SurveyData:
+    id: str
+    name: str
+    target_type: str
+    sent_at: datetime
+    requests: int
+    answered: int
+    people: int
+
+
+@dataclass(frozen=True)
+class SurveySent:
+    #: ``None`` when nothing was sent, and for a test run.
+    survey_id: str | None
+    cards: int
+    people: int
+    requests: int
 
 
 @dataclass(frozen=True)
@@ -845,13 +867,21 @@ async def _card(db: AsyncSession, card_id: uuid.UUID, *, for_update: bool = Fals
 # ── Rule notifications ───────────────────────────────────────────────────
 
 
-async def readable_for(db: AsyncSession, user_id: str, card_ids: Sequence[str]) -> set[str] | None:
-    """The cards among ``card_ids`` the person can open; ``None`` when they are missing,
-    inactive or expired. Reads through ``db``, the delivery's own transaction."""
+async def _usable_account(db: AsyncSession, user_id: str) -> User | None:
+    """The person as stored now; ``None`` when they are missing, inactive or expired."""
     user = await db.get(User, uuid.UUID(user_id), populate_existing=True)
     if user is None or not user.is_active:
         return None
     if user.access_expires_at is not None and user.access_expires_at < datetime.now(UTC):
+        return None
+    return user
+
+
+async def readable_for(db: AsyncSession, user_id: str, card_ids: Sequence[str]) -> set[str] | None:
+    """The cards among ``card_ids`` the person can open; ``None`` when they are missing,
+    inactive or expired. Reads through ``db``, the delivery's own transaction."""
+    user = await _usable_account(db, user_id)
+    if user is None:
         return None
     ids = await card_detail_readable_ids(db, user, [uuid.UUID(i) for i in card_ids])
     return {str(i) for i in ids}
@@ -864,20 +894,171 @@ async def can_see_automations(db: AsyncSession, user_id: str) -> bool:
     )
 
 
-async def send_notices(recipients: list[dict]) -> int:
+async def send_notices(recipients: list[dict], *, notif_type: str = "automation_notice") -> int:
     """Deliver rule notifications, with no session open. No ``require_card_read``: a summary
     names no card and would be dropped; the caller has checked with :func:`readable_for`."""
     rows = [
         {
             **r,
-            "user_id": uuid.UUID(r["user_id"]),
-            "card_id": uuid.UUID(r["card_id"]) if r.get("card_id") else None,
+            "user_id": uuid.UUID(str(r["user_id"])),
+            "card_id": uuid.UUID(str(r["card_id"])) if r.get("card_id") else None,
         }
         for r in recipients
     ]
     return await notification_service.deliver_notification_batch(
-        rows, notif_type="automation_notice", actor_id=None
+        rows, notif_type=notif_type, actor_id=None
     )
+
+
+# ── Surveys ──────────────────────────────────────────────────────────────
+
+
+async def active_surveys(limit: int) -> list[SurveyData]:
+    """The active surveys, newest send first, with what each is still waiting for."""
+    async with async_session() as db:
+        surveys = list(
+            await db.scalars(
+                select(Survey)
+                .where(Survey.status == "active", Survey.sent_at.is_not(None))
+                .order_by(Survey.sent_at.desc(), Survey.id)
+                .limit(limit)
+            )
+        )
+        rows = await db.execute(
+            select(
+                SurveyResponse.survey_id,
+                func.count(),
+                func.count().filter(SurveyResponse.status != "pending"),
+                func.count(SurveyResponse.user_id.distinct()),
+            )
+            .where(SurveyResponse.survey_id.in_([s.id for s in surveys]))
+            .group_by(SurveyResponse.survey_id)
+        )
+        counts = {row[0]: (row[1], row[2], row[3]) for row in rows}
+    return [
+        SurveyData(str(s.id), s.name, s.target_type_key, s.sent_at, *counts.get(s.id, (0, 0, 0)))
+        for s in surveys
+        if s.sent_at is not None  # the query filters it; this narrows the type
+    ]
+
+
+async def open_requests(db: AsyncSession, response_ids: Sequence[str]) -> set[str]:
+    """The requests among ``response_ids`` still waiting for an answer on an active survey."""
+    ids = await db.scalars(
+        select(SurveyResponse.id)
+        .join(Survey, Survey.id == SurveyResponse.survey_id)
+        .where(
+            SurveyResponse.id.in_([uuid.UUID(i) for i in response_ids]),
+            SurveyResponse.status == "pending",
+            Survey.status == "active",
+        )
+    )
+    return {str(i) for i in ids}
+
+
+async def can_manage_surveys(db: AsyncSession, user_id: str) -> bool:
+    user = await _usable_account(db, user_id)
+    return user is not None and await PermissionService.check_permission(db, user, "surveys.manage")
+
+
+async def _check_survey(
+    db: AsyncSession, card_type: str, roles: list[str], fields: list[dict]
+) -> list[dict]:
+    """The stored ``Survey.fields``; the metamodel may have changed since the rule was saved."""
+    known = {r["key"] for r in await stakeholder_service.roles_for_type(db, card_type)}
+    if set(roles) - known:
+        raise Refused("role_unknown", "A role of the survey no longer exists")
+    ct = await db.scalar(select(CardType).where(CardType.key == card_type))
+    if {f["key"] for f in fields} & {*cost_field_keys_for_card_type(ct), DERIVED_KEY}:
+        raise Refused("survey_field_is_cost", "A rule's survey cannot ask for a cost")
+    try:
+        return await survey_service.expand_fields(db, card_type, fields)
+    except ValueError as e:
+        raise Refused("survey_field_unknown", str(e)) from e
+
+
+async def _readable_targets(db: AsyncSession, targets: list[dict]) -> list[dict]:
+    """``targets`` with only the people who can open the card they are asked about."""
+    asked: dict[str, list[str]] = {}
+    for target in targets:
+        for user in target["users"]:
+            asked.setdefault(user["user_id"], []).append(target["card_id"])
+    readable = {uid: await readable_for(db, uid, ids) or set() for uid, ids in asked.items()}
+    kept = [
+        {**t, "users": [u for u in t["users"] if t["card_id"] in readable[u["user_id"]]]}
+        for t in targets
+    ]
+    return [t for t in kept if t["users"]]
+
+
+async def send_survey(
+    *,
+    name: str,
+    message: str,
+    description: str,
+    card_type: str,
+    card_ids: Sequence[str],
+    roles: list[str],
+    fields: list[dict],
+    settle: Callable[[AsyncSession, list[str]], Awaitable[None]] | None,
+    dry_run: bool,
+) -> SurveySent:
+    """Survey the holders of ``roles`` on the cards. ``settle`` gets the cards considered,
+    in the transaction that stores the survey."""
+    recipients: list[dict] = []
+
+    async def op(db: AsyncSession, pending: list[dict]) -> SurveySent:
+        ids = [uuid.UUID(i) for i in card_ids]
+        active = [
+            str(i)
+            for i in await db.scalars(
+                select(Card.id).where(
+                    Card.id.in_(ids),
+                    Card.type == card_type,
+                    Card.status == "ACTIVE",
+                    Card.type.not_in(_hidden_types()),
+                )
+            )
+        ]
+        # The survey service reads an empty card list as every card of the type.
+        if not active:
+            return SurveySent(None, 0, 0, 0)
+        survey = Survey(
+            name=name,
+            message=message,
+            description=description,
+            target_type_key=card_type,
+            target_filters={"card_ids": active},
+            target_roles=roles,
+            fields=await _check_survey(db, card_type, roles, fields),
+        )
+        found, _ = await survey_service.resolve_targets(db, survey)
+        targets = await _readable_targets(db, found)
+        people = len({u["user_id"] for t in targets for u in t["users"]})
+        requests = sum(len(t["users"]) for t in targets)
+        cards = len(targets) if people else len(active)
+        # Before activation, which publishes live events.
+        if dry_run:
+            return SurveySent(None, cards, people, requests)
+        survey_id = None
+        if people:
+            db.add(survey)
+            await db.flush()
+            result = await survey_service.activate_survey(db, survey, targets, actor_id=None)
+            recipients.extend(result.recipients)
+            survey_id = str(survey.id)
+            _wrote()
+        if settle is not None:
+            await settle(db, active)
+        return SurveySent(survey_id, cards, people, requests)
+
+    sent = await _write(op, dry_run=dry_run)
+    if recipients:
+        try:
+            await send_notices(recipients, notif_type="survey_request")
+        except Exception:  # noqa: BLE001 - the survey is committed; the requests are in My Surveys
+            logger.exception("Survey %s: requests not notified", sent.survey_id)
+    return sent
 
 
 # ── Card writes ──────────────────────────────────────────────────────────

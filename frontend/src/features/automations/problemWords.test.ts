@@ -55,3 +55,23 @@ describe("problemText: the refusals a person's role causes", () => {
     expect(problemText(t, { code: "too_many_members", path, params: { max: 20 } })).toBe(text);
   });
 });
+
+describe("problemText: the survey refusals", () => {
+  const i18n = createInstance();
+  i18n.init({ lng: "en", resources: { en: { automations: en } }, interpolation: { escapeValue: false } });
+  const t = i18n.getFixedT("en", "automations") as never;
+  const names = { "attributes.cost": "Cost" };
+
+  it.each([
+    ["action_needs_schedule", {}, "A survey can only be sent by a rule that runs on a schedule."],
+    ["survey_action_repeated", {}, "A rule can send one survey, or one reminder."],
+    ["too_many_survey_fields", { max: 20 }, "A survey asks for at most 20 fields."],
+    ["survey_field_repeated", { field: "cost" }, "The survey lists Cost twice."],
+    ["survey_field_is_cost", { field: "cost" }, "A survey cannot ask for the cost field Cost."],
+    ["action_not_for_subject", {}, "An action does not fit what this rule is about."],
+    ["number_out_of_range", { min: 1, max: 365 }, "Enter a whole number from 1 to 365."],
+    ["survey_permission_required", {}, "This needs the permission to manage surveys, which you do not have."],
+  ])("words %s", (code, params, text) => {
+    expect(problemText(t, { code, path: "actions[0]", params }, names)).toBe(text);
+  });
+});

@@ -2,7 +2,7 @@ import { createInstance } from "i18next";
 import { describe, expect, it } from "vitest";
 import en from "@/i18n/locales/en/automations.json";
 import type { AutomationActionOutcome } from "@/types";
-import { actionPlainText, actionSentence, countsSentence, failureText } from "./jobWords";
+import { actionPlainText, actionSentence, countsSentence, deliveryText, failureText } from "./jobWords";
 import { labelsFixture, resultFixture } from "./jobFixtures";
 
 const i18n = createInstance();
@@ -104,5 +104,28 @@ describe("notifications in a result", () => {
       actionPlainText(t as never, labelsFixture, fmt, outcome({ code: "notice_queued", params: { count } }));
     expect(line(1)).toBe("Include in a notification for 1 person");
     expect(line(2)).toBe("Include in a notification for 2 people");
+  });
+});
+
+describe("surveys and reminders", () => {
+  it("joins the survey and the people reminded to the headline sentence", () => {
+    const result = resultFixture({ counters: { surveys: 1, reminded: 3 } });
+    expect(countsSentence(t, result, "test")).toBe("It would send 1 survey and remind 3 people.");
+    expect(countsSentence(t, result, "run")).toBe("It sent 1 survey and reminded 3 people.");
+  });
+
+  it.each([
+    ["survey", "done", "survey_sent", { people: 8, cards: 12 }, "run", "Survey sent to 8 people about 12 cards"],
+    ["survey", "done", "survey_sent", { people: 1, cards: 1 }, "test", "The survey would go to 1 person about 1 card"],
+    ["survey", "done", "nobody_to_ask", { cards: 2 }, "run", "Nobody to ask"],
+    ["survey_reminder", "done", "reminders_sent", { people: 3, surveys: 2 }, "run", "3 people reminded about 2 surveys"],
+    ["survey_reminder", "done", "reminders_sent", { people: 1, surveys: 1 }, "test", "1 person would be reminded about 1 survey"],
+    ["survey_reminder", "done", "nobody_to_remind", {}, "run", "Nobody to remind"],
+    ["summary", "done", "survey_summary_sent", { people: 2, surveys: 3 }, "run", "Summary sent to 2 people about 3 surveys"],
+    ["survey", "failed", "role_unknown", {}, "run", "The survey could not be sent: a role to ask no longer exists on this card type"],
+    ["survey_reminder", "failed", "unexpected_error", {}, "test", "The reminders could not be sent: something unexpected went wrong"],
+    ["survey", "done", "brand_new", {}, "run", "Unknown result"],
+  ] as const)("words a %s delivery that is %s with %s", (kind, state, code, params, mode, text) => {
+    expect(deliveryText(t, { kind, state, code, params }, mode)).toBe(text);
   });
 });

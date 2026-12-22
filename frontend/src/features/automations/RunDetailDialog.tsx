@@ -10,14 +10,15 @@ import { OptionChip } from "@/components/OptionChip";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import type { ReactNode } from "react";
 import type { AutomationRun } from "@/types";
-import ActionLine, { CardLink } from "./ActionLine";
-import { OUTCOME_COLORS, outcomeWord, runActions, sentSummary, triggerWord } from "./runWords";
+import ActionLine, { CardLink, ResultsLink } from "./ActionLine";
+import { OUTCOME_COLORS, outcomeWord, runActions, sentSummary, surveyRef, triggerWord } from "./runWords";
 import type { SummaryLabels } from "./summary";
 
 interface Props {
   run: AutomationRun;
   /** The names of the run's card type, for the action lines. */
   labels: SummaryLabels;
+  canSurveys?: boolean;
   onClose: () => void;
 }
 
@@ -34,11 +35,20 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** What a run is about: a card, or for a survey row the survey, which links to its results and never to a card. */
+function Subject({ run, results }: { run: AutomationRun; results: (text: string) => ReactNode }) {
+  if (!run.subject_id || !run.subject_name) return "–";
+  return surveyRef(run).about ? results(run.subject_name) : <CardLink id={run.subject_id} name={run.subject_name} />;
+}
+
 /** One run: who and what started it, how it ended, and each action in words. */
-export default function RunDetailDialog({ run, labels, onClose }: Props) {
+export default function RunDetailDialog({ run, labels, canSurveys, onClose }: Props) {
   const { t } = useTranslation(["automations", "common"]);
   const { formatDateTime } = useDateFormat();
   const actions = runActions(run);
+  const sent = sentSummary(t, run);
+  const survey = surveyRef(run);
+  const results = (text: string) => (canSurveys && survey.id ? <ResultsLink id={survey.id} text={text} /> : text);
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth disableRestoreFocus aria-labelledby="run-detail-title">
       <DialogTitle id="run-detail-title">{t("runDetail.title")}</DialogTitle>
@@ -46,7 +56,7 @@ export default function RunDetailDialog({ run, labels, onClose }: Props) {
         <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 2, mb: 2 }}>
           <Fact label={t("activity.col.rule")}>{run.rule_name}</Fact>
           <Fact label={t("activity.col.card")}>
-            {run.subject_id && run.subject_name ? <CardLink id={run.subject_id} name={run.subject_name} /> : "–"}
+            <Subject run={run} results={results} />
           </Fact>
           <Fact label={t("activity.col.trigger")}>{triggerWord(t, run.trigger_kind)}</Fact>
           <Fact label={t("activity.col.state")}>
@@ -70,7 +80,7 @@ export default function RunDetailDialog({ run, labels, onClose }: Props) {
           </Box>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            {sentSummary(t, run) || t("runDetail.none")}
+            {!sent ? t("runDetail.none") : survey.about ? sent : results(sent)}
           </Typography>
         )}
       </DialogContent>

@@ -36,14 +36,22 @@ APPLICATION_FIELDS = [
 @pytest.fixture
 def rules_env(monkeypatch, db):
     """Every session the engine, the gateway and the settings open is the test session."""
-    from app.services.automations import engine, gateway, notices, subjects
+    from app.services.automations import (
+        engine,
+        gateway,
+        notices,
+        subjects,
+        survey_batch,
+        survey_reminders,
+    )
     from app.services.automations import settings as automation_settings
 
     @asynccontextmanager
     async def fake_session():
         yield db
 
-    for module in (gateway, engine, notices, automation_settings):
+    modules = (gateway, engine, notices, automation_settings, survey_batch, survey_reminders)
+    for module in modules:
         monkeypatch.setattr(module, "async_session", fake_session)
 
     async def fake_deliver(recipients, *, notif_type, actor_id=None, require_card_read=False):

@@ -16,7 +16,7 @@ from app.models.relation import Relation
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
-from app.services.automations import actions, gateway, subjects
+from app.services.automations import actions, gateway, notices, subjects
 from app.services.automations import settings as automation_settings
 from tests.conftest import create_card, create_relation
 from tests.services.automations.conftest import COST_FIELD
@@ -573,7 +573,7 @@ async def test_stop_is_a_released_action_that_only_says_so(db, world):
     assert (await actions.execute({"kind": "stop"}, await _ctx(card))).code == "stopped"
 
 
-@pytest.mark.parametrize("kind", ["webhook", "send_survey", "remind_survey", "nope"])
+@pytest.mark.parametrize("kind", ["webhook", "inherit_lifecycle", "nope"])
 async def test_an_action_this_release_does_not_offer_is_refused_not_a_key_error(db, world, kind):
     card = await create_card(db)
     error = await _refusal({"kind": kind}, await _ctx(card))
@@ -897,3 +897,20 @@ async def test_notify_tells_one_person_once_however_the_id_is_spelled(db, world,
     result = await _run(_notify(*[_user(s) for s in spellings]), await _ctx(card))
     assert [r["user_id"] for r in stored] == [uid]
     assert result.params == {"count": 1, "queued": 0}
+
+
+SEND_SURVEY = {"kind": "send_survey", "name_template": "Check", "roles": ["owner"], "fields": []}
+
+
+async def test_send_survey_only_counts_the_card_during_a_scan(db, world):
+    card = await create_card(db)
+    ctx = await _ctx(card)
+    ctx.collector = notices.Collector()
+    result = await actions.execute(SEND_SURVEY, ctx)
+    assert (result.code, ctx.counters) == ("survey_card_added", {"survey_cards": 1})
+
+
+async def test_send_survey_outside_a_scan_is_not_available(db, world):
+    card = await create_card(db)
+    error = await _refusal(SEND_SURVEY, await _ctx(card))
+    assert (error.code, error.params) == ("action_not_available", {"kind": "send_survey"})

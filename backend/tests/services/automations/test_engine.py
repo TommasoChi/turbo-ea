@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -1395,3 +1396,43 @@ async def test_a_summary_row_that_cannot_be_written_does_not_fail_the_scan(
     assert result.counters["notified"] == 1
     assert rule["id"] in caplog.text
     assert [r.trigger_kind for r in await _runs(db)] == ["schedule", "schedule"]
+
+
+async def test_a_survey_rule_notifies_once_about_all_its_surveys(db, world, bell):
+    from app.models.survey import Survey
+
+    for name in ("One", "Two"):
+        db.add(
+            Survey(
+                name=name,
+                target_type_key="Application",
+                status="active",
+                sent_at=datetime.now(UTC) - timedelta(days=3),
+            )
+        )
+    await db.flush()
+    notify = {
+        "kind": "notify",
+        "recipients": [{"kind": "user", "user_id": str(world.user.id)}],
+        "title_template": "{{survey.name}}: {{survey.completion}}% after {{survey.sent_days_ago}}",
+    }
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        extra_trigger={"cron": "0 3 * * *"},
+        subject_type="__surveys__",
+        actions_=[notify],
+        once=False,
+    )
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.fired, result.failed) == (2, 0)
+    (row,) = bell
+    assert sorted(row["message"].split("\n")[1:]) == [
+        "• One: 100% after 3",
+        "• Two: 100% after 3",
+    ]
+    summary = next(r for r in await _runs(db) if r.trigger_kind == "summary")
+    assert (summary.subject_type, summary.summary) == (
+        "__surveys__",
+        {"code": "survey_summary_sent", "people": 1, "surveys": 2},
+    )

@@ -17,7 +17,7 @@ import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import { mockApi } from "@/test/apiMock";
 import { renderWithProviders, userWith } from "@/test/render";
 import type { AutomationRule } from "@/types";
-import { vocabularyFixture } from "./vocabularyFixture";
+import { surveyVocabularyFixture, vocabularyFixture } from "./vocabularyFixture";
 import RuleEditorPage from "./RuleEditorPage";
 
 const RULE: AutomationRule = {
@@ -111,7 +111,7 @@ describe("RuleEditorPage", () => {
     mockApi.on("post", "/automations/rules", (_p, body) => ({ ...RULE, ...(body as object), id: "r9" }));
     const { user } = renderEditor("/admin/automations/rules/new");
     await user.type(await nameBox(), "My rule");
-    await user.click(screen.getByRole("combobox", { name: "Card type" }));
+    await user.click(screen.getByRole("combobox", { name: "About" }));
     await user.click(screen.getByRole("option", { name: "Application" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -235,7 +235,7 @@ describe("RuleEditorPage", () => {
     expect(await screen.findByRole("group", { name: "Conditions" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
-    expect(screen.getByRole("combobox", { name: "Card type" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("combobox", { name: "About" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("button", { name: "Add condition" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove condition" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "More options" }));
@@ -341,7 +341,7 @@ describe("RuleEditorPage", () => {
     mockApi.on("post", "/automations/rules", (_p, body) => ({ ...RULE, ...(body as object), id: "r1" }));
     const { user } = renderEditor("/admin/automations/rules/new");
     await user.type(await nameBox(), "My rule");
-    await user.click(screen.getByRole("combobox", { name: "Card type" }));
+    await user.click(screen.getByRole("combobox", { name: "About" }));
     await user.click(screen.getByRole("option", { name: "Application" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("Application without an owner"));
@@ -533,5 +533,54 @@ describe("RuleEditorPage", () => {
     await nameBox();
     await user.click(screen.getByRole("button", { name: "More options" }));
     expect(screen.getByRole("textbox", { name: "Description" })).toHaveAttribute("maxlength", "4000");
+  });
+});
+
+describe("RuleEditorPage: a rule about surveys", () => {
+  beforeEach(() => {
+    mockApi.reset();
+    mockApi.on("get", /^\/automations\/vocabulary/, surveyVocabularyFixture);
+    mockApi.on("get", "/tag-groups", []);
+    mockApi.on("get", "/users", []);
+    mockApi.on("post", "/automations/rules", (_p, body) => ({ ...RULE, ...(body as object), id: "r9" }));
+  });
+
+  it("hides the two options and saves the subject", async () => {
+    const { user } = renderEditor("/admin/automations/rules/new", "automations.view", "automations.manage", "surveys.manage");
+    await user.type(await nameBox(), "Chase answers");
+    await user.click(screen.getByRole("combobox", { name: "About" }));
+    await user.click(screen.getByRole("option", { name: "Surveys" }));
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.getByRole("textbox", { name: "Description" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Act once per card" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Check again every night" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByTestId("probe");
+    expect(mockApi.callsOf("post", "/automations/rules")[0].body).toMatchObject({
+      subject_type: "__surveys__",
+      trigger: { kind: "schedule" },
+    });
+  });
+
+  it("words the step hints for surveys, and for cards again on a card rule", async () => {
+    const { user } = renderEditor("/admin/automations/rules/new", "automations.view", "automations.manage", "surveys.manage");
+    await nameBox();
+    const card = [
+      "Choose the cards the rule watches and what starts it.",
+      "Narrow it down. With no condition the rule applies to every card.",
+      "What the rule does to the card.",
+    ];
+    const survey = [
+      "Choose what the rule watches and what starts it.",
+      "Narrow it down. With no condition the rule applies to every active survey.",
+      "What the rule does about each survey.",
+      "No condition: the rule applies to every active survey.",
+    ];
+    for (const text of card) expect(screen.getByText(text)).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "About" }));
+    await user.click(screen.getByRole("option", { name: "Surveys" }));
+    for (const text of survey) expect(screen.getByText(text)).toBeInTheDocument();
+    for (const text of card) expect(screen.queryByText(text)).toBeNull();
+    expect(screen.queryByText("No condition: the rule applies to every card.")).toBeNull();
   });
 });

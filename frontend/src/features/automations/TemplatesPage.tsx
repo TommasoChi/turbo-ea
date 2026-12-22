@@ -12,6 +12,7 @@ import { hasPermission } from "@/components/RequirePermission";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import type { AutomationRuleDraft, AutomationTemplate } from "@/types";
+import { SURVEY_SUBJECT } from "./actionModel";
 import { createFromTemplate, templatesPath } from "./api";
 import Glyph from "./Glyph";
 import { failureReason, problemText, withoutRepeats } from "./problemWords";
@@ -78,6 +79,8 @@ interface CardProps {
   fieldNames: Record<string, string>;
   canManage: boolean;
   busy: boolean;
+  /** A template about or sending surveys, without `surveys.manage`. A courtesy: the server refuses it too. */
+  needsSurveys: boolean;
   onUse: () => void;
 }
 
@@ -88,10 +91,15 @@ function TemplateCard({
   fieldNames,
   canManage,
   busy,
+  needsSurveys,
   onUse,
 }: CardProps) {
   const { t } = useTranslation("automations");
-  const { key, usable, problems } = item.template;
+  const { key, usable } = item.template;
+  const problems = [
+    ...(usable ? [] : item.template.problems),
+    ...(needsSurveys ? [{ code: "survey_permission_required", path: "subject_type", params: {} }] : []),
+  ];
   return (
     <Card
       variant="outlined"
@@ -118,7 +126,7 @@ function TemplateCard({
           actions={item.draft.actions}
         />
       </Box>
-      {!usable && (
+      {problems.length > 0 && (
         <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
           {withoutRepeats(problems).map((p) => (
             <Box component="li" key={`${p.code}:${p.path}`} sx={{ display: "flex", gap: 0.5 }}>
@@ -134,7 +142,7 @@ function TemplateCard({
       )}
       {canManage && (
         <Box sx={{ mt: "auto" }}>
-          <Button variant="outlined" size="small" disabled={!usable || busy} onClick={onUse}>
+          <Button variant="outlined" size="small" disabled={!usable || needsSurveys || busy} onClick={onUse}>
             {t("templates.use")}
           </Button>
         </Box>
@@ -219,6 +227,11 @@ export default function TemplatesPage() {
                     fieldNames={labels.fieldNames}
                     canManage={canManage}
                     busy={busy}
+                    needsSurveys={
+                      (type === SURVEY_SUBJECT || item.draft.actions.some((a) => a.kind === "send_survey")) &&
+                      canManage &&
+                      !hasPermission(user?.permissions, "surveys.manage")
+                    }
                     onUse={() => use(item)}
                   />
                 );

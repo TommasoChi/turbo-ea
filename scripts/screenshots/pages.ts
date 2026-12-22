@@ -209,6 +209,7 @@ function actionTitleSelector(...labels: string[]): string {
 }
 
 const ACTION_NOTIFY_TITLE = actionTitleSelector(...i18nLabels("automations:act.notify"));
+const ACTION_SURVEY_TITLE = actionTitleSelector(...i18nLabels("automations:act.send_survey"));
 
 /** Build a comma-separated has-text selector chain for a tab across locales. */
 function tabSelector(...labels: string[]): string {
@@ -3791,6 +3792,34 @@ export const DOC_PAGES: PageDef[] = [
       pt: "128_admin_automatizacoes_notificar",
       zh: "128_admin_zidonghua_tongzhi",
       ru: "128_admin_avtomatizacii_uvedomlenie",
+    },
+  },
+  {
+    id: "129_admin_automations_survey",
+    route: "/admin/automations",
+    viewport: { width: 1500, height: 1000 },
+    waitFor: '[data-testid="automation-rule-card"]',
+    actions: [
+      // The rule's name is demo data (seed_demo_automations.py), not a UI label.
+      {
+        type: "click",
+        selector:
+          '[data-testid="automation-rule-card"]:has-text("Mission-critical application below the data-quality target") [data-testid="automation-rule-open"]',
+        nth: 0,
+      },
+      { type: "requireVisible", selector: '[data-testid="automation-editor"]' },
+      { type: "scroll", target: ACTION_SURVEY_TITLE, align: "start" },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "129_admin_automations_survey",
+      de: "129_admin_automatisierungen_umfrage",
+      fr: "129_admin_automatisations_enquete",
+      es: "129_admin_automatizaciones_encuesta",
+      it: "129_admin_automazioni_sondaggio",
+      pt: "129_admin_automatizacoes_pesquisa",
+      zh: "129_admin_zidonghua_diaocha",
+      ru: "129_admin_avtomatizacii_opros",
     },
   },
 

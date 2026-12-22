@@ -195,7 +195,7 @@ class TestValidator:
         for text in (HEBREW, HINDI, THAI):
             assert lp.validate_value("Hello {{name}}", text) is None
 
-    @pytest.mark.parametrize("mark", ["‍", "‌", "‎", "‏", "\u2066", "\u2069"])
+    @pytest.mark.parametrize("mark", ["\u200d", "\u200c", "\u200e", "\u200f", "\u2066", "\u2069"])
     def test_format_characters_pass(self, mark):
         assert lp.validate_value("Save", f"Sa{mark}ve") is None
 

@@ -175,6 +175,7 @@ jobs:
               - '.agents/restore-skills.ps1'
               - 'scripts/quality/**'
               - 'backend/pyproject.toml'
+              - 'mcp-server/pyproject.toml'
               - 'frontend/biome.json'
               - 'frontend/package.json'
               - 'frontend/package-lock.json'

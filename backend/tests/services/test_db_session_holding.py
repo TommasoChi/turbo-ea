@@ -150,6 +150,8 @@ class TestCallAiTakesNoSession:
         # A rule notification emails on the way out: the queue and claim
         # transaction is committed and closed before the batch is handed over.
         ("app/services/automations/notices.py", "_deliver_one", "gateway.send_notices("),
+        ("app/services/automations/notices.py", "_tell_about_surveys", "gateway.send_notices("),
+        ("app/services/automations/survey_reminders.py", "_remind", "gateway.send_notices("),
     ],
 )
 def test_parse_happens_outside_any_session_block(module: str, func: str, slow_call: str):
@@ -532,6 +534,10 @@ def test_automation_write_sends_notifications_after_its_session_closed():
     round-trip each), and neither does it inside a session."""
     source = _source("app/services/automations/gateway.py")
     assert _calls_outside_async_with(source, "_deliver") == [True]
+    # A survey's requests go out once ``_write`` has committed the survey and closed.
+    assert _calls_outside_async_with(source, "send_notices") == [True]
+    body = _function_source("app/services/automations/gateway.py", "send_survey")
+    assert "deliver_notification_batch" not in body and "async_session" not in body
     assert _calls_outside_async_with(source, "deliver_notification_batch") == [True, True]
     assert "async_session" not in _function_source(
         "app/services/automations/gateway.py", "send_notices"

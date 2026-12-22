@@ -76,6 +76,8 @@ Chaque enquête en attente affiche :
 - Le nom de l'enquête et la fiche cible
 - Un bouton **Répondre** qui redirige vers le formulaire de réponse
 
+Si vous n’avez pas répondu au bout d’un certain temps, une [règle d’automatisation](../admin/automations.md#relancer-les-personnes) peut vous envoyer un rappel.
+
 Le formulaire de réponse à l'enquête présente les questions configurées par l'administrateur. Vos réponses peuvent automatiquement mettre à jour les attributs de la fiche, selon la configuration de l'enquête.
 
 Le nom de la fiche en haut du formulaire de réponse ouvre la fiche dans un panneau latéral : vous pouvez ainsi vérifier ses informations actuelles avant de répondre, sans quitter le formulaire ni perdre ce que vous avez saisi. Le bouton **Ouvrir en pleine page** du panneau mène à la fiche elle-même. Le lien apparaît lorsque vous êtes autorisé à consulter la fiche.

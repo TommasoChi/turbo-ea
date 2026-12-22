@@ -1616,6 +1616,58 @@ async def test_users_land_deactivated_viewers_and_are_mapped(db, env):
     assert (broken.status, broken.error_message) == ("error", "'email'")
 
 
+@pytest.mark.parametrize("holder_exists", [False, True])
+async def test_import_only_locks_cards_after_finding_a_live_holder(db, env, ends, holder_exists):
+    email = env.admin.email
+    await identity(db, email, env.admin.id if holder_exists else uuid.uuid4(), kind="user")
+    await stage(db, env, "subscription", "S1", data={"entity_id": "app", "user_email": email})
+    await stage(db, env, "card", "other", action="skip", target_id=ends.other.id)
+
+    # Neither endpoint is staged as a card or named in the subscription.
+    source = await create_card(db, name="Source")
+    await identity(db, "source", source.id)
+    await stage(
+        db, env, "relation", "R1", data={"from_entity_id": "source", "to_entity_id": "server"}
+    )
+    wrong_source = await create_card(db, name="Other platform")
+    wrong_kind = await create_card(db, name="Other entity kind")
+    await identity(db, "source", wrong_source.id, source_type="leanix")
+    await identity(db, "server", wrong_kind.id, kind="tag")
+
+    # Only resolved cards in this migration can contribute a staged target.
+    another = SimpleNamespace(m=await make_migration(db, user=env.admin))
+    foreign = await create_card(db, name="Other migration")
+    conflict = await create_card(db, name="Conflicting card")
+    unrelated = await create_card(db, name="Unrelated card")
+    await identity(db, "unreferenced", unrelated.id)
+    await stage(db, another, "card", "foreign", action="update", target_id=foreign.id)
+    await stage(db, env, "card", "conflict", action="conflict", target_id=conflict.id)
+    await stage(db, env, "tag", "tag", action="update", target_id=unrelated.id)
+    await stage(db, env, "card", "new")
+    statements = []
+    connection = (await db.connection()).sync_connection
+
+    def record(_conn, _cursor, statement, parameters, _context, _executemany):
+        statements.append((statement, parameters))
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        holders = await ap._lock_import_targets(db, env.m)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+    if holder_exists:
+        assert holders == {email: env.admin.id}
+        assert "FOR NO KEY UPDATE" in statements[-1][0]
+        expected = [ends.app.id, ends.other.id, source.id, ends.server.id]
+        assert list(statements[-1][1]) == sorted(expected)
+        # New cards have no target yet. Exclude them before transferring rows to Python.
+        assert any("staged_records.target_id IS NOT NULL" in sql for sql, _ in statements)
+    else:
+        assert holders == {}
+        assert "FOR SHARE" in statements[-1][0]
+
+
 async def test_subscriptions_become_stakeholders_once(db, env, ends):
     alice = await create_user(db, email="alice@test.com")
     await identity(db, "alice@test.com", alice.id, kind="user")

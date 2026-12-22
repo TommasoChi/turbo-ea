@@ -273,7 +273,8 @@ describeSourceScan("every code the backend can send has an English word", () => 
     const phases = strings(block(model, "LIFECYCLE_PHASES", "\n"));
     const card = [...block(model, "CARD_FIELDS", "\n}").matchAll(/^ {4}"([a-z_.]+)":/gm)].map((m) => m[1]);
     const eol = [...block(model, "EOL_FIELDS", "\n}").matchAll(/^ {4}"([a-z_]+)":/gm)].map((m) => `eol.${m[1]}`);
-    FIELDS = [...card, ...phases.map((p) => `lifecycle.${p}`), ...eol];
+    const survey = [...block(model, "SURVEY_FIELDS", "\n}").matchAll(/^ {4}"([a-z_]+)":/gm)].map((m) => m[1]);
+    FIELDS = [...card, ...survey, ...phases.map((p) => `lifecycle.${p}`), ...eol];
     OPTIONS = strings(block(read("services/audit_changes.py"), "_RULE_OPTIONS", "\n\n"));
   });
 
@@ -281,7 +282,7 @@ describeSourceScan("every code the backend can send has an English word", () => 
     expect(ACTIONS.length).toBeGreaterThanOrEqual(18);
     expect(TRIGGERS).toContain("schedule");
     expect(UNRELEASED.length).toBeGreaterThan(0);
-    expect(SOURCES).toEqual(["ACTION_KINDS", "CARD_FIELDS", "EOL_FIELDS", "LIFECYCLE_PHASES", "RELEASED_TRIGGERS"]);
+    expect(SOURCES).toEqual(["ACTION_KINDS", "CARD_FIELDS", "EOL_FIELDS", "LIFECYCLE_PHASES", "RELEASED_TRIGGERS", "SURVEY_FIELDS"]);
     expect(FIELDS).toContain("lifecycle.phase");
     expect(FIELDS).toContain("lifecycle.endOfLife");
     expect(FIELDS).toContain("eol.status");
@@ -310,5 +311,14 @@ describeSourceScan("every code the backend can send has an English word", () => 
       return text.includes(humanise(o)) || !names.some((name) => text.includes(`“${name}”`));
     });
     expect(unworded).toEqual([]);
+  });
+});
+
+describe("survey condition fields", () => {
+  it("have words in the log", async () => {
+    const { default: i18n } = await import("@/i18n");
+    const { automationSentence } = await import("./securityLogAutomation");
+    const t = i18n.getFixedT("en", ["admin", "automations", "common"]) as never;
+    expect(automationSentence({ kind: "automation.condition_added", field_code: "sent_days_ago" }, t)).toContain("the days since it was sent");
   });
 });

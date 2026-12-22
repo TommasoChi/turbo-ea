@@ -109,6 +109,8 @@ Una volta che il vostro sondaggio è in stato **Active**:
 
 Un'indagine può anche essere creata e inviata da un'estensione installata — per esempio una regola pianificata che chiede ai responsabili di ogni scheda che soddisfa una condizione di completarla. Un'indagine del genere non mostra alcun autore, i suoi campi sono quelli definiti dal tipo di scheda e si comporta come tutte le altre: la chiudete e ne applicate le risposte qui. Annullare l'esecuzione dell'estensione in **Admin → Impostazioni → Registro di audit** chiude l'indagine e ritira le richieste a cui nessuno aveva ancora risposto.
 
+Una [regola di automazione](automations.md#invia-un-sondaggio) può anche inviare un sondaggio secondo una pianificazione. Tale sondaggio non ha un autore e si comporta come gli altri: lo si chiude e se ne applicano qui le risposte. Una regola può anche [sollecitare le persone che non hanno risposto](automations.md#regole-sui-sondaggi).
+
 ## Visualizzazione dei risultati
 
 Navigate su **Admin > Sondaggi > [Nome sondaggio] > Risultati** per vedere:

@@ -100,6 +100,7 @@ const NOTIFICATION_ICONS: Record<string, { icon: string; color: string }> = {
   },
   ops_rescue_access: { icon: "shield_lock", color: NOTIFICATION_TYPE_COLORS.ops_rescue_access },
   automation_notice: { icon: "bolt", color: NOTIFICATION_TYPE_COLORS.automation_notice },
+  automation_survey_reminder: { icon: "assignment_late", color: NOTIFICATION_TYPE_COLORS.automation_survey_reminder },
 };
 
 /** Notification links are usually in-app routes, but some are absolute URLs.
