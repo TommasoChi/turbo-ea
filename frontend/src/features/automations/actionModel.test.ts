@@ -46,3 +46,15 @@ describe("cardKinds", () => {
     expect(cardKinds(offered, "card.updated", false, 0, "parent")).toEqual(["card", "parent"]);
   });
 });
+
+describe("notify", () => {
+  it("starts with one person to fill in, under people", () => {
+    expect(defaultAction("notify")).toEqual({
+      kind: "notify",
+      recipients: [{ kind: "role_holder", role: "" }],
+      title_template: "",
+      message_template: "",
+      summary_title_template: "",
+    });
+  });
+});

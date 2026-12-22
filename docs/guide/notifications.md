@@ -28,6 +28,7 @@ Click any notification to navigate directly to the relevant card or document. No
 | **Comments on decisions and SoAWs** | Someone comments in the discussion of a decision or SoAW you wrote, were asked to sign, are a decision maker or participant of, or commented on before |
 | **Mentions in discussions** | Someone mentions you with **@** in a comment on a decision or SoAW you can open |
 | **Survey request** | A survey is sent that requires your response |
+| **Automation Notice** | An [automation rule](../admin/automations.md#notifying-people) was set up to tell you about a card |
 
 **Approval status changed** also covers the automatic case. An approved card
 drops to **Broken** whenever somebody edits it, or when archiving its parent
@@ -35,6 +36,11 @@ moves it in the hierarchy — you are told either way, and the change is recorde
 on the card's **History** tab. Where one action breaks several of your cards at
 once, such as a mass edit, you receive a single summary rather than one
 notification per card.
+
+An **Automation Notice** about several cards arrives as one summary. Click it to open its
+details: the rule and the cards, each as a chip you can open. It only ever lists cards you
+can read. If one of its cards is later deleted or hidden from you, the whole summary leaves
+your list, because its text names the cards.
 
 The two discussion notifications carry no comment text: click one to open the
 document with its discussion on that thread. You never hear of your own
@@ -72,4 +78,4 @@ switched **off**. Disabling the extension or letting its licence lapse hides the
 column and pauses delivery, but keeps everything you chose — it all comes back if
 the extension does. Slack Notifications is one such extension.
 
-An extension may also declare notification types of its own — **Automations notifications**, say — which appear here as their own rows with in-app on and email off by default, so you tune them separately from the generic **Extension notice** row. If the extension is disabled or its licence lapses, its rows disappear until it returns; what you chose is kept. Some extension notifications open their **details** in the app when you click them instead of taking you to a page: the full message, plus buttons to open the related card or the extension's own page when you are allowed to.
+An extension may also declare notification types of its own, which appear here as their own rows with in-app on and email off by default, so you tune them separately from the generic **Extension notice** row. If the extension is disabled or its licence lapses, its rows disappear until it returns; what you chose is kept. Some extension notifications open their **details** in the app when you click them instead of taking you to a page: the full message, plus buttons to open the related card or the extension's own page when you are allowed to.

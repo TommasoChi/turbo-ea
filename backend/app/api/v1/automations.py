@@ -8,6 +8,7 @@ mode): a rule's definition shows it as a token, a run that acted on it is not li
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -19,6 +20,7 @@ from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.user import User
 from app.schemas.automations import (
+    CardRunsOut,
     DraftIn,
     EnabledIn,
     HoldsCleared,
@@ -34,6 +36,8 @@ from app.schemas.automations import (
     RunOut,
     SettingsIn,
     SettingsOut,
+    TemplateOut,
+    UseTemplateIn,
 )
 from app.services import audit_changes as changes_of
 from app.services import audit_labels, audit_log
@@ -45,9 +49,10 @@ from app.services.automations import (
     run_scope,
     scan_jobs,
     subjects,
+    templates,
 )
 from app.services.automations import settings as automation_settings
-from app.services.card_read_scope import CardReadScope
+from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/automations", tags=["automations"])
@@ -105,11 +110,13 @@ async def _record(db: AsyncSession, user: User, verb: str, rule: dict, **parts: 
     )
 
 
-async def _record_saved(db: AsyncSession, user: User, saved: dict, before: dict | None) -> None:
+async def _record_saved(
+    db: AsyncSession, user: User, saved: dict, before: dict | None, **context: str
+) -> None:
     """The log entry of a create or an edit: what a person would name as changed."""
     card_type = await audit_labels.card_type_label(db, saved["subject_type"])
     if before is None:
-        await _record(db, user, "created", saved, context={"card_type": card_type})
+        await _record(db, user, "created", saved, context={"card_type": card_type, **context})
         return
     changes: dict[str, dict[str, Any]] = {}
     for key in ("name", "description"):
@@ -193,12 +200,18 @@ async def get_rule(
 
 
 async def _save(
-    db: AsyncSession, user: User, scope: CardReadScope, body: RuleIn, rule_id: uuid.UUID | None
+    db: AsyncSession,
+    user: User,
+    scope: CardReadScope,
+    payload: dict,
+    rule_id: uuid.UUID | None,
+    template_key: str | None = None,
 ) -> tuple[dict, dict | None]:
     try:
         return await rule_service.save(
             db,
-            payload=body.model_dump(),
+            payload=payload,
+            template_key=template_key,
             rule_id=rule_id,
             user_id=user.id,
             can_grant_roles=await _can_grant_roles(db, user),
@@ -220,7 +233,7 @@ async def create_rule(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    saved, _ = await _save(db, user, scope, body, None)
+    saved, _ = await _save(db, user, scope, body.model_dump(), None)
     await _record_saved(db, user, saved, None)
     if saved["enabled"]:
         await _record_enabled(db, user, saved)
@@ -238,7 +251,7 @@ async def update_rule(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    saved, before = await _save(db, user, scope, body, rule_id)
+    saved, before = await _save(db, user, scope, body.model_dump(), rule_id)
     await _record_saved(db, user, saved, before)
     await db.commit()
     return await _rule_answer(db, scope, saved)
@@ -317,6 +330,65 @@ async def clear_rule_holds(
     return {"cleared": cleared}
 
 
+# ── Templates ───────────────────────────────────────────────────────────────
+
+
+@router.get("/templates", response_model=list[TemplateOut])
+async def list_templates(
+    user: User = Depends(require_permission("automations.view")),
+) -> list[dict]:
+    out = []
+    for t in templates.TEMPLATES:
+        rule = templates.build(t, name=t.name, description=t.description, texts={})
+        problems, _ = await rule_service.check(rule, can_grant_roles=True)
+        out.append(
+            {
+                "key": t.key,
+                "category": t.category,
+                "name": t.name,
+                "description": t.description,
+                "definition": {k: rule[k] for k in rule_service.DEFINITION_KEYS},
+                "subject_type": rule["subject_type"],
+                "texts": templates.slots(t),
+                "usable": not problems,
+                "problems": [p.as_dict() for p in problems],
+            }
+        )
+    return out
+
+
+@router.post(
+    "/templates/{template_key}/use", response_model=RuleOut, status_code=201, responses=REFUSED
+)
+@limiter.limit("60/minute")
+async def use_template(
+    request: Request,
+    template_key: str,
+    body: UseTemplateIn,
+    user: User = Depends(require_permission("automations.manage")),
+    scope: CardReadScope = Depends(get_card_read_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    template = templates.BY_KEY.get(template_key)
+    if template is None:
+        raise HTTPException(404, "Template not found")
+    try:
+        rule = templates.build(
+            template, name=body.name, description=body.description, texts=body.texts
+        )
+    except templates.UnknownSlotError as e:
+        raise _refused([model.unknown_text_slot(e.slot)]) from None
+    # ``save`` alone would keep a rule with problems as a paused one.
+    problems, _ = await rule_service.check(rule, can_grant_roles=await _can_grant_roles(db, user))
+    if problems:
+        raise _refused(problems)
+    payload = RuleIn(**rule, enabled=False).model_dump()
+    saved, _ = await _save(db, user, scope, payload, None, template_key)
+    await _record_saved(db, user, saved, None, template=template.name)
+    await db.commit()
+    return await _rule_answer(db, scope, saved)
+
+
 # ── Test runs and Run now: background jobs ──────────────────────────────────
 
 
@@ -331,6 +403,11 @@ def _job_busy(job_id: str, user: User) -> HTTPException:
 
 def _started(job: jobs.Job) -> dict[str, str]:
     return {"job_id": job.id, "rule_id": job.rule_id, "kind": job.kind, "state": job.state}
+
+
+def _test_slot(user: User, rule_id: uuid.UUID | None) -> str:
+    """One test run per person and rule, never in the way of Run now or a scheduled scan."""
+    return f"test:{user.id}:{rule_id or 'draft'}"
 
 
 def _start_job(rule: dict, user: User, scope: CardReadScope, **options: Any) -> jobs.Job:
@@ -362,9 +439,13 @@ async def test_run_draft(
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
-    slot = str(body.rule_id) if body.rule_id else f"draft:{user.id}"
     job = _start_job(
-        rule, user, scope, kind=scan_jobs.KIND_TEST_RUN, slot=slot, rule_id=str(body.rule_id or "")
+        rule,
+        user,
+        scope,
+        kind=scan_jobs.KIND_TEST_RUN,
+        slot=_test_slot(user, body.rule_id),
+        rule_id=str(body.rule_id or ""),
     )
     return _started(job)
 
@@ -391,7 +472,12 @@ async def test_run_saved_rule(
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
     job = _start_job(
-        row, user, scope, kind=scan_jobs.KIND_TEST_RUN, slot=str(rule_id), rule_id=str(rule_id)
+        row,
+        user,
+        scope,
+        kind=scan_jobs.KIND_TEST_RUN,
+        slot=_test_slot(user, rule_id),
+        rule_id=str(rule_id),
     )
     return _started(job)
 
@@ -508,6 +594,16 @@ async def get_run(
     return shown
 
 
+@router.get("/cards/{card_id}/runs", response_model=CardRunsOut)
+async def get_card_runs(
+    card_id: uuid.UUID,
+    user: User = Depends(require_permission("automations.view")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    await require_card_readable(db, user, card_id, mode="module")
+    return await repository.card_runs(db, card_id, now=datetime.now(UTC))
+
+
 # ── Settings ─────────────────────────────────────────────────────────────────
 
 
@@ -515,6 +611,7 @@ def _settings_out(current: automation_settings.AutomationSettings) -> dict[str, 
     return {
         "fallback_user_id": current.fallback_user_id,
         "max_cards_per_scan": current.max_cards_per_scan,
+        "notify_window_minutes": current.notify_window_minutes,
     }
 
 
@@ -547,13 +644,10 @@ async def put_settings(
     if wanted != before.fallback_user_id and not await _can_grant_roles(db, user):
         raise _refused([model.fallback_grant_problem()])
     try:
-        after = await automation_settings.save(
-            {
-                "fallback_user_id": wanted,
-                "max_cards_per_scan": body.max_cards_per_scan,
-            },
-            db=db,
-        )
+        values = {"fallback_user_id": wanted, "max_cards_per_scan": body.max_cards_per_scan}
+        if body.notify_window_minutes is not None:
+            values["notify_window_minutes"] = body.notify_window_minutes
+        after = await automation_settings.save(values, db=db)
     except ValueError:
         raise _refused([model.fallback_user_problem()]) from None
     changes: dict[str, dict[str, Any]] = {}
@@ -563,11 +657,10 @@ async def put_settings(
             "old": names.get(before.fallback_user_id),
             "new": names.get(after.fallback_user_id),
         }
-    if before.max_cards_per_scan != after.max_cards_per_scan:
-        changes["max_cards_per_scan"] = {
-            "old": before.max_cards_per_scan,
-            "new": after.max_cards_per_scan,
-        }
+    for name in ("max_cards_per_scan", "notify_window_minutes"):
+        old, new = getattr(before, name), getattr(after, name)
+        if old != new:
+            changes[name] = {"old": old, "new": new}
     if changes:
         await audit_log.record(
             db,

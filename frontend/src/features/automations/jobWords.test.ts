@@ -82,3 +82,27 @@ describe("failureText and actionPlainText", () => {
     expect(actionPlainText(t, labelsFixture, fmt, outcome({ code: "nonsense" }))).toBe("Act on the card");
   });
 });
+
+describe("notifications in a result", () => {
+  const t = i18n.getFixedT("en", ["automations", "common"]) as unknown as Parameters<typeof countsSentence>[0];
+
+  const counted = (counters: Record<string, number>) => resultFixture({ counters });
+
+  it("words the people notified, in the tense of the run", () => {
+    const result = counted({ notified: 3 });
+    expect(countsSentence(t, result, "test")).toBe("It would notify 3 people.");
+    expect(countsSentence(t, result, "run")).toBe("It notified 3 people.");
+  });
+
+  it("says nothing changed when nobody was notified, and words no held notices", () => {
+    expect(countsSentence(t, counted({ notified: 0, queued: 3 }), "test")).toBe("No card would change.");
+    expect(countsSentence(t, counted({ queued: 3 }), "run")).toBe("No card was changed.");
+  });
+
+  it("words a notice without claiming it is held back", () => {
+    const line = (count: number) =>
+      actionPlainText(t as never, labelsFixture, fmt, outcome({ code: "notice_queued", params: { count } }));
+    expect(line(1)).toBe("Include in a notification for 1 person");
+    expect(line(2)).toBe("Include in a notification for 2 people");
+  });
+});

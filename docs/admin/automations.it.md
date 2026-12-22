@@ -107,11 +107,27 @@ Le azioni vengono eseguite nell'ordine mostrato; usa le frecce per riordinarle. 
 | **Segnala un rischio** | Crea un rischio nel Registro dei rischi, collegato alla scheda |
 | **Aggiorna un rischio** | Modifica il rischio che questa regola ha segnalato in precedenza per la stessa scheda |
 | **Redigi una decisione** | Crea una decisione di architettura come bozza. Una regola non firma mai una decisione |
+| **Notifica alle persone** | Invia una notifica alle persone che scegli (vedi [Notifica alle persone](#notifica-alle-persone)) |
 | **Fermati** | Termina qui la regola per questa scheda |
 
 I testi, come il titolo di un todo, possono contenere segnaposto come `{{card.name}}`, che vengono riempiti con i valori della scheda quando la regola agisce. Un segnaposto per un campo di costo viene lasciato vuoto, perché il testo può essere letto da persone che non possono vedere i costi.
 
 Quando un'azione ha bisogno di una persona, puoi indicare un utente oppure puntare a qualcuno che la scheda conosce già: il creatore della scheda, chi l'ha modificata per ultimo, o i titolari di un ruolo di stakeholder. Quando risulta che non c'è nessuno, la **persona di riserva** delle impostazioni ne prende il posto.
+
+### Notifica alle persone
+
+**Notifica alle persone** riceve uno o più destinatari, un titolo e un messaggio. Un destinatario può essere un utente che indichi o qualcuno che la scheda già conosce, come i titolari di un ruolo di stakeholder.
+
+![Automazioni: l'azione Notifica alle persone](../assets/img/it/128_admin_automazioni_notifica.png)
+
+Una regola non sommerge le persone di notifiche:
+
+- Quando una regola viene eseguita su molte schede in una volta (una pianificazione, il controllo notturno, **Esegui ora**), ogni persona riceve **una** notifica che elenca le schede.
+- Quando una regola reagisce alle modifiche man mano che avvengono, la prima notifica viene inviata subito. Quanto arriva nei minuti successivi viene trattenuto e inviato insieme come un unico **riepilogo**. La durata è l'impostazione **Raggruppa le notifiche per**. Un'importazione che modifica 300 schede invia quindi prima una notifica e poi un riepilogo per periodo, mai 300.
+
+Un riepilogo apre i dettagli nell'app: la regola e un'etichetta per ogni scheda. Per il riepilogo si usa il **titolo del riepilogo** dell'azione; può contenere `{{rule.name}}`, `{{count}}` e `{{cards}}`.
+
+A una persona vengono segnalate solo le schede che può leggere: una scheda che non può leggere viene esclusa dal riepilogo, e non viene inviata una notifica che riguardi solo schede di questo tipo. Un riepilogo già consegnato esce dalla lista di quella persona quando in seguito una delle sue schede viene eliminata o nascosta. Una notifica non nomina mai un'altra scheda, quindi qui non vengono proposti i segnaposto per le due estremità di una relazione. Ognuno decide nelle proprie [preferenze di notifica](../guide/notifications.md#preferenze-di-notifica) se l'**Avviso di automazione** arriva alla campanella, alla casella di posta o a nessuna delle due; l'e-mail è disattivata per impostazione predefinita.
 
 ### Altre opzioni
 
@@ -119,11 +135,19 @@ Quando un'azione ha bisogno di una persona, puoi indicare un utente oppure punta
 - **Ricontrolla ogni notte** — per le regole che si avviano alla creazione o all'aggiornamento di una scheda: ogni notte alle 03:00 UTC la regola controlla anche tutte le schede del tipo. Usala per condizioni che diventano vere con il tempo e non con una modifica, come *fine vita entro 90 giorni*.
 - **Descrizione** — una nota per i colleghi sul motivo per cui esiste la regola.
 
+## Modelli
+
+La scheda **Modelli** offre regole pronte all'uso, raggruppate per scopo: governance, ciclo di vita, qualità dei dati e consegna. **Usa questo modello** crea la regola, in pausa, e la apre nell'editor così puoi modificarla prima di attivarla. I testi delle sue attività, dei rischi e delle notifiche sono scritti nella tua lingua.
+
+![Automazioni: la pagina Modelli](../assets/img/it/127_admin_automazioni_modelli.png)
+
+Un modello che questo spazio di lavoro non può eseguire indica cosa manca, per esempio un tipo di scheda, un campo o un ruolo di stakeholder che è stato rimosso.
+
 ## Esecuzione di prova
 
 La **prova** mostra cosa la regola *farebbe*, senza scrivere nulla: prima i totali (*aggiornerebbe 3 schede, segnalerebbe 2 rischi*), poi scheda per scheda. Puoi provare una regola prima di salvarla.
 
-Una prova avviata da te copre solo le schede che puoi leggere.
+Una prova avviata da te copre solo le schede che puoi leggere. Non invia notifiche e non ritarda un'esecuzione pianificata né **Esegui ora** della stessa regola.
 
 ## Attivare una regola
 
@@ -147,7 +171,11 @@ La scheda **Attività** elenca ciò che hanno fatto le regole: quando, quale reg
 
 ![Automazioni: la pagina Attività](../assets/img/it/126_admin_automazioni_attivita.png)
 
-Vedi solo le esecuzioni su schede che puoi leggere. Un'esecuzione non riuscita indica il motivo, e la sua regola compare in **Richiede attenzione** nell'elenco delle regole.
+Vedi solo le esecuzioni su schede che puoi leggere. Un'esecuzione non riuscita indica il motivo, e la sua regola compare in **Richiede attenzione** nell'elenco delle regole. Un riepilogo ha una riga propria (*Riepilogo inviato a 3 persone su 12 schede*); viene mostrato alle persone che possono leggere ogni scheda.
+
+L'attività conserva gli ultimi 90 giorni. Le righe più vecchie vengono eliminate; le modifiche stesse restano nella **cronologia** di ogni scheda.
+
+Una scheda su cui le regole sono intervenute mostra un'etichetta nella propria intestazione, per esempio **3 esecuzioni di automazione**, colorata in base all'ultimo esito. Apre l'attività filtrata su quella scheda.
 
 ### Annullare ciò che ha fatto una regola
 
@@ -184,8 +212,9 @@ La scheda **Impostazioni** (richiede `automations.manage`):
 
 | Impostazione | Significato | Predefinito |
 |--------------|-------------|-------------|
-| **Persona di riserva** | Chi riceve un todo, un ruolo o la responsabilità di un rischio quando la regola non indica nessuno | Nessuna |
+| **Persona di riserva** | Chi riceve un todo, una notifica, un ruolo o la responsabilità di un rischio quando la regola non indica nessuno | Nessuna |
 | **Schede per scansione pianificata** | Un'esecuzione pianificata legge al massimo queste schede di un tipo prima di fermarsi (da 100 a 20.000) | 2.000 |
+| **Raggruppa le notifiche per (minuti)** | Minuti entro i quali le notifiche successive della stessa regola alla stessa persona vengono trattenute e inviate come un unico riepilogo (da 0 a 1.440). Con 0 ciascuna viene inviata subito | 15 |
 
 Le impostazioni appartengono a questa istanza: un [trasferimento dello spazio di lavoro](workspace-transfer.md) non le porta con sé.
 

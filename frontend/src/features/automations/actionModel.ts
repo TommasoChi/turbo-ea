@@ -20,11 +20,15 @@ export const ACTION_ICONS: Record<string, string> = {
   assign_stakeholder: "person_add",
   remove_stakeholder: "person_remove",
   create_todo: "checklist",
+  notify: "notifications",
   create_risk: "warning",
   update_risk: "edit_note",
   create_decision: "gavel",
   stop: "block",
 };
+
+/** The most recipients the server takes on one notify action. */
+export const MAX_RECIPIENTS = 20;
 
 export const rolePerson = () => ({ kind: "role_holder", role: "" });
 const cardTarget = () => ({ kind: "card", card_id: "" });
@@ -44,6 +48,7 @@ const DEFAULTS: Record<string, () => AutomationAction> = {
   assign_stakeholder: () => ({ kind: "assign_stakeholder", role: "", assignee: rolePerson() }),
   remove_stakeholder: () => ({ kind: "remove_stakeholder", role: "", assignee: rolePerson() }),
   create_todo: () => ({ kind: "create_todo", description_template: "", assignee: rolePerson(), due: { kind: "today_plus", days: 14 } }),
+  notify: () => ({ kind: "notify", recipients: [rolePerson()], title_template: "", message_template: "", summary_title_template: "" }),
   create_risk: () => ({
     kind: "create_risk",
     title_template: "",

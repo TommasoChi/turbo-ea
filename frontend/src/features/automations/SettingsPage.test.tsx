@@ -17,7 +17,7 @@ const USERS = [
 beforeEach(() => {
   invalidateUserOptions();
   mockApi.reset();
-  mockApi.on("get", PATH, { fallback_user_id: "u1", max_cards_per_scan: 2000 });
+  mockApi.on("get", PATH, { fallback_user_id: "u1", max_cards_per_scan: 2000, notify_window_minutes: 15 });
   mockApi.on("get", "/users", USERS);
   mockApi.on("put", PATH, (_p, body) => body);
 });
@@ -51,7 +51,7 @@ describe("SettingsPage", () => {
     await user.type(field, "5000");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
-    expect(mockApi.callsOf("put")[0].body).toEqual({ fallback_user_id: "u1", max_cards_per_scan: 5000 });
+    expect(mockApi.callsOf("put")[0].body).toEqual({ fallback_user_id: "u1", max_cards_per_scan: 5000, notify_window_minutes: 15 });
   });
 
   it.each([
@@ -150,5 +150,31 @@ describe("SettingsPage", () => {
     await limit();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByText(/Could not save the settings/)).toBeInTheDocument());
+  });
+});
+
+describe("SettingsPage, grouping", () => {
+  const window_ = () => screen.findByRole("textbox", { name: "Group notifications for (minutes)" });
+
+  it("saves the grouping window and says what 0 means", async () => {
+    const { user } = renderWithProviders(<SettingsPage />);
+    const field = await window_();
+    expect(field).toHaveValue("15");
+    expect(field).toHaveAccessibleDescription(/one summary/i);
+    await user.clear(field);
+    await user.type(field, "0");
+    expect(field).toHaveAccessibleDescription("Each notification is sent at once.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Settings saved.");
+    expect(mockApi.callsOf("put")[0].body).toMatchObject({ notify_window_minutes: 0 });
+  });
+
+  it("refuses a window over a day", async () => {
+    const { user } = renderWithProviders(<SettingsPage />);
+    const field = await window_();
+    await user.clear(field);
+    await user.type(field, "1441");
+    expect(field).toHaveAccessibleDescription("Enter a whole number from 0 to 1,440.");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 });

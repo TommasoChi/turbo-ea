@@ -203,6 +203,13 @@ function hasTextArg(label: string): string {
   return label.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
+/** The title of an action card in the rule editor, across locales. */
+function actionTitleSelector(...labels: string[]): string {
+  return labels.map((l) => `main li h3:has-text("${hasTextArg(l)}")`).join(", ");
+}
+
+const ACTION_NOTIFY_TITLE = actionTitleSelector(...i18nLabels("automations:act.notify"));
+
 /** Build a comma-separated has-text selector chain for a tab across locales. */
 function tabSelector(...labels: string[]): string {
   // Scope to [role='tablist'] to avoid matching navbar buttons with the same text.
@@ -3724,6 +3731,51 @@ export const DOC_PAGES: PageDef[] = [
       pt: "126_admin_automatizacoes_atividade",
       zh: "126_admin_zidonghua_huodong",
       ru: "126_admin_avtomatizacii_aktivnost",
+    },
+  },
+  {
+    id: "127_admin_automations_templates",
+    route: "/admin/automations/templates",
+    waitFor: "main .MuiCard-root .MuiButton-outlined",
+    actions: [{ type: "wait", ms: 600 }],
+    filenames: {
+      en: "127_admin_automations_templates",
+      de: "127_admin_automatisierungen_vorlagen",
+      fr: "127_admin_automatisations_modeles",
+      es: "127_admin_automatizaciones_plantillas",
+      it: "127_admin_automazioni_modelli",
+      pt: "127_admin_automatizacoes_modelos",
+      zh: "127_admin_zidonghua_moban",
+      ru: "127_admin_avtomatizacii_shablony",
+    },
+  },
+  {
+    id: "128_admin_automations_notify",
+    route: "/admin/automations",
+    viewport: { width: 1500, height: 1000 },
+    waitFor: '[data-testid="automation-rule-card"]',
+    actions: [
+      // The rule's name is demo data (seed_demo_automations.py), not a UI label.
+      {
+        type: "click",
+        selector:
+          '[data-testid="automation-rule-card"]:has-text("Initiative became active") [data-testid="automation-rule-open"]',
+        nth: 0,
+      },
+      { type: "requireVisible", selector: '[data-testid="automation-editor"]' },
+      // The Notify action sits below the fold of the editor: bring its card under the app bar.
+      { type: "scroll", target: ACTION_NOTIFY_TITLE, align: "start" },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "128_admin_automations_notify",
+      de: "128_admin_automatisierungen_benachrichtigen",
+      fr: "128_admin_automatisations_notifier",
+      es: "128_admin_automatizaciones_notificar",
+      it: "128_admin_automazioni_notifica",
+      pt: "128_admin_automatizacoes_notificar",
+      zh: "128_admin_zidonghua_tongzhi",
+      ru: "128_admin_avtomatizacii_uvedomlenie",
     },
   },
 

@@ -82,15 +82,15 @@ describe("decodeText", () => {
 
   it("does not take a lone 0xFF or 0xFE for a byte order mark", () => {
     // One byte is too short to be a mark; two unrelated bytes are not one.
-    expect(decodeText(bytes(0xff)).text).toBe("�");
-    expect(decodeText(bytes(0xff, 0x41)).text).toBe("�A");
-    expect(decodeText(bytes(0xfe, 0x41)).text).toBe("�A");
-    expect(decodeText(bytes(0x41, 0xfe)).text).toBe("A�");
-    expect(decodeText(bytes(0x41, 0xff)).text).toBe("A�");
+    expect(decodeText(bytes(0xff)).text).toBe("\ufffd");
+    expect(decodeText(bytes(0xff, 0x41)).text).toBe("\ufffdA");
+    expect(decodeText(bytes(0xfe, 0x41)).text).toBe("\ufffdA");
+    expect(decodeText(bytes(0x41, 0xfe)).text).toBe("A\ufffd");
+    expect(decodeText(bytes(0x41, 0xff)).text).toBe("A\ufffd");
   });
 
   it("turns malformed bytes into U+FFFD instead of failing", () => {
-    expect(decodeText(bytes(0x41, 0xc3, 0x28)).text).toBe("A�(");
+    expect(decodeText(bytes(0x41, 0xc3, 0x28)).text).toBe("A\ufffd(");
   });
 
   it("reads an empty file as empty text", () => {

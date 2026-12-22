@@ -486,5 +486,6 @@ describe("RulesPage", () => {
       "href",
       "/admin/automations/rules/new",
     );
+    expect(screen.getByRole("link", { name: "Start from a template" })).toHaveAttribute("href", "/admin/automations/templates");
   });
 });

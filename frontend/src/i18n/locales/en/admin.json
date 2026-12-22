@@ -3773,5 +3773,7 @@
   "metamodel.archimate.Read": "{{from}} reads from {{to}}.",
   "metamodel.archimate.Write": "{{from}} writes to {{to}}.",
   "metamodel.archimate.ReadWrite": "{{from}} reads from and writes to {{to}}.",
-  "metamodel.archimate.Access": "{{from}} accesses {{to}}. The operation is unspecified."
+  "metamodel.archimate.Access": "{{from}} accesses {{to}}. The operation is unspecified.",
+  "securityLog.fields.notify_window_minutes": "Minutes notifications are grouped for",
+  "securityLog.fields.template": "Template"
 }

@@ -124,6 +124,7 @@ def test_the_instance_local_keys_are_exactly_these():
         "registrationEnabled",
         "automations.fallback_user_id",
         "automations.max_cards_per_scan",
+        "automations.notify_window_minutes",
     }
     assert AI_PORTABLE_KEYS == {"enabledTypes", "portfolioInsightsEnabled"}
 
@@ -134,6 +135,7 @@ def test_automation_settings_are_not_exported():
         "currency": "EUR",
         "automations.fallback_user_id": "9f1c0000-0000-0000-0000-000000000001",
         "automations.max_cards_per_scan": 500,
+        "automations.notify_window_minutes": 0,
     }
     assert portable_general_settings(general) == {"currency": "EUR"}
 

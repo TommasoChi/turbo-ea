@@ -42,7 +42,7 @@ export default function PlainWordsPanel({ sentence, problems, fieldNames, onFocu
       <Box sx={{ mt: 2 }}>
         {problems.length ? (
           <>
-            <Typography variant="subtitle2" color="warning.dark">
+            <Typography variant="subtitle2">
               {t("panel.fix", { count: problems.length })}
             </Typography>
             <List dense disablePadding>

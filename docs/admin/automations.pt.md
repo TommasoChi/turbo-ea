@@ -107,11 +107,27 @@ As ações são executadas pela ordem apresentada; use as setas para as reordena
 | **Registar um risco** | Cria um risco no Registo de riscos, ligado ao cartão |
 | **Atualizar um risco** | Altera o risco que esta regra registou antes para o mesmo cartão |
 | **Redigir uma decisão** | Cria uma decisão de arquitetura como rascunho. Uma regra nunca assina uma decisão |
+| **Notificar pessoas** | Envia uma notificação às pessoas que escolher (ver [Notificar pessoas](#notificar-pessoas)) |
 | **Parar** | Termina a regra aqui para este cartão |
 
 Textos como o título de uma tarefa podem conter marcadores como `{{card.name}}`, que são preenchidos com os valores do cartão quando a regra atua. Um marcador de um campo de custo fica vazio, porque o texto pode ser lido por pessoas que não podem ver os custos.
 
 Quando uma ação precisa de uma pessoa, pode indicar um utilizador ou apontar para alguém que o cartão já conhece: quem criou o cartão, quem o alterou por último, ou os titulares de um papel de parte interessada. Quando se verifica que não há ninguém, a **pessoa de recurso** das definições ocupa o seu lugar.
+
+### Notificar pessoas
+
+**Notificar pessoas** recebe um ou mais destinatários, um título e uma mensagem. Um destinatário pode ser um utilizador indicado ou alguém que o cartão já conhece, como os titulares de um papel de interessado.
+
+![Automatizações: a ação Notificar pessoas](../assets/img/pt/128_admin_automatizacoes_notificar.png)
+
+Uma regra não sobrecarrega as pessoas:
+
+- Quando uma regra corre sobre muitos cartões de uma vez (uma programação, a verificação noturna, **Executar agora**), cada pessoa recebe **uma** notificação que lista os cartões.
+- Quando uma regra reage às alterações à medida que acontecem, a primeira notificação é enviada de imediato. O que chegar nos minutos seguintes fica retido e é enviado em conjunto como um único **resumo**. A duração é definida na opção **Agrupar notificações durante**. Assim, uma importação que altere 300 cartões envia primeiro uma notificação e depois um resumo por período, nunca 300.
+
+Um resumo abre os seus detalhes na aplicação: a regra e uma etiqueta por cartão. Usa-se o **título do resumo** da ação; pode conter `{{rule.name}}`, `{{count}}` e `{{cards}}`.
+
+Uma pessoa só é informada sobre os cartões que pode ler: um cartão que não pode ler fica fora do resumo, e não é enviada uma notificação apenas sobre esses cartões. Um resumo já entregue sai da lista dessa pessoa quando, mais tarde, um dos seus cartões é eliminado ou ocultado. Uma notificação nunca nomeia outro cartão, por isso não são aqui oferecidos os marcadores para as duas extremidades de uma relação. Cada pessoa decide, nas suas [preferências de notificação](../guide/notifications.md#preferencias-de-notificacao), se o **Aviso de automatização** chega ao sino, à caixa de entrada ou a nenhum dos dois; o correio eletrónico está desativado por predefinição.
 
 ### Outras opções
 
@@ -119,11 +135,19 @@ Quando uma ação precisa de uma pessoa, pode indicar um utilizador ou apontar p
 - **Verificar novamente todas as noites** — para regras que se iniciam quando um cartão é criado ou atualizado: todas as noites às 03:00 UTC a regra também verifica todos os cartões do tipo. Use-a para condições que se tornam verdadeiras com o tempo e não através de uma edição, como *fim de vida dentro de 90 dias*.
 - **Descrição** — uma nota para os colegas sobre a razão de existir da regra.
 
+## Modelos
+
+O separador **Modelos** oferece regras prontas a usar, agrupadas por finalidade: governação, ciclo de vida, qualidade dos dados e entrega. **Usar este modelo** cria a regra, em pausa, e abre-a no editor para a ajustar antes de a ativar. Os textos das suas tarefas, riscos e notificações estão escritos na língua da sua conta.
+
+![Automatizações: a página Modelos](../assets/img/pt/127_admin_automatizacoes_modelos.png)
+
+Um modelo que este espaço de trabalho não consegue executar indica o que falta, por exemplo um tipo de cartão, um campo ou um papel de interessado que foi removido.
+
 ## Teste
 
 O **teste** mostra o que a regra *faria*, e não escreve nada: primeiro os totais (*atualizaria 3 cartões, registaria 2 riscos*), depois cartão a cartão. Pode testar uma regra antes de a guardar.
 
-Um teste iniciado por si abrange apenas os cartões que consegue ler.
+Um teste iniciado por si abrange apenas os cartões que consegue ler. Não envia notificações e não atrasa uma execução agendada nem o **Executar agora** da mesma regra.
 
 ## Ativar uma regra
 
@@ -147,7 +171,11 @@ O separador **Atividade** lista o que as regras fizeram: quando, que regra, que 
 
 ![Automatizações: a página Atividade](../assets/img/pt/126_admin_automatizacoes_atividade.png)
 
-Só vê as execuções em cartões que consegue ler. Uma execução falhada indica o motivo, e a respetiva regra aparece em **Precisa de atenção** na lista de regras.
+Só vê as execuções em cartões que consegue ler. Uma execução falhada indica o motivo, e a respetiva regra aparece em **Precisa de atenção** na lista de regras. Um resumo tem uma linha própria (*Resumo enviado a 3 pessoas sobre 12 cartões*); é apresentado às pessoas que podem ler todos os cartões.
+
+A atividade guarda os últimos 90 dias. As linhas mais antigas são eliminadas; as alterações em si permanecem no **histórico** de cada cartão.
+
+Um cartão em que as regras atuaram mostra uma etiqueta no cabeçalho, por exemplo **3 execuções de automatização**, colorida conforme o último resultado. Abre a atividade filtrada por esse cartão.
 
 ### Desfazer o que uma regra fez
 
@@ -184,8 +212,9 @@ O separador **Definições** (requer `automations.manage`):
 
 | Definição | Significado | Predefinição |
 |-----------|-------------|--------------|
-| **Pessoa de recurso** | Quem recebe uma tarefa, um papel ou a responsabilidade por um risco quando a regra não indica ninguém | Nenhuma |
+| **Pessoa de recurso** | Quem recebe uma tarefa, uma notificação, um papel ou a responsabilidade por um risco quando a regra não indica ninguém | Nenhuma |
 | **Cartões por análise agendada** | Uma execução agendada lê, no máximo, este número de cartões de um tipo antes de parar (100 a 20 000) | 2 000 |
+| **Agrupar notificações durante (minutos)** | Minutos durante os quais as notificações seguintes da mesma regra para a mesma pessoa ficam retidas e são enviadas como um único resumo (0 a 1.440). Com 0, cada uma é enviada de imediato | 15 |
 
 As definições pertencem a esta instância: uma [transferência do espaço de trabalho](workspace-transfer.md) não as transporta.
 

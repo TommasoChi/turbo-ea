@@ -106,6 +106,7 @@ export const ROUTE_TITLES: RouteTitle[] = [
   { path: "/admin/automations/rules/:id", titleKey: "admin.automations" },
   { path: "/admin/automations", titleKey: "admin.automations" },
   { path: "/admin/automations/activity", titleKey: "admin.automations" },
+  { path: "/admin/automations/templates", titleKey: "admin.automations" },
   { path: "/admin/automations/settings", titleKey: "admin.automations" },
 
   // Architecture Studio (the ArchiMate editor) is reached from the Diagrams page or a card's Resources, not from a menu;

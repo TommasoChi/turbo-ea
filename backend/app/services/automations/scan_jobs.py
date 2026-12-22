@@ -1,5 +1,8 @@
 """Starting a scan as a background job a person polls: a test run (writes nothing) or Run now.
 
+Run now and a scheduled scan share the rule's slot, so the two never run together. A test run
+writes nothing and takes a slot of its own per person and rule.
+
 The job runs in a fresh ``contextvars.Context``, so the starting request's origin, batch and
 impersonation stamps never reach the rule's own events. It opens its own short sessions through the
 engine; it never holds the request's. The read scope that limits its cards is built by the request

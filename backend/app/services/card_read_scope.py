@@ -80,7 +80,7 @@ from app.services.permission_service import PermissionService, effective_role_ke
 ReadMode = Literal["inventory", "module"]
 
 _EMPTY: frozenset = frozenset()
-_CANONICAL_UUID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+CANONICAL_UUID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
 class _SubtypeUnknown:
@@ -302,7 +302,7 @@ class CardReadScope:
             # An event stores the peer UUID as text. Check its current
             # subtype, and withhold references that cannot be resolved when
             # the recorded type has a subtype deny.
-            peer_id = cast(case((id_expr.op("~*")(_CANONICAL_UUID), id_expr)), UUID)
+            peer_id = cast(case((id_expr.op("~*")(CANONICAL_UUID), id_expr)), UUID)
             peer = aliased(Card)
             # The outer clause checks the type grant. This lookup checks the
             # subtype of that same type, using a parsed UUID for stakeholder IDs.
@@ -319,7 +319,7 @@ class CardReadScope:
             branches.append(id_expr.in_([str(i) for i in self.stakeholder_card_ids]))
         if self._inherited_card_ids is not None:
             # PostgreSQL may reorder boolean predicates: protect the cast itself.
-            referenced_id = cast(case((id_expr.op("~*")(_CANONICAL_UUID), id_expr)), UUID)
+            referenced_id = cast(case((id_expr.op("~*")(CANONICAL_UUID), id_expr)), UUID)
             referenced_card = aliased(Card)
             branches.append(
                 exists().where(

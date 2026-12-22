@@ -63,6 +63,7 @@ const SurveyResults = lazy(() => import("@/features/admin/SurveyResults"));
 const AutomationsLayout = lazy(() => import("@/features/automations/AutomationsLayout"));
 const RulesPage = lazy(() => import("@/features/automations/RulesPage"));
 const ActivityPage = lazy(() => import("@/features/automations/ActivityPage"));
+const TemplatesPage = lazy(() => import("@/features/automations/TemplatesPage"));
 const SettingsPage = lazy(() => import("@/features/automations/SettingsPage"));
 const RuleEditorPage = lazy(() => import("@/features/automations/RuleEditorPage"));
 const SurveyRespond = lazy(() => import("@/features/surveys/SurveyRespond"));
@@ -277,6 +278,7 @@ function AppRoutes() {
                 <Route path="/admin/automations" element={<AutomationsLayout />}>
                   <Route index element={<RulesPage />} />
                   <Route path="/admin/automations/activity" element={<ActivityPage />} />
+                  <Route path="/admin/automations/templates" element={<TemplatesPage />} />
                   <Route path="/admin/automations/settings" element={<SettingsPage />} />
                 </Route>
                 <Route path="/turbolens" element={<ModuleGate module="turbolens"><TurboLensPage /></ModuleGate>} />

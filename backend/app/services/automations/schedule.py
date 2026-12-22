@@ -8,12 +8,13 @@ event the bus dropped is made up within a day. A scan here acts for no person.
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from app.database import async_session
 
-from . import cron, engine, jobs, repository, scan_jobs
+from . import cron, engine, jobs, notices, repository, scan_jobs
 
 logger = logging.getLogger("app.services.automations")
 
@@ -75,10 +76,25 @@ def minutes_to_check(last: datetime | None, now_utc: datetime) -> list[datetime]
     return [start + timedelta(minutes=i) for i in range(max(count, 0))]
 
 
+async def _flush_notices(now_utc: datetime) -> None:
+    """Send the queued notifications whose quiet period has ended, one Activity row per rule."""
+    try:
+        sent = await notices.flush_queue(now_utc)
+    except Exception:
+        logger.exception("Sending the queued notifications failed")
+        return
+    for flushed in sent:
+        await notices.record_summary(
+            flushed.rule_id, uuid.uuid4(), people=flushed.people, cards=flushed.cards
+        )
+
+
 async def tick(now_utc: datetime) -> None:
-    """Scan the rules due in every minute since the last tick, each once however many of
-    those minutes it was due in; the scans run one after another."""
+    """Send the queued notifications that are due, then scan the rules due in every minute
+    since the last tick, each once however many of those minutes it was due in; the scans run
+    one after another."""
     global _last_checked
+    await _flush_notices(now_utc)
     async with async_session() as db:
         rules = await repository.list_rules(db, enabled=True)
     due: dict[str, dict] = {}

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.services.automations import settings as automation_settings
 
@@ -28,7 +29,27 @@ class ProblemsDetail(BaseModel):
     detail: ProblemsBody
 
 
-class RuleIn(BaseModel):
+#: PostgreSQL stores no NUL, and neither it nor the response can encode an unpaired surrogate.
+_UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")
+
+
+class _StorableText(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def storable_text(cls, data: Any) -> Any:
+        pending = [data]
+        while pending:
+            value = pending.pop()
+            if isinstance(value, str) and _UNSTORABLE.search(value):
+                raise ValueError("Text holds a NUL character or an unpaired surrogate")
+            if isinstance(value, dict):
+                pending += [*value.keys(), *value.values()]
+            elif isinstance(value, list):
+                pending += value
+        return data
+
+
+class RuleIn(_StorableText):
     # The rule model words an empty or over-long name (``name_required``, ``name_too_long``) and
     # an empty card type; the schema bounds only what would cost the server to read.
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10_000)]
@@ -60,6 +81,41 @@ class RuleOut(BaseModel):
     updated_by: str | None = None
     problems: list[ProblemOut] = Field(default_factory=list)
     warnings: list[ProblemOut] = Field(default_factory=list)
+
+
+class TemplateOut(BaseModel):
+    """A ready-made rule. ``texts`` maps each text slot (``actions.<i>.<param>``) to its English
+    text; the client translates name, description and texts by ``key``."""
+
+    key: str
+    category: Literal["governance", "lifecycle", "data_quality", "delivery"]
+    name: str
+    description: str
+    definition: dict[str, Any]
+    subject_type: str
+    texts: dict[str, str]
+    usable: bool
+    problems: list[ProblemOut] = Field(default_factory=list)
+
+
+class UseTemplateIn(_StorableText):
+    """The rule to make of a template: its name, description and texts, as the person wants them
+    saved. A slot left out keeps the English text."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10_000)]
+    description: str = Field(default="", max_length=4000)
+    texts: dict[str, Annotated[str, StringConstraints(max_length=10_000)]] = Field(
+        default_factory=dict, max_length=50
+    )
+
+
+class CardRunsOut(BaseModel):
+    """The runs about one card that are still kept; all but ``count`` null when there is none."""
+
+    count: int
+    last_state: str | None = None
+    last_rule_name: str | None = None
+    last_started_at: str | None = None
 
 
 class DraftIn(RuleIn):
@@ -149,10 +205,17 @@ class RunOut(BaseModel):
 class SettingsOut(BaseModel):
     fallback_user_id: uuid.UUID | None = None
     max_cards_per_scan: int
+    notify_window_minutes: int
 
 
 class SettingsIn(BaseModel):
     fallback_user_id: uuid.UUID | None = None
     max_cards_per_scan: int = Field(
-        ge=automation_settings.MIN_MAX_CARDS_PER_SCAN, le=automation_settings.MAX_MAX_CARDS_PER_SCAN
+        strict=True,
+        ge=automation_settings.MIN_MAX_CARDS_PER_SCAN,
+        le=automation_settings.MAX_MAX_CARDS_PER_SCAN,
+    )
+    #: Null keeps the stored window.
+    notify_window_minutes: int | None = Field(
+        default=None, strict=True, ge=0, le=automation_settings.MAX_NOTIFY_WINDOW_MINUTES
     )

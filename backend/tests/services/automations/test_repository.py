@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models.automation_hold import AutomationHold
+from app.models.automation_notify_queue import AutomationNotifyQueue
+from app.models.automation_notify_state import AutomationNotifyState
 from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
+from app.models.user import User
 from app.services.automations import repository as repo
 from app.services.card_read_scope import CardReadScope
 from tests.conftest import create_card, create_card_type, create_user
@@ -251,7 +256,9 @@ async def test_list_runs_hides_rows_of_unreadable_cards(db):
     no_subject = await _run(db, rule["id"])
     secret = await _run(db, rule["id"], subject_id=hidden.id, subject_type="Secret")
     scope = _hiding("Secret")
-    assert set(_ids(await repo.list_runs(db, scope=scope))) == {str(ok), str(no_subject)}
+    # a row about no card counts cards the reader may not see
+    assert _ids(await repo.list_runs(db, scope=scope)) == [str(ok)]
+    assert await repo.get_run(db, no_subject, scope=scope) is None
     everything = await repo.list_runs(db, scope=CardReadScope.everything())
     assert len(everything) == 3
     assert len(await repo.list_runs(db)) == 3
@@ -352,7 +359,7 @@ async def test_run_counts_ignore_unreadable_cards(db):
     await _run(db, rule["id"], subject_id=seen.id)
     await _run(db, rule["id"])
     await _run(db, rule["id"], subject_id=hidden.id, subject_type="Secret", state="failed")
-    assert await repo.run_counts(db, scope=_hiding("Secret")) == {"executions": 2, "failed": 0}
+    assert await repo.run_counts(db, scope=_hiding("Secret")) == {"executions": 1, "failed": 0}
     assert await repo.run_counts(db) == {"executions": 3, "failed": 1}
 
 
@@ -410,3 +417,164 @@ async def test_fail_interrupted_runs_closes_the_running_ones_and_marks_their_rul
     assert got["last_outcome"] == "failed" and got["last_run_at"] is not None
     assert (await repo.get_rule(db, fine["id"]))["last_outcome"] is None
     assert await repo.fail_interrupted_runs(db) == 0
+
+
+# --- notification queue and quiet period --------------------------------------
+
+NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+WINDOW = timedelta(minutes=15)
+
+
+async def _pair(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    user = await create_user(db)
+    return rule["id"], str(user.id)
+
+
+async def _queue(db, rule_id, user_id, card_name="Card", summary_title="Summary"):
+    card = await create_card(db)  # card_name is the queue's own copy
+    await repo.enqueue_notice(
+        db,
+        rule_id=rule_id,
+        user_id=user_id,
+        card_id=card.id,
+        card_name=card_name,
+        title="T",
+        message="M",
+        summary_title=summary_title,
+    )
+    return str(card.id)
+
+
+async def _claim(db, rule_id, user_id, now):
+    return await repo.claim_quiet_period(db, rule_id, user_id, now=now, sent_before=now - WINDOW)
+
+
+async def test_claim_is_won_once(test_engine):
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with sessions() as setup:
+        rule_id, user_id = await _pair(setup)
+        await setup.commit()
+
+    async def claim():
+        async with sessions() as own:
+            won = await _claim(own, rule_id, user_id, NOW)
+            await own.commit()
+            return won
+
+    try:
+        assert sorted(await asyncio.gather(claim(), claim())) == [False, True]
+    finally:
+        async with sessions() as cleanup:
+            await repo.delete_rule(cleanup, rule_id)
+            await cleanup.execute(delete(User).where(User.id == uuid.UUID(user_id)))
+            await cleanup.commit()
+
+
+async def test_claim_is_free_again_after_the_window(db):
+    rule_id, user_id = await _pair(db)
+    assert await repo.last_notice_sent(db, rule_id, user_id) is None
+    assert await _claim(db, rule_id, user_id, NOW)
+    assert not await _claim(db, rule_id, user_id, NOW + WINDOW - timedelta(seconds=1))
+    assert await repo.last_notice_sent(db, rule_id, user_id) == NOW
+    assert await _claim(db, rule_id, user_id, NOW + WINDOW)
+    assert await repo.last_notice_sent(db, rule_id, user_id) == NOW + WINDOW
+
+
+async def test_stamp_always_writes(db):
+    rule_id, user_id = await _pair(db)
+    await repo.stamp_notice_sent(db, rule_id, user_id, now=NOW)
+    assert await repo.last_notice_sent(db, rule_id, user_id) == NOW
+    await repo.stamp_notice_sent(db, rule_id, user_id, now=NOW - WINDOW)
+    assert await repo.last_notice_sent(db, rule_id, user_id) == NOW - WINDOW
+
+
+async def test_lock_queued_returns_the_pairs_rows_oldest_first_and_delete_removes_them(db):
+    rule_id, user_id = await _pair(db)
+    other_rule, other_user = await _pair(db)
+    first = await _queue(db, rule_id, user_id, "x" * 600, summary_title=None)
+    second = await _queue(db, rule_id, user_id, "Second")
+    await _queue(db, other_rule, other_user)
+    await db.execute(
+        update(AutomationNotifyQueue)
+        .where(AutomationNotifyQueue.card_id == uuid.UUID(second))
+        .values(created_at=NOW - timedelta(days=1))
+    )
+    rows = await repo.lock_queued(db, rule_id, user_id)
+    assert [r["card_id"] for r in rows] == [second, first]
+    assert rows[1]["card_name"] == "x" * 500 and rows[1]["summary_title"] is None
+    assert rows[0]["title"] == "T" and rows[0]["message"] == "M"
+    await repo.delete_queued(db, [r["id"] for r in rows])
+    assert await repo.lock_queued(db, rule_id, user_id) == []
+    assert len(await repo.lock_queued(db, other_rule, other_user)) == 1
+    await repo.delete_queued(db, [])
+
+
+async def test_queued_pairs_skips_a_pair_in_its_quiet_period(db):
+    quiet, due, never = [await _pair(db) for _ in range(3)]
+    for pair in (quiet, due, never, never):
+        await _queue(db, *pair)
+    await _claim(db, *quiet, NOW - timedelta(minutes=1))
+    await _claim(db, *due, NOW - WINDOW)
+    await db.execute(
+        update(AutomationNotifyQueue)
+        .where(AutomationNotifyQueue.rule_id == uuid.UUID(never[0]))
+        .values(created_at=NOW - timedelta(days=1))
+    )
+    assert await repo.queued_pairs(db, sent_before=NOW - WINDOW) == [never, due]
+
+
+async def test_deleting_a_rule_deletes_its_queue_and_state(db):
+    rule_id, user_id = await _pair(db)
+    await _queue(db, rule_id, user_id)
+    await _claim(db, rule_id, user_id, NOW)
+    assert await repo.delete_rule(db, rule_id)
+    assert (await db.execute(select(AutomationNotifyQueue.id))).all() == []
+    assert (await db.execute(select(AutomationNotifyState.rule_id))).all() == []
+
+
+async def test_purge_runs_keeps_day_89_and_running_rows(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    subject = uuid.uuid4()
+    await repo.record_hold(db, rule["id"], subject, fingerprint="f", episode="e", run_id=None)
+    old = NOW - timedelta(days=91)
+    await _run(db, rule["id"], at=old)
+    await _run(db, rule["id"], state="failed", at=old)
+    kept = await _run(db, rule["id"], at=NOW - timedelta(days=89))
+    running = await _run(db, rule["id"], state="running", at=old)
+    assert repo.RUN_RETENTION_DAYS == 90
+    assert await repo.purge_runs(db, now=NOW) == 2
+    left = (await db.execute(select(AutomationRun.id))).scalars().all()
+    assert set(left) == {kept, running}
+    assert await repo.get_hold(db, rule["id"], subject) is not None
+
+
+async def test_record_summary_run_writes_a_closed_row(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    execution = uuid.uuid4()
+    await repo.record_summary_run(db, rule_id=rule["id"], execution_id=execution, people=2, cards=5)
+    [run] = await repo.list_runs(db, rule_id=rule["id"])
+    assert run["execution_id"] == str(execution)
+    assert (run["subject_id"], run["subject_type"], run["subject_name"]) == (None, None, None)
+    assert (run["trigger_kind"], run["state"], run["error"]) == ("summary", "done", None)
+    assert run["summary"] == {"code": "summary_sent", "people": 2, "cards": 5}
+    assert run["batch_id"] is None and run["finished_at"] is not None
+
+
+async def _summary(db, rule_id):
+    await repo.record_summary_run(db, rule_id=rule_id, execution_id=uuid.uuid4(), people=2, cards=3)
+
+
+async def test_run_counts_ignore_summary_rows(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    await _run(db, rule["id"])
+    await _summary(db, rule["id"])
+    assert await repo.run_counts(db) == {"executions": 1, "failed": 0}
+
+
+async def test_a_restricted_reader_sees_no_summary_row(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    await _summary(db, rule["id"])
+    assert await repo.list_runs(db, scope=_hiding("Secret")) == []
+    (row,) = await repo.list_runs(db, scope=CardReadScope.everything())
+    assert row["trigger_kind"] == "summary" and row["subject_id"] is None

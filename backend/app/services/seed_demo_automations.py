@@ -1,8 +1,8 @@
-"""Demo Automations data: five paused rules and a few example runs.
+"""Demo Automations data: paused example rules and a few example runs.
 
-Runs after the base demo seeder. Guarded by a durable ``seed_markers`` entry, never by the rows
-it created. Nothing here runs a rule, opens a job or publishes an event: the rules stay paused
-and the runs are history rows only.
+Runs after the base demo seeder, in two steps, each guarded by its own durable ``seed_markers``
+entry, never by the rows it created. Nothing here runs a rule, opens a job, sends a notification
+or publishes an event: the rules stay paused and the runs are history rows only.
 """
 
 from __future__ import annotations
@@ -16,11 +16,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.automation_run import AutomationRun
 from app.models.card import Card
-from app.services.automations import actions, engine, gateway, model, repository, rule_service
+from app.services.automations import (
+    actions,
+    engine,
+    gateway,
+    model,
+    repository,
+    rule_service,
+    templates,
+)
 from app.services.automations.subjects import build_metamodel
 from app.services.seed_markers import demo_seed_completed, mark_demo_seed_completed
 
 SEEDER_KEY = "automations"
+# Its own marker, so a stack the step above already seeded gets these rules too.
+TEMPLATES_SEEDER_KEY = "automations_templates"
+# The templates the rules below do not already cover.
+TEMPLATE_KEYS = (
+    "unowned-cost-centre",
+    "low-data-quality",
+    "initiative-kickoff",
+    "component-end-of-life",
+)
 
 _OPTIONS = {"once_per_subject": True, "reconcile": True}
 
@@ -256,27 +273,68 @@ async def _add_runs(db: AsyncSession, rules: dict[int, dict]) -> int:
     return count
 
 
+async def _add_rule(
+    db: AsyncSession, payload: dict[str, Any], mm: model.Metamodel, template_key: str | None
+) -> dict | None:
+    """Save ``payload`` switched off; ``None``, and nothing saved, when it does not validate."""
+    available = frozenset(model.action_kinds_available(can_grant_roles=True))
+    if model.structure_problems(payload) + model.validate_rule(
+        payload, mm, available_actions=available, available_triggers=model.RELEASED_TRIGGERS
+    ):
+        return None
+    # The columns a save stores for this payload.
+    data = {**rule_service.stored_form(payload, enabled=False), "template_key": template_key}
+    return await repository.insert_rule(db, data=data, user_id=None)
+
+
 async def seed_demo_automations(db: AsyncSession) -> dict:
     if await demo_seed_completed(db, SEEDER_KEY):
         return {"skipped": True, "reason": "already seeded"}
 
     mm = await _metamodel(db)
-    available = frozenset(model.action_kinds_available(can_grant_roles=True))
     invalid: list[str] = []
     rules: dict[int, dict] = {}
     for index, spec in enumerate(RULES):
         payload = {"name": spec["name"], "subject_type": spec["subject_type"], **spec["definition"]}
-        problems = model.structure_problems(payload) + model.validate_rule(
-            payload, mm, available_actions=available, available_triggers=model.RELEASED_TRIGGERS
-        )
-        if problems:
+        rule = await _add_rule(db, payload, mm, None)
+        if rule is None:
             invalid.append(spec["name"])
-            continue
-        # The columns a save stores for this payload, switched off.
-        data = {**rule_service.stored_form(payload, enabled=False), "template_key": None}
-        rules[index] = await repository.insert_rule(db, data=data, user_id=None)
+        else:
+            rules[index] = rule
 
     runs = await _add_runs(db, rules)
     await mark_demo_seed_completed(db, SEEDER_KEY)
     await db.flush()
     return {"skipped": False, "rules": len(rules), "runs": runs, "invalid": invalid}
+
+
+async def seed_demo_automation_templates(db: AsyncSession) -> dict:
+    if await demo_seed_completed(db, TEMPLATES_SEEDER_KEY):
+        return {"skipped": True, "reason": "already seeded"}
+
+    mm = await _metamodel(db)
+    taken = {r["name"] for r in await repository.list_rules(db)}
+    invalid: list[str] = []
+    rules: list[dict] = []
+    for key in TEMPLATE_KEYS:
+        t = templates.BY_KEY[key]
+        if t.name in taken:
+            continue
+        payload = templates.build(t, name=t.name, description=t.description, texts={})
+        rule = await _add_rule(db, payload, mm, key)
+        if rule is None:
+            invalid.append(t.name)
+        else:
+            rules.append(rule)
+
+    # One example delivery, on a rule that notifies.
+    notifying = next(
+        (r for r in rules if any(a["kind"] == "notify" for a in r["definition"]["actions"])), None
+    )
+    if notifying:
+        await repository.record_summary_run(
+            db, rule_id=notifying["id"], execution_id=uuid.uuid4(), people=2, cards=5
+        )
+    await mark_demo_seed_completed(db, TEMPLATES_SEEDER_KEY)
+    await db.flush()
+    return {"skipped": False, "rules": len(rules), "invalid": invalid}
