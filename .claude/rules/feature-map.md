@@ -62,7 +62,7 @@ One row per user-facing feature. *(to build)* = a menu entry with no code yet.
 | 39 | Platform | REST API, OpenAPI, OData | The public API surface and its spec; OData feeds of saved views |
 | 40 | Platform | Custom locales & i18n | UI languages added by an admin |
 | 41 | Platform | AI features & ServiceNow | AI suggestions, ServiceNow integration |
-| 42 | Platform | Extensions | Store (off in this fork: `EXTENSION_STORE_URL` is empty), SDK, UI host, the fork's four extensions |
+| 42 | Platform | Extensions | Internal packages, Store and Community (both external channels off by default), SDK, UI host, the fork's four extensions |
 | 43 | Platform | MCP server | 94 built-in tools for AI assistants (55 read, 39 write) |
 | 44 | Platform | Deploy, images, Helm | Docker images, compose, Helm chart, Kubernetes |
 | 45 | Platform | User manual | `docs/` (MkDocs, 10 languages), screenshots, the in-app manual link |
@@ -225,7 +225,7 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 34 | Settings | 10 | Costs | calls | Changing the fiscal-year start recomputes every card's cost totals | cost recompute changes |
 | 34 | Settings | 41 | AI features | calls | AI provider configuration and test | provider layer changes |
 | 34 | Settings | 29 | Notifications | calls | E-mail backend configuration and test sends | email backends change |
-| 34 | Settings | 42 | Extensions | calls | Store reachability check and announcements (no-ops while `EXTENSION_STORE_URL` is empty) | store catalog changes |
+| 34 | Settings | 42 | Extensions | calls | Store checks and announcements use `EXTENSION_STORE_URL`. Community revocation checks use `EXTENSION_COMMUNITY_URL` independently. Both default to off. | either catalog changes |
 | 36 | Workspace transfer | 16 | ArchiMate | calls | Native import checks the version, Exchange XML, destination viewpoint and Enterprise Objects. Transfer 4.0 element, subtype, relationship, inverse and Access settings. Preserve mapped local subtypes and native preferences | profile, catalogue or import changes |
 | 36 | Workspace transfer | 18 | Diagrams | data | The Diagrams sheet carries `archimate_version`. Import checks for conflicts with the destination diagram kind and version | diagram columns or overwrite rules change |
 | 37 | Platform migration | 10 | Costs | calls | Imported cost fields recompute the derived total | recompute contract changes |

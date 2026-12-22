@@ -12,7 +12,7 @@ async def _seed(db):
     # Definition rows (one archived, out of key order to pin sort_order).
     await create_card_type(db, key="WithDefs", label="With defs")
     await create_stakeholder_role_def(
-        db, card_type_key="WithDefs", key="steward", label="Steward", sort_order=1
+        db, card_type_key="WithDefs", key="steward", label="Steward", sort_order=1, is_required=True
     )
     await create_stakeholder_role_def(
         db,
@@ -58,11 +58,14 @@ async def test_the_three_sources_and_archived_rows(db):
     assert [r["key"] for r in by_type["WithDefs"]] == ["architect", "steward"]
     assert by_type["WithDefs"][0]["counts_for_quality"] is False
     assert by_type["WithDefs"][0]["translations"] == {"de": {"label": "Architekt"}}
+    assert [r["is_required"] for r in by_type["WithDefs"]] == [False, True]
+    # A role with no definition row is never required.
     assert by_type["Legacy"] == [
         # fork: a legacy entry is never required (is_required is forced to False).
         {"key": "owner", "label": "Owner", "counts_for_quality": True, "is_required": False},
         {"key": "observer", "label": "Obs", "counts_for_quality": False, "is_required": False},
     ]
+    assert {r["is_required"] for r in by_type["Bare"] + by_type["AllArchived"]} == {False}
     assert [r["key"] for r in by_type["Bare"]] == ["responsible", "observer"]
     assert [r["key"] for r in by_type["AllArchived"]] == ["responsible", "observer"]
 
@@ -118,10 +121,12 @@ async def test_a_legacy_entry_keeps_its_own_counts_for_quality_flag(db):
         key="Flagged",
         label="Flagged",
         stakeholder_roles=[
-            {"key": "owner", "label": "Owner", "counts_for_quality": False},
+            {"key": "owner", "label": "Owner", "counts_for_quality": False, "is_required": True},
             {"key": "observer", "label": "Obs", "counts_for_quality": True},
         ],
     )
+    # ...while ``is_required`` is never taken from a legacy entry: a requirement
+    # lives on a definition row alone.
     expected = [
         {"key": "owner", "label": "Owner", "counts_for_quality": False, "is_required": False},
         {"key": "observer", "label": "Obs", "counts_for_quality": True, "is_required": False},

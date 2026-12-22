@@ -54,12 +54,21 @@ function readStoredTab(): TabKey | null {
 import { collatorFor } from "@/components/grid/displayColumns";
 import { ExtensionBoundary, useExtensionUI } from "@/lib/extensionHost";
 import EntitlementChip from "./extensions/EntitlementChip";
+import OriginChip from "./extensions/OriginChip";
 import ExtensionLogo from "./extensions/ExtensionLogo";
 import StoreCheckStatusLine from "./extensions/StoreCheckStatusLine";
 import StoreDetailDialog from "./extensions/StoreDetailDialog";
 import StoreTile from "./extensions/StoreTile";
 import { droppedEntitlements } from "./extensions/licenseErrors";
-import { canBuy } from "./extensions/storeActionRules";
+import CommunitySection from "./extensions/CommunitySection";
+import { refusalMessage } from "./extensions/communityRules";
+import RevokedNotice from "./extensions/RevokedNotice";
+import {
+  canBuy,
+  licensingRelevant,
+  showFreeLabel,
+  storeFilterTags,
+} from "./extensions/storeActionRules";
 import { groupStoreItems } from "./extensions/storeCategories";
 import ExtensionChangelog from "@/components/ExtensionChangelog";
 import type { BuyPlan, StoreActionHandlers } from "./extensions/StoreActions";
@@ -93,7 +102,7 @@ function makeClaimToken(): string {
 }
 
 /**
- * The "Install from file…" trigger. Bespoke and air-gapped installs go through
+ * The "Install from file…" trigger. File and air-gapped installs go through
  * the same pipeline as a store install, and on an offline instance this is the
  * only way in at all.
  *
@@ -111,12 +120,14 @@ function makeClaimToken(): string {
  */
 function InstallFromFileButton({
   onPick,
+  hint,
   busy,
   uploading,
   color,
   size,
 }: {
   onPick: () => void;
+  hint: string;
   /** Anything in the install pipeline is running — the button is inert. */
   busy: boolean;
   /** This upload specifically is in flight — the button says so. */
@@ -126,12 +137,7 @@ function InstallFromFileButton({
 }) {
   const { t } = useTranslation("admin");
   return (
-    <Tooltip
-      title={t(
-        "extensions.store.installFromFileHint",
-        "For bespoke extensions and air-gapped installs: upload a signed .teax bundle you received from the vendor.",
-      )}
-    >
+    <Tooltip title={hint}>
       {/* A disabled button swallows the pointer events the Tooltip listens
           for, so the span keeps the hint reachable mid-upload. */}
       <span>
@@ -169,8 +175,10 @@ export default function ExtensionsAdmin() {
   const [tab, setTab] = useState<TabKey>(
     () => validParam ?? readStoredTab() ?? "store",
   );
+  const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
+  const activeTab = catalog ? tab : "installed";
   usePageSection(
-    t(tab === "store" ? "extensions.tabs.store" : "extensions.tabs.installed"),
+    t(activeTab === "store" ? "extensions.tabs.store" : "extensions.tabs.installed"),
   );
 
   useEffect(() => {
@@ -198,25 +206,42 @@ export default function ExtensionsAdmin() {
   const { formatDate: fmtDate } = useDateFormat();
   const [extensions, setExtensions] = useState<ExtensionInfo[]>([]);
   const [license, setLicense] = useState<LicenseInfo | null>(null);
-  const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
+  // Store extensions are free: licence and purchase prompts show only where a
+  // licence exists, an installed extension needs one, or something is for sale.
+  // The "Free" label follows the same verdict — beside nothing that is not
+  // free it says nothing — on the Installed rows, the tiles, the detail dialog
+  // and the tag filter alike.
+  const licensing = licensingRelevant(license, extensions, catalog);
+  const showFree = showFreeLabel(licensing);
   // Multi-select AND filter over the catalogue's category tags. Empty = All.
   const [activeTags, setActiveTags] = useState<string[]>([]);
   const allTags = useMemo(() => {
     const union = new Set(
       (catalog?.items ?? []).flatMap((item) => item.tags ?? []),
     );
-    return [
-      ...MODEL_TAGS.filter((tag) => union.has(tag)),
-      ...[...union].filter((tag) => !MODEL_TAGS.includes(tag)).sort(collatorFor(i18n.language).compare),
-    ];
-  }, [catalog, i18n.language]);
+    return storeFilterTags(
+      [
+        ...MODEL_TAGS.filter((tag) => union.has(tag)),
+        ...[...union]
+          .filter((tag) => !MODEL_TAGS.includes(tag))
+          .sort(collatorFor(i18n.language).compare),
+      ],
+      licensing,
+    );
+  }, [catalog, licensing, i18n.language]);
+  // A hidden pill is never applied either: a `free` tag picked while it was
+  // offered stops filtering once its pill is gone.
+  const appliedTags = useMemo(
+    () => storeFilterTags(activeTags, licensing),
+    [activeTags, licensing],
+  );
   const filteredItems = useMemo(() => {
     const items = catalog?.items ?? [];
-    if (activeTags.length === 0) return items;
+    if (appliedTags.length === 0) return items;
     return items.filter((item) =>
-      activeTags.every((tag) => (item.tags ?? []).includes(tag)),
+      appliedTags.every((tag) => (item.tags ?? []).includes(tag)),
     );
-  }, [catalog, activeTags]);
+  }, [catalog, appliedTags]);
   const toggleTag = (tag: string) =>
     setActiveTags((current) =>
       current.includes(tag)
@@ -299,6 +324,9 @@ export default function ExtensionsAdmin() {
 
   // Bundle install pipeline (shared by store install + manual upload).
   const [install, setInstall] = useState<ExtensionInstall | null>(null);
+  // Bumped when an install or uninstall lands, so the Community section
+  // re-reads its installed / update-available state (it loads on its own).
+  const [communityRev, setCommunityRev] = useState(0);
   const [installBusy, setInstallBusy] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
   const bundleFileRef = useRef<HTMLInputElement>(null);
@@ -367,7 +395,7 @@ export default function ExtensionsAdmin() {
       ]);
       setExtensions(exts);
       setLicense(lic);
-      setCatalog(cat);
+      setCatalog(cat?.configured === true ? cat : null);
       setInstanceId(inst?.instance_id ?? "");
       setError(null);
     } catch (e) {
@@ -457,7 +485,7 @@ export default function ExtensionsAdmin() {
         extensions.find((e) => e.key === key)?.name ??
         (key || next.filename);
       setUpdateConfirm({ id: next.id, name, notes: stamped });
-      if (stamped.notes || !key) return;
+      if (stamped.notes || !key || !catalog) return;
 
       setUpdateNotesBusy(true);
       try {
@@ -506,6 +534,7 @@ export default function ExtensionsAdmin() {
               // a full page reload.
               invalidateExtensionCapabilities();
               void loadAll();
+              setCommunityRev((n) => n + 1);
             } else if (next.status === "previewed" && autoApplyRef.current) {
               // One-click store install: apply automatically unless the
               // dry-run flagged failures (then fall back to manual review) or
@@ -537,16 +566,19 @@ export default function ExtensionsAdmin() {
     [clearPoll, pollRequest, loadAll, applyInstall, openUpdateConfirm],
   );
 
-  const startStoreInstall = useCallback(
-    async (itemKey: string) => {
+  // One pipeline start for both catalogues. A store install is one-click
+  // (auto-applies through the preview); a community install stops on the
+  // preview so the admin reviews what an unreviewed extension adds or runs.
+  const startCatalogInstall = useCallback(
+    async (itemKey: string, source: "store" | "community") => {
       setStoreBusyKey(itemKey);
       setActiveStoreKey(itemKey);
       setInstallError(null);
       setInstall(null);
-      autoApplyRef.current = true; // one-click through to installed
+      autoApplyRef.current = source === "store";
       try {
         const created = await api.post<ExtensionInstall>(
-          "/admin/extensions/store/install",
+          `/admin/extensions/${source}/install`,
           {
             key: itemKey,
           },
@@ -556,12 +588,26 @@ export default function ExtensionsAdmin() {
       } catch (err) {
         autoApplyRef.current = false;
         setActiveStoreKey(null);
-        setInstallError(err instanceof Error ? err.message : String(err));
+        setInstallError(
+          refusalMessage(err, (code) =>
+            t("extensions.community.refusedCode", "The install was refused ({{code}}).", {
+              code,
+            }),
+          ),
+        );
       } finally {
         setStoreBusyKey(null);
       }
     },
-    [poll],
+    [poll, t],
+  );
+  const startStoreInstall = useCallback(
+    (itemKey: string) => startCatalogInstall(itemKey, "store"),
+    [startCatalogInstall],
+  );
+  const startCommunityInstall = useCallback(
+    (itemKey: string) => void startCatalogInstall(itemKey, "community"),
+    [startCatalogInstall],
   );
 
   // Every opening starts from an empty paste and no error.
@@ -904,6 +950,7 @@ export default function ExtensionsAdmin() {
       await api.delete(`/admin/extensions/${uninstallKey}`);
       invalidateExtensionCapabilities();
       await loadAll();
+      setCommunityRev((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -933,6 +980,7 @@ export default function ExtensionsAdmin() {
   };
 
   const handleRenew = async (key: string) => {
+    if (!catalog) return openLicenseDialog(null);
     setRenewBusy(true);
     try {
       const res = await api.post<{ refreshed: boolean }>(
@@ -1181,10 +1229,17 @@ export default function ExtensionsAdmin() {
         </Typography>
         {instanceId && (
           <Tooltip
-            title={t(
-              "extensions.instanceIdHint",
-              "This instance's licensing identity. Quote it when purchasing or requesting a license — checkout asks for it.",
-            )}
+            title={
+              licensing
+                ? t(
+                    "extensions.instanceIdHint",
+                    "This instance's licensing identity. Quote it when purchasing or requesting a license — checkout asks for it.",
+                  )
+                : t(
+                    "extensions.instanceIdHintNeutral",
+                    "Identifies this instance. You only need it if you are ever issued a license for it.",
+                  )
+            }
           >
             <Chip
               variant="outlined"
@@ -1213,9 +1268,17 @@ export default function ExtensionsAdmin() {
         </Alert>
       )}
 
-      <Typography variant="body2" color="text.secondary">
-        {t("extensions.intro")}
-      </Typography>
+      {!loading && (
+        <Typography variant="body2" color="text.secondary">
+          {t(catalog ? "extensions.intro" : "extensions.store.notConfigured")}
+        </Typography>
+      )}
+
+      {catalog && (
+        <Alert severity="info" icon={<MaterialSymbol icon="verified" />}>
+          {t("extensions.signingNote")}
+        </Alert>
+      )}
 
       {error && <Alert severity="error">{error}</Alert>}
       {notice && (
@@ -1247,8 +1310,8 @@ export default function ExtensionsAdmin() {
           borderColor: "divider",
         }}
       >
-        <Tabs value={tab} onChange={handleTabChange} sx={{ flex: 1 }}>
-          <Tab value="store" label={t("extensions.tabs.store", "Store")} />
+        <Tabs value={activeTab} onChange={handleTabChange} sx={{ flex: 1 }}>
+          {catalog && <Tab value="store" label={t("extensions.tabs.store", "Store")} />}
           <Tab
             value="installed"
             label={t("extensions.tabs.installed", "Installed")}
@@ -1256,26 +1319,16 @@ export default function ExtensionsAdmin() {
         </Tabs>
         <InstallFromFileButton
           onPick={pickBundleFile}
+          hint={t(catalog ? "extensions.store.installFromFileHint" : "extensions.install.help")}
           busy={pipelineBusy}
           uploading={installBusy}
           size="small"
         />
       </Box>
 
-      {tab === "store" && (
+      {activeTab === "store" && catalog && (
         <>
-          {loading ? (
-            <LinearProgress />
-          ) : !catalog?.configured ? (
-            // None of these notices names a location any more: the install
-            // trigger is on the tab strip directly above them.
-            <Alert severity="info">
-              {t(
-                "extensions.store.notConfigured",
-                "No extension store is configured on this instance. Install a signed bundle from file instead — the file-based flow covers everything the store does.",
-              )}
-            </Alert>
-          ) : !catalog.reachable ? (
+          {!catalog.reachable ? (
             <Alert severity="warning">
               {catalog.reason === "blocked"
                 ? t("extensions.store.blocked", {
@@ -1307,8 +1360,8 @@ export default function ExtensionsAdmin() {
                     <Chip
                       size="small"
                       label={t("extensions.store.allTags", "All")}
-                      color={activeTags.length === 0 ? "primary" : "default"}
-                      variant={activeTags.length === 0 ? "filled" : "outlined"}
+                      color={appliedTags.length === 0 ? "primary" : "default"}
+                      variant={appliedTags.length === 0 ? "filled" : "outlined"}
                       onClick={() => setActiveTags([])}
                     />
                     {allTags.map((tag) => (
@@ -1369,23 +1422,35 @@ export default function ExtensionsAdmin() {
                         bundleLogoUrl={installedLogos[item.key]}
                         handlers={storeHandlers}
                         onOpen={setDetailKey}
+                        showFree={showFree}
                       />
                     ))}
                   </Box>
                 </Box>
               ))}
-              <Typography variant="caption" color="text.secondary">
-                {t(
-                  "extensions.store.afterPurchase",
-                  "Payment opens in a new tab and your license applies automatically once the payment is confirmed (a copy also arrives by email). Bundles are verified against the vendor signature before anything is applied.",
-                )}
-              </Typography>
+              {licensing && (
+                <Typography variant="caption" color="text.secondary">
+                  {t(
+                    "extensions.store.afterPurchase",
+                    "Payment opens in a new tab and your license applies automatically once the payment is confirmed (a copy also arrives by email). Bundles are verified against the vendor signature before anything is applied.",
+                  )}
+                </Typography>
+              )}
             </>
           )}
         </>
       )}
 
-      {tab === "installed" && (
+      {!loading && (activeTab === "store" || !catalog) && (
+        <CommunitySection
+          onInstall={startCommunityInstall}
+          busyKey={busyKey}
+          isWorking={pipelineBusy}
+          refreshKey={communityRev}
+        />
+      )}
+
+      {activeTab === "installed" && (
         <>
           {license && (
             <Stack direction="row" spacing={1} alignItems="center">
@@ -1400,7 +1465,7 @@ export default function ExtensionsAdmin() {
                   date: fmtDate(license.uploaded_at),
                 })}
               </Typography>
-              {license.store_managed && (
+              {catalog && license.store_managed && (
                 <Button
                   size="small"
                   startIcon={
@@ -1427,7 +1492,7 @@ export default function ExtensionsAdmin() {
               </Button>
             </Stack>
           )}
-          {!license && (
+          {!license && licensing && (
             <Alert
               severity="info"
               action={
@@ -1445,6 +1510,15 @@ export default function ExtensionsAdmin() {
                 "No license installed. Paste the license text you received (or upload the license file) to activate extensions.",
               )}
             </Alert>
+          )}
+          {/* Nothing here needs a licence: no notice, but manual and
+              enterprise licences still exist, so the way in stays. */}
+          {!license && !licensing && (
+            <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+              <Button size="small" onClick={() => openLicenseDialog(null)}>
+                {t("extensions.rows.enterLicense", "Enter license…")}
+              </Button>
+            </Box>
           )}
 
           <Card variant="outlined">
@@ -1539,6 +1613,9 @@ export default function ExtensionsAdmin() {
                                 />
                               </Tooltip>
                             )}
+                            {ext.revoked && (
+                              <RevokedNotice reason={ext.revoked.reason} />
+                            )}
                           </TableCell>
                           <TableCell>
                             {ext.version}
@@ -1583,7 +1660,26 @@ export default function ExtensionsAdmin() {
                             />
                           </TableCell>
                           <TableCell>
-                            <EntitlementChip ent={ext.entitlement} />
+                            {/* A flex row with a gap, not a margin on the
+                                second chip: the Free chip can be absent, and
+                                the Self-built chip must not then start on a
+                                stray margin. */}
+                            <Stack
+                              direction="row"
+                              spacing={1}
+                              useFlexGap
+                              flexWrap="wrap"
+                              alignItems="center"
+                            >
+                              <EntitlementChip
+                                ent={ext.entitlement}
+                                showFree={showFree}
+                              />
+                              <OriginChip
+                                origin={ext.origin}
+                                publisher={ext.publisher}
+                              />
+                            </Stack>
                           </TableCell>
                           <TableCell align="center">
                             <Switch
@@ -1951,6 +2047,7 @@ export default function ExtensionsAdmin() {
         handlers={storeHandlers}
         onClose={() => setDetailKey(null)}
         onToggleTag={toggleTag}
+        showFree={showFree}
       />
 
       <Dialog

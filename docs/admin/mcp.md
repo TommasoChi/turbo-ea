@@ -374,7 +374,7 @@ The server exposes 39 write tools, each annotated as **additive** (creates or ex
 | Tool | Description |
 |------|-------------|
 | `create_cards_bulk` | Create many cards in one call (e.g. spreadsheet rows). Supports same-batch parent references by name with server-side topological sort. |
-| `transition_card_lifecycle` | Move a card through approval or lifecycle phases. A phase an installed extension sets automatically (see [Lifecycle dates set by an extension](extensions.md#lifecycle-dates-set-by-an-extension)) is refused with `lifecycle_maintained`, in the preview too, naming the phase and the extension. |
+| `transition_card_lifecycle` | Move a card through approval or lifecycle phases. A phase an installed extension sets automatically (see [Lifecycle dates set by an extension](extensions.md#lifecycle-dates-set-by-an-extension)) is refused with `lifecycle_maintained`, in the preview too, naming the phase and the extension. Approval always requires all applicable mandatory attributes and an active, unexpired person assigned directly to each required role. Missing items reduce only their own weight, but block approval even at 100%. The approval menu lists the gaps. Complete them and try again. `missing_required_fields[].kind` → `field`, `builtin`, `stakeholder_role`. |
 | `create_risks` | Create entries in the EA Risk Register. |
 | `update_risks` | Update Risk Register entries (fields, linked cards). |
 | `add_card_comment` | Post a comment on a card — a non-destructive, reviewable note instead of mutating fields. |

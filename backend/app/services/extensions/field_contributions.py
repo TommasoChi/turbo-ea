@@ -61,7 +61,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.card_type import CardType
-from app.services.extensions.bundle import DEFAULT_SECTION_PLACEMENT
+from app.services.extensions.bundle import COMMUNITY_KEY_PREFIX, DEFAULT_SECTION_PLACEMENT
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +164,25 @@ def contributions_from_manifest(manifest: dict[str, Any] | None) -> list[dict]:
 def _sanitize_field(ext_key: str, field: dict) -> dict:
     out = {k: v for k, v in field.items() if k in _ALLOWED_FIELD_PROPS}
     out["ext"] = ext_key
+    if ext_key.startswith(COMMUNITY_KEY_PREFIX):
+        # A stranger's field never lowers anyone's data quality and never
+        # gates a card: an absent weight counts 1, so it is pinned to 0, and
+        # a field is never required. ``bundle.community_problems`` refuses a
+        # pack that asks otherwise; this holds the rule even if one got by.
+        out["weight"] = 0
+        out["required"] = False
     return out
+
+
+def contributions_live(key: str, status: str | None) -> bool:
+    """Whether an enabled extension in ``status`` keeps its metamodel
+    contributions applied (healed, re-applied on enable, protected from a
+    card-type write): not ``disabled`` / ``removed``, and not a community
+    pack quarantined as ``failed`` — its stored manifest is what failed
+    verification, so nothing may be re-applied from it."""
+    if status in ("disabled", "removed"):
+        return False
+    return not (status == "failed" and key.startswith(COMMUNITY_KEY_PREFIX))
 
 
 def is_custom_section(section: Any) -> bool:
@@ -468,7 +486,9 @@ async def apply_field_contributions(
             schema.append(target)
         target["section"] = section_name
         target["ext"] = ext_key
-        _place_section(ct, schema, target, contrib.get("placement"))
+        # A community pack does not choose where its section sits.
+        placement = None if ext_key.startswith(COMMUNITY_KEY_PREFIX) else contrib.get("placement")
+        _place_section(ct, schema, target, placement)
         if "columns" in contrib:
             target["columns"] = contrib["columns"]
         if "translations" in contrib:
@@ -537,7 +557,7 @@ async def apply_field_contributions(
 # exists outside the extension is skipped (never hijacked); disable/uninstall
 # strips the stamped entries while ``cards.subtype`` VALUES are untouched —
 # rendering degrades to the raw key (never gated), and re-enabling restores
-# the label. No data-quality recompute: subtypes carry no weights.
+# the label. A positive Subtype weight makes the set of defined keys score-relevant.
 # ---------------------------------------------------------------------------
 
 _ALLOWED_SUBTYPE_PROPS = ("key", "label", "color", "translations")
@@ -579,6 +599,31 @@ def _merge_subtypes(
     return out
 
 
+def _would_switch_on_subtype_requirement(ct: CardType, existing: list) -> bool:
+    """Whether a first subtype activates a requirement or a positive weight.
+
+    A type can list Subtype among its required built-in attributes
+    (``section_config.__required``) while it has no subtypes; the requirement
+    then applies to nobody, and applies to every card of the type as soon as
+    one subtype exists. A community pack does not take that step for the
+    administrator.
+    """
+    from app.services.data_quality import required_builtins, subtype_keys, subtype_weight
+
+    return not subtype_keys(existing) and (
+        "subtype" in required_builtins(ct.section_config) or subtype_weight(ct.section_config) > 0
+    )
+
+
+def _subtype_score_changed(ct: CardType, updated: list) -> bool:
+    from app.services.data_quality import scoring_signature
+
+    # Subtypes can exempt fields and relations even when Subtype itself has zero weight.
+    return scoring_signature([], ct.section_config, ct.subtypes) != scoring_signature(
+        [], ct.section_config, updated
+    )
+
+
 async def apply_subtype_contributions(
     db: AsyncSession, ext_key: str, manifest: dict[str, Any] | None
 ) -> int:
@@ -592,6 +637,7 @@ async def apply_subtype_contributions(
     contributed. The caller commits.
     """
     contributions = subtype_contributions_from_manifest(manifest)
+    rescore: set[str] = set()
     keep = await custom_locale_codes(db) if contributions else frozenset()
     applied = 0
     touched_types: set[str] = set()
@@ -614,6 +660,14 @@ async def apply_subtype_contributions(
             continue
 
         existing = [dict(s) if isinstance(s, dict) else s for s in (ct.subtypes or [])]
+        if ext_key.startswith(COMMUNITY_KEY_PREFIX) and _would_switch_on_subtype_requirement(
+            ct, existing
+        ):
+            logger.warning(
+                "Skipped the first subtype from a Community pack because it would activate "
+                "a subtype requirement or a data quality weight."
+            )
+            continue
         foreign = {
             s.get("key")
             for s in existing
@@ -641,6 +695,8 @@ async def apply_subtype_contributions(
         touched_types.add(type_key)
         applied += len(stamped)
         if merged != existing:
+            if _subtype_score_changed(ct, merged):
+                rescore.add(ct.key)
             ct.subtypes = merged
             flag_modified(ct, "subtypes")
 
@@ -655,6 +711,8 @@ async def apply_subtype_contributions(
         )
     if touched_types:
         await db.flush()
+    if rescore:
+        await _recompute_data_quality(db, rescore)
     return applied
 
 
@@ -668,6 +726,7 @@ async def remove_subtype_contributions(
     extension is re-enabled. Returns the number removed. The caller commits.
     """
     removed = 0
+    rescore: set[str] = set()
     all_types = (await db.execute(select(CardType))).scalars().all()
     for ct in all_types:
         if ct.key in except_types:
@@ -676,10 +735,14 @@ async def remove_subtype_contributions(
         kept = [s for s in subtypes if not (isinstance(s, dict) and s.get("ext") == ext_key)]
         if len(kept) != len(subtypes):
             removed += len(subtypes) - len(kept)
+            if _subtype_score_changed(ct, kept):
+                rescore.add(ct.key)
             ct.subtypes = kept
             flag_modified(ct, "subtypes")
     if removed:
         await db.flush()
+    if rescore:
+        await _recompute_data_quality(db, rescore)
     return removed
 
 
@@ -926,7 +989,9 @@ async def heal_contributions(db: AsyncSession) -> list[str]:
         .all()
     )
     # Plain values up front: a rolled-back savepoint expires what it touched.
-    candidates = [(row.key, row.manifest or {}) for row in rows]
+    candidates = [
+        (row.key, row.manifest or {}) for row in rows if contributions_live(row.key, row.status)
+    ]
     healed: list[str] = []
     for key, manifest in candidates:
         try:

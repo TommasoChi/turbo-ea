@@ -93,6 +93,8 @@ Das Freigabemenü zeigt Ihre verfügbaren Aktionen. Erfüllte Anforderungen verl
 
 #### Was die Genehmigung blockieren kann { #what-can-block-approval }
 
+Alle anwendbaren Pflichtattribute müssen ausgefüllt sein. Jede Pflichtrolle braucht eine direkt zugewiesene aktive Person mit gültigem Zugriff. Fehlende Angaben kosten nur ihr Gewicht, verhindern aber auch bei 100 % die Freigabe. Ergänzen Sie die im Freigabemenü genannten Angaben und versuchen Sie es erneut.
+
 Eine Karte kann erst genehmigt werden, wenn sie für ihren Kartentyp vollständig genug ist:
 
 - **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** müssen immer vorhanden sein. Eine geplante Beziehung erfüllt eine Pflichtbeziehung, eine beendete nur bei einer Karte, die selbst ihr End of Life erreicht hat (siehe [Wann eine Beziehung gilt](#when-a-relation-applies)).

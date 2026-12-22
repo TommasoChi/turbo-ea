@@ -560,7 +560,7 @@ async def delete_stakeholder_role(
     if blocker:
         raise HTTPException(409, blocker)
 
-    counted = srd.counts_for_quality or srd.is_required
+    counted = not srd.is_archived and (srd.counts_for_quality or srd.is_required)
     await _audit_srd(db, user, "deleted", type_key, srd)
     await db.delete(srd)
     await _rewrite_jsonb_role(db, type_key, role_key, None)
@@ -730,8 +730,8 @@ async def card_permissions_schema(user: User = Depends(get_current_user)):
 
 def _role_summary(role: dict) -> dict:
     """One role in a fixed shape: a legacy JSONB entry may lack every field
-    but ``key`` and ``label`` — and ``counts_for_quality``, which
-    ``roles_by_type`` always fills in (``_fallback_roles``)."""
+    but ``key`` and ``label`` — and ``counts_for_quality`` / ``is_required``,
+    which ``roles_by_type`` always fills in (``_fallback_roles``)."""
     return {
         "key": role.get("key"),
         "label": role.get("label"),
@@ -739,6 +739,7 @@ def _role_summary(role: dict) -> dict:
         "description": role.get("description"),
         "translations": role.get("translations") or {},
         "counts_for_quality": bool(role["counts_for_quality"]),
+        "is_required": bool(role["is_required"]),
     }
 
 

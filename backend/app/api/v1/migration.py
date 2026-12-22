@@ -73,7 +73,7 @@ from app.services.deferred_authorization import (
     _job_impersonation,
     _JobAuthorization,
 )
-from app.services.event_bus import request_impersonation
+from app.services.event_bus import event_bus, request_impersonation
 from app.services.migration.apply import apply_migration
 from app.services.migration.export_snapshot import build_export_snapshot
 from app.services.migration.registry import SOURCES, get_source
@@ -1054,7 +1054,8 @@ async def _apply_job(
                 return
             token = request_impersonation.set(_job_impersonation(user, context))
             try:
-                counts = await apply_migration(db, m, user)
+                deferred_messages: list[dict] = []
+                counts = await apply_migration(db, m, user, deferred_messages=deferred_messages)
             finally:
                 request_impersonation.reset(token)
             m.stats = {**(m.stats or {}), "apply": counts}
@@ -1078,6 +1079,9 @@ async def _apply_job(
             logger.exception("migration apply job failed")
             await db.rollback()
             await _record_migration_failure(uuid.UUID(migration_id_str), exc)
+        else:
+            for message in deferred_messages:
+                event_bus.fanout(message)
 
 
 # ---------------------------------------------------------------------------

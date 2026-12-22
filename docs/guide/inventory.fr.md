@@ -151,6 +151,8 @@ Le champ de saisie s'adapte au type de champ : une liste à choix multiples affi
 
 Définir le statut sur **Approuvé** applique les mêmes contrôles que pour une fiche individuelle (voir [Ce qui peut bloquer l’approbation](card-details.md#what-can-block-approval)). Seules les fiches que vous êtes autorisé à approuver et qui remplissent les conditions sont approuvées. Pour chaque autre fiche, la boîte de dialogue reste ouverte et indique le blocage : relations ou groupes de tags manquants, champs obligatoires vides ou qualité des données inférieure au minimum du type.
 
+L’approbation exige les attributs obligatoires applicables et une personne active affectée directement à chaque rôle obligatoire, avec un accès valide. Chaque manque ne coûte que son poids, mais bloque l’approbation même à 100 %. Complétez les éléments signalés dans le menu d’approbation puis réessayez.
+
 ### Restructurer la hiérarchie { #mass-edit-parent }
 
 Le champ **Parent** apparaît dès que la grille est filtrée sur un seul type de fiche prenant en charge la hiérarchie. Une fiche n'a qu'un seul parent : ce champ unique couvre donc les deux sens d'une restructuration.

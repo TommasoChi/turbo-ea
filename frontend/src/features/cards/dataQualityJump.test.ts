@@ -126,6 +126,10 @@ describe("jumpTargetFor", () => {
     });
   });
 
+  it("keeps the header-only subtype picker outside the card sections", () => {
+    expect(jumpTargetFor(factor({ kind: "subtype", key: "subtype" }))).toBeNull();
+  });
+
   it("sends stakeholders to the Stakeholders tab", () => {
     expect(jumpTargetFor(factor({ kind: "stakeholders", key: "stakeholders" }))).toEqual({
       tab: "stakeholders",

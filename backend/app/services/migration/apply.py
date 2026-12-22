@@ -25,7 +25,8 @@ place (an unresolved target, an unknown action) does not poison the
 rest of the import: the error is captured onto
 ``staged_records.error_message`` and the migration lands ``failed`` with
 the count, so the admin can see exactly what failed without reading
-server logs. There are no savepoints: the whole apply is one
+server logs. The subscription pass isolates the assignment and its history
+in one savepoint per addition. The whole apply is otherwise one
 transaction the job commits at the end, so a *database* error (a
 violated constraint) aborts that transaction and the job records the
 migration as failed with nothing applied.
@@ -70,13 +71,23 @@ from app.services.card_write_service import (
     require_relation_organization_admin,
     validate_new_relation_endpoints,
 )
-from app.services.event_bus import event_bus
+from app.services.data_quality import lock_scoring_configuration, rescore_cards
+from app.services.derived_writes import derived_maintenance
+from app.services.event_bus import event_bus, request_batch_id
 from app.services.extensions import field_gate, lifecycle_gate
 from app.services.lifecycle import normalize_relation_lifecycle
 from app.services.migration.staging import import_relation_attributes
 from app.services.permission_service import active_default_role_key
 from app.services.relation_orientation import orient_endpoints
-from app.services.stakeholder_service import DEFAULT_STAKEHOLDER_ROLES, ensure_role_definitions
+from app.services.stakeholder_service import (
+    DEFAULT_STAKEHOLDER_ROLES,
+    ensure_role_definitions,
+    lock_stakeholder_cards,
+    publish_stakeholder_event,
+    role_label_for,
+    role_labels,
+    roles_by_type,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -90,8 +101,13 @@ async def apply_migration(
     db: AsyncSession,
     migration: Migration,
     user: User,
+    *,
+    deferred_messages: list[dict] | None = None,
 ) -> dict[str, int]:
     """Execute every applicable pass for ``migration``.
+
+    The caller delivers subscription messages only after committing. Without
+    a message list, assignments are recorded in history without live delivery.
 
     Returns a counter dict the caller can merge into
     ``migration.stats``. Errors are kept per-pass so the admin can see
@@ -261,7 +277,8 @@ async def apply_migration(
     counts = {"created": 0, "updated": 0, "skipped": 0, "errors": 0, "conflicts": 0}
     per_pass: dict[str, dict[str, int]] = {}
 
-    for pass_name, runner in (
+    holders: dict[str, uuid.UUID] = {}
+    for kind_name, runner in (
         ("metamodel_type", _apply_metamodel_type_pass),
         ("metamodel_field", _apply_metamodel_field_pass),
         ("metamodel_relation_type", _apply_metamodel_relation_type_pass),
@@ -275,8 +292,15 @@ async def apply_migration(
         ("document", _apply_document_pass),
         ("comment", _apply_comment_pass),
     ):
-        pass_counts = await runner(db, migration, user)
-        per_pass[pass_name] = pass_counts
+        if kind_name == "card":
+            holders = await _lock_import_targets(db, migration)
+        if kind_name == "subscription":
+            pass_counts = await _apply_subscription_pass(
+                db, migration, user, holders=holders, deferred_messages=deferred_messages
+            )
+        else:
+            pass_counts = await runner(db, migration, user)
+        per_pass[kind_name] = pass_counts
         for k, v in pass_counts.items():
             # ``conflicts`` is opt-in per pass — passes that haven't been
             # updated yet still report under ``skipped`` only. Aggregate
@@ -1557,11 +1581,76 @@ async def _apply_user_pass(
 # ---------------------------------------------------------------------------
 
 
+async def _lock_import_targets(db: AsyncSession, migration: Migration) -> dict[str, uuid.UUID]:
+    """Freeze subscription identities before earlier passes can write to the same cards."""
+    staged = StagedRecord
+    pending = (staged.migration_id == migration.id, staged.action != "conflict")
+    creating = await db.scalars(
+        select(staged.card_type_key)
+        .where(*pending, staged.entity_kind == "card", staged.action == "create")
+        .distinct()
+    )
+    await lock_scoring_configuration(db, [key for key in creating if key], shared=True)
+    subscriptions = (*pending, staged.entity_kind == "subscription", staged.action != "skip")
+    # A deletion that won the lock race leaves a dangling identity map. Use only
+    # accounts returned by the locking query, including newly imported holders.
+    emails = select(staged.source_data["user_email"].astext).where(*subscriptions)
+    users = await db.execute(
+        select(IdentityMap.source_id, User.id)
+        .join_from(IdentityMap, User, User.id == IdentityMap.target_id)
+        .where(
+            IdentityMap.source_type == migration.source_type,
+            IdentityMap.entity_kind == "user",
+            IdentityMap.source_id.in_(emails),
+        )
+        .order_by(User.id)
+        .with_for_update(read=True, of=User)
+    )
+    holders = {email: uid for email, uid in users}
+    if not holders:
+        return holders
+
+    # A card may be staged for update, skipped, or referenced only by its
+    # external ID. Lock their union in one order before the card/relation passes.
+    card_ids = set(
+        await db.scalars(
+            select(staged.target_id).where(
+                *pending, staged.entity_kind == "card", staged.target_id.is_not(None)
+            )
+        )
+    )
+    relations = (*pending, staged.entity_kind == "relation")
+    referenced = (
+        select(staged.source_data["entity_id"].astext)
+        .where(*subscriptions)
+        .union(
+            select(staged.source_data["from_entity_id"].astext).where(*relations),
+            select(staged.source_data["to_entity_id"].astext).where(*relations),
+        )
+    )
+    card_ids.update(
+        await db.scalars(
+            select(IdentityMap.target_id).where(
+                IdentityMap.source_type == migration.source_type,
+                IdentityMap.entity_kind == "card",
+                IdentityMap.source_id.in_(referenced),
+            )
+        )
+    )
+    await lock_stakeholder_cards(db, [cid for cid in card_ids if cid is not None])
+    return holders
+
+
 async def _apply_subscription_pass(
     db: AsyncSession,
     migration: Migration,
     user: User,
+    *,
+    holders: dict[str, uuid.UUID] | None = None,
+    deferred_messages: list[dict] | None = None,
 ) -> dict[str, int]:
+    if holders is None:
+        holders = await _lock_import_targets(db, migration)
     counts = {"created": 0, "updated": 0, "skipped": 0, "errors": 0, "conflicts": 0}
     rows = (
         (
@@ -1575,7 +1664,13 @@ async def _apply_subscription_pass(
         .scalars()
         .all()
     )
+    touched: set[uuid.UUID] = set()
+    labels_by_type: dict[str, dict[str, str]] | None = None
     for staged in rows:
+        if staged.action == "skip":
+            counts["skipped"] += 1
+            staged.status = "applied"
+            continue
         if staged.action == "conflict":
             counts["conflicts"] += 1
             staged.status = "applied"
@@ -1585,9 +1680,7 @@ async def _apply_subscription_pass(
             card_uuid = await _identity_lookup(
                 db, payload.get("entity_id"), "card", staged.source_type
             )
-            user_uuid = await _identity_lookup(
-                db, payload.get("user_email"), "user", staged.source_type
-            )
+            user_uuid = holders.get(payload.get("user_email") or "")
             if card_uuid is None or user_uuid is None:
                 counts["skipped"] += 1
                 staged.status = "applied"
@@ -1608,14 +1701,47 @@ async def _apply_subscription_pass(
                 staged.status = "applied"
                 staged.target_id = existing.id
                 continue
+            if labels_by_type is None:
+                labels_by_type = {
+                    key: role_labels(roles) for key, roles in (await roles_by_type(db)).items()
+                }
+            card_type, person = (
+                await db.execute(
+                    select(Card.type, User)
+                    .join(User, User.id == user_uuid)
+                    .where(Card.id == card_uuid)
+                )
+            ).one()
             stake = Stakeholder(
                 id=uuid.uuid4(),
                 card_id=card_uuid,
                 user_id=user_uuid,
                 role=role_key,
             )
-            db.add(stake)
-            await db.flush()
+            # A failed publication can already have flushed an event and opened
+            # an audit batch. Roll them back together with the assignment.
+            previous_batch = request_batch_id.get()
+            row_messages: list[dict] = []
+            try:
+                async with db.begin_nested():
+                    db.add(stake)
+                    await db.flush()
+                    await publish_stakeholder_event(
+                        db,
+                        "stakeholder.added",
+                        stake,
+                        role_label=role_label_for(labels_by_type, card_type, role_key),
+                        user_display_name=person.display_name,
+                        actor_id=user.id,
+                        extra={"source": "migration", "source_type": staged.source_type},
+                        deferred_messages=row_messages,
+                    )
+            except Exception:
+                request_batch_id.set(previous_batch)
+                raise
+            if deferred_messages is not None:
+                deferred_messages.extend(row_messages)
+            touched.add(card_uuid)
             staged.target_id = stake.id
             staged.status = "applied"
             counts["created"] += 1
@@ -1625,6 +1751,9 @@ async def _apply_subscription_pass(
             staged.status = "error"
             staged.error_message = str(exc)[:1000]
     await db.flush()
+    if touched:
+        with derived_maintenance(db):
+            await rescore_cards(db, sorted(touched))
     return counts
 
 

@@ -1,19 +1,9 @@
 """May this card be approved? The one definition (discussion #1494).
 
-Approving a card is gated by two kinds of requirement:
-
-* **Always**: the type's mandatory relation sides and mandatory tag groups
-  (``card_completeness.missing_mandatory``), as before this module existed.
-* **Per card type, off by default** (``card_types.approval_requires_fields`` /
-  ``card_types.approval_min_data_quality``): every visible required field
-  filled, and a minimum data-quality score *as displayed*.
-
-The gate applies only at the moment of approving: tightening a policy or a
-falling score never breaks an existing approval, and reject / reset are never
-gated. "Required field empty" is the scorer's own definition
-(``ScoreBreakdown.blocked_by_required``) and the score is the one the scorer
-writes to ``cards.data_quality``, so the gate and the breakdown a user reads
-cannot disagree. With both per-type rules off, nothing is scored.
+Mandatory links, tag groups, applicable required built-ins and eligible
+holders of required stakeholder roles are checked on every new approval.
+The optional policy adds required custom fields and a minimum displayed
+quality score. Tightening a requirement never changes an existing approval.
 
 Every decision is a plain function here (no route handler logic), so the
 approve endpoint, the readiness read, bulk create and the MCP tool share it.
@@ -44,6 +34,19 @@ CODE_POLICY = "approval_blocked_policy"
 # Bulk create: a non-DRAFT status was asked for without the approval permission.
 CODE_PERMISSION_MISSING = "approval_permission_missing"
 
+# The English name of each mandatory built-in attribute (#1527); clients name
+# a ``builtin`` entry in the user's language from its key.
+BUILTIN_LABELS: dict[str, str] = {
+    "description": "Description",
+    "lifecycle": "Lifecycle",
+    "subtype": "Subtype",
+}
+
+# What a ``missing_required_fields`` entry is.
+KIND_FIELD = "field"
+KIND_BUILTIN = "builtin"
+KIND_STAKEHOLDER_ROLE = "stakeholder_role"
+
 MIN_SCORE_FLOOR = 1
 MIN_SCORE_CEILING = 100
 
@@ -64,7 +67,7 @@ class ApprovalPolicy:
 
     @property
     def active(self) -> bool:
-        """Whether either rule is on — only then is the card scored."""
+        """Whether either optional rule is on."""
         return self.requires_fields or self.min_data_quality is not None
 
 
@@ -123,7 +126,7 @@ def displayed_score(score: float) -> int:
 
 
 def _field_info(fields_schema: object) -> dict[str, dict]:
-    """``{field key: {key, label, section}}`` from a type's ``fields_schema``."""
+    """``{field key: {key, label, section, kind}}`` from a type's ``fields_schema``."""
     out: dict[str, dict] = {}
     for section in fields_schema if isinstance(fields_schema, list) else []:
         if not isinstance(section, dict):
@@ -136,9 +139,28 @@ def _field_info(fields_schema: object) -> dict[str, dict]:
                         "key": f["key"],
                         "label": f.get("label") or f["key"],
                         "section": section.get("section"),
+                        "kind": KIND_FIELD,
+                        "translations": None,
                     },
                 )
     return out
+
+
+def _unknown_field(key: str) -> dict:
+    """The missing entry of a required field ``fields_schema`` does not name."""
+    return {"key": key, "label": key, "section": None, "kind": KIND_FIELD, "translations": None}
+
+
+def role_entry(key: str, role: dict | None) -> dict:
+    """The missing entry of a required stakeholder role nobody holds."""
+    role = role or {}
+    return {
+        "key": key,
+        "label": role.get("label") or key,
+        "section": None,
+        "kind": KIND_STAKEHOLDER_ROLE,
+        "translations": dict(role.get("translations") or {}),
+    }
 
 
 def evaluate(
@@ -149,23 +171,31 @@ def evaluate(
 ) -> ApprovalBlockers:
     """The verdict for one card. Pure.
 
-    ``missing`` is ``missing_mandatory``'s result. ``breakdown`` is the card's
-    score breakdown, needed only while the policy is active (``None``
-    otherwise, or when the type is gone). ``fields_schema`` labels the empty
-    required fields — a weight-0 required field is not among the factors.
-
-    Required fields are listed whenever either rule is on (they explain a
-    score pinned to 0) and always block. The minimum compares the displayed
-    score and is vacuous on a type whose scoring counts nothing.
+    The scorer supplies missing built-ins and roles even at zero weight.
+    A custom field pins the score to zero, so list it whenever either optional
+    policy is active. Mandatory links and tag groups retain error precedence.
     """
     required: list[dict] = []
     shortfall: dict | None = None
-    if policy.active and breakdown is not None:
-        info = _field_info(fields_schema)
-        required = [
-            info.get(key, {"key": key, "label": key, "section": None})
-            for key in breakdown.blocked_by_required
-        ]
+    if breakdown is not None:
+        if policy.active and breakdown.blocked_by_required:
+            info = _field_info(fields_schema)
+            required.extend(
+                info.get(key, _unknown_field(key)) for key in breakdown.blocked_by_required
+            )
+        required.extend(
+            {
+                "key": key,
+                "label": BUILTIN_LABELS[key],
+                "section": None,
+                "kind": KIND_BUILTIN,
+                "translations": None,
+            }
+            for key in breakdown.blocked_by_required_builtins
+        )
+        required.extend(
+            role_entry(role["key"], role) for role in breakdown.blocked_by_required_roles
+        )
         minimum = policy.min_data_quality
         if minimum is not None and breakdown.total_weight > 0:
             score = displayed_score(breakdown.score)
@@ -340,19 +370,18 @@ async def approval_blockers(
 ) -> ApprovalBlockers:
     """What stops ``card`` being approved now.
 
-    ``policy`` saves the lookup when the caller already holds it (bulk create
-    caches one per type). ``breakdown`` + ``fields_schema`` reuse a score the
-    caller has just computed; without them the card is scored here, and only
-    when the policy is active.
+    Use the current type configuration and eligible assignments. The stored
+    percentage can outlive a holder's account access.
     """
     if policy is None:
         policy = await load_policy(db, card.type)
-    if policy.active and breakdown is None:
+    if breakdown is None:
         ctx = await load_scoring_context(db, card.type)
         if ctx is not None:
             facts = (await load_scoring_facts(db, ctx, [card.id]))[card.id]
-            breakdown = score_breakdown(card, ctx, facts)
-            fields_schema = ctx.fields_schema
+            if policy.active or ctx.required_roles or ctx.required_builtins:
+                breakdown = score_breakdown(card, ctx, facts)
+                fields_schema = ctx.fields_schema
             # Reuse the same facts for both decisions, including across UTC midnight.
             if ctx.mandatory is not None:
                 missing = card_completeness.evaluate(

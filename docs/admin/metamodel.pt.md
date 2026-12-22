@@ -107,7 +107,7 @@ Os IDs são **globalmente únicos, somente leitura e nunca reutilizados ou alter
 
 </div>
 
-A pontuação de **qualidade dos dados** de um card mede de forma ponderada o quão completo ele está. Cada fator que contribui — cada campo e cinco fatores integrados — é gerido em um único lugar: a aba **Qualidade dos dados** do editor de tipo de card. (O editor é organizado em abas — Geral, Relações, Papéis das partes interessadas e Qualidade dos dados — as traduções estão disponíveis no ícone do cabeçalho.)
+A pontuação de **qualidade dos dados** de um card mede de forma ponderada o quão completo ele está. Cada fator que contribui — cada campo e seis fatores integrados — é gerido em um único lugar: a aba **Qualidade dos dados** do editor de tipo de card. (O editor é organizado em abas — Geral, Relações, Papéis das partes interessadas e Qualidade dos dados — as traduções estão disponíveis no ícone do cabeçalho.)
 
 **Os campos obrigatórios prevalecem sobre a pontuação.** Enquanto algum campo obrigatório de um card estiver vazio, sua pontuação permanece em **0** independentemente dos pesos — o cálculo ponderado só se aplica quando todos os campos obrigatórios estiverem preenchidos (campos booleanos e somente leitura estão isentos; veja a configuração **Obrigatório** acima).
 
@@ -120,7 +120,7 @@ A importância de cada fator é definida com um controle deslizante simples de q
 - **Importante (2)** — conta o dobro.
 - **Crítico (3)** — conta o triplo.
 
-O painel apresenta os cinco **fatores integrados** — **Descrição**, **Ciclo de vida**, **Relações obrigatórias**, **Etiquetas obrigatórias** e **Papéis das partes interessadas** — e os campos agrupados por secção. Cada fator tem um controlo. Por exemplo, escolha *Ignorar* para **Ciclo de vida** num tipo sem datas.
+O painel apresenta os seis **fatores integrados** — **Subtipo**, **Descrição**, **Ciclo de vida**, **Relações obrigatórias**, **Etiquetas obrigatórias** e **Papéis das partes interessadas** — e os campos agrupados por secção. Cada fator tem um controlo. Por exemplo, escolha *Ignorar* para **Ciclo de vida** num tipo sem datas.
 
 O fator **Papéis das partes interessadas** recebe o seu peso quando cada papel obrigatório tem um titular diretamente atribuído com conta ativa e não expirada. O detalhe do card indica os papéis em falta, que afetam apenas este fator. Sem papéis obrigatórios basta uma atribuição a um papel que **Conta para a qualidade dos dados**.
 
@@ -131,6 +131,8 @@ Os usuários veem o resultado fator por fator no próprio card: passar o cursor 
 Alterar qualquer importância recalcula imediatamente a pontuação de todos os cards existentes desse tipo. Os campos novos são *Normal* por padrão, portanto contam para a pontuação assim que você os adiciona.
 
 #### Requisitos de aprovação { #approval-requirements }
+
+A aprovação exige os atributos obrigatórios aplicáveis e uma pessoa ativa com acesso válido atribuída diretamente a cada função obrigatória. Cada falta reduz apenas o respetivo peso, mas impede a aprovação mesmo a 100%. Complete os itens indicados no menu de aprovação e tente novamente.
 
 Os aprovadores têm de ter permissão na ficha. Uma relação obrigatória planeada é válida; uma terminada só é válida se a própria ficha tiver atingido o fim de vida. Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** no topo da aba **Qualidade dos dados** do editor do tipo de card. Ambas estão **desativadas por omissão**. Cada alteração é guardada assim que é feita — um interruptor quando o ativa ou desativa, a pontuação mínima quando sai do campo ou prime Enter —, pelo que não há nenhum botão **Salvar** para premir.
 
@@ -147,6 +149,10 @@ As regras aplicam-se **apenas no momento em que um card é aprovado**:
 
 !!! warning "Não torne obrigatório um campo que ninguém pode preencher à mão"
     Um campo que não é só de leitura, mas que só é definido por uma extensão instalada ou pelo módulo PPM, não pode ser preenchido a partir do card. Se um campo assim estiver marcado como **Obrigatório** enquanto **Os campos obrigatórios têm de estar preenchidos** estiver ativo, os cards cujo campo ainda esteja vazio não podem ser aprovados até que a extensão ou o PPM o preencha. Deixe esses campos opcionais.
+
+#### Atributos integrados obrigatórios { #required-built-in-attributes }
+
+Use o controlo de edição para tornar obrigatórios, separadamente, a descrição, o ciclo de vida e o subtipo. Indique texto, pelo menos uma data ou um subtipo válido. Ocultar a secção ou remover o último subtipo suspende a respetiva obrigação. O peso inicial do subtipo é zero.
 
 #### Subtipos (Sub-modelos)
 
@@ -180,6 +186,8 @@ Um tipo que você cria começa com dois papéis, **Responsável** e **Observador
 Use as setas **para cima** e **para baixo** de um papel para mudar o seu lugar na lista. O separador **Partes interessadas** de um cartão e o seletor de papéis mostram os papéis por esta ordem. Os papéis que não contam para a qualidade dos dados (veja **Conta para a qualidade dos dados** mais abaixo) vêm sempre em último lugar num cartão, em **A seguir este cartão**, para que quem apenas segue um cartão nunca seja confundido com um dos seus responsáveis.
 
 Cada papel tem uma **chave** (o identificador armazenado nos cartões, usado pelas colunas de importação/exportação `stakeholder:<chave_do_papel>`) e um **rótulo** (o que os utilizadores veem). A chave segue a mesma convenção de qualquer outra chave do metamodelo: apenas letras e dígitos, começando por uma letra, de 3 a 50 caracteres, por convenção em camelCase como `businessArchitect`. É preenchida automaticamente a partir do rótulo, pelo que raramente precisará de a escrever.
+
+<span id="required-stakeholder-roles"></span>
 
 ##### Papéis obrigatórios
 

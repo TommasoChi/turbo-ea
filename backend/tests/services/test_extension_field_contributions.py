@@ -1060,6 +1060,48 @@ class TestHealIsolation:
 
 
 class TestSubtypeApplyKeepsAdminProps:
+    @pytest.mark.parametrize("operation", ["upgrade", "disable"])
+    @pytest.mark.parametrize(
+        "override",
+        [{"hidden_fields": ["h1"]}, {"optional_relations": ["relX"]}],
+        ids=["hidden_fields", "optional_relations"],
+    )
+    async def test_losing_an_override_rescores_at_zero_weight(self, db, operation, override):
+        from app.services.data_quality import calc_data_quality
+        from tests.conftest import create_relation_type
+
+        ct = await heal_type(db, subtypes=[INTACT_SUBTYPES[0] | override])
+        await create_card_type(db, key="Organization")
+        relation = await create_relation_type(
+            db, key="relX", source_type_key=ct.key, target_type_key="Organization"
+        )
+        relation.source_mandatory = True
+        card = await create_card(db, card_type=ct.key, subtype="sub", attributes={"h2": "filled"})
+        before = card.data_quality = await calc_data_quality(db, card)
+        await db.flush()
+
+        if operation == "upgrade":
+            manifest = subtype_manifest(ct.key, [{"key": "new", "label": "New"}])
+            await apply_subtype_contributions(db, HEAL_EXT, manifest)
+        else:
+            await remove_subtype_contributions(db, HEAL_EXT)
+
+        await db.flush()
+        await db.refresh(card)
+        assert card.data_quality == await calc_data_quality(db, card)
+        assert card.data_quality < before
+
+    async def test_renaming_a_subtype_with_overrides_skips_rescore(self, db, monkeypatch):
+        from app.services.extensions import field_contributions as fc
+
+        rescore = AsyncMock()
+        monkeypatch.setattr(fc, "_recompute_data_quality", rescore)
+        stored = INTACT_SUBTYPES[0] | {"label": "Old", "hidden_fields": ["h1"]}
+        ct = await heal_type(db, subtypes=[stored])
+        await apply_subtype_contributions(db, HEAL_EXT, heal_manifest())
+        assert ct.subtypes == [stored | {"label": "Sub"}]
+        rescore.assert_not_awaited()
+
     async def test_admin_properties_survive_and_manifest_ones_resync(self, db):
         from app.services.extensions.field_contributions import apply_subtype_contributions
 

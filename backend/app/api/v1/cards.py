@@ -70,6 +70,7 @@ from app.schemas.card import (
     DescendantRelationsResponse,
     DescendantRelationSummaryEntry,
     DescendantRelationVia,
+    MissingStakeholderRole,
     RestoreImpactPassenger,
     RestoreImpactResponse,
     StakeholderRef,
@@ -1586,6 +1587,11 @@ async def get_data_quality_breakdown(
         total_weight=breakdown.total_weight,
         filled_weight=breakdown.filled_weight,
         blocked_by_required=breakdown.blocked_by_required,
+        blocked_by_required_builtins=breakdown.blocked_by_required_builtins,
+        blocked_by_required_roles=[
+            MissingStakeholderRole.model_validate(role)
+            for role in breakdown.blocked_by_required_roles
+        ],
         factors=[
             DataQualityFactor(
                 kind=f.kind,

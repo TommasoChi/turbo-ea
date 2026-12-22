@@ -130,6 +130,7 @@ plugins:
             Platform Migration: Migración de plataforma
             Workspace Transfer: Transferencia de espacio de trabajo
             Extension Store: Tienda de extensiones
+            Building Extensions: Crear extensiones
             Operations & Upgrades: Operaciones y actualizaciones
             Kubernetes & Cloud: Kubernetes y nube
             Managed Container Services: Servicios de contenedores gestionados
@@ -205,6 +206,7 @@ plugins:
             Platform Migration: Plattform-Migration
             Workspace Transfer: Workspace-Transfer
             Extension Store: Erweiterungs-Store
+            Building Extensions: Erweiterungen entwickeln
             Operations & Upgrades: Betrieb & Upgrades
             Kubernetes & Cloud: Kubernetes & Cloud
             Managed Container Services: Verwaltete Container-Dienste
@@ -280,6 +282,7 @@ plugins:
             Platform Migration: Migration de plateforme
             Workspace Transfer: Transfert d'espace de travail
             Extension Store: Boutique d'extensions
+            Building Extensions: Créer des extensions
             Operations & Upgrades: Exploitation et mises à niveau
             Kubernetes & Cloud: Kubernetes et cloud
             Managed Container Services: Services de conteneurs managés
@@ -355,6 +358,7 @@ plugins:
             Platform Migration: Migrazione di piattaforma
             Workspace Transfer: Trasferimento workspace
             Extension Store: Store delle estensioni
+            Building Extensions: Creare estensioni
             Operations & Upgrades: Operazioni e aggiornamenti
             Kubernetes & Cloud: Kubernetes e cloud
             Managed Container Services: Servizi di container gestiti
@@ -430,6 +434,7 @@ plugins:
             Platform Migration: Migração de plataforma
             Workspace Transfer: Transferência de workspace
             Extension Store: Loja de extensões
+            Building Extensions: Criar extensões
             Operations & Upgrades: Operações e atualizações
             Kubernetes & Cloud: Kubernetes e nuvem
             Managed Container Services: Serviços de contêineres gerenciados
@@ -505,6 +510,7 @@ plugins:
             Platform Migration: 平台迁移
             Workspace Transfer: 工作区迁移
             Extension Store: 扩展商店
+            Building Extensions: 构建扩展
             Operations & Upgrades: 运维与升级
             Kubernetes & Cloud: Kubernetes 与云
             Managed Container Services: 托管容器服务
@@ -580,6 +586,7 @@ plugins:
             Platform Migration: Миграция платформы
             Workspace Transfer: Перенос рабочей области
             Extension Store: Магазин расширений
+            Building Extensions: Создание расширений
             Operations & Upgrades: Эксплуатация и обновления
             Kubernetes & Cloud: Kubernetes и облако
             Managed Container Services: Управляемые контейнерные сервисы
@@ -655,6 +662,7 @@ plugins:
             Platform Migration: Platformsmigrering
             Workspace Transfer: Workspace-overførsel
             Extension Store: Udvidelsesbutik
+            Building Extensions: Byg udvidelser
             Operations & Upgrades: Drift og opgraderinger
             Kubernetes & Cloud: Kubernetes og cloud
             Managed Container Services: Administrerede containertjenester
@@ -730,6 +738,7 @@ plugins:
             Platform Migration: ترحيل المنصة
             Workspace Transfer: نقل مساحة العمل
             Extension Store: متجر الإضافات
+            Building Extensions: بناء الإضافات
             Operations & Upgrades: العمليات والترقيات
             Kubernetes & Cloud: Kubernetes والسحابة
             Managed Container Services: خدمات الحاويات المُدارة
@@ -832,6 +841,7 @@ nav:
       - Platform Migration: admin/migration.md
       - Workspace Transfer: admin/workspace-transfer.md
       - Extension Store: admin/extensions.md
+      - Building Extensions: admin/extension-authoring.md
       - Operations & Upgrades: admin/operations.md
       - Kubernetes & Cloud: admin/kubernetes.md
       - Managed Container Services: admin/managed-containers.md

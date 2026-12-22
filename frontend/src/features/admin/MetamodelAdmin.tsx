@@ -48,7 +48,7 @@ import { versionError } from "@/features/archimate/versionError";
 import { useArchimateShapeForm } from "@/hooks/useArchimateShapeForm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import ArchimateShapeField from "./metamodel/ArchimateShapeField";
-import type { CardType as FSType, RelationType as RType } from "@/types";
+import type { CardType as FSType, RelationType as RType, SavedType } from "@/types";
 import { TypeDetailDrawer, MetamodelGraph } from "./metamodel";
 import RelationsTabContent from "./metamodel/RelationsTabContent";
 import ArchitectureStudioTab from "./metamodel/ArchitectureStudioTab";
@@ -184,6 +184,20 @@ export default function MetamodelAdmin() {
     setActionError(null);
     Promise.all([invalidateCache(), fetchData()]).catch(() => setActionError(t("common:errors.generic")));
   }, [invalidateCache, fetchData, t]);
+
+  // Use the confirmed type for the next edit, even before the list refresh.
+  // Never roll back a later save that has already reached this editor.
+  const applied = useRef(new Map<string, number>());
+  const session = identityRef.current;
+  const refreshType = useCallback((saved?: SavedType) => {
+    if (identityRef.current !== session) return;
+    if (saved?.type && saved.sequence > (applied.current.get(saved.type.key) ?? 0)) {
+      const { type, sequence } = saved;
+      applied.current.set(type.key, sequence);
+      setTypes((current) => current.map((item) => item.key === type.key ? type : item));
+    }
+    refresh();
+  }, [session, refresh]);
 
   /* ---- Derived ---- */
   const displayTypes = showHidden
@@ -609,7 +623,7 @@ export default function MetamodelAdmin() {
         types={types}
         relationTypes={relationTypes}
         onClose={() => setDrawerOpen(false)}
-        onRefresh={refresh}
+        onRefresh={refreshType}
         onDeleted={() => {
           setDrawerOpen(false);
           setSelectedTypeKey(null);

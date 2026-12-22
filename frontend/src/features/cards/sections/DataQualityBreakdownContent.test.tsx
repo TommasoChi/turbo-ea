@@ -81,11 +81,15 @@ function state(over: Partial<DataQualityBreakdown> = {}, rest: Partial<DataQuali
     ...over,
   };
   const blocked = data.blocked_by_required;
+  const blockedBuiltins = data.blocked_by_required_builtins ?? [];
+  const blockedRoles = data.blocked_by_required_roles ?? [];
   return {
     data,
     loading: false,
     error: null,
     blocked,
+    blockedBuiltins,
+    blockedRoles,
     unmet: rankUnmet(data.factors, blocked),
     met: data.factors.filter((f) => f.filled),
     ...rest,
@@ -236,7 +240,7 @@ describe("DataQualityBreakdownContent", () => {
   });
 
   it("spins while the breakdown loads", () => {
-    const empty = { data: undefined, blocked: [], unmet: [], met: [] };
+    const empty = { data: undefined, blocked: [], blockedBuiltins: [], blockedRoles: [], unmet: [], met: [] };
     const { host } = renderContent({
       breakdown: { ...empty, loading: true, error: null },
     });
@@ -247,7 +251,16 @@ describe("DataQualityBreakdownContent", () => {
 
   it("reports a breakdown that failed to load", () => {
     const { host } = renderContent({
-      breakdown: { data: undefined, blocked: [], unmet: [], met: [], loading: false, error: new Error("x") },
+      breakdown: {
+        data: undefined,
+        blocked: [],
+        blockedBuiltins: [],
+        blockedRoles: [],
+        unmet: [],
+        met: [],
+        loading: false,
+        error: new Error("x"),
+      },
     });
     expect(within(host).getByRole("alert")).toHaveTextContent(
       /^The breakdown could not be loaded\.$/,
@@ -504,5 +517,78 @@ describe("DataQualityBreakdownContent — the approval minimum (#1494)", () => {
     rerender(<DataQualityBreakdownContent value={10} cardType="Gone" breakdown={state()} />);
     expect(line()).toBeNull();
     expect(screen.getByText("40% data quality")).toBeInTheDocument();
+  });
+});
+
+describe("DataQualityBreakdownContent — mandatory built-in attributes (#1527)", () => {
+  it("distinguishes score gates from independent approval requirements", () => {
+    const { host } = renderContent({
+      value: 0,
+      breakdown: state({
+        score: 0,
+        ungated_score: 40,
+        blocked_by_required: ["code"],
+        blocked_by_required_builtins: ["lifecycle", "subtype"],
+        blocked_by_required_roles: [
+          { key: "sponsor", label: "Sponsor", translations: { label: { de: "Auftraggeber" } } },
+        ],
+      }),
+    });
+    const alerts = within(host).getAllByRole("alert");
+    expect(alerts[0]).toHaveTextContent(
+      "The score stays at 0% until these required fields are filled: Business Code Without them it would be 40%.",
+    );
+    expect(alerts[1]).toHaveTextContent("Approval requires Lifecycle, Subtype, Stakeholder: Sponsor.");
+    const rows = within(host).getAllByRole("listitem").map((li) => li.textContent);
+    expect(rows).toEqual(["Fill Annual Cost+25%", "Set lifecycle dates+12.5%", "Assign a stakeholder+10%"]);
+  });
+
+  it("retains a weighted score while a role blocks approval", () => {
+    const { host } = renderContent({
+      value: 80,
+      breakdown: state({
+        score: 80,
+        ungated_score: 80,
+        blocked_by_required_roles: [{ key: "sponsor", label: "Sponsor" }],
+      }),
+    });
+    expect(within(host).getByRole("alert")).toHaveTextContent("Approval requires Stakeholder: Sponsor.");
+    expect(within(host).getByText("80% data quality")).toBeInTheDocument();
+    expect(within(host).getByText("Assign a stakeholder").closest("li")).toHaveTextContent("+10%");
+  });
+
+  it("leaves the Stakeholders slot a plain gain while no required role is missing", () => {
+    const { host } = renderContent();
+    expect(within(host).queryByRole("alert")).toBeNull();
+    expect(within(host).getByText("Assign a stakeholder").closest("li")).toHaveTextContent("+10%");
+  });
+
+  it("names a blocked built-in that has no slot to jump from (Ignore weight)", () => {
+    const { host } = renderContent({
+      value: 0,
+      breakdown: state({
+        score: 0,
+        ungated_score: 40,
+        blocked_by_required_builtins: ["description"],
+        // No description factor at all: its weight is 0.
+        factors: FACTORS.filter((f) => f.kind !== "description"),
+      }),
+    });
+    expect(within(host).getByRole("alert")).toHaveTextContent(
+      "Approval requires Description.",
+    );
+  });
+
+  it("does not take a field keyed like a built-in for the built-in", () => {
+    const { host } = renderContent({
+      breakdown: state({
+        blocked_by_required_builtins: ["description"],
+        factors: [factor("field", "description", false, 30), factor("lifecycle", "lifecycle", false, 5)],
+      }),
+    });
+    const rows = within(host)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(rows).toEqual(["Fill a field+30%", "Set lifecycle dates+5%"]);
   });
 });
