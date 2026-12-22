@@ -63,6 +63,7 @@ from turbo_ea_mcp.config import (
     MCP_OAUTH_TOKEN_KEY,
     MCP_PUBLIC_URL,
     MCP_REFRESH_TOKEN_KEY,
+    MCP_WRITES_ENABLED,
 )
 
 logger = logging.getLogger(__name__)
@@ -634,6 +635,7 @@ async def authorize(request: Request) -> Response:
         default_name=DEFAULT_CLIENT_NAME,
         redirect_uri=redirect_uri,
         request_id=request_id,
+        writes_enabled=MCP_WRITES_ENABLED,
         # Absolute: the public URL carries the /mcp prefix the proxy strips.
         action=f"{MCP_PUBLIC_URL.rstrip('/')}/oauth/authorize/decision",
     )

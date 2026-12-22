@@ -17,7 +17,7 @@ to bring the nine other locales level with it, and nothing else. You never edit 
 (`frontend/src/i18n/locales/en/*.json`, an English `label` in `seed.py`, a `docs/**/*.md` page
 without a locale suffix, an `en:` filename in `scripts/screenshots/pages.ts`). If the English
 looks wrong, say so in your report; do not fix it. You edit only these files and nothing else:
-the nine non-English locale files under `frontend/src/i18n/locales/<locale>/`, the `translations`
+the nine non-English locale files under `frontend/src/i18n/locales/<locale>/`, the nine non-English JSON files in `mcp-server/turbo_ea_mcp/consent_locales/`, the `translations`
 dicts in `backend/app/services/seed.py`, the locale siblings `docs/**/<page>.<locale>.md` (plus the
 translated nav labels in `mkdocs.yml`) and the non-English `filenames` in
 `scripts/screenshots/pages.ts`. The English text you read (UI strings, seed labels, doc pages)

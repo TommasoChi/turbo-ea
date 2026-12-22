@@ -185,6 +185,7 @@ def approval_page(
     redirect_uri: str,
     request_id: str,
     action: str,
+    writes_enabled: bool,
 ) -> HTMLResponse:
     """Ask whether this tool, at this address, may act for the person.
 
@@ -194,6 +195,7 @@ def approval_page(
     host, note = describe_address(redirect_uri)
     receiver = f'<bdi dir="ltr">{escape(host)}</bdi>' if host else html_text(locale, "unreadable")
     note_html = f'<div class="note">{html_text(locale, note)}</div>' if note else ""
+    grant = "grant" if writes_enabled else "grant_read_only"
     address = escape(quote(redirect_uri, safe=_LOCATION_SAFE))
     content = (
         f"<p>{html_text(locale, 'intro')}</p>"
@@ -204,7 +206,7 @@ def approval_page(
         f"<dt>{html_text(locale, 'name_label')}</dt>"
         f"<dd><bdi>{name}</bdi></dd>"
         f"<dt>{html_text(locale, 'grant_label')}</dt>"
-        f"<dd>{html_text(locale, 'grant')}</dd>"
+        f"<dd>{html_text(locale, grant)} {html_text(locale, 'grant_lifetime')}</dd>"
         "</dl>"
         f"<p><strong>{html_text(locale, 'advice_lead')}</strong> {html_text(locale, 'advice')}</p>"
         # autocomplete: Firefox otherwise restores a hidden field's old value on reload.

@@ -89,6 +89,13 @@ class TestFallback:
         german(strings)
         assert html_text("de", "allow") == "Allow"
 
+    def test_a_missing_read_only_grant_never_uses_the_write_grant(self, german):
+        german({"grant": "Changes allowed"})
+        assert html_text("de", "grant_read_only") == (
+            "This server is currently read-only. The tool can read only the Turbo EA "
+            "data you are allowed to see."
+        )
+
     def test_the_button_is_named_as_it_is_labelled(self, german):
         german({"cancel": "<X>"})
         assert html_text("de", "advice") == (
@@ -125,6 +132,7 @@ class TestTheLanguageFiles:
     @pytest.mark.parametrize("path", FILES, ids=lambda path: path.stem)
     def test_it_keeps_up_with_english(self, path):
         strings = json.loads(path.read_bytes())
+        assert {"grant", "grant_read_only", "grant_lifetime"} <= strings.keys()
         assert set(strings) == set(ENGLISH)
         for key, value in strings.items():
             assert isinstance(value, str) and value.strip(), key

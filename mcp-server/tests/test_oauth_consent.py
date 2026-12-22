@@ -27,7 +27,7 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from tests.browser import BROWSER, allow, approved, as_browser, decide, request_id
-from turbo_ea_mcp import api_client, consent_text, oauth
+from turbo_ea_mcp import api_client, consent_text, oauth, server
 from turbo_ea_mcp.api_client import McpSessionTokens
 from turbo_ea_mcp.consent_page import (
     approval_page,
@@ -140,6 +140,7 @@ def an_approval_page(**overrides) -> str:
         "redirect_uri": EVIL_CB,
         "request_id": "rid",
         "action": "/decide",
+        "writes_enabled": True,
     }
     return approval_page(**{**values, **overrides}).body.decode()
 
@@ -707,8 +708,10 @@ class TestTheBrowserCookie:
 
 
 class TestThePage:
-    def test_what_it_says(self, browser, store):
-        page = start(browser, name="Claude")
+    def test_what_it_says(self, browser, store, monkeypatch):
+        monkeypatch.setattr(oauth, "MCP_WRITES_ENABLED", True)
+        monkeypatch.setattr(server, "MCP_WRITES_ENABLED", True)
+        page = start(browser, name="Claude", scope="mcp:read")
         [shown] = store.pending
         text = re.sub(r"<style.*?</style>", "", page.text, flags=re.S)
         assert text == (
@@ -723,8 +726,9 @@ class TestThePage:
             '<div class="note">This address is an app on this computer.</div></dd>'
             "<dt>Name the tool gave itself (not verified)</dt><dd><bdi>Claude</bdi></dd>"
             "<dt>What it will be able to do</dt>"
-            "<dd>Read and change Turbo EA data with your permissions, until the connection is "
-            "revoked or expires.</dd></dl>"
+            "<dd>This server currently allows changes. The tool can read and change Turbo EA "
+            "data within your permissions. Access follows current settings and your permissions. "
+            "It ends when the connection expires or is revoked.</dd></dl>"
             "<p><strong>Allow this only if you started it yourself from the tool, just "
             "now.</strong> If you followed a link someone sent you, or do not recognise the "
             "address, choose Cancel.</p>"
@@ -734,6 +738,17 @@ class TestThePage:
             '<button type="submit" name="decision" value="deny">Cancel</button>'
             "</form></main></body></html>"
         )
+
+        # A new sign-in for the same client and scope after writes have been disabled.
+        monkeypatch.setattr(oauth, "MCP_WRITES_ENABLED", False)
+        monkeypatch.setattr(server, "MCP_WRITES_ENABLED", False)
+        read_only = browser.get(page.request.url)
+        assert (
+            "<dd>This server is currently read-only. The tool can read only the Turbo EA "
+            "data you are allowed to see. Access follows current settings and your permissions. "
+            "It ends when the connection expires or is revoked.</dd>"
+        ) in read_only.text
+        assert "allows changes" not in read_only.text
 
     @pytest.mark.parametrize("kind", ["approval", "message"])
     def test_headers_forbid_framing_caching_and_scripts(self, browser, kind):
@@ -986,22 +1001,35 @@ class TestTheLanguage:
         english = consent_text._STRINGS["en"]
         monkeypatch.setitem(consent_text._STRINGS, "de", {key: f"[{key}]" for key in english})
         text = "".join(page.text for page in pages("de"))
-        text += an_approval_page(locale="de", redirect_uri=CB)
+        text += an_approval_page(locale="de", redirect_uri=CB, writes_enabled=False)
         text += an_approval_page(locale="de", redirect_uri="vscode:x")
         text += an_approval_page(locale="de", redirect_uri="https:x")
-        assert set(re.findall(r">\[(\w+)\]", text)) | {"advice"} == set(english)
+        assert set(re.findall(r"\[(\w+)\]", text)) == set(english)
+        assert "<dd>[grant] [grant_lifetime]</dd>" in text
+        assert "<dd>[grant_read_only] [grant_lifetime]</dd>" in text
         assert "</strong> [advice]</p>" in text
         for wording in english.values():
             assert f">{wording}<" not in text
 
+    def test_read_only_page_falls_back_to_the_same_grant_in_english(self, monkeypatch):
+        german = {"grant": "[write]", "grant_lifetime": "[lifetime]"}
+        monkeypatch.setitem(consent_text._STRINGS, "de", german)
+        page = an_approval_page(locale="de", writes_enabled=False)
+        assert f"<dd>{consent_text._STRINGS['en']['grant_read_only']} [lifetime]</dd>" in page
+        assert "[write]" not in page
+
     def test_a_language_file_cannot_put_markup_on_the_page(self, monkeypatch):
         english = consent_text._STRINGS["en"]
-        hostile = dict.fromkeys(english, "<script>\"'")
+        hostile = {key: f"<script>\"'[{key}]" for key in english}
         monkeypatch.setitem(consent_text._STRINGS, "de", hostile)
         page = an_approval_page(locale="de", redirect_uri="https:x")
+        page += an_approval_page(locale="de", redirect_uri=CB, writes_enabled=False)
+        page += an_approval_page(locale="de", redirect_uri="vscode:x")
         page += oauth.consent_page.message_page("de", "refused", 400).body.decode()
+        page += oauth.consent_page.message_page("de", "cancelled", 200).body.decode()
         assert "<script" not in page
-        assert page.count("&lt;script&gt;&quot;&#x27;") == 16
+        for key in english:
+            assert f"&lt;script&gt;&quot;&#x27;[{key}]" in page
 
     def test_a_right_to_left_page_keeps_the_address_left_to_right(self, browser):
         browser.headers["accept-language"] = "ar"
