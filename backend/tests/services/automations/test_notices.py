@@ -525,6 +525,21 @@ async def test_the_window_setting_refuses_a_boolean(db, world):
         await automation_settings.save({"notify_window_minutes": True}, db=db)
 
 
+def test_a_line_break_in_a_name_adds_no_line_to_a_summary():
+    rule = {"id": "r", "name": "R"}
+    surveys = [
+        notices.SurveyNotice("u", "s-1", "A\nB", "", "m"),
+        notices.SurveyNotice("u", "s-2", "C", "late:\n• D", "m"),
+    ]
+    assert notices.compose_surveys(rule, surveys).message.split("\n") == [
+        "A B, C",
+        "• A B",
+        "• late: • D",
+    ]
+    cards = [_notice(1, card_name="A\nB", title=""), _notice(2, card_name="C", title="")]
+    assert compose(rule, cards).message.split("\n") == ["A B, C", "• A B", "• C"]
+
+
 # --- rules about surveys -------------------------------------------------------
 
 SURVEY_URL = "/admin/surveys"

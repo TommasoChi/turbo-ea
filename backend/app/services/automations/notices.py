@@ -99,11 +99,16 @@ class _Outcome:
     queued: bool = False
 
 
+def _unbroken(text: str) -> str:
+    return _BREAKS.sub(" ", text).strip()
+
+
 def one_line(title: str) -> str:
-    return _BREAKS.sub(" ", title).strip()[:MAX_TITLE]
+    return _unbroken(title)[:MAX_TITLE]
 
 
 def names_line(names: list[str]) -> str:
+    names = [_unbroken(name) for name in names]
     shown = names[:1]
     for name in names[1:]:
         if len(", ".join([*shown, name])) > FIRST_LINE_BUDGET:
@@ -114,12 +119,12 @@ def names_line(names: list[str]) -> str:
 
 
 def _line(item: Notice) -> str:
-    title = item.title.strip()
+    title, name = _unbroken(item.title), _unbroken(item.card_name)
     if not title:
-        return f"• {item.card_name}"
-    if item.card_name.lower() in title.lower():
+        return f"• {name}"
+    if name.lower() in title.lower():
         return f"• {title}"
-    return f"• {item.card_name} — {title}"
+    return f"• {name} — {title}"
 
 
 def _summary(
@@ -202,7 +207,7 @@ def compose_surveys(rule: dict, notices: list[SurveyNotice]) -> Composed:
         next((n.summary_title for n in items if n.summary_title), None),
         "surveys",
         [n.survey_name for n in items],
-        [f"• {n.title.strip() or n.survey_name}" for n in items],
+        [f"• {_unbroken(n.title) or _unbroken(n.survey_name)}" for n in items],
     )
     return Composed(
         title=title,

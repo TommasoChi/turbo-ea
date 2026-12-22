@@ -1169,6 +1169,16 @@ async def test_a_value_nested_three_levels_is_still_accepted(client, world):
     assert (await client.get(f"{URL}/rules", headers=world.headers["admin"])).status_code == 200
 
 
+async def test_a_cron_with_non_ascii_digits_is_invalid_not_a_server_error(client, world):
+    resp = await client.post(
+        f"{URL}/rules",
+        json=rule_body(trigger={"kind": "schedule", "cron": "*/² * * * *"}, enabled=True),
+        headers=world.headers["admin"],
+    )
+    assert resp.status_code == 422, resp.text[:200]
+    assert "cron_invalid" in [p["code"] for p in resp.json()["detail"]["problems"]]
+
+
 NOT_TEXT = [
     ({"trigger": {"kind": {"x": 1}}}, "trigger_invalid", "trigger.kind"),
     ({"trigger": {"kind": "schedule", "cron": {"x": 1}}}, "cron_required", "trigger.cron"),

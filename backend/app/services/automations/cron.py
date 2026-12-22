@@ -47,11 +47,14 @@ def _atom(token: str, idx: int) -> int:
 def _field(expr: str, idx: int) -> set[int]:
     lo, hi = _RANGES[idx]
     out: set[int] = set()
+    # int() also reads "٣", and str digit tests accept "²", which int() refuses.
+    if not expr.isascii():
+        raise CronError(f"non-ASCII cron field {expr!r}")
     for part in expr.split(","):
         step = 1
         if "/" in part:
             part, step_s = part.split("/", 1)
-            step = int(step_s) if step_s.isdigit() else 0
+            step = int(step_s) if step_s.isdecimal() else 0
             if step <= 0:
                 raise CronError(f"invalid step in {expr!r}")
         if part == "*":
