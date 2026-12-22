@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import { expect, gotoApp, test, VIEWER_STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
 import { clickMenuItem } from "./menu-support";
-import { json, requireDisposableStack, Scratch } from "./ppm-support";
+import { contextAs, json, requireDisposableStack, Scratch } from "./ppm-support";
 
 /**
  * Rules and surveys (`/admin/automations`): a scheduled rule that sends one survey (test run,
@@ -252,6 +252,70 @@ test("a rule about surveys is scheduled, only reminds or notifies, and reminds n
     if (ruleId) await page.request.delete(`/api/v1/automations/rules/${ruleId}`);
     for (const s of await surveysNamed(page.request, stamp)) await page.request.delete(`/api/v1/surveys/${s.id}`);
     await scratch.dispose();
+  }
+});
+
+test("without surveys.manage a rule cannot be given a survey to send", async ({ page, browser }) => {
+  requireDisposableStack();
+  const scratch = new Scratch(page.request);
+  const role = `e2e_rules_${randomUUID().slice(0, 8)}`;
+  let roleCreated = false;
+  let context: BrowserContext | undefined;
+
+  try {
+    await json(
+      await page.request.post("/api/v1/roles", {
+        data: {
+          key: role,
+          label: role,
+          permissions: { "inventory.view": true, "automations.view": true, "automations.manage": true },
+        },
+      }),
+    );
+    roleCreated = true;
+    context = await contextAs(browser, await scratch.user(role));
+    const author = await context.newPage();
+
+    await test.step("the template that sends a survey is disabled and says why", async () => {
+      await gotoApp(author, `${RULES}/templates`);
+      const card = author.getByRole("article", { name: t("automations:templates.quarterly-data-refresh.name") });
+      await expect(card).toContainText(t("automations:problems.survey_permission_required"));
+      await expect(card.getByRole("button", { name: t("automations:templates.use") })).toBeDisabled();
+    });
+
+    await test.step("a scheduled rule does not offer to send one", async () => {
+      await newRule(author, "E2E no survey", "Application");
+      await pick(author, t("automations:when.starts"), t("automations:trigger.schedule"));
+      await author.getByRole("button", { name: t("automations:actions.add"), exact: true }).click();
+      await expect(author.getByRole("menuitem", { name: t("automations:act.notify") })).toBeVisible();
+      await expect(author.getByRole("menuitem", { name: t("automations:act.send_survey") })).toHaveCount(0);
+    });
+
+    await test.step("the API refuses the same rule", async () => {
+      const res = await author.request.post("/api/v1/automations/rules", {
+        data: {
+          name: `E2E no survey ${role}`,
+          subject_type: "Application",
+          trigger: { kind: "schedule", cron: "0 7 * * 1" },
+          conditions: { mode: "all", members: [] },
+          actions: [
+            {
+              kind: "send_survey",
+              name_template: "E2E refused",
+              roles: [ROLE_KEY],
+              fields: [{ key: "businessCriticality", action: "confirm" }],
+            },
+          ],
+          options: { once_per_subject: true, reconcile: false },
+        },
+      });
+      expect(res.status(), await res.text()).toBe(422);
+      expect(await res.text()).toContain("survey_permission_required");
+    });
+  } finally {
+    await context?.close();
+    await scratch.dispose();
+    if (roleCreated) await json(await page.request.post(`/api/v1/roles/${role}/archive`));
   }
 });
 
