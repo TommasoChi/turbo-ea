@@ -9,7 +9,7 @@
 
 ## 1. What the user approves
 
-When someone connects an AI tool over HTTP, they should be able to answer three questions before corporate sign-in. Which address will receive access? What can this server do with my account? How do I decline? This is a browser decision during connection, with no MCP tool call, chat approval or new tool. See [the sign-in diagram](../../admin/mcp.md#connecting-an-ai-tool-through-sso).
+When someone connects an AI tool over HTTP, they should be able to answer three questions before corporate sign-in. Which address will receive access? What can this server do with my account? How do I decline? This is a browser decision during connection, with no MCP tool call, chat approval or new tool. See “Connecting an AI tool through SSO” under “How It Works” in the [MCP guide](../../admin/mcp.md).
 
 Adopt [#1550](https://github.com/vincentmakes/turbo-ea/pull/1550) as the single HTTP consent flow. AREA already asks for consent. Replace the old form and its private POST handler together. Keep the public authorization, callback, discovery, registration and token URLs, registered clients and existing sessions. Local stdio, the normal web login, portal SSO, identity provider configuration and database schema stay unchanged.
 
@@ -41,9 +41,9 @@ In both modes keep a shared sentence explaining that access ends on revocation o
 | Area | Expected result |
 | --- | --- |
 | HTTP authorization and callback | Upstream OAuth, consent, client, bearer and entrypoint tests plus the fork's regressions cover successful sign-in, denial, bad input, disabled SSO, restart, duplicate submission, expiry, foreign browser and two overlapping requests with the same browser cookie. Include expiry after approval with a still-valid cookie and both orders of conflicting decisions. Only the decision handler is registered for the consent form. |
-| Copy and package | Exercise both switch values with the same client and scope. Check ten complete catalogues in the built package, fallback by key, browser language and RTL. When a setting or permission changes, verify the next call uses its current value. Test both messages with the same scope. |
+| Copy and package | Exercise both switch values with the same client and scope. Check ten complete catalogues in the built package, fallback by key, browser language and RTL. When a setting or permission changes, verify the next call uses its current value. |
 | Permissions | In read-only mode verify a permitted read, blocked built-in write and blocked extension POST. With writes enabled verify a permitted preview, a denied write for a viewer and no disclosure of a restricted card or sensitive fields. Existing session and extension suites still pass. |
-| Manual and release | Verify the diagram and connection instructions in the rendered manual, locale parity, strict build and internal links. Register the new consent capture in `scripts/screenshots/pages.ts` and include the matching consent image and page reference in each of the ten languages. Check the upstream tip is an ancestor after integration and compare the three ZAP files with the AREA baseline. Use isolated fixtures throughout. |
+| Manual and release | Translate the diagram and connection instructions into the nine other languages before the PR. Verify locale parity, strict build and internal links. Register the new consent capture in `scripts/screenshots/pages.ts` and include the matching consent image and page reference in each of the ten languages. Check the upstream tip is an ancestor after integration and compare the three ZAP files with the AREA baseline. Use isolated fixtures throughout. |
 
 ## Visual acceptance
 
