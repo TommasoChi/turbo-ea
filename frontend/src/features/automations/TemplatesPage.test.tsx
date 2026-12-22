@@ -185,40 +185,32 @@ describe("TemplatesPage", () => {
 
 // vitest runs from `frontend/`, beside `backend/`.
 const SOURCE = path.resolve(process.cwd(), "../backend/app/services/automations/templates.py");
-const present = fs.existsSync(SOURCE);
 
-describeSourceScan(
-  `template strings${present ? "" : " (skipped: the backend's templates.py is missing)"}`,
-  () => {
-    let expected: string[] = [];
-    beforeAll(() => {
-      if (!present) return;
-      const blocks = fs
-        .readFileSync(SOURCE, "utf8")
-        .split(/\n {4}Template\(\n/)
-        .slice(1);
-      expected = blocks.flatMap((block) => {
-        const key = /key="([a-z0-9-]+)"/.exec(block)?.[1];
-        // An action is a dict opening with its kind on a line of its own.
-        const actions = block.split(/"kind": "\w+",/).slice(1);
-        const slots = actions.flatMap((action, i) =>
-          [...action.matchAll(/"(\w+_template)":/g)].map(
-            (m) => `templates.${key}.texts.actions_${i}_${m[1]}`,
-          ),
-        );
-        return [`templates.${key}.name`, `templates.${key}.description`, ...slots];
-      });
+describeSourceScan("template strings", () => {
+  let expected: string[] = [];
+  beforeAll(() => {
+    const blocks = fs
+      .readFileSync(SOURCE, "utf8")
+      .split(/\n {4}Template\(\n/)
+      .slice(1);
+    expected = blocks.flatMap((block) => {
+      const key = /key="([a-z0-9-]+)"/.exec(block)?.[1];
+      // An action is a dict opening with its kind on a line of its own.
+      const actions = block.split(/"kind": "\w+",/).slice(1);
+      const slots = actions.flatMap((action, i) =>
+        [...action.matchAll(/"(\w+_template)":/g)].map(
+          (m) => `templates.${key}.texts.actions_${i}_${m[1]}`,
+        ),
+      );
+      return [`templates.${key}.name`, `templates.${key}.description`, ...slots];
     });
+  });
 
-    itSourceScan.skipIf(!present)(
-      "every template key and slot the backend ships has its English strings",
-      () => {
-        expect(expected.length).toBeGreaterThan(30);
-        const have = Object.keys(en).filter((k) =>
-          /^templates\.[a-z0-9-]+\.(name|description|texts\.)/.test(k),
-        );
-        expect(have.sort()).toEqual([...expected].sort());
-      },
+  itSourceScan("every template key and slot the backend ships has its English strings", () => {
+    expect(expected.length).toBeGreaterThan(30);
+    const have = Object.keys(en).filter((k) =>
+      /^templates\.[a-z0-9-]+\.(name|description|texts\.)/.test(k),
     );
-  },
-);
+    expect(have.sort()).toEqual([...expected].sort());
+  });
+});
