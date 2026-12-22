@@ -449,6 +449,23 @@ def legacy_schema(revision):
                 ),
             ]
         sa.Table(name, metadata, *fields, *identity())
+    # Created by 009: 233 references it and startup reads it.
+    sa.Table(
+        "surveys",
+        metadata,
+        sa.Column("name", sa.String(500), nullable=False),
+        sa.Column("description", sa.Text, server_default=""),
+        sa.Column("message", sa.Text, nullable=False, server_default=""),
+        sa.Column("status", sa.String(20), server_default="draft"),
+        sa.Column("target_type_key", sa.String(100), nullable=False),
+        sa.Column("target_filters", JSONB, server_default="{}"),
+        sa.Column("target_roles", JSONB, server_default="[]"),
+        sa.Column("fields", JSONB, server_default="[]"),
+        sa.Column("created_by", sa.UUID, sa.ForeignKey("users.id", ondelete="SET NULL")),
+        sa.Column("sent_at", sa.DateTime(timezone=True)),
+        sa.Column("closed_at", sa.DateTime(timezone=True)),
+        *identity(),
+    )
     return metadata
 
 

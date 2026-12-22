@@ -1489,7 +1489,7 @@ class TestSendSurvey:
         assert "remind_survey" not in [a["kind"] for a in actions]
 
 
-REMIND = {"kind": "remind_survey", "title_template": "{{count}} waiting: {{surveys}}"}
+REMIND = dict(kind="remind_survey", title_template="{{count}} waiting: {{surveys}}")
 
 
 def about_surveys(*actions, **overrides):

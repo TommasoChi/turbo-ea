@@ -50,6 +50,15 @@ def _holds_columns(conn):
     return {c["name"]: c for c in sa.inspect(conn).get_columns(AutomationHold.__tablename__)}
 
 
+def test_the_pending_flag_is_the_models():
+    column = AutomationHold.__table__.columns["survey_pending"]
+    assert (column.nullable, str(column.type), str(column.server_default.arg)) == (
+        False,
+        "BOOLEAN",
+        "false",
+    )
+
+
 async def test_up_down_up(db):
     module = _migration()
     assert (module.down_revision, module.revision) == ("232", "233")
