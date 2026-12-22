@@ -112,11 +112,27 @@ Actions run in the order shown; use the arrows to reorder them. A rule can have 
 | **Raise a risk** | Creates a risk in the Risk Register, linked to the card |
 | **Update a risk** | Changes the risk this rule raised earlier for the same card |
 | **Draft a decision** | Creates an architecture decision as a draft. A rule never signs a decision |
+| **Notify people** | Sends a notification to the people you choose (see [Notifying people](#notifying-people)) |
 | **Stop** | Ends the rule here for this card |
 
 Texts such as a to-do's title can contain placeholders, for example `{{card.name}}`, which are filled in with the card's values when the rule acts. A placeholder for a cost field is left empty, because the text may be read by people who are not allowed to see costs.
 
 Where an action needs a person, you can name a user or point at someone the card already knows: the card's creator, whoever last changed it, or the holders of a stakeholder role. When that turns out to be nobody, the **fallback person** from the settings takes their place.
+
+### Notifying people
+
+**Notify people** takes one or more recipients, a title and a message. A recipient can be a user you name or someone the card already knows, such as the holders of a stakeholder role.
+
+![Automations: the Notify people action](../assets/img/en/128_admin_automations_notify.png)
+
+A rule does not flood people:
+
+- When a rule runs over many cards at once (a schedule, the nightly check, **Run now**), each person receives **one** notification that lists the cards.
+- When a rule reacts to changes as they happen, the first notification is sent at once. What follows within the next minutes is held and sent together as one **summary**. How long is the **Group notifications for** setting. An import that changes 300 cards therefore sends one notification first and then one summary per period, never 300.
+
+A summary opens its details in the app: the rule and one chip per card. The **summary title** of the action is used for it; it can contain `{{rule.name}}`, `{{count}}` and `{{cards}}`.
+
+A person is told only about cards they can read: a card they cannot read is left out of the summary, and a notification about only such cards is not sent. A summary already delivered leaves that person's list when one of its cards is later deleted or hidden from them. A notification never names another card, so the placeholders for the two ends of a relation are not offered here. Each person decides in their [notification preferences](../guide/notifications.md#notification-preferences) whether **Automation Notice** reaches the bell, their inbox or neither; e-mail is off by default.
 
 ### More options
 
@@ -124,11 +140,19 @@ Where an action needs a person, you can name a user or point at someone the card
 - **Check again every night** — for rules that start when a card is created or updated: every night at 03:00 UTC the rule also checks all cards of the type. Use it for conditions that become true with time and not through an edit, such as *end of life within 90 days*.
 - **Description** — a note for your colleagues about why the rule exists.
 
+## Templates
+
+The **Templates** tab offers ready-made rules, grouped by purpose: governance, lifecycle, data quality and delivery. **Use this template** creates the rule, paused, and opens it in the editor so you can adjust it before turning it on. The texts of its to-dos, risks and notifications are written in your language.
+
+![Automations: the Templates page](../assets/img/en/127_admin_automations_templates.png)
+
+A template that this workspace cannot run says what is missing, for example a card type, a field or a stakeholder role that was removed.
+
 ## Test run
 
 **Test run** shows what the rule *would* do, and writes nothing: first the totals (*would update 3 cards, raise 2 risks*), then card by card. You can test a rule before saving it.
 
-A test run started by you covers only the cards you can read. A condition on relations counts only the relations to cards you can read.
+A test run started by you covers only the cards you can read. A condition on relations counts only the relations to cards you can read. It sends no notification, and it does not delay a scheduled run or **Run now** of the same rule.
 
 ## Turning a rule on
 
@@ -152,7 +176,11 @@ The **Activity** tab lists what the rules did: when, which rule, which card, wha
 
 ![Automations: the Activity page](../assets/img/en/126_admin_automations_activity.png)
 
-You see only the runs on cards you can read. A failed run says why, and its rule appears under **Needs attention** in the list of rules.
+You see only the runs on cards you can read. A failed run says why, and its rule appears under **Needs attention** in the list of rules. A summary notification has a row of its own (*Summary sent to 3 people about 12 cards*); it is shown to people who can read every card.
+
+Activity keeps the last 90 days. Older rows are deleted; the changes themselves stay in each card's **History**.
+
+A card that rules acted on shows a chip in its header, for example **3 automation runs**, coloured by the last outcome. It opens Activity filtered on that card.
 
 ### Undoing what a rule did
 
@@ -189,8 +217,9 @@ The **Settings** tab (needs `automations.manage`):
 
 | Setting | Meaning | Default |
 |---------|---------|---------|
-| **Fallback person** | Who receives a to-do, a role or the ownership of a risk when the rule points at nobody. Because this person can receive roles, changing it also needs `automations.grant_roles` | None |
+| **Fallback person** | Who receives a to-do, a notification, a role or the ownership of a risk when the rule points at nobody. Because this person can receive roles, changing it also needs `automations.grant_roles` | None |
 | **Cards per scheduled scan** | The most cards of one type a scheduled run reads before it stops (100 to 20,000) | 2,000 |
+| **Group notifications for** | Minutes during which later notifications of the same rule to the same person are held and sent as one summary (0 to 1,440). With 0 each one is sent at once | 15 |
 
 The settings belong to this instance: a [workspace transfer](workspace-transfer.md) does not carry them.
 

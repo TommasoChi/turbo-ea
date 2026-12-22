@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { fixtureLabels } from "./formEnvFixture";
 import common from "@/i18n/locales/en/common.json";
 import en from "@/i18n/locales/en/automations.json";
 import type { AutomationRuleDraft, AutomationVocabulary } from "@/types";
@@ -410,5 +411,18 @@ describe("summarizeAction", () => {
   });
   it("words a kind it does not know as something done, never by its kind", () => {
     expect(summarizeAction({ kind: "webhook" }, labels(), "en")).toBe("do something");
+  });
+});
+
+describe("the notify sentence", () => {
+  it("names every recipient", () => {
+    const l = fixtureLabels();
+    const action = {
+      kind: "notify",
+      recipients: [{ kind: "role_holder", role: "owner" }, { kind: "user", user_id: "u1" }],
+      title_template: "x",
+    };
+    expect(summarizeAction(action, l, "en")).toBe("notify the Owner and «Ada Lovelace»");
+    expect(summarizeAction({ ...action, recipients: [] }, l, "en")).toBe("notify nobody");
   });
 });

@@ -77,6 +77,7 @@ INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
         "registrationEnabled",
         "automations.fallback_user_id",
         "automations.max_cards_per_scan",
+        "automations.notify_window_minutes",
     }
 )
 

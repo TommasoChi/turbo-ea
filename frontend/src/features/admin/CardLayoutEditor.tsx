@@ -51,7 +51,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-import type { CardType, SectionDef, FieldDef, SectionConfig, TranslationMap } from "@/types";
+import type { CardType, SavedType, SectionDef, FieldDef, SectionConfig, TranslationMap } from "@/types";
 import { requiredBuiltinsOf } from "@/lib/requiredBuiltins";
 import { isLayoutConflict } from "./metamodel/mappingDrafts";
 import { useResolveLabel } from "@/hooks/useResolveLabel";
@@ -61,7 +61,7 @@ import {
   isSectionCollapsedByDefault,
 } from "@/features/cards/sectionConfig";
 import { LOCALE_LABELS, SUPPORTED_LOCALES } from "@/i18n";
-import { patchCardType, type SavedType } from "./metamodel/patchCardType";
+import { patchCardType } from "./metamodel/patchCardType";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { isCostItemType } from "@/lib/costItems";
 import { isLicenseType } from "@/lib/licenses";

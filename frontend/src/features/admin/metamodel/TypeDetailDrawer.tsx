@@ -37,6 +37,7 @@ import type {
   CardType as FSType,
   RelationType as RType,
   FieldDef,
+  SavedType,
   SectionDef,
 } from "@/types";
 import { customSectionsOf, makeSectionConfigReader } from "@/features/cards/sectionConfig";
@@ -45,7 +46,7 @@ import BuiltinAttributeDialog from "./BuiltinAttributeDialog";
 import BuiltinAttributeRow from "./BuiltinAttributeRow";
 import type { EditableBuiltin } from "./builtinAttributes";
 import { emptyField } from "./helpers";
-import { patchCardType, type SavedType } from "./patchCardType";
+import { patchCardType } from "./patchCardType";
 import TypeColorPreview from "./TypeColorPreview";
 import { useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { expandSides, sideFlags, sideKey } from "@/lib/relationSort";

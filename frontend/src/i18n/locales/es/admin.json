@@ -3842,5 +3842,7 @@
   "metamodel.archimate.Read": "{{from}} lee de {{to}}.",
   "metamodel.archimate.Write": "{{from}} escribe en {{to}}.",
   "metamodel.archimate.ReadWrite": "{{from}} lee de y escribe en {{to}}.",
-  "metamodel.archimate.Access": "{{from}} accede a {{to}}. La operación no se especifica."
+  "metamodel.archimate.Access": "{{from}} accede a {{to}}. La operación no se especifica.",
+  "securityLog.fields.notify_window_minutes": "Minutos para agrupar las notificaciones",
+  "securityLog.fields.template": "Plantilla"
 }

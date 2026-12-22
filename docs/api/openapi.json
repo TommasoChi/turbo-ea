@@ -6402,6 +6402,53 @@
         "title": "CardRestoreResponse",
         "type": "object"
       },
+      "CardRunsOut": {
+        "description": "The runs about one card that are still kept; all but ``count`` null when there is none.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "last_rule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Rule Name"
+          },
+          "last_started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Started At"
+          },
+          "last_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last State"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "CardRunsOut",
+        "type": "object"
+      },
       "CardStakeholderInput": {
         "properties": {
           "role": {
@@ -26676,6 +26723,19 @@
             "minimum": 100.0,
             "title": "Max Cards Per Scan",
             "type": "integer"
+          },
+          "notify_window_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notify Window Minutes"
           }
         },
         "required": [
@@ -26701,10 +26761,15 @@
           "max_cards_per_scan": {
             "title": "Max Cards Per Scan",
             "type": "integer"
+          },
+          "notify_window_minutes": {
+            "title": "Notify Window Minutes",
+            "type": "integer"
           }
         },
         "required": [
-          "max_cards_per_scan"
+          "max_cards_per_scan",
+          "notify_window_minutes"
         ],
         "title": "SettingsOut",
         "type": "object"
@@ -29080,6 +29145,72 @@
         "title": "TargetFieldOption",
         "type": "object"
       },
+      "TemplateOut": {
+        "description": "A ready-made rule. ``texts`` maps each text slot (``actions.<i>.<param>``) to its English\ntext; the client translates name, description and texts by ``key``.",
+        "properties": {
+          "category": {
+            "enum": [
+              "governance",
+              "lifecycle",
+              "data_quality",
+              "delivery"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "definition": {
+            "additionalProperties": true,
+            "title": "Definition",
+            "type": "object"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "subject_type": {
+            "title": "Subject Type",
+            "type": "string"
+          },
+          "texts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Texts",
+            "type": "object"
+          },
+          "usable": {
+            "title": "Usable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "category",
+          "name",
+          "description",
+          "definition",
+          "subject_type",
+          "texts",
+          "usable"
+        ],
+        "title": "TemplateOut",
+        "type": "object"
+      },
       "TestRequest": {
         "properties": {
           "card_id": {
@@ -29932,6 +30063,36 @@
           "enabled"
         ],
         "title": "UpdateCheckEnabledPayload",
+        "type": "object"
+      },
+      "UseTemplateIn": {
+        "description": "The rule to make of a template: its name, description and texts, as the person wants them\nsaved. A slot left out keeps the English text.",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 10000,
+            "title": "Name",
+            "type": "string"
+          },
+          "texts": {
+            "additionalProperties": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "maxProperties": 50,
+            "title": "Texts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "UseTemplateIn",
         "type": "object"
       },
       "UserBulkDelete": {
@@ -36154,6 +36315,49 @@
         ]
       }
     },
+    "/api/v1/automations/cards/{card_id}/runs": {
+      "get": {
+        "operationId": "get_card_runs_api_v1_automations_cards__card_id__runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardRunsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Card Runs",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
     "/api/v1/automations/jobs/{job_id}": {
       "get": {
         "operationId": "get_job_api_v1_automations_jobs__job_id__get",
@@ -36890,6 +37094,83 @@
           }
         },
         "summary": "Put Settings",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/templates": {
+      "get": {
+        "operationId": "list_templates_api_v1_automations_templates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOut"
+                  },
+                  "title": "Response List Templates Api V1 Automations Templates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Templates",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/templates/{template_key}/use": {
+      "post": {
+        "operationId": "use_template_api_v1_automations_templates__template_key__use_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_key",
+            "required": true,
+            "schema": {
+              "title": "Template Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The rule has problems"
+          }
+        },
+        "summary": "Use Template",
         "tags": [
           "automations"
         ]

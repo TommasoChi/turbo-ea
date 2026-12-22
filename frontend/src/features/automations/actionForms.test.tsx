@@ -451,3 +451,44 @@ describe("action forms", () => {
     }
   });
 });
+
+describe("notify form", () => {
+  beforeEach(() => {
+    mockApi.reset();
+    invalidateUserOptions();
+    mockApi.on("get", "/users", [{ id: "u1", display_name: "Anna Rossi", email: "anna@test.local" }]);
+  });
+
+  it("holds a list of people, one person control each, added and removed", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={defaultAction("notify")} />);
+    expect(screen.getAllByRole("combobox", { name: "Who" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Remove person 1" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add a person" }));
+    expect(screen.getAllByRole("combobox", { name: "Who" })).toHaveLength(2);
+    await user.click(screen.getAllByRole("combobox", { name: "Who" })[1]);
+    await user.click(screen.getByRole("option", { name: "The person who triggered it" }));
+    await user.click(screen.getByRole("button", { name: "Remove person 1" }));
+    expect(out().recipients).toEqual([{ kind: "actor" }]);
+  });
+
+  it("stops adding at twenty people", () => {
+    const recipients = Array.from({ length: 20 }, () => ({ kind: "role_holder", role: "owner" }));
+    render(<Harness initial={{ ...defaultAction("notify"), recipients }} />);
+    expect(screen.getByRole("button", { name: "Add a person" })).toBeDisabled();
+  });
+
+  it("says one summary is sent for several cards, and limits the values of its title", async () => {
+    render(<Harness env={formEnv({ triggerKind: "relation.created" })} initial={defaultAction("notify")} />);
+    expect(screen.getByText("When several cards match, one summary is sent.")).toBeInTheDocument();
+    const [title, message, summary] = screen.getAllByRole("group", { name: "Insert a value" });
+    for (const menu of [title, message]) {
+      expect(menu).toHaveTextContent("Card name");
+      expect(menu).not.toHaveTextContent("Source card of the relation");
+      expect(menu).not.toHaveTextContent("Target card of the relation");
+    }
+    expect([...summary.children].map((c) => c.textContent)).toEqual(["Rule name", "Number of cards", "Card names"]);
+    await userEvent.setup().type(screen.getByRole("textbox", { name: "Summary title" }), "x");
+    expect(out().summary_title_template).toBe("x");
+  });
+});

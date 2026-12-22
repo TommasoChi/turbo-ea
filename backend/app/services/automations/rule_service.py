@@ -161,6 +161,7 @@ async def save(
     can_grant_roles: bool,
     scope: CardReadScope,
     costs: CostAccess,
+    template_key: str | None = None,
 ) -> tuple[dict, dict | None]:
     """Create (``rule_id`` None) or replace a rule; returns ``(saved row, the row it replaced)``.
 
@@ -183,6 +184,9 @@ async def save(
         raise RuleInvalid(problems)
     data = stored_form(rule, enabled=payload["enabled"])
     if rule_id is None:
+        # Set once, at creation: an edit writes no template_key, so the stored one stays.
+        if template_key:
+            data["template_key"] = template_key
         return await repository.insert_rule(db, data=data, user_id=user_id), None
     saved = await repository.update_rule(db, rule_id, data=data, user_id=user_id)
     if saved is None:

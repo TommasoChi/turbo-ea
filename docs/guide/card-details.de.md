@@ -357,7 +357,7 @@ Der Einladungspfad erfordert die **`users.invite`**-Berechtigung, eine delegiert
 
 Eine Änderung, die nicht aus der Weboberfläche stammt, trägt neben dem Namen der Person einen Chip: **MCP**, wenn ein KI-Assistent sie im Auftrag dieser Person über den [MCP-Server](../admin/mcp.md) vorgenommen hat, sonst **API**, **Erweiterung** oder **System**.
 
-Eine Änderung durch eine [Automatisierungsregel](../admin/automations.md) zeigt **Automatisierung: _Name der Regel_** als Urheber an, mit dem Chip **Automatisierung**.
+Eine Änderung durch eine [Automatisierungsregel](../admin/automations.md) zeigt **Automatisierung: _Name der Regel_** als Urheber an, mit dem Chip **Automatisierung**. Für Personen, die Automatisierungen sehen dürfen, zeigt auch der Kopfbereich der Karte, wie viele Automatisierungsläufe die Karte in den letzten 90 Tagen berührt haben; der Chip öffnet die Liste.
 
 Eine Änderung, die eine Erweiterung vorgenommen hat, als jemand sie benutzte – etwa durch einen Klick auf eine Schaltfläche auf einer Erweiterungsseite –, kann unter dem Namen dieser Person erfasst werden, mit dem Chip **Erweiterung** daneben. Änderungen, die eine Erweiterung selbstständig vornimmt, etwa ein geplanter Sync, zeigen **System** als Autor.
 

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.models.audit_log import AuditLogEntry
 from app.models.card_type import CardType
-from app.services.automations import jobs, scan_jobs
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+from app.services import seed
+from app.services.automations import jobs, scan_jobs, subjects
 from app.services.automations import repository as repo
 from app.services.automations.model import MAX_NAME_LENGTH
 from app.services.permission_service import PermissionService
@@ -560,14 +563,22 @@ async def test_settings_round_trip(client, world, db):
     user = await create_user(db, display_name="Fallback Person")
     headers = world.headers["granter"]
     first = await client.get(f"{URL}/settings", headers=headers)
-    assert first.json() == {"fallback_user_id": None, "max_cards_per_scan": 2000}
+    assert first.json() == {
+        "fallback_user_id": None,
+        "max_cards_per_scan": 2000,
+        "notify_window_minutes": 15,
+    }
     resp = await client.put(
         f"{URL}/settings",
         json={"fallback_user_id": str(user.id), "max_cards_per_scan": 500},
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"fallback_user_id": str(user.id), "max_cards_per_scan": 500}
+    assert resp.json() == {
+        "fallback_user_id": str(user.id),
+        "max_cards_per_scan": 500,
+        "notify_window_minutes": 15,
+    }
     assert (await client.get(f"{URL}/settings", headers=headers)).json() == resp.json()
 
 
@@ -631,6 +642,7 @@ async def test_settings_changing_the_fallback_needs_grant_roles(client, world, d
     assert await stored_settings(client, world) == {
         "fallback_user_id": None,
         "max_cards_per_scan": 2000,
+        "notify_window_minutes": 15,
     }
     assert len(await audit_actions(db)) == entries
 
@@ -659,7 +671,11 @@ async def test_settings_a_manager_keeps_the_fallback_and_changes_the_cap(client,
         headers=world.headers["manager"],
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"fallback_user_id": str(person.id), "max_cards_per_scan": 700}
+    assert resp.json() == {
+        "fallback_user_id": str(person.id),
+        "max_cards_per_scan": 700,
+        "notify_window_minutes": 15,
+    }
 
 
 async def test_settings_a_holder_of_grant_roles_changes_the_fallback(client, world, db):
@@ -1774,3 +1790,248 @@ async def test_a_member_or_action_with_too_many_keys_is_refused_and_stores_nothi
     assert resp.status_code == 422
     assert [(p["code"], p["path"]) for p in resp.json()["detail"]["problems"]] == [(code, path)]
     assert await repo.list_rules(db) == []
+
+
+# --- templates ------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def seeded(db, rule_sessions):
+    """The shipped metamodel, the one the templates are written for."""
+    await create_role(db, key="admin", label="Admin")
+    for key, permissions in {
+        "viewer_only": {"automations.view": True},
+        "manager": {
+            "automations.view": True,
+            "automations.manage": True,
+            "inventory.view": True,
+            "costs.view": True,
+            "costs.edit": True,
+        },
+        "no_costs": {
+            "automations.view": True,
+            "automations.manage": True,
+            "inventory.view": True,
+        },
+        "nobody": {"inventory.view": True},
+    }.items():
+        await create_role(db, key=key, label=key, permissions=permissions, is_system=False)
+    await seed.seed_metamodel(db)
+    subjects.invalidate_snapshot()
+    users = {
+        role: await create_user(db, role=role, display_name=role.title())
+        for role in ("admin", "viewer_only", "manager", "no_costs", "nobody")
+    }
+    return {role: auth_headers(user) for role, user in users.items()}
+
+
+async def use(client, headers, key="eol-within-180-days", **changes):
+    body = {"name": "Mine", "description": "D", "texts": {}, **changes}
+    return await client.post(f"{URL}/templates/{key}/use", json=body, headers=headers)
+
+
+async def test_templates_are_listed_with_their_texts(client, seeded):
+    resp = await client.get(f"{URL}/templates", headers=seeded["viewer_only"])
+    assert resp.status_code == 200
+    listed = {t["key"]: t for t in resp.json()}
+    assert len(listed) == 8
+    assert all(t["usable"] and t["problems"] == [] for t in listed.values()), listed
+    eol = listed["eol-within-180-days"]
+    assert (eol["category"], eol["subject_type"]) == ("lifecycle", "Application")
+    assert set(eol) == {
+        "key",
+        "category",
+        "name",
+        "description",
+        "definition",
+        "subject_type",
+        "texts",
+        "usable",
+        "problems",
+    }
+    assert set(eol["definition"]) == {"trigger", "conditions", "actions", "options"}
+    assert eol["texts"] == {
+        "actions.0.description_template": eol["definition"]["actions"][0]["description_template"]
+    }
+
+
+async def test_listing_templates_needs_the_view_permission(client, seeded):
+    assert (await client.get(f"{URL}/templates", headers=seeded["nobody"])).status_code == 403
+
+
+async def test_a_template_whose_role_was_removed_is_not_usable_and_says_why(client, seeded, db):
+    await db.execute(
+        delete(StakeholderRoleDefinition).where(
+            StakeholderRoleDefinition.card_type_key == "Application",
+            StakeholderRoleDefinition.key == "technicalApplicationOwner",
+        )
+    )
+    subjects.invalidate_snapshot()
+    listed = (await client.get(f"{URL}/templates", headers=seeded["admin"])).json()
+    eol = next(t for t in listed if t["key"] == "eol-within-180-days")
+    assert eol["usable"] is False
+    assert [p["code"] for p in eol["problems"]] == ["role_unknown"]
+    refused = await use(client, seeded["admin"])
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["problems"] == eol["problems"]
+    assert await repo.list_rules(db) == []
+
+
+async def test_using_a_template_saves_a_paused_rule_with_the_sent_texts(client, seeded, db):
+    text = "Pianifica il successore di {{card.name}}"
+    resp = await use(client, seeded["manager"], texts={"actions.0.description_template": text})
+    assert resp.status_code == 201, resp.text
+    rule = resp.json()
+    assert (rule["name"], rule["description"], rule["enabled"]) == ("Mine", "D", False)
+    assert rule["template_key"] == "eol-within-180-days"
+    assert rule["actions"][0]["description_template"] == text
+    assert rule["problems"] == []
+    entry = (
+        await db.execute(
+            select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.created")
+        )
+    ).scalar_one()
+    assert entry.details["context"] == {
+        "card_type": "Application",
+        "template": "End of life within 180 days",
+    }
+
+
+async def test_using_a_template_needs_manage(client, seeded, db):
+    assert (await use(client, seeded["viewer_only"])).status_code == 403
+    assert await repo.list_rules(db) == []
+
+
+async def test_using_an_unknown_template_is_404(client, seeded):
+    assert (await use(client, seeded["admin"], key="nope")).status_code == 404
+
+
+async def test_using_a_template_with_an_unknown_slot_is_422(client, seeded, db):
+    resp = await use(client, seeded["admin"], texts={"actions.0.category": "x"})
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {
+            "code": "action_value_invalid",
+            "path": "texts.actions.0.category",
+            "params": {"field": "actions.0.category"},
+        }
+    ]
+    assert await repo.list_rules(db) == []
+
+
+async def test_using_a_template_with_a_blank_required_text_saves_nothing(client, seeded, db):
+    resp = await use(client, seeded["admin"], texts={"actions.0.description_template": ""})
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"][0]["code"] == "action_param_required"
+    assert await repo.list_rules(db) == []
+
+
+async def test_a_template_is_refused_to_a_restricted_reader_as_a_rule_is(client, seeded, db):
+    ct = (await db.execute(select(CardType).where(CardType.key == "Provider"))).scalar_one()
+    ct.role_permissions = {"manager": {"inventory.view": False}}
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+    resp = await use(client, seeded["manager"])
+    assert resp.status_code == 422
+    assert [p["code"] for p in resp.json()["detail"]["problems"]] == ["read_scope_restricted"]
+    assert await repo.list_rules(db) == []
+
+
+async def test_a_template_with_a_cost_condition_needs_cost_access(client, seeded, db):
+    resp = await use(client, seeded["no_costs"], key="unowned-cost-centre")
+    assert resp.status_code == 422
+    assert [p["code"] for p in resp.json()["detail"]["problems"]] == ["cost_view_required"]
+    assert await repo.list_rules(db) == []
+
+
+async def test_editing_a_rule_keeps_its_template_key(client, seeded, db):
+    rule = (await use(client, seeded["admin"])).json()
+    body = {k: rule[k] for k in ("subject_type", "trigger", "conditions", "actions", "options")}
+    resp = await client.put(
+        f"{URL}/rules/{rule['id']}", json={**body, "name": "Edited"}, headers=seeded["admin"]
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["template_key"] == "eol-within-180-days"
+
+
+# --- the grouping window ------------------------------------------------------------
+
+
+async def test_settings_hold_the_grouping_window_and_log_its_change(client, world, db):
+    headers = world.headers["manager"]
+    assert (await stored_settings(client, world))["notify_window_minutes"] == 15
+    body = {"fallback_user_id": None, "max_cards_per_scan": 2000}
+    resp = await client.put(
+        f"{URL}/settings", json={**body, "notify_window_minutes": 0}, headers=headers
+    )
+    assert resp.status_code == 200 and resp.json()["notify_window_minutes"] == 0
+    assert (await stored_settings(client, world))["notify_window_minutes"] == 0
+    entry = (
+        await db.execute(
+            select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.settings_changed")
+        )
+    ).scalar_one()
+    assert entry.details["changes"] == {"notify_window_minutes": {"old": 15, "new": 0}}
+    # a body without it keeps it
+    kept = await client.put(f"{URL}/settings", json=body, headers=headers)
+    assert kept.json()["notify_window_minutes"] == 0
+
+
+@pytest.mark.parametrize("window", [-1, 1441])
+async def test_settings_refuse_a_window_out_of_range(client, world, window):
+    resp = await client.put(
+        f"{URL}/settings",
+        json={
+            "fallback_user_id": None,
+            "max_cards_per_scan": 2000,
+            "notify_window_minutes": window,
+        },
+        headers=world.headers["manager"],
+    )
+    assert resp.status_code == 422
+
+
+# --- characters the database or the response cannot hold ----------------------------
+
+_USE = "templates/eol-within-180-days/use"
+_SLOT = "actions.0.description_template"
+
+
+def _bad_bodies(bad: str) -> list[tuple[str, dict]]:
+    use_body = {"name": "Mine", "description": "D", "texts": {}}
+    person = {
+        "kind": "notify",
+        "title_template": "t",
+        "message_template": "m",
+        "recipients": [{"kind": "user", "user_id": bad}],
+    }
+    return [
+        (_USE, {**use_body, "name": bad}),
+        (_USE, {**use_body, "description": bad}),
+        (_USE, {**use_body, "texts": {_SLOT: bad}}),
+        (_USE, {**use_body, "texts": {bad: "x"}}),
+        ("rules", rule_body(name=bad)),
+        ("rules", rule_body(description=bad)),
+        ("rules", rule_body(actions=[person])),
+        ("rules/test-run", rule_body(name=bad)),
+    ]
+
+
+@pytest.mark.parametrize("bad", ["a\x00b", "a\ud800b"], ids=["nul", "surrogate"])
+async def test_an_unstorable_character_is_a_422(client, seeded, db, bad):
+    for path, body in _bad_bodies(bad):
+        # ``json=`` cannot carry a lone surrogate; the escaped text can.
+        resp = await client.post(
+            f"{URL}/{path}",
+            content=json.dumps(body),
+            headers={**seeded["admin"], "content-type": "application/json"},
+        )
+        assert resp.status_code == 422, (path, body, resp.text)
+    assert await repo.list_rules(db) == []
+
+
+@pytest.mark.parametrize("name", ["max_cards_per_scan", "notify_window_minutes"])
+async def test_settings_refuse_a_boolean_number(client, world, name):
+    body = {"fallback_user_id": None, "max_cards_per_scan": 2000, name: True}
+    resp = await client.put(f"{URL}/settings", json=body, headers=world.headers["manager"])
+    assert resp.status_code == 422, resp.text

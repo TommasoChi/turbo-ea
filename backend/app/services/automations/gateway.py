@@ -34,7 +34,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -70,7 +70,7 @@ from app.services.automations import episodes
 from app.services.bo_relationship_constants import APPLICATION_RELATION, OWNERSHIP_KEY
 from app.services.card_costs import DERIVED_KEY
 from app.services.card_flags import eol_type_keys
-from app.services.card_read_scope import CardReadScope
+from app.services.card_read_scope import CardReadScope, card_detail_readable_ids
 from app.services.card_write_service import WriteActor
 from app.services.cost_field_filter import cost_field_keys_for_card_type
 from app.services.eol_custom_service import load_custom_cycles
@@ -78,6 +78,7 @@ from app.services.eol_service import resolve_eol_statuses
 from app.services.event_bus import request_automation, request_batch_id, request_origin
 from app.services.lifecycle import lifecycle_in_effect_sql, normalize_relation_lifecycle
 from app.services.organization_chart import require_organization_admin_role
+from app.services.permission_service import PermissionService
 
 logger = logging.getLogger("app.services.automations")
 
@@ -839,6 +840,44 @@ async def _card(db: AsyncSession, card_id: uuid.UUID, *, for_update: bool = Fals
     if card is None:
         raise Refused("not_found", f"Card {card_id} not found")
     return card
+
+
+# ── Rule notifications ───────────────────────────────────────────────────
+
+
+async def readable_for(db: AsyncSession, user_id: str, card_ids: Sequence[str]) -> set[str] | None:
+    """The cards among ``card_ids`` the person can open; ``None`` when they are missing,
+    inactive or expired. Reads through ``db``, the delivery's own transaction."""
+    user = await db.get(User, uuid.UUID(user_id), populate_existing=True)
+    if user is None or not user.is_active:
+        return None
+    if user.access_expires_at is not None and user.access_expires_at < datetime.now(UTC):
+        return None
+    ids = await card_detail_readable_ids(db, user, [uuid.UUID(i) for i in card_ids])
+    return {str(i) for i in ids}
+
+
+async def can_see_automations(db: AsyncSession, user_id: str) -> bool:
+    user = await db.get(User, uuid.UUID(user_id))  # loaded by readable_for
+    return user is not None and await PermissionService.check_permission(
+        db, user, "automations.view"
+    )
+
+
+async def send_notices(recipients: list[dict]) -> int:
+    """Deliver rule notifications, with no session open. No ``require_card_read``: a summary
+    names no card and would be dropped; the caller has checked with :func:`readable_for`."""
+    rows = [
+        {
+            **r,
+            "user_id": uuid.UUID(r["user_id"]),
+            "card_id": uuid.UUID(r["card_id"]) if r.get("card_id") else None,
+        }
+        for r in recipients
+    ]
+    return await notification_service.deliver_notification_batch(
+        rows, notif_type="automation_notice", actor_id=None
+    )
 
 
 # ── Card writes ──────────────────────────────────────────────────────────

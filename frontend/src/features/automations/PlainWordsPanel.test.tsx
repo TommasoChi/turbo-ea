@@ -30,6 +30,18 @@ function renderPanel(problems: AutomationProblem[], fieldNames?: Record<string, 
   );
 }
 
+// MUI's default `warning.dark`, as jsdom computes it.
+const WARNING = "rgb(230, 81, 0)";
+
+function expectIconOnlyWarning(text: HTMLElement, icon: HTMLElement) {
+  for (let el: HTMLElement | null = text; el; el = el.parentElement) {
+    expect(getComputedStyle(el).color).not.toBe(WARNING);
+  }
+  const painted = [];
+  for (let el: HTMLElement | null = icon; el; el = el.parentElement) painted.push(getComputedStyle(el).color);
+  expect(painted).toContain(WARNING);
+}
+
 describe("PlainWordsPanel", () => {
   beforeEach(() => {
     scrollIntoView.mockClear();
@@ -41,6 +53,13 @@ describe("PlainWordsPanel", () => {
     renderPanel([wrong, problem("action_value_invalid", "actions[1].value", { field: "other" })], { "attributes.criticality": "Criticality" });
     expect(screen.getByText("The value set for Criticality must be a single value, not a list or a group.")).toBeInTheDocument();
     expect(screen.getByText("The value set for a field must be a single value, not a list or a group.")).toBeInTheDocument();
+  });
+
+  it("writes the reasons in the text colour and keeps the warning colour for the icon", () => {
+    renderPanel([problem("name_required", "name")]);
+    const icon = screen.getByText("warning");
+    expectIconOnlyWarning(screen.getByText("1 thing to fix"), icon);
+    expectIconOnlyWarning(screen.getByText("Give the rule a name."), icon);
   });
 
   it("shows the sentence", () => {

@@ -28,6 +28,7 @@ Klik på en hvilken som helst notifikation for at navigere direkte til det relev
 | **Kommentarer til beslutninger og SoAW'er** | Nogen kommenterer i diskussionen om en beslutning eller SoAW, som du har skrevet, er blevet bedt om at underskrive, er beslutningstager eller deltager i, eller tidligere har kommenteret |
 | **Omtaler i diskussioner** | Nogen omtaler dig med **@** i en kommentar på en beslutning eller SoAW, du kan åbne |
 | **Undersøgelsesanmodning** | En undersøgelse sendes, der kræver dit svar |
+| **Meddelelse om automatisering** | En [automatiseringsregel](../admin/automations.md#underret-personer) er oprettet for at fortælle dig om et kort |
 
 **Godkendelsesstatus ændret** dækker også det automatiske tilfælde. Et godkendt
 kort falder til **Brudt**, så snart nogen redigerer det, eller når arkivering af
@@ -35,6 +36,8 @@ dets overordnede kort flytter det i hierarkiet — du får besked i begge tilfæ
 og ændringen registreres på kortets fane **Historik**. Når én handling bryder
 flere af dine kort på én gang, for eksempel en masseredigering, modtager du én
 samlet besked i stedet for én pr. kort.
+
+En **Meddelelse om automatisering** om flere kort kommer som ét resumé. Klik på den for at åbne detaljerne: reglen og kortene, hvert som et mærke, du kan åbne. Den viser kun kort, du må læse. Hvis et af dets kort senere slettes eller skjules for dig, forsvinder hele resuméet fra din liste, fordi dets tekst nævner kortene.
 
 De to diskussionsnotifikationer indeholder ingen kommentartekst: klik på en for at
 åbne dokumentet med dets diskussion ved den pågældende tråd. Du får aldrig besked om
@@ -73,4 +76,4 @@ dertil. De kolonner starter altid **fra**. Deaktiveres udvidelsen, eller udløbe
 dens licens, skjules kolonnen og leveringen sættes på pause, men alt hvad du
 valgte, bevares — det kommer tilbage sammen med udvidelsen. Slack Notifications er en sådan udvidelse.
 
-En udvidelse kan også erklære sine egne notifikationstyper — f.eks. **Automatiseringsnotifikationer** — som vises her som egne rækker (i appen slået til, e-mail slået fra som standard), så du kan indstille dem adskilt fra den generiske række **Udvidelsesbesked**. Hvis udvidelsen deaktiveres eller dens licens udløber, forsvinder dens rækker, indtil den vender tilbage; dine valg bevares. Nogle udvidelsesnotifikationer åbner deres **detaljer** i appen, når du klikker på dem, i stedet for at føre dig til en side: den fulde besked plus knapper til at åbne det tilknyttede kort eller udvidelsens egen side, når du har adgang.
+En udvidelse kan også erklære sine egne notifikationstyper, som vises her som egne rækker (i appen slået til, e-mail slået fra som standard), så du kan indstille dem adskilt fra den generiske række **Udvidelsesbesked**. Hvis udvidelsen deaktiveres eller dens licens udløber, forsvinder dens rækker, indtil den vender tilbage; dine valg bevares. Nogle udvidelsesnotifikationer åbner deres **detaljer** i appen, når du klikker på dem, i stedet for at føre dig til en side: den fulde besked plus knapper til at åbne det tilknyttede kort eller udvidelsens egen side, når du har adgang.

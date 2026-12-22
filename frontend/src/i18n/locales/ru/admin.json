@@ -3998,5 +3998,7 @@
   "metamodel.archimate.Read": "{{from}} читает из {{to}}.",
   "metamodel.archimate.Write": "{{from}} записывает в {{to}}.",
   "metamodel.archimate.ReadWrite": "{{from}} читает из {{to}} и записывает в него.",
-  "metamodel.archimate.Access": "{{from}} обращается к {{to}}. Операция не указана."
+  "metamodel.archimate.Access": "{{from}} обращается к {{to}}. Операция не указана.",
+  "securityLog.fields.notify_window_minutes": "Минуты, в течение которых объединяются уведомления",
+  "securityLog.fields.template": "Шаблон"
 }

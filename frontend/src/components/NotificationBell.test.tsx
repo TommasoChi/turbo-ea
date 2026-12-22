@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { alpha } from "@mui/material/styles";
-import { RAG_COLORS, brand } from "@/theme/tokens";
+import { NOTIFICATION_TYPE_COLORS, RAG_COLORS, brand } from "@/theme/tokens";
 import NotificationBell from "./NotificationBell";
 
 const navigate = vi.fn();
@@ -585,5 +585,10 @@ describe("NotificationBell document discussion", () => {
     expect(glyphOf(li, "alternate_email")).toHaveStyle({ color: brand.primary });
     await user.click(text);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/ea-delivery/soaw/s1/preview?thread=c2"));
+  });
+
+  it("shows a rule notification with the bolt glyph in its token", async () => {
+    const { li } = await openWith(row("automation_notice", "Costly applications", "/cards/c1"));
+    expect(glyphOf(li, "bolt")).toHaveStyle({ color: NOTIFICATION_TYPE_COLORS.automation_notice });
   });
 });

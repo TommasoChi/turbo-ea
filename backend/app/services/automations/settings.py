@@ -1,7 +1,7 @@
-"""The two instance settings of the rules engine, kept under
+"""The instance settings of the rules engine, kept under
 ``automations.<name>`` in ``app_settings.general_settings``.
 
-Both are instance-local (``INSTANCE_LOCAL_GENERAL_KEYS``): a user id of this
+All are instance-local (``INSTANCE_LOCAL_GENERAL_KEYS``): a user id of this
 instance must not reach another one through a workspace transfer.
 """
 
@@ -19,37 +19,57 @@ from app.database import async_session
 from app.models.user import User
 from app.services import general_settings
 
-NAMES = ("fallback_user_id", "max_cards_per_scan")
+NAMES = ("fallback_user_id", "max_cards_per_scan", "notify_window_minutes")
 
 DEFAULT_MAX_CARDS_PER_SCAN = 2000
 MIN_MAX_CARDS_PER_SCAN = 100
 MAX_MAX_CARDS_PER_SCAN = 20000
+DEFAULT_NOTIFY_WINDOW_MINUTES = 15
+MAX_NOTIFY_WINDOW_MINUTES = 1440
 
 
 @dataclass(frozen=True)
 class AutomationSettings:
     fallback_user_id: str | None
     max_cards_per_scan: int
+    # 0 = send at once
+    notify_window_minutes: int = DEFAULT_NOTIFY_WINDOW_MINUTES
 
 
 def _key(name: str) -> str:
     return f"automations.{name}"
 
 
-def _clamped(value: Any) -> int:
+_BOUNDS = {
+    "max_cards_per_scan": (MIN_MAX_CARDS_PER_SCAN, MAX_MAX_CARDS_PER_SCAN),
+    "notify_window_minutes": (0, MAX_NOTIFY_WINDOW_MINUTES),
+}
+
+
+def _clamped(name: str, value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a whole number")
     try:
         number = int(value)
     except (TypeError, ValueError) as e:
-        raise ValueError("max_cards_per_scan must be a whole number") from e
-    return max(MIN_MAX_CARDS_PER_SCAN, min(MAX_MAX_CARDS_PER_SCAN, number))
+        raise ValueError(f"{name} must be a whole number") from e
+    low, high = _BOUNDS[name]
+    return max(low, min(high, number))
+
+
+def _number(stored: Mapping[str, Any], name: str, default: int) -> int:
+    raw = stored.get(_key(name))
+    return default if raw is None else _clamped(name, raw)
 
 
 def _build(stored: Mapping[str, Any]) -> AutomationSettings:
     fallback = stored.get(_key("fallback_user_id"))
-    raw_max = stored.get(_key("max_cards_per_scan"))
     return AutomationSettings(
         fallback_user_id=str(fallback) if fallback else None,
-        max_cards_per_scan=_clamped(raw_max) if raw_max is not None else DEFAULT_MAX_CARDS_PER_SCAN,
+        max_cards_per_scan=_number(stored, "max_cards_per_scan", DEFAULT_MAX_CARDS_PER_SCAN),
+        notify_window_minutes=_number(
+            stored, "notify_window_minutes", DEFAULT_NOTIFY_WINDOW_MINUTES
+        ),
     )
 
 
@@ -66,8 +86,9 @@ async def _store(db: AsyncSession, values: Mapping[str, Any]) -> AutomationSetti
     if unknown:
         raise ValueError(f"Unknown setting: {', '.join(unknown)}")
     stored: dict[str, Any] = {}
-    if "max_cards_per_scan" in values:
-        stored[_key("max_cards_per_scan")] = _clamped(values["max_cards_per_scan"])
+    for name in _BOUNDS:
+        if name in values:
+            stored[_key(name)] = _clamped(name, values[name])
     if "fallback_user_id" in values:
         raw = values["fallback_user_id"]
         if not raw:

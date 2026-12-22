@@ -674,8 +674,8 @@ async def test_227_ppm_reference_upgrade_preserves_rows_and_restart(test_engine,
         return snapshot(conn, ("ppm_tasks", "ppm_wbs"))
 
     def verify(conn, before):
-        assert MigrationContext.configure(conn).get_current_revision() == "231"
-        assert HEAD == "231"
+        assert MigrationContext.configure(conn).get_current_revision() == "232"
+        assert HEAD == "232"
         for name in ("ppm_tasks", "ppm_wbs"):
             columns = {c["name"]: c for c in sa.inspect(conn).get_columns(name)}
             for field, length in (("external_url", 2048), ("external_ref", 200)):
@@ -782,7 +782,7 @@ async def test_230_approval_upgrade_and_restart(test_engine, monkeypatch):
                         await conn.run_sync(
                             lambda c: MigrationContext.configure(c).get_current_revision()
                         )
-                        == "231"
+                        == "232"
                     )
 
 

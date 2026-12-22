@@ -14,10 +14,27 @@ from app.models.card import Card
 from app.models.relation_type import RelationType
 from app.schemas.automations import RunOut
 from app.services import seed
-from app.services.automations import gateway, jobs, model, repository, rule_service, run_scope
+from app.services.automations import (
+    gateway,
+    jobs,
+    model,
+    repository,
+    rule_service,
+    run_scope,
+    templates,
+)
+from app.services.automations.templates import BY_KEY
 from app.services.card_read_scope import CardReadScope
 from app.services.event_bus import event_bus
-from app.services.seed_demo_automations import RULES, SEEDER_KEY, _metamodel, seed_demo_automations
+from app.services.seed_demo_automations import (
+    RULES,
+    SEEDER_KEY,
+    TEMPLATE_KEYS,
+    TEMPLATES_SEEDER_KEY,
+    _metamodel,
+    seed_demo_automation_templates,
+    seed_demo_automations,
+)
 from app.services.seed_markers import demo_seed_completed
 from tests.conftest import create_card, create_user
 
@@ -292,3 +309,93 @@ async def test_no_seeded_rule_is_enabled_and_nothing_runs(db, monkeypatch):
     await seed_demo_automations(db)
     rules = await _rules(db)
     assert rules and not any(r.enabled for r in rules)
+
+
+async def test_template_rules_are_seeded_once_and_paused(db, monkeypatch):
+    async def boom(*args, **kwargs):
+        raise AssertionError("the seeder must not publish an event")
+
+    def no_job(*args, **kwargs):
+        raise AssertionError("the seeder must not open a job")
+
+    monkeypatch.setattr(event_bus, "publish", boom)
+    monkeypatch.setattr(jobs.registry, "start", no_job)
+    await _seed_mm(db)
+
+    result = await seed_demo_automation_templates(db)
+
+    assert result == {"skipped": False, "rules": 4, "invalid": []}
+    assert await demo_seed_completed(db, TEMPLATES_SEEDER_KEY)
+    rules = await _rules(db)
+    assert {r.template_key for r in rules} == set(TEMPLATE_KEYS)
+    for rule in rules:
+        template = BY_KEY[rule.template_key]
+        payload = templates.build(
+            template, name=template.name, description=template.description, texts={}
+        )
+        expected = rule_service.stored_form(payload, enabled=False)
+        assert rule.enabled is False
+        assert (rule.name, rule.description) == (template.name, template.description)
+        assert rule.definition == expected["definition"]
+    (run,) = (await db.execute(select(AutomationRun))).scalars()
+    assert (run.trigger_kind, run.state) == ("summary", "done")
+    assert run.summary == {"code": "summary_sent", "people": 2, "cards": 5}
+    notifying = {r.id for r in rules if any(a["kind"] == "notify" for a in r.definition["actions"])}
+    assert run.rule_id in notifying
+
+    for rule in rules:
+        await db.delete(rule)
+    await db.flush()
+    assert (await seed_demo_automation_templates(db))["skipped"] is True
+    assert await _rules(db) == []
+
+
+async def test_a_stack_seeded_by_pr1_gets_the_new_rules(db):
+    await _demo_apps(db)
+    await seed_demo_automations(db)
+
+    result = await seed_demo_automation_templates(db)
+
+    assert result["skipped"] is False and result["rules"] == 4
+    assert len(await _rules(db)) == 9
+
+
+async def test_no_two_demo_rules_share_a_name(db):
+    await _demo_apps(db)
+    taken = BY_KEY["initiative-kickoff"].name
+    db.add(AutomationRule(name=taken, subject_type="Initiative", definition={}))
+    await db.flush()
+    await seed_demo_automations(db)
+
+    result = await seed_demo_automation_templates(db)
+
+    assert result["rules"] == 3
+    names = [r.name for r in await _rules(db)]
+    assert len(names) == len(set(names)) == 9
+
+
+async def test_every_template_rule_validates_against_the_demo_metamodel(db):
+    await _seed_mm(db)
+    await seed_demo_automation_templates(db)
+    mm = await _metamodel(db)
+    rows = await _rules(db)
+    assert len(rows) == 4
+    for row in rows:
+        rule = {"name": row.name, "subject_type": row.subject_type, **row.definition}
+        assert model.structure_problems(rule) == []
+        problems = model.validate_rule(
+            rule,
+            mm,
+            available_actions=frozenset(model.action_kinds_available(can_grant_roles=True)),
+            available_triggers=model.RELEASED_TRIGGERS,
+        )
+        assert problems == [], (row.name, problems)
+
+
+async def test_without_a_notifying_rule_there_is_no_delivery_row(db, monkeypatch):
+    from app.services import seed_demo_automations as module
+
+    await _seed_mm(db)
+    monkeypatch.setattr(module, "TEMPLATE_KEYS", ("low-data-quality",))
+    assert (await seed_demo_automation_templates(db))["rules"] == 1
+    assert (await db.execute(select(func.count()).select_from(AutomationRun))).scalar_one() == 0

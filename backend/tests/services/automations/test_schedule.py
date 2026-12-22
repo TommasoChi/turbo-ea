@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 import pytest
 
-from app.services.automations import engine, jobs, scan_jobs, schedule
+from app.services.automations import engine, jobs, notices, scan_jobs, schedule
 from app.services.automations import repository as repo
+from app.services.automations import settings as automation_settings
 
 AT_NOON = datetime(2026, 12, 18, 12, 30, tzinfo=UTC)
 AT_THREE = datetime(2026, 12, 18, 3, 0, tzinfo=UTC)
@@ -95,6 +97,8 @@ def rules_in_db(monkeypatch, db):
         yield db
 
     monkeypatch.setattr(schedule, "async_session", fake_session)
+    monkeypatch.setattr(notices, "async_session", fake_session)
+    monkeypatch.setattr(automation_settings, "async_session", fake_session)
 
 
 async def _insert(db, name, kind, **trigger):
@@ -295,3 +299,60 @@ async def test_a_deleted_rule_is_not_scanned_after_it_was_deferred(db, rules_in_
     await repo.delete_rule(db, rule["id"])
     await schedule.tick(AT_NOON.replace(minute=31))
     assert calls == [] and schedule._deferred == set()
+
+
+async def test_a_failing_flush_does_not_stop_the_scans(db, rules_in_db, monkeypatch, caplog):
+    rule = await _insert(db, "Every minute", "schedule", cron="* * * * *")
+    calls: list[str] = []
+
+    async def fake_scan(rule, *, trigger_kind):
+        calls.append(rule["id"])
+        return engine.ScanResult(execution_id="x")
+
+    async def boom(now):
+        raise RuntimeError("flush blew up")
+
+    monkeypatch.setattr(engine, "scan", fake_scan)
+    monkeypatch.setattr(notices, "flush_queue", boom)
+    await schedule.tick(AT_NOON)
+    assert calls == [rule["id"]] and "flush blew up" in caplog.text
+
+
+async def test_the_tick_writes_one_summary_row_per_flushed_rule(db, rules_in_db, monkeypatch):
+    first = await _insert(db, "First", "card.created")
+    second = await _insert(db, "Second", "card.created")
+    at: list[datetime] = []
+
+    async def flushed(now):
+        at.append(now)
+        return [notices.Flushed(first["id"], 2, 3), notices.Flushed(second["id"], 1, 1)]
+
+    monkeypatch.setattr(notices, "flush_queue", flushed)
+    await schedule.tick(AT_NOON)
+    assert at == [AT_NOON]
+    rows = {r["rule_id"]: r for r in await repo.list_runs(db)}
+    assert rows[first["id"]]["summary"] == {"code": "summary_sent", "people": 2, "cards": 3}
+    assert rows[second["id"]]["summary"] == {"code": "summary_sent", "people": 1, "cards": 1}
+    assert rows[first["id"]]["execution_id"] != rows[second["id"]]["execution_id"]
+
+
+async def test_a_summary_row_that_cannot_be_written_does_not_lose_the_others(
+    db, rules_in_db, monkeypatch, caplog
+):
+    """A rule deleted between the flush and its row fails that insert alone."""
+    gone, kept = str(uuid.uuid4()), await _insert(db, "Kept", "card.created")
+    real = repo.record_summary_run
+
+    async def flushed(now):
+        return [notices.Flushed(gone, 1, 1), notices.Flushed(kept["id"], 2, 3)]
+
+    async def record(session, *, rule_id, **kwargs):
+        if rule_id == gone:
+            raise RuntimeError("foreign key")
+        await real(session, rule_id=rule_id, **kwargs)
+
+    monkeypatch.setattr(notices, "flush_queue", flushed)
+    monkeypatch.setattr(repo, "record_summary_run", record)
+    await schedule.tick(AT_NOON)
+    assert [r["rule_id"] for r in await repo.list_runs(db)] == [kept["id"]]
+    assert gone in caplog.text

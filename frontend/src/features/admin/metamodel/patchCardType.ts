@@ -1,10 +1,5 @@
 import { api } from "@/api/client";
-import type { CardType } from "@/types";
-
-export interface SavedType {
-  type: CardType;
-  sequence: number;
-}
+import type { CardType, SavedType } from "@/types";
 
 // The server can finish rescoring an earlier edit after a later PATCH returns.
 let nextSequence = 0;

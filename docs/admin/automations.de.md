@@ -107,11 +107,27 @@ Aktionen laufen in der angezeigten Reihenfolge; mit den Pfeilen ordnen Sie sie n
 | **Ein Risiko erfassen** | Legt im Risikoregister ein Risiko an, verknüpft mit der Karte |
 | **Ein Risiko aktualisieren** | Ändert das Risiko, das diese Regel zuvor für dieselbe Karte erfasst hat |
 | **Eine Entscheidung als Entwurf anlegen** | Legt eine Architekturentscheidung als Entwurf an. Eine Regel unterzeichnet nie eine Entscheidung |
+| **Personen benachrichtigen** | Sendet eine Benachrichtigung an die Personen Ihrer Wahl (siehe [Personen benachrichtigen](#personen-benachrichtigen)) |
 | **Stoppen** | Beendet die Regel hier für diese Karte |
 
 Texte wie der Titel einer Aufgabe können Platzhalter wie `{{card.name}}` enthalten, die beim Ausführen der Regel mit den Werten der Karte gefüllt werden. Ein Platzhalter für ein Kostenfeld bleibt leer, weil der Text von Personen gelesen werden kann, die die Kosten nicht sehen dürfen.
 
 Wo eine Aktion eine Person braucht, können Sie eine Benutzerin oder einen Benutzer nennen oder auf jemanden zeigen, den die Karte bereits kennt: die Person, die die Karte angelegt hat, wer sie zuletzt geändert hat, oder die Inhaber einer Stakeholder-Rolle. Stellt sich heraus, dass niemand passt, tritt die **Ersatzperson** aus den Einstellungen an deren Stelle.
+
+### Personen benachrichtigen
+
+**Personen benachrichtigen** nimmt einen oder mehrere Empfänger, einen Titel und eine Nachricht entgegen. Ein Empfänger kann ein Benutzer sein, den Sie nennen, oder jemand, den die Karte bereits kennt, etwa die Inhaber einer Stakeholder-Rolle.
+
+![Automatisierungen: die Aktion Personen benachrichtigen](../assets/img/de/128_admin_automatisierungen_benachrichtigen.png)
+
+Eine Regel überflutet niemanden mit Benachrichtigungen:
+
+- Läuft eine Regel über viele Karten auf einmal (ein Zeitplan, die nächtliche Prüfung, **Jetzt ausführen**), erhält jede Person **eine** Benachrichtigung, die die Karten auflistet.
+- Reagiert eine Regel auf Änderungen, sobald sie geschehen, wird die erste Benachrichtigung sofort gesendet. Was in den folgenden Minuten hinzukommt, wird zurückgehalten und gemeinsam als eine **Zusammenfassung** gesendet. Wie lang das ist, bestimmt die Einstellung **Benachrichtigungen bündeln für**. Ein Import, der 300 Karten ändert, sendet deshalb zuerst eine Benachrichtigung und danach pro Zeitraum eine Zusammenfassung, nie 300.
+
+Eine Zusammenfassung öffnet ihre Details in der App: die Regel und je einen Chip pro Karte. Dafür wird der **Titel der Zusammenfassung** der Aktion verwendet; er darf `{{rule.name}}`, `{{count}}` und `{{cards}}` enthalten.
+
+Eine Person erfährt nur von Karten, die sie lesen darf: Eine Karte, die sie nicht lesen kann, fehlt in der Zusammenfassung, und eine Benachrichtigung nur über solche Karten wird nicht gesendet. Eine bereits zugestellte Zusammenfassung verlässt die Liste dieser Person, wenn eine ihrer Karten später gelöscht oder ihr verborgen wird. Eine Benachrichtigung nennt nie eine andere Karte, deshalb werden hier keine Platzhalter für die beiden Enden einer Beziehung angeboten. Jede Person entscheidet in ihren [Benachrichtigungseinstellungen](../guide/notifications.md#benachrichtigungseinstellungen), ob der **Automatisierungshinweis** die Glocke, den Posteingang oder keines von beiden erreicht; E-Mail ist standardmäßig aus.
 
 ### Weitere Optionen
 
@@ -119,11 +135,19 @@ Wo eine Aktion eine Person braucht, können Sie eine Benutzerin oder einen Benut
 - **Jede Nacht erneut prüfen** — Für Regeln, die beim Anlegen oder Aktualisieren einer Karte starten: Jede Nacht um 03:00 UTC prüft die Regel zusätzlich alle Karten des Typs. Verwenden Sie dies für Bedingungen, die mit der Zeit und nicht durch eine Bearbeitung wahr werden, etwa *Lebensende in weniger als 90 Tagen*.
 - **Beschreibung** — Eine Notiz für Ihre Kolleginnen und Kollegen, warum die Regel existiert.
 
+## Vorlagen
+
+Der Reiter **Vorlagen** bietet fertige Regeln, gegliedert nach Zweck: Governance, Lebenszyklus, Datenqualität und Umsetzung. **Diese Vorlage verwenden** legt die Regel pausiert an und öffnet sie im Editor, damit Sie sie vor dem Einschalten anpassen können. Die Texte ihrer Todos, Risiken und Benachrichtigungen sind in Ihrer Sprache verfasst.
+
+![Automatisierungen: die Seite Vorlagen](../assets/img/de/127_admin_automatisierungen_vorlagen.png)
+
+Eine Vorlage, die dieser Arbeitsbereich nicht ausführen kann, nennt, was fehlt, etwa einen Kartentyp, ein Feld oder eine Stakeholder-Rolle, die entfernt wurde.
+
 ## Testlauf
 
 Der **Testlauf** zeigt, was die Regel *tun würde*, und schreibt nichts: zuerst die Summen (*würde 3 Karten aktualisieren, 2 Risiken erfassen*), dann Karte für Karte. Sie können eine Regel vor dem Speichern testen.
 
-Ein von Ihnen gestarteter Testlauf umfasst nur die Karten, die Sie lesen dürfen.
+Ein von Ihnen gestarteter Testlauf umfasst nur die Karten, die Sie lesen dürfen. Sie sendet keine Benachrichtigung und verzögert weder einen geplanten Lauf noch **Jetzt ausführen** derselben Regel.
 
 ## Eine Regel einschalten
 
@@ -147,7 +171,11 @@ Der Reiter **Aktivität** listet auf, was die Regeln getan haben: wann, welche R
 
 ![Automatisierungen: die Seite Aktivität](../assets/img/de/126_admin_automatisierungen_aktivitaet.png)
 
-Sie sehen nur die Läufe auf Karten, die Sie lesen dürfen. Ein fehlgeschlagener Lauf nennt den Grund, und seine Regel erscheint in der Regelliste unter **Benötigt Aufmerksamkeit**.
+Sie sehen nur die Läufe auf Karten, die Sie lesen dürfen. Ein fehlgeschlagener Lauf nennt den Grund, und seine Regel erscheint in der Regelliste unter **Benötigt Aufmerksamkeit**. Eine Zusammenfassung erhält eine eigene Zeile (*Zusammenfassung an 3 Personen zu 12 Karten gesendet*); sie wird Personen angezeigt, die jede Karte lesen dürfen.
+
+Die Aktivität behält die letzten 90 Tage. Ältere Zeilen werden gelöscht; die Änderungen selbst bleiben im **Verlauf** jeder Karte erhalten.
+
+Eine Karte, auf die Regeln reagiert haben, zeigt in ihrem Kopfbereich einen Chip, etwa **3 Automatisierungsläufe**, eingefärbt nach dem letzten Ergebnis. Er öffnet die Aktivität, gefiltert auf diese Karte.
 
 ### Rückgängig machen, was eine Regel getan hat
 
@@ -184,8 +212,9 @@ Der Reiter **Einstellungen** (benötigt `automations.manage`):
 
 | Einstellung | Bedeutung | Standard |
 |-------------|-----------|----------|
-| **Ersatzperson** | Wer eine Aufgabe, eine Rolle oder die Verantwortung für ein Risiko erhält, wenn die Regel auf niemanden zeigt | Keine |
+| **Ersatzperson** | Wer eine Aufgabe, eine Benachrichtigung, eine Rolle oder die Verantwortung für ein Risiko erhält, wenn die Regel auf niemanden zeigt | Keine |
 | **Karten pro geplanter Prüfung** | Ein geplanter Lauf liest höchstens so viele Karten eines Typs, bevor er anhält (100 bis 20.000) | 2.000 |
+| **Benachrichtigungen bündeln für (Minuten)** | Minuten, in denen spätere Benachrichtigungen derselben Regel an dieselbe Person zurückgehalten und als eine Zusammenfassung gesendet werden (0 bis 1.440). Bei 0 wird jede sofort gesendet | 15 |
 
 Die Einstellungen gehören zu dieser Instanz: Eine [Arbeitsbereichsübertragung](workspace-transfer.md) überträgt sie nicht.
 

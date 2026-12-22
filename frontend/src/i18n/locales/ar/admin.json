@@ -4154,5 +4154,7 @@
   "metamodel.archimate.Read": "يقرأ {{from}} من {{to}}.",
   "metamodel.archimate.Write": "يكتب {{from}} إلى {{to}}.",
   "metamodel.archimate.ReadWrite": "يقرأ {{from}} من {{to}} ويكتب إليه.",
-  "metamodel.archimate.Access": "يصل {{from}} إلى {{to}}. العملية غير محددة."
+  "metamodel.archimate.Access": "يصل {{from}} إلى {{to}}. العملية غير محددة.",
+  "securityLog.fields.notify_window_minutes": "دقائق تجميع الإشعارات",
+  "securityLog.fields.template": "قالب"
 }

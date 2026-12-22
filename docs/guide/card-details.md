@@ -341,7 +341,7 @@ Shows the **complete audit trail** of changes made to the card: **who** made the
 
 A change that did not come from the web interface carries a chip beside the person's name: **MCP** when an AI assistant made it through the [MCP server](../admin/mcp.md) on that person's behalf, **API**, **Extension** or **System** otherwise.
 
-A change made by an [automation rule](../admin/automations.md) shows **Automation: _rule name_** as its author, with the **Automation** chip.
+A change made by an [automation rule](../admin/automations.md) shows **Automation: _rule name_** as its author, with the **Automation** chip. For people who may see Automations, the card's header also shows how many automation runs touched the card in the last 90 days; the chip opens the list.
 
 A change an extension made when someone used it — pressing a button on an extension page, for example — can be recorded under that person's name, with the **Extension** chip beside it. Changes an extension makes on its own, such as a scheduled sync, show **System** as the author.
 

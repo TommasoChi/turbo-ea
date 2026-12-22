@@ -164,6 +164,7 @@ describe("permissionForPath", () => {
     expect(permissionForPath("/admin/automations")).toBe("automations.view");
     expect(permissionForPath("/admin/automations/activity")).toBe("automations.view");
     expect(permissionForPath("/admin/automations/rules/abc")).toBe("automations.view");
+    expect(permissionForPath("/admin/automations/templates")).toBe("automations.view");
     expect(permissionForPath("/admin/automations/settings")).toBe("automations.manage");
     expect(permissionForPath("/admin/automations/rules/new")).toBe("automations.manage");
   });

@@ -1,5 +1,4 @@
 import { focusMapping } from "./metamodel/mappingDrafts";
-import type { SavedType } from "./metamodel/patchCardType";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import { resolveLdvShape } from "@/features/archimate/mapping/resolveLdvShape";
@@ -49,7 +48,7 @@ import { versionError } from "@/features/archimate/versionError";
 import { useArchimateShapeForm } from "@/hooks/useArchimateShapeForm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import ArchimateShapeField from "./metamodel/ArchimateShapeField";
-import type { CardType as FSType, RelationType as RType } from "@/types";
+import type { CardType as FSType, RelationType as RType, SavedType } from "@/types";
 import { TypeDetailDrawer, MetamodelGraph } from "./metamodel";
 import RelationsTabContent from "./metamodel/RelationsTabContent";
 import ArchitectureStudioTab from "./metamodel/ArchitectureStudioTab";

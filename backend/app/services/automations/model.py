@@ -34,11 +34,12 @@ stakeholder roles) is handed in as a plain :class:`Metamodel` snapshot.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import cron
+from . import cron, templating
 
 MAX_GROUP_DEPTH = 2
 MAX_MEMBERS = 50
@@ -224,6 +225,7 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "assign_stakeholder": ("role", "assignee"),
     "remove_stakeholder": ("role", "assignee"),
     "create_todo": ("description_template", "assignee"),
+    "notify": ("recipients", "title_template"),
     "create_risk": ("title_template", "category", "probability", "impact"),
     "update_risk": (),
     "create_decision": ("title_template",),
@@ -231,7 +233,7 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
 }
 
 #: Actions known to the model but not offered yet.
-UNRELEASED_ACTIONS = ("notify", "send_survey", "remind_survey", "webhook", "inherit_lifecycle")
+UNRELEASED_ACTIONS = ("send_survey", "remind_survey", "webhook", "inherit_lifecycle")
 
 RELEASED_ACTIONS = frozenset(ACTION_KINDS)
 
@@ -242,6 +244,7 @@ _OPTIONAL_PARAMS: dict[str, tuple[str, ...]] = {
     "create_related_card": ("subtype", "description_template"),
     "archive_card": ("cascade_children",),
     "create_todo": ("due",),
+    "notify": ("message_template", "summary_title_template"),
     "create_risk": ("description_template", "owner", "target"),
     "update_risk": (
         "source_ref_template",
@@ -257,11 +260,16 @@ _ACTION_CATEGORIES = {
     "assign_stakeholder": "people",
     "remove_stakeholder": "people",
     "create_todo": "people",
+    "notify": "people",
     "create_risk": "governance",
     "update_risk": "governance",
     "create_decision": "governance",
     "stop": "flow",
 }
+
+MAX_RECIPIENTS = 20
+#: What a summary title may name: it is about several cards.
+SUMMARY_PLACEHOLDERS = frozenset({"rule.name", "count", "cards"})
 
 #: Actions that hand a person a stakeholder role, which confers card
 #: permissions: authoring one needs ``automations.grant_roles``.
@@ -341,6 +349,8 @@ PROBLEM_CODES = frozenset(
         "role_unknown",
         "person_ref_invalid",
         "person_ref_user_required",
+        "too_many_recipients",
+        "placeholder_unknown",
         "card_ref_invalid",
         "card_ref_card_required",
         "card_ref_relation_required",
@@ -375,6 +385,11 @@ def _p(code: str, path: str, **params: Any) -> Problem:
 def unknown_card_ref(path: str) -> Problem:
     """A hidden-card token that stands for no card the saved rule names."""
     return _p("card_ref_unknown", path)
+
+
+def unknown_text_slot(slot: str) -> Problem:
+    """A text sent for a slot the template does not have."""
+    return _p("action_value_invalid", f"texts.{slot}", field=slot)
 
 
 def read_scope_restricted_problem() -> Problem:
@@ -590,11 +605,21 @@ def _role_unknown(role: Any, subject_type: str, mm: Metamodel, where: str) -> li
     return [_p("role_unknown", where, role=role, subject_type=subject_type)]
 
 
+def canonical_user_id(value: Any) -> str | None:
+    """One spelling per user id, so one person is told once; ``None`` when it is no id."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return None
+
+
 def _validate_person_ref(ref: Any, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
     if not isinstance(ref, dict) or ref.get("kind") not in PERSON_REFS:
         return [_p("person_ref_invalid", where, allowed=list(PERSON_REFS))]
     kind = ref["kind"]
-    if kind == "user" and not ref.get("user_id"):
+    if kind == "user" and not canonical_user_id(ref.get("user_id")):
         return [_p("person_ref_user_required", f"{where}.user_id")]
     if kind in ("role_holder", "parent_role_holder"):
         return _role_unknown(ref.get("role"), subject_type, mm, f"{where}.role")
@@ -722,6 +747,27 @@ def _check_todo(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[P
     return _validate_person_ref(a["assignee"], subject_type, mm, f"{where}.assignee")
 
 
+def _check_notify(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    recipients = a["recipients"]
+    path = f"{where}.recipients"
+    problems: list[Problem] = []
+    if not isinstance(recipients, list):
+        problems.append(_p("person_ref_invalid", path, allowed=list(PERSON_REFS)))
+    elif len(recipients) > MAX_RECIPIENTS:
+        problems.append(_p("too_many_recipients", path, max=MAX_RECIPIENTS))
+    else:
+        for i, ref in enumerate(recipients):
+            problems += _validate_person_ref(ref, subject_type, mm, f"{path}[{i}]")
+    summary = a.get("summary_title_template")
+    if isinstance(summary, str):
+        problems += [
+            _p("placeholder_unknown", f"{where}.summary_title_template", placeholder=name)
+            for name in templating.variables(summary)
+            if name not in SUMMARY_PLACEHOLDERS
+        ]
+    return problems
+
+
 def _check_risk(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
     problems: list[Problem] = []
     if a["category"] not in RISK_CATEGORIES:
@@ -750,6 +796,7 @@ _ACTION_CHECKS = {
     "assign_stakeholder": _check_stakeholder,
     "remove_stakeholder": _check_stakeholder,
     "create_todo": _check_todo,
+    "notify": _check_notify,
     "create_risk": _check_risk,
 }
 

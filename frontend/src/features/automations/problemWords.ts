@@ -19,6 +19,7 @@ export function problemText(t: TFunction<"automations">, p: AutomationProblem, f
   const list = p.code === "too_many_members" && !/^conditions(\.members\[\d+\])*$/.test(p.path);
   return t(noType ? "when.cardTypeMissing" : list ? "value.tooMany" : `problems.${p.code}`, {
     max: p.params?.max as number | undefined,
+    placeholder: p.params?.placeholder as string | undefined,
     field: fieldWord(fieldNames, p.params?.field, t("sum.unknownField")),
     defaultValue: t("problems.unknown"),
   });

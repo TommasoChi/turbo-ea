@@ -10,11 +10,11 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
-import { patchCardType, type SavedType } from "./patchCardType";
+import { patchCardType } from "./patchCardType";
 import { guardedFields, isLayoutConflict } from "./mappingDrafts";
 import { hasSubtypeChoices } from "@/lib/requiredBuiltins";
 import { useResolveLabel, useFieldLabel } from "@/hooks/useResolveLabel";
-import type { CardType, DataQualityConfig, SectionConfigReserved } from "@/types";
+import type { CardType, DataQualityConfig, SavedType, SectionConfigReserved } from "@/types";
 import ImportanceSlider, { useTierColor, weightToTier } from "./ImportanceSlider";
 import { alpha } from "@mui/material/styles";
 

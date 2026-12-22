@@ -3842,5 +3842,7 @@
   "metamodel.archimate.Read": "{{from}} 从 {{to}} 读取。",
   "metamodel.archimate.Write": "{{from}} 写入 {{to}}。",
   "metamodel.archimate.ReadWrite": "{{from}} 从 {{to}} 读取并向其写入。",
-  "metamodel.archimate.Access": "{{from}} 访问 {{to}}。操作未指定。"
+  "metamodel.archimate.Access": "{{from}} 访问 {{to}}。操作未指定。",
+  "securityLog.fields.notify_window_minutes": "通知合并时间窗口（分钟）",
+  "securityLog.fields.template": "模板"
 }

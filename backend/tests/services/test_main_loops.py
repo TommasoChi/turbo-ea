@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -17,9 +18,11 @@ from sqlalchemy import select
 from app import main
 from app.models.app_settings import AppSettings
 from app.models.audit_log import AuditLogEntry
+from app.models.automation_run import AutomationRun
 from app.models.kpi_snapshot import KpiSnapshot
 from app.models.mutation_batch import MutationBatch
 from app.models.ops_nonce import OpsRequestNonce
+from app.services.automations import repository
 from tests.conftest import create_role, create_user
 from tests.seams import one_shot_asyncio
 
@@ -57,6 +60,30 @@ class TestPurgeMutationBatchesOnce:
         assert await main._purge_mutation_batches_once(db, now=NOW) == 1
         left = (await db.execute(select(MutationBatch.tool_name))).scalars().all()
         assert left == ["half a day"]
+
+
+class TestPurgeAutomationRunsOnce:
+    async def test_deletes_past_the_retention_window(self, db):
+        rule = await repository.insert_rule(
+            db,
+            data={"name": "r", "subject_type": "Application", "definition": {}},
+            user_id=None,
+        )
+        for days in (91, 1):
+            db.add(
+                AutomationRun(
+                    rule_id=uuid.UUID(rule["id"]),
+                    execution_id=uuid.uuid4(),
+                    trigger_kind="manual",
+                    state="done",
+                    started_at=NOW - timedelta(days=days),
+                )
+            )
+        await db.flush()
+        assert await main._purge_automation_runs_once(db, now=NOW) == 1
+        left = (await db.execute(select(AutomationRun.started_at))).scalars().all()
+        assert left == [NOW - timedelta(days=1)]
+        assert await main._purge_automation_runs_once(db, now=NOW) == 0
 
 
 def _audit_row(action, created_at):
@@ -280,6 +307,14 @@ LOOPS = [
         lambda: AsyncMock(return_value=0),
         [3600, 3600],
         "Error in mutation-batch purge loop",
+        [3600, 3600],
+    ),
+    (
+        main._purge_automation_runs_loop,
+        "app.main._purge_automation_runs_once",
+        lambda: AsyncMock(return_value=0),
+        [3600, 3600],
+        "Error in automation run purge loop",
         [3600, 3600],
     ),
     (
