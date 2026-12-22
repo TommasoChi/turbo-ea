@@ -118,7 +118,7 @@ Quando uma ação precisa de uma pessoa, pode indicar um utilizador ou apontar p
 
 **Notificar pessoas** recebe um ou mais destinatários, um título e uma mensagem. Um destinatário pode ser um utilizador indicado ou alguém que o cartão já conhece, como os titulares de um papel de interessado.
 
-![Automatizações: a ação Notificar pessoas](../assets/img/en/128_admin_automations_notify.png)
+![Automatizações: a ação Notificar pessoas](../assets/img/pt/128_admin_automatizacoes_notificar.png)
 
 Uma regra não sobrecarrega as pessoas:
 
@@ -139,7 +139,7 @@ Uma pessoa só é informada sobre os cartões que pode ler: um cartão que não 
 
 O separador **Modelos** oferece regras prontas a usar, agrupadas por finalidade: governação, ciclo de vida, qualidade dos dados e entrega. **Usar este modelo** cria a regra, em pausa, e abre-a no editor para a ajustar antes de a ativar. Os textos das suas tarefas, riscos e notificações estão escritos na língua da sua conta.
 
-![Automatizações: a página Modelos](../assets/img/en/127_admin_automations_templates.png)
+![Automatizações: a página Modelos](../assets/img/pt/127_admin_automatizacoes_modelos.png)
 
 Um modelo que este espaço de trabalho não consegue executar indica o que falta, por exemplo um tipo de cartão, um campo ou um papel de interessado que foi removido.
 

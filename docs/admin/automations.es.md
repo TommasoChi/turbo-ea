@@ -118,7 +118,7 @@ Cuando una acción necesita una persona, puede nombrar a un usuario o apuntar a 
 
 **Notificar a personas** recibe uno o varios destinatarios, un título y un mensaje. Un destinatario puede ser un usuario que usted indique o alguien que la ficha ya conoce, como los titulares de un rol de interesado.
 
-![Automatizaciones: la acción Notificar a personas](../assets/img/en/128_admin_automations_notify.png)
+![Automatizaciones: la acción Notificar a personas](../assets/img/es/128_admin_automatizaciones_notificar.png)
 
 Una regla no inunda a las personas con notificaciones:
 
@@ -139,7 +139,7 @@ A una persona solo se le informa de las fichas que puede leer: una ficha que no 
 
 La pestaña **Plantillas** ofrece reglas listas para usar, agrupadas por finalidad: gobernanza, ciclo de vida, calidad de los datos y entrega. **Usar esta plantilla** crea la regla, en pausa, y la abre en el editor para que pueda ajustarla antes de activarla. Los textos de sus tareas, riesgos y notificaciones están redactados en su idioma.
 
-![Automatizaciones: la página Plantillas](../assets/img/en/127_admin_automations_templates.png)
+![Automatizaciones: la página Plantillas](../assets/img/es/127_admin_automatizaciones_plantillas.png)
 
 Una plantilla que este espacio de trabajo no puede ejecutar indica qué falta, por ejemplo un tipo de ficha, un campo o un rol de interesado que se haya eliminado.
 

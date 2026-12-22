@@ -118,7 +118,7 @@ Quando un'azione ha bisogno di una persona, puoi indicare un utente oppure punta
 
 **Notifica alle persone** riceve uno o più destinatari, un titolo e un messaggio. Un destinatario può essere un utente che indichi o qualcuno che la scheda già conosce, come i titolari di un ruolo di stakeholder.
 
-![Automazioni: l'azione Notifica alle persone](../assets/img/en/128_admin_automations_notify.png)
+![Automazioni: l'azione Notifica alle persone](../assets/img/it/128_admin_automazioni_notifica.png)
 
 Una regola non sommerge le persone di notifiche:
 
@@ -139,7 +139,7 @@ A una persona vengono segnalate solo le schede che può leggere: una scheda che 
 
 La scheda **Modelli** offre regole pronte all'uso, raggruppate per scopo: governance, ciclo di vita, qualità dei dati e consegna. **Usa questo modello** crea la regola, in pausa, e la apre nell'editor così puoi modificarla prima di attivarla. I testi delle sue attività, dei rischi e delle notifiche sono scritti nella tua lingua.
 
-![Automazioni: la pagina Modelli](../assets/img/en/127_admin_automations_templates.png)
+![Automazioni: la pagina Modelli](../assets/img/it/127_admin_automazioni_modelli.png)
 
 Un modello che questo spazio di lavoro non può eseguire indica cosa manca, per esempio un tipo di scheda, un campo o un ruolo di stakeholder che è stato rimosso.
 

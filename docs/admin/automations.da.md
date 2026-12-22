@@ -118,7 +118,7 @@ Hvor en handling kræver en person, kan du nævne en bruger eller pege på en pe
 
 **Underret personer** tager en eller flere modtagere, en titel og en besked. En modtager kan være en bruger, du angiver, eller nogen, kortet allerede kender, for eksempel indehaverne af en interessentrolle.
 
-![Automatisering: handlingen Underret personer](../assets/img/en/128_admin_automations_notify.png)
+![Automatisering: handlingen Underret personer](../assets/img/da/128_admin_automations_notify.png)
 
 En regel oversvømmer ikke folk med notifikationer:
 
@@ -139,7 +139,7 @@ En person får kun besked om kort, vedkommende må læse: et kort, personen ikke
 
 Fanen **Skabeloner** tilbyder færdige regler, grupperet efter formål: governance, livscyklus, datakvalitet og levering. **Brug denne skabelon** opretter reglen, sat på pause, og åbner den i editoren, så du kan justere den, før du slår den til. Teksterne til dens opgaver, risici og notifikationer er skrevet på dit sprog.
 
-![Automatisering: siden Skabeloner](../assets/img/en/127_admin_automations_templates.png)
+![Automatisering: siden Skabeloner](../assets/img/da/127_admin_automations_templates.png)
 
 En skabelon, som dette arbejdsområde ikke kan køre, siger, hvad der mangler, for eksempel en korttype, et felt eller en interessentrolle, der er fjernet.
 

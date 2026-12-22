@@ -203,6 +203,13 @@ function hasTextArg(label: string): string {
   return label.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
+/** The title of an action card in the rule editor, across locales. */
+function actionTitleSelector(...labels: string[]): string {
+  return labels.map((l) => `main li h3:has-text("${hasTextArg(l)}")`).join(", ");
+}
+
+const ACTION_NOTIFY_TITLE = actionTitleSelector(...i18nLabels("automations:act.notify"));
+
 /** Build a comma-separated has-text selector chain for a tab across locales. */
 function tabSelector(...labels: string[]): string {
   // Scope to [role='tablist'] to avoid matching navbar buttons with the same text.
@@ -3756,6 +3763,8 @@ export const DOC_PAGES: PageDef[] = [
         nth: 0,
       },
       { type: "requireVisible", selector: '[data-testid="automation-editor"]' },
+      // The Notify action sits below the fold of the editor: bring its card under the app bar.
+      { type: "scroll", target: ACTION_NOTIFY_TITLE, align: "start" },
       { type: "wait", ms: 600 },
     ],
     filenames: {

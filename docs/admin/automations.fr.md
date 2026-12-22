@@ -118,7 +118,7 @@ Lorsqu'une action a besoin d'une personne, vous pouvez désigner un utilisateur 
 
 **Notifier des personnes** prend un ou plusieurs destinataires, un titre et un message. Un destinataire peut être un utilisateur que vous désignez ou une personne déjà liée à la fiche, comme les titulaires d’un rôle de partie prenante.
 
-![Automatisations : l’action Notifier des personnes](../assets/img/en/128_admin_automations_notify.png)
+![Automatisations : l’action Notifier des personnes](../assets/img/fr/128_admin_automatisations_notifier.png)
 
 Une règle ne submerge pas les personnes :
 
@@ -139,7 +139,7 @@ Une personne n’est informée que des fiches qu’elle peut lire : une fiche qu
 
 L’onglet **Modèles** propose des règles prêtes à l’emploi, regroupées par objectif : gouvernance, cycle de vie, qualité des données et livraison. **Utiliser ce modèle** crée la règle, en pause, et l’ouvre dans l’éditeur pour que vous puissiez l’ajuster avant de l’activer. Les textes de ses tâches, risques et notifications sont rédigés dans votre langue.
 
-![Automatisations : la page Modèles](../assets/img/en/127_admin_automations_templates.png)
+![Automatisations : la page Modèles](../assets/img/fr/127_admin_automatisations_modeles.png)
 
 Un modèle que cet espace de travail ne peut pas exécuter indique ce qui manque, par exemple un type de fiche, un champ ou un rôle de partie prenante supprimé.
 

@@ -118,7 +118,7 @@ Wo eine Aktion eine Person braucht, können Sie eine Benutzerin oder einen Benut
 
 **Personen benachrichtigen** nimmt einen oder mehrere Empfänger, einen Titel und eine Nachricht entgegen. Ein Empfänger kann ein Benutzer sein, den Sie nennen, oder jemand, den die Karte bereits kennt, etwa die Inhaber einer Stakeholder-Rolle.
 
-![Automatisierungen: die Aktion Personen benachrichtigen](../assets/img/en/128_admin_automations_notify.png)
+![Automatisierungen: die Aktion Personen benachrichtigen](../assets/img/de/128_admin_automatisierungen_benachrichtigen.png)
 
 Eine Regel überflutet niemanden mit Benachrichtigungen:
 
@@ -139,7 +139,7 @@ Eine Person erfährt nur von Karten, die sie lesen darf: Eine Karte, die sie nic
 
 Der Reiter **Vorlagen** bietet fertige Regeln, gegliedert nach Zweck: Governance, Lebenszyklus, Datenqualität und Umsetzung. **Diese Vorlage verwenden** legt die Regel pausiert an und öffnet sie im Editor, damit Sie sie vor dem Einschalten anpassen können. Die Texte ihrer Todos, Risiken und Benachrichtigungen sind in Ihrer Sprache verfasst.
 
-![Automatisierungen: die Seite Vorlagen](../assets/img/en/127_admin_automations_templates.png)
+![Automatisierungen: die Seite Vorlagen](../assets/img/de/127_admin_automatisierungen_vorlagen.png)
 
 Eine Vorlage, die dieser Arbeitsbereich nicht ausführen kann, nennt, was fehlt, etwa einen Kartentyp, ein Feld oder eine Stakeholder-Rolle, die entfernt wurde.
 
