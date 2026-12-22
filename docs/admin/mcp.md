@@ -25,11 +25,37 @@ Turbo EA Backend (:8000)
 PostgreSQL
 ```
 
-1. A user adds the MCP server URL to their AI tool.
-2. On first connection, the AI tool opens a browser window for SSO authentication.
-3. After login, the backend opens a durable **connection** for that person and AI tool, and the MCP server hands the AI tool an access token and a refresh token.
-4. The AI tool uses the access token for all subsequent requests and renews it automatically with the refresh token. The connection survives MCP container restarts and upgrades; see [How long a connection lasts](#connection-lifetime).
-5. Every query goes through the normal Turbo EA permission system — users only see data they have access to.
+### Connecting an AI tool through SSO
+
+When your AI tool opens the browser, check **where access will be sent**. A tool can choose its own name. Approve only a connection you started yourself and only if you recognize the destination.
+
+```text
+Start a connection in the AI tool
+               │
+               ▼
+Check the tool and destination in Turbo EA
+               │
+       Approve access? ─── No ──► No connection
+               │ Yes
+               ▼
+Sign in with your SSO provider
+               │
+               ▼
+Same browser and valid approval?
+               ├────────── No ──► Stop and restart from the tool
+               │ Yes
+               ▼
+The tool exchanges its code for tokens
+               │
+               ▼
+Turbo EA checks your permissions on every request
+```
+
+Finish sign-in in the same browser profile within 10 minutes. If you cancel, the tool gets no access. If the request expires, start again from the tool.
+
+**What you authorize.** With `MCP_WRITES_ENABLED=false`, the tool can only read data you are allowed to see. With writes enabled, it can also make changes you are allowed to make. Approving a connection never expands your permissions.
+
+With a shared `SECRET_KEY`, the backend opens a connection for your account and the tool. The tool can renew its access automatically, even after the MCP server restarts. See [How long a connection lasts](#connection-lifetime).
 
 ---
 
@@ -117,7 +143,7 @@ Once MCP is enabled, share the **MCP Server URL** with your team. Each user adds
 
 1. Open **Settings > Connectors > Add custom connector**.
 2. Enter the MCP server URL: `https://your-domain.example.com/mcp`
-3. Click **Connect** — a browser window opens for SSO login.
+3. Click **Connect**, check the destination in the browser and approve the connection before signing in through SSO.
 4. After authentication, Claude can query your EA data.
 
 ### VS Code (GitHub Copilot / Cursor)
