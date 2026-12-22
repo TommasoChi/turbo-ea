@@ -42,9 +42,6 @@ export function unrecordedFailure(run: AutomationRun): AutomationActionOutcome |
 export const runActions = (run: AutomationRun): AutomationActionOutcome[] =>
   [...(run.summary?.actions ?? []), unrecordedFailure(run)].filter((a): a is AutomationActionOutcome => !!a);
 
-/** "a", "a; b", "a; b; c": the sentence's own joiner, so a translator owns the punctuation. */
-const join = (t: T, lines: string[]) => lines.reduce((a, b) => t("sum.actions", { a, b }));
-
 /** What a delivery row says (a survey, reminders or a grouped notification): counts and no actions. */
 export function sentSummary(t: T, run: AutomationRun): string {
   const { code, people = 0, cards = 0 } = run.summary ?? {};
@@ -63,7 +60,12 @@ export function runSummary(
   run: AutomationRun,
 ): string {
   const actions = runActions(run);
-  return actions.length ? join(t, actions.map((a) => actionPlainText(t, labels, formatDate, a))) : sentSummary(t, run);
+  if (!actions.length) return sentSummary(t, run);
+  let text = actionPlainText(t, labels, formatDate, actions[0]);
+  for (let i = 1; i < actions.length; i++) {
+    text = t("sum.actions", { a: text, b: actionPlainText(t, labels, formatDate, actions[i]) });
+  }
+  return text;
 }
 
 /** The survey a row is about, or the one it sent; a row about a survey never links to a card. */

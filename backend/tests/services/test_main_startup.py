@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext, suppress
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -454,6 +454,7 @@ async def quiet_lifespan(monkeypatch):
     ext_task = asyncio.create_task(parked("extension-job")())
     monkeypatch.setattr(main, "_migrate_and_seed", AsyncMock(return_value=[ext_task]))
     monkeypatch.setattr(main, "_ensure_initial_kpi_snapshot", AsyncMock())
+    monkeypatch.setattr(main, "_ensure_initial_dashboard_kpi_snapshot", AsyncMock())
     monkeypatch.setattr(main, "_auto_configure_ai", AsyncMock())
     mark_interrupted = AsyncMock()
     monkeypatch.setattr(main, "_mark_interrupted_translation_jobs", mark_interrupted)
@@ -466,6 +467,9 @@ async def quiet_lifespan(monkeypatch):
         "_purge_document_images_loop",
         "_purge_audit_log_loop",
         "_kpi_snapshot_loop",
+        "_cost_rollover_loop",
+        "_calculation_fill_loop",
+        "_calculation_daily_sweep_loop",
         "_promote_recurring_tasks_loop",
         "_license_refresh_loop",
         "_update_check_loop",
@@ -503,12 +507,19 @@ class TestLifespan:
         async with main.lifespan(main.app):
             quiet_lifespan.mark_runs.assert_awaited_once_with()
 
-    async def test_starts_every_task_and_cancels_them_on_shutdown(self, quiet_lifespan):
-        async with main.lifespan(main.app):
-            await asyncio.sleep(0)  # let the one-shot tasks run
+    @pytest.mark.parametrize("fails", [False, True])
+    async def test_starts_every_task_and_cancels_them_on_shutdown(self, quiet_lifespan, fails):
+        with pytest.raises(RuntimeError, match="lifespan failed") if fails else nullcontext():
+            async with main.lifespan(main.app):
+                await asyncio.sleep(0)  # let the one-shot tasks run
+                if fails:
+                    raise RuntimeError("lifespan failed")
         assert sorted(quiet_lifespan.cancelled) == [
             "_automations_intake_loop",
             "_automations_tick_loop",
+            "_calculation_daily_sweep_loop",
+            "_calculation_fill_loop",
+            "_cost_rollover_loop",
             "_extension_store_check_loop",
             "_kpi_snapshot_loop",
             "_license_refresh_loop",
@@ -525,6 +536,32 @@ class TestLifespan:
         ]
         assert all(m.await_count == 1 for m in quiet_lifespan.one_shots.values())
         assert main._auto_configure_ai.await_count == 0
+
+    @pytest.mark.parametrize("fail_on_cancel", [False, True])
+    async def test_failed_job_does_not_interrupt_shutdown_or_mask_lifespan_error(
+        self, quiet_lifespan, caplog, fail_on_cancel
+    ):
+        job_error = RuntimeError("extension failed")
+
+        async def broken_job():
+            if fail_on_cancel:
+                with suppress(asyncio.CancelledError):
+                    await asyncio.Event().wait()
+            raise job_error
+
+        main._migrate_and_seed.return_value.insert(0, asyncio.create_task(broken_job()))
+        with pytest.raises(ValueError, match="lifespan failed"):
+            async with main.lifespan(main.app):
+                await asyncio.sleep(0)
+                raise ValueError("lifespan failed")
+
+        assert any(
+            r.levelno == logging.ERROR and r.exc_info and r.exc_info[1] is job_error
+            for r in caplog.records
+        )
+        assert "extension-job" in quiet_lifespan.cancelled
+        assert "_automations_intake_loop" in quiet_lifespan.cancelled
+        assert "_ops_access_maintenance_loop" in quiet_lifespan.cancelled
 
     async def test_ai_auto_configuration_runs_and_the_pull_is_cancelled(self, quiet_lifespan):
         quiet_lifespan.mp.setattr(main.settings, "AI_AUTO_CONFIGURE", True)

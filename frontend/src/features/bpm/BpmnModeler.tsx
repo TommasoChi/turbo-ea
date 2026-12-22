@@ -166,8 +166,9 @@ export default function BpmnModeler({ processId, versionId, initialXml, onSaved,
   // in. Without one the panel offers the process link alone, which lives in
   // the diagram itself.
   bridgeRef.current.canLinkCards = Boolean(versionId);
-  bridgeRef.current.openCard = (cardId, kind) =>
-    navigate(kind === "process" ? calledProcessPath(cardId) : `/cards/${cardId}`);
+  bridgeRef.current.openCard = (cardId, kind) => {
+    void navigate(kind === "process" ? calledProcessPath(cardId) : `/cards/${cardId}`);
+  };
 
   // Row labels are the card types' own display names, so a renamed type
   // renames the row — the i18n bundle knows nothing about the metamodel. Only

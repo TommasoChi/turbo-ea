@@ -407,14 +407,11 @@ function buildArchFlow(
     if (entries.length === 0) continue;
 
     const groupY = currentY;
-    const nodesStartX = GROUP_PAD_X;
-    const nodesStartY = GROUP_PAD_TOP;
-
     for (let ni = 0; ni < entries.length; ni++) {
-      const x = nodesStartX + ni * (NODE_W + NODESEP);
-      const y = nodesStartY;
-      // Store absolute position (group origin + offset)
-      nodeAbsPos.set(entries[ni].id, { x: groupY === 0 ? x : x, y: groupY + y });
+      nodeAbsPos.set(entries[ni].id, {
+        x: GROUP_PAD_X + ni * (NODE_W + NODESEP),
+        y: groupY + GROUP_PAD_TOP,
+      });
     }
 
     const groupH = GROUP_PAD_TOP + NODE_H + GROUP_PAD_BOTTOM;

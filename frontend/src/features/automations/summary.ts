@@ -53,7 +53,11 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [v]);
 
 /** Folds items with a two-slot template (`{{a}}`, `{{b}}`), so a translation owns the separator. */
 function fold(l: Ctx, key: string, items: string[]): string {
-  return items.length ? items.reduce((a, b) => l.t(key, { a, b })) : "";
+  let text = items[0] ?? "";
+  for (let i = 1; i < items.length; i++) {
+    text = l.t(key, { a: text, b: items[i] });
+  }
+  return text;
 }
 const quotedNames = (l: Ctx, v: unknown, names: Names) =>
   fold(l, "sum.list", list(v).map((k) => quote(l, nameOf(l, names, k))));

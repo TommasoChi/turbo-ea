@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC
 
 from fastapi import FastAPI, Request
@@ -1498,119 +1498,47 @@ async def lifespan(app: FastAPI):
     # Hourly ops-access maintenance: expire rescue accounts + purge ops nonces.
     ops_access_task = asyncio.create_task(_ops_access_maintenance_loop())
 
-    yield
+    try:
+        yield
+    finally:
+        await _cancel_tasks(*extension_job_tasks)
+        for task in (
+            purge_task,
+            batch_purge_task,
+            runs_purge_task,
+            image_purge_task,
+            audit_purge_task,
+            kpi_task,
+            cost_rollover_task,
+            calculation_fill_task,
+            relation_sweep_task,
+        ):
+            await _cancel_tasks(task)
+        await _cancel_tasks(automations_intake_task, automations_tick_task)
+        for task in (
+            calculation_sweep_task,
+            promote_task,
+            license_refresh_task,
+            update_check_task,
+            extension_store_task,
+            ops_access_task,
+        ):
+            await _cancel_tasks(task)
+        for one_shot in (dq_rescore_task, upgrade_announce_task, ollama_task):
+            if one_shot is not None and not one_shot.done():
+                await _cancel_tasks(one_shot)
 
-    # Cancel background tasks on shutdown
-    # Sonar S7497: the code cancels a background task it started itself and
-    # waits for it to stop. CancelledError is the answer it expects, not a
-    # cancellation to pass on.
-    for ext_task in extension_job_tasks:
-        ext_task.cancel()
-    for ext_task in extension_job_tasks:
+
+async def _cancel_tasks(*tasks: asyncio.Task) -> None:
+    """Signal the whole group before waiting for any member to stop."""
+    for task in tasks:
+        task.cancel()
+    for task in tasks:
         try:
-            await ext_task
-        except asyncio.CancelledError:  # NOSONAR
-            pass
-    purge_task.cancel()
-    try:
-        await purge_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    batch_purge_task.cancel()
-    try:
-        await batch_purge_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    runs_purge_task.cancel()
-    try:
-        await runs_purge_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    image_purge_task.cancel()
-    try:
-        await image_purge_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    audit_purge_task.cancel()
-    try:
-        await audit_purge_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    kpi_task.cancel()
-    try:
-        await kpi_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    cost_rollover_task.cancel()
-    try:
-        await cost_rollover_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    calculation_fill_task.cancel()
-    try:
-        await calculation_fill_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    relation_sweep_task.cancel()
-    try:
-        await relation_sweep_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    for automations_task in (automations_intake_task, automations_tick_task):
-        automations_task.cancel()
-    for automations_task in (automations_intake_task, automations_tick_task):
-        try:
-            await automations_task
-        except asyncio.CancelledError:  # NOSONAR
-            pass
-    calculation_sweep_task.cancel()
-    try:
-        await calculation_sweep_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    promote_task.cancel()
-    try:
-        await promote_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    license_refresh_task.cancel()
-    try:
-        await license_refresh_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    update_check_task.cancel()
-    try:
-        await update_check_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    extension_store_task.cancel()
-    try:
-        await extension_store_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    ops_access_task.cancel()
-    try:
-        await ops_access_task
-    except asyncio.CancelledError:  # NOSONAR
-        pass
-    if not dq_rescore_task.done():
-        dq_rescore_task.cancel()
-        try:
-            await dq_rescore_task
-        except asyncio.CancelledError:  # NOSONAR
-            pass
-    if not upgrade_announce_task.done():
-        upgrade_announce_task.cancel()
-        try:
-            await upgrade_announce_task
-        except asyncio.CancelledError:  # NOSONAR
-            pass
-    if ollama_task and not ollama_task.done():
-        ollama_task.cancel()
-        try:
-            await ollama_task
-        except asyncio.CancelledError:  # NOSONAR
-            pass
+            with suppress(asyncio.CancelledError):
+                await task
+        except Exception:
+            logger.exception("Background task %s failed during shutdown", task.get_name())
 
 
 async def validation_error_handler(_request: Request, exc: RequestValidationError):

@@ -1342,7 +1342,7 @@ export default function CostReport() {
     cardItems?.tiles ??
     [...(groupDrilled ? applyDrill(items, drill, foldedKeys) : items)]
       .sort((x, y) => y.cost - x.cost)
-      .map(treemapLeaf);
+      .map((item, index) => treemapLeaf(item, index));
   const treemapTotal = cardDrilled ? (breakdown?.get(drill.cardId!)?.total ?? 0) : total;
   const groupEntries: CostLegendEntry[] = colorPlan.groups.map((g) => ({
     key: g.key,

@@ -1044,7 +1044,9 @@ class TestSealAccessToken:
         assert plain == b'{"typ":"access","jwt":"the.jwt.x","exp":1234.5}'
 
     def test_two_seals_of_the_same_jwt_differ(self):
-        assert oauth.seal_access_token("j", 5.0) != oauth.seal_access_token("j", 5.0)
+        first_token = oauth.seal_access_token("j", 5.0)
+        second_token = oauth.seal_access_token("j", 5.0)
+        assert first_token != second_token
 
 
 class TestResolveToken:

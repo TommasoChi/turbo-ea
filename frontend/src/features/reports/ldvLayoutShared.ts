@@ -109,6 +109,7 @@ export const LABEL_H = 32;
 export const GROUP_GAP = 72;
 /** Max nodes per row when a category has many nodes with no intra-group edges */
 export const MAX_COLS = 3;
+const CARD_SPACING = { ranksep: 90, nodesep: 50 };
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -158,7 +159,7 @@ export function layoutGroup(
    * for more, because a corridor between two boxes has to carry several
    * connectors with clearance on each side, and 50 px will not.
    */
-  spacing: { ranksep: number; nodesep: number } = { ranksep: 90, nodesep: 50 },
+  spacing = CARD_SPACING,
 ): { positioned: PositionedNode[]; width: number; height: number; hGap: number } {
   if (catNodes.length === 0) return { positioned: [], width: 0, height: 0, hGap: 40 };
 

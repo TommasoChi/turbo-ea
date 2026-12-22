@@ -20,6 +20,7 @@ vi.mock("@/hooks/useMetamodel", () => ({
   }),
 }));
 import en from "@/i18n/locales/en/automations.json";
+import { compareStrings } from "@/lib/compareStrings";
 import { mockApi } from "@/test/apiMock";
 import { renderWithProviders, userWith } from "@/test/render";
 import { describeSourceScan, itSourceScan } from "@/test/sourceScan";
@@ -233,7 +234,7 @@ describeSourceScan("template strings", () => {
   beforeAll(() => {
     const blocks = fs
       .readFileSync(SOURCE, "utf8")
-      .split(/\n {4}Template\(\n/)
+      .split(/\n {4}Template\(\r?\n/)
       .slice(1);
     expected = blocks.flatMap((block) => {
       const key = /key="([a-z0-9-]+)"/.exec(block)?.[1];
@@ -253,6 +254,6 @@ describeSourceScan("template strings", () => {
     const have = Object.keys(en).filter((k) =>
       /^templates\.[a-z0-9-]+\.(name|description|texts\.)/.test(k),
     );
-    expect(have.sort()).toEqual([...expected].sort());
+    expect(have.sort(compareStrings)).toEqual([...expected].sort(compareStrings));
   });
 });

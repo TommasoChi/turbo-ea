@@ -185,7 +185,7 @@ export default function TemplatesPage() {
     setBusy(true);
     try {
       const rule = await createFromTemplate(template.key, { name, description, texts });
-      navigate(`/admin/automations/rules/${rule.id}`);
+      void navigate(`/admin/automations/rules/${rule.id}`);
     } catch (e) {
       setFailure(
         t("templates.useFailed", { error: failureReason(t, e, t("common:errors.generic")) }),
