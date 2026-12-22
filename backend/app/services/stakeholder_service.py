@@ -467,6 +467,8 @@ def _fallback_roles(legacy: list | None) -> list[dict]:
     fallback = list(legacy) if legacy else [dict(r) for r in DEFAULT_STAKEHOLDER_ROLES]
     # Rows with no definition carry no flags: treat them as the seed treats the
     # same keys, so a card still shows Observer apart from the owners.
+    # Nor is one required: a requirement lives on a definition row alone (the
+    # scorer reads nothing else), so a legacy entry never claims one.
     return [
         {
             **r,
@@ -534,6 +536,12 @@ def role_labels(roles: list[dict]) -> dict[str, str]:
     return {r["key"]: r["label"] for r in roles}
 
 
+def role_label_for(labels_by_type: dict[str, dict[str, str]], type_key: str, role_key: str) -> str:
+    """The label of ``role_key`` on ``type_key`` in a ``{type key: role_labels(...)}``
+    map; the key itself when the map has no such type or the type no such role."""
+    return labels_by_type.get(type_key, {}).get(role_key, role_key)
+
+
 async def publish_stakeholder_event(
     db: AsyncSession,
     event_type: str,
@@ -543,6 +551,7 @@ async def publish_stakeholder_event(
     user_display_name: str | None,
     actor_id: uuid.UUID | None,
     extra: dict | None = None,
+    deferred_messages: list[dict] | None = None,
 ) -> None:
     payload = {
         "stakeholder_id": str(stakeholder.id),
@@ -560,6 +569,7 @@ async def publish_stakeholder_event(
         db=db,
         card_id=stakeholder.card_id,
         user_id=actor_id,
+        deferred_messages=deferred_messages,
     )
 
 
@@ -703,3 +713,38 @@ async def remove_stakeholder(
     await db.flush()
     await rescore_after_stakeholder_change(db, card_id)
     return True
+
+
+async def remove_user_assignments(
+    db: AsyncSession,
+    users: list[User],
+    *,
+    actor_id: uuid.UUID | None,
+    deferred_messages: list[dict],
+) -> set[uuid.UUID]:
+    """Record removals before the caller deletes users and rescores after cascade."""
+    names = {u.id: u.display_name for u in users}
+    if not names:
+        return set()
+    rows = (
+        await db.execute(
+            select(Stakeholder, Card.type)
+            .join(Card)  # stakeholders has one foreign key to cards
+            .where(Stakeholder.user_id.in_(names))
+            .order_by(Stakeholder.card_id, Stakeholder.role, Stakeholder.user_id)
+        )
+    ).all()
+    if not rows:
+        return set()
+    labels_by_type = {key: role_labels(roles) for key, roles in (await roles_by_type(db)).items()}
+    for row, type_key in rows:
+        await publish_stakeholder_event(
+            db,
+            "stakeholder.removed",
+            row,
+            role_label=role_label_for(labels_by_type, type_key, row.role),
+            user_display_name=names[row.user_id],
+            actor_id=actor_id,
+            deferred_messages=deferred_messages,
+        )
+    return {row.card_id for row, _ in rows}

@@ -503,7 +503,18 @@ class TestFieldMappings:
 
 
 class TestApply:
-    async def test_apply_runs_the_job_and_records_the_counts(self, client, db, env, staged):
+    async def test_apply_runs_the_job_and_records_the_counts(
+        self, client, db, env, staged, monkeypatch
+    ):
+        from app.services.event_bus import event_bus
+
+        delivered = []
+
+        def observe(message):
+            if message["event"] == "stakeholder.added":
+                delivered.append((message["data"]["stakeholder_id"], db.in_transaction()))
+
+        monkeypatch.setattr(event_bus, "fanout", observe)
         resp = await client.post(f"{BASE}/{staged.id}/apply", headers=auth_headers(env["admin"]))
         assert resp.status_code == 202, resp.text
         assert resp.json()["status"] == "applying"
@@ -514,6 +525,10 @@ class TestApply:
         apply = m["stats"]["apply"]
         assert apply["errors"] == 0 and apply["conflicts"] == 1
         assert apply["per_pass"]["card"]["created"] == 7
+        added = apply["per_pass"]["subscription"]["created"]
+        assert len(delivered) == added > 0
+        assert len({key for key, _ in delivered}) == added
+        assert all(not pending for _, pending in delivered)
         assert apply["per_pass"]["relation"]["created"] == 5
         assert m["stats"]["cards"]["create"] == 7  # the staging stats survive the merge
         assert len((await db.execute(select(Card))).scalars().all()) == 7
@@ -559,6 +574,32 @@ class TestApply:
         )
         assert resp.status_code == 403
 
+    async def test_failed_apply_commit_discards_subscription_messages(
+        self, db, env, staged, monkeypatch
+    ):
+        from app.models.event import Event
+        from app.services.event_bus import event_bus
+
+        published = []
+        monkeypatch.setattr(event_bus, "fanout", published.append)
+        real_commit = db.commit
+        added = select(Event.id).where(Event.event_type == "stakeholder.added")
+        seen_before_failure = []
+
+        async def fail_once():
+            monkeypatch.setattr(db, "commit", real_commit)
+            seen_before_failure.extend(await db.scalars(added))
+            raise RuntimeError("commit failed")
+
+        monkeypatch.setattr(db, "commit", fail_once)
+        actor = env["admin"]
+        await migration_api._apply_job(
+            str(staged.id), str(actor.id), migration_api._capture_job_authorization(actor)
+        )
+        assert seen_before_failure
+        assert not [m for m in published if m["event"] == "stakeholder.added"]
+        assert await db.scalar(added) is None
+
     async def test_a_vanished_user_fails_the_apply(self, client, db, env, staged):
         await migration_api._apply_job(str(staged.id), str(uuid.uuid4()))
         m = await _get(client, env["admin"], staged.id)
@@ -567,7 +608,7 @@ class TestApply:
     async def test_an_exception_in_the_pipeline_rolls_back(
         self, client, db, env, staged, monkeypatch
     ):
-        async def boom(db, m, user):
+        async def boom(db, m, user, *, deferred_messages):
             raise RuntimeError("pipeline exploded")
 
         monkeypatch.setattr(migration_api, "apply_migration", boom)

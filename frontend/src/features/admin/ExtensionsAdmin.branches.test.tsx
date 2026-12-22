@@ -109,6 +109,7 @@ describe("ExtensionsAdmin — page state", () => {
 
   it("shows a failed license renewal as a page error", async () => {
     prime({
+      catalog: { ...OFFLINE_CATALOG, configured: true },
       extensions: [{ ...EXT, entitlement: { ...EXT.entitlement, state: "expired" } }],
     });
     mockApi.fail("post", "/admin/extensions/store/refresh-license", 502);

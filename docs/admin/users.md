@@ -14,7 +14,7 @@ The user list is an **AG Grid** (the same Quartz layout used on the [Inventory](
 | **Email** | Email address (used for login) |
 | **Role** | Assigned role (selectable inline via dropdown) |
 | **Auth** | Authentication method: "Local", "SSO", "SSO + Password", or "Pending Setup" |
-| **Last Login** | Date and time of the user's most recent login. Shows "—" if the user has never logged in |
+| **Last Login** | Date and time the user last signed in or used a signed-in session (a session left open in the browser renews itself every few minutes). Shows "—" if the user has never signed in. |
 | **Status** | Active or Disabled |
 | **Actions** | Edit, activate/deactivate, or delete the user |
 
@@ -78,6 +78,8 @@ Use the row checkboxes in the user grid to select multiple users at once. A bulk
 - **Delete** — permanently delete the selected users (only deactivated users are removed; active users in the selection are skipped with an explanation)
 
 The "last admin" guard applies: bulk role changes that would leave zero active admins are refused, and the same applies to deactivating or deleting the final admin. Your own account is skipped by bulk role changes and bulk deactivation for the same reason.
+
+Deleting a user, alone or in bulk, also removes them from every card they hold a stakeholder role on. Each removal is recorded on that card's **History** tab, and the card's data quality score is recalculated straight away — a card whose only holder of a [required stakeholder role](metamodel.md#required-stakeholder-roles) was deleted is then missing that role.
 
 #### Importing Users from a Spreadsheet
 

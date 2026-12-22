@@ -107,7 +107,7 @@ ID'er er **globalt unikke, skrivebeskyttede og genbruges eller ændres aldrig**.
 
 </div>
 
-Et korts **datakvalitetsscore** er et vægtet mål for, hvor komplet det er. Hver bidragende faktor – hvert felt samt fem indbyggede faktorer – håndteres ét sted: fanen **Datakvalitet** i korttypeeditoren. (Editoren er organiseret i faner – Generelt, Relationer, Interessentroller og Datakvalitet – oversættelser er tilgængelige via ikonet i headeren.)
+Et korts **datakvalitetsscore** er et vægtet mål for, hvor komplet det er. Hver bidragende faktor – hvert felt samt seks indbyggede faktorer – håndteres ét sted: fanen **Datakvalitet** i korttypeeditoren. (Editoren er organiseret i faner – Generelt, Relationer, Interessentroller og Datakvalitet – oversættelser er tilgængelige via ikonet i headeren.)
 
 **Påkrævede felter tilsidesætter scoren.** Så længe et påkrævet felt på et kort er tomt, forbliver dets score på **0** uanset vægtene — den vægtede beregning gælder først, når alle påkrævede felter er udfyldt (boolske og skrivebeskyttede felter er undtaget; se indstillingen **Påkrævet** ovenfor).
 
@@ -120,7 +120,7 @@ Hver faktors vigtighed angives med en enkel skyder over fire niveauer, der også
 - **Vigtig (2)** – tæller dobbelt.
 - **Kritisk (3)** – tæller tredobbelt.
 
-Panelet viser de fem **indbyggede faktorer** — **Beskrivelse**, **Livscyklus**, **Påkrævede relationer**, **Påkrævede tags** og **Interessentroller** — samt felter grupperet efter sektion. Hver faktor har en skyder. Vælg eksempelvis *Ignorér* for **Livscyklus** på en type uden datoer.
+Panelet viser de seks **indbyggede faktorer** — **Undertype**, **Beskrivelse**, **Livscyklus**, **Påkrævede relationer**, **Påkrævede tags** og **Interessentroller** — samt felter grupperet efter sektion. Hver faktor har en skyder. Vælg eksempelvis *Ignorér* for **Livscyklus** på en type uden datoer.
 
 Faktoren **Interessentroller** får sin vægt, når hver påkrævet rolle har en direkte tildelt indehaver med en aktiv og ikke udløbet konto. Kortets oversigt viser manglende roller, som kun påvirker denne faktor. Uden påkrævede roller er én tildeling til en rolle, der **Tæller med i datakvaliteten**, tilstrækkelig.
 
@@ -131,6 +131,8 @@ Brugerne ser resultatet faktor for faktor på selve kortet: når man holder muse
 Ændring af en vigtighed genberegner straks scoren for alle eksisterende kort af den type. Nye felter er som standard *Normal* og tæller derfor med i scoren, så snart du tilføjer dem.
 
 #### Godkendelseskrav { #approval-requirements }
+
+Godkendelse kræver alle relevante obligatoriske attributter og mindst én aktiv person med gyldig adgang direkte tildelt hver obligatorisk rolle. Hver mangel koster kun sin egen vægt, men blokerer godkendelse selv ved 100 %. Udfyld det, som godkendelsesmenuen viser, og prøv igen.
 
 Godkendere skal have tilladelse på kortet. En planlagt obligatorisk relation tæller; en afsluttet tæller kun, hvis kortet selv har nået End of Life. Et kort kan altid kun godkendes, når dets **obligatoriske relationer** og **obligatoriske tag-grupper** er på plads. To yderligere regler kan slås til pr. korttype, i blokken **Godkendelseskrav** øverst på fanen **Datakvalitet** i korttypeeditoren. Begge er **slået fra som standard**. Hver ændring gemmes, så snart den er foretaget — en kontakt, når du slår den til eller fra, minimumsscoren, når du forlader feltet eller trykker på Enter — så der er ingen knap **Gem** at trykke på.
 
@@ -147,6 +149,10 @@ Reglerne gælder **kun i det øjeblik, et kort godkendes**:
 
 !!! warning "Gør ikke et felt påkrævet, hvis ingen kan udfylde det manuelt"
     Et felt, der ikke er skrivebeskyttet, men kun angives af en installeret udvidelse eller af PPM-modulet, kan ikke udfyldes fra kortet. Hvis et sådant felt er markeret som **Påkrævet**, mens **Påkrævede felter skal være udfyldt** er slået til, kan kort, hvor feltet stadig er tomt, ikke godkendes, før udvidelsen eller PPM udfylder det. Lad sådanne felter være valgfrie.
+
+#### Obligatoriske indbyggede attributter { #required-built-in-attributes }
+
+Brug redigering ved beskrivelse, livscyklus og undertype til at kræve dem enkeltvis. Angiv tekst, mindst én dato eller en gyldig undertype. Hvis sektionen skjules, eller den sidste undertype fjernes, sættes det pågældende krav på pause. Undertypens vægt starter på nul.
 
 #### Undertyper (sub-skabeloner)
 
@@ -180,6 +186,8 @@ En type, du opretter, starter med to roller, **Ansvarlig** og **Observatør**, m
 Brug pilene **op** og **ned** på en rolle til at ændre dens plads på listen. Fanen **Interessenter** på et kort og rollevælgeren viser rollerne i denne rækkefølge. Roller, der ikke tæller med i datakvaliteten (se **Tæller med i datakvaliteten** nedenfor), kommer altid sidst på et kort under **Følger dette kort**, så personer, der blot følger et kort, aldrig forveksles med dets ejere.
 
 Hver rolle har en **nøgle** (den identifikator der gemmes på kort, og som bruges af `stakeholder:<rollenøgle>`-import/eksportkolonnerne) og en **etiket** (det brugerne ser). Nøglen følger samme konvention som enhver anden metamodelnøgle — kun bogstaver og cifre, begyndende med et bogstav, 3–50 tegn, efter konvention camelCase som `businessArchitect`. Den udfyldes automatisk ud fra etiketten, så du sjældent selv skal skrive en.
+
+<span id="required-stakeholder-roles"></span>
 
 ##### Påkrævede roller
 

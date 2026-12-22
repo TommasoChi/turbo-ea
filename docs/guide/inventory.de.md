@@ -151,6 +151,8 @@ Das Eingabeelement richtet sich nach dem Feldtyp: Ein Mehrfachauswahlfeld zeigt 
 
 Wenn Sie den Freigabestatus auf **Genehmigt** setzen, gelten dieselben Prüfungen wie bei der Freigabe einer einzelnen Karte (siehe [Was eine Freigabe blockieren kann](card-details.md#what-can-block-approval)). Nur Karten, die Sie freigeben dürfen und die die Anforderungen erfüllen, werden freigegeben. Für jede andere Karte bleibt der Dialog geöffnet und nennt den Grund: fehlende Beziehungen, fehlende Tag-Gruppen, leere Pflichtfelder oder eine Datenqualität unter dem Mindestwert des Kartentyps.
 
+Alle anwendbaren Pflichtattribute müssen ausgefüllt sein. Jede Pflichtrolle braucht eine direkt zugewiesene aktive Person mit gültigem Zugriff. Fehlende Angaben kosten nur ihr Gewicht, verhindern aber auch bei 100 % die Freigabe. Ergänzen Sie die im Freigabemenü genannten Angaben und versuchen Sie es erneut.
+
 ### Hierarchie umstrukturieren { #mass-edit-parent }
 
 Das Feld **Übergeordnetes Element** erscheint, sobald Sie die Tabelle auf einen einzelnen Kartentyp mit Hierarchie gefiltert haben. Eine Karte hat genau ein übergeordnetes Element, daher deckt dieses eine Feld beide Richtungen einer Umstrukturierung ab:

@@ -58,6 +58,76 @@ from tests.services.workspace_io_helpers import reimported_role_permissions
 pytestmark = pytest.mark.asyncio
 
 
+async def test_card_types_only_rescores_weighted_subtype_changes(db, card_update_sql):
+    from app.services.data_quality import calc_data_quality
+
+    actor = await create_user(db)
+    await create_card_type(db, section_config={"__dataQuality": {"lifecycle": 0, "subtype": 1}})
+    card = await create_card(db, subtype="old", description="Filled", data_quality=100)
+    await create_card_type(db, key="OtherType")
+    other = await create_card(db, card_type="OtherType", data_quality=37)
+    archived = await create_card(db, status="ARCHIVED", data_quality=42)
+    old = [{"key": "old", "label": "Original"}]
+    new = [{"key": "new", "label": "New"}]
+    for changes, expected in [
+        ({"subtypes": new}, 50),
+        ({"subtypes": old}, 100),
+        ({"subtypes": new}, 50),
+        ({"section_config": {"__dataQuality": {"lifecycle": 0, "subtype": 3}}}, 25),
+        ({"subtypes": []}, 100),
+        ({"subtypes": new}, 25),
+        ({"section_config": {"__dataQuality": {"lifecycle": 0}}}, 100),
+    ]:
+        before = card.data_quality
+        for preview in (True, False):
+            card_update_sql.clear()
+            result = await _transfer(
+                db,
+                actor,
+                {schema.SHEET_CARD_TYPES: [{"key": "Application", **changes}]},
+                selected=True,
+                preview=preview,
+            )
+            assert result.total_failed == 0, result.as_dict()
+            await db.refresh(card)
+            assert card.subtype == "old"
+            assert card.data_quality == (before if preview else expected)
+            assert card.data_quality == await calc_data_quality(db, card)
+            if not preview:
+                assert card_update_sql.statements
+                assert not card_update_sql.bumped()
+    await db.refresh(other)
+    await db.refresh(archived)
+    assert other.data_quality == 37
+    assert archived.data_quality == 42
+
+
+async def test_card_types_only_skips_label_and_equivalent_weight_edits(db, card_update_sql):
+    actor = await create_user(db)
+    await create_card_type(
+        db,
+        subtypes=[{"key": "live", "label": "Old"}],
+        section_config={"__dataQuality": {"subtype": 1}},
+    )
+    # A deliberately stale score makes an unnecessary rescore observable.
+    card = await create_card(db, subtype="live", data_quality=37)
+    card_update_sql.clear()
+    row = {
+        "key": "Application",
+        "subtypes": [{"key": "live", "label": "Renamed"}],
+        "section_config": {"__dataQuality": {"subtype": 1, "description": 1}},
+    }
+    result = await _transfer(db, actor, {schema.SHEET_CARD_TYPES: [row]}, selected=True)
+    assert result.total_failed == 0, result.as_dict()
+    assert (
+        await db.scalar(select(CardType.subtypes).where(CardType.key == "Application"))
+        == row["subtypes"]
+    )
+    await db.refresh(card)
+    assert card.data_quality == 37
+    assert not card_update_sql.statements
+
+
 async def test_selected_role_requirement_rescores_only_affected_type(db, card_update_sql):
     from app.models.stakeholder import Stakeholder
     from app.models.stakeholder_role_definition import StakeholderRoleDefinition
@@ -3199,6 +3269,76 @@ async def test_card_type_role_permissions_roundtrip(db):
         await db.execute(select(CardType).where(CardType.key == "Application"))
     ).scalar_one()
     assert restored.role_permissions == {"member": {"inventory.create": False}}
+
+
+async def test_card_type_required_builtins_roundtrip(db):
+    """The mandatory built-in attributes (#1527) live under the reserved
+    ``section_config.__required`` key and must survive export → import, next
+    to the layout keys around them."""
+    user = await create_user(db, email="rb@test.com", role="admin")
+    ct = await create_card_type(db, key="Application", label="Application")
+    config = {
+        "__required": ["description", "subtype"],
+        "__dataQuality": {"stakeholders": 0, "subtype": 5},
+        "lifecycle": {"hidden": True},
+    }
+    ct.section_config = config
+    await db.flush()
+
+    raw = await build_bundle(db)
+
+    ct.section_config = {}
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    restored = (
+        await db.execute(select(CardType).where(CardType.key == "Application"))
+    ).scalar_one()
+    assert restored.section_config == config
+
+
+async def test_a_stakeholder_roles_required_flag_roundtrips(db):
+    """A required stakeholder role (#1527) stays required after export →
+    import, an unrequired one stays unrequired, and an older bundle without
+    the column leaves the stored flag alone."""
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from tests.conftest import create_stakeholder_role_def
+
+    user = await create_user(db, email="rr@test.com", role="admin")
+    await create_card_type(db, key="Application", label="Application")
+    await create_stakeholder_role_def(db, key="sponsor", label="Sponsor", is_required=True)
+    await create_stakeholder_role_def(db, key="owner", label="Owner")
+
+    raw = await build_bundle(db)
+
+    async def flags() -> dict[str, bool]:
+        rows = await db.execute(
+            select(StakeholderRoleDefinition.key, StakeholderRoleDefinition.is_required).where(
+                StakeholderRoleDefinition.card_type_key == "Application"
+            )
+        )
+        return dict(rows.all())
+
+    for srd in (await db.execute(select(StakeholderRoleDefinition))).scalars().all():
+        srd.is_required = srd.key == "owner"
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert await flags() == {"sponsor": True, "owner": False}
+
+    # A bundle from before the column: nothing to say about it.
+    bundle = parse_bundle(raw)
+    for row in bundle.rows("StakeholderRoles"):
+        row.pop("is_required", None)
+    for srd in (await db.execute(select(StakeholderRoleDefinition))).scalars().all():
+        srd.is_required = srd.key == "owner"
+    await db.flush()
+    result = await apply_bundle(db, bundle, user)
+    assert result.total_failed == 0, result.as_dict()
+    assert await flags() == {"sponsor": False, "owner": True}
 
 
 async def test_hierarchy_link_labels_roundtrip(db):
@@ -7086,3 +7226,19 @@ async def test_malformed_local_viewer_cannot_be_fallback(db, permissions, select
         assert (users.created, users.conflict) == (0, 1)
         await db.refresh(viewer)
         assert not viewer.is_default and viewer.permissions == permissions
+
+
+async def test_workspace_restores_explicit_historical_approval(db):
+    actor = await create_user(db, role="admin")
+    await create_card_type(db, section_config={"__required": ["description"]})
+    rows = [
+        {"type": "Application", "name": "Approved before transfer", "approval_status": "APPROVED"},
+        {"type": "Application", "name": "No historical status"},
+    ]
+    bundle = bundle_io.WorkspaceBundle(manifest={}, sheets={schema.SHEET_CARDS: rows})
+    result = await apply_selected(db, bundle, actor, sheets={schema.SHEET_CARDS}, dry_run=False)
+    assert result.total_failed == 0, result.as_dict()
+    assert dict((await db.execute(select(Card.name, Card.approval_status))).all()) == {
+        "Approved before transfer": "APPROVED",
+        "No historical status": "DRAFT",
+    }

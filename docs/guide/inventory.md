@@ -153,6 +153,8 @@ The value control matches the field's type: a multi-select shows its options wit
 
 Setting the approval status to **Approved** applies the same checks as approving a single card (see [What can block approval](card-details.md#what-can-block-approval)). Only cards you are authorized to approve and that meet the requirements are approved. For each card that does not, the dialog stays open and lists what blocked it: missing relations, missing tag groups, empty required fields, or a data quality score below the card type's minimum.
 
+Approval always requires all applicable mandatory attributes and an active, unexpired person assigned directly to each required role. Missing items reduce only their own weight, but block approval even at 100%. The approval menu lists the gaps. Complete them and try again.
+
 ### Restructuring the hierarchy { #mass-edit-parent }
 
 The **Parent** field appears once you have filtered the grid to a single card type that supports hierarchy. A card has exactly one parent, so this single field covers both directions of a restructuring:

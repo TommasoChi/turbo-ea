@@ -8,8 +8,14 @@ export function guardedFields<T extends object>(original: T, changed: Partial<T>
   };
 }
 
-export function isConflict(error: unknown) {
+export function isConflict(error: unknown): error is { status: 409; detail?: unknown } {
   return !!error && typeof error === "object" && "status" in error && error.status === 409;
+}
+
+export function isLayoutConflict(error: unknown) {
+  return isConflict(error) && (
+    error.detail === "field_changed: section_config" || error.detail === "field_changed: fields_schema"
+  );
 }
 
 export function focusMapping(

@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -24,12 +24,14 @@ from app.models.user import (
 )
 from app.schemas.auth import StakeholderCandidateResponse
 from app.services import (
+    admin_guard,
     audit_changes,
     audit_labels,
     audit_log,
     custom_locale_store,
     directory_roles,
     proxy_auth_service,
+    stakeholder_service,
 )
 from app.services.data_quality import (
     lock_stakeholder_user_cards,
@@ -37,6 +39,7 @@ from app.services.data_quality import (
     rescore_stakeholder_users,
 )
 from app.services.derived_writes import derived_maintenance
+from app.services.event_bus import event_bus
 from app.services.extensions import notification_channels, notification_types
 from app.services.permission_service import (
     PermissionService,
@@ -203,6 +206,20 @@ async def _role_label(db: AsyncSession, key: str | None) -> str | None:
     """A role named the way the Users screen names it, for an audit row; the key
     itself when no role (or label) answers to it, ``None`` for ``None``."""
     return (await audit_labels.role_labels(db, [key])).get(key, key) if key else key
+
+
+async def _lock_account_changes(db: AsyncSession, actor: User) -> None:
+    await admin_guard.lock_changes(db)
+    # A preceding administrative change may itself have revoked this caller.
+    current = await db.scalar(
+        select(User)
+        .where(User.id == actor.id, eligible_stakeholder_user(datetime.now(UTC)))
+        .execution_options(populate_existing=True)
+    )
+    if current is None or not await PermissionService.has_app_permission(
+        db, current, "admin.users", fresh=True
+    ):
+        raise HTTPException(403, "Insufficient permissions")
 
 
 def _labelled_role_change(change: dict, labels: dict[str, str]) -> dict:
@@ -549,14 +566,14 @@ async def bulk_update_users(
     except ValueError as exc:
         raise HTTPException(400, f"Invalid user id: {exc}") from exc
 
-    targets = select(User).where(User.id.in_(target_uuids))
-    if "is_active" in data:
-        targets = (
-            targets.order_by(User.id)
-            .with_for_update(key_share=True)
-            .execution_options(populate_existing=True)
-        )
-    result = await db.execute(targets)
+    await _lock_account_changes(db, current_user)
+    result = await db.execute(
+        select(User)
+        .where(User.id.in_(target_uuids))
+        .order_by(User.id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     users = result.scalars().all()
     if not users:
         raise HTTPException(404, "No matching users found")
@@ -597,32 +614,15 @@ async def bulk_update_users(
                 f"{', '.join(managed)}. Deselect them first.",
             )
 
-    # Guard against losing the last admin via bulk role change or deactivation.
-    # We evaluate the *post-change* state and refuse if zero active admins
-    # would remain.
-    needs_admin_guard = ("role" in data and data["role"] != "admin") or (
-        "is_active" in data and data["is_active"] is False
-    )
-    if needs_admin_guard:
-        target_ids_set = {u.id for u in users}
-        all_admins_result = await db.execute(
-            select(User).where(User.role == "admin", User.is_active.is_(True))
+    demoting = "role" in data and data["role"] != "admin"
+    if (demoting or data.get("is_active") is False) and not await admin_guard.allows_removal(
+        db, users, remove_role=demoting
+    ):
+        raise HTTPException(
+            400,
+            "Bulk change would leave no active admin with permanent access. "
+            "Keep at least one active administrator without an expiry.",
         )
-        remaining_admins = 0
-        for admin_user in all_admins_result.scalars().all():
-            if admin_user.id in target_ids_set:
-                still_admin = data.get("role", admin_user.role) == "admin"
-                still_active = data.get("is_active", admin_user.is_active)
-                if still_admin and still_active:
-                    remaining_admins += 1
-            else:
-                remaining_admins += 1
-        if remaining_admins < 1:
-            raise HTTPException(
-                400,
-                "Bulk change would leave no active admin. "
-                "Keep at least one user with the admin role and active status.",
-            )
 
     changed: list[tuple[str, dict]] = []
     for u in users:
@@ -699,6 +699,7 @@ async def bulk_delete_users(
     except ValueError as exc:
         raise HTTPException(400, f"Invalid user id: {exc}") from exc
 
+    await _lock_account_changes(db, current_user)
     result = await db.execute(
         select(User)
         .where(User.id.in_(target_uuids))
@@ -719,13 +720,7 @@ async def bulk_delete_users(
             continue
         deletable.append(u)
 
-    # Block removing the last active admin even via bulk-delete (defense in
-    # depth: deactivated admins can theoretically still be reactivated, but
-    # leaving zero admin *rows* would be irrecoverable).
-    admin_count_result = await db.execute(select(func.count(User.id)).where(User.role == "admin"))
-    total_admins = admin_count_result.scalar() or 0
-    deletable_admin_ids = {u.id for u in deletable if u.role == "admin"}
-    if total_admins - len(deletable_admin_ids) < 1 and deletable_admin_ids:
+    if not await admin_guard.allows_removal(db, deletable, remove_role=True):
         raise HTTPException(
             400,
             "Bulk delete would remove the last admin user. "
@@ -746,7 +741,11 @@ async def bulk_delete_users(
         ],
     )
 
-    affected_cards = await lock_stakeholder_user_cards(db, [u.id for u in deletable])
+    await lock_stakeholder_user_cards(db, [u.id for u in deletable])
+    deferred_messages: list[dict] = []
+    affected_cards = await stakeholder_service.remove_user_assignments(
+        db, deletable, actor_id=current_user.id, deferred_messages=deferred_messages
+    )
     deleted_count = 0
     for u in deletable:
         await db.execute(delete(SsoInvitation).where(SsoInvitation.email == u.email))
@@ -754,9 +753,12 @@ async def bulk_delete_users(
         deleted_count += 1
 
     await db.flush()
-    with derived_maintenance(db):
-        await rescore_cards(db, affected_cards)
+    if affected_cards:
+        with derived_maintenance(db):
+            await rescore_cards(db, sorted(affected_cards))
     await db.commit()
+    for message in deferred_messages:
+        event_bus.fanout(message)
     return {"deleted": deleted_count, "skipped": skipped}
 
 
@@ -1053,7 +1055,8 @@ async def update_user(
         raise HTTPException(403, "Admin only or own profile")
 
     target = select(User).where(User.id == uuid.UUID(user_id))
-    if "is_active" in body.model_fields_set:
+    if is_admin and {"role", "is_active"} & body.model_fields_set:
+        await _lock_account_changes(db, current_user)
         target = target.with_for_update(key_share=True).execution_options(populate_existing=True)
     result = await db.execute(target)
     u = result.scalar_one_or_none()
@@ -1098,12 +1101,12 @@ async def update_user(
                 "Ask another administrator to change it for you.",
             )
         # Prevent last admin from losing admin role
-        if u.role == "admin" and data["role"] != "admin":
-            admin_count = await db.execute(
-                select(func.count(User.id)).where(User.role == "admin", User.is_active == True)  # noqa: E712
-            )
-            if (admin_count.scalar() or 0) <= 1:
-                raise HTTPException(400, "Cannot remove the last admin role")
+        if (
+            u.role == "admin"
+            and data["role"] != "admin"
+            and not await admin_guard.allows_removal(db, [u], remove_role=True)
+        ):
+            raise HTTPException(400, "Cannot remove the last admin role")
 
     # Deactivating yourself signs you out of administration exactly like a
     # self-demotion does, so it is refused on the same grounds. Role-independent
@@ -1111,6 +1114,15 @@ async def update_user(
     # holders can reach this field at all (non-admin self-updates 403 above).
     if is_self and data.get("is_active") is False:
         raise HTTPException(400, "Cannot deactivate your own account.")
+    # The last active admin stays active: the floor the role change above and
+    # the delete below hold, and the one the bulk change holds.
+    if (
+        data.get("is_active") is False
+        and u.is_active
+        and u.role == "admin"
+        and not await admin_guard.allows_removal(db, [u], remove_role=False)
+    ):
+        raise HTTPException(400, "Cannot deactivate the last active admin")
 
     if "email" in data:
         existing = await db.execute(
@@ -1251,6 +1263,7 @@ async def delete_user(
     if str(current_user.id) == user_id:
         raise HTTPException(400, "Cannot delete your own account")
 
+    await _lock_account_changes(db, current_user)
     result = await db.execute(
         select(User)
         .where(User.id == uuid.UUID(user_id))
@@ -1261,16 +1274,11 @@ async def delete_user(
     if not u:
         raise HTTPException(404, "User not found")
 
-    # Prevent removing the last active admin so the instance stays manageable.
-    if u.role == "admin":
-        admin_count = await db.execute(
-            select(func.count(User.id)).where(
-                User.role == "admin",
-                User.is_active == True,  # noqa: E712
-            )
-        )
-        if (admin_count.scalar() or 0) <= 1:
+    # Prevent removing the last admin so the instance stays manageable.
+    if u.role == "admin" and not await admin_guard.allows_removal(db, [u], remove_role=True):
+        if u.is_active:
             raise HTTPException(400, "Cannot delete the last active admin")
+        raise HTTPException(400, "Cannot delete the last admin user")
 
     # Hard delete. Migration 070 added ON DELETE SET NULL on author / owner /
     # assignee FKs and ON DELETE CASCADE was already in place for the
@@ -1290,10 +1298,17 @@ async def delete_user(
             "display_name": u.display_name,
         },
     )
+    await lock_stakeholder_user_cards(db, [u.id])
+    deferred_messages: list[dict] = []
+    affected_cards = await stakeholder_service.remove_user_assignments(
+        db, [u], actor_id=current_user.id, deferred_messages=deferred_messages
+    )
     await db.execute(delete(SsoInvitation).where(SsoInvitation.email == u.email))
-    affected_cards = await lock_stakeholder_user_cards(db, [u.id])
     await db.delete(u)
     await db.flush()
-    with derived_maintenance(db):
-        await rescore_cards(db, affected_cards)
+    if affected_cards:
+        with derived_maintenance(db):
+            await rescore_cards(db, sorted(affected_cards))
     await db.commit()
+    for message in deferred_messages:
+        event_bus.fanout(message)

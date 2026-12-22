@@ -202,6 +202,14 @@ class TestEventStreamVisibility:
         card_msg = {"event": "card.updated", "data": {"detail": "x"}, "card_id": "c1"}
         assert _event_visible_to(False, card_msg, "user-123") is False
 
+    @pytest.mark.parametrize("event", ["stakeholder.added", "stakeholder.removed"])
+    def test_only_the_full_audit_stream_sees_stakeholder_events(self, event):
+        from app.api.v1.events import _event_visible_to
+
+        msg = {"event": event, "data": {"user_id": "assignee"}}
+        assert _event_visible_to(False, msg, "assignee") is False
+        assert _event_visible_to(True, msg, "assignee") is True
+
     def test_non_admin_sees_own_notification(self):
         from app.api.v1.events import _event_visible_to
 
@@ -329,6 +337,43 @@ class TestEventStreamScope:
             first = await _first_after(body, viewer)
             assert first["event"] == "notification.created"
             assert first["data"]["user_id"] == str(viewer.id)
+        finally:
+            await body.aclose()
+
+    @pytest.mark.parametrize(
+        ("role", "scope", "expected"),
+        [
+            ("viewer", "self", "notification.created"),
+            ("viewer", "all", "notification.created"),
+            ("admin", "self", "notification.created"),
+            ("admin", "all", "stakeholder.added"),
+        ],
+    )
+    async def test_stakeholder_audit_on_a_watched_card(
+        self, db, monkeypatch, events_env, role, scope, expected
+    ):
+        user = events_env[role]
+        card_id = events_env["card"].id
+        body, hello = await _open(db, monkeypatch, user, scope=scope)
+        try:
+            card_watch.set_watch(hello["stream_id"], user.id, [card_id])
+            deferred = []
+            await event_bus.publish(
+                "stakeholder.added",
+                {"user_id": str(user.id), "role": "responsible"},
+                card_id=card_id,
+                deferred_messages=deferred,
+            )
+            (audit,) = deferred
+            event_bus.fanout(audit)
+
+            ping = await _read(body)
+            assert ping["event"] == "event.stream.card_changed"
+            assert ping["card_id"] == str(card_id)
+            assert set(ping) == {"event", "card_id", "timestamp"}
+            first = await _first_after(body, user)
+            assert first["event"] == expected
+            assert first["data"]["user_id"] == str(user.id)
         finally:
             await body.aclose()
 

@@ -105,7 +105,7 @@ IDs are **globally unique, read-only, and never reused or changed** once assigne
 
 #### Data quality scoring { #data-quality-scoring }
 
-A card's **data quality** score is a weighted measure of how complete it is. Every contributing factor — each field plus five built-in factors — is managed in one place: the **Data quality** tab of the card-type editor. (The editor is organised into tabs — Main, Relations, Stakeholder roles, and Data quality — with translations available from the icon in the header.)
+A card's **data quality** score is a weighted measure of how complete it is. Every contributing factor — each field plus six built-in factors — is managed in one place: the **Data quality** tab of the card-type editor. (The editor is organised into tabs — Main, Relations, Stakeholder roles, and Data quality — with translations available from the icon in the header.)
 
 **Mandatory fields override the score.** While any required field on a card is still empty, its score is pinned to **0** regardless of the weights — the weighted calculation only applies once every required field is filled (boolean and read-only fields are exempt; see the **Required** setting above).
 
@@ -118,7 +118,7 @@ Each factor has an importance set with a simple slider across four tiers, which 
 - **Important (2)** — counts twice as much.
 - **Critical (3)** — counts three times as much.
 
-The panel lists the five **built-in factors** — **Description**, **Lifecycle** (whether any lifecycle date is set), **mandatory Relations**, **mandatory Tags**, and **Stakeholder roles** — followed by every field grouped by its section, each with the same slider. For example, set **Lifecycle** to *Ignore* for a type whose cards legitimately never carry dates, so they are not penalized.
+The panel lists the six **built-in factors** — **Subtype**, **Description**, **Lifecycle** (whether any lifecycle date is set), **mandatory Relations**, **mandatory Tags**, and **Stakeholder roles** — followed by every field grouped by its section, each with the same slider. For example, set **Lifecycle** to *Ignore* for a type whose cards legitimately never carry dates, so they are not penalized.
 
 The **Stakeholder roles** factor earns its weight when every required role has a directly assigned holder whose account is active and unexpired. The card's breakdown lists missing roles. A missing role only affects this factor's weight. For types with no required role, one assignment to a role marked **Counts toward data quality** still fills the factor.
 
@@ -129,6 +129,8 @@ Users see the result factor by factor on the card itself: hovering the data qual
 Changing any importance immediately re-scores every existing card of that type. New fields default to *Normal*, so they count toward the score as soon as you add them.
 
 #### Approval requirements
+
+Approval always requires all applicable mandatory attributes and an active, unexpired person assigned directly to each required role. Missing items reduce only their own weight, but block approval even at 100%. The approval menu lists the gaps. Complete them and try again.
 
 Approvers must have permission on the card. The card must also meet its **mandatory relation** and **mandatory tag group** requirements. A planned relation qualifies. An ended relation qualifies only when that card has reached its own End of Life. Two further rules can be switched on per card type, in the **Approval requirements** block at the top of the card-type editor's **Data quality** tab. Both are **off by default**. Each change is saved as soon as it is made — a switch when you toggle it, the minimum score when you leave the field or press Enter — so there is no **Save** button to press.
 
@@ -145,6 +147,10 @@ The rules apply **only at the moment a card is approved**:
 
 !!! warning "Do not make a field required if nobody can fill it by hand"
     A field that is not read-only but is set only by an installed extension or by the PPM module cannot be filled in from the card. If such a field is marked **Required** while **Required fields must be filled** is on, cards whose field is still empty cannot be approved until the extension or PPM fills it. Leave such fields optional.
+
+#### Required built-in attributes { #required-built-in-attributes }
+
+Use the edit control next to Description, Lifecycle or Subtype to require each separately. Enter non-blank text, at least one lifecycle date or a currently defined subtype. Hiding a section or removing the last subtype suspends the corresponding requirement. The Subtype weight starts at zero.
 
 #### Subtypes (Sub-Templates)
 
@@ -172,6 +178,8 @@ A relation marked mandatory on the card type applies to every card of that type.
 Define custom roles for this type (e.g., "Application Owner", "Technical Owner"). Each role carries **card-level permissions** that are combined with the user's app-level role when accessing a card. See [Users & Roles](users.md) for more on the permission model.
 
 Turn on **Required** in the role's row to ask for a holder in the card creation dialog. The upgrade enables the built-in defaults for Initiative, Application, IT Component, Provider, Organization and Business Process. Existing assignments are preserved. You can change any of the required flags after upgrade.
+
+<span id="required-stakeholder-roles"></span>
 
 ##### Required roles
 

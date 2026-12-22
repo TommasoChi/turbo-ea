@@ -379,7 +379,7 @@ Serveren eksponerer 39 skriveværktøjer, hver annoteret som **additiv** (oprett
 | Værktøj | Beskrivelse |
 |------|-------------|
 | `create_cards_bulk` | Opret mange kort i ét kald (f.eks. regnearksrækker). Understøtter samme-batch-forældrereferencer efter navn med server-side topologisk sortering. |
-| `transition_card_lifecycle` | Flyt et kort gennem godkendelses- eller livscyklusfaser. En fase, som en installeret udvidelse angiver automatisk (se [Livscyklusdatoer angivet af en udvidelse](extensions.md#lifecycle-dates-set-by-an-extension)), afvises med `lifecycle_maintained`, også i forhåndsvisningen, med angivelse af fase og udvidelse. |
+| `transition_card_lifecycle` | Flyt et kort gennem godkendelses- eller livscyklusfaser. En fase, som en installeret udvidelse angiver automatisk (se [Livscyklusdatoer angivet af en udvidelse](extensions.md#lifecycle-dates-set-by-an-extension)), afvises med `lifecycle_maintained`, også i forhåndsvisningen, med angivelse af fase og udvidelse. Godkendelse kræver alle relevante obligatoriske attributter og mindst én aktiv person med gyldig adgang direkte tildelt hver obligatorisk rolle. Hver mangel koster kun sin egen vægt, men blokerer godkendelse selv ved 100 %. Udfyld det, som godkendelsesmenuen viser, og prøv igen. `missing_required_fields[].kind` → `field`, `builtin`, `stakeholder_role`. |
 | `create_risks` | Opret poster i EA-risikoregisteret. |
 | `update_risks` | Opdater risikoregister-poster (felter, tilknyttede kort). |
 | `add_card_comment` | Skriv en kommentar på et kort — en ikke-destruktiv, gennemgåelig note i stedet for at mutere felter. |

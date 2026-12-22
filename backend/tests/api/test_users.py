@@ -42,6 +42,39 @@ async def users_env(db):
     return {"admin": admin, "member": member, "viewer": viewer}
 
 
+async def _ops_caller(db):
+    """A non-admin caller holding ``admin.users`` through a custom role.
+
+    Needed wherever the target must be the only admin (or the only active
+    admin): the ``admin`` caller would itself count as a remaining admin.
+    """
+    await create_role(
+        db,
+        key="ops",
+        label="Ops",
+        permissions={"admin.users": True},
+        is_system=False,
+    )
+    return await create_user(db, email="ops@test.com", role="ops")
+
+
+async def _deactivate(db, user):
+    user.is_active = False
+    await db.flush()
+
+
+async def _stored_user(db, user_id):
+    from sqlalchemy import select
+
+    from app.models.user import User
+
+    return (
+        await db.execute(
+            select(User).where(User.id == user_id).execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
 # -------------------------------------------------------------------
 # GET /users  (list)
 # -------------------------------------------------------------------
@@ -1180,6 +1213,156 @@ class TestUpdateUser:
         )
         assert resp.status_code == 422
 
+    async def test_demote_deactivated_admin_while_another_admin_is_active(
+        self, client, db, users_env
+    ):
+        """Regression for #1543: a deactivated admin can be demoted while one admin is active."""
+        admin = users_env["admin"]
+        old = await create_user(db, email="old-admin@test.com", role="admin")
+        await _deactivate(db, old)
+        resp = await client.patch(
+            f"/api/v1/users/{old.id}",
+            json={"role": "member"},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200
+        assert (await _stored_user(db, old.id)).role == "member"
+
+    async def test_demote_sole_active_admin_refused(self, client, db, users_env):
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"role": "member"},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot remove the last admin role"
+        assert (await _stored_user(db, admin.id)).role == "admin"
+
+    async def test_demote_active_admin_whose_only_fellow_admin_is_deactivated_refused(
+        self, client, db, users_env
+    ):
+        """A deactivated fellow admin does not count as an admin left for an active one."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        other = await create_user(db, email="old-admin@test.com", role="admin")
+        await _deactivate(db, other)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"role": "member"},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot remove the last admin role"
+        assert (await _stored_user(db, admin.id)).role == "admin"
+
+    async def test_demote_sole_deactivated_admin_row_refused(self, client, db, users_env):
+        """The last admin row is kept even when it is deactivated (#1543)."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        await _deactivate(db, admin)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"role": "member"},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot remove the last admin role"
+        assert (await _stored_user(db, admin.id)).role == "admin"
+
+    async def test_deactivate_sole_active_admin_refused(self, client, db, users_env):
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"is_active": False},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot deactivate the last active admin"
+        assert (await _stored_user(db, admin.id)).is_active is True
+
+    async def test_deactivate_active_admin_whose_only_fellow_admin_is_deactivated_refused(
+        self, client, db, users_env
+    ):
+        """A deactivated fellow admin does not count as an active admin left."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        other = await create_user(db, email="old-admin@test.com", role="admin")
+        await _deactivate(db, other)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"is_active": False},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot deactivate the last active admin"
+        assert (await _stored_user(db, admin.id)).is_active is True
+
+    async def test_admin_deactivates_another_active_admin(self, client, db, users_env):
+        admin = users_env["admin"]
+        other = await create_user(db, email="admin2@test.com", role="admin")
+        resp = await client.patch(
+            f"/api/v1/users/{other.id}",
+            json={"is_active": False},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200
+        assert (await _stored_user(db, other.id)).is_active is False
+
+    async def test_edit_of_sole_deactivated_admin_row_with_is_active_false_allowed(
+        self, client, db, users_env
+    ):
+        """The last-active-admin floor concerns an active account only."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        await _deactivate(db, admin)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"display_name": "Renamed", "is_active": False},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 200
+        stored = await _stored_user(db, admin.id)
+        assert stored.display_name == "Renamed"
+        assert stored.is_active is False
+
+    async def test_rename_sole_active_admin_allowed(self, client, db, users_env):
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"display_name": "Renamed"},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 200
+        stored = await _stored_user(db, admin.id)
+        assert stored.display_name == "Renamed"
+        assert stored.is_active is True
+
+    async def test_keep_sole_active_admin_active_allowed(self, client, db, users_env):
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"is_active": True},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 200
+        assert (await _stored_user(db, admin.id)).is_active is True
+
+    async def test_deactivate_non_admin_beside_sole_active_admin(self, client, db, users_env):
+        member = users_env["member"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{member.id}",
+            json={"is_active": False},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 200
+        assert (await _stored_user(db, member.id)).is_active is False
+
 
 # -------------------------------------------------------------------
 # DELETE /users/{id}  (hard delete — row is removed)
@@ -1231,6 +1414,72 @@ class TestDeleteUser:
             headers=auth_headers(admin),
         )
         assert resp.status_code == 404
+
+    async def test_delete_deactivated_admin_while_another_admin_is_active(
+        self, client, db, users_env
+    ):
+        """Regression for #1543: a deactivated admin can be deleted while one admin is active."""
+        admin = users_env["admin"]
+        old = await create_user(db, email="old-admin@test.com", role="admin")
+        old_id = old.id
+        await _deactivate(db, old)
+        resp = await client.delete(f"/api/v1/users/{old_id}", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        assert await _stored_user(db, old_id) is None
+
+    async def test_delete_sole_active_admin_refused(self, client, db, users_env):
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        resp = await client.delete(f"/api/v1/users/{admin.id}", headers=auth_headers(ops))
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot delete the last active admin"
+        assert await _stored_user(db, admin.id) is not None
+
+    async def test_delete_active_admin_whose_only_fellow_admin_is_deactivated_refused(
+        self, client, db, users_env
+    ):
+        """A deactivated fellow admin does not count as an admin left for an active one."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        other = await create_user(db, email="old-admin@test.com", role="admin")
+        await _deactivate(db, other)
+        resp = await client.delete(f"/api/v1/users/{admin.id}", headers=auth_headers(ops))
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot delete the last active admin"
+        assert await _stored_user(db, admin.id) is not None
+
+    async def test_delete_active_admin_beside_another_active_admin(self, client, db, users_env):
+        admin = users_env["admin"]
+        other = await create_user(db, email="admin2@test.com", role="admin")
+        other_id = other.id
+        resp = await client.delete(f"/api/v1/users/{other_id}", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        assert await _stored_user(db, other_id) is None
+
+    async def test_delete_sole_deactivated_admin_row_refused(self, client, db, users_env):
+        """The last admin row is kept even when it is deactivated (#1543)."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        await _deactivate(db, admin)
+        resp = await client.delete(f"/api/v1/users/{admin.id}", headers=auth_headers(ops))
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot delete the last admin user"
+        assert await _stored_user(db, admin.id) is not None
+
+    async def test_delete_deactivated_admin_beside_another_deactivated_admin(
+        self, client, db, users_env
+    ):
+        """With no active admin at all, a deactivated admin row still leaves another row (#1543)."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        other = await create_user(db, email="old-admin@test.com", role="admin")
+        other_id = other.id
+        await _deactivate(db, admin)
+        await _deactivate(db, other)
+        resp = await client.delete(f"/api/v1/users/{other_id}", headers=auth_headers(ops))
+        assert resp.status_code == 204
+        assert await _stored_user(db, other_id) is None
+        assert await _stored_user(db, admin.id) is not None
 
 
 # -------------------------------------------------------------------
@@ -1587,3 +1836,162 @@ async def test_delegated_role_error_only_advertises_usable_roles(
     )
     assert response.status_code == 403, response.text
     assert "Allowed delegated roles: ['architect']" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("provider", ["local", "sso"])
+@pytest.mark.parametrize("expiry", ["future", "expired", "disabled"])
+async def test_last_permanent_admin_is_kept(client, db, users_env, provider, expiry):
+    from app.api.v1.auth import _apply_directory_role
+
+    ops = await _ops_caller(db)
+    target = users_env["admin"]
+    target.auth_provider = provider
+    temporary = await create_user(db, role="admin")
+    temporary.access_expires_at = datetime.now(UTC) + timedelta(
+        days=-1 if expiry == "expired" else 1
+    )
+    temporary.is_active = expiry != "disabled"
+    await db.flush()
+    headers = auth_headers(ops)
+    path = f"/api/v1/users/{target.id}"
+    for change in ({"role": "member"}, {"is_active": False}):
+        single = await client.patch(path, json=change, headers=headers)
+        assert single.status_code == 400
+        assert "last" in single.json()["detail"]
+        bulk = await client.patch(
+            "/api/v1/users/bulk",
+            json={"ids": [str(target.id)], "updates": change},
+            headers=headers,
+        )
+        assert bulk.status_code == 400
+        assert "no active admin" in bulk.json()["detail"]
+    assert (await client.delete(path, headers=headers)).status_code == 400
+    assert await _apply_directory_role(db, target, "member") == (None, {"last_admin_kept": True})
+    await db.refresh(target)
+    assert target.role == "admin" and target.is_active
+    await create_user(db, role="admin")
+    changes, context = await _apply_directory_role(db, target, "member")
+    assert changes == {"role": {"old": "Admin", "new": "Member"}}
+    assert context is None
+
+
+async def test_temporary_access_can_be_revoked_and_permanent_access_restored(client, db, users_env):
+    ops = await _ops_caller(db)
+    temporary = users_env["admin"]
+    temporary.access_expires_at = datetime.now(UTC) + timedelta(days=1)
+    await db.flush()
+    headers = auth_headers(ops)
+    response = await client.patch(
+        "/api/v1/users/bulk",
+        json={"ids": [str(temporary.id)], "updates": {"is_active": False}},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    restored = await client.patch(
+        f"/api/v1/users/{users_env['member'].id}", json={"role": "admin"}, headers=headers
+    )
+    assert restored.status_code == 200
+    assert restored.json()["role"] == "admin"
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_delete_audits_each_removed_assignment_and_scores_once(
+    client, db, users_env, monkeypatch, bulk
+):
+    from sqlalchemy import select
+
+    from app.api.v1 import users
+    from app.models.event import Event
+    from app.models.stakeholder import Stakeholder
+    from app.services.event_bus import event_bus
+    from tests.conftest import create_card, create_card_type, create_stakeholder_role_def
+
+    admin = users_env["admin"]
+    first, second = users_env["viewer"], users_env["member"]
+    await create_card_type(db)
+    await create_stakeholder_role_def(db, label="Manager")
+    cards = [await create_card(db, name=str(i)) for i in range(50 if bulk else 1)]
+    if bulk:
+        first.is_active = second.is_active = False
+        second.role = "admin"
+    expected = set()
+    for card in cards:
+        for holder, role in [(first, "responsible"), (second if bulk else first, "observer")]:
+            db.add(Stakeholder(card_id=card.id, user_id=holder.id, role=role))
+            expected.add((card.id, str(holder.id), role))
+    active = await create_user(db, role="member")
+    db.add(Stakeholder(card_id=cards[0].id, user_id=active.id, role="observer"))
+    await db.flush()
+    published = []
+
+    def observe(message):
+        if message["event"] == "stakeholder.removed":
+            published.append((message["data"]["stakeholder_id"], db.in_transaction()))
+
+    monkeypatch.setattr(event_bus, "fanout", observe)
+    score_calls = []
+    real_rescore = users.rescore_cards
+
+    async def rescore(session, ids):
+        score_calls.append(list(ids))
+        return await real_rescore(session, ids)
+
+    monkeypatch.setattr(users, "rescore_cards", rescore)
+    if bulk:
+        response = await client.post(
+            "/api/v1/users/bulk-delete",
+            json={"ids": [str(u.id) for u in (first, second, admin, active)]},
+            headers=auth_headers(admin),
+        )
+        assert response.status_code == 200
+        assert response.json()["deleted"] == 2
+        assert {s["id"] for s in response.json()["skipped"]} == {str(active.id), str(admin.id)}
+    else:
+        response = await client.delete(f"/api/v1/users/{first.id}", headers=auth_headers(admin))
+        assert response.status_code == 204
+    assert score_calls == [sorted(c.id for c in cards)]
+    events = (
+        await db.scalars(select(Event).where(Event.event_type == "stakeholder.removed"))
+    ).all()
+    assert len(events) == len(expected)
+    assert sorted(published) == sorted((e.data["stakeholder_id"], False) for e in events)
+    assert {(e.card_id, e.data["user_id"], e.data["role"]) for e in events} == expected
+    assert all(e.user_id == admin.id for e in events)
+    assert {e.data["role_label"] for e in events if e.data["role"] == "responsible"} == {"Manager"}
+    assert (await db.scalars(select(Stakeholder.user_id))).all() == [active.id]
+
+
+async def test_failed_delete_rolls_back_the_removal_and_the_rescore(db, users_env, monkeypatch):
+    from sqlalchemy import select
+
+    from app.api.v1 import users
+    from app.models.card import Card
+    from app.models.event import Event
+    from app.models.stakeholder import Stakeholder
+    from app.services.event_bus import event_bus
+    from tests.conftest import create_card, create_card_type
+
+    await create_card_type(db)
+    card = await create_card(db, data_quality=42.0)
+    holder_id, card_id = users_env["member"].id, card.id
+    db.add(Stakeholder(card_id=card_id, user_id=holder_id, role="responsible"))
+    await db.flush()
+    published = []
+    monkeypatch.setattr(event_bus, "fanout", published.append)
+    score = users.rescore_cards
+
+    async def fail_after_score(session, ids):
+        await score(session, ids)
+        raise RuntimeError("rescore aborted")
+
+    monkeypatch.setattr(users, "rescore_cards", fail_after_score)
+    with pytest.raises(RuntimeError, match="rescore aborted"):
+        async with db.begin_nested():
+            await users.delete_user(str(holder_id), db=db, current_user=users_env["admin"])
+    assert not [m for m in published if m["event"] == "stakeholder.removed"]
+    assert await _stored_user(db, holder_id) is not None
+    assert await db.scalar(select(Stakeholder.user_id)) == holder_id
+    assert (
+        await db.scalar(select(Event.id).where(Event.event_type == "stakeholder.removed")) is None
+    )
+    assert await db.scalar(select(Card.data_quality).where(Card.id == card_id)) == 42.0

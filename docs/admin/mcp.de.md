@@ -379,7 +379,7 @@ Der Server stellt 39 Schreib-Werkzeuge bereit, jedes annotiert als **additiv** (
 | Werkzeug | Beschreibung |
 |----------|--------------|
 | `create_cards_bulk` | Erstellt mehrere Karten in einem Aufruf (z. B. Tabellenzeilen). Unterstützt Eltern-Referenzen per Name innerhalb desselben Batches mit serverseitiger topologischer Sortierung. |
-| `transition_card_lifecycle` | Bewegt eine Karte durch Genehmigungs- oder Lebenszyklus-Phasen. Eine Phase, die eine installierte Erweiterung automatisch setzt (siehe [Von einer Erweiterung gesetzte Lebenszyklus-Daten](extensions.md#lifecycle-dates-set-by-an-extension)), wird mit `lifecycle_maintained` abgelehnt, auch in der Vorschau, unter Nennung von Phase und Erweiterung. |
+| `transition_card_lifecycle` | Bewegt eine Karte durch Genehmigungs- oder Lebenszyklus-Phasen. Eine Phase, die eine installierte Erweiterung automatisch setzt (siehe [Von einer Erweiterung gesetzte Lebenszyklus-Daten](extensions.md#lifecycle-dates-set-by-an-extension)), wird mit `lifecycle_maintained` abgelehnt, auch in der Vorschau, unter Nennung von Phase und Erweiterung. Alle anwendbaren Pflichtattribute müssen ausgefüllt sein. Jede Pflichtrolle braucht eine direkt zugewiesene aktive Person mit gültigem Zugriff. Fehlende Angaben kosten nur ihr Gewicht, verhindern aber auch bei 100 % die Freigabe. Ergänzen Sie die im Freigabemenü genannten Angaben und versuchen Sie es erneut. `missing_required_fields[].kind` → `field`, `builtin`, `stakeholder_role`. |
 | `create_risks` | Erstellt Einträge im EA-Risikoregister. |
 | `update_risks` | Aktualisiert Risikoregister-Einträge (Felder, verknüpfte Karten). |
 | `add_card_comment` | Hinterlässt einen Kommentar an einer Karte — eine nicht-destruktive, überprüfbare Notiz statt einer Feldänderung. |

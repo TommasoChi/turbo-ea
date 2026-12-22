@@ -152,6 +152,8 @@ Værdifeltet retter sig efter felttypen: et multivalgsfelt viser sine valgmuligh
 
 Når godkendelsesstatus sættes til **Godkendt**, anvendes de samme kontroller som ved godkendelse af et enkelt kort (se [Hvad kan blokere godkendelse](card-details.md#what-can-block-approval)). Kun kort, du har tilladelse til at godkende, og som opfylder kravene, godkendes. For hvert andet kort forbliver dialogen åben og viser hindringen: manglende relationer eller taggrupper, tomme obligatoriske felter eller en datakvalitetsscore under korttypens minimum.
 
+Godkendelse kræver alle relevante obligatoriske attributter og mindst én aktiv person med gyldig adgang direkte tildelt hver obligatorisk rolle. Hver mangel koster kun sin egen vægt, men blokerer godkendelse selv ved 100 %. Udfyld det, som godkendelsesmenuen viser, og prøv igen.
+
 ### Omstrukturering af hierarkiet { #mass-edit-parent }
 
 Feltet **Overordnet** vises, når du har filtreret tabellen til én korttype, der understøtter hierarki. Et kort har præcis ét overordnet kort, så dette ene felt dækker begge retninger af en omstrukturering:

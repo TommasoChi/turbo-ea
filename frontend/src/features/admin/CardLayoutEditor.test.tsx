@@ -25,7 +25,7 @@ vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientMo
 import { mockApi } from "@/test/apiMock";
 import { renderWithProviders } from "@/test/render";
 import { makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
-import type { CardType, FieldDef, SectionConfig, SectionDef } from "@/types";
+import type { CardType, FieldDef, RequiredBuiltin, SectionConfig, SectionDef } from "@/types";
 import CardLayoutEditor, { sectionDeleteBlock } from "./CardLayoutEditor";
 import { createTheme, hexToRgb } from "@mui/material/styles";
 import { brand } from "@/theme";
@@ -67,12 +67,14 @@ const EXTRA_SECTION = makeSection({
 
 // A saved order that predates `custom:1`, `tags` and `successors`, so the
 // editor has to append / inject them; `eol` hidden; `Extra` configured under
-// the legacy label key; a data-quality weight on Description.
+// the legacy label key; a data-quality weight on Description; two mandatory
+// built-in attributes (#1527), which no layout save may drop.
 const SAVED_CONFIG = {
   __order: ["description", "eol", "lifecycle", "custom:0", "hierarchy", "relations"],
   eol: { hidden: true },
   Extra: { defaultExpanded: false },
   __dataQuality: { description: 2 },
+  __required: ["description", "subtype"],
 } as unknown as Record<string, SectionConfig>;
 
 const TYPE: CardType = makeCardType({
@@ -88,6 +90,7 @@ const PATCH_PATH = `/metamodel/types/${TYPE.key}`;
 
 interface PatchBody {
   fields_schema?: SectionDef[];
+  expected_fields?: Record<string, unknown>;
   section_config?: Record<string, unknown> & { __order?: string[] };
 }
 
@@ -110,10 +113,16 @@ interface Callbacks {
   openEditField: Mock<(si: number, fi: number) => void>;
   promptDeleteField: Mock<(si: number, fi: number) => void>;
   promptDeleteSection: Mock<(si: number) => void> | undefined;
+  openEditBuiltin: Mock<(attribute: RequiredBuiltin) => void> | undefined;
 }
 
 function setup(
-  overrides: { cardType?: CardType; calculatedFieldKeys?: string[]; promptDeleteSection?: false } = {},
+  overrides: {
+    cardType?: CardType;
+    calculatedFieldKeys?: string[];
+    promptDeleteSection?: false;
+    openEditBuiltin?: false;
+  } = {},
 ) {
   const cardType = overrides.cardType ?? TYPE;
   const cb: Callbacks = {
@@ -122,6 +131,8 @@ function setup(
     openEditField: vi.fn<(si: number, fi: number) => void>(),
     promptDeleteField: vi.fn<(si: number, fi: number) => void>(),
     promptDeleteSection: overrides.promptDeleteSection === false ? undefined : vi.fn<(si: number) => void>(),
+    openEditBuiltin:
+      overrides.openEditBuiltin === false ? undefined : vi.fn<(attribute: RequiredBuiltin) => void>(),
   };
   const element = (type: CardType) => (
     <CardLayoutEditor
@@ -131,6 +142,7 @@ function setup(
       openEditField={cb.openEditField}
       promptDeleteField={cb.promptDeleteField}
       promptDeleteSection={cb.promptDeleteSection}
+      openEditBuiltin={cb.openEditBuiltin}
       calculatedFieldKeys={overrides.calculatedFieldKeys ?? []}
     />
   );
@@ -316,10 +328,13 @@ describe("CardLayoutEditor — rendering", () => {
     expect(within(description).getAllByText("Description", { selector: "p" }).length).toBeGreaterThan(1);
     expect(within(description).getByText("Alias")).toBeInTheDocument();
     expect(within(description).getByText("Code")).toBeInTheDocument();
-    // The built-ins carry no edit / delete affordance; the custom fields do.
+    // Name carries no edit / delete affordance; the custom fields do, and the
+    // built-in Description only its own edit (#1527).
     expect(within(fieldRoot("Alias")).getByRole("button", { name: "edit" })).toBeInTheDocument();
     const nameCard = within(description).getByText("Name").closest("div") as HTMLElement;
-    expect(within(nameCard).queryByRole("button", { name: "edit" })).not.toBeInTheDocument();
+    expect(within(nameCard).queryByRole("button")).not.toBeInTheDocument();
+    const descRow = within(description).getByTestId("builtin-attribute-description");
+    expect(within(descRow).getAllByRole("button")).toHaveLength(1);
   });
 
   it("lays a custom section out as columns and groups, with the empty group inviting a drop", () => {
@@ -474,6 +489,9 @@ describe("CardLayoutEditor — section switches", () => {
     await user.click(within(sectionRoot("Lifecycle")).getByRole("checkbox", { name: "Hidden from card detail" }));
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
     expect(lastPatch().section_config?.lifecycle).toEqual({ hidden: true });
+    // The type's other settings travel with it (#1527).
+    expect(lastPatch().section_config?.__required).toEqual(["description", "subtype"]);
+    expect(lastPatch().section_config?.__dataQuality).toEqual({ description: 2 });
   });
 
   it("a hidden section disables its collapse switch and can be shown again", async () => {
@@ -656,9 +674,14 @@ describe("CardLayoutEditor — expand and collapse", () => {
     expect(within(details).getByRole("button", { name: "expand_less" })).toBeInTheDocument();
   });
 
-  it("built-in sections other than Description cannot expand, and a hidden one loses its body", () => {
-    const { rerenderWith } = setup();
-    expect(within(sectionRoot("Lifecycle")).queryByRole("button", { name: /expand_/ })).not.toBeInTheDocument();
+  it("built-in sections other than Description and Lifecycle cannot expand, and a hidden one loses its body", async () => {
+    const { user, rerenderWith } = setup();
+    expect(within(sectionRoot("Tags")).queryByRole("button", { name: /expand_/ })).not.toBeInTheDocument();
+    // Lifecycle starts expanded on its built-in attribute row and folds away.
+    const lifecycle = sectionRoot("Lifecycle");
+    expect(within(lifecycle).getByTestId("builtin-attribute-lifecycle")).toBeInTheDocument();
+    await user.click(within(lifecycle).getByRole("button", { name: "expand_less" }));
+    expect(within(lifecycle).queryByTestId("builtin-attribute-lifecycle")).not.toBeInTheDocument();
     rerenderWith({
       ...TYPE,
       section_config: { ...SAVED_CONFIG, "custom:0": { hidden: true } },
@@ -687,6 +710,7 @@ describe("CardLayoutEditor — add and delete sections", () => {
       "Risks",
     ]);
     expect(body.fields_schema?.[3]).toEqual({ section: "Risks", fields: [] });
+    expect(body.expected_fields).toEqual({ fields_schema: TYPE.fields_schema, section_config: SAVED_CONFIG });
     expect(body.section_config?.__order).toEqual([
       "description",
       "eol",
@@ -1261,6 +1285,28 @@ describe("CardLayoutEditor — failed save", () => {
   // rejection, the switch snapped back on the next refresh and nothing told
   // the admin the setting had not saved. Every save now goes through
   // `patchLayout`, which surfaces the alert and skips the refresh.
+  it("offers a reload for a stale layout without retrying its section config", async () => {
+    mockApi.fail("patch", PATCH_PATH, 409, "field_changed: section_config");
+    const { user, onRefresh } = setup();
+    await user.click(within(sectionRoot("Description")).getByRole("checkbox", { name: "Collapsed by default" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("A saved value has changed");
+    expect(lastPatch().expected_fields).toEqual({ section_config: SAVED_CONFIG });
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a reload if the schema changed while adding a section", async () => {
+    mockApi.fail("patch", PATCH_PATH, 409, "field_changed: fields_schema");
+    const { user, onRefresh } = setup();
+    await user.click(screen.getByRole("button", { name: /Add Section/ }));
+    await user.type(screen.getByPlaceholderText("Section name"), "Risks{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("A saved value has changed");
+    expect(lastPatch().expected_fields).toEqual({ fields_schema: TYPE.fields_schema, section_config: SAVED_CONFIG });
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+  });
+
   it("surfaces a failed save instead of swallowing it", async () => {
     mockApi.fail("patch", PATCH_PATH, 500);
     const { user, onRefresh } = setup();
@@ -1467,5 +1513,128 @@ describe("built-in timeline fields", () => {
     await user.click(within(fieldRoot("Note")).getByRole("button", { name: "delete" }));
     expect(promptDeleteField).toHaveBeenCalledWith(1, 2);
     expect(promptDeleteSection).not.toHaveBeenCalled();
+  });
+});
+
+/* ------------------------------------------------------------------------- */
+/*  Built-in attribute rows (#1527)                                           */
+/* ------------------------------------------------------------------------- */
+
+describe("CardLayoutEditor — built-in attribute rows", () => {
+  const row = (attribute: string) => screen.getByTestId(`builtin-attribute-${attribute}`);
+  /** The required dot is the only element before a row's label. */
+  const dotOf = (el: HTMLElement, label: string) =>
+    within(el).getByText(label, { selector: "p" }).previousElementSibling;
+  const withRequired = (required: string[], extra: Record<string, unknown> = {}): CardType => ({
+    ...TYPE,
+    section_config: { ...SAVED_CONFIG, __required: required, ...extra } as unknown as CardType["section_config"],
+  });
+
+  it("puts Description in the Description section, after Name, with the required dot and a text chip", () => {
+    setup();
+    const description = sectionRoot("Description");
+    const descRow = within(description).getByTestId("builtin-attribute-description");
+    expect(dotOf(descRow, "Description")).toHaveStyle({ backgroundColor: brand.primary });
+    expect(within(descRow).getByText("text")).toBeInTheDocument();
+    // Name, then Description, then the section's own fields.
+    const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(within(description).getByText("Name"), descRow)).toBe(true);
+    expect(follows(descRow, within(description).getByText("Alias"))).toBe(true);
+  });
+
+  it("puts Lifecycle in the Lifecycle section with a date chip, dotted only when the type requires it", () => {
+    const { rerenderWith } = setup();
+    const lifeRow = within(sectionRoot("Lifecycle")).getByTestId("builtin-attribute-lifecycle");
+    expect(within(lifeRow).getByText("date")).toBeInTheDocument();
+    expect(dotOf(lifeRow, "Lifecycle")).toBeNull();
+    rerenderWith(withRequired(["lifecycle"]));
+    expect(dotOf(row("lifecycle"), "Lifecycle")).toHaveStyle({ backgroundColor: brand.primary });
+    expect(dotOf(row("description"), "Description")).toBeNull();
+  });
+
+  it("opens the drawer's dialog from each row's named edit button", async () => {
+    const { user, openEditBuiltin } = setup();
+    await user.click(screen.getByRole("button", { name: "Edit built-in attribute Description" }));
+    expect(openEditBuiltin).toHaveBeenLastCalledWith("description");
+    await user.click(screen.getByRole("button", { name: "Edit built-in attribute Lifecycle" }));
+    expect(openEditBuiltin).toHaveBeenLastCalledWith("lifecycle");
+    expect(openEditBuiltin).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the edit button when it has keyboard focus, not only on hover", () => {
+    setup();
+    const edit = screen.getByRole("button", { name: "Edit built-in attribute Lifecycle" });
+    const actions = edit.closest(".field-actions") as HTMLElement;
+    expect(actions).toHaveStyle({ opacity: "0" });
+    // The row reveals its actions on hover and while focus is inside it.
+    const rule = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .map((r) => r.cssText)
+      .find((text) => text.includes(":focus-within .field-actions"));
+    expect(rule).toMatch(/opacity:\s*1/);
+  });
+
+  it("keeps a hidden section's attribute row reachable, without the section's other fields", async () => {
+    const { user, openEditBuiltin } = setup({
+      cardType: withRequired(["description", "lifecycle"], {
+        description: { hidden: true },
+        lifecycle: { hidden: true },
+      }),
+    });
+    const description = sectionRoot("Description");
+    expect(within(description).getByTestId("builtin-attribute-description")).toBeInTheDocument();
+    expect(within(description).queryByText("Alias")).not.toBeInTheDocument();
+    expect(within(description).queryByText("Name")).not.toBeInTheDocument();
+    expect(within(sectionRoot("Lifecycle")).getByTestId("builtin-attribute-lifecycle")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit built-in attribute Lifecycle" }));
+    expect(openEditBuiltin).toHaveBeenCalledWith("lifecycle");
+  });
+
+  it("shows Name as a required text row, first in the Description section", () => {
+    setup();
+    const description = sectionRoot("Description");
+    const name = within(description).getByText("Name", { selector: "p" });
+    expect(name.previousElementSibling).toHaveStyle({ backgroundColor: brand.primary });
+    const nameRow = name.parentElement as HTMLElement;
+    expect(within(nameRow).getByText("text")).toBeInTheDocument();
+  });
+
+  it("folds the Description section away through its own chevron, like Lifecycle", async () => {
+    const { user } = setup();
+    const description = sectionRoot("Description");
+    expect(within(description).getByTestId("builtin-attribute-description")).toBeInTheDocument();
+    await user.click(within(description).getByRole("button", { name: "expand_less" }));
+    expect(within(description).queryByTestId("builtin-attribute-description")).not.toBeInTheDocument();
+    expect(within(description).queryByText("Name")).not.toBeInTheDocument();
+    await user.click(within(description).getByRole("button", { name: "expand_more" }));
+    expect(within(description).getByTestId("builtin-attribute-description")).toBeInTheDocument();
+  });
+
+  it("puts only the Lifecycle row in a hidden Lifecycle section, never the Description row", () => {
+    setup({ cardType: withRequired(["description", "lifecycle"], { lifecycle: { hidden: true } }) });
+    const lifecycle = sectionRoot("Lifecycle");
+    expect(within(lifecycle).getByTestId("builtin-attribute-lifecycle")).toBeInTheDocument();
+    expect(within(lifecycle).queryByTestId("builtin-attribute-description")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("builtin-attribute-description")).toHaveLength(1);
+  });
+
+  it("offers no edit button when the drawer passes no handler", () => {
+    setup({ openEditBuiltin: false });
+    expect(within(row("description")).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(row("lifecycle")).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("locks the edit buttons while a layout save is in flight", async () => {
+    let release: (v: unknown) => void = () => {};
+    mockApi.on("patch", PATCH_PATH, () => new Promise((resolve) => (release = resolve)));
+    const { user, onRefresh } = setup();
+    const edit = () => screen.getByRole("button", { name: "Edit built-in attribute Description" });
+    expect(edit()).toBeEnabled();
+    await user.click(within(sectionRoot("Tags")).getByRole("checkbox", { name: "Hidden from card detail" }));
+    await waitFor(() => expect(edit()).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Edit built-in attribute Lifecycle" })).toBeDisabled();
+    release(TYPE);
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    await waitFor(() => expect(edit()).toBeEnabled());
   });
 });

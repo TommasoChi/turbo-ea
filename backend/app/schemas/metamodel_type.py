@@ -81,6 +81,7 @@ class SubtypeEdit(_MappingFields):
 
 
 class _MetamodelTypeRequest(VersionInput, _MappingFields):
+    section_config: dict[str, JsonValue] = Field(default_factory=dict)
     approval_requires_fields: StrictBool = False
     approval_min_data_quality: Annotated[int, Field(strict=True, ge=1, le=100)] | None = None
 

@@ -22,6 +22,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.extensions.bundle import is_community_key, is_local_key
 from app.services.extensions.license import (
     LicenseDocument,
     LicenseError,
@@ -167,13 +168,29 @@ class ExtensionRegistry:
     def license_problem(self) -> str | None:
         return self._license_problem
 
-    def entitlement(self, key: str, now: datetime | None = None) -> EntitlementStatus:
+    def entitlement(
+        self, key: str, now: datetime | None = None, *, incoming_free: bool | None = None
+    ) -> EntitlementStatus:
+        # A self-built (``local-*``) extension never needs a license: the vendor
+        # issues none for it, and the key prefix is anchored to provenance —
+        # ``bundle.check_origin`` lets only a bundle signed with an operator key
+        # from EXTENSION_LOCAL_PUBLIC_KEYS carry it, at install and at every
+        # boot, and refuses it on a vendor-signed one. Keyed on the prefix, not
+        # on a registered row, so apply_install sees it before the row exists.
+        # A community pack (``community-*``) is the same case: free, and the
+        # prefix is held to the community key by the same check.
+        if is_local_key(key) or is_community_key(key):
+            return EntitlementStatus(state="free")
         # Free extensions require no license: the manifest's ``free`` flag rides
         # inside the Ed25519-signed bundle, so this is anchored to verified
         # provenance, not spoofable config. Checked before the license path so a
         # free extension is usable even on an instance with no license at all.
         info = self._extensions.get(key)
-        if info is not None and (info.manifest or {}).get("free") is True:
+        # At upgrade time the incoming signature, not the previously installed
+        # version, determines whether this version requires a licence.
+        if incoming_free is None:
+            incoming_free = info is not None and (info.manifest or {}).get("free") is True
+        if incoming_free:
             return EntitlementStatus(state="free")
         if self._license is None:
             return EntitlementStatus(state="unlicensed")

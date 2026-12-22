@@ -107,7 +107,7 @@ IDs sind **global eindeutig, schreibgeschützt und werden nie wiederverwendet od
 
 </div>
 
-Der **Datenqualitätswert** einer Karte ist ein gewichtetes Maß für ihre Vollständigkeit. Jeder beitragende Faktor – jedes Feld sowie fünf integrierte Faktoren – wird an einer Stelle verwaltet: im **Datenqualität**-Tab des Kartentyp-Editors. (Der Editor ist in Registerkarten unterteilt – Allgemein, Beziehungen, Stakeholder-Rollen und Datenqualität – Übersetzungen sind über das Symbol in der Kopfzeile verfügbar.)
+Der **Datenqualitätswert** einer Karte ist ein gewichtetes Maß für ihre Vollständigkeit. Jeder beitragende Faktor – jedes Feld sowie sechs integrierte Faktoren – wird an einer Stelle verwaltet: im **Datenqualität**-Tab des Kartentyp-Editors. (Der Editor ist in Registerkarten unterteilt – Allgemein, Beziehungen, Stakeholder-Rollen und Datenqualität – Übersetzungen sind über das Symbol in der Kopfzeile verfügbar.)
 
 **Pflichtfelder haben Vorrang vor der Bewertung.** Solange ein Pflichtfeld einer Karte leer ist, bleibt ihr Wert unabhängig von den Gewichtungen bei **0** — die gewichtete Berechnung greift erst, wenn alle Pflichtfelder ausgefüllt sind (boolesche und schreibgeschützte Felder sind ausgenommen; siehe die Einstellung **Pflichtfeld** oben).
 
@@ -120,7 +120,7 @@ Die Wichtigkeit jedes Faktors wird mit einem einfachen Schieberegler über vier 
 - **Wichtig (2)** – zählt doppelt.
 - **Kritisch (3)** – zählt dreifach.
 
-Der Bereich zeigt die fünf **integrierten Faktoren** **Beschreibung**, **Lebenszyklus**, **Pflichtbeziehungen**, **Pflicht-Tags** und **Stakeholder-Rollen**, gefolgt von den nach Abschnitt gruppierten Feldern. Jeder Faktor hat einen Regler. Setzen Sie beispielsweise **Lebenszyklus** auf *Ignorieren*, wenn Karten dieses Typs keine Daten benötigen.
+Der Bereich zeigt die sechs **integrierten Faktoren** **Subtyp**, **Beschreibung**, **Lebenszyklus**, **Pflichtbeziehungen**, **Pflicht-Tags** und **Stakeholder-Rollen**, gefolgt von den nach Abschnitt gruppierten Feldern. Jeder Faktor hat einen Regler. Setzen Sie beispielsweise **Lebenszyklus** auf *Ignorieren*, wenn Karten dieses Typs keine Daten benötigen.
 
 Der Faktor **Stakeholder-Rollen** erhält sein Gewicht, wenn jede erforderliche Rolle eine direkt zugewiesene Person mit aktivem, nicht abgelaufenem Konto hat. Die Kartenübersicht nennt fehlende Rollen; sie beeinflussen nur das Gewicht dieses Faktors. Ohne erforderliche Rollen genügt eine Zuweisung zu einer Rolle, die **Für die Datenqualität zählt**.
 
@@ -131,6 +131,8 @@ Benutzer sehen das Ergebnis Faktor für Faktor direkt auf der Karte: Fährt man 
 Das Ändern einer Wichtigkeit bewertet sofort jede vorhandene Karte dieses Typs neu. Neue Felder sind standardmäßig *Normal* und zählen somit zur Bewertung, sobald Sie sie hinzufügen.
 
 #### Genehmigungsanforderungen { #approval-requirements }
+
+Alle anwendbaren Pflichtattribute müssen ausgefüllt sein. Jede Pflichtrolle braucht eine direkt zugewiesene aktive Person mit gültigem Zugriff. Fehlende Angaben kosten nur ihr Gewicht, verhindern aber auch bei 100 % die Freigabe. Ergänzen Sie die im Freigabemenü genannten Angaben und versuchen Sie es erneut.
 
 Freigebende benötigen die Berechtigung auf der Karte. Eine geplante Pflichtbeziehung zählt; eine beendete nur, wenn die Karte selbst ihr End of Life erreicht hat. Eine Karte kann immer erst genehmigt werden, wenn ihre **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** vorhanden sind. Zwei weitere Regeln lassen sich je Kartentyp einschalten, im Block **Genehmigungsanforderungen** oben auf dem Tab **Datenqualität** des Kartentyp-Editors. Beide sind **standardmäßig ausgeschaltet**. Jede Änderung wird sofort gespeichert – ein Schalter, sobald Sie ihn umlegen, der Mindestscore, sobald Sie das Feld verlassen oder die Eingabetaste drücken –, sodass es keine Schaltfläche **Speichern** zu drücken gibt.
 
@@ -147,6 +149,10 @@ Die Regeln gelten **nur im Moment der Genehmigung einer Karte**:
 
 !!! warning "Machen Sie kein Feld zum Pflichtfeld, das niemand von Hand ausfüllen kann"
     Ein Feld, das nicht schreibgeschützt ist, aber nur von einer installierten Erweiterung oder vom PPM-Modul gesetzt wird, kann auf der Karte nicht ausgefüllt werden. Ist ein solches Feld als **Pflichtfeld** markiert, während **Pflichtfelder müssen ausgefüllt sein** eingeschaltet ist, können Karten, deren Feld noch leer ist, erst genehmigt werden, wenn die Erweiterung oder PPM es füllt. Lassen Sie solche Felder optional.
+
+#### Erforderliche Standardattribute { #required-built-in-attributes }
+
+Über die Bearbeitungsfunktion neben Beschreibung, Lebenszyklus oder Subtyp legen Sie jede Pflicht einzeln fest. Erforderlich sind Text, mindestens ein Datum bzw. ein gültiger Subtyp. Bei ausgeblendetem Abschnitt oder fehlender Subtypauswahl ruht die jeweilige Pflicht. Der Subtyp hat anfangs Gewicht null.
 
 #### Subtypen (Unter-Vorlagen)
 
@@ -174,6 +180,8 @@ Eine am Kartentyp als Pflicht markierte Beziehung gilt für jede Karte dieses Ty
 Definieren Sie benutzerdefinierte Rollen für diesen Typ (z.B. «Anwendungseigner», «Technischer Eigner»). Jede Rolle hat **kartenebene Berechtigungen**, die beim Zugriff auf eine Karte mit der anwendungsweiten Rolle des Benutzers kombiniert werden. Siehe [Benutzer & Rollen](users.md) für mehr zum Berechtigungsmodell.
 
 Aktivieren Sie **Erforderlich** in der Rollenzeile, damit beim Erstellen eine Person ausgewählt wird. Das Upgrade aktiviert die Vorgaben für Initiative, Application, IT Component, Provider, Organization und Business Process. Bestehende Zuweisungen bleiben erhalten. Sie können die Einstellungen danach ändern.
+
+<span id="required-stakeholder-roles"></span>
 
 ##### Pflichtrollen
 

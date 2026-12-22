@@ -107,7 +107,7 @@ Gli ID sono **univoci a livello globale, di sola lettura e non vengono mai riuti
 
 </div>
 
-Il punteggio di **qualità dei dati** di una card misura in modo ponderato quanto è completa. Ogni fattore che contribuisce — ogni campo e cinque fattori integrati — è gestito in un unico posto: la scheda **Qualità dei dati** dell'editor del tipo di card. (L'editor è organizzato in schede – Generale, Relazioni, Ruoli degli stakeholder e Qualità dei dati – le traduzioni sono disponibili dall'icona nell'intestazione.)
+Il punteggio di **qualità dei dati** di una card misura in modo ponderato quanto è completa. Ogni fattore che contribuisce — ogni campo e sei fattori integrati — è gestito in un unico posto: la scheda **Qualità dei dati** dell'editor del tipo di card. (L'editor è organizzato in schede – Generale, Relazioni, Ruoli degli stakeholder e Qualità dei dati – le traduzioni sono disponibili dall'icona nell'intestazione.)
 
 **I campi obbligatori prevalgono sul punteggio.** Finché un campo obbligatorio di una card resta vuoto, il suo punteggio rimane a **0** indipendentemente dai pesi — il calcolo ponderato si applica solo quando tutti i campi obbligatori sono compilati (i campi booleani e in sola lettura sono esenti; vedi l'impostazione **Obbligatorio** sopra).
 
@@ -120,7 +120,7 @@ L'importanza di ciascun fattore si imposta con un semplice cursore a quattro liv
 - **Importante (2)** — conta il doppio.
 - **Critico (3)** — conta il triplo.
 
-Il pannello elenca i cinque **fattori integrati** — **Descrizione**, **Ciclo di vita**, **Relazioni obbligatorie**, **Tag obbligatori** e **Ruoli stakeholder** — seguiti dai campi raggruppati per sezione. Ogni fattore ha lo stesso cursore. Ad esempio, imposta **Ciclo di vita** su *Ignora* per un tipo le cui schede non hanno date.
+Il pannello elenca i sei **fattori integrati** — **Sottotipo**, **Descrizione**, **Ciclo di vita**, **Relazioni obbligatorie**, **Tag obbligatori** e **Ruoli stakeholder** — seguiti dai campi raggruppati per sezione. Ogni fattore ha lo stesso cursore. Ad esempio, imposta **Ciclo di vita** su *Ignora* per un tipo le cui schede non hanno date.
 
 Il fattore **Ruoli stakeholder** ottiene il suo peso quando ogni ruolo obbligatorio ha un titolare assegnato direttamente, con account attivo e non scaduto. Il dettaglio della scheda elenca i ruoli mancanti, che incidono solo sul peso di questo fattore. Senza ruoli obbligatori basta un'assegnazione a un ruolo che **Conta per la qualità dei dati**.
 
@@ -131,6 +131,8 @@ Gli utenti vedono il risultato fattore per fattore sulla card stessa: passando i
 La modifica di qualsiasi importanza ricalcola immediatamente il punteggio di ogni card esistente di quel tipo. I nuovi campi sono *Normale* per impostazione predefinita e quindi contano per il punteggio non appena li aggiungi.
 
 #### Requisiti di approvazione { #approval-requirements }
+
+Per approvare una card occorre compilare gli attributi integrati obbligatori applicabili e assegnare direttamente a ogni ruolo obbligatorio almeno una persona attiva con accesso valido. Ogni voce mancante incide solo per il suo peso, ma blocca l’approvazione anche al 100%. Il menu di approvazione indica cosa completare prima di riprovare.
 
 Gli approvatori devono avere il permesso sulla scheda. Una relazione obbligatoria pianificata è valida; una terminata lo è solo se la scheda stessa ha raggiunto il suo End of Life. Una card può sempre essere approvata solo quando le sue **relazioni obbligatorie** e i suoi **gruppi di tag obbligatori** sono presenti. Altre due regole possono essere attivate per tipo di card, nel blocco **Requisiti di approvazione** in cima alla scheda **Qualità dei dati** dell'editor del tipo di card. Entrambe sono **disattivate per impostazione predefinita**. Ogni modifica viene salvata non appena viene fatta — un interruttore quando lo si attiva o disattiva, il punteggio minimo quando si esce dal campo o si preme Invio — quindi non c'è alcun pulsante **Salva** da premere.
 
@@ -147,6 +149,10 @@ Le regole si applicano **solo nel momento in cui una card viene approvata**:
 
 !!! warning "Non rendete obbligatorio un campo che nessuno può compilare a mano"
     Un campo che non è di sola lettura ma viene impostato solo da un'estensione installata o dal modulo PPM non può essere compilato dalla card. Se un campo del genere è contrassegnato come **Obbligatorio** mentre **I campi obbligatori devono essere compilati** è attivo, le card in cui quel campo è ancora vuoto non possono essere approvate finché l'estensione o il PPM non lo compila. Lasciate facoltativi questi campi.
+
+#### Attributi integrati obbligatori { #required-built-in-attributes }
+
+Usa il comando di modifica accanto a Descrizione, Ciclo di vita o Sottotipo per renderli obbligatori singolarmente. Servono rispettivamente un testo non vuoto, almeno una data o un sottotipo ancora definito. Nascondere la sezione o rimuovere l’ultimo sottotipo sospende il relativo obbligo. Il peso iniziale del sottotipo è zero.
 
 #### Sottotipi (Sotto-modelli)
 
@@ -180,6 +186,8 @@ Un tipo che create inizia con due ruoli, **Responsabile** e **Osservatore**, con
 Usate le frecce **su** e **giù** di un ruolo per cambiarne la posizione nell'elenco. La scheda **Stakeholder** di una scheda e il selettore dei ruoli mostrano i ruoli in questo ordine. I ruoli che non contano per la qualità dei dati (vedere **Conta per la qualità dei dati** più sotto) vengono sempre per ultimi su una scheda, sotto **Seguono questa scheda**, così chi si limita a seguire una scheda non viene mai scambiato per un suo responsabile.
 
 Ogni ruolo ha una **chiave** (l'identificatore memorizzato sulle schede, usato dalle colonne di importazione/esportazione `stakeholder:<chiave_ruolo>`) e un'**etichetta** (ciò che vedono gli utenti). La chiave segue la stessa convenzione di ogni altra chiave del metamodello: solo lettere e cifre, con iniziale alfabetica, da 3 a 50 caratteri, per convenzione in camelCase come `businessArchitect`. Viene compilata automaticamente dall'etichetta, quindi raramente dovrai digitarla.
+
+<span id="required-stakeholder-roles"></span>
 
 ##### Ruoli obbligatori
 

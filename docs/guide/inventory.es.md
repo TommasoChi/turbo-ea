@@ -151,6 +151,8 @@ El control de valor se adapta al tipo de campo: un campo de selección múltiple
 
 Al establecer el estado en **Aprobado** se aplican las mismas comprobaciones que al aprobar una ficha individual (véase [Qué puede bloquear la aprobación](card-details.md#what-can-block-approval)). Solo se aprueban las fichas que puede aprobar y que cumplen los requisitos. Para cada una de las demás, el diálogo permanece abierto e indica el bloqueo: relaciones o grupos de etiquetas ausentes, campos obligatorios vacíos o calidad de datos inferior al mínimo del tipo.
 
+Para aprobar se necesitan los atributos obligatorios aplicables y una persona activa con acceso vigente asignada directamente a cada rol obligatorio. Cada ausencia solo resta su peso, pero bloquea la aprobación incluso al 100 %. Complete lo indicado en el menú de aprobación y vuelva a intentarlo.
+
 ### Reestructurar la jerarquía { #mass-edit-parent }
 
 El campo **Padre** aparece cuando ha filtrado la cuadrícula a un único tipo de tarjeta que admite jerarquía. Una tarjeta tiene exactamente un padre, así que este único campo cubre ambos sentidos de una reestructuración:

@@ -91,6 +91,8 @@ Le menu affiche les actions auxquelles vous avez droit. Remplir les conditions n
 
 #### Ce qui peut bloquer l'approbation { #what-can-block-approval }
 
+L’approbation exige les attributs obligatoires applicables et une personne active affectée directement à chaque rôle obligatoire, avec un accès valide. Chaque manque ne coûte que son poids, mais bloque l’approbation même à 100 %. Complétez les éléments signalés dans le menu d’approbation puis réessayez.
+
 Une fiche ne peut être approuvée que lorsqu'elle est suffisamment complète pour son type de fiche :
 
 - Les **relations obligatoires** et les **groupes de tags obligatoires** doivent toujours être en place. Une relation planifiée satisfait une relation obligatoire ; une relation terminée, seulement sur une fiche qui a elle-même atteint sa Fin de vie (voir [Quand une relation s'applique](#when-a-relation-applies)).
