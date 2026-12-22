@@ -8,6 +8,14 @@
   "detail.sentBy": "Отправлено: {{extension}}",
   "detail.openCard": "Открыть карточку",
   "detail.open": "Открыть",
+  "detail.cards_one": "{{count}} карточка",
+  "detail.cards_few": "{{count}} карточки",
+  "detail.cards_many": "{{count}} карточек",
+  "detail.cards_other": "{{count}} карточки",
+  "detail.moreCards_one": "+{{count}} ещё",
+  "detail.moreCards_few": "+{{count}} ещё",
+  "detail.moreCards_many": "+{{count}} ещё",
+  "detail.moreCards_other": "+{{count}} ещё",
   "releaseNotes.title": "Доступна версия {{app}} {{version}}",
   "releaseNotes.titleFallback": "Заметки о выпуске",
   "releaseNotes.running": "У вас установлена версия {{version}}",
@@ -56,5 +64,6 @@
   "preferences.extensionAvailable": "Доступно новое расширение",
   "preferences.extensionUpdateAvailable": "Доступно обновление расширения",
   "preferences.extensionUpdated": "Расширение обновлено",
-  "preferences.extensionNotice": "Уведомление расширения"
+  "preferences.extensionNotice": "Уведомление расширения",
+  "preferences.automationNotice": "Уведомление об автоматизации"
 }

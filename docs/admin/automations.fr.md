@@ -107,11 +107,27 @@ Les actions s'exécutent dans l'ordre affiché ; utilisez les flèches pour les 
 | **Créer un risque** | Crée un risque dans le registre des risques, lié à la fiche |
 | **Mettre à jour un risque** | Modifie le risque que cette règle a créé auparavant pour la même fiche |
 | **Rédiger une décision** | Crée une décision d'architecture à l'état de brouillon. Une règle ne signe jamais une décision |
+| **Notifier des personnes** | Envoie une notification aux personnes de votre choix (voir [Notifier des personnes](#notifier-des-personnes)) |
 | **Arrêter** | Met fin à la règle ici pour cette fiche |
 
 Les textes, comme le titre d'une tâche, peuvent contenir des marqueurs tels que `{{card.name}}`, remplacés par les valeurs de la fiche lorsque la règle agit. Un marqueur correspondant à un champ de coût reste vide, car le texte peut être lu par des personnes qui ne sont pas autorisées à voir les coûts.
 
 Lorsqu'une action a besoin d'une personne, vous pouvez désigner un utilisateur ou viser quelqu'un que la fiche connaît déjà : le créateur de la fiche, la dernière personne qui l'a modifiée, ou les détenteurs d'un rôle de partie prenante. Si personne ne correspond, la **personne de repli** définie dans les paramètres prend sa place.
+
+### Notifier des personnes
+
+**Notifier des personnes** prend un ou plusieurs destinataires, un titre et un message. Un destinataire peut être un utilisateur que vous désignez ou une personne déjà liée à la fiche, comme les titulaires d’un rôle de partie prenante.
+
+![Automatisations : l’action Notifier des personnes](../assets/img/en/128_admin_automations_notify.png)
+
+Une règle ne submerge pas les personnes :
+
+- Lorsqu’une règle agit sur de nombreuses fiches à la fois (une planification, la vérification nocturne, **Exécuter maintenant**), chaque personne reçoit **une** notification qui liste les fiches.
+- Lorsqu’une règle réagit aux modifications au fil de l’eau, la première notification part immédiatement. Ce qui suit dans les minutes suivantes est retenu puis envoyé ensemble, sous la forme d’une seule **synthèse**. La durée se règle avec le paramètre **Regrouper les notifications pendant**. Un import qui modifie 300 fiches envoie donc une notification d’abord, puis une synthèse par période, jamais 300.
+
+Une synthèse ouvre ses détails dans l’application : la règle et une puce par fiche. Elle utilise le **titre de la synthèse** de l’action ; ce titre peut contenir `{{rule.name}}`, `{{count}}` et `{{cards}}`.
+
+Une personne n’est informée que des fiches qu’elle peut lire : une fiche qu’elle ne peut pas lire est exclue de la synthèse, et une notification ne concernant que de telles fiches n’est pas envoyée. Une notification ne nomme jamais une autre fiche, c’est pourquoi les espaces réservés aux deux extrémités d’une relation ne sont pas proposés ici. Chaque personne décide, dans ses [préférences de notification](../guide/notifications.md#preferences-de-notification), si l’**Avis d’automatisation** atteint la cloche, sa boîte de réception ou aucune des deux ; l’e-mail est désactivé par défaut.
 
 ### Autres options
 
@@ -119,11 +135,19 @@ Lorsqu'une action a besoin d'une personne, vous pouvez désigner un utilisateur 
 - **Revérifier chaque nuit** — pour les règles qui démarrent à la création ou à la mise à jour d'une fiche : chaque nuit à 03:00 UTC, la règle vérifie aussi toutes les fiches du type. Utilisez-la pour les conditions qui deviennent vraies avec le temps et non par une modification, comme *fin de vie dans moins de 90 jours*.
 - **Description** — une note pour vos collègues sur la raison d'être de la règle.
 
+## Modèles
+
+L’onglet **Modèles** propose des règles prêtes à l’emploi, regroupées par objectif : gouvernance, cycle de vie, qualité des données et livraison. **Utiliser ce modèle** crée la règle, en pause, et l’ouvre dans l’éditeur pour que vous puissiez l’ajuster avant de l’activer. Les textes de ses tâches, risques et notifications sont rédigés dans votre langue.
+
+![Automatisations : la page Modèles](../assets/img/en/127_admin_automations_templates.png)
+
+Un modèle que cet espace de travail ne peut pas exécuter indique ce qui manque, par exemple un type de fiche, un champ ou un rôle de partie prenante supprimé.
+
 ## Test
 
 Le **Test** montre ce que la règle *ferait*, sans rien écrire : d'abord les totaux (*mettrait à jour 3 fiches, créerait 2 risques*), puis fiche par fiche. Vous pouvez tester une règle avant de l'enregistrer.
 
-Un test lancé par vous ne couvre que les fiches que vous pouvez lire.
+Un test lancé par vous ne couvre que les fiches que vous pouvez lire. Il n’envoie aucune notification et ne retarde ni une exécution planifiée ni **Exécuter maintenant** de la même règle.
 
 ## Activer une règle
 
@@ -147,7 +171,11 @@ L'onglet **Activité** liste ce que les règles ont fait : quand, quelle règle,
 
 ![Automatisations : la page Activité](../assets/img/fr/126_admin_automatisations_activite.png)
 
-Vous ne voyez que les exécutions sur les fiches que vous pouvez lire. Une exécution échouée indique la raison, et sa règle apparaît sous **Requiert votre attention** dans la liste des règles.
+Vous ne voyez que les exécutions sur les fiches que vous pouvez lire. Une exécution échouée indique la raison, et sa règle apparaît sous **Requiert votre attention** dans la liste des règles. Une synthèse apparaît sur une ligne à part (*Synthèse envoyée à 3 personnes pour 12 fiches*) ; elle est affichée aux personnes qui peuvent lire chaque fiche.
+
+L’activité conserve les 90 derniers jours. Les lignes plus anciennes sont supprimées ; les modifications elles-mêmes restent dans l’**historique** de chaque fiche.
+
+Une fiche sur laquelle des règles ont agi affiche une puce dans son en-tête, par exemple **3 exécutions d’automatisation**, colorée selon le dernier résultat. Elle ouvre l’activité filtrée sur cette fiche.
 
 ### Annuler ce qu'une règle a fait
 
@@ -186,6 +214,7 @@ L'onglet **Paramètres** (nécessite `automations.manage`) :
 |-----------|---------------|------------|
 | **Personne de repli** | Qui reçoit une tâche, un rôle ou la responsabilité d'un risque lorsque la règle ne désigne personne | Aucune |
 | **Fiches par analyse planifiée** | Une exécution planifiée lit au plus ce nombre de fiches d'un type avant de s'arrêter (100 à 20 000) | 2 000 |
+| **Regrouper les notifications pendant (minutes)** | Minutes pendant lesquelles les notifications suivantes d’une même règle, adressées à la même personne, sont retenues et envoyées en une seule synthèse (0 à 1 440). Avec 0, chacune est envoyée immédiatement | 15 |
 
 Les paramètres appartiennent à cette instance : un [transfert d'espace de travail](workspace-transfer.md) ne les transporte pas.
 

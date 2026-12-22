@@ -28,6 +28,7 @@ Haga clic en cualquier notificación para navegar directamente a la ficha o docu
 | **Comentarios en decisiones y SoAW** | Alguien comenta en la discusión de una decisión o SoAW que usted redactó, que se le pidió firmar, del que es responsable de la decisión o participante, o que ya comentó antes |
 | **Menciones en discusiones** | Alguien le menciona con **@** en un comentario sobre una decisión o SoAW que puede abrir |
 | **Solicitud de encuesta** | Se envía una encuesta que requiere su respuesta |
+| **Aviso de automatización** | Se configuró una [regla de automatización](../admin/automations.md#notificar-a-personas) para informarle sobre una ficha |
 
 **Estado de aprobación cambiado** también cubre el caso automático. Una ficha
 aprobada pasa a **Rota** en cuanto alguien la edita, o cuando archivar su ficha
@@ -35,6 +36,8 @@ principal la desplaza en la jerarquía: se le notifica en ambos casos y el cambi
 queda registrado en la pestaña **Historial** de la ficha. Cuando una sola acción
 rompe varias de sus fichas a la vez, como una edición masiva, recibe un único
 resumen en lugar de una notificación por ficha.
+
+Un **Aviso de automatización** sobre varias fichas llega como un único resumen. Haga clic para abrir sus detalles: la regla y las fichas, cada una como una etiqueta que puede abrir. Solo enumera fichas que puede leer.
 
 Las dos notificaciones de discusión no incluyen el texto del comentario: haga
 clic en una para abrir el documento con su discusión en ese hilo. Nunca se le

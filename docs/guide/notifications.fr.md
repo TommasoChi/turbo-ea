@@ -28,6 +28,7 @@ Cliquez sur n'importe quelle notification pour naviguer directement vers la fich
 | **Commentaires sur les décisions et les SoAW** | Quelqu'un commente dans la discussion d'une décision ou d'un SoAW que vous avez rédigé, que l'on vous a demandé de signer, dont vous êtes décideur ou participant, ou que vous avez déjà commenté |
 | **Mentions dans les discussions** | Quelqu'un vous mentionne avec **@** dans un commentaire sur une décision ou un SoAW que vous pouvez ouvrir |
 | **Demande d'enquête** | Une enquête vous est envoyée et nécessite votre réponse |
+| **Avis d’automatisation** | Une [règle d’automatisation](../admin/automations.md#notifier-des-personnes) a été configurée pour vous informer au sujet d’une fiche |
 
 **Statut d'approbation modifié** couvre également le cas automatique. Une fiche
 approuvée passe à **Cassé** dès que quelqu'un la modifie, ou lorsque l'archivage
@@ -36,6 +37,8 @@ cas, et le changement est consigné dans l'onglet **Historique** de la fiche.
 Lorsqu'une seule action casse plusieurs de vos fiches à la fois, comme une
 modification en masse, vous recevez un récapitulatif unique plutôt qu'une
 notification par fiche.
+
+Un **Avis d’automatisation** concernant plusieurs fiches arrive sous forme d’une seule synthèse. Cliquez dessus pour ouvrir ses détails : la règle et les fiches, chacune sous forme de puce que vous pouvez ouvrir. Il ne liste que les fiches que vous pouvez lire.
 
 Les deux notifications de discussion ne contiennent aucun texte de commentaire :
 cliquez sur l'une d'elles pour ouvrir le document avec sa discussion sur ce fil.

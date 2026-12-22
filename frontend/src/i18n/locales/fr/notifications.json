@@ -8,6 +8,10 @@
   "detail.sentBy": "Envoyé par {{extension}}",
   "detail.openCard": "Ouvrir la fiche",
   "detail.open": "Ouvrir",
+  "detail.cards_one": "{{count}} fiche",
+  "detail.cards_other": "{{count}} fiches",
+  "detail.moreCards_one": "+{{count}} de plus",
+  "detail.moreCards_other": "+{{count}} de plus",
   "releaseNotes.title": "{{app}} {{version}} est disponible",
   "releaseNotes.titleFallback": "Notes de version",
   "releaseNotes.running": "Vous utilisez la version {{version}}",
@@ -56,5 +60,6 @@
   "preferences.extensionAvailable": "Nouvelle extension disponible",
   "preferences.extensionUpdateAvailable": "Mise à jour d'extension disponible",
   "preferences.extensionUpdated": "Extension mise à jour",
-  "preferences.extensionNotice": "Avis d’une extension"
+  "preferences.extensionNotice": "Avis d’une extension",
+  "preferences.automationNotice": "Avis d’automatisation"
 }

@@ -3733,6 +3733,13 @@ export const DOC_PAGES: PageDef[] = [
     actions: [{ type: "wait", ms: 600 }],
     filenames: {
       en: "127_admin_automations_templates",
+      de: "127_admin_automatisierungen_vorlagen",
+      fr: "127_admin_automatisations_modeles",
+      es: "127_admin_automatizaciones_plantillas",
+      it: "127_admin_automazioni_modelli",
+      pt: "127_admin_automatizacoes_modelos",
+      zh: "127_admin_zidonghua_moban",
+      ru: "127_admin_avtomatizacii_shablony",
     },
   },
   {
@@ -3753,6 +3760,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "128_admin_automations_notify",
+      de: "128_admin_automatisierungen_benachrichtigen",
+      fr: "128_admin_automatisations_notifier",
+      es: "128_admin_automatizaciones_notificar",
+      it: "128_admin_automazioni_notifica",
+      pt: "128_admin_automatizacoes_notificar",
+      zh: "128_admin_zidonghua_tongzhi",
+      ru: "128_admin_avtomatizacii_uvedomlenie",
     },
   },
 

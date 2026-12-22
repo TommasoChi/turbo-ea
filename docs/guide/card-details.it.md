@@ -349,7 +349,7 @@ Il percorso di invito richiede il permesso **`users.invite`**, una forma delegat
 
 Una modifica che non proviene dall'interfaccia web riporta un chip accanto al nome della persona: **MCP** quando un assistente IA l'ha effettuata tramite il [server MCP](../admin/mcp.md) per conto di quella persona, altrimenti **API**, **Estensione** o **Sistema**.
 
-Una modifica fatta da una [regola di automazione](../admin/automations.md) mostra **Automazione: _nome della regola_** come autore, con il chip **Automazione**.
+Una modifica fatta da una [regola di automazione](../admin/automations.md) mostra **Automazione: _nome della regola_** come autore, con il chip **Automazione**. Per le persone che possono vedere le Automazioni, anche l'intestazione della scheda indica quante esecuzioni di automazione hanno interessato la scheda negli ultimi 90 giorni; l'etichetta apre l'elenco.
 
 Una modifica effettuata da un'estensione quando qualcuno la usava — ad esempio premendo un pulsante in una pagina dell'estensione — può essere registrata a nome di quella persona, con il chip **Estensione** accanto. Le modifiche che un'estensione effettua da sola, come una sincronizzazione pianificata, mostrano **Sistema** come autore.
 

@@ -107,11 +107,27 @@ Las acciones se ejecutan en el orden mostrado; use las flechas para reordenarlas
 | **Registrar un riesgo** | Crea un riesgo en el Registro de riesgos, vinculado a la ficha |
 | **Actualizar un riesgo** | Cambia el riesgo que esta regla registró antes para la misma ficha |
 | **Redactar una decisión** | Crea una decisión de arquitectura como borrador. Una regla nunca firma una decisión |
+| **Notificar a personas** | Envía una notificación a las personas que usted elija (vea [Notificar a personas](#notificar-a-personas)) |
 | **Parar** | Termina aquí la regla para esta ficha |
 
 Los textos, como el título de una tarea, pueden contener marcadores como `{{card.name}}`, que se rellenan con los valores de la ficha cuando la regla actúa. Un marcador de un campo de coste queda vacío, porque el texto puede leerlo gente que no tiene permiso para ver costes.
 
 Cuando una acción necesita una persona, puede nombrar a un usuario o apuntar a alguien que la ficha ya conoce: quien creó la ficha, quien la cambió por última vez, o los titulares de un rol de parte interesada. Si resulta que no hay nadie, la **persona de respaldo** de los ajustes ocupa su lugar.
+
+### Notificar a personas
+
+**Notificar a personas** recibe uno o varios destinatarios, un título y un mensaje. Un destinatario puede ser un usuario que usted indique o alguien que la ficha ya conoce, como los titulares de un rol de interesado.
+
+![Automatizaciones: la acción Notificar a personas](../assets/img/en/128_admin_automations_notify.png)
+
+Una regla no inunda a las personas con notificaciones:
+
+- Cuando una regla se ejecuta sobre muchas fichas a la vez (una programación, la comprobación nocturna, **Ejecutar ahora**), cada persona recibe **una** notificación que enumera las fichas.
+- Cuando una regla reacciona a los cambios según se producen, la primera notificación se envía de inmediato. Lo que llegue en los minutos siguientes se retiene y se envía junto como un único **resumen**. El tiempo lo define el ajuste **Agrupar notificaciones durante**. Así, una importación que cambie 300 fichas envía primero una notificación y después un resumen por periodo, nunca 300.
+
+Un resumen abre sus detalles en la aplicación: la regla y una etiqueta por ficha. Se usa el **título del resumen** de la acción; puede contener `{{rule.name}}`, `{{count}}` y `{{cards}}`.
+
+A una persona solo se le informa de las fichas que puede leer: una ficha que no puede leer se omite del resumen, y no se envía una notificación que trate solo de esas fichas. Una notificación nunca nombra otra ficha, por eso aquí no se ofrecen los marcadores de los dos extremos de una relación. Cada persona decide en sus [preferencias de notificación](../guide/notifications.md#preferencias-de-notificaciones) si el **Aviso de automatización** llega a la campana, a su bandeja de entrada o a ninguna de las dos; el correo electrónico está desactivado por defecto.
 
 ### Más opciones
 
@@ -119,11 +135,19 @@ Cuando una acción necesita una persona, puede nombrar a un usuario o apuntar a 
 - **Volver a comprobar cada noche** — para reglas que se inician al crear o actualizar una ficha: cada noche a las 03:00 UTC la regla también revisa todas las fichas del tipo. Úsela para condiciones que se cumplen con el tiempo y no por una edición, como *fin de vida dentro de 90 días*.
 - **Descripción** — una nota para sus compañeros sobre por qué existe la regla.
 
+## Plantillas
+
+La pestaña **Plantillas** ofrece reglas listas para usar, agrupadas por finalidad: gobernanza, ciclo de vida, calidad de los datos y entrega. **Usar esta plantilla** crea la regla, en pausa, y la abre en el editor para que pueda ajustarla antes de activarla. Los textos de sus tareas, riesgos y notificaciones están redactados en su idioma.
+
+![Automatizaciones: la página Plantillas](../assets/img/en/127_admin_automations_templates.png)
+
+Una plantilla que este espacio de trabajo no puede ejecutar indica qué falta, por ejemplo un tipo de ficha, un campo o un rol de interesado que se haya eliminado.
+
 ## Prueba
 
 La **prueba** muestra lo que la regla *haría*, y no escribe nada: primero los totales (*actualizaría 3 fichas, registraría 2 riesgos*), y después ficha por ficha. Puede probar una regla antes de guardarla.
 
-Una prueba que usted inicia solo cubre las fichas que puede leer.
+Una prueba que usted inicia solo cubre las fichas que puede leer. No envía notificaciones y no retrasa una ejecución programada ni **Ejecutar ahora** de la misma regla.
 
 ## Activar una regla
 
@@ -147,7 +171,11 @@ La pestaña **Actividad** lista lo que hicieron las reglas: cuándo, qué regla,
 
 ![Automatizaciones: la página de Actividad](../assets/img/es/126_admin_automatizaciones_actividad.png)
 
-Solo ve las ejecuciones sobre fichas que puede leer. Una ejecución fallida indica por qué, y su regla aparece en **Requiere atención** en la lista de reglas.
+Solo ve las ejecuciones sobre fichas que puede leer. Una ejecución fallida indica por qué, y su regla aparece en **Requiere atención** en la lista de reglas. Un resumen aparece en una fila propia (*Resumen enviado a 3 personas sobre 12 fichas*); se muestra a las personas que pueden leer todas las fichas.
+
+La actividad conserva los últimos 90 días. Las filas más antiguas se eliminan; los cambios en sí permanecen en el **historial** de cada ficha.
+
+Una ficha sobre la que han actuado reglas muestra una etiqueta en su cabecera, por ejemplo **3 ejecuciones de automatización**, coloreada según el último resultado. Abre la actividad filtrada por esa ficha.
 
 ### Deshacer lo que hizo una regla
 
@@ -186,6 +214,7 @@ La pestaña **Ajustes** (requiere `automations.manage`):
 |--------|-------------|-------------|
 | **Persona de respaldo** | Quién recibe una tarea, un rol o la propiedad de un riesgo cuando la regla no apunta a nadie | Ninguna |
 | **Fichas por análisis programado** | Una ejecución programada lee como máximo estas fichas de un tipo antes de detenerse (de 100 a 20 000) | 2 000 |
+| **Agrupar notificaciones durante (minutos)** | Minutos durante los que las notificaciones posteriores de la misma regla a la misma persona se retienen y se envían como un único resumen (0 a 1.440). Con 0, cada una se envía de inmediato | 15 |
 
 Los ajustes pertenecen a esta instancia: una [transferencia de espacio de trabajo](workspace-transfer.md) no los incluye.
 
