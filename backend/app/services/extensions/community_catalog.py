@@ -165,7 +165,9 @@ MESSAGES = {
     BUNDLE_UNREACHABLE: "The extension bundle could not be downloaded.",
     BUNDLE_TOO_LARGE: "The extension bundle is larger than the catalogue says it is.",
     BUNDLE_CHECKSUM: "The downloaded bundle does not match the checksum in the catalogue.",
-    BUNDLE_KEY_MISMATCH: "The downloaded bundle is for a different extension.",
+    BUNDLE_KEY_MISMATCH: (
+        "The downloaded bundle does not match the extension key or version in the catalogue."
+    ),
     BUNDLE_TIER_MISMATCH: (
         "The downloaded bundle is not signed the way the community catalogue says it is."
     ),
@@ -740,8 +742,8 @@ def bundle_refusal(entry: Mapping[str, Any], raw: bytes) -> str | None:
     """Why downloaded bundle bytes are not what ``entry`` describes, else ``None``.
 
     Reads ``manifest.json`` and ``manifest.sig`` and identifies the signer —
-    the background job still verifies everything else. The manifest's key must
-    be the entry's (:data:`BUNDLE_KEY_MISMATCH`), and the bundle must verify
+    the background job still verifies everything else. The manifest's key and
+    version must match the entry (:data:`BUNDLE_KEY_MISMATCH`). The bundle must verify
     as the entry's tier and publisher: the community key for a data entry, the
     publisher's own key for a code entry (:data:`BUNDLE_TIER_MISMATCH`). A
     bundle whose manifest cannot be read is a tier mismatch: it cannot be
@@ -768,7 +770,11 @@ def bundle_refusal(entry: Mapping[str, Any], raw: bytes) -> str | None:
         RuntimeError,  # RecursionError included
     ):
         return BUNDLE_TIER_MISMATCH
-    if not isinstance(manifest, dict) or manifest.get("key") != entry["key"]:
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("key") != entry["key"]
+        or manifest.get("version") != entry["version"]
+    ):
         return BUNDLE_KEY_MISMATCH
     signer = identify_bundle_signer(manifest_bytes, signature)
     if entry["tier"] == TIER_DATA:

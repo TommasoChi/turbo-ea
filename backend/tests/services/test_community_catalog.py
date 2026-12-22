@@ -433,6 +433,11 @@ class TestBundleRefusal:
         raw = data_bundle(keys["community"], key="community-alice--other")
         assert cat.bundle_refusal(data_entry(), raw) == cat.BUNDLE_KEY_MISMATCH
 
+    def test_another_version(self, keys):
+        raw = data_bundle(keys["community"])
+        entry = data_entry(version="1.2.0-rc")
+        assert cat.bundle_refusal(entry, raw) == cat.BUNDLE_KEY_MISMATCH
+
     def test_a_data_entry_signed_by_a_publisher(self, keys):
         assert (
             cat.bundle_refusal(data_entry(), data_bundle(keys["bob"])) == cat.BUNDLE_TIER_MISMATCH

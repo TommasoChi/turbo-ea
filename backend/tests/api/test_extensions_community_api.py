@@ -337,6 +337,22 @@ class TestInstallRoute:
         assert audit.outcome == "failure"
         assert audit.details["context"] == {"refusal": "bundle_tier_mismatch"}
 
+    async def test_a_different_publisher_version_is_refused_before_upload(
+        self, client, db, keys, server
+    ):
+        admin = await make_admin(db)
+        raw = code_bundle(keys["bob"])
+        entry = entry_for(raw, CODE_KEY, publisher_key=keys["bob_pub"], version="1.0.1")
+        publish(server, (raw, entry), revoked=[revoke(CODE_KEY, ["1.0.0"])])
+
+        status, detail = await self.refused(client, admin, CODE_KEY)
+        assert (status, detail["code"]) == (502, "bundle_key_mismatch")
+        assert (await db.execute(select(ExtensionInstall))).scalars().all() == []
+        assert not ext_api._UPLOAD_DIR.exists()
+        (audit,) = await _audit_rows(db, "admin.extension.community.")
+        assert audit.outcome == "failure"
+        assert audit.details["context"] == {"refusal": "bundle_key_mismatch"}
+
     async def test_a_checksum_mismatch(self, client, db, keys, server):
         admin = await make_admin(db)
         raw = community_bundle(keys["community"])
