@@ -36,7 +36,7 @@ Spec: `docs/superpowers/specs/2026-12-18-automations-core-design.md`.
   in `NOT_AUDITED_KINDS`.
 - **"Once per card" means once per episode**: the card must stop matching before the
   rule fires for it again (`episodes.py`, the holds table).
-- **Jobs live in memory**: one per rule, forgotten after 15 minutes or a restart.
+- **Jobs live in memory**: Run now and a scheduled scan share one slot per rule; a test run has its own slot per person and rule. All are forgotten after 15 minutes or a restart.
 - **A hidden card is never named.** Definitions show it as a token (`hidden_refs.py`),
   run summaries drop it (`run_scope.py`), runs about it are neither listed nor counted.
 - **A text a rule writes never carries a cost value**: the placeholder renders empty.

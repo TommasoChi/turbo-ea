@@ -23,6 +23,7 @@ from app.models.automation_notify_queue import AutomationNotifyQueue
 from app.models.automation_notify_state import AutomationNotifyState
 from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
+from app.models.automation_survey_reminder import AutomationSurveyReminder
 from app.models.base import Base
 from app.models.bo_operation_receipt import BoOperationReceipt
 from app.models.bookmark import Bookmark
@@ -129,6 +130,7 @@ __all__ = [
     "AutomationNotifyState",
     "AutomationRule",
     "AutomationRun",
+    "AutomationSurveyReminder",
     "TurboLensAnalysisRun",
     "TurboLensAssessment",
     "TurboLensComplianceFinding",

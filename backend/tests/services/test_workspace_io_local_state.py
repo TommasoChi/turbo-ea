@@ -524,6 +524,7 @@ def test_native_sync_authority_is_excluded_from_workspace_columns():
 
 
 def test_automations_tables_are_instance_local():
+    from app.models.base import Base
     from app.services.workspace_io.schema import CONFIG_SECTIONS
     from app.services.workspace_io.sections import ENTITY_SECTIONS
 
@@ -532,9 +533,11 @@ def test_automations_tables_are_instance_local():
         "automations_holds",
         "automations_notify_queue",
         "automations_notify_state",
+        "automations_survey_reminders",
         # rules gain their own section in a later release
         "automations_rules",
     }
+    assert local <= set(Base.metadata.tables)
     assert not local & {s.model.__tablename__ for s in ENTITY_SECTIONS}
     assert not local & {s.model.__tablename__ for s in CONFIG_SECTIONS}
 
