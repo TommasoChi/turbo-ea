@@ -28,11 +28,13 @@ function Harness({
   vocabulary = vocabularyFixture,
   problems = [],
   disabled,
+  triggerKind = "card.updated",
 }: {
   initial: AutomationAction[];
   vocabulary?: AutomationVocabulary;
   problems?: AutomationProblem[];
   disabled?: boolean;
+  triggerKind?: string;
 }) {
   const [actions, setActions] = useState(initial);
   return (
@@ -46,7 +48,7 @@ function Harness({
         vocabulary={vocabulary}
         labels={fixtureLabels()}
         subjectType="Application"
-        triggerKind="card.updated"
+        triggerKind={triggerKind}
         tagGroups={TAG_GROUPS}
         problems={problems}
         disabled={disabled}
@@ -221,5 +223,32 @@ describe("ActionsEditor", () => {
     expect(screen.queryByRole("button", { name: /Move action/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Remove action/ })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Subtype" })).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("ActionsEditor: surveys", () => {
+  beforeEach(() => {
+    mockApi.reset();
+    mockApi.on("get", "/users", []);
+  });
+  const menuHas = async (user: ReturnType<typeof show>["user"]) => {
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    return !!screen.queryByRole("menuitem", { name: "Send a survey" });
+  };
+
+  it("offers Send a survey to a schedule", async () => {
+    const { user } = show(<Harness initial={[]} triggerKind="schedule" />);
+    expect(await menuHas(user)).toBe(true);
+  });
+
+  it("does not offer it to an event", async () => {
+    const { user } = show(<Harness initial={[]} />);
+    expect(await menuHas(user)).toBe(false);
+  });
+
+  it("does not offer a second one, and keeps the one there editable", async () => {
+    const { user } = show(<Harness initial={[{ kind: "send_survey", roles: [], fields: [] }]} triggerKind="schedule" />);
+    expect(screen.getByRole("button", { name: "Add field" })).toBeInTheDocument();
+    expect(await menuHas(user)).toBe(false);
   });
 });

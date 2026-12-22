@@ -26,6 +26,7 @@ import { useApiQuery } from "@/hooks/useApiQuery";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import type { AutomationAction, AutomationProblem, AutomationRule, AutomationRuleDraft, AutomationVocabulary, TagGroup } from "@/types";
+import { SURVEY_SUBJECT } from "./actionModel";
 import ActionsEditor from "./ActionsEditor";
 import { createRule, problemsOf, rulePath, setEnabled, updateRule } from "./api";
 import ConditionBuilder from "./ConditionBuilder";
@@ -205,8 +206,12 @@ function MoreOptions({ draft, disabled, open, onToggle, onChange }: MoreProps) {
           <Box data-problem-path="description">
             <TextField fullWidth multiline minRows={2} label={t("editor.description")} slotProps={{ htmlInput: { maxLength: 4000 } }} value={draft.description} disabled={disabled} onChange={(e) => onChange({ ...draft, description: e.target.value })} />
           </Box>
-          {row("once_per_subject", t("editor.oncePerCard"), t("editor.oncePerCardHelp"))}
-          {row("reconcile", t("editor.nightly"), t("editor.nightlyHelp"))}
+          {draft.subject_type !== SURVEY_SUBJECT && (
+            <>
+              {row("once_per_subject", t("editor.oncePerCard"), t("editor.oncePerCardHelp"))}
+              {row("reconcile", t("editor.nightly"), t("editor.nightlyHelp"))}
+            </>
+          )}
         </Box>
       </Collapse>
     </>
@@ -446,8 +451,9 @@ function RuleEditor({ rule }: { rule: AutomationRule | undefined }) {
               types={typeOptions}
               relations={relationOptions}
               // Conditions and actions are only cleared by a new card type; their problems stay until then.
-              onChange={(d) => edit(d, ...(d.subject_type === draft.subject_type ? ["trigger"] : ["subject_type", "trigger", "conditions", "actions"]))}
+              onChange={(d) => edit(d, ...(d.subject_type === draft.subject_type ? ["trigger"] : ["subject_type", "trigger", "conditions", "actions", "options"]))}
               disabled={!canManage}
+              canManageSurveys={hasPermission(user?.permissions, "surveys.manage")}
             />
           </Step>
           <Step n={2} title={t("steps.if")} help={t("steps.ifHelp")}>

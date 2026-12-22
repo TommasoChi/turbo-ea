@@ -17,7 +17,7 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { useSubtypeLabel } from "@/hooks/useResolveLabel";
 import type { AutomationAction, AutomationProblem, AutomationVocabulary, TagGroup } from "@/types";
 import { ActionForm, type FormEnv } from "./actionForms";
-import { ACTION_ICONS, CATEGORIES, defaultAction, ROLE_ACTIONS } from "./actionModel";
+import { ACTION_ICONS, CATEGORIES, defaultAction, ONCE_PER_RULE, ROLE_ACTIONS, SURVEY_SUBJECT } from "./actionModel";
 import { focusField } from "./focusField";
 import Glyph from "./Glyph";
 import { problemText } from "./problemWords";
@@ -196,8 +196,13 @@ export default function ActionsEditor({ actions, onChange, vocabulary, labels, s
   };
 
   const offered = vocabulary.actions.filter((a) => canGrant || !ROLE_ACTIONS.includes(a.kind));
-  // A parent needs a hierarchy; a stored action of the kind stays editable.
-  const addable = offered.filter((a) => a.kind !== "set_parent" || env.hasHierarchy);
+  // A parent needs a hierarchy, a survey a schedule; a stored action of either kind stays editable.
+  const addable = offered.filter(
+    (a) =>
+      (a.kind !== "set_parent" || env.hasHierarchy) &&
+      (a.kind !== "send_survey" || triggerKind === "schedule") &&
+      !(ONCE_PER_RULE.includes(a.kind) && actions.some((held) => held.kind === a.kind)),
+  );
   const authorable = (kind: string) => offered.some((a) => a.kind === kind);
   const full = actions.length >= vocabulary.limits.max_actions;
 
@@ -218,7 +223,7 @@ export default function ActionsEditor({ actions, onChange, vocabulary, labels, s
   const add = (kind: string) => {
     setMenu(null);
     setFocusAt(actions.length);
-    onChange([...actions, defaultAction(kind)], []);
+    onChange([...actions, defaultAction(kind, subjectType === SURVEY_SUBJECT)], []);
   };
   const undo = () => {
     if (removed) {

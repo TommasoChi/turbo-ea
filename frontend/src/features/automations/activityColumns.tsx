@@ -1,12 +1,14 @@
 /** The columns of the run log. Each one shows words, never a code, and its filter and sort read the same words. */
 import type { ColDef, ICellRendererParams } from "ag-grid-community";
 import type { TFunction } from "i18next";
+import { Link as RouterLink } from "react-router";
 import Button from "@mui/material/Button";
+import Link from "@mui/material/Link";
 import { OptionChip } from "@/components/OptionChip";
 import type { AutomationRun } from "@/types";
 import { CardLink } from "./ActionLine";
 import ActivityRowMenu from "./ActivityRowMenu";
-import { OUTCOME_COLORS, outcomeWord, runSummary, triggerWord } from "./runWords";
+import { OUTCOME_COLORS, outcomeWord, resultsPath, runSummary, surveyRef, triggerWord } from "./runWords";
 import type { SummaryLabels } from "./summary";
 
 type T = TFunction<["automations", "common"]>;
@@ -19,6 +21,8 @@ export interface ColumnContext {
   formatDateTime: (iso: string) => string;
   labelsOf: (run: AutomationRun) => SummaryLabels;
   canAudit: boolean;
+  /** Holds `surveys.manage`: a survey row links to its results. */
+  canSurveys: boolean;
   onDetails: (run: AutomationRun) => void;
   onAudit: (batchId: string) => void;
 }
@@ -42,14 +46,24 @@ const rule = ({ t }: ColumnContext): Def => ({
   valueFormatter: (p) => p.value ?? "",
 });
 
-const card = ({ t }: ColumnContext): Def => ({
+const resultsLink = (surveyId: string, text: string) => (
+  <Link component={RouterLink} to={resultsPath(surveyId)} underline="hover">
+    {text}
+  </Link>
+);
+
+const card = ({ t, canSurveys }: ColumnContext): Def => ({
   colId: "card",
   headerName: t("activity.col.card"),
   field: "subject_name",
   flex: 1,
   minWidth: 160,
   valueFormatter: (p) => (p.data?.subject_id ? (p.value ?? "") : ""),
-  cellRenderer: ({ data }: Cell) => (data?.subject_id && data.subject_name ? <CardLink id={data.subject_id} name={data.subject_name} /> : null),
+  cellRenderer: ({ data }: Cell) => {
+    if (!data?.subject_id || !data.subject_name) return null;
+    if (!surveyRef(data).about) return <CardLink id={data.subject_id} name={data.subject_name} />;
+    return canSurveys ? resultsLink(data.subject_id, data.subject_name) : data.subject_name;
+  },
 });
 
 const trigger = ({ t }: ColumnContext): Def => ({
@@ -70,13 +84,20 @@ const state = ({ t }: ColumnContext): Def => ({
     value ? <OptionChip option={{ key: value, label: outcomeWord(t, value), color: OUTCOME_COLORS[value] }} /> : null,
 });
 
-const summary = ({ t, formatDate, labelsOf }: ColumnContext): Def => ({
+const summary = ({ t, formatDate, labelsOf, canSurveys }: ColumnContext): Def => ({
   colId: "summary",
   headerName: t("activity.col.summary"),
   field: "summary",
   flex: 2,
   minWidth: 260,
   valueFormatter: (p) => (p.data ? runSummary(t, labelsOf(p.data), formatDate, p.data) : ""),
+  cellRenderer: ({ data }: Cell) => {
+    if (!data) return null;
+    const words = runSummary(t, labelsOf(data), formatDate, data);
+    const survey = surveyRef(data);
+    // A row about a survey links from its name; only a sent survey's own row links from here.
+    return canSurveys && !survey.about && survey.id ? resultsLink(survey.id, words) : words;
+  },
 });
 
 const audit = ({ t, onAudit }: ColumnContext): Def => ({

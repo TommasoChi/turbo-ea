@@ -273,6 +273,7 @@ export default function ActivityPage() {
         formatDateTime,
         labelsOf,
         canAudit: hasPermission(user?.permissions, "admin.events"),
+        canSurveys: hasPermission(user?.permissions, "surveys.manage"),
         onDetails: setDetail,
         onAudit: openBatch,
       }),
@@ -294,7 +295,7 @@ export default function ActivityPage() {
         filtered={!!(values.rule || values.state || values.card)}
         columns={columns}
       />
-      {detail && <RunDetailDialog run={detail} labels={labelsOf(detail)} onClose={() => setDetail(null)} />}
+      {detail && <RunDetailDialog run={detail} labels={labelsOf(detail)} canSurveys={hasPermission(user?.permissions, "surveys.manage")} onClose={() => setDetail(null)} />}
       <AuditLogBatchDrawer batch={batch} open={!!batch} onClose={() => setBatch(null)} onRolledBack={runsQuery.refetch} />
       {notice && (
         <Snackbar open autoHideDuration={6000} onClose={() => setNotice(null)}>

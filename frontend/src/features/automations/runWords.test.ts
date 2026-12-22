@@ -49,3 +49,23 @@ describe("a grouped notification row", () => {
     expect(runSummary(t, fixtureLabels(), (d) => d, one)).toBe("Summary sent to 1 person about 1 card");
   });
 });
+
+describe("delivery rows", () => {
+  const row = (trigger_kind: string, over: Partial<AutomationRun> = {}) => runFixture({ trigger_kind, subject_id: null, subject_name: null, ...over });
+
+  it("names what started them", () => {
+    expect(triggerWord(t, "survey")).toBe("Survey");
+    expect(triggerWord(t, "survey_reminder")).toBe("Survey reminder");
+  });
+
+  it("words what was sent", () => {
+    const sent = row("survey", { summary: { code: "survey_sent", people: 8, cards: 12 } });
+    expect(runSummary(t, fixtureLabels(), String, sent)).toBe("Survey sent to 8 people about 12 cards");
+  });
+
+  it("says why a delivery failed, once", () => {
+    const failed = row("survey_reminder", { state: "failed", error: "unexpected_error", summary: { code: "unexpected_error" } });
+    expect(unrecordedFailure(failed)).toBeNull();
+    expect(runSummary(t, fixtureLabels(), String, failed)).toBe("The reminders could not be sent: something unexpected went wrong");
+  });
+});

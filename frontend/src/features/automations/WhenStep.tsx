@@ -10,7 +10,8 @@ import DialogTitle from "@mui/material/DialogTitle";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import type { AutomationRuleDraft, AutomationVocabulary } from "@/types";
-import { clearForTypeChange } from "./ruleModel";
+import { SURVEY_SUBJECT } from "./actionModel";
+import { clearForTypeChange, emptyDraft } from "./ruleModel";
 import { triggerName } from "./runWords";
 import SchedulePicker from "./SchedulePicker";
 import type { Named } from "./refs";
@@ -25,32 +26,45 @@ interface Props {
   relations: Named[];
   onChange: (draft: AutomationRuleDraft) => void;
   disabled?: boolean;
+  /** Holds `surveys.manage`: offers Surveys beside the card types. */
+  canManageSurveys?: boolean;
 }
 
 const DEFAULT_CRON = toCron(FORM_DEFAULTS);
 const RELATION_KINDS = ["relation.created", "relation.deleted"];
 
+/** The draft about `key`: surveys run on a schedule only, and are never held nor checked again. */
+function withSubject(draft: AutomationRuleDraft, key: string): AutomationRuleDraft {
+  const next = { ...draft, subject_type: key, trigger: { ...draft.trigger, relation_type: undefined } };
+  if (key === SURVEY_SUBJECT) {
+    return { ...next, trigger: { kind: "schedule", cron: draft.trigger.cron ?? DEFAULT_CRON }, options: { once_per_subject: false, reconcile: false } };
+  }
+  return draft.subject_type === SURVEY_SUBJECT ? { ...next, options: emptyDraft().options } : next;
+}
+
 /** The "When" step: the card type, what starts the rule and, for a relation or a schedule, the detail. */
-export default function WhenStep({ draft, vocabulary, types, relations, onChange, disabled }: Props) {
+export default function WhenStep({ draft, vocabulary, types, relations, onChange, disabled, canManageSurveys }: Props) {
   const { t } = useTranslation("automations");
   // The card type a person picked while the draft held work that a new type would clear.
   const [pending, setPending] = useState<string | null>(null);
   const { trigger } = draft;
   // A kind the vocabulary does not list stays on offer, named as "something happens", so the select never shows blank.
   const kinds = [...new Set([...(vocabulary?.triggers ?? []), trigger.kind])];
+  const about =
+    canManageSurveys || draft.subject_type === SURVEY_SUBJECT ? [...types, { key: SURVEY_SUBJECT, label: t("subject.surveys") }] : types;
   const typeOptions =
-    !draft.subject_type || types.some((ty) => ty.key === draft.subject_type)
-      ? types
-      : [...types, { key: draft.subject_type, label: t("list.unknownType") }];
+    !draft.subject_type || about.some((ty) => ty.key === draft.subject_type)
+      ? about
+      : [...about, { key: draft.subject_type, label: t("list.unknownType") }];
   const hasWork = draft.conditions.members.length > 0 || draft.actions.length > 0;
 
   const pickType = (key: string) => {
     if (key === draft.subject_type) return;
     if (hasWork) setPending(key);
-    else onChange({ ...draft, subject_type: key, trigger: { ...trigger, relation_type: undefined } });
+    else onChange(withSubject(draft, key));
   };
   const confirmType = () => {
-    if (pending) onChange(clearForTypeChange({ ...draft, subject_type: pending }));
+    if (pending) onChange(clearForTypeChange(withSubject(draft, pending)));
     setPending(null);
   };
   const pickKind = (kind: string) => onChange({ ...draft, trigger: kind === "schedule" ? { kind, cron: DEFAULT_CRON } : { kind } });

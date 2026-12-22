@@ -18,6 +18,7 @@ export function problemText(t: TFunction<"automations">, p: AutomationProblem, f
   // Only a group's own path (`conditions`, `conditions.members[i]`...) is a group too large; any other place is a list too long.
   const list = p.code === "too_many_members" && !/^conditions(\.members\[\d+\])*$/.test(p.path);
   return t(noType ? "when.cardTypeMissing" : list ? "value.tooMany" : `problems.${p.code}`, {
+    min: p.params?.min as number | undefined,
     max: p.params?.max as number | undefined,
     placeholder: p.params?.placeholder as string | undefined,
     field: fieldWord(fieldNames, p.params?.field, t("sum.unknownField")),

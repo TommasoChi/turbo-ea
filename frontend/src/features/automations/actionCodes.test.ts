@@ -30,6 +30,8 @@ const has = (prefix: string, code: string) =>
 let SUCCESS: string[] = [];
 let FAILURE: string[] = [];
 let PROBLEMS: string[] = [];
+let SENT: string[] = [];
+let UNSENT: string[] = [];
 
 describeSourceScan("backend codes and their English sentences", () => {
   beforeAll(() => {
@@ -42,6 +44,9 @@ describeSourceScan("backend codes and their English sentences", () => {
         ...strings(read("engine.py"), /failed_action\(\s*\w+,\s*"([a-z_]+)"/g),
       ].filter((c) => !GENERIC_FAILURES.includes(c)),
     );
+    const deliveries = ["survey_batch.py", "survey_reminders.py", "engine.py"].map(read).join("\n");
+    SENT = unique(strings(deliveries, /Delivery\(\s*"[a-z_]+",\s*"done",\s*"([a-z_]+)"/g));
+    UNSENT = unique(strings(deliveries, /Delivery\(\s*"[a-z_]+",\s*"failed",\s*"([a-z_]+)"/g));
     const block = /PROBLEM_CODES\s*=\s*frozenset\(\s*\{([\s\S]*?)\}\s*\)/.exec(read("model.py"));
     PROBLEMS = unique(strings(block?.[1] ?? "", /"([a-z_]+)"/g));
   });
@@ -58,6 +63,13 @@ describeSourceScan("backend codes and their English sentences", () => {
 
   itSourceScan("has a sentence for every code an action can fail with", () => {
     expect(FAILURE.filter((c) => !has("failure.", c))).toEqual([]);
+  });
+
+  itSourceScan("has a sentence for every delivery a scan can make, sent or not", () => {
+    expect(SENT.length).toBeGreaterThan(4);
+    expect(UNSENT).toContain("unexpected_error");
+    expect(SENT.filter((c) => !has("delivery.", c))).toEqual([]);
+    expect(UNSENT.filter((c) => !has("failure.", c))).toEqual([]);
   });
 
   itSourceScan("has a sentence for every problem a rule can have", () => {

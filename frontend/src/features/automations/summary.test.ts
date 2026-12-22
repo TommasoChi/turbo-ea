@@ -5,7 +5,7 @@ import en from "@/i18n/locales/en/automations.json";
 import type { AutomationRuleDraft, AutomationVocabulary } from "@/types";
 import { emptyDraft } from "./ruleModel";
 import { summarize as summarizeIn, summarizeAction, type SummaryLabels } from "./summary";
-import { vocabularyFixture } from "./vocabularyFixture";
+import { surveyVocabularyFixture, vocabularyFixture } from "./vocabularyFixture";
 
 const summarize = (d: AutomationRuleDraft, l: SummaryLabels, locale = "en") => summarizeIn(d, l, locale);
 
@@ -424,5 +424,27 @@ describe("the notify sentence", () => {
     };
     expect(summarizeAction(action, l, "en")).toBe("notify the Owner and «Ada Lovelace»");
     expect(summarizeAction({ ...action, recipients: [] }, l, "en")).toBe("notify nobody");
+  });
+});
+
+describe("summarize: surveys", () => {
+  it("says who a scheduled rule sends one survey to", () => {
+    const d = draft({ trigger: { kind: "schedule", cron: "0 8 * * 1" }, actions: [{ kind: "send_survey", roles: ["owner"] }] });
+    expect(summarize(d, labels())).toBe(
+      "Every Monday at 8:00 AM UTC, for every card of type Application, in every case, then send one survey to the Owner.",
+    );
+  });
+
+  it("words a reminder rule about surveys", () => {
+    const d = draft({
+      subject_type: "__surveys__",
+      trigger: { kind: "schedule", cron: "0 8 * * 1" },
+      conditions: { mode: "all", members: [{ field: "completion", op: "lt", value: 100 }] },
+      actions: [{ kind: "remind_survey" }],
+    });
+    const l = labels({ vocabulary: surveyVocabularyFixture, fieldNames: { completion: "completion" } });
+    expect(summarize(d, l)).toBe(
+      "Every Monday at 8:00 AM UTC, for each active survey, if completion is less than «100», then remind the people who have not answered.",
+    );
   });
 });

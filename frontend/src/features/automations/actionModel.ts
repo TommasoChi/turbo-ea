@@ -25,10 +25,21 @@ export const ACTION_ICONS: Record<string, string> = {
   update_risk: "edit_note",
   create_decision: "gavel",
   stop: "block",
+  send_survey: "assignment",
+  remind_survey: "assignment_late",
 };
 
 /** The most recipients the server takes on one notify action. */
 export const MAX_RECIPIENTS = 20;
+
+/** The subject of a rule about surveys rather than cards. */
+export const SURVEY_SUBJECT = "__surveys__";
+export const MAX_SURVEY_FIELDS = 20;
+/** A scan acts once for these, so a rule holds one of each at most. */
+export const ONCE_PER_RULE = ["send_survey", "remind_survey"];
+
+/** A survey has no role holders: a rule about surveys notifies named people only. */
+export const newRecipient = (surveys: boolean) => (surveys ? { kind: "user", user_id: "" } : rolePerson());
 
 export const rolePerson = () => ({ kind: "role_holder", role: "" });
 const cardTarget = () => ({ kind: "card", card_id: "" });
@@ -62,10 +73,15 @@ const DEFAULTS: Record<string, () => AutomationAction> = {
   update_risk: () => ({ kind: "update_risk", title_template: "", description_template: "", owner: null, target: null }),
   create_decision: () => ({ kind: "create_decision", title_template: "", context_template: "" }),
   stop: () => ({ kind: "stop" }),
+  send_survey: () => ({ kind: "send_survey", name_template: "", message_template: "", description_template: "", roles: [], fields: [] }),
+  remind_survey: () => ({ kind: "remind_survey", title_template: "", message_template: "", after_days: 7, max_reminders: 3 }),
 };
 
 /** A new action of `kind` with every parameter the server needs, empty or at a sensible start. */
-export const defaultAction = (kind: string): AutomationAction => (DEFAULTS[kind] ?? (() => ({ kind })))();
+export const defaultAction = (kind: string, surveys = false): AutomationAction => {
+  const action = (DEFAULTS[kind] ?? (() => ({ kind })))();
+  return surveys && kind === "notify" ? { ...action, recipients: [newRecipient(true)] } : action;
+};
 
 /** A kind a stored action already holds stays on offer, so its select never shows blank. */
 export const keeping = (kinds: string[], held?: string) => (held && !kinds.includes(held) ? [...kinds, held] : kinds);
