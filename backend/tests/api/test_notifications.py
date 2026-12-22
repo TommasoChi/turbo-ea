@@ -11,6 +11,7 @@ import pytest
 
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.notification import Notification
+from app.services.automations.notices import Notice, compose
 from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
@@ -297,3 +298,31 @@ class TestSummaryScope:
         await db.flush()
         titles = {"Readable summary", "Mixed summary", "Other kind"}
         assert await _bell(client, summaries["viewer"]) == (titles, 3, 3)
+
+    async def test_a_single_card_notice_stays_out_once_its_hidden_card_is_deleted(
+        self, client, db, summaries
+    ):
+        # As stored by compose(): the FK nulls card_id on delete, data.card_ids remains.
+        viewer = summaries["viewer"]
+        for title, card in (("Single hidden", "secret"), ("Single readable", "card")):
+            composed = compose(
+                {"id": "r", "name": "R"},
+                [Notice(str(viewer.id), str(summaries[card].id), card, title, "m")],
+            )
+            db.add(
+                Notification(
+                    user_id=viewer.id,
+                    type="automation_notice",
+                    title=composed.title,
+                    message=composed.message,
+                    card_id=summaries[card].id,
+                    data=composed.data,
+                )
+            )
+        summaries["secret_type"].role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        await db.delete(summaries["secret"])
+        await db.flush()
+        titles = {"Readable summary", "Other kind", "Single readable"}
+        assert await _bell(client, viewer) == (titles, 3, 3)

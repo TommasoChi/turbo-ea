@@ -46,7 +46,7 @@ def test_one_card_passes_through_unchanged():
     c = compose(RULE, [_notice(1)])
     assert (c.title, c.message) == ("App 1 needs an owner", "Nobody owns App 1.")
     assert c.link == "/cards/card-1" and c.card_id == "card-1"
-    assert c.data == {"rule_id": "r-1"}
+    assert c.data == {"rule_id": "r-1", "card_ids": ["card-1"]}
 
 
 def test_several_cards_become_one_summary():

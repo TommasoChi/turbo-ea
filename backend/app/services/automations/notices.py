@@ -32,6 +32,7 @@ MAX_TITLE = 200
 MAX_MESSAGE = 2000
 MAX_LINES = 10  # per-card detail lines in a summary
 FIRST_LINE_BUDGET = 90  # what the bell shows of the message
+# shortcut: count may exceed the ids; a card hidden past the cap is counted, not named (PR plan)
 MAX_LISTED_IDS = 50
 
 #: A line break in a title fails the e-mail that uses it as its subject.
@@ -123,7 +124,8 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
             message=one.message[:MAX_MESSAGE],
             link=f"/cards/{one.card_id}",
             card_id=one.card_id,
-            data={"rule_id": rule_id},
+            # The bell's read filter needs the id: deleting the card nulls ``card_id``.
+            data={"rule_id": rule_id, "card_ids": [one.card_id]},
         )
 
     first = _names_line([n.card_name for n in items])
