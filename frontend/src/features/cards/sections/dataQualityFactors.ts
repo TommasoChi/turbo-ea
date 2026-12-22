@@ -7,23 +7,24 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useRelationLabel, useTypeLabel } from "@/hooks/useResolveLabel";
-import type { DataQualityBreakdown, DataQualityFactor, FieldDef } from "@/types";
+import { useRequiredBuiltinName, useRequiredRoleName } from "@/hooks/useRequiredBuiltinName";
+import type { DataQualityBreakdown, DataQualityFactor, DataQualityRequiredRole, FieldDef } from "@/types";
 
 /** The daily sweep can lag the live breakdown. Use the same score for headings and approval. */
 export function breakdownScore(data: DataQualityBreakdown | undefined, stored: number): number {
   return Math.max(0, Math.min(100, Math.round(data?.score ?? stored)));
 }
 
-/** A field whose emptiness pins the score at 0: it unlocks every other gain. */
-export function unlocksScore(f: DataQualityFactor, blocked: string[]): boolean {
+/** Only missing required custom fields pin AREA's score to zero. */
+export function unlocksScore(f: DataQualityFactor, blocked: readonly string[]): boolean {
   return f.kind === "field" && blocked.includes(f.key);
 }
 
-/** Unmet slots: the required fields holding the score at 0 first (nothing
- * else moves it until they are filled), then the biggest gain; ties keep the
- * server's order. */
-export function rankUnmet(factors: DataQualityFactor[], blocked: string[]): DataQualityFactor[] {
-  const unlocks = (f: DataQualityFactor) => (unlocksScore(f, blocked) ? 1 : 0);
+export function rankUnmet(
+  factors: DataQualityFactor[],
+  blocked: readonly string[],
+): DataQualityFactor[] {
+  const unlocks = (f: DataQualityFactor) => Number(unlocksScore(f, blocked));
   return factors
     .filter((f) => !f.filled)
     .sort(
@@ -45,6 +46,8 @@ export function useFactorText(cardType: string | undefined) {
   const fieldLabel = useFieldLabel();
   const relLabel = useRelationLabel();
   const typeLabel = useTypeLabel();
+  const builtinName = useRequiredBuiltinName();
+  const roleName = useRequiredRoleName();
 
   return useMemo(() => {
     const fields = new Map<string, FieldDef>();
@@ -65,6 +68,8 @@ export function useFactorText(cardType: string | undefined) {
           const def = fields.get(f.key);
           return def ? t("dataQuality.fillField", { field: fieldLabel(def) }) : t("dataQuality.fillAField");
         }
+        case "subtype":
+          return t("dataQuality.selectSubtype");
         case "description":
           return t("dataQuality.addDescription");
         case "lifecycle":
@@ -85,6 +90,8 @@ export function useFactorText(cardType: string | undefined) {
           const def = fields.get(f.key);
           return def ? fieldLabel(def) : t("dataQuality.field");
         }
+        case "subtype":
+          return t("requiredBuiltin.subtype");
         case "description":
           return t("dataQuality.description");
         case "lifecycle":
@@ -103,11 +110,10 @@ export function useFactorText(cardType: string | undefined) {
       const def = fields.get(key);
       return def ? fieldLabel(def) : t("dataQuality.field");
     };
-    // What filling the slot adds to the score. A gating field shows no figure:
-    // nothing moves the score while another required field is still empty, and
-    // the breakdown's alert already says what the score would be.
-    const gain = (f: DataQualityFactor, blocked: string[]) =>
+    const approvalNames = (builtins: readonly string[], roles: readonly DataQualityRequiredRole[]) =>
+      [...builtins.map(builtinName), ...roles.map(roleName)].filter(Boolean).join(", ");
+    const gain = (f: DataQualityFactor, blocked: readonly string[]) =>
       unlocksScore(f, blocked) ? t("dataQuality.required") : t("dataQuality.raiseTo", { pct: f.gain });
-    return { action, noun, requiredField, gain };
-  }, [cardType, getType, relationTypes, fieldLabel, relLabel, typeLabel, t]);
+    return { action, noun, requiredField, approvalNames, gain };
+  }, [cardType, getType, relationTypes, fieldLabel, relLabel, typeLabel, builtinName, roleName, t]);
 }

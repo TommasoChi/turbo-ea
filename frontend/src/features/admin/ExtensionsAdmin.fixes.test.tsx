@@ -575,12 +575,12 @@ describe("ExtensionsAdmin — intro", () => {
   });
 
   it("describes one-click Store installs alongside the file-based flow", async () => {
-    prime();
+    prime({ catalog: catalogOf() });
     renderPage();
     await settle();
     expect(
       screen.getByText(
-        "Add customer-specific capabilities without changing the core. Install vendor-signed extensions one click at a time from the built-in Store, or upload the extension and license files directly — the file-based flow needs no connection to the Store, so everything still works on air-gapped instances.",
+        "Add capabilities without changing the core. Install signed extensions one click at a time from the built-in Store, or upload an extension bundle directly — the file-based flow needs no connection to the Store, so everything still works on air-gapped instances.",
       ),
     ).toBeInTheDocument();
   });
@@ -589,7 +589,7 @@ describe("ExtensionsAdmin — intro", () => {
     await act(async () => {
       await i18n.changeLanguage("es");
     });
-    prime();
+    prime({ catalog: catalogOf() });
     renderPage();
     await settle();
     expect(screen.getByText(/Tienda integrada/)).toBeInTheDocument();

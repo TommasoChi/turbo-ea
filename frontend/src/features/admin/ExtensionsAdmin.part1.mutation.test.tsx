@@ -207,18 +207,18 @@ afterEach(() => {
 
 describe("ExtensionsAdmin — tabs", () => {
   it("opens on the Store tab by default and names it as the page section", async () => {
-    prime();
+    prime({ catalog: catalogOf() });
     renderPage();
     await settle();
     expect(tab("Store")).toHaveAttribute("aria-selected", "true");
     expect(tab("Installed")).toHaveAttribute("aria-selected", "false");
     expect(screen.getByTestId("section")).toHaveTextContent(/^Store$/);
-    expect(screen.getByText(/No extension store is configured/)).toBeInTheDocument();
+    expect(screen.getByText(/No extensions published yet/)).toBeInTheDocument();
   });
 
   it("reopens the tab this browser remembers when the URL names none", async () => {
     localStorage.setItem("turboea.extensions.tab", "installed");
-    prime();
+    prime({ catalog: catalogOf() });
     renderPage();
     await settle();
     expect(tab("Installed")).toHaveAttribute("aria-selected", "true");
@@ -228,7 +228,7 @@ describe("ExtensionsAdmin — tabs", () => {
 
   it("ignores a remembered value that is not a tab", async () => {
     localStorage.setItem("turboea.extensions.tab", "bogus");
-    prime();
+    prime({ catalog: catalogOf() });
     renderPage();
     await settle();
     expect(tab("Store")).toHaveAttribute("aria-selected", "true");
@@ -236,7 +236,7 @@ describe("ExtensionsAdmin — tabs", () => {
   });
 
   it("switching tabs rewrites the URL in place, the section and the remembered tab", async () => {
-    prime();
+    prime({ catalog: catalogOf() });
     renderPage();
     await settle();
     expect(localStorage.getItem("turboea.extensions.tab")).toBe("store");
@@ -260,7 +260,7 @@ describe("ExtensionsAdmin — tabs", () => {
   });
 
   it("follows the URL when it changes after the page has mounted", async () => {
-    prime();
+    prime({ catalog: catalogOf() });
     renderPage();
     await settle();
     expect(tab("Store")).toHaveAttribute("aria-selected", "true");

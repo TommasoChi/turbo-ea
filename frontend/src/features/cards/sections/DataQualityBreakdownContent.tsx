@@ -9,7 +9,8 @@
  *   says what the score would be without them. The list is the backend's
  *   `blocked_by_required`, never recomputed here: the client's own banner
  *   (`missingRequiredFields`) also exempts calculated and auto fields, which
- *   the backend gate does not.
+ *   the backend gate does not. Required built-ins and roles block approval
+ *   independently of the score.
  * - **To raise the score** lists every unmet slot, gating fields first, then
  *   by gain, each with the gain it adds. With `onJump` each row is a link to
  *   where it is filled (`jumpTargetFor`); whether the host closes first is the
@@ -67,7 +68,7 @@ export function DataQualityBreakdownContent({
       ? t("dataQuality.assignRequiredStakeholders", { roles: factor.missing_stakeholder_roles.map((role) => roleLabel(role)).join(", ") })
       : text.action(factor);
   const [showCounted, setShowCounted] = useState(false);
-  const { data, loading, error, blocked, unmet, met } = breakdown;
+  const { data, loading, error, blocked, blockedBuiltins, blockedRoles, unmet, met } = breakdown;
   const score = breakdownScore(data, value);
   const minimum = useApprovalMinimum(cardType, data?.total_weight);
   const shortBy = minimum - score;
@@ -107,43 +108,51 @@ export function DataQualityBreakdownContent({
               {t("dataQuality.wouldBe", { pct: data.ungated_score })}
             </Alert>
           )}
+          {(blockedBuiltins.length > 0 || blockedRoles.length > 0) && (
+            <Alert severity="warning" sx={{ mb: 1.5 }}>
+              {t("dataQuality.approvalBlocked", { items: text.approvalNames(blockedBuiltins, blockedRoles) })}
+            </Alert>
+          )}
           {unmet.length > 0 ? (
             <>
               <Typography variant="caption" color="text.secondary" fontWeight={600}>
                 {t("dataQuality.toRaise")}
               </Typography>
               <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, mb: 1 }}>
-                {unmet.map((f) => (
-                  <Box
-                    component="li"
-                    key={factorKey(f)}
-                    sx={{ display: "flex", alignItems: "center", gap: 1, py: 0.25 }}
-                  >
-                    {onJump ? (
-                      <Link
-                        component="button"
-                        variant="body2"
-                        underline="hover"
-                        onClick={() => onJump(jumpTargetFor(f))}
-                        sx={{ flex: 1, minWidth: 0, textAlign: "left" }}
-                      >
-                        {actionText(f)}
-                      </Link>
-                    ) : (
-                      <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
-                        {actionText(f)}
-                      </Typography>
-                    )}
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      // Green for a gain; a gating field stays neutral.
-                      color={unlocksScore(f, blocked) ? "default" : "success"}
-                      label={text.gain(f, blocked)}
-                      sx={{ height: 20, fontSize: "0.7rem", flexShrink: 0 }}
-                    />
-                  </Box>
-                ))}
+                {unmet.map((f) => {
+                  const target = jumpTargetFor(f);
+                  return (
+                    <Box
+                      component="li"
+                      key={factorKey(f)}
+                      sx={{ display: "flex", alignItems: "center", gap: 1, py: 0.25 }}
+                    >
+                      {onJump && target ? (
+                        <Link
+                          component="button"
+                          variant="body2"
+                          underline="hover"
+                          onClick={() => onJump(target)}
+                          sx={{ flex: 1, minWidth: 0, textAlign: "left" }}
+                        >
+                          {actionText(f)}
+                        </Link>
+                      ) : (
+                        <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
+                          {actionText(f)}
+                        </Typography>
+                      )}
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        // Green for a gain; a gating field stays neutral.
+                        color={unlocksScore(f, blocked) ? "default" : "success"}
+                        label={text.gain(f, blocked)}
+                        sx={{ height: 20, fontSize: "0.7rem", flexShrink: 0 }}
+                      />
+                    </Box>
+                  );
+                })}
               </Box>
             </>
           ) : (

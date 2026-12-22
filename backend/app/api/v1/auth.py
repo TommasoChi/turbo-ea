@@ -31,6 +31,7 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.services import (
+    admin_guard,
     audit_labels,
     audit_log,
     directory_roles,
@@ -38,6 +39,7 @@ from app.services import (
     proxy_auth_service,
     sso_service,
 )
+from app.services.session_activity import touch_last_login
 
 # SSO / OIDC machinery lives in ``app.services.sso_service`` so more than one
 # route module can reuse it (user login here, SSO-gated portals in
@@ -255,6 +257,9 @@ async def _provision_federated_user(
       so guessing one pending invited address would otherwise hand over that
       invitation's role, which is commonly admin.
     """
+    # Linking a subject below can flush a user update before directory mapping.
+    if mapped_role is not None and mapped_role != "admin":
+        await admin_guard.lock_changes(db)
     result = await db.execute(select(User).where(User.sso_subject_id == subject_id))
     user = result.scalar_one_or_none()
     if user:
@@ -427,30 +432,19 @@ async def _apply_directory_role(
     ``context`` is ``{"last_admin_kept": True}`` when a demotion was refused.
     Both are None when nothing happened (``desired`` None or already the role).
 
-    **The last active admin is never demoted by a map.** Native SSO has no other
-    way back into an instance whose only admin a map typo demoted (proxy mode has
-    the bootstrap admin address, which wins before this is reached). Same count as
-    ``update_user``'s last-admin guard in ``api/v1/users.py``.
-
     The route's own commit carries the role and the audit row together, so a
     refused sign-in (checked before this) never changes a role.
     """
     if desired is None or desired == user.role:
         return None, None
-    if user.role == "admin":
-        # Row locks on every active admin before counting: two admins signing in
-        # at once would otherwise each count two and both be demoted. The second
-        # transaction waits here until the first commits, then re-reads and sees
-        # one admin left. FOR UPDATE cannot lock an aggregate, so the ids are
-        # selected and counted. Only on this demotion path — no other sign-in waits.
-        admin_ids = (
-            await db.scalars(
-                select(User.id)
-                .where(User.role == "admin", User.is_active.is_(True))
-                .with_for_update()
-            )
-        ).all()
-        if len(admin_ids) <= 1:
+    if desired != "admin":
+        await admin_guard.lock_changes(db)
+        await db.refresh(
+            user, ["role", "is_active", "access_expires_at"], with_for_update={"key_share": True}
+        )
+        if desired == user.role:
+            return None, None
+        if not await admin_guard.allows_removal(db, [user], remove_role=True):
             logger.warning(
                 "Directory role map: kept %s as admin instead of %r, because they are "
                 "the last active admin.",
@@ -691,6 +685,11 @@ async def me(
     from app.models.user import DEFAULT_UI_PREFERENCES
     from app.services.permission_service import PermissionService
 
+    # The app calls this on every load: a visit shorter than the refresh timer
+    # still counts as using the session (#1537). Not for an MCP connection's token.
+    if await touch_last_login(db, user, request.state.token_claims):
+        await db.commit()
+
     # Detect an active role-impersonation session from the JWT. We could
     # read the contextvar, but the middleware already set it from the same
     # token we'd decode here — the explicit decode keeps this endpoint
@@ -829,17 +828,15 @@ async def refresh_token(
 ):
     """Issue a new short-lived access token. Re-reads role and active status from DB.
 
-    A token of an MCP connection is refused (``_refuse_mcp_connection_token``)."""
+    A token of an MCP connection is refused (``_refuse_mcp_connection_token``).
+    Moves ``last_login`` forward (``session_activity.touch_last_login``)."""
     _refuse_mcp_connection_token(request)
     if not user.is_active:
         raise HTTPException(403, "Account disabled")
-    # A "view as role" session survives a refresh: dropping the claim would end it
-    # silently. It only ever narrows what the admin can do, so carrying it is safe.
-    raw_auth = request.headers.get("Authorization", "")
-    raw_token = (
-        raw_auth[7:] if raw_auth.startswith("Bearer ") else request.cookies.get("access_token", "")
-    )
-    claims = decode_access_token(raw_token) or {}
+    claims = request.state.token_claims
+    if await touch_last_login(db, user, claims):
+        await db.commit()
+    # A "view as role" session must survive token renewal.
     token = create_access_token(
         user.id, user.role, impersonated_role=claims.get("impersonated_role")
     )

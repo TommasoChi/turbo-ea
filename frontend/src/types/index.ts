@@ -358,11 +358,30 @@ export interface SectionConfig {
   __order?: string[];
 }
 
-// Admin-tunable weights for the built-in data-quality contributors. Each
-// defaults to 1 (counts); 0 excludes the contributor from the score.
+/** A built-in card attribute a card type can mark as mandatory (#1527),
+ *  listed in `section_config.__required`. */
+export type RequiredBuiltin = "description" | "lifecycle" | "subtype";
+
+/** The reserved, non-section keys of a card type's `section_config`. They sit
+ *  beside the per-section entries, so a reader casts the map to
+ *  `Record<string, unknown> & SectionConfigReserved`, and a writer spreads the
+ *  stored map so every reserved key is kept. */
+export interface SectionConfigReserved {
+  /** The order card detail renders the sections in (`buildSectionOrder`). */
+  __order?: string[];
+  /** The data-quality weights of the built-in factors. */
+  __dataQuality?: DataQualityConfig;
+  /** The built-in attributes a card of the type must have filled (#1527);
+   *  absent = none. Read through `requiredBuiltinsOf`, which drops anything
+   *  else an imported bundle may carry. */
+  __required?: RequiredBuiltin[];
+}
+
+// Subtype defaults to zero. Other built-in factors default to one.
 export interface DataQualityConfig {
   description?: number;
   lifecycle?: number;
+  subtype?: number;
   relations?: number;
   tags?: number;
   stakeholders?: number;
@@ -387,6 +406,7 @@ export interface CardType {
    *  (discussion #1024). Governs upload and display, never the stored image. */
   allow_card_logo: boolean;
   approval_requires_fields?: boolean;
+  required_stakeholder_roles?: string[];
   /** Rounded approval threshold, 1 to 100. Null means no minimum. */
   approval_min_data_quality?: number | null;
   subtypes?: SubtypeDef[];
@@ -414,6 +434,11 @@ export interface CardType {
   /** Seed default color for built-in types (null for custom types) — powers
    * the admin "reset to default color" affordance (discussion #740). */
   default_color?: string | null;
+}
+
+export interface SavedType {
+  type: CardType;
+  sequence: number;
 }
 
 /** A bridge row linking an Enterprise Object to a card type (optionally scoped
@@ -656,9 +681,24 @@ export interface ApprovalBlockers {
     other_type_key: string;
   }[];
   missing_tag_groups: { id: string; name: string }[];
-  missing_required_fields: { key: string; label: string; section: string | null }[];
+  missing_required_fields: MissingRequiredEntry[];
   /** Only when the displayed score is below the type's minimum. */
   data_quality: { score: number; minimum: number } | null;
+}
+
+/** Older servers omit kind for custom fields. */
+export interface MissingRequiredEntry {
+  key: string;
+  label: string;
+  section?: string | null;
+  kind?: "field" | "builtin" | "stakeholder_role";
+  translations?: MetamodelTranslations | null;
+}
+
+export interface DataQualityRequiredRole {
+  key: string;
+  label: string;
+  translations?: MetamodelTranslations;
 }
 
 /** The two refusal codes of an approval (#1494). */
@@ -957,7 +997,7 @@ export interface DescendantRelationsResponse {
 
 /** One slot of a card's data-quality score (`GET /cards/{id}/data-quality`, #1334). */
 export interface DataQualityFactor {
-  kind: "field" | "description" | "lifecycle" | "relation" | "tag_group" | "stakeholders";
+  kind: "field" | "description" | "lifecycle" | "subtype" | "relation" | "tag_group" | "stakeholders";
   /** Field key, relation type key, tag group id, or the bucket name. */
   key: string;
   weight: number;
@@ -974,7 +1014,7 @@ export interface DataQualityFactor {
   label?: string | null;
   /** Tag group: its name. */
   name?: string | null;
-  missing_stakeholder_roles?: { key: string; label: string; translations?: MetamodelTranslations }[] | null;
+  missing_stakeholder_roles?: DataQualityRequiredRole[] | null;
 }
 
 export interface CardStakeholderInput {
@@ -1008,6 +1048,9 @@ export interface DataQualityBreakdown {
   filled_weight: number;
   /** Keys of the empty required fields holding the score at 0. */
   blocked_by_required: string[];
+  /** These omissions block approval independently of their weight. */
+  blocked_by_required_builtins?: string[];
+  blocked_by_required_roles?: DataQualityRequiredRole[];
   factors: DataQualityFactor[];
 }
 

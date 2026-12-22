@@ -1,4 +1,4 @@
-import { focusMapping, guardedFields, isConflict } from "./mappingDrafts";
+import { focusMapping, guardedFields, isConflict, isLayoutConflict } from "./mappingDrafts";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
@@ -37,9 +37,16 @@ import type {
   CardType as FSType,
   RelationType as RType,
   FieldDef,
+  SavedType,
   SectionDef,
 } from "@/types";
+import { customSectionsOf, makeSectionConfigReader } from "@/features/cards/sectionConfig";
+import { hasSubtypeChoices, requiredBuiltinBlock, requiredBuiltinsOf, withRequiredBuiltin } from "@/lib/requiredBuiltins";
+import BuiltinAttributeDialog from "./BuiltinAttributeDialog";
+import BuiltinAttributeRow from "./BuiltinAttributeRow";
+import type { EditableBuiltin } from "./builtinAttributes";
 import { emptyField } from "./helpers";
+import { patchCardType } from "./patchCardType";
 import TypeColorPreview from "./TypeColorPreview";
 import { useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { expandSides, sideFlags, sideKey } from "@/lib/relationSort";
@@ -80,7 +87,7 @@ export interface TypeDrawerProps {
   types: FSType[];
   relationTypes: RType[];
   onClose: () => void;
-  onRefresh: () => void;
+  onRefresh: (saved?: SavedType) => void;
   /** The type was permanently deleted: close the drawer and reload the list. */
   onDeleted?: () => void;
 }
@@ -236,6 +243,11 @@ export default function TypeDetailDrawer({
   const [editingField, setEditingField] = useState<FieldDef>(emptyField());
   const [fieldError, setFieldError] = useState<string | null>(null);
 
+  /* --- Built-in attribute editor (#1527) --- */
+  // The attribute whose dialog is open.
+  const [builtinEdit, setBuiltinEdit] = useState<EditableBuiltin | null>(null);
+  const [builtinError, setBuiltinError] = useState<string | null>(null);
+
   /* --- Field deletion confirmation --- */
   const [deleteFieldConfirm, setDeleteFieldConfirm] = useState<{
     sectionIdx: number;
@@ -277,19 +289,18 @@ export default function TypeDetailDrawer({
       });
   }, []);
 
+  const selectedKey = cardTypeKey?.key;
   useEffect(() => {
-    if (!open || !cardTypeKey) return;
+    if (!open || !selectedKey || requestSessionRef.current.key !== requestSession) return;
     const session = requestSessionRef.current;
     api
       .get<Record<string, string[]>>("/calculations/calculated-fields")
-      .then((map) => { if (requestSessionRef.current === session) setCalculatedFieldKeys(map[cardTypeKey.key] || []); })
+      .then((map) => { if (requestSessionRef.current === session) setCalculatedFieldKeys(map[selectedKey] || []); })
       .catch(() => { if (requestSessionRef.current === session) setCalculatedFieldKeys([]); });
     setIdLocked(false);
     setIdMissing(0);
-    void refreshReferenceUsage(cardTypeKey.key);
-  }, [open, cardTypeKey, refreshReferenceUsage]);
-
-
+    void refreshReferenceUsage(selectedKey, session);
+  }, [open, selectedKey, requestSession, refreshReferenceUsage]);
 
   // Refreshes from other panels must not replace the original values of an edited header.
   useEffect(() => {
@@ -327,6 +338,11 @@ export default function TypeDetailDrawer({
     setHeaderFocus(null);
   }, [headerFocus, requestSession, open, headerMappingDisabled, headerVersion.version, headerShape.ready, headerShape.visible]);
 
+  /* The built-in attribute dialog belongs to the type it was opened on. */
+  useEffect(() => {
+    setBuiltinEdit(null);
+  }, [requestSession]);
+
   if (!cardTypeKey) return null;
 
   /**
@@ -335,7 +351,7 @@ export default function TypeDetailDrawer({
    * admin is looking at). Returns whether the write landed.
    */
   const runTypePatch = async (
-    body: Record<string, unknown>,
+    request: Record<string, unknown> | (() => Promise<Record<string, unknown>>),
     onFailure: (message: string) => void,
     fallbackMessageKey: string,
   ): Promise<boolean> => {
@@ -348,10 +364,18 @@ export default function TypeDetailDrawer({
       mutatingRef.current = false;
       setMutating(false);
     };
+    let body: Record<string, unknown> = typeof request === "function" ? {} : request;
     const shapeConflict = (e: unknown) => body.archimate_shape_choice && archimateDefaultConflict(e);
     const shapeForm = editingSubtypeKey ? subtypeShape : newSubtypeShape;
     const failed = (e: unknown): false => {
       if (requestSessionRef.current !== session) return false;
+      if (body.section_config && isLayoutConflict(e)) {
+        // A stale section index must not survive the reload.
+        setDeleteSectionConfirm(null);
+        setBuiltinEdit(null);
+        setConflict(true);
+        return false;
+      }
       if (body.subtypes) {
         const version = editingSubtypeKey ? subtypeVersion : newSubtypeVersion;
         focusMapping(
@@ -370,6 +394,10 @@ export default function TypeDetailDrawer({
       return false;
     };
     try {
+      if (typeof request === "function") {
+        body = await request();
+        if (requestSessionRef.current !== session) return false;
+      }
       if (Array.isArray(body.subtypes)) {
         body.expected_fields ??= { subtypes: cardTypeKey.subtypes ?? [] };
         body.subtypes = body.subtypes.map(({ archimate_element, ...sub }) =>
@@ -378,11 +406,11 @@ export default function TypeDetailDrawer({
             : sub,
         );
       }
-      await api.patch(`/metamodel/types/${cardTypeKey.key}`, body);
+      const saved = await patchCardType(cardTypeKey.key, body);
       if (requestSessionRef.current !== session) return false;
       if (body.subtypes) setConflict(false);
       invalidateArchimateShapeData();
-      onRefresh();
+      onRefresh(saved);
       return true;
     } catch (e: unknown) {
       return failed(e);
@@ -830,11 +858,59 @@ export default function TypeDetailDrawer({
     }
     setDeleteError(null);
     const saved = await runTypePatch(
-      { fields_schema: schema, section_config: { ...secCfg, __order: newOrder } },
+      {
+        fields_schema: schema,
+        section_config: { ...secCfg, __order: newOrder },
+        expected_fields: { fields_schema: cardTypeKey.fields_schema, section_config: secCfg },
+      },
       setDeleteError,
       "metamodel.typeDrawer.failedToDeleteSection",
     );
     if (saved) setDeleteSectionConfirm(null);
+  };
+
+  /* --- Built-in attributes (#1527) --- */
+  const requiredBuiltins = requiredBuiltinsOf(cardTypeKey.section_config);
+
+  const openEditBuiltin = (attribute: EditableBuiltin) => {
+    setBuiltinError(null);
+    setBuiltinEdit(attribute);
+  };
+
+  // Read from the type as it is now, on every render, so the reason follows a
+  // section shown again or a subtype added meanwhile.
+  const builtinBlock = builtinEdit
+    ? requiredBuiltinBlock(builtinEdit, {
+        hasSubtypes: hasSubtypeChoices(cardTypeKey.subtypes),
+        sectionHidden: makeSectionConfigReader(
+          cardTypeKey.section_config,
+          customSectionsOf(cardTypeKey.fields_schema),
+        ).hidden,
+      })
+    : null;
+
+  const handleSaveBuiltin = async (attribute: EditableBuiltin, on: boolean) => {
+    setBuiltinError(null);
+    // The section config is read from the server at save time, not from the
+    // drawer's copy: a layout change saved a moment ago may not have reached
+    // that copy yet, and every other key (sections, __order, __dataQuality)
+    // must be sent back exactly as stored.
+    const saved = await runTypePatch(
+      async () => {
+        const stored = await api.get<FSType>(`/metamodel/types/${cardTypeKey.key}`);
+        const sectionConfig = (stored.section_config || {}) as Record<string, unknown>;
+        return {
+          expected_fields: { section_config: sectionConfig },
+          section_config: {
+            ...sectionConfig,
+            __required: withRequiredBuiltin(requiredBuiltinsOf(sectionConfig), attribute, on),
+          },
+        };
+      },
+      setBuiltinError,
+      "metamodel.typeDrawer.failedToSave",
+    );
+    if (saved) setBuiltinEdit(null);
   };
 
   /* --- Hide / Unhide --- */
@@ -1276,6 +1352,14 @@ export default function TypeDetailDrawer({
             <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
               {t("metamodel.typeDrawer.subtypes")}
             </Typography>
+            <Box sx={{ mb: 1.5 }}>
+              <BuiltinAttributeRow
+                attribute="subtype"
+                required={requiredBuiltins.includes("subtype")}
+                onEdit={() => openEditBuiltin("subtype")}
+                disabled={mutating}
+              />
+            </Box>
             {(cardTypeKey.subtypes || []).length > 0 ? (
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mb: 1.5 }}>
                 {(cardTypeKey.subtypes || []).map((s) => {
@@ -1412,6 +1496,7 @@ export default function TypeDetailDrawer({
             openEditField={openEditField}
             promptDeleteField={promptDeleteField}
             promptDeleteSection={promptDeleteSection}
+            openEditBuiltin={openEditBuiltin}
             calculatedFieldKeys={calculatedFieldKeys}
           />
         )}
@@ -1440,6 +1525,7 @@ export default function TypeDetailDrawer({
             <StakeholderRolePanel
               key={requestSession}
               ref={panelRef}
+              onRolesChanged={onRefresh}
               typeKey={cardTypeKey.key}
               onError={(msg) => setError(msg)}
             />
@@ -1596,6 +1682,21 @@ export default function TypeDetailDrawer({
         }}
         onSave={handleSaveField}
       />
+
+      {/* --- Built-in attribute dialog (#1527) --- */}
+      {open && builtinEdit && (
+        <BuiltinAttributeDialog
+          open
+          attribute={builtinEdit}
+          required={requiredBuiltins.includes(builtinEdit)}
+          block={builtinBlock}
+          saving={mutating}
+          error={builtinError}
+          // The dialog itself ignores a close while `saving`.
+          onClose={() => setBuiltinEdit(null)}
+          onSave={(on) => handleSaveBuiltin(builtinEdit, on)}
+        />
+      )}
 
       {/* --- Translation dialog --- */}
       <TranslationDialog

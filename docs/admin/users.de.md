@@ -14,7 +14,7 @@ Die Benutzerliste ist ein **AG Grid** (dasselbe Quartz-Layout wie auf der [Inven
 | **E-Mail** | E-Mail-Adresse (wird für die Anmeldung verwendet) |
 | **Rolle** | Zugewiesene Rolle (inline per Dropdown auswählbar) |
 | **Authentifizierung** | Authentifizierungsmethode: «Lokal», «SSO», «SSO + Passwort» oder «Einrichtung ausstehend» |
-| **Letzte Anmeldung** | Datum und Uhrzeit der letzten Anmeldung des Benutzers. Zeigt «—» an, wenn sich der Benutzer noch nie angemeldet hat |
+| **Letzte Anmeldung** | Datum und Uhrzeit der letzten Anmeldung oder der letzten Nutzung einer angemeldeten Sitzung durch den Benutzer (eine im Browser geöffnet gelassene Sitzung erneuert sich alle paar Minuten selbst). Zeigt «—» an, wenn sich der Benutzer noch nie angemeldet hat. |
 | **Status** | Aktiv oder Deaktiviert |
 | **Aktionen** | Bearbeiten, Aktivieren/Deaktivieren oder Benutzer löschen |
 
@@ -78,6 +78,8 @@ Verwenden Sie die Zeilen-Kontrollkästchen in der Benutzertabelle, um mehrere Be
 - **Löschen** — ausgewählte Benutzer endgültig entfernen (nur deaktivierte Benutzer werden gelöscht; aktive Benutzer in der Auswahl werden mit einer Erklärung übersprungen)
 
 Die «Letzter Administrator»-Sicherung gilt: Massen-Rollenänderungen, die keinen aktiven Administrator übrig lassen würden, werden abgelehnt. Das Gleiche gilt für das Deaktivieren oder Löschen des letzten Administrators. Ihr eigenes Konto wird aus demselben Grund bei Massen-Rollenänderungen und Massen-Deaktivierungen übersprungen.
+
+Das Löschen eines Benutzers, einzeln oder in der Masse, entfernt ihn außerdem von jeder Karte, auf der er eine Stakeholder-Rolle innehat. Jede Entfernung wird auf dem Tab **Historie** der jeweiligen Karte festgehalten, und der Datenqualitätswert der Karte wird sofort neu berechnet — einer Karte, deren einziger Inhaber einer [erforderlichen Stakeholder-Rolle](metamodel.md#required-stakeholder-roles) gelöscht wurde, fehlt diese Rolle dann.
 
 #### Benutzer aus einer Tabelle importieren
 

@@ -339,7 +339,9 @@ class DataQualityFactor(BaseModel):
     end's card *type*, never another card.
     """
 
-    kind: Literal["field", "description", "lifecycle", "relation", "tag_group", "stakeholders"]
+    kind: Literal[
+        "field", "description", "lifecycle", "subtype", "relation", "tag_group", "stakeholders"
+    ]
     # Field key, relation type key, tag group id, or the bucket name.
     key: str
     weight: float
@@ -367,6 +369,9 @@ class DataQualityBreakdown(BaseModel):
     # Keys of the empty required fields that hold the score at 0.
     blocked_by_required: list[str]
     factors: list[DataQualityFactor]
+    # Approval requirements independent of the weighted score.
+    blocked_by_required_builtins: list[str] = Field(default_factory=list)
+    blocked_by_required_roles: list[MissingStakeholderRole] = Field(default_factory=list)
 
 
 class ApprovalMissingRelation(BaseModel):
@@ -384,11 +389,19 @@ class ApprovalMissingTagGroup(BaseModel):
 
 
 class ApprovalMissingField(BaseModel):
-    """A visible required field that is empty (the scorer's definition)."""
+    """Something a card must have that it lacks (the scorer's definition), by
+    ``kind`` (#1527): a visible required field that is empty (``field``), an
+    empty mandatory built-in attribute (``builtin``: key ``description``,
+    ``lifecycle`` or ``subtype``, English label), or a required stakeholder
+    role nobody holds (``stakeholder_role``: the role key, its English label
+    and its stored metamodel ``translations``, ``{"label": {locale: text},
+    ...}``, so a client names it without the role list)."""
 
     key: str
     label: str
     section: str | None = None
+    kind: Literal["field", "builtin", "stakeholder_role"] = "field"
+    translations: dict | None = None
 
 
 class ApprovalScoreShortfall(BaseModel):

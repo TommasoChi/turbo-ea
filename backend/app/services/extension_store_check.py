@@ -61,6 +61,8 @@ from app.core.narrow import not_none
 from app.models.app_settings import AppSettings
 from app.models.extension import Extension
 from app.services.catalogue_common import now_iso
+from app.services.extensions import community_catalog
+from app.services.extensions.bundle import key_origin
 from app.services.extensions.store_catalog import fetch_store_catalog_safe, store_update_available
 from app.services.notification_recipients import users_with_permission
 from app.services.notification_service import deliver_notification_batch
@@ -78,6 +80,16 @@ UPDATE_NOTIFICATION_TYPE = "extension_update_available"
 #: ``/admin/extensions`` route, so a notification never points somewhere its
 #: recipient cannot open.
 ADMIN_PERMISSION = "admin.manage_extensions"
+
+#: A revoked installed extension is announced under the update type: it is
+#: about an installed extension and is acted on in the same place, and a new
+#: type would need a row of its own in every preference dialog.
+REVOKED_NOTIFICATION_TYPE = UPDATE_NOTIFICATION_TYPE
+#: Where an administrator acts on a revoked extension: the Installed tab.
+INSTALLED_LINK = "/admin/extensions"
+#: State key: ``key@version`` of every revoked installed extension already
+#: announced. Recomputed each run, so it never outgrows the installed set.
+REVOKED_STATE = "notifiedRevocations"
 
 #: Relative, so the bell navigates in-app rather than opening a tab, and so an
 #: emailed copy still resolves (``email_service`` prefixes the instance URL).
@@ -508,6 +520,103 @@ async def read_status(db: AsyncSession) -> dict:
     }
 
 
+@dataclass(frozen=True)
+class RevokedExtension:
+    key: str
+    name: str
+    version: str
+    reason: str
+
+
+def community_tracked(installed: dict[str, str]) -> bool:
+    """Whether any installed extension is one the community catalogue can revoke."""
+    return any(key_origin(key)[0] in ("community", "publisher") for key in installed)
+
+
+def revoked_installed(
+    index: community_catalog.Index, rows: Sequence[Extension]
+) -> list[RevokedExtension]:
+    """Pure: the installed extensions ``index`` revokes."""
+    out: list[RevokedExtension] = []
+    for row in rows:
+        reason = community_catalog.revocation_for(index, row.key, row.version)
+        if reason is not None:
+            out.append(
+                RevokedExtension(key=row.key, name=row.name, version=row.version, reason=reason)
+            )
+    return out
+
+
+async def record_revocations(db: AsyncSession, index: community_catalog.Index) -> list[dict]:
+    """Note which installed extensions ``index`` revokes; return the
+    notifications for the ones not announced before (one per extension per
+    administrator). Nothing is disabled. Does **not** commit."""
+    rows = (
+        (await db.execute(select(Extension).where(Extension.status != "removed"))).scalars().all()
+    )
+    revoked = revoked_installed(index, rows)
+    row = await _settings_row(db)
+    if row is None:
+        row = AppSettings(id="default", email_settings={}, general_settings={})
+        db.add(row)
+    general = dict(row.general_settings or {})
+    state = dict(general.get(STATE_SETTING) or {})
+    announced = {k for k in (state.get(REVOKED_STATE) or []) if isinstance(k, str)}
+    fresh = [r for r in revoked if f"{r.key}@{r.version}" not in announced]
+    state[REVOKED_STATE] = sorted(f"{r.key}@{r.version}" for r in revoked)
+    general[STATE_SETTING] = state
+    row.general_settings = general
+    if not fresh:
+        return []
+    recipients = await users_with_permission(db, ADMIN_PERMISSION)
+    return [
+        {
+            "user_id": user_id,
+            "title": f"{item.name} has been revoked",
+            "message": (
+                f"The community catalogue revoked {item.name} {item.version}: {item.reason} "
+                "It keeps running until you disable or uninstall it."
+            ),
+            "link": INSTALLED_LINK,
+            "data": {
+                "kind": "revoked",
+                "key": item.key,
+                "version": item.version,
+                "reason": item.reason,
+            },
+        }
+        for item in fresh
+        for user_id in recipients
+    ]
+
+
+async def check_community_revocations() -> int:
+    """Refresh the community index — only when the catalogue is configured and
+    a community or publisher extension is installed — and announce newly
+    revoked installed extensions. Returns the notifications created. Holds no
+    session across the download or the delivery."""
+    from app.database import async_session
+
+    url = settings.EXTENSION_COMMUNITY_URL.strip()
+    if not url:
+        return 0
+    async with async_session() as db:
+        installed = await installed_versions(db)
+    if not community_tracked(installed):
+        return 0
+    try:
+        index = await community_catalog.refresh_cache(url)
+    except community_catalog.CommunityError as exc:
+        logger.info("Community extension catalogue not refreshed: %s", exc.code)
+        return 0
+    async with async_session() as db:
+        rows = await record_revocations(db, index)
+        await db.commit()
+    if not rows:
+        return 0
+    return await deliver_notification_batch(rows, notif_type=REVOKED_NOTIFICATION_TYPE)
+
+
 async def run_extension_store_check() -> dict:
     """One full probe cycle. Opens its own short-lived sessions.
 
@@ -517,8 +626,7 @@ async def run_extension_store_check() -> dict:
     from app.database import async_session
 
     base_url = settings.EXTENSION_STORE_URL.strip()
-    if not base_url:
-        # No store configured — no request to make and no state worth churning.
+    if not base_url and not settings.EXTENSION_COMMUNITY_URL.strip():
         return {"configured": False}
 
     async with async_session() as db:
@@ -526,6 +634,10 @@ async def run_extension_store_check() -> dict:
             # Off means off: the toggle is read before the request, so disabling
             # it stops the outbound traffic rather than just muting the bell.
             return {"configured": True, "disabled": True}
+
+    if not base_url:
+        # The operator may opt into Community without enabling a vendor Store.
+        return {"configured": False, "notified": await check_community_revocations()}
 
     # No session held across the network round-trip.
     items, error = await fetch_store_catalog_safe(base_url)
@@ -538,6 +650,8 @@ async def run_extension_store_check() -> dict:
     # per emailed administrator, and this is a write transaction on a pool of
     # DB_POOL_SIZE + DB_MAX_OVERFLOW.
     created = await deliver_digests(digests)
+    # Revocations from the community catalogue, under the same toggle.
+    created += await check_community_revocations()
 
     async with async_session() as db:
         if created:

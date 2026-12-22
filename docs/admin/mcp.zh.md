@@ -379,7 +379,7 @@ MCP 服务器提供 **94 个工具**，分为两组：**55 个读取工具** 用
 | 工具 | 描述 |
 |------|------|
 | `create_cards_bulk` | 在一次调用中创建多张卡片（例如电子表格的多行）。支持同一批次内按名称引用父卡片，服务端执行拓扑排序。 |
-| `transition_card_lifecycle` | 推动卡片经过审批或生命周期各阶段。 由已安装扩展自动设置的阶段（参见[由扩展设置的生命周期日期](extensions.md#lifecycle-dates-set-by-an-extension)）会以 `lifecycle_maintained` 拒绝，预览中同样如此，并指明阶段和扩展。 |
+| `transition_card_lifecycle` | 推动卡片经过审批或生命周期各阶段。 由已安装扩展自动设置的阶段（参见[由扩展设置的生命周期日期](extensions.md#lifecycle-dates-set-by-an-extension)）会以 `lifecycle_maintained` 拒绝，预览中同样如此，并指明阶段和扩展。 审批时必须填写所有适用的必填内置属性，并为每个必填角色直接分配至少一名访问权限有效的活跃用户。缺项只扣除相应权重，但即使得分为 100%，也会阻止审批。请补齐审批菜单列出的项目后重试。 `missing_required_fields[].kind` → `field`, `builtin`, `stakeholder_role`. |
 | `create_risks` | 在 EA 风险登记册中创建条目。 |
 | `update_risks` | 更新风险登记册条目（字段、关联卡片）。 |
 | `add_card_comment` | 在卡片上发表评论——一种非破坏性、可审阅的备注，而不是直接修改字段。 |

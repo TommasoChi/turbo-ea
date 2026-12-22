@@ -64,7 +64,7 @@ async def chart_import(db, monkeypatch):
     )
 
 
-async def assert_preflight(db, env, *, denied):
+async def assert_preflight(db, env, *, denied, expected_holders=None):
     if denied:
         with pytest.raises(HTTPException) as exc:
             await ap.apply_migration(db, env.m, env.member)
@@ -72,10 +72,19 @@ async def assert_preflight(db, env, *, denied):
         assert exc.value.detail == "Not enough permissions"
         assert all(runner.await_count == 0 for runner in env.runners)
     else:
-        result = await ap.apply_migration(db, env.m, env.member)
-        assert result == {**zero(), "per_pass": {name: zero() for name, _ in PASSES}}
-        for runner in env.runners:
-            runner.assert_awaited_once_with(db, env.m, env.member)
+        await assert_applied(db, env, env.member, expected_holders=expected_holders)
+
+
+async def assert_applied(db, env, actor, *, expected_holders=None):
+    result = await ap.apply_migration(db, env.m, actor)
+    assert result == {**zero(), "per_pass": {name: zero() for name, _ in PASSES}}
+    for (kind, _), runner in zip(PASSES, env.runners, strict=True):
+        if kind == "subscription":
+            runner.assert_awaited_once_with(
+                db, env.m, actor, holders=expected_holders or {}, deferred_messages=None
+            )
+        else:
+            runner.assert_awaited_once_with(db, env.m, actor)
 
 
 @pytest.mark.parametrize("indicator", ["stored", "staged_type", "payload_type"])
@@ -178,7 +187,9 @@ async def test_subscription_card_fallback_is_scoped_to_its_own_card_rows(
         "assignment",
         data={"entity_id": reference, "user_email": "person@example.com"},
     )
-    await assert_preflight(db, env, denied=False)
+    await assert_preflight(
+        db, env, denied=False, expected_holders={"person@example.com": env.admin.id}
+    )
 
 
 @pytest.mark.parametrize("kind", ["user", "card"])
@@ -225,7 +236,9 @@ async def test_chart_subscription_preflight_uses_the_exact_card_person_and_role(
     if role is not None:
         payload["tea_role_key"] = role
     await stage(db, env, "subscription", "assignment", data=payload)
-    await assert_preflight(db, env, denied=not existing)
+    await assert_preflight(
+        db, env, denied=not existing, expected_holders={"person@example.com": env.admin.id}
+    )
 
 
 @pytest.mark.parametrize("action", ["create", "skip", "conflict"])
@@ -318,7 +331,4 @@ async def test_effective_admin_can_apply_chart_rows_before_the_passes(db, chart_
         card_type_key="Organization",
         data={"payload": {"type": "Organization", "name": "Position"}},
     )
-    result = await ap.apply_migration(db, env.m, env.admin)
-    assert result == {**zero(), "per_pass": {name: zero() for name, _ in PASSES}}
-    for runner in env.runners:
-        runner.assert_awaited_once_with(db, env.m, env.admin)
+    await assert_applied(db, env, env.admin)

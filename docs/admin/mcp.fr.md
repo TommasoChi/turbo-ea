@@ -379,7 +379,7 @@ Le serveur expose 39 outils d'écriture, chacun annoté comme **additif** (crée
 | Outil | Description |
 |-------|-------------|
 | `create_cards_bulk` | Crée plusieurs fiches en un seul appel (par exemple lignes de tableur). Prend en charge les références au parent par nom au sein du même lot, avec tri topologique côté serveur. |
-| `transition_card_lifecycle` | Fait passer une fiche par les phases d'approbation ou de cycle de vie. Une phase qu'une extension installée définit automatiquement (voir [Dates de cycle de vie définies par une extension](extensions.md#lifecycle-dates-set-by-an-extension)) est refusée avec `lifecycle_maintained`, y compris dans l'aperçu, en nommant la phase et l'extension. |
+| `transition_card_lifecycle` | Fait passer une fiche par les phases d'approbation ou de cycle de vie. Une phase qu'une extension installée définit automatiquement (voir [Dates de cycle de vie définies par une extension](extensions.md#lifecycle-dates-set-by-an-extension)) est refusée avec `lifecycle_maintained`, y compris dans l'aperçu, en nommant la phase et l'extension. L’approbation exige les attributs obligatoires applicables et une personne active affectée directement à chaque rôle obligatoire, avec un accès valide. Chaque manque ne coûte que son poids, mais bloque l’approbation même à 100 %. Complétez les éléments signalés dans le menu d’approbation puis réessayez. `missing_required_fields[].kind` → `field`, `builtin`, `stakeholder_role`. |
 | `create_risks` | Crée des entrées dans le registre des risques EA. |
 | `update_risks` | Met à jour des entrées du registre des risques (champs, fiches liées). |
 | `add_card_comment` | Publie un commentaire sur une fiche — une note non destructive et vérifiable au lieu de modifier des champs. |

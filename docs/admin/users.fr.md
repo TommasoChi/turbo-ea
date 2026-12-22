@@ -14,7 +14,7 @@ La liste des utilisateurs est un **AG Grid** (la même mise en page Quartz que s
 | **E-mail** | Adresse e-mail (utilisée pour la connexion) |
 | **Rôle** | Rôle attribué (sélectionnable en ligne via une liste déroulante) |
 | **Auth** | Méthode d'authentification : « Local », « SSO », « SSO + Mot de passe » ou « Configuration en attente » |
-| **Dernière connexion** | Date et heure de la dernière connexion de l'utilisateur. Affiche « — » si l'utilisateur ne s'est jamais connecté |
+| **Dernière connexion** | Date et heure de la dernière connexion de l'utilisateur ou de sa dernière utilisation d'une session ouverte (une session laissée ouverte dans le navigateur se renouvelle d'elle-même toutes les quelques minutes). Affiche « — » si l'utilisateur ne s'est jamais connecté. |
 | **Statut** | Actif ou Désactivé |
 | **Actions** | Modifier, activer/désactiver ou supprimer l'utilisateur |
 
@@ -78,6 +78,8 @@ Cochez les cases en début de ligne pour sélectionner plusieurs utilisateurs. U
 - **Supprimer** — supprimer définitivement les utilisateurs sélectionnés (seuls les utilisateurs désactivés sont supprimés ; les utilisateurs actifs présents dans la sélection sont ignorés avec un message explicatif)
 
 Le garde-fou « dernier administrateur » s'applique : un changement de rôle en masse qui laisserait zéro administrateur actif est refusé. Il en va de même pour la désactivation ou la suppression du dernier administrateur. Pour la même raison, votre propre compte est ignoré par les changements de rôle et les désactivations en masse.
+
+Supprimer un utilisateur, seul ou en masse, le retire aussi de chaque fiche sur laquelle il occupe un rôle de partie prenante. Chaque retrait est consigné dans l'onglet **Historique** de la fiche concernée, et le score de qualité des données de la fiche est recalculé immédiatement — une fiche dont le seul titulaire d'un [rôle de partie prenante obligatoire](metamodel.md#required-stakeholder-roles) a été supprimé manque alors de ce rôle.
 
 #### Importer des utilisateurs depuis un tableur
 

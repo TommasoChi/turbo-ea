@@ -96,11 +96,11 @@ describe("extensionHost", () => {
     expect(typeof window.TurboEA?.register).toBe("function");
   });
 
-  it("keeps the UI SDK 1.19 DependencyGraph on the 1.47 host", () => {
+  it("keeps the UI SDK 1.19 DependencyGraph on the 1.48 host", () => {
     initExtensionHost();
 
-    expect(UI_SDK_VERSION).toBe("1.47");
-    expect(window.TurboEA?.sdk.uiSdkVersion).toBe("1.47");
+    expect(UI_SDK_VERSION).toBe("1.48");
+    expect(window.TurboEA?.sdk.uiSdkVersion).toBe("1.48");
     expect(window.TurboEA?.sdk.DependencyGraph).toBe(ExtensionDependencyGraph);
   });
 
@@ -140,7 +140,7 @@ describe("extensionHost", () => {
       "data-layer-overrides",
       JSON.stringify({ typeGroups: { DataObject: "data_object" } }),
     );
-    expect(UI_SDK_VERSION).toBe("1.47");
+    expect(UI_SDK_VERSION).toBe("1.48");
   });
 
   it("forwards uniform group sizing without changing UI SDK version", async () => {
@@ -156,7 +156,7 @@ describe("extensionHost", () => {
       "data-layer-overrides",
       JSON.stringify({ groupSizeMode: "uniform" }),
     );
-    expect(UI_SDK_VERSION).toBe("1.47");
+    expect(UI_SDK_VERSION).toBe("1.48");
   });
 
   it("exposes the SDK 1.6–1.8 report/dashboard surface", () => {
@@ -191,6 +191,7 @@ describe("extensionHost", () => {
     expect(sdk.ProcessDetailSidePanel).toBeDefined();
     // SDK 1.14 — fullscreen BPMN flow preview
     expect(sdk.ProcessFlowPreview).toBeDefined();
+    expect(typeof sdk.loadBpmnViewer).toBe("function");
     // SDK 1.14 — shared card scope picker
     expect(sdk.CardScopeDialog).toBeDefined();
     expect(typeof sdk.dedupeScopeRoots).toBe("function");
@@ -806,8 +807,7 @@ describe("extensionHost", () => {
   });
 
   it("pins the current UI SDK version", () => {
-    // The fork keeps the SDK version pinned while incorporating upstream surfaces.
-    expect(UI_SDK_VERSION).toBe("1.47");
+    expect(UI_SDK_VERSION).toBe("1.48");
   });
 
   it("exposes the SDK 1.45 metamodel hook, label resolvers and in-effect rule", () => {
@@ -1099,4 +1099,3 @@ describe("notification details (SDK 1.11 host helpers)", () => {
     expect(screen.queryByText("theirs")).toBeNull();
   });
 });
-

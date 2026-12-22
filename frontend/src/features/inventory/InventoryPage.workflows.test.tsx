@@ -1293,7 +1293,13 @@ describe("InventoryPage mass edit — approval status", () => {
     scriptCards(reverse ? rows.reverse() : rows);
     mockApi.on("get", "/cards/org-4/approval-readiness", {
       can_approve: false, code: "approval_blocked_policy",
-      blockers: { data_quality: { score: 74, minimum: 80 } },
+      blockers: {
+        data_quality: { score: 74, minimum: 80 },
+        missing_required_fields: [
+          { kind: "builtin", key: "subtype", label: "Subtype" },
+          { kind: "stakeholder_role", key: "subtype", label: "Sponsor" },
+        ],
+      },
     });
     mockApi.on("post", /\/approval-status\?action=approve$/, {});
     mockApi.fail("post", "/cards/org-0/approval-status?action=approve", 403);
@@ -1309,6 +1315,9 @@ describe("InventoryPage mass edit — approval status", () => {
     expect(mockApi.callsOf("post")).toHaveLength(0);
     expect(screen.getAllByText("No permission")).toHaveLength(2);
     expect(screen.getByText("Data quality 74%, minimum 80%")).toBeInTheDocument();
+    const blocked = screen.getByRole("row", { name: /Unit 4/ });
+    expect(blocked).toHaveTextContent("Required field: Subtype");
+    expect(blocked).toHaveTextContent("Required stakeholder role: Sponsor");
     await user.click(screen.getByRole("button", { name: "Approve 7 cards" }));
     expect(await screen.findByText("Approved 6 · Skipped 3 · Revoked 1")).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /Unit 0/ })).toHaveTextContent("Permission revoked");

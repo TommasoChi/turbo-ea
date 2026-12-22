@@ -14,7 +14,7 @@ A lista de usuários é um **AG Grid** (o mesmo layout Quartz usado na página d
 | **E-mail** | Endereço de e-mail (usado para login) |
 | **Papel** | Papel atribuído (selecionável inline via dropdown) |
 | **Auth** | Método de autenticação: "Local", "SSO", "SSO + Senha" ou "Configuração Pendente" |
-| **Último login** | Data e hora do último login do usuário. Mostra "—" se o usuário nunca fez login |
+| **Último login** | Data e hora do último login do usuário ou da última utilização de uma sessão iniciada (uma sessão deixada aberta no navegador renova-se sozinha a cada poucos minutos). Mostra "—" se o usuário nunca fez login. |
 | **Status** | Ativo ou Desabilitado |
 | **Ações** | Editar, ativar/desativar ou excluir o usuário |
 
@@ -78,6 +78,8 @@ Use as caixas de seleção das linhas na tabela de usuários para selecionar vá
 - **Excluir** — excluir permanentemente os usuários selecionados (apenas usuários desativados são removidos; os usuários ativos na seleção são ignorados com uma explicação)
 
 A salvaguarda do «último administrador» se aplica: alterações de função em massa que deixariam zero administradores ativos são recusadas. O mesmo vale para a desativação ou exclusão do último administrador. Pelo mesmo motivo, a sua própria conta é ignorada nas alterações de função e nas desativações em massa.
+
+Eliminar um utilizador, individualmente ou em massa, também o remove de todos os cards em que detém um papel de parte interessada. Cada remoção fica registada na aba **Histórico** desse card, e a pontuação de qualidade dos dados do card é recalculada de imediato — a um card cujo único titular de um [papel de parte interessada obrigatório](metamodel.md#required-stakeholder-roles) foi eliminado passa então a faltar esse papel.
 
 #### Importar usuários a partir de uma planilha
 

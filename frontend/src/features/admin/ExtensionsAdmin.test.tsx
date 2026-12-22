@@ -86,6 +86,13 @@ const STORE_ITEM = {
   entitlement_state: "unlicensed",
 };
 
+const ONLINE_PAID_CATALOG = {
+  configured: true,
+  reachable: true,
+  store_url: "https://store.test",
+  items: [STORE_ITEM],
+};
+
 function primeInitialLoad({
   extensions = [] as unknown[],
   license = null as unknown,
@@ -154,7 +161,8 @@ describe("ExtensionsAdmin", () => {
   });
 
   it("shows the empty state and the no-license hint on the Installed tab", async () => {
-    primeInitialLoad();
+    // A paid listing in the catalogue is what makes the hint relevant.
+    primeInitialLoad({ catalog: ONLINE_PAID_CATALOG });
     renderPage();
     await openInstalledTab();
     await waitFor(() =>
@@ -180,7 +188,7 @@ describe("ExtensionsAdmin", () => {
   });
 
   it("falls back to the Store tab on an unknown ?tab= value", async () => {
-    primeInitialLoad();
+    primeInitialLoad({ catalog: ONLINE_PAID_CATALOG });
     renderPage("/admin/extensions?tab=bogus");
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Store" })).toHaveAttribute(
@@ -254,6 +262,7 @@ describe("ExtensionsAdmin", () => {
 
   it("offers Manage subscription only on store-managed licenses and opens the portal", async () => {
     primeInitialLoad({
+      catalog: ONLINE_PAID_CATALOG,
       extensions: [SAMPLE_EXT],
       license: { ...LICENSE, store_managed: true },
     });
@@ -286,7 +295,7 @@ describe("ExtensionsAdmin", () => {
   });
 
   it("hides Manage subscription on manual licenses and hints when the store is unreachable", async () => {
-    primeInitialLoad({ extensions: [SAMPLE_EXT], license: LICENSE }); // no store_managed
+    primeInitialLoad({ extensions: [SAMPLE_EXT], license: LICENSE, catalog: ONLINE_PAID_CATALOG }); // no store_managed
     renderPage();
     await openInstalledTab();
     await waitFor(() =>
@@ -299,6 +308,7 @@ describe("ExtensionsAdmin", () => {
 
   it("shows the offline hint when the billing portal cannot be reached", async () => {
     primeInitialLoad({
+      catalog: ONLINE_PAID_CATALOG,
       extensions: [SAMPLE_EXT],
       license: { ...LICENSE, store_managed: true },
     });
@@ -321,6 +331,7 @@ describe("ExtensionsAdmin", () => {
 
   it("offers Renew on rows without an active entitlement and refreshes from the store", async () => {
     primeInitialLoad({
+      catalog: ONLINE_PAID_CATALOG,
       extensions: [
         {
           ...SAMPLE_EXT,
@@ -356,6 +367,7 @@ describe("ExtensionsAdmin", () => {
 
   it("falls back to the license dialog when the store has nothing newer", async () => {
     primeInitialLoad({
+      catalog: ONLINE_PAID_CATALOG,
       extensions: [
         {
           ...SAMPLE_EXT,
@@ -383,13 +395,16 @@ describe("ExtensionsAdmin", () => {
   });
 
   it("applies a pasted license through the dialog", async () => {
+    // Nothing on this instance needs a licence: the notice is gone, but the
+    // quiet Enter license… action still reaches the dialog.
     primeInitialLoad();
     mockPut.mockResolvedValue(LICENSE);
     renderPage();
     await openInstalledTab();
     await waitFor(() =>
-      expect(screen.getByText(/No license installed/)).toBeInTheDocument(),
+      expect(screen.getByText("No extensions installed yet.")).toBeInTheDocument(),
     );
+    expect(screen.queryByText(/No license installed/)).not.toBeInTheDocument();
 
     await userEvent.click(
       screen.getByText("Enter license…", { selector: "button" }),
@@ -488,7 +503,7 @@ describe("ExtensionsAdmin", () => {
       // on the tab strip before the catalogue has loaded, so wait for the
       // tile rather than asserting against a page still showing its
       // progress bar (a slow CI runner made exactly that race).
-      expect(precedes(screen.getByRole("tab", { name: "Store" }), button)).toBe(
+      expect(precedes(await screen.findByRole("tab", { name: "Store" }), button)).toBe(
         true,
       );
       const tile = await screen.findByText("ESG Content Pack");
@@ -1014,6 +1029,48 @@ describe("ExtensionsAdmin", () => {
     expect(screen.getByText(/needs a license entitlement/)).toBeInTheDocument();
     expect(screen.getByText(/Buy — 990 EUR \/ year/)).toBeInTheDocument();
   });
+
+  it.each(["Store", "Installed"])(
+    "keeps free v1 enabled and gates the paid v2 update from %s",
+    async (tab) => {
+      const current = {
+        ...SAMPLE_EXT,
+        entitlement: { ...SAMPLE_EXT.entitlement, state: "free", plan: null },
+      };
+      const update = {
+        ...STORE_ITEM,
+        key: current.key,
+        name: current.name,
+        installed_version: current.version,
+        version: "2.0.0",
+        update_available: true,
+        free: false,
+        entitlement_state: "unlicensed",
+      };
+      primeInitialLoad({
+        extensions: [current],
+        license: null,
+        catalog: { ...ONLINE_PAID_CATALOG, items: [update] },
+      });
+      renderPage();
+      expect(await screen.findByText("Buy", { selector: "button" })).toBeEnabled();
+
+      await openInstalledTab();
+      const toggle = screen.getByRole("checkbox", { name: "Toggle extension" });
+      expect(toggle).toBeChecked();
+      expect(toggle).toBeEnabled();
+      expect(screen.getByText("1.0.0")).toBeInTheDocument();
+      expect(screen.getByText("Free")).toBeInTheDocument();
+
+      if (tab === "Store") await userEvent.click(screen.getByRole("tab", { name: "Store" }));
+      await userEvent.click(await screen.findByText("Update to 2.0.0"));
+      const gate = await screen.findByRole("dialog", { name: "License required" });
+      expect(within(gate).getByRole("button", { name: /Buy .*990 EUR/ })).toBeEnabled();
+      expect(within(gate).getByPlaceholderText("Paste license text here…")).toBeEnabled();
+      expect(mockPost).not.toHaveBeenCalled();
+      expect(mockPut).not.toHaveBeenCalled();
+    },
+  );
 
   it("pasting a license in the gate continues the install automatically", async () => {
     primeInitialLoad({
@@ -1994,14 +2051,25 @@ describe("ExtensionsAdmin", () => {
     expect(screen.getByText(/Renews on/)).toBeInTheDocument();
   });
 
-  it("shows the not-configured hint on the Store tab by default", async () => {
-    primeInitialLoad();
+  it("keeps local installs available without offering disabled channels", async () => {
+    primeInitialLoad({
+      license: { ...LICENSE, store_managed: true },
+      extensions: [{ ...SAMPLE_EXT, entitlement: { ...SAMPLE_EXT.entitlement, state: "expired" } }],
+    });
     renderPage();
     await waitFor(() =>
       expect(
         screen.getByText(/No extension store is configured/),
       ).toBeInTheDocument(),
     );
+    expect(screen.queryByRole("tab", { name: "Store" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Community" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Manage subscription/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Install from file/ })).toBeEnabled();
+    expect(screen.getByText("Sample Extension")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Renew/ }));
+    expect(await screen.findByText("Apply a license")).toBeInTheDocument();
+    expect(mockPost).not.toHaveBeenCalledWith("/admin/extensions/store/refresh-license");
   });
 
   it("shows the unreachable hint when the store is configured but offline", async () => {

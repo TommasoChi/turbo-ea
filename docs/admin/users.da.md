@@ -14,7 +14,7 @@ Brugerlisten er et **AG Grid** (samme Quartz-layout som bruges på siden [Lager]
 | **E-mail** | E-mailadresse (bruges til login) |
 | **Rolle** | Tildelt rolle (kan vælges inline via dropdown) |
 | **Auth** | Autentificeringsmetode: "Local", "SSO", "SSO + Password" eller "Pending Setup" |
-| **Sidste login** | Dato og tidspunkt for brugerens seneste login. Viser "—", hvis brugeren aldrig har logget ind |
+| **Sidste login** | Dato og tidspunkt for brugerens seneste login eller seneste brug af en logget ind-session (en session, der er åben i browseren, fornyer sig selv hvert par minutter). Viser "—", hvis brugeren aldrig har logget ind. |
 | **Status** | Aktiv eller Deaktiveret |
 | **Handlinger** | Rediger, aktivér/deaktivér eller slet brugeren |
 
@@ -78,6 +78,8 @@ Brug række-checkboksene i brugergittret til at vælge flere brugere på én gan
 - **Slet** — slet permanent de valgte brugere (kun deaktiverede brugere fjernes; aktive brugere i udvælgelsen springes over med en forklaring)
 
 Vagten "sidste admin" gælder: bulk-rolleændringer, der ville efterlade nul aktive admins, afvises, og det samme gælder for deaktivering eller sletning af den sidste admin. Af samme grund springes din egen konto over ved bulk-rolleændringer og bulk-deaktivering.
+
+Sletning af en bruger, enkeltvis eller i bulk, fjerner også brugeren fra alle kort, hvor vedkommende har en interessentrolle. Hver fjernelse registreres på kortets fane **Historik**, og kortets datakvalitetsscore genberegnes straks — et kort, hvis eneste indehaver af en [påkrævet interessentrolle](metamodel.md#required-stakeholder-roles) blev slettet, mangler derefter den rolle.
 
 #### Import af brugere fra et regneark
 

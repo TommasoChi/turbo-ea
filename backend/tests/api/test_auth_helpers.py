@@ -609,7 +609,7 @@ async def test_an_admin_is_demoted_while_another_admin_is_active(db, roles):
 
 @pytest.fixture
 def user_selects(db):
-    """Every ``SELECT … FROM users`` the session sends, rendered upper-case."""
+    """Account reads and transaction locks in execution order."""
     from sqlalchemy import event as sa_event
 
     statements: list[str] = []
@@ -617,7 +617,9 @@ def user_selects(db):
 
     def _record(conn, cursor, statement, parameters, context, executemany):
         text_ = " ".join(statement.split()).upper()
-        if text_.startswith("SELECT") and " FROM USERS" in text_:
+        if text_.startswith("SELECT") and (
+            " FROM USERS" in text_ or "PG_ADVISORY_XACT_LOCK" in text_
+        ):
             statements.append(text_)
 
     sa_event.listen(bind, "before_cursor_execute", _record)
@@ -625,17 +627,13 @@ def user_selects(db):
     sa_event.remove(bind, "before_cursor_execute", _record)
 
 
-async def test_a_demotion_locks_the_active_admin_rows_before_counting(db, roles, user_selects):
-    # two admins signing in at once must not both be demoted: the count runs
-    # under FOR UPDATE, so the second transaction waits and re-reads
+async def test_directory_demotion_serializes_before_reading_other_admins(db, roles, user_selects):
     person = await create_user(db, email="one@example.com", role="admin")
     await create_user(db, email="two@example.com", role="admin")
     user_selects.clear()
     await auth._apply_directory_role(db, person, "viewer")
-    locked = [s for s in user_selects if "FOR UPDATE" in s]
-    assert locked, user_selects
-    # the lock selects the admin ids it counts, not a constant
-    assert all(s.startswith("SELECT USERS.ID FROM USERS WHERE ") for s in locked), locked
+    assert "PG_ADVISORY_XACT_LOCK" in user_selects[0]
+    assert any("ACCESS_EXPIRES_AT IS NULL" in stmt for stmt in user_selects[1:])
     assert person.role == "viewer"
 
 
@@ -643,7 +641,7 @@ async def test_a_promotion_takes_no_lock(db, roles, user_selects):
     person = await create_user(db, email="a@example.com", role="viewer")
     user_selects.clear()
     await auth._apply_directory_role(db, person, "admin")
-    assert not [s for s in user_selects if "FOR UPDATE" in s]
+    assert not [s for s in user_selects if "FOR UPDATE" in s or "PG_ADVISORY_XACT_LOCK" in s]
     assert person.role == "admin"
 
 

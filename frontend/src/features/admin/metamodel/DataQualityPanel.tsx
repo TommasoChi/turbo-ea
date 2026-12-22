@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import InputAdornment from "@mui/material/InputAdornment";
@@ -9,26 +10,37 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
-import { api } from "@/api/client";
-import { guardedFields } from "./mappingDrafts";
+import { patchCardType } from "./patchCardType";
+import { guardedFields, isLayoutConflict } from "./mappingDrafts";
+import { hasSubtypeChoices } from "@/lib/requiredBuiltins";
 import { useResolveLabel, useFieldLabel } from "@/hooks/useResolveLabel";
-import type { CardType, DataQualityConfig } from "@/types";
+import type { CardType, DataQualityConfig, SavedType, SectionConfigReserved } from "@/types";
 import ImportanceSlider, { useTierColor, weightToTier } from "./ImportanceSlider";
 import { alpha } from "@mui/material/styles";
 
 interface Factor {
   id: string;
   label: string;
-  weight: number; // effective weight (default 1)
+  weight: number;
   set: (weight: number) => void;
 }
 
 interface DataQualityPanelProps {
   cardType: CardType;
-  onRefresh: () => void;
+  onRefresh: (saved?: SavedType) => void;
 }
 
-const BUILT_IN_BUCKETS = ["description", "lifecycle", "relations", "tags", "stakeholders"] as const;
+const BUILT_IN_BUCKETS = ["description", "lifecycle", "subtype", "relations", "tags", "stakeholders"] as const;
+
+// Match _bucket_weight for imported Subtype values without changing the saved config.
+function subtypeWeight(value: unknown): number {
+  if (typeof value === "string") {
+    // Python accepts digit separators in decimal numbers, but not hex or binary literals.
+    const decimal = value.trim().replace(/(\d)_(?=\d)/g, "$1");
+    value = /^[\d.eE+-]+$/.test(decimal) ? Number(decimal) : 0;
+  }
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+}
 
 /** The minimum data quality a newly switched-on approval requirement starts at. */
 const DEFAULT_APPROVAL_MIN = 70;
@@ -48,9 +60,8 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
   const fieldLabel = useFieldLabel();
   const tierColor = useTierColor();
 
-  const secCfg = (cardType.section_config || {}) as Record<string, unknown> & {
-    __dataQuality?: DataQualityConfig;
-  };
+  const secCfg = (cardType.section_config || {}) as Record<string, unknown> &
+    SectionConfigReserved;
   const dqConfig: DataQualityConfig = secCfg.__dataQuality || {};
 
   // A weight change re-scores every card of the type on the server, which can
@@ -61,7 +72,7 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
   // they snap back to the stored weights.
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; reload?: boolean } | null>(null);
   const [revision, setRevision] = useState(0);
 
   const patch = async (body: Record<string, unknown>) => {
@@ -70,10 +81,14 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
     setSaving(true);
     setError(null);
     try {
-      await api.patch(`/metamodel/types/${cardType.key}`, body);
-      onRefresh();
+      const saved = await patchCardType(cardType.key, body);
+      onRefresh(saved);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : t("metamodel.typeDrawer.failedToSave"));
+      setError(
+        isLayoutConflict(e)
+          ? { message: t("metamodel.archimate.conflict"), reload: true }
+          : { message: e instanceof Error ? e.message : t("metamodel.typeDrawer.failedToSave") },
+      );
       setRevision((r) => r + 1);
     } finally {
       savingRef.current = false;
@@ -82,7 +97,10 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
   };
 
   const setBuiltin = (bucket: string, weight: number) =>
-    patch({ section_config: { ...secCfg, __dataQuality: { ...dqConfig, [bucket]: weight } } });
+    patch({
+      section_config: { ...secCfg, __dataQuality: { ...dqConfig, [bucket]: weight } },
+      expected_fields: { section_config: secCfg },
+    });
 
   const setFieldWeight = (sectionIdx: number, fieldIdx: number, weight: number) =>
     patch({
@@ -94,10 +112,13 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
     });
 
   // ── Built-in factors ────────────────────────────────────────────────
-  const builtInFactors: Factor[] = BUILT_IN_BUCKETS.map((bucket) => ({
+  const hasSubtypes = hasSubtypeChoices(cardType.subtypes);
+  const builtInFactors: Factor[] = BUILT_IN_BUCKETS.filter(
+    (bucket) => bucket !== "subtype" || hasSubtypes,
+  ).map((bucket) => ({
     id: `builtin:${bucket}`,
     label: t(`metamodel.dataQuality.${bucket}`),
-    weight: dqConfig[bucket] ?? 1,
+    weight: bucket === "subtype" ? subtypeWeight(dqConfig.subtype) : (dqConfig[bucket] ?? 1),
     set: (w) => setBuiltin(bucket, w),
   }));
 
@@ -151,8 +172,17 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
       </Typography>
 
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
-          {error}
+        <Alert
+          severity={error.reload ? "warning" : "error"}
+          sx={{ mb: 2 }}
+          onClose={() => setError(null)}
+          action={error.reload ? (
+            <Button onClick={() => { setError(null); onRefresh(); }}>
+              {t("metamodel.archimate.reload")}
+            </Button>
+          ) : undefined}
+        >
+          {error.message}
         </Alert>
       )}
 

@@ -14,7 +14,7 @@ La lista de usuarios es un **AG Grid** (el mismo diseño Quartz utilizado en la 
 | **Correo** | Dirección de correo electrónico (utilizada para iniciar sesión) |
 | **Rol** | Rol asignado (seleccionable directamente mediante un desplegable) |
 | **Autenticación** | Método de autenticación: «Local», «SSO», «SSO + Contraseña» o «Configuración pendiente» |
-| **Último acceso** | Fecha y hora del último inicio de sesión del usuario. Muestra «—» si el usuario nunca ha iniciado sesión |
+| **Último acceso** | Fecha y hora del último inicio de sesión del usuario o del último uso de una sesión iniciada (una sesión que queda abierta en el navegador se renueva sola cada pocos minutos). Muestra «—» si el usuario nunca ha iniciado sesión. |
 | **Estado** | Activo o Desactivado |
 | **Acciones** | Editar, activar/desactivar o eliminar el usuario |
 
@@ -78,6 +78,8 @@ Use las casillas de las filas en la tabla de usuarios para seleccionar varios us
 - **Eliminar** — eliminar definitivamente los usuarios seleccionados (solo se eliminan los desactivados; los usuarios activos de la selección se omiten con una explicación)
 
 La salvaguarda del «último administrador» se aplica: los cambios de rol masivos que dejarían sin ningún administrador activo se rechazan. Lo mismo ocurre al desactivar o eliminar al último administrador. Por la misma razón, su propia cuenta se omite en los cambios de rol y las desactivaciones masivas.
+
+Eliminar un usuario, individualmente o de forma masiva, también lo quita de todas las fichas en las que ostenta un rol de parte interesada. Cada retirada queda registrada en la pestaña **Historial** de esa ficha, y la puntuación de calidad de datos de la ficha se recalcula de inmediato: a una ficha cuyo único titular de un [rol de parte interesada obligatorio](metamodel.md#required-stakeholder-roles) se eliminó le falta entonces ese rol.
 
 #### Importar usuarios desde una hoja de cálculo
 

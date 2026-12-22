@@ -151,6 +151,8 @@ Il controllo del valore si adatta al tipo di campo: un campo a selezione multipl
 
 Impostare lo stato su **Approvato** applica gli stessi controlli dell’approvazione di una singola scheda (vedi [Cosa può bloccare l’approvazione](card-details.md#what-can-block-approval)). Sono approvate solo le schede che siete autorizzati ad approvare e che soddisfano i requisiti. Per ogni altra scheda la finestra resta aperta e indica il blocco: relazioni o gruppi di tag mancanti, campi obbligatori vuoti o qualità dei dati inferiore al minimo del tipo.
 
+Per approvare una card occorre compilare gli attributi integrati obbligatori applicabili e assegnare direttamente a ogni ruolo obbligatorio almeno una persona attiva con accesso valido. Ogni voce mancante incide solo per il suo peso, ma blocca l’approvazione anche al 100%. Il menu di approvazione indica cosa completare prima di riprovare.
+
 ### Ristrutturare la gerarchia { #mass-edit-parent }
 
 Il campo **Padre** compare quando la griglia è filtrata su un unico tipo di scheda che supporta la gerarchia. Una scheda ha esattamente un padre, quindi questo singolo campo copre entrambe le direzioni di una ristrutturazione:

@@ -97,6 +97,14 @@ function cleanTranslations(
 export interface StakeholderRolePanelProps {
   typeKey: string;
   onError: (msg: string) => void;
+  /**
+   * Called after a role change that moves the type's
+   * `required_stakeholder_roles` (#1527), which the rest of the app reads
+   * from the cached metamodel: a required role created, a role's Required
+   * switched, a required role re-keyed, archived, restored or deleted. The
+   * type drawer passes its `onRefresh`.
+   */
+  onRolesChanged?: () => void;
 }
 
 /** The drawer resolves one pending role at a time when the type is also dirty. */
@@ -126,7 +134,7 @@ const emptyRole = {
 };
 
 const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderRolePanelProps>(
-  function StakeholderRolePanel({ typeKey, onError }, ref) {
+  function StakeholderRolePanel({ typeKey, onError, onRolesChanged }, ref) {
   const { t } = useTranslation(["admin", "common"]);
   const user = useOptionalAuthUser();
   const canEditRoles = typeKey !== "Organization" || (user?.impersonated_role ?? user?.role) === "admin";
@@ -238,6 +246,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     setRoles((current) => current.map((item) => item.key === role.key ? { ...item, is_required: value } : item));
     try {
       await api.patch(`/metamodel/types/${typeKey}/stakeholder-roles/${role.key}`, { is_required: value });
+      onRolesChanged?.();
     } catch (error) {
       setRoles((current) => current.map((item) => item.key === role.key ? { ...item, is_required: role.is_required } : item));
       onError(error instanceof Error ? error.message : t("metamodel.stakeholderPanel.failedToUpdate"));
@@ -358,6 +367,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     if (!canEditRoles) return false;
     setEditSaving(true);
     setEditError(null);
+    const wasRequired = !!roles.find((r) => r.key === editRoleKey)?.is_required;
     try {
       const keyChanged = editForm.key !== editRoleKey;
       await api.patch(`/metamodel/types/${typeKey}/stakeholder-roles/${editRoleKey}`, {
@@ -373,6 +383,9 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
         translations: cleanTranslations(editForm.translations) || null,
       });
       await fetchRoles();
+      if (wasRequired && keyChanged) {
+        onRolesChanged?.();
+      }
       setEditRoleKey(null);
       if (keyChanged) setExpandedRole(editForm.key);
       return true;
@@ -460,6 +473,8 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
         await api.post(`/metamodel/types/${typeKey}/stakeholder-roles/${role.key}/archive`);
       }
       await fetchRoles();
+      // An archived role's requirement no longer applies; a deleted one is gone.
+      if (role.is_required) onRolesChanged?.();
       setConfirm(null);
     } catch (e: unknown) {
       onError(
@@ -476,11 +491,13 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     }
   };
 
-  const handleRestore = async (roleKey: string) => {
+  const handleRestore = async (role: StakeholderRoleDefinitionFull) => {
     if (!canEditRoles) return;
     try {
-      await api.post(`/metamodel/types/${typeKey}/stakeholder-roles/${roleKey}/restore`);
+      await api.post(`/metamodel/types/${typeKey}/stakeholder-roles/${role.key}/restore`);
       await fetchRoles();
+      // A restored required role applies again.
+      if (role.is_required) onRolesChanged?.();
     } catch (e: unknown) {
       onError(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToRestore"));
     }
@@ -664,7 +681,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                 {!role.is_archived && (
                   <FormControlLabel
                     control={<Switch size="small" checked={!!role.is_required} disabled={!canEditRoles || requiredSaving !== null} onChange={(_, checked) => void saveRequired(role, checked)} />}
-                    label={t("metamodel.stakeholderPanel.required")}
+                    label={<Tooltip describeChild title={t("metamodel.stakeholderPanel.requiredHelp")}><span>{t("metamodel.stakeholderPanel.required")}</span></Tooltip>}
                   />
                 )}
                 {role.is_archived && (
@@ -728,7 +745,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                 )}
                 {canEditRoles && (role.is_archived ? (
                   <Tooltip title={t("common:actions.restore")}>
-                    <IconButton size="small" onClick={() => handleRestore(role.key)}>
+                    <IconButton size="small" onClick={() => handleRestore(role)}>
                       <MaterialSymbol icon="restore" size={18} />
                     </IconButton>
                   </Tooltip>
