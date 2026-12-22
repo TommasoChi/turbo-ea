@@ -38,7 +38,7 @@ Lorsqu'une seule action casse plusieurs de vos fiches à la fois, comme une
 modification en masse, vous recevez un récapitulatif unique plutôt qu'une
 notification par fiche.
 
-Un **Avis d’automatisation** concernant plusieurs fiches arrive sous forme d’une seule synthèse. Cliquez dessus pour ouvrir ses détails : la règle et les fiches, chacune sous forme de puce que vous pouvez ouvrir. Il ne liste que les fiches que vous pouvez lire.
+Un **Avis d’automatisation** concernant plusieurs fiches arrive sous forme d’une seule synthèse. Cliquez dessus pour ouvrir ses détails : la règle et les fiches, chacune sous forme de puce que vous pouvez ouvrir. Il ne liste que les fiches que vous pouvez lire. Si l’une de ses fiches est ensuite supprimée ou masquée pour vous, la synthèse entière quitte votre liste, car son texte nomme les fiches.
 
 Les deux notifications de discussion ne contiennent aucun texte de commentaire :
 cliquez sur l'une d'elles pour ouvrir le document avec sa discussion sur ce fil.
@@ -79,4 +79,4 @@ Désactiver l'extension ou laisser sa licence expirer masque la colonne et met l
 remise en pause, mais conserve tous vos choix : ils reviennent avec
 l'extension. Slack Notifications est l'une de ces extensions.
 
-Une extension peut aussi déclarer ses propres types de notification — par exemple **Notifications des automatisations** —, qui apparaissent ici comme des lignes à part entière (dans l'application activé, e-mail désactivé par défaut), afin de les régler indépendamment de la ligne générique **Avis d'extension**. Si l'extension est désactivée ou que sa licence expire, ses lignes disparaissent jusqu'à son retour ; vos choix sont conservés. Certaines notifications d'extension ouvrent leurs **détails** dans l'application quand vous cliquez dessus au lieu de vous envoyer vers une page : le message complet, plus des boutons pour ouvrir la fiche concernée ou la page de l'extension lorsque vous y êtes autorisé.
+Une extension peut aussi déclarer ses propres types de notification, qui apparaissent ici comme des lignes à part entière (dans l'application activé, e-mail désactivé par défaut), afin de les régler indépendamment de la ligne générique **Avis d'extension**. Si l'extension est désactivée ou que sa licence expire, ses lignes disparaissent jusqu'à son retour ; vos choix sont conservés. Certaines notifications d'extension ouvrent leurs **détails** dans l'application quand vous cliquez dessus au lieu de vous envoyer vers une page : le message complet, plus des boutons pour ouvrir la fiche concernée ou la page de l'extension lorsque vous y êtes autorisé.

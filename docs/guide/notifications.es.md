@@ -37,7 +37,7 @@ queda registrado en la pestaña **Historial** de la ficha. Cuando una sola acci�
 rompe varias de sus fichas a la vez, como una edición masiva, recibe un único
 resumen en lugar de una notificación por ficha.
 
-Un **Aviso de automatización** sobre varias fichas llega como un único resumen. Haga clic para abrir sus detalles: la regla y las fichas, cada una como una etiqueta que puede abrir. Solo enumera fichas que puede leer.
+Un **Aviso de automatización** sobre varias fichas llega como un único resumen. Haga clic para abrir sus detalles: la regla y las fichas, cada una como una etiqueta que puede abrir. Solo enumera fichas que puede leer. Si una de sus fichas se elimina más tarde o se le oculta, el resumen completo sale de su lista, porque su texto nombra las fichas.
 
 Las dos notificaciones de discusión no incluyen el texto del comentario: haga
 clic en una para abrir el documento con su discusión en ese hilo. Nunca se le
@@ -77,4 +77,4 @@ va allí. Esas columnas empiezan siempre **desactivadas**. Desactivar la extensi
 o dejar que caduque su licencia oculta la columna y pausa la entrega, pero
 conserva todo lo que eligió: vuelve con la extensión. Slack Notifications es una de esas extensiones.
 
-Una extensión también puede declarar sus propios tipos de notificación — por ejemplo **Notificaciones de automatizaciones** —, que aparecen aquí como filas propias (en la aplicación activado, correo desactivado por defecto), para ajustarlas por separado de la fila genérica **Aviso de extensión**. Si la extensión se desactiva o su licencia caduca, sus filas desaparecen hasta que vuelva; lo que eligió se conserva. Algunas notificaciones de extensiones abren sus **detalles** en la aplicación al hacer clic en lugar de llevarle a una página: el mensaje completo, más botones para abrir la ficha relacionada o la página de la extensión cuando tiene permiso.
+Una extensión también puede declarar sus propios tipos de notificación, que aparecen aquí como filas propias (en la aplicación activado, correo desactivado por defecto), para ajustarlas por separado de la fila genérica **Aviso de extensión**. Si la extensión se desactiva o su licencia caduca, sus filas desaparecen hasta que vuelva; lo que eligió se conserva. Algunas notificaciones de extensiones abren sus **detalles** en la aplicación al hacer clic en lugar de llevarle a una página: el mensaje completo, más botones para abrir la ficha relacionada o la página de la extensión cuando tiene permiso.

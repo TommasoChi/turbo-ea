@@ -127,7 +127,7 @@ En regel oversvømmer ikke folk med notifikationer:
 
 Et resumé åbner sine detaljer i appen: reglen og et mærke pr. kort. Resumeet bruger handlingens **titel på resumé**; den må indeholde `{{rule.name}}`, `{{count}}` og `{{cards}}`.
 
-En person får kun besked om kort, vedkommende må læse: et kort, personen ikke kan læse, udelades af resumeet, og en notifikation om udelukkende sådanne kort sendes ikke. En notifikation nævner aldrig et andet kort, så pladsholdere for de to ender af en relation tilbydes ikke her. Hver person afgør i sine [notifikationspræferencer](../guide/notifications.md#notifikationsprferencer), om **Meddelelse om automatisering** når klokken, indbakken eller ingen af dem; e-mail er slået fra som standard.
+En person får kun besked om kort, vedkommende må læse: et kort, personen ikke kan læse, udelades af resumeet, og en notifikation om udelukkende sådanne kort sendes ikke. Et allerede leveret resumé forsvinder fra personens liste, når et af dens kort senere slettes eller skjules for vedkommende. En notifikation nævner aldrig et andet kort, så pladsholdere for de to ender af en relation tilbydes ikke her. Hver person afgør i sine [notifikationspræferencer](../guide/notifications.md#notifikationsprferencer), om **Meddelelse om automatisering** når klokken, indbakken eller ingen af dem; e-mail er slået fra som standard.
 
 ### Flere valgmuligheder
 
@@ -212,7 +212,7 @@ Fanen **Indstillinger** (kræver `automations.manage`):
 
 | Indstilling | Betydning | Standard |
 |-------------|-----------|----------|
-| **Reserveperson** | Hvem der modtager en opgave, en rolle eller ansvaret for en risiko, når reglen ikke peger på nogen | Ingen |
+| **Reserveperson** | Hvem der modtager en opgave, en notifikation, en rolle eller ansvaret for en risiko, når reglen ikke peger på nogen | Ingen |
 | **Kort pr. planlagt tjek** | En planlagt kørsel læser højst så mange kort af én type, før den stopper (100 til 20.000) | 2.000 |
 | **Gruppér notifikationer for (minutter)** | Minutter, i hvilke senere notifikationer fra samme regel til samme person holdes tilbage og sendes som ét resumé (0 til 1.440). Med 0 sendes hver enkelt straks | 15 |
 

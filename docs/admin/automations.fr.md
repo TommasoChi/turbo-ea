@@ -127,7 +127,7 @@ Une règle ne submerge pas les personnes :
 
 Une synthèse ouvre ses détails dans l’application : la règle et une puce par fiche. Elle utilise le **titre de la synthèse** de l’action ; ce titre peut contenir `{{rule.name}}`, `{{count}}` et `{{cards}}`.
 
-Une personne n’est informée que des fiches qu’elle peut lire : une fiche qu’elle ne peut pas lire est exclue de la synthèse, et une notification ne concernant que de telles fiches n’est pas envoyée. Une notification ne nomme jamais une autre fiche, c’est pourquoi les espaces réservés aux deux extrémités d’une relation ne sont pas proposés ici. Chaque personne décide, dans ses [préférences de notification](../guide/notifications.md#preferences-de-notification), si l’**Avis d’automatisation** atteint la cloche, sa boîte de réception ou aucune des deux ; l’e-mail est désactivé par défaut.
+Une personne n’est informée que des fiches qu’elle peut lire : une fiche qu’elle ne peut pas lire est exclue de la synthèse, et une notification ne concernant que de telles fiches n’est pas envoyée. Une synthèse déjà livrée quitte la liste de cette personne lorsqu’une de ses fiches est ensuite supprimée ou masquée pour elle. Une notification ne nomme jamais une autre fiche, c’est pourquoi les espaces réservés aux deux extrémités d’une relation ne sont pas proposés ici. Chaque personne décide, dans ses [préférences de notification](../guide/notifications.md#preferences-de-notification), si l’**Avis d’automatisation** atteint la cloche, sa boîte de réception ou aucune des deux ; l’e-mail est désactivé par défaut.
 
 ### Autres options
 
@@ -212,7 +212,7 @@ L'onglet **Paramètres** (nécessite `automations.manage`) :
 
 | Paramètre | Signification | Par défaut |
 |-----------|---------------|------------|
-| **Personne de repli** | Qui reçoit une tâche, un rôle ou la responsabilité d'un risque lorsque la règle ne désigne personne | Aucune |
+| **Personne de repli** | Qui reçoit une tâche, une notification, un rôle ou la responsabilité d'un risque lorsque la règle ne désigne personne | Aucune |
 | **Fiches par analyse planifiée** | Une exécution planifiée lit au plus ce nombre de fiches d'un type avant de s'arrêter (100 à 20 000) | 2 000 |
 | **Regrouper les notifications pendant (minutes)** | Minutes pendant lesquelles les notifications suivantes d’une même règle, adressées à la même personne, sont retenues et envoyées en une seule synthèse (0 à 1 440). Avec 0, chacune est envoyée immédiatement | 15 |
 

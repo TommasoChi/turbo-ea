@@ -10,7 +10,7 @@
   "detail.open": "Apri",
   "detail.cards_one": "{{count}} scheda",
   "detail.cards_other": "{{count}} schede",
-  "detail.moreCards_one": "+{{count}} altre",
+  "detail.moreCards_one": "+{{count}} altra",
   "detail.moreCards_other": "+{{count}} altre",
   "releaseNotes.title": "{{app}} {{version}} è disponibile",
   "releaseNotes.titleFallback": "Note di rilascio",

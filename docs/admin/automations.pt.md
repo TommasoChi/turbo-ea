@@ -127,7 +127,7 @@ Uma regra não sobrecarrega as pessoas:
 
 Um resumo abre os seus detalhes na aplicação: a regra e uma etiqueta por cartão. Usa-se o **título do resumo** da ação; pode conter `{{rule.name}}`, `{{count}}` e `{{cards}}`.
 
-Uma pessoa só é informada sobre os cartões que pode ler: um cartão que não pode ler fica fora do resumo, e não é enviada uma notificação apenas sobre esses cartões. Uma notificação nunca nomeia outro cartão, por isso não são aqui oferecidos os marcadores para as duas extremidades de uma relação. Cada pessoa decide, nas suas [preferências de notificação](../guide/notifications.md#preferencias-de-notificacao), se o **Aviso de automatização** chega ao sino, à caixa de entrada ou a nenhum dos dois; o correio eletrónico está desativado por predefinição.
+Uma pessoa só é informada sobre os cartões que pode ler: um cartão que não pode ler fica fora do resumo, e não é enviada uma notificação apenas sobre esses cartões. Um resumo já entregue sai da lista dessa pessoa quando, mais tarde, um dos seus cartões é eliminado ou ocultado. Uma notificação nunca nomeia outro cartão, por isso não são aqui oferecidos os marcadores para as duas extremidades de uma relação. Cada pessoa decide, nas suas [preferências de notificação](../guide/notifications.md#preferencias-de-notificacao), se o **Aviso de automatização** chega ao sino, à caixa de entrada ou a nenhum dos dois; o correio eletrónico está desativado por predefinição.
 
 ### Outras opções
 
@@ -212,7 +212,7 @@ O separador **Definições** (requer `automations.manage`):
 
 | Definição | Significado | Predefinição |
 |-----------|-------------|--------------|
-| **Pessoa de recurso** | Quem recebe uma tarefa, um papel ou a responsabilidade por um risco quando a regra não indica ninguém | Nenhuma |
+| **Pessoa de recurso** | Quem recebe uma tarefa, uma notificação, um papel ou a responsabilidade por um risco quando a regra não indica ninguém | Nenhuma |
 | **Cartões por análise agendada** | Uma execução agendada lê, no máximo, este número de cartões de um tipo antes de parar (100 a 20 000) | 2 000 |
 | **Agrupar notificações durante (minutos)** | Minutos durante os quais as notificações seguintes da mesma regra para a mesma pessoa ficam retidas e são enviadas como um único resumo (0 a 1.440). Com 0, cada uma é enviada de imediato | 15 |
 

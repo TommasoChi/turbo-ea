@@ -127,7 +127,7 @@ Eine Regel überflutet niemanden mit Benachrichtigungen:
 
 Eine Zusammenfassung öffnet ihre Details in der App: die Regel und je einen Chip pro Karte. Dafür wird der **Titel der Zusammenfassung** der Aktion verwendet; er darf `{{rule.name}}`, `{{count}}` und `{{cards}}` enthalten.
 
-Eine Person erfährt nur von Karten, die sie lesen darf: Eine Karte, die sie nicht lesen kann, fehlt in der Zusammenfassung, und eine Benachrichtigung nur über solche Karten wird nicht gesendet. Eine Benachrichtigung nennt nie eine andere Karte, deshalb werden hier keine Platzhalter für die beiden Enden einer Beziehung angeboten. Jede Person entscheidet in ihren [Benachrichtigungseinstellungen](../guide/notifications.md#benachrichtigungseinstellungen), ob der **Automatisierungshinweis** die Glocke, den Posteingang oder keines von beiden erreicht; E-Mail ist standardmäßig aus.
+Eine Person erfährt nur von Karten, die sie lesen darf: Eine Karte, die sie nicht lesen kann, fehlt in der Zusammenfassung, und eine Benachrichtigung nur über solche Karten wird nicht gesendet. Eine bereits zugestellte Zusammenfassung verlässt die Liste dieser Person, wenn eine ihrer Karten später gelöscht oder ihr verborgen wird. Eine Benachrichtigung nennt nie eine andere Karte, deshalb werden hier keine Platzhalter für die beiden Enden einer Beziehung angeboten. Jede Person entscheidet in ihren [Benachrichtigungseinstellungen](../guide/notifications.md#benachrichtigungseinstellungen), ob der **Automatisierungshinweis** die Glocke, den Posteingang oder keines von beiden erreicht; E-Mail ist standardmäßig aus.
 
 ### Weitere Optionen
 
@@ -212,7 +212,7 @@ Der Reiter **Einstellungen** (benötigt `automations.manage`):
 
 | Einstellung | Bedeutung | Standard |
 |-------------|-----------|----------|
-| **Ersatzperson** | Wer eine Aufgabe, eine Rolle oder die Verantwortung für ein Risiko erhält, wenn die Regel auf niemanden zeigt | Keine |
+| **Ersatzperson** | Wer eine Aufgabe, eine Benachrichtigung, eine Rolle oder die Verantwortung für ein Risiko erhält, wenn die Regel auf niemanden zeigt | Keine |
 | **Karten pro geplanter Prüfung** | Ein geplanter Lauf liest höchstens so viele Karten eines Typs, bevor er anhält (100 bis 20.000) | 2.000 |
 | **Benachrichtigungen bündeln für (Minuten)** | Minuten, in denen spätere Benachrichtigungen derselben Regel an dieselbe Person zurückgehalten und als eine Zusammenfassung gesendet werden (0 bis 1.440). Bei 0 wird jede sofort gesendet | 15 |
 

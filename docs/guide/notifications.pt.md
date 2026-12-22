@@ -37,7 +37,7 @@ registada na aba **Histórico** do card. Quando uma única ação quebra vários
 seus cards de uma vez, como uma edição em massa, você recebe um único resumo em
 vez de uma notificação por card.
 
-Um **Aviso de automatização** sobre vários cartões chega como um único resumo. Clique para abrir os detalhes: a regra e os cartões, cada um como uma etiqueta que pode abrir. Só lista cartões que pode ler.
+Um **Aviso de automatização** sobre vários cartões chega como um único resumo. Clique para abrir os detalhes: a regra e os cartões, cada um como uma etiqueta que pode abrir. Só lista cartões que pode ler. Se um dos seus cartões for depois eliminado ou ocultado para você, o resumo inteiro sai da sua lista, porque o texto nomeia os cartões.
 
 As duas notificações de discussão não trazem o texto do comentário: clique numa
 para abrir o documento com a sua discussão nesse tópico. Nunca é notificado dos

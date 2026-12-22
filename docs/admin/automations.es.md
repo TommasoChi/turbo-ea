@@ -127,7 +127,7 @@ Una regla no inunda a las personas con notificaciones:
 
 Un resumen abre sus detalles en la aplicación: la regla y una etiqueta por ficha. Se usa el **título del resumen** de la acción; puede contener `{{rule.name}}`, `{{count}}` y `{{cards}}`.
 
-A una persona solo se le informa de las fichas que puede leer: una ficha que no puede leer se omite del resumen, y no se envía una notificación que trate solo de esas fichas. Una notificación nunca nombra otra ficha, por eso aquí no se ofrecen los marcadores de los dos extremos de una relación. Cada persona decide en sus [preferencias de notificación](../guide/notifications.md#preferencias-de-notificaciones) si el **Aviso de automatización** llega a la campana, a su bandeja de entrada o a ninguna de las dos; el correo electrónico está desactivado por defecto.
+A una persona solo se le informa de las fichas que puede leer: una ficha que no puede leer se omite del resumen, y no se envía una notificación que trate solo de esas fichas. Un resumen ya entregado sale de la lista de esa persona cuando más tarde se elimina o se oculta para ella una de sus fichas. Una notificación nunca nombra otra ficha, por eso aquí no se ofrecen los marcadores de los dos extremos de una relación. Cada persona decide en sus [preferencias de notificación](../guide/notifications.md#preferencias-de-notificaciones) si el **Aviso de automatización** llega a la campana, a su bandeja de entrada o a ninguna de las dos; el correo electrónico está desactivado por defecto.
 
 ### Más opciones
 
@@ -212,7 +212,7 @@ La pestaña **Ajustes** (requiere `automations.manage`):
 
 | Ajuste | Significado | Por defecto |
 |--------|-------------|-------------|
-| **Persona de respaldo** | Quién recibe una tarea, un rol o la propiedad de un riesgo cuando la regla no apunta a nadie | Ninguna |
+| **Persona de respaldo** | Quién recibe una tarea, una notificación, un rol o la propiedad de un riesgo cuando la regla no apunta a nadie | Ninguna |
 | **Fichas por análisis programado** | Una ejecución programada lee como máximo estas fichas de un tipo antes de detenerse (de 100 a 20 000) | 2 000 |
 | **Agrupar notificaciones durante (minutos)** | Minutos durante los que las notificaciones posteriores de la misma regla a la misma persona se retienen y se envían como un único resumen (0 a 1.440). Con 0, cada una se envía de inmediato | 15 |
 

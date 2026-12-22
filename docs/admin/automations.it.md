@@ -127,7 +127,7 @@ Una regola non sommerge le persone di notifiche:
 
 Un riepilogo apre i dettagli nell'app: la regola e un'etichetta per ogni scheda. Per il riepilogo si usa il **titolo del riepilogo** dell'azione; può contenere `{{rule.name}}`, `{{count}}` e `{{cards}}`.
 
-A una persona vengono segnalate solo le schede che può leggere: una scheda che non può leggere viene esclusa dal riepilogo, e non viene inviata una notifica che riguardi solo schede di questo tipo. Una notifica non nomina mai un'altra scheda, quindi qui non vengono proposti i segnaposto per le due estremità di una relazione. Ognuno decide nelle proprie [preferenze di notifica](../guide/notifications.md#preferenze-di-notifica) se l'**Avviso di automazione** arriva alla campanella, alla casella di posta o a nessuna delle due; l'e-mail è disattivata per impostazione predefinita.
+A una persona vengono segnalate solo le schede che può leggere: una scheda che non può leggere viene esclusa dal riepilogo, e non viene inviata una notifica che riguardi solo schede di questo tipo. Un riepilogo già consegnato esce dalla lista di quella persona quando in seguito una delle sue schede viene eliminata o nascosta. Una notifica non nomina mai un'altra scheda, quindi qui non vengono proposti i segnaposto per le due estremità di una relazione. Ognuno decide nelle proprie [preferenze di notifica](../guide/notifications.md#preferenze-di-notifica) se l'**Avviso di automazione** arriva alla campanella, alla casella di posta o a nessuna delle due; l'e-mail è disattivata per impostazione predefinita.
 
 ### Altre opzioni
 
@@ -212,7 +212,7 @@ La scheda **Impostazioni** (richiede `automations.manage`):
 
 | Impostazione | Significato | Predefinito |
 |--------------|-------------|-------------|
-| **Persona di riserva** | Chi riceve un todo, un ruolo o la responsabilità di un rischio quando la regola non indica nessuno | Nessuna |
+| **Persona di riserva** | Chi riceve un todo, una notifica, un ruolo o la responsabilità di un rischio quando la regola non indica nessuno | Nessuna |
 | **Schede per scansione pianificata** | Un'esecuzione pianificata legge al massimo queste schede di un tipo prima di fermarsi (da 100 a 20.000) | 2.000 |
 | **Raggruppa le notifiche per (minuti)** | Minuti entro i quali le notifiche successive della stessa regola alla stessa persona vengono trattenute e inviate come un unico riepilogo (da 0 a 1.440). Con 0 ciascuna viene inviata subito | 15 |
 
