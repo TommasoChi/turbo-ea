@@ -5,10 +5,11 @@ import json
 import pytest
 
 from tests.api.test_archimate_filtered_view import deny_private
+from tests.api.test_archimate_filtered_view import native_env as native_env
+from tests.api.test_archimate_sync import preview_env as preview_env
+from tests.api.test_archimate_sync import sync_sessions as sync_sessions
 from tests.api.test_diagrams_archimate_kind import linked_xml
 from tests.conftest import auth_headers, create_role, create_user
-
-pytest_plugins = ["tests.api.test_archimate_filtered_view", "tests.api.test_archimate_sync"]
 
 
 async def test_sync_and_replay_never_return_stale_derived_references(

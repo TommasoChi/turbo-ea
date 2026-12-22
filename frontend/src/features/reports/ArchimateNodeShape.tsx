@@ -91,7 +91,7 @@ function NativeNodeShape({
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {GLYPHS[icon].map(glyph)}
+          {GLYPHS[icon].map((op, index) => glyph(op, index))}
         </g>
       )}
     </svg>

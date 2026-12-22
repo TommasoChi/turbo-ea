@@ -2310,7 +2310,9 @@ async def transition_card_lifecycle(
         wanted = effective_date or datetime.now(UTC).date().isoformat()
         after[target] = wanted
         maintained = card.get("lifecycle_maintained") if isinstance(card, dict) else None
-        phases = list((maintained.get("phases") or []) if isinstance(maintained, dict) else [])
+        if not isinstance(maintained, dict):
+            maintained = {}
+        phases = list(maintained.get("phases") or [])
         refusal = None
         note = None
         if target in phases:

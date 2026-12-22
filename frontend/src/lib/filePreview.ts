@@ -117,11 +117,8 @@ export function prettyJson(text: string): string {
   let depth = 0;
   const newline = () => `\n${"  ".repeat(depth)}`;
   // UTF-16 length is a quick lower bound on the UTF-8 byte count.
-  for (
-    let i = skipJsonWhitespace(text, 0);
-    i < text.length && out.length <= MAX_TEXT_PREVIEW_BYTES;
-    i = skipJsonWhitespace(text, i + 1)
-  ) {
+  let i = skipJsonWhitespace(text, 0);
+  while (i < text.length && out.length <= MAX_TEXT_PREVIEW_BYTES) {
     const ch = text[i];
     switch (ch) {
       case '"': {
@@ -156,6 +153,7 @@ export function prettyJson(text: string): string {
       default:
         out += ch;
     }
+    i = skipJsonWhitespace(text, i + 1);
   }
   return fitsTextPreviewBudget(out) ? out : text;
 }

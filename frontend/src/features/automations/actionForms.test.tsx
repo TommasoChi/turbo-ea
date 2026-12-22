@@ -334,10 +334,12 @@ describe("action forms", () => {
     const { container, unmount } = render(
       <Harness initial={{ kind: "assign_stakeholder", role: "owner", assignee: { kind: "user", user_id: "" } }} />,
     );
-    const user = container.querySelector('[data-problem-path="actions[0].assignee.user_id"]') as HTMLElement;
-    expect(user.querySelector("input")).not.toBeNull();
+    const assigneeField = container.querySelector(
+      '[data-problem-path="actions[0].assignee.user_id"]',
+    ) as HTMLElement;
+    expect(assigneeField.querySelector("input")).not.toBeNull();
     focusField("actions[0].assignee.user_id");
-    expect(user.contains(document.activeElement)).toBe(true);
+    expect(assigneeField.contains(document.activeElement)).toBe(true);
     unmount();
     const rel = render(<Harness initial={{ kind: "set_parent", target: { kind: "related", relation_type: "" } }} />);
     focusField("actions[0].target.relation_type");

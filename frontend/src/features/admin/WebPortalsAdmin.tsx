@@ -1188,18 +1188,19 @@ export default function WebPortalsAdmin() {
                   {(selectedType?.subtypes || []).map((st) => {
                     const unpublished =
                       filterSubtypes.length > 0 && !filterSubtypes.includes(st.key);
+                    const reason = unpublished ? t("webPortals.ppm.subtypeNotPublished") : undefined;
                     return (
-                      <MenuItem key={st.key} value={subtypeGroupBy(st.key)} disabled={unpublished}>
+                      <MenuItem
+                        key={st.key}
+                        value={subtypeGroupBy(st.key)}
+                        disabled={unpublished}
+                        aria-description={reason}
+                        // Select installs its own click handler. Stop clicks on the tooltip before it runs.
+                        onClickCapture={unpublished ? (event) => event.stopPropagation() : undefined}
+                      >
                         {unpublished ? (
-                          <Tooltip describeChild title={t("webPortals.ppm.subtypeNotPublished")}>
-                            {/* A disabled item takes no pointer events; this span does,
-                                so the tooltip shows, and it swallows the click. */}
-                            {/* biome-ignore lint/a11y/noStaticElementInteractions: swallows the click only, so the disabled item is not selected; it is not a control */}
-                            {/* biome-ignore lint/a11y/useKeyWithClickEvents: swallows the click only; no action exists to trigger by key */}
-                            <span
-                              style={{ pointerEvents: "auto" }}
-                              onClick={(e) => e.stopPropagation()}
-                            >
+                          <Tooltip describeChild title={reason}>
+                            <span style={{ pointerEvents: "auto" }}>
                               {stLabel(st)}
                             </span>
                           </Tooltip>

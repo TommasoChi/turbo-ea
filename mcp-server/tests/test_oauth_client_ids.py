@@ -234,7 +234,9 @@ class TestForgedIds:
 
 class TestRegistrationBounds:
     def test_two_registrations_of_the_same_uris_get_different_ids(self):
-        assert mint_client_id([CB]) != mint_client_id([CB])
+        first_id = mint_client_id([CB])
+        second_id = mint_client_id([CB])
+        assert first_id != second_id
 
     def test_too_many_redirect_uris_are_refused(self, app, store):
         resp = app.post("/oauth/register", json={"redirect_uris": [CB] * (MAX_REDIRECT_URIS + 1)})

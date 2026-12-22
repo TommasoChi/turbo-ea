@@ -5,6 +5,15 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.250.2] - 2026-12-22
+
+### Fixed
+
+- The Gantt chart reports failed progress updates and restores the last saved value.
+- In the metamodel graph, labels on routed connections now sit on the corresponding line segment.
+- AI suggestions omit the sources heading when no source has a title.
+- The backend stops background jobs even when the application exits with an error.
+
 ## [2.250.1] - 2026-12-22
 
 ### Fixed

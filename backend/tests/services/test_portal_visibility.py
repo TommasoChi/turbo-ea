@@ -21,7 +21,7 @@ class TestJsTruthy:
     def test_falsy(self, value):
         assert pv._js_truthy(value) is False
 
-    @pytest.mark.parametrize("value", [True, 1, -1, 0.5, "x", {}, [], {"card": False}])
+    @pytest.mark.parametrize("value", [True, 1, -1, 10**400, 0.5, "x", {}, [], {"card": False}])
     def test_truthy(self, value):
         # Unlike Python, JavaScript treats an empty object or array as truthy.
         assert pv._js_truthy(value) is True

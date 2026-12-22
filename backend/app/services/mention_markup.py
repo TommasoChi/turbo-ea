@@ -195,9 +195,7 @@ def map_ids(html: str, mapping: Callable[[str, str], str | None]) -> tuple[str, 
         return f"<span{attrs}>{match.group(2)}</span>"
 
     rewritten = MENTION_SPAN_RE.sub(_sub, html)
-    if remapped == 0:
-        return html, 0, unresolved
-    return rewritten, remapped, unresolved
+    return rewritten if remapped else html, remapped, unresolved
 
 
 # --- spans outside the grammar ------------------------------------------------------

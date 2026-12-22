@@ -431,15 +431,11 @@ const MetamodelGraph = memo(function MetamodelGraph({ types, relationTypes, onNo
 
         d = segmentsToPath(pts);
 
-        // Label at the middle gap's track
+        // After the source port, each gap adds the two ends of its horizontal segment.
         const midGap = Math.floor(edge.gapsUsed.length / 2);
+        const start = 1 + 2 * midGap;
+        labelX = (pts[start].x + pts[start + 1].x) / 2;
         labelY = edge.trackY[midGap];
-        // Label X at the midpoint of the horizontal segment in that gap
-        if (edge.gapsUsed.length === 1) {
-          labelX = (srcPx + tgtPx) / 2;
-        } else {
-          labelX = (srcPx + tgtPx) / 2;
-        }
       }
 
       return { key: r.key, d, label: r.label, labelX, labelY, srcType: r.source_type_key, tgtType: r.target_type_key };
