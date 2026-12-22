@@ -28,6 +28,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.core.logging_config import log_field
 from app.models.custom_locale import CustomLocale
 from app.services import custom_locale_store as store
 from app.services import language_pack as lp
@@ -380,15 +381,10 @@ async def run_job(
         try:
             await asyncio.shield(_update_job(code, status=status, finished_at=_now()))
         except Exception:  # best effort: the loop may be shutting down
-            # Sonar S5145: code is the code of a stored custom language, which only
-            # holds letters and hyphens, so it cannot carry a line break into the log.
-            logger.exception(  # NOSONAR
-                "Could not record the end of the translation job for %s", code
-            )
+            logger.error("Could not record the end of the translation job for %s", log_field(code))
         raise
     except Exception as exc:
-        # Sonar S5145: see above.
-        logger.exception("Translation job for %s failed", code)  # NOSONAR
+        logger.error("Translation job for %s failed", log_field(code))
         await _update_job(
             code,
             status="failed",

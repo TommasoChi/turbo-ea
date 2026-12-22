@@ -999,10 +999,12 @@ async def create_user(
                     "be sent. The account was created — configure an email "
                     "sending method in admin settings and re-send manually if needed."
                 )
-        except Exception:
+        except Exception as exc:
             import logging
 
-            logging.getLogger(__name__).exception("Failed to send invitation email to %s", email)
+            logging.getLogger(__name__).error(
+                "Failed to send invitation email to user %s (%s)", u.id, type(exc).__name__
+            )
             response["email_sent"] = False
             response["email_error"] = (
                 "The account was created, but the invitation email could not be "

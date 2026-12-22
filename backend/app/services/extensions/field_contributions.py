@@ -60,6 +60,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.core.logging_config import log_field
 from app.models.card_type import CardType
 from app.services.extensions.bundle import DEFAULT_SECTION_PLACEMENT
 
@@ -403,8 +404,8 @@ async def apply_field_contributions(
         if ct is None:
             logger.warning(
                 "Extension %s contributes fields to missing card type %r — skipped",
-                ext_key,
-                type_key,
+                log_field(ext_key),
+                log_field(type_key),
             )
             continue
 
@@ -419,9 +420,9 @@ async def apply_field_contributions(
                 logger.warning(
                     "Extension %s: field %r already exists on %s outside the "
                     "extension — skipped (never hijack an existing field)",
-                    ext_key,
-                    f["key"],
-                    type_key,
+                    log_field(ext_key),
+                    log_field(f["key"]),
+                    log_field(type_key),
                 )
                 continue
             fields.append(_sanitize_field(ext_key, f))
@@ -510,7 +511,7 @@ async def apply_field_contributions(
     if stale:
         logger.info(
             "Extension %s: removed %d stale contributed field(s) from retargeted types",
-            ext_key,
+            log_field(ext_key),
             stale,
         )
 
@@ -608,8 +609,8 @@ async def apply_subtype_contributions(
         if ct is None:
             logger.warning(
                 "Extension %s contributes subtypes to missing card type %r — skipped",
-                ext_key,
-                type_key,
+                log_field(ext_key),
+                log_field(type_key),
             )
             continue
 
@@ -627,9 +628,9 @@ async def apply_subtype_contributions(
                 logger.warning(
                     "Extension %s: subtype %r already exists on %s outside the "
                     "extension — skipped (never hijack an existing subtype)",
-                    ext_key,
-                    s["key"],
-                    type_key,
+                    log_field(ext_key),
+                    log_field(s["key"]),
+                    log_field(type_key),
                 )
                 continue
             out = {k: v for k, v in s.items() if k in _ALLOWED_SUBTYPE_PROPS}
@@ -650,7 +651,7 @@ async def apply_subtype_contributions(
     if stale:
         logger.info(
             "Extension %s: removed %d stale contributed subtype(s) from retargeted types",
-            ext_key,
+            log_field(ext_key),
             stale,
         )
     if touched_types:
