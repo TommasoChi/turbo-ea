@@ -72,7 +72,7 @@ New to Turbo EA? Start with the [beginner's guide](docs/beginners-guide/index.md
 | Compose `.env` and GHCR image tags | `TURBO_EA_TAG=X.Y.Z` (omit the leading `v`) |
 | Helm chart | `--version X.Y.Z` with no image tag overrides |
 
-[Test thresholds and E2E inventory](#automated-tests-and-minimum-thresholds) · [Environment variables](#environment-variables) · [Upgrades](#updating)
+[Software quality and security](#software-quality-and-security) · [Test thresholds and E2E inventory](#automated-tests-and-minimum-thresholds) · [Environment variables](#environment-variables) · [Upgrades](#updating)
 
 The deployment examples use Bash, Docker with Compose v2 or newer, curl and cosign 2.6 or newer. Use a separate deployment directory. For an existing installation, start with [Updating](#updating). For isolated development, use [Development from source](#development-from-source).
 
@@ -270,7 +270,17 @@ bash scripts/test.sh tests/services/test_data_quality.py
 (cd mcp-server && python -m pytest -q tests/test_config.py)
 ```
 
-### Code quality checks
+## Software Quality and Security
+
+1. [Static analysis, dependencies and Docker images](#static-analysis-sast-and-supply-chain-security)
+2. [Automated tests and minimum thresholds](#automated-tests-and-minimum-thresholds)
+3. [Dynamic application security testing](#dynamic-application-security-testing-dast)
+
+### Static analysis (SAST) and supply chain security
+
+[CodeQL](#codeql) and [SonarQube Cloud](#sonarqube-cloud) analyse source code. [Dependency audits and Dependabot](#dependency-checks-and-dependabot) flag vulnerable packages and propose updates. [Trivy and Docker Scout](#docker-image-scanning) inspect the built images. See the [security pipeline](.github/SECURITY_PIPELINE.md) for alert handling and release checks.
+
+#### Code quality checks
 
 | Tool | Scope | What it checks | Local | CI |
 |---|---|---|---|---|
@@ -360,38 +370,73 @@ SonarQube Cloud analyses `main` after every merge. It is informational: it does 
 
 Coverage is not measured here, because CI already checks it. A false positive gets a bare `NOSONAR` on its line and a `Sonar Sxxxx: <reason>` comment above it. In the `Dockerfile`, `# NOSONAR` goes on its own line above the instruction.
 
+#### Dependency checks and Dependabot
+
+[CI](.github/workflows/ci.yml) runs `pip-audit` on the locked runtime dependencies of both the backend and MCP server. The frontend security job first installs dependencies from the lockfile with `npm ci`, then runs `audit-ci` separately. Any advisory in a frontend production dependency fails the job unless listed in the [npm exceptions](.github/audit-ci.jsonc).
+
+[Dependabot](.github/dependabot.yml) proposes changes through pull requests. Security updates are enabled in the repository settings. The schedule below governs routine version updates.
+
+| Dependency | Frequency | What gets updated |
+|---|---|---|
+| Python (`uv`) | Weekly | One group each for the backend and MCP lockfiles, excluding major upgrades. |
+| Frontend (`npm`) | Security fixes only | Routine version PRs are disabled. Dependabot can still propose fixes for vulnerable packages. |
+| Docker base images | Weekly | Grouped updates for the root Dockerfile. Major upgrades are excluded. Python and nginx accept patches only. |
+| Docker Compose | Weekly | The pinned optional Ollama image, excluding major upgrades. |
+| GitHub Actions | Monthly | One group for action version updates. |
+
+On the first day of each month at 06:00 UTC, a separate [workflow](.github/workflows/dependency-bump.yml) checks Draw.io, AG Grid, bpmn-js, bpmn-js-color-picker and the offline GeoNames place list. It proposes changes in one PR. The npm packages and `geonamescache` stay within their current major versions.
+
+The [GeoNames updater](scripts/update_geonames.py) regenerates the place list when a newer package is available. It keeps the existing Natural Earth boundaries from `world-atlas`. The dashboard still resolves locations offline.
+
+#### Docker image scanning
+
+The five images are `db`, `backend`, `frontend`, `nginx` and `mcp-server`. The scanners report findings under **Security → Code scanning**.
+
+| Scanner | When and what | Effect of a finding |
+|---|---|---|
+| [Trivy at publication](.github/workflows/docker-publish.yml) | Every build checks the signed image digest on Linux AMD64 and ARM64 before tagging. | A fixable CRITICAL vulnerability outside the [allowlist](.github/trivy-allowlist) blocks tagging that image. HIGH findings are advisory. |
+| [Trivy on published images](.github/workflows/security-scan-published.yml) | Daily at 06:00 UTC on `:latest`, including HIGH and CRITICAL findings without a fix. | The same fixable CRITICAL threshold fails the daily scan. |
+| [Docker Scout](.github/workflows/docker-publish.yml) | Monday at 06:00 UTC, after the scheduled rebuild tags each verified digest. | Reports HIGH and CRITICAL findings without blocking publication. A scanner failure produces a warning. |
+
+Scout skips the scan if either repository secret, `DOCKERHUB_USER` or `DOCKERHUB_PAT`, is missing. See [Scout troubleshooting](.github/SECURITY_PIPELINE.md#docker-scout-did-not-complete).
+
 ### Automated tests and minimum thresholds
 
-[CI](.github/workflows/ci.yml) evaluates pull requests and pushes to `main`. Path filters select affected jobs. On a PR, [cached verdicts](scripts/ci/verdicts.py) can reuse a previous pass when the job inputs are unchanged. A skipped job is not a fresh test run. Required tests must pass. Coverage and mutation scores are separate checks.
+[CI](.github/workflows/ci.yml) selects jobs by changed paths on pull requests and pushes to `main`. Changes to `.github/workflows/**` or `scripts/ci/**` select all three application areas. On a PR, [cached verdicts](scripts/ci/verdicts.py) can reuse a pass when a job's inputs are unchanged. A skipped job does not represent a new test run.
 
-The filters include `backend/**`, `frontend/**`, `mcp-server/**` and their supporting files. For example, English UI strings trigger backend tests too. Changes to `.github/workflows/**` or `scripts/ci/**` select all three areas. The backend migration rollback check runs on backend changes and reports separately as informational.
+[Unit and integration](#unit-and-integration-tests) · [End-to-end](#end-to-end-tests) · [Mutation](#mutation-tests)
 
-| Area | What runs | When | Minimum |
-|---|---|---|---|
-| Backend unit | pytest on `tests/core` and `tests/services` | Backend, mutation tooling or image inputs | All selected tests pass. No separate unit-only coverage floor. |
-| Backend integration | Full pytest suite, including `tests/api`, with PostgreSQL 16 in four shards | Backend inputs | [93% combined coverage](backend/pyproject.toml) across the suite and 80% of changed lines on PRs. |
-| Frontend unit and component integration | Vitest and Testing Library in three shards | Frontend inputs. PRs run [related tests](frontend/scripts/pr-test-scope.mjs) plus source scans when safe. Shared setup, locale or configuration changes can force a full run. Selected pushes to `main` run the full suite. | Full [Vitest](frontend/vitest.config.ts) runs require 88% lines, 87% statements, 82% branches and 85% functions. PRs require 80% of changed lines even on a related run. |
-| Frontend race probe | Run the selected Vitest checks under altered timing to expose missing waits | PRs with frontend inputs only | All selected checks pass. |
-| Frontend browser integration | Playwright in Chromium against the seeded test backend | PRs and pushes to `main` matching the E2E filter below | All selected tests pass. A full frontend run with successful E2E requires [88.2% merged line coverage](frontend/package.json) from Vitest and Chromium. |
-| MCP unit and integration | One pytest job for tools, protocol and API client tests | MCP inputs | [88% coverage](mcp-server/pyproject.toml) and 80% of changed lines on PRs. There is no separate MCP integration percentage. |
+#### Unit and integration tests
 
-#### Mutation tests
+All selected tests must pass. On PRs, **at least 80% of changed lines** must be covered in each measured area. This check is separate from the full-suite thresholds.
 
-Mutation testing changes small pieces of code to check whether the tests notice. The [shared scoring script](scripts/mutation/gate.py) calculates `killed / (killed + survived)`. An uncovered mutant counts as a survivor. A timed-out job gives no passing verdict.
+| Area | Test scope | Full-suite minimum |
+|---|---|---|
+| Backend unit | pytest runs `tests/core` and `tests/services`. | No separate unit-only floor. |
+| Backend integration | Four PostgreSQL 16 shards run the full pytest suite, including `tests/api`. CI combines their coverage. | [93% overall](backend/pyproject.toml) across unit and integration tests. |
+| Frontend unit and component integration | Vitest and Testing Library run in three shards. | [88% lines, 87% statements, 82% branches and 85% functions](frontend/vitest.config.ts). |
+| MCP unit and integration | One pytest job covers tools, protocol and API client behaviour. | [88% overall](mcp-server/pyproject.toml) across both kinds of tests. |
 
-| Area | Engine | PR, changed lines | Nightly, whole suite |
-|---|---|---:|---:|
-| Backend | mutmut | 60% | 76% |
-| Frontend | StrykerJS | 60% | 59% |
-| MCP | mutmut | 60% | 97% |
+Frontend PRs can run [related tests](frontend/scripts/pr-test-scope.mjs) plus source scans. The 80% changed-line check still applies to a subset. Shared setup, locale or configuration changes can require a full run. Selected pushes to `main` run the full suite.
 
-- **Pull requests** run the relevant suite when its area changes. Changes to `scripts/mutation/**` can trigger all three. The 60% floor applies from 10 scored mutants per suite. Below 10, review survivors in the Test Plan. Files with [individual floors](scripts/mutation/floors.toml) must meet those floors even for a single scored mutant. Pending mutants fail the PR check.
-- **[Mutation nightly](.github/workflows/mutation-nightly.yml)** runs on `main` Sunday through Thursday at **17:13 UTC**, with manual dispatch available. Each shard has a 280-minute default budget. Results accumulate across runs. A suite or module floor applies once its scope is complete. A PR editing the nightly workflow itself triggers a 15-minute budget per shard.
-- A push to `main` does not start the three PR mutation jobs. See the [mutation guide](scripts/mutation/README.md) for local runs and reports.
+The frontend **race probe** varies timing on PRs to expose missing waits. Failures block the PR. The backend migration rollback check runs separately and is informational.
 
-#### Browser tests by feature
+#### End-to-end tests
 
-The **2.251.0** inventory contains **305 Chromium cases in 44 spec files**. Each parameter or theme variant counts once. The two authentication setup cases and the optional legacy case enabled by `E2E_PML_LEGACY_ID` are excluded. This is a count of collected cases, independent of the last CI result.
+[Playwright](frontend/playwright.config.ts) drives Chromium against a seeded test backend with **one worker and zero retries**. All selected cases must pass. When the full Vitest suite runs and E2E passes, the combined Vitest and Chromium report must cover **[88.2% of lines](frontend/package.json)**. Statement, branch and function thresholds use Vitest alone.
+
+| Where | Selection |
+|---|---|
+| GitHub Actions | The full browser suite runs for changes to `frontend/**`, `scripts/e2e/**`, `Dockerfile`, `.github/workflows/**` or `scripts/ci/**`. Backend-only changes do not select E2E. CI can reuse a PR verdict only when fresh browser coverage is unnecessary. |
+| Local worktree | Use the [isolated E2E runner](scripts/e2e/README.md) with synthetic data. Run an affected spec with `bash scripts/e2e/docker-e2e.sh all e2e/approval-requirements.spec.ts`. |
+| Local suites | `make e2e` selects the whole suite. The default `make e2e-stack` selects five PPM files (80 cases). On a running isolated stack, `bash scripts/e2e/docker-e2e.sh test --list` lists cases without executing them. |
+
+##### Browser tests by feature
+
+Version **2.251.1** contains **306 Chromium cases in 44 spec files**. Each parameter or theme variant counts once. The inventory excludes two authentication setup cases and the optional legacy case enabled by `E2E_PML_LEGACY_ID`. These counts describe the suite, not a particular CI result.
+
+<details>
+<summary>Show the 306 cases by feature and spec file</summary>
 
 | Feature | Cases | [Spec files](frontend/e2e/) without `.spec.ts` |
 |---|---:|---|
@@ -411,7 +456,7 @@ The **2.251.0** inventory contains **305 Chromium cases in 44 spec files**. Each
 | Initiative card | 20 | `initiative-card-page` |
 | Inventory and workspace transfers | 9 | `inventory-transfer` (6), `workspace-transfer` (3) |
 | Login, viewer access and visibility | 5 | `login` (1), `viewer-access` (3), `visibility-cones` (1) |
-| Metamodel graph | 1 | `metamodel-graph` |
+| Metamodel graph | 2 | `metamodel-graph` |
 | Navigation | 4 | `navigation-hierarchy` |
 | Financials | 11 | `pml-financials` |
 | PPM build costs and budget | 33 | `ppm-build-cost` (19), `ppm-plan-budget` (14) |
@@ -421,9 +466,36 @@ The **2.251.0** inventory contains **305 Chromium cases in 44 spec files**. Each
 | Shared appearance | 12 | `shared-appearance` |
 | Surveys | 1 | `survey-costs-licenses` |
 
-CI runs the full browser suite for `frontend/**`, `scripts/e2e/**`, `Dockerfile`, `.github/workflows/**` and `scripts/ci/**` changes. A backend-only change does not by itself select E2E. Chromium runs serially with one worker and zero retries. CI can reuse a PR verdict only when the coverage job does not need fresh browser results.
+</details>
 
-Locally, use the [isolated E2E runner](scripts/e2e/README.md) with synthetic data. Select the affected specs, for example `bash scripts/e2e/docker-e2e.sh all e2e/approval-requirements.spec.ts`. On an already running isolated stack, `bash scripts/e2e/docker-e2e.sh test --list` collects cases without executing them. `make e2e` selects the whole suite. The default `make e2e-stack` selects five PPM files (80 cases).
+#### Mutation tests
+
+Mutation testing changes the code and checks whether a test catches the change. The [scoring script](scripts/mutation/gate.py) calculates `killed / (killed + survived)`. An uncovered mutant counts as a survivor. A timed-out job gives no passing verdict.
+
+| Area | Engine | PR minimum on changed lines | Nightly minimum on the full suite |
+|---|---|---:|---:|
+| Backend | mutmut | 60% | 76% |
+| Frontend | StrykerJS | 60% | 59% |
+| MCP | mutmut | 60% | 97% |
+
+**Pull requests.** Each affected suite must meet 60% once it has at least 10 scored mutants. Below 10, account for each survivor in the Test Plan. Pending mutants fail the PR check. Changes to `scripts/mutation/**` can select all three suites. A push to `main` does not run the PR mutation jobs.
+
+**Per-file thresholds.** Files listed in [`floors.toml`](scripts/mutation/floors.toml) must also meet their own minimum, even for one scored mutant on a PR. CI compares the unrounded score. For example, 48 out of 49 displays as 98.0% but falls short of a 98% minimum.
+
+**[Nightly runs](.github/workflows/mutation-nightly.yml).** The workflow runs on `main` Sunday through Thursday at 17:13 UTC and supports manual dispatch. The default budget is 280 minutes per shard. Results accumulate until a suite or module is complete, then its threshold applies. A PR changing the nightly workflow itself triggers a 15-minute budget per shard. See the [mutation guide](scripts/mutation/README.md) for reports and local runs.
+
+### Dynamic application security testing (DAST)
+
+The [DAST workflow](.github/workflows/dast-scan.yml) runs **Tuesday at 06:00 UTC** after Monday’s image rebuild. GitHub Actions starts a temporary Compose stack from the published `:latest` images with demo data. A manual run can select another published tag.
+
+| Check | What CI does |
+|---|---|
+| Anonymous and signed-in access | OWASP ZAP runs two baseline scans against the same stack, first anonymously and then as the demo administrator. |
+| Scope | The traditional and AJAX spiders visit pages. Passive rules check headers, cookies, content security policy and information disclosure. Active attacks and fuzzing are outside this workflow. |
+| Pass criteria | Both scans must finish with exit code 0. An unaccepted warning or failure, a missing result or a scan error fails the DAST run. Accepted alerts and their reasons are in [`zap-rules.tsv`](.github/zap-rules.tsv). |
+| Evidence | The run summary contains both reports. GitHub Actions retains the `zap-anonymous` and `zap-signed-in` artifacts in HTML, JSON and Markdown for 30 days. |
+
+DAST runs independently of the PR checks. The workflow removes its temporary stack after the scan.
 
 ---
 

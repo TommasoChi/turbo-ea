@@ -1,7 +1,7 @@
 // Generates the offline gazetteer the dashboard map chart places cards with
 // (`backend/app/services/geo_gazetteer.py`, `GET /dashboards/places`).
 //
-// ⚠ THIS SCRIPT WRITES OUTSIDE `frontend/`. Its output lands in
+// ⚠ By default this script writes outside `frontend/` to
 //   `backend/app/services/data/gazetteer.tsv.gz`, because the backend is
 //   what turns a card's free-text location ("Munich, Germany") into a point.
 //
@@ -16,8 +16,8 @@
 //   cities, countries   GeoNames (CC BY 4.0), as packaged by the
 //                       `geonamescache` PyPI wheel (cities15000.json,
 //                       countries.json). Pass the wheel's `geonamescache/data`
-//                       directory as the first argument:
-//                         pip download geonamescache==3.0.2 --no-deps -d /tmp/gnc
+//                       directory as the first argument. From `frontend/` run
+//                         pip download "geonamescache==$(cat ../scripts/geonamescache.version)" --no-deps -d /tmp/gnc
 //                         unzip -q /tmp/gnc/*.whl -d /tmp/gnc/x
 //                         node scripts/gen-gazetteer.mjs /tmp/gnc/x/geonamescache/data
 //   country label point Natural Earth (public domain) via `world-atlas`
@@ -36,9 +36,9 @@
 // Names are written as found; the backend normalises them on load, so the
 // matching rule lives in one place (Python) and carries a mutation score.
 //
-// Run with:  node scripts/gen-gazetteer.mjs <geonamescache data dir>
-// There is intentionally no pre-commit hook — regenerate and commit the output
-// deliberately, the same contract as gen-brand-icons.
+// The automated monthly refresh generates a temporary file for comparison
+// before replacing the bundled data. It records the geonamescache version
+// in `scripts/geonamescache.version` at the repository root.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -49,16 +49,20 @@ import topology from "world-atlas/countries-50m.json" with { type: "json" };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "../..");
-const outPath = resolve(repoRoot, "backend/app/services/data/gazetteer.tsv.gz");
+const outPath = process.argv[3] ?? resolve(repoRoot, "backend/app/services/data/gazetteer.tsv.gz");
 
 const dataDir = process.argv[2];
 if (!dataDir) {
-  console.error("usage: node scripts/gen-gazetteer.mjs <geonamescache data dir>");
+  console.error("usage: node scripts/gen-gazetteer.mjs <geonamescache data dir> [output.tsv.gz]");
   process.exit(1);
 }
 
 const cities = Object.values(JSON.parse(readFileSync(join(dataDir, "cities15000.json"), "utf8")));
 const countries = Object.values(JSON.parse(readFileSync(join(dataDir, "countries.json"), "utf8")));
+
+if (!cities.length || !countries.length) {
+  throw new Error("Empty geonamescache input: cities15000.json and countries.json must both contain records");
+}
 
 const LOCALES = ["en", "de", "fr", "es", "it", "pt", "zh", "ru", "da", "ar"];
 
