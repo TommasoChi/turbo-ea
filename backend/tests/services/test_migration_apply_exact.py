@@ -1616,6 +1616,33 @@ async def test_users_land_deactivated_viewers_and_are_mapped(db, env):
     assert (broken.status, broken.error_message) == ("error", "'email'")
 
 
+@pytest.mark.parametrize("holder_exists", [False, True])
+async def test_import_only_locks_cards_after_finding_a_live_holder(db, env, ends, holder_exists):
+    email = env.admin.email
+    await identity(db, email, env.admin.id if holder_exists else uuid.uuid4(), kind="user")
+    await stage(db, env, "subscription", "S1", data={"entity_id": "app", "user_email": email})
+    await stage(db, env, "card", "other", action="skip", target_id=ends.other.id)
+    statements = []
+    connection = (await db.connection()).sync_connection
+
+    def record(_conn, _cursor, statement, parameters, _context, _executemany):
+        statements.append((statement, parameters))
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        holders = await ap._lock_import_targets(db, env.m)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+    if holder_exists:
+        assert holders == {email: env.admin.id}
+        assert "FOR NO KEY UPDATE" in statements[-1][0]
+        assert list(statements[-1][1]) == sorted([ends.app.id, ends.other.id])
+    else:
+        assert holders == {}
+        assert "FOR SHARE" in statements[-1][0]
+
+
 async def test_subscriptions_become_stakeholders_once(db, env, ends):
     alice = await create_user(db, email="alice@test.com")
     await identity(db, "alice@test.com", alice.id, kind="user")
