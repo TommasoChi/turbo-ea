@@ -25,11 +25,39 @@ Turbo EA Backend (:8000)
 PostgreSQL
 ```
 
-1. En bruger tilføjer MCP-server-URL'en til sit AI-værktøj.
-2. Ved første forbindelse åbner AI-værktøjet et browservindue. En **godkendelsesside** fra Turbo EA angiver værktøjet og den adresse, der får adgang. Personen klikker på **Tillad** og logger ind via SSO; **Annullér** forbinder ingenting. Siden vises på browserens sprog, når det er et af de sprog, Turbo EA leveres med, og ellers på engelsk.
-3. Efter login åbner backend en varig **forbindelse** for den pågældende person og det pågældende AI-værktøj, og MCP-serveren giver AI-værktøjet et adgangstoken og et opdateringstoken.
-4. AI-værktøjet bruger adgangstokenet til alle efterfølgende forespørgsler og fornyer det automatisk med opdateringstokenet. Forbindelsen overlever genstarter og opgraderinger af MCP-containeren; se [Hvor længe en forbindelse varer](#connection-lifetime).
-5. Hver forespørgsel går gennem det normale Turbo EA-tilladelsessystem — brugere ser kun data, de har adgang til.
+### Tilslut et AI-værktøj via SSO
+
+Når du tilslutter dit AI-værktøj, åbner Turbo EA en godkendelsesside på browserens sprog, hvis det understøttes, og ellers på engelsk. Kontrollér, **hvilken adresse der får adgang**. Værktøjet kan selv vælge sit navn. Vælg kun **Tillad**, hvis du selv har startet forbindelsen og genkender destinationen. Vælg **Annullér** for at stoppe, inden du logger ind.
+
+```text
+Start en forbindelse i AI-værktøjet
+               │
+               ▼
+Kontrollér værktøjet og destinationen i Turbo EA
+               │
+       Tillad adgang? ─── Nej ──► Ingen forbindelse
+               │ Ja
+               ▼
+Log ind via din SSO-udbyder
+               │
+               ▼
+Samme browser og gyldig godkendelse?
+               ├────────── Nej ──► Stop, og start forfra i værktøjet
+               │ Ja
+               ▼
+Værktøjet bytter sin kode til tokens
+               │
+               ▼
+Turbo EA kontrollerer dine tilladelser ved hver forespørgsel
+```
+
+![MCP-godkendelsessiden viser destinationen og adgangen til kun at læse data](../assets/img/da/95d_mcp_consent.png)
+
+Fuldfør login i den samme browserprofil inden for 10 minutter. Hvis du annullerer, får værktøjet ikke adgang. Hvis anmodningen udløber, skal du starte forfra i værktøjet.
+
+**Det giver du tilladelse til.** Med `MCP_WRITES_ENABLED=false` kan værktøjet kun læse de data, du har tilladelse til at se. Hvis skriveadgang er aktiveret, kan det også foretage de ændringer, du har tilladelse til at foretage. Serverens aktuelle indstillinger og dine aktuelle tilladelser gælder for hver forespørgsel, også hvis de har ændret sig, efter at du loggede ind.
+
+Når backend og MCP-serveren bruger samme nøgle `SECRET_KEY`, åbner backend en forbindelse for din konto og værktøjet. Værktøjet kan automatisk forny sin adgang, selv efter en genstart af MCP-serveren. Se [Hvor længe en forbindelse varer](#connection-lifetime).
 
 ---
 
@@ -78,6 +106,15 @@ To indstillinger på **backend**-tjenesten (ikke MCP-containeren) afgør, hvor l
 |----------|---------|-------------|
 | `MCP_SESSION_IDLE_DAYS` | `30` | En forbindelse fornyes, så længe den bruges mindst én gang inden for dette antal dage. Er den ubrugt længere, slutter den, og personen logger ind igen fra AI-værktøjet |
 | `MCP_SESSION_MAX_DAYS` | `180` | En forbindelse slutter dette antal dage efter det login, der oprettede den, uanset hvor ofte den bruges, så personen logger ind via SSO igen. Det er dette, der til sidst fanger en konto, der er fjernet hos identitetsudbyderen, men stadig er aktiv i Turbo EA. `0` slår denne afslutning fra (afslutningen ved manglende brug gælder stadig) |
+
+Som standard tillader MCP-serveren ændringer inden for rammerne af den enkelte brugers tilladelser. Hvis du kun vil tillade læsning, skal du sætte `MCP_WRITES_ENABLED` til `"false"` i miljøet for den kørende MCP-tjeneste. Standardfilen til Compose i projektets kodearkiv sender ikke denne variabel fra `.env` til containeren. Føj følgende til din override-fil til Compose, og opret tjenesten `mcp-server` igen med denne override-fil aktiv.
+
+```yaml
+services:
+  mcp-server:
+    environment:
+      MCP_WRITES_ENABLED: "false"
+```
 
 ### Trin 3: Tilføj OAuth-redirect-URI'en til din SSO-app
 

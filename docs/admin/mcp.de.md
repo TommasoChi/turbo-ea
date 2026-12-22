@@ -25,11 +25,39 @@ Turbo EA Backend (:8000)
 PostgreSQL
 ```
 
-1. Ein Benutzer fügt die MCP-Server-URL zu seinem KI-Werkzeug hinzu.
-2. Bei der ersten Verbindung öffnet das KI-Werkzeug ein Browserfenster. Eine **Genehmigungsseite** von Turbo EA nennt das Werkzeug und die Adresse, die Zugriff erhalten soll. Die Person klickt auf **Zulassen** und meldet sich über SSO an; mit **Abbrechen** wird nichts verbunden. Die Seite wird in der Sprache des Browsers angezeigt, wenn Turbo EA diese mitliefert, andernfalls auf Englisch.
-3. Nach der Anmeldung öffnet das Backend eine dauerhafte **Verbindung** für diese Person und dieses KI-Werkzeug, und der MCP-Server übergibt dem KI-Werkzeug ein Zugriffstoken und ein Erneuerungstoken.
-4. Das KI-Werkzeug verwendet das Zugriffstoken für alle nachfolgenden Anfragen und erneuert es automatisch mit dem Erneuerungstoken. Die Verbindung übersteht Neustarts und Updates des MCP-Containers; siehe [Wie lange eine Verbindung gilt](#connection-lifetime).
-5. Jede Abfrage durchläuft das normale Turbo-EA-Berechtigungssystem — Benutzer sehen nur Daten, auf die sie Zugriff haben.
+### Ein KI-Werkzeug über SSO verbinden
+
+Wenn Sie Ihr KI-Werkzeug verbinden, öffnet Turbo EA eine Genehmigungsseite in der Sprache Ihres Browsers, sofern diese unterstützt wird, andernfalls auf Englisch. Prüfen Sie, **welche Adresse Zugriff erhält**. Ein Werkzeug kann seinen Namen selbst wählen. Wählen Sie **Zulassen** nur, wenn Sie die Verbindung selbst gestartet haben und das Ziel kennen. Mit **Abbrechen** beenden Sie den Vorgang vor der Anmeldung.
+
+```text
+Verbindung im KI-Werkzeug starten
+               │
+               ▼
+Werkzeug und Ziel in Turbo EA prüfen
+               │
+       Zugriff zulassen? ─── Nein ──► Keine Verbindung
+               │ Ja
+               ▼
+Beim SSO-Anbieter anmelden
+               │
+               ▼
+Derselbe Browser und gültige Genehmigung?
+               ├────────── Nein ──► Abbrechen und im Werkzeug neu starten
+               │ Ja
+               ▼
+Das Werkzeug tauscht seinen Code gegen Token ein
+               │
+               ▼
+Turbo EA prüft Ihre Berechtigungen bei jeder Anfrage
+```
+
+![MCP-Genehmigungsseite mit Zieladresse und reinem Lesezugriff](../assets/img/de/95d_mcp_zustimmung.png)
+
+Schließen Sie die Anmeldung innerhalb von 10 Minuten im selben Browserprofil ab. Wenn Sie abbrechen, erhält das Werkzeug keinen Zugriff. Wenn die Anfrage abläuft, starten Sie den Vorgang erneut im Werkzeug.
+
+**Was Sie erlauben.** Mit `MCP_WRITES_ENABLED=false` kann das Werkzeug nur Daten lesen, die Sie sehen dürfen. Bei aktiviertem Schreibzugriff kann es auch Änderungen vornehmen, zu denen Sie berechtigt sind. Für jede Anfrage gelten die aktuellen Servereinstellungen und Ihre aktuellen Berechtigungen, auch wenn sie sich seit der Anmeldung geändert haben.
+
+Wenn Backend und MCP-Server denselben Schlüssel `SECRET_KEY` verwenden, öffnet das Backend eine Verbindung für Ihr Konto und das Werkzeug. Das Werkzeug kann den Zugriff auch nach einem Neustart des MCP-Servers automatisch erneuern. Siehe [Wie lange eine Verbindung gilt](#connection-lifetime).
 
 ---
 
@@ -78,6 +106,15 @@ Zwei Einstellungen am **Backend**-Dienst (nicht am MCP-Container) bestimmen, wie
 |----------|---------|-------------|
 | `MCP_SESSION_IDLE_DAYS` | `30` | Eine Verbindung erneuert sich, solange sie in diesem Zeitraum (in Tagen) mindestens einmal genutzt wird. Bleibt sie länger ungenutzt, endet sie, und die Person meldet sich im KI-Werkzeug erneut an |
 | `MCP_SESSION_MAX_DAYS` | `180` | Eine Verbindung endet nach dieser Anzahl von Tagen seit der Anmeldung, die sie erzeugt hat, unabhängig davon, wie oft sie genutzt wird; die Person meldet sich dann erneut per SSO an. Dadurch wird irgendwann ein Konto erfasst, das beim Identitätsanbieter entfernt wurde, in Turbo EA aber noch aktiv ist. `0` schaltet dieses Ende ab (das Ende bei Nichtnutzung gilt weiterhin) |
+
+Standardmäßig erlaubt der MCP-Server Änderungen im Rahmen der Berechtigungen des jeweiligen Benutzers. Für reinen Lesezugriff setzen Sie `MCP_WRITES_ENABLED` in der Umgebung des laufenden MCP-Dienstes auf `"false"`. Die standardmäßige Compose-Datei im Repository übergibt diese Variable aus `.env` nicht an den Container. Ergänzen Sie Ihre Compose-Override-Datei um den folgenden Abschnitt und erstellen Sie den Dienst `mcp-server` mit aktiviertem Override neu.
+
+```yaml
+services:
+  mcp-server:
+    environment:
+      MCP_WRITES_ENABLED: "false"
+```
 
 ### Schritt 3: OAuth-Weiterleitungs-URI zur SSO-App hinzufügen
 

@@ -60,7 +60,7 @@
 | **层（Layer）** | ArchiMate 元素的顶层分组：Strategy、Business、Application、Technology、Physical、Motivation、Implementation & Migration。ArchiMate 面板按层组织，每一层在编辑器中有各自的颜色 |
 | **生命周期** | 组件经历的五个阶段：规划、引入、活跃、淘汰、生命周期结束 |
 | **LLM** | 大型语言模型 —— 生成文本的 AI 模型（例如 Ollama、OpenAI、Anthropic Claude、Google Gemini） |
-| **MCP** | Model Context Protocol —— 一种开放标准，允许 AI 工具（Claude、Copilot、Cursor）连接外部数据源。Turbo EA 的内置 MCP 服务器提供基于用户权限的只读 EA 数据访问 |
+| **MCP** | Model Context Protocol —— 一种开放标准，允许 AI 工具（Claude、Copilot、Cursor）连接外部数据源。在 Turbo EA 中，工具可以读取用户有权查看的数据。只有在服务器允许写入且用户拥有相应权限时，工具才能修改数据 |
 | **元模型** | 定义平台结构的数据驱动模型：卡片类型、字段、关系和角色 |
 | **里程碑** | 项目时间表中的重要事件或完成点，在甘特图中显示为菱形指示器 |
 | **通知** | 由系统事件触发的应用内或电子邮件提醒（待办分配、卡片更新、评论添加等） |

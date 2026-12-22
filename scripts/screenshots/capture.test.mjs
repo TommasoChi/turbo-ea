@@ -22,6 +22,7 @@ function fixture(t) {
   writeFileSync(join(root, "pages.js"), `
     export const LOCALES = ${JSON.stringify(locales)};
     export const DOC_PAGES = [
+      { id: "95d_mcp_consent", route: process.env.CONSENT_ROUTE || "/mcp/fixture/start", waitFor: 'button[value="allow"]', filenames: {} },
       { id: "01_ok", route: "/ok", filenames: { de: "01_gut" } },
       { id: "02_missing", route: "/cards/{{cardId:absent}}", filenames: {} },
       { id: "archimate_create_version", route: "/admin/architectureStudio", filenames: {} },
@@ -66,8 +67,21 @@ function fixture(t) {
       screenshot: ({ path }) => writeFileSync(path, "fresh"),
     };
     export const chromium = { launch: () => (appendFileSync("launch.log", "launch\\n"), {
-      newContext: () => ({
-        newPage: () => page,
+      newContext: ({ locale, serviceWorkers }) => ({
+        close() {},
+        newPage: () => locale ? {
+          ...page,
+          goto(url) {
+            if (serviceWorkers !== "block" || url !== "${origin}/mcp/fixture/start") throw new Error("Wrong consent target");
+            appendFileSync("consent.log", locale + "\\n");
+          },
+          locator(selector) {
+            const dir = locale === "ar" ? "rtl" : "ltr";
+            return { waitFor() {
+              if (selector !== 'html[lang="' + locale + '"][dir="' + dir + '"] button[value="allow"]') throw new Error("Wrong consent state");
+            } };
+          },
+        } : page,
         newCDPSession: () => ({
           on(event, handler) {
             if (event === "Fetch.requestPaused") this.pause = handler;
@@ -75,9 +89,15 @@ function fixture(t) {
           send(method, options) {
             if (method === "Fetch.enable") {
               writeFileSync("blocked.json", JSON.stringify(options.patterns.map(({ urlPattern }) => urlPattern)));
-              this.pause({ requestId: "redirect" });
+              if (locale && !options.patterns.some(({ urlPattern }) => urlPattern === "*")) {
+                throw new Error("Consent must check every redirect");
+              }
+              this.pause({ requestId: "redirect", request: { url: "https://other.invalid/" } });
             }
-            if (method === "Fetch.failRequest") writeFileSync("denied.json", JSON.stringify(options));
+            if (method === "Fetch.failRequest") {
+              if (locale) appendFileSync("denied.log", locale + ":" + options.errorReason + "\\n");
+              else writeFileSync("denied.json", JSON.stringify(options));
+            }
           },
         }),
         async route(pattern, handle) {
@@ -98,6 +118,23 @@ function fixture(t) {
   const run = (...args) => runWithEnv(isolated, ...args);
   return { run, runWithEnv, root, image: (locale, name) => join(root, "docs", "assets", "img", locale, name + ".png") };
 }
+
+test("consent rejects an external starting address", (t) => {
+  const { root, runWithEnv } = fixture(t);
+  const external = runWithEnv({ ...isolated, CONSENT_ROUTE: "https://other.invalid/" }, "--only", "95d");
+  assert.equal(external.status, 1, external.log);
+  assert.throws(() => readFileSync(join(root, "consent.log")));
+});
+
+test("consent checks redirects in a fresh anonymous browser for each language", (t) => {
+  const { root, run, image } = fixture(t);
+  const { status, log } = run("--only", "95d");
+  assert.equal(status, 0, log);
+  assert.throws(() => readFileSync(join(root, "login.log")));
+  assert.deepEqual(readFileSync(join(root, "consent.log"), "utf8").trim().split("\n"), locales);
+  for (const locale of locales) assert.equal(readFileSync(image(locale, "95d_mcp_consent"), "utf8"), "fresh");
+  assert.deepEqual(readFileSync(join(root, "denied.log"), "utf8").trim().split("\n"), locales.map((locale) => locale + ":BlockedByClient"));
+});
 
 test("a targeted capture writes the selected screenshot in all ten locales", (t) => {
   const { run, image } = fixture(t);
@@ -247,7 +284,7 @@ if [[ $1 == compose ]]; then
 fi
 echo "$*" >> calls.log
 `, { mode: 0o755 });
-  const runWrapper = (env) => spawnSync("bash", ["-c", 'PATH="$PWD:/usr/bin:/bin" bash scripts/docs/docker-docs.sh capture --only 01'], {
+  const runWrapper = (env, args = ["--only", "01"]) => spawnSync("bash", ["-c", 'PATH="$PWD:/usr/bin:/bin" bash scripts/docs/docker-docs.sh capture "$@"', "_", ...args], {
     cwd: root, encoding: "utf8", timeout: 30000,
     env: { ...process.env, COMPOSE_FILE: "other.yml", COMPOSE_PROJECT_NAME: "other", COMPOSE_PROFILES: "ai",
       COMPOSE_ENV_FILES: "other.env", POSTGRES_HOST: "example.invalid", RESET_DB: "true", SEED_DEMO: "false",
@@ -274,6 +311,15 @@ echo "$*" >> calls.log
   assert.match(calls, /run .*--network tea-docs_default/);
   assert.ok(calls.includes("BASE_URL=" + origin));
   assert.ok(calls.includes("TURBOEA_DOCS_FIXTURE_ORIGIN=" + origin));
+  assert.doesNotMatch(calls, /--profile mcp/);
+  for (const args of [[], ["--only", "95d"], ["--only", "01,95"]]) {
+    writeFileSync(join(root, "calls.log"), "");
+    const check = runWrapper({}, args);
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+    const selected = readFileSync(join(root, "calls.log"), "utf8");
+    assert.match(selected, /--profile mcp up -d/);
+    assert.match(selected, /--profile mcp down -v/);
+  }
   assert.doesNotMatch(calls, /host\.docker\.internal|:8920/);
 });
 

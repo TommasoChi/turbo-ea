@@ -51,6 +51,8 @@ The tool exchanges its code for tokens
 Turbo EA checks your permissions on every request
 ```
 
+![MCP approval page showing the destination and read-only access](../assets/img/en/95d_mcp_consent.png)
+
 Finish sign-in in the same browser profile within 10 minutes. If you cancel, the tool gets no access. If the request expires, start again from the tool.
 
 **What you authorize.** With `MCP_WRITES_ENABLED=false`, the tool can only read data you are allowed to see. With writes enabled, it can also make changes you are allowed to make. Each request follows the current server settings and your current permissions, even if they change after sign-in.
@@ -104,6 +106,15 @@ Two settings on the **backend** service (not the MCP container) decide how long 
 |----------|---------|-------------|
 | `MCP_SESSION_IDLE_DAYS` | `30` | A connection renews itself while it is used at least once in this many days. Left unused for longer, it ends and the person signs in again from the AI tool |
 | `MCP_SESSION_MAX_DAYS` | `180` | A connection ends this many days after the sign-in that created it, however often it is used, so the person signs in through SSO again. This is what eventually catches an account removed at the identity provider but still active in Turbo EA. `0` turns this end off (the idle end still applies) |
+
+The MCP server allows changes by default, subject to each user's permissions. For read-only access, set `MCP_WRITES_ENABLED` to `"false"` in the environment of the running MCP service. The repository's default Compose file does not pass this variable from `.env` to the container. Add the following to your Compose override and recreate the `mcp-server` service with that override active.
+
+```yaml
+services:
+  mcp-server:
+    environment:
+      MCP_WRITES_ENABLED: "false"
+```
 
 ### Step 3: Add the OAuth redirect URI to your SSO app
 

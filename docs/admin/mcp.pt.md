@@ -25,11 +25,39 @@ Backend do Turbo EA (:8000)
 PostgreSQL
 ```
 
-1. Um usuário adiciona a URL do servidor MCP à sua ferramenta de IA.
-2. Na primeira conexão, a ferramenta abre uma janela do navegador. Uma **página de aprovação** do Turbo EA indica o nome da ferramenta e o endereço que receberá acesso. A pessoa clica em **Permitir** e inicia sessão através de SSO; **Cancelar** não conecta nada. A página é mostrada no idioma do navegador quando é um dos que o Turbo EA inclui; caso contrário, em inglês.
-3. Após o início de sessão, o backend abre uma **ligação** duradoura para essa pessoa e essa ferramenta de IA, e o servidor MCP entrega à ferramenta de IA um token de acesso e um token de atualização.
-4. A ferramenta de IA usa o token de acesso em todos os pedidos seguintes e renova-o automaticamente com o token de atualização. A ligação sobrevive a reinícios e atualizações do container MCP; consulte [Quanto tempo dura uma ligação](#connection-lifetime).
-5. Cada consulta passa pelo sistema de permissões normal do Turbo EA — os usuários só veem os dados aos quais têm acesso.
+### Ligar uma ferramenta de IA através de SSO
+
+Ao ligar a sua ferramenta de IA, o Turbo EA abre uma página de aprovação no idioma do navegador, se for suportado, ou em inglês, caso contrário. Verifique **qual o endereço que receberá acesso**. A ferramenta pode escolher o seu próprio nome. Selecione **Permitir** apenas se tiver iniciado a ligação e reconhecer o destino. Selecione **Cancelar** para interromper o processo antes de iniciar sessão.
+
+```text
+Iniciar uma ligação na ferramenta de IA
+               │
+               ▼
+Verificar a ferramenta e o destino no Turbo EA
+               │
+       Permitir o acesso? ─── Não ──► Sem ligação
+               │ Sim
+               ▼
+Iniciar sessão com o seu fornecedor de SSO
+               │
+               ▼
+Mesmo navegador e aprovação válida?
+               ├────────── Não ──► Parar e recomeçar a partir da ferramenta
+               │ Sim
+               ▼
+A ferramenta troca o código por tokens
+               │
+               ▼
+O Turbo EA verifica as suas permissões em cada pedido
+```
+
+![Página de aprovação do MCP com o destino e o acesso só de leitura](../assets/img/pt/95d_mcp_consentimento.png)
+
+Conclua o início de sessão no mesmo perfil do navegador no prazo de 10 minutos. Se cancelar, a ferramenta não obtém acesso. Se o pedido expirar, recomece a partir da ferramenta.
+
+**O que autoriza.** Com `MCP_WRITES_ENABLED=false`, a ferramenta só pode ler os dados que tem permissão para consultar. Se a escrita estiver ativada, pode também efetuar as alterações a que tem direito. A cada pedido aplicam-se as definições atuais do servidor e as suas permissões atuais, mesmo que tenham mudado desde o início de sessão.
+
+Se o backend e o servidor MCP partilharem a mesma chave `SECRET_KEY`, o backend abre uma ligação para a sua conta e a ferramenta. A ferramenta pode renovar o acesso automaticamente, mesmo após o reinício do servidor MCP. Consulte [Quanto tempo dura uma ligação](#connection-lifetime).
 
 ---
 
@@ -78,6 +106,15 @@ Duas definições do serviço **backend** (não do container MCP) decidem quanto
 |----------|--------|-----------|
 | `MCP_SESSION_IDLE_DAYS` | `30` | Uma ligação renova-se enquanto for usada pelo menos uma vez neste número de dias. Se ficar sem uso durante mais tempo, termina e a pessoa inicia sessão novamente a partir da ferramenta de IA |
 | `MCP_SESSION_MAX_DAYS` | `180` | Uma ligação termina este número de dias após o início de sessão que a criou, independentemente da frequência de uso, e a pessoa volta a iniciar sessão através de SSO. É o que acaba por detetar uma conta removida no fornecedor de identidade mas ainda ativa no Turbo EA. `0` desativa este fim (o fim por inatividade continua a aplicar-se) |
+
+Por predefinição, o servidor MCP permite alterações dentro dos limites das permissões de cada utilizador. Para conceder acesso só de leitura, defina `MCP_WRITES_ENABLED` como `"false"` no ambiente do serviço MCP em execução. O ficheiro Compose predefinido do repositório não passa esta variável de `.env` para o contentor. Adicione o bloco seguinte ao ficheiro de substituição do Compose e recrie o serviço `mcp-server` com essa substituição ativa.
+
+```yaml
+services:
+  mcp-server:
+    environment:
+      MCP_WRITES_ENABLED: "false"
+```
 
 ### Passo 3: Adicionar a URI de redirecionamento OAuth ao seu aplicativo SSO
 
