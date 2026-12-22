@@ -1266,7 +1266,10 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
 
     # Automations demo data: paused example rules and a few past runs.
     if settings.SEED_DEMO:
-        from app.services.seed_demo_automations import seed_demo_automations
+        from app.services.seed_demo_automations import (
+            seed_demo_automation_templates,
+            seed_demo_automations,
+        )
 
         async with async_session() as db:
             result = await seed_demo_automations(db)
@@ -1275,6 +1278,17 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
                 print(
                     f"[seed_automations] Seeded {result['rules']} paused rules, "
                     f"{result['runs']} example runs; not valid: {result['invalid']}"
+                )
+            else:
+                print(f"[seed_automations] Skipped: {result.get('reason', 'unknown')}")
+
+        async with async_session() as db:
+            result = await seed_demo_automation_templates(db)
+            if not result.get("skipped"):
+                await db.commit()
+                print(
+                    f"[seed_automations] Seeded {result['rules']} paused rules from templates; "
+                    f"not valid: {result['invalid']}"
                 )
             else:
                 print(f"[seed_automations] Skipped: {result.get('reason', 'unknown')}")

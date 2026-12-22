@@ -86,9 +86,16 @@ describe("failureText and actionPlainText", () => {
 describe("notifications in a result", () => {
   const t = i18n.getFixedT("en", ["automations", "common"]) as unknown as Parameters<typeof countsSentence>[0];
 
-  it("counts the people a test run would notify, never the queued notices", () => {
-    const result = { scanned: 3, matched: 3, fired: 3, failed: 0, counters: { notified: 3, queued: 9 }, reports: [], note: null, truncated: false };
-    expect(countsSentence(t, result, "test")).toBe("It would notify 3 people.");
-    expect(countsSentence(t, result, "run")).toBe("It notified 3 people.");
+  const counted = (counters: Record<string, number>) => resultFixture({ counters });
+
+  it("words the people notified and the notices held, in the tense of the run", () => {
+    const result = counted({ queued: 9, notified: 3 });
+    expect(countsSentence(t, result, "test")).toBe("It would notify 3 people and hold 9 notifications for a summary.");
+    expect(countsSentence(t, result, "run")).toBe("It notified 3 people and held 9 notifications for a summary.");
+  });
+
+  it("does not say nothing changed when every notice was held", () => {
+    expect(countsSentence(t, counted({ queued: 1 }), "test")).toBe("It would hold 1 notification for a summary.");
+    expect(countsSentence(t, counted({ queued: 3 }), "run")).toBe("It held 3 notifications for a summary.");
   });
 });

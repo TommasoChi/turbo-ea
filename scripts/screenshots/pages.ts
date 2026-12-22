@@ -3726,6 +3726,35 @@ export const DOC_PAGES: PageDef[] = [
       ru: "126_admin_avtomatizacii_aktivnost",
     },
   },
+  {
+    id: "127_admin_automations_templates",
+    route: "/admin/automations/templates",
+    waitFor: "main .MuiCard-root .MuiButton-outlined",
+    actions: [{ type: "wait", ms: 600 }],
+    filenames: {
+      en: "127_admin_automations_templates",
+    },
+  },
+  {
+    id: "128_admin_automations_notify",
+    route: "/admin/automations",
+    viewport: { width: 1500, height: 1000 },
+    waitFor: '[data-testid="automation-rule-card"]',
+    actions: [
+      // The rule's name is demo data (seed_demo_automations.py), not a UI label.
+      {
+        type: "click",
+        selector:
+          '[data-testid="automation-rule-card"]:has-text("Initiative became active") [data-testid="automation-rule-open"]',
+        nth: 0,
+      },
+      { type: "requireVisible", selector: '[data-testid="automation-editor"]' },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "128_admin_automations_notify",
+    },
+  },
 
 ];
 

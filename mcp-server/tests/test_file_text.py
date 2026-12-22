@@ -177,13 +177,13 @@ class TestDecodeText:
         assert file_text.decode_text(b"caf\xe9 \x80") == "café €"
 
     def test_a_byte_windows_1252_does_not_define_is_replaced(self):
-        assert file_text.decode_text(b"a\x81b\xe9") == "a�bé"
+        assert file_text.decode_text(b"a\x81b\xe9") == "a\ufffdbé"
 
     def test_a_bad_byte_after_a_utf8_byte_order_mark_is_replaced(self):
-        assert file_text.decode_text(b"\xef\xbb\xbfa\xffb") == "a�b"
+        assert file_text.decode_text(b"\xef\xbb\xbfa\xffb") == "a\ufffdb"
 
     def test_a_stray_byte_after_a_utf16_byte_order_mark_is_replaced(self):
-        assert file_text.decode_text(b"\xff\xfea\x00b") == "a�"
+        assert file_text.decode_text(b"\xff\xfea\x00b") == "a\ufffd"
 
 
 class TestPlainText:
