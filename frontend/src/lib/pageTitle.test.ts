@@ -67,6 +67,10 @@ describe("titleKeyForPath", () => {
     expect(titleKeyForPath("/grc/risks/abc")).toBe("pageTitles.risk");
   });
 
+  it("titles the Automations templates page like the rest of Automations", () => {
+    expect(titleKeyForPath("/admin/automations/templates")).toBe("admin.automations");
+  });
+
   it("returns undefined for a route that is bare on purpose", () => {
     expect(titleKeyForPath("/")).toBeUndefined();
     expect(titleKeyForPath("/auth/reset-password")).toBeUndefined();

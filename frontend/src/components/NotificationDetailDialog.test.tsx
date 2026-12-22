@@ -7,6 +7,13 @@ const t = (k: string, opts?: Record<string, unknown>) =>
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t }),
 }));
+vi.mock("./AutomationNoticeDetail", () => ({
+  default: ({ data, onOpenCard }: { data: { rule_name?: string }; onOpenCard?: (id: string) => void }) => (
+    <button disabled={!onOpenCard} onClick={() => onOpenCard?.("c7")}>
+      notice:{data.rule_name}
+    </button>
+  ),
+}));
 
 import { AuthProvider } from "@/hooks/AuthContext";
 import {
@@ -188,5 +195,44 @@ describe("NotificationDetailDialog", () => {
     renderDialog(digest());
     expect(screen.getByText("typed")).toBeInTheDocument();
     expect(screen.queryByText("wrong-type")).toBeNull();
+  });
+
+  const summary = (over: Partial<Notification> = {}) =>
+    digest({
+      type: "automation_notice",
+      link: "/admin/automations/activity?rule=r1",
+      data: { open: "detail", rule_id: "r1", rule_name: "Costly", count: 1, card_ids: ["c7"] },
+      ...over,
+    });
+
+  it("shows the core section for a rule notification, beside the extension slot", async () => {
+    const { onNavigate, onClose } = renderDialog(summary());
+    await userEvent.setup().click(screen.getByRole("button", { name: "notice:Costly" }));
+    expect(onNavigate).toHaveBeenCalledWith("/cards/c7");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("gives no card to open to a viewer without inventory access", () => {
+    renderDialog(summary(), {});
+    expect(screen.getByRole("button", { name: "notice:Costly" })).toBeDisabled();
+  });
+
+  it("does not show the core section for another notification", () => {
+    renderDialog(digest());
+    expect(screen.queryByRole("button", { name: /^notice:/ })).toBeNull();
+  });
+
+  it("offers Open (Activity) only with automations.view", async () => {
+    const { onNavigate } = renderDialog(summary(), {
+      "inventory.view": true,
+      "automations.view": true,
+    });
+    await userEvent.setup().click(screen.getByRole("button", { name: /detail\.open$/ }));
+    expect(onNavigate).toHaveBeenCalledWith("/admin/automations/activity?rule=r1");
+  });
+
+  it("hides Open (Activity) without automations.view", () => {
+    renderDialog(summary());
+    expect(screen.queryByRole("button", { name: /detail\.open$/ })).toBeNull();
   });
 });

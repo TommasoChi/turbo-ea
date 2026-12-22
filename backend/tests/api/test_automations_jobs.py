@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
@@ -14,7 +16,7 @@ from app.models.automation_hold import AutomationHold
 from app.models.automation_run import AutomationRun
 from app.models.card import Card
 from app.services import audit_labels
-from app.services.automations import engine, jobs, scan_jobs
+from app.services.automations import engine, jobs, notices, scan_jobs, schedule
 from app.services.automations import repository as repo
 from tests.api.automations_support import (  # noqa: F401 - fixtures
     automation_rule_sessions,
@@ -665,3 +667,104 @@ async def test_a_draft_of_a_saved_rule_refuses_the_raw_id_of_a_hidden_card_it_ho
     assert resp.json()["detail"]["problems"] == [
         {"code": "card_ref_unknown", "path": "actions[0].target", "params": {}}
     ]
+
+
+# --- a test run has a slot of its own ----------------------------------------------
+
+
+@pytest.fixture
+def held_test_runs(monkeypatch):
+    """Test runs that stay running until released; every other scan ends at once."""
+    release = asyncio.Event()
+    scanned: list[str] = []
+
+    async def scan(rule, *, trigger_kind, **kwargs):
+        if trigger_kind == "test_run":
+            await release.wait()
+        else:
+            scanned.append(trigger_kind)
+        return engine.ScanResult(execution_id="x")
+
+    monkeypatch.setattr(engine, "scan", scan)
+    return release, scanned
+
+
+async def _release(release, *started) -> None:
+    release.set()
+    for resp in started:
+        await scan_jobs.wait(resp.json()["job_id"])
+
+
+async def test_run_now_starts_while_a_test_run_is_going(client, world, held_test_runs):
+    release, _ = held_test_runs
+    rule = await make_rule(client, world, enabled=True)
+    headers = world.headers["admin"]
+    test = await client.post(f"{URL}/rules/{rule['id']}/test-run", headers=headers)
+    run = await client.post(f"{URL}/rules/{rule['id']}/run", headers=headers)
+    assert run.status_code == 202, run.text
+    await _release(release, test, run)
+
+
+async def test_a_scheduled_scan_runs_while_a_test_run_is_going(
+    client, world, db, held_test_runs, monkeypatch
+):
+    release, scanned = held_test_runs
+
+    @asynccontextmanager
+    async def session():
+        yield db
+
+    async def nothing_queued(now):
+        return []
+
+    monkeypatch.setattr(schedule, "async_session", session)
+    monkeypatch.setattr(notices, "flush_queue", nothing_queued)
+    monkeypatch.setattr(schedule, "_last_checked", None)
+    monkeypatch.setattr(schedule, "_last_fired", {})
+    monkeypatch.setattr(schedule, "_deferred", set())
+    rule = await make_rule(
+        client, world, enabled=True, trigger={"kind": "schedule", "cron": "* * * * *"}
+    )
+    test = await client.post(f"{URL}/rules/{rule['id']}/test-run", headers=world.headers["admin"])
+    await schedule.tick(datetime(2026, 12, 22, 12, 0, tzinfo=UTC))
+    assert scanned == ["schedule"]
+    await _release(release, test)
+
+
+async def test_a_second_test_run_of_the_same_rule_by_the_same_person_answers_409(
+    client, world, held_test_runs
+):
+    release, _ = held_test_runs
+    rule = await make_rule(client, world)
+    headers = world.headers["manager"]
+    first = await client.post(f"{URL}/rules/{rule['id']}/test-run", headers=headers)
+    saved = await client.post(f"{URL}/rules/{rule['id']}/test-run", headers=headers)
+    edited = await client.post(
+        f"{URL}/rules/test-run", json=rule_body(rule_id=rule["id"]), headers=headers
+    )
+    for again in (saved, edited):
+        assert again.status_code == 409
+        assert again.json()["detail"]["job_id"] == first.json()["job_id"]
+    await _release(release, first)
+
+
+async def test_one_person_can_test_two_rules_at_once(client, world, held_test_runs):
+    release, _ = held_test_runs
+    headers = world.headers["manager"]
+    started = [
+        await client.post(f"{URL}/rules/{rule['id']}/test-run", headers=headers)
+        for rule in (await make_rule(client, world), await make_rule(client, world, name="B"))
+    ]
+    assert [s.status_code for s in started] == [202, 202]
+    await _release(release, *started)
+
+
+async def test_two_people_can_test_the_same_rule(client, world, held_test_runs):
+    release, _ = held_test_runs
+    rule = await make_rule(client, world)
+    started = [
+        await client.post(f"{URL}/rules/{rule['id']}/test-run", headers=world.headers[who])
+        for who in ("manager", "granter")
+    ]
+    assert [s.status_code for s in started] == [202, 202]
+    await _release(release, *started)

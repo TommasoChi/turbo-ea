@@ -8,6 +8,18 @@
   "detail.sentBy": "أُرسل من {{extension}}",
   "detail.openCard": "فتح البطاقة",
   "detail.open": "فتح",
+  "detail.cards_one": "{{count}} بطاقة",
+  "detail.cards_zero": "{{count}} بطاقة",
+  "detail.cards_two": "{{count}} بطاقتان",
+  "detail.cards_few": "{{count}} بطاقات",
+  "detail.cards_many": "{{count}} بطاقة",
+  "detail.cards_other": "{{count}} بطاقة",
+  "detail.moreCards_one": "+{{count}} إضافية",
+  "detail.moreCards_zero": "+{{count}} إضافية",
+  "detail.moreCards_two": "+{{count}} إضافية",
+  "detail.moreCards_few": "+{{count}} إضافية",
+  "detail.moreCards_many": "+{{count}} إضافية",
+  "detail.moreCards_other": "+{{count}} إضافية",
   "releaseNotes.title": "الإصدار {{app}} {{version}} متاح",
   "releaseNotes.titleFallback": "ملاحظات الإصدار",
   "releaseNotes.running": "أنت تستخدم الإصدار {{version}}",
@@ -56,5 +68,6 @@
   "preferences.extensionAvailable": "تتوفر إضافة جديدة",
   "preferences.extensionUpdateAvailable": "يتوفر تحديث للإضافة",
   "preferences.extensionUpdated": "تم تحديث الإضافة",
-  "preferences.extensionNotice": "إشعار من إضافة"
+  "preferences.extensionNotice": "إشعار من إضافة",
+  "preferences.automationNotice": "إشعار الأتمتة"
 }

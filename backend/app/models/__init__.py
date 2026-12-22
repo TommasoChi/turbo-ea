@@ -19,6 +19,8 @@ from app.models.architecture_decision_link import ArchitectureDecisionLink
 from app.models.architecture_decision_person import ArchitectureDecisionPerson
 from app.models.audit_log import AuditLogEntry
 from app.models.automation_hold import AutomationHold
+from app.models.automation_notify_queue import AutomationNotifyQueue
+from app.models.automation_notify_state import AutomationNotifyState
 from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
 from app.models.base import Base
@@ -123,6 +125,8 @@ __all__ = [
     "ArchimateSyncSubmission",
     "ArchimateLdvSubmission",
     "AutomationHold",
+    "AutomationNotifyQueue",
+    "AutomationNotifyState",
     "AutomationRule",
     "AutomationRun",
     "TurboLensAnalysisRun",

@@ -204,6 +204,8 @@ describe("Automations labels in the Security & admin log", () => {
       card_type: "Card type",
       fallback_user: "Fallback person",
       max_cards_per_scan: "Most cards a scan reads",
+      notify_window_minutes: "Minutes notifications are grouped for",
+      template: "Template",
       cards: "Cards",
       again: "Include cards it already acted on",
     };

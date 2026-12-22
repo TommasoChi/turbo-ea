@@ -16,14 +16,29 @@ import { UserInput } from "./ValueInput";
 
 /** The cards-per-scan range the server accepts. */
 const LIMIT = { min: 100, max: 20000 };
+/** The grouping window in minutes; 0 sends each notification at once. */
+const WINDOW = { min: 0, max: 1440 };
 type Notice = { severity: "success" | "error"; text: string };
 const FALLBACK_CODES = ["fallback_user_invalid", "fallback_grant_required"];
 
-/** The Automations settings: the person who gets what a rule cannot place, and how many cards a scheduled scan reads. */
+function WindowField({ value, onChange }: { value: number | ""; onChange: (n: number | "") => void }) {
+  const { t, i18n } = useTranslation("automations");
+  const help = () => {
+    if (value === "") return t("settings.limit.invalid", { min: WINDOW.min.toLocaleString(i18n.language), max: WINDOW.max.toLocaleString(i18n.language) });
+    return t(value === 0 ? "settings.window.atOnce" : "settings.window.help");
+  };
+  return (
+    <Box>
+      <NumberField integer {...WINDOW} label={t("settings.window.label")} value={value} error={value === ""} helperText={help()} onChange={onChange} />
+    </Box>
+  );
+}
+
+/** The Automations settings: the fallback person, the cards a scheduled scan reads and the notification grouping window. */
 export default function SettingsPage() {
   const { t, i18n } = useTranslation(["automations", "common"]);
   const { data, loading, error, refetch } = useApiQuery<AutomationSettings>(settingsPath);
-  const [edit, setEdit] = useState<{ fallback_user_id?: string | null; max_cards_per_scan?: number | "" }>({});
+  const [edit, setEdit] = useState<{ fallback_user_id?: string | null; max_cards_per_scan?: number | ""; notify_window_minutes?: number | "" }>({});
   const [problems, setProblems] = useState<AutomationProblem[]>([]);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -58,11 +73,15 @@ export default function SettingsPage() {
   };
 
   const save = async () => {
-    if (form.max_cards_per_scan === "") return;
+    if (form.max_cards_per_scan === "" || form.notify_window_minutes === "") return;
     setSaving(true);
     setProblems([]);
     try {
-      const saved = await saveSettings({ fallback_user_id: form.fallback_user_id, max_cards_per_scan: form.max_cards_per_scan });
+      const saved = await saveSettings({
+        fallback_user_id: form.fallback_user_id,
+        max_cards_per_scan: form.max_cards_per_scan,
+        notify_window_minutes: form.notify_window_minutes,
+      });
       setEdit(saved);
       refetch();
       setNotice({ severity: "success", text: t("notice.settingsSaved") });
@@ -105,8 +124,9 @@ export default function SettingsPage() {
           onChange={(n) => setEdit((e) => ({ ...e, max_cards_per_scan: n }))}
         />
       </Box>
+      <WindowField value={form.notify_window_minutes} onChange={(n) => setEdit((e) => ({ ...e, notify_window_minutes: n }))} />
       <Box>
-        <Button variant="contained" disabled={!limitOk || saving} onClick={save}>
+        <Button variant="contained" disabled={!limitOk || form.notify_window_minutes === "" || saving} onClick={save}>
           {t("common:actions.save")}
         </Button>
       </Box>

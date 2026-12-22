@@ -5,9 +5,11 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
 import FormControlLabel from "@mui/material/FormControlLabel";
+import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
@@ -15,7 +17,8 @@ import Typography from "@mui/material/Typography";
 import TagPicker from "@/components/TagPicker";
 import { PHASES } from "@/lib/lifecyclePhases";
 import type { AutomationAction, AutomationProblem, AutomationVocabulary, AutomationVocabularyField, TagGroup } from "@/types";
-import { keeping, rolePerson } from "./actionModel";
+import { keeping, MAX_RECIPIENTS, rolePerson } from "./actionModel";
+import Glyph from "./Glyph";
 import { isUnder } from "./ruleModel";
 import { CardRefInput, DateSpecInput, PersonRefInput, TemplateInput, type Named, type RelationOption, type Variable } from "./refs";
 import type { SummaryLabels } from "./summary";
@@ -69,14 +72,19 @@ const at = (k: Kit, name: string, node: ReactNode) => (
   </Box>
 );
 
-/** The `{{…}}` values a text can use, by what starts the rule. */
-function templateVariables({ vocabulary, labels, triggerKind }: FormEnv, t: T): Variable[] {
-  const named = (path: string): Variable => ({ path, label: t(`var.${path.replace(/\./g, "_")}`) });
+const variable = (t: T, path: string): Variable => ({ path, label: t(`var.${path.replace(/\./g, "_")}`) });
+
+/** A summary is about several cards, so its title can name none of them. */
+const SUMMARY_VARIABLES = ["rule.name", "count", "cards"];
+
+/** The `{{…}}` values a text can use, by what starts the rule. A notification never names another card. */
+function templateVariables({ vocabulary, labels, triggerKind }: FormEnv, t: T, kind: string): Variable[] {
+  const named = (path: string) => variable(t, path);
   const paths = ["card.name", "card.reference", "card.phase", "card.data_quality"];
   if (triggerKind !== "schedule") paths.push("actor.name");
   paths.push("today", "rule.name");
   if (triggerKind === "card.updated") paths.push("change.field", "change.old", "change.new");
-  if (triggerKind.startsWith("relation.")) paths.push("trigger.source_name", "trigger.target_name");
+  if (triggerKind.startsWith("relation.") && kind !== "notify") paths.push("trigger.source_name", "trigger.target_name");
   if (triggerKind === "todo.completed") paths.push("trigger.todo");
   const own = vocabulary.fields
     .filter((f) => f.source === "attribute" || (f.group === "lifecycle" && f.path !== "lifecycle.phase"))
@@ -131,19 +139,21 @@ function Select({ label, value, options, onChange, disabled, empty, minWidth = 2
 interface Opts {
   multiline?: boolean;
   helperText?: string;
+  variables?: Variable[];
 }
 const template = (k: Kit, name: string, label: string, opts: Opts = {}) =>
-  at(k, name, <TemplateInput value={k.action[name]} onChange={(v) => set(k, name, v)} label={label} variables={templateVariables(k.env, k.t)} disabled={k.env.disabled} {...flags(k, name)} {...opts} />);
+  at(k, name, <TemplateInput value={k.action[name]} onChange={(v) => set(k, name, v)} label={label} disabled={k.env.disabled} {...flags(k, name)} variables={templateVariables(k.env, k.t, k.action.kind)} {...opts} />);
 
-const person = (k: Kit, name: string) =>
+/** One person control, anchored at `name` under the action. */
+const personAt = (k: Kit, name: string, value: unknown, onChange: (ref: unknown) => void, marks: { required: boolean; error: boolean }) =>
   at(
     k,
     name,
     <PersonRefInput
-      value={k.action[name]}
-      onChange={(v) => set(k, name, v)}
+      value={value}
+      onChange={onChange}
       path={`${k.path}.${name}`}
-      {...flags(k, name)}
+      {...marks}
       offered={k.env.vocabulary.person_refs}
       triggerKind={k.env.triggerKind}
       roles={k.env.roles}
@@ -151,6 +161,49 @@ const person = (k: Kit, name: string) =>
       disabled={k.env.disabled}
     />,
   );
+const person = (k: Kit, name: string) => personAt(k, name, k.action[name], (v) => set(k, name, v), flags(k, name));
+
+function recipients(k: Kit) {
+  const list = Array.isArray(k.action.recipients) ? (k.action.recipients as unknown[]) : [];
+  const put = (next: unknown[]) => set(k, "recipients", next);
+  return at(
+    k,
+    "recipients",
+    <Box sx={column}>
+      {list.map((ref, i) => (
+        // The rows hold no state of their own, so the position identifies them.
+        <Box key={i} sx={row}>
+          {personAt(k, `recipients[${i}]`, ref, (v) => put(list.map((r, j) => (j === i ? v : r))), { required: true, error: bad(k, `recipients[${i}]`) })}
+          {!k.env.disabled && list.length > 1 && (
+            <IconButton size="small" aria-label={k.t("actions.removePerson", { n: i + 1 })} onClick={() => put(list.filter((_, j) => j !== i))}>
+              <Glyph icon="delete" size={18} />
+            </IconButton>
+          )}
+        </Box>
+      ))}
+      {!k.env.disabled && (
+        <Box>
+          <Button size="small" startIcon={<Glyph icon="person_add" />} disabled={list.length >= MAX_RECIPIENTS} onClick={() => put([...list, rolePerson()])}>
+            {k.t("actions.addPerson")}
+          </Button>
+        </Box>
+      )}
+    </Box>,
+  );
+}
+
+const notify = (k: Kit) => (
+  <Box sx={column}>
+    {recipients(k)}
+    {template(k, "title_template", k.t("actions.notifyTitle"))}
+    {template(k, "message_template", k.t("actions.notifyMessage"), { multiline: true })}
+    <Typography variant="body2" color="text.secondary">
+      {k.t("actions.summaryHint")}
+    </Typography>
+    {template(k, "summary_title_template", k.t("actions.summaryTitle"), { variables: SUMMARY_VARIABLES.map((p) => variable(k.t, p)) })}
+    {hint(k)}
+  </Box>
+);
 
 const card = (k: Kit, name: string, allowed: string[] | undefined, cardType: string | undefined) =>
   at(
@@ -410,6 +463,7 @@ const FORMS: Record<string, (k: Kit) => ReactNode> = {
       {hint(k)}
     </Box>
   ),
+  notify,
   create_risk: createRisk,
   update_risk: updateRisk,
   create_decision: (k) => (

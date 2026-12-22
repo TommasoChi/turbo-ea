@@ -3773,5 +3773,7 @@
   "metamodel.archimate.Read": "{{from}} læser fra {{to}}.",
   "metamodel.archimate.Write": "{{from}} skriver til {{to}}.",
   "metamodel.archimate.ReadWrite": "{{from}} læser fra og skriver til {{to}}.",
-  "metamodel.archimate.Access": "{{from}} tilgår {{to}}. Handlingen er ikke angivet."
+  "metamodel.archimate.Access": "{{from}} tilgår {{to}}. Handlingen er ikke angivet.",
+  "securityLog.fields.notify_window_minutes": "Minutter for gruppering af notifikationer",
+  "securityLog.fields.template": "Skabelon"
 }

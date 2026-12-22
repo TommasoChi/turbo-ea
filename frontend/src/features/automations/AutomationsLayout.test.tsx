@@ -64,3 +64,22 @@ describe("AutomationsLayout", () => {
     expect(screen.getByRole("tab", { name: "Activity" })).toBeInTheDocument();
   });
 });
+
+describe("AutomationsLayout templates", () => {
+  beforeEach(() => {
+    mockApi.reset();
+    mockApi.on("get", "/automations/overview", OVERVIEW);
+  });
+
+  it("gives everyone the Templates tab and a manager the button to start from one", async () => {
+    renderLayout("automations.view", "automations.manage");
+    expect(screen.getByRole("tab", { name: "Templates" })).toHaveAttribute("href", "/admin/automations/templates");
+    expect(screen.getByRole("link", { name: "Start from a template" })).toHaveAttribute("href", "/admin/automations/templates");
+  });
+
+  it("keeps the tab but not the button for a viewer", () => {
+    renderLayout("automations.view");
+    expect(screen.getByRole("tab", { name: "Templates" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Start from a template" })).not.toBeInTheDocument();
+  });
+});

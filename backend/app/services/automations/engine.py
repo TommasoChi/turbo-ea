@@ -35,7 +35,17 @@ from typing import Any
 from app.database import async_session
 from app.services.card_read_scope import CardReadScope
 
-from . import actions, batching, conditions, episodes, gateway, model, repository, settings
+from . import (
+    actions,
+    batching,
+    conditions,
+    episodes,
+    gateway,
+    model,
+    notices,
+    repository,
+    settings,
+)
 from .subjects import build_subject, fetch_eol, has_change_rows, metamodel, requirements
 
 logger = logging.getLogger("app.services.automations")
@@ -292,6 +302,7 @@ async def run_rule(
     held: set[str] | None = None,
     in_scan: bool = False,
     scope: CardReadScope | None = None,
+    collector: notices.Collector | None = None,
 ) -> RunOutcome:
     """Evaluate and, when matched, execute ``rule`` for ``subject``.
 
@@ -300,7 +311,8 @@ async def run_rule(
     opening its own. ``held`` is the set of subjects the rule holds, read once by a scan;
     ``in_scan`` says the subject came from a scan, which must not end the episodes of a rule
     whose conditions read a change. ``scope`` is a person's read scope (a test run): the
-    related card an action looks for is one that person may read.
+    related card an action looks for is one that person may read. ``collector`` is a scan's
+    too: its notifications wait there instead of going out per card.
     """
     definition = _definition(rule)
     rule_id = str(rule["id"])
@@ -331,6 +343,7 @@ async def run_rule(
         dry_run=dry_run,
         fire_key=episodes.fire_key(rule_id, subject_id, episode),
         scope=scope,
+        collector=collector,
     )
     run_id = await _perform(
         rule,
@@ -480,6 +493,22 @@ def _tally(
         result.counters[key] = result.counters.get(key, 0) + value
 
 
+async def _flush_notices(
+    collector: notices.Collector, rule: dict, result: ScanResult, *, dry_run: bool
+) -> None:
+    """One notification per person for the whole scan; a flush for a deleted rule sends
+    nothing."""
+    result.counters.pop("queued", None)  # the flush sends them: a finished scan holds nothing
+    out = await collector.flush(rule, dry_run=dry_run)
+    if not out.sent:
+        return
+    result.counters["notified"] = out.sent
+    if not dry_run:
+        await notices.record_summary(
+            rule["id"], result.execution_id, people=out.sent, cards=out.cards
+        )
+
+
 async def scan(
     rule: dict,
     *,
@@ -508,6 +537,7 @@ async def scan(
         result.note = "change_conditions_need_a_live_update"
     batches = ScanBatches(rule, trigger_kind)
     total = 0
+    collector = notices.Collector()
     try:
         async for page, total, subject in _card_subjects(
             definition, need=requirements(definition), cap=cap, scope=scope
@@ -528,6 +558,7 @@ async def scan(
                     held=held,
                     in_scan=True,
                     scope=scope,
+                    collector=collector,
                 )
             except Exception:  # noqa: BLE001 - one card's crash must not end the scan
                 logger.exception(
@@ -543,6 +574,7 @@ async def scan(
             _emit_progress(progress, result, page, min(total, cap))
     finally:
         await batches.close()
+        await _flush_notices(collector, rule, result, dry_run=dry_run)
     result.truncated = total > cap
     result.batch_ids = batches.ids
     if not dry_run and result.fired:

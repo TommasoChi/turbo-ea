@@ -22,7 +22,7 @@ vi.mock("@/hooks/useCalculatedFields", () => ({
 vi.mock("@/hooks/useCurrency", () => ({
   useCurrency: () => ({ fmt: { format: (v: number) => "$" + v }, fmtShort: (v: number) => `$${v}`, symbol: "$", currency: "USD" }),
 }));
-const pml = vi.hoisted(() => ({ enabled: false, canView: true, canManage: true, canComments: true }));
+const pml = vi.hoisted(() => ({ enabled: false, canView: true, canManage: true, canComments: true, canAutomations: true }));
 const sectionGroups = vi.hoisted(() => ({ value: undefined as string[] | undefined }));
 const commentsReply = vi.hoisted(() => ({ value: [] as unknown }));
 const completionReply = vi.hoisted(() => ({ value: { completion: 40, wbs_count: 3 } as unknown }));
@@ -38,7 +38,7 @@ vi.mock("@/hooks/AuthContext", () => ({
   useOptionalAuthUser: () => null,
   useAuthContext: () => ({ user: { id: "u1", permissions: { "*": true } } }),
 }));
-vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: (permission: string) => permission === "ppm.view" ? pml.canView : permission === "ppm.manage" ? pml.canManage : permission === "comments.view" ? pml.canComments : true }) }));
+vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: (permission: string) => permission === "ppm.view" ? pml.canView : permission === "ppm.manage" ? pml.canManage : permission === "comments.view" ? pml.canComments : permission === "automations.view" ? pml.canAutomations : true }) }));
 
 vi.mock("@/features/ppm/PpmInitiativeTimeline", () => ({ default: ({ schedule }: { schedule?: { start_date?: string; actual_start_date?: string } }) => <span data-testid="initiative-timeline">{schedule?.start_date} {schedule?.actual_start_date}</span> }));
 vi.mock("@/features/ppm/PpmCostTab", () => ({ default: () => <div>Cost tab content</div> }));
@@ -162,6 +162,7 @@ beforeEach(() => {
   comparisonReply.value = undefined;
   commentsReply.value = [];
   pml.canComments = true;
+  pml.canAutomations = true;
   vi.mocked(api.get).mockReset().mockResolvedValue([]);
   vi.mocked(useMetamodel).mockReturnValue({
     types: [APP_TYPE],
@@ -306,6 +307,50 @@ describe("CardDetailContent extension header slot", () => {
     renderContent();
     // `&:empty` then hides the band, so an undecorated card keeps no stray margin.
     await waitFor(() => expect(screen.getByTestId("card-header-slot")).toBeEmptyDOMElement());
+  });
+});
+
+describe("CardDetailContent automation runs chip", () => {
+  const runs = { count: 2, last_state: "done", last_rule_name: "R", last_started_at: null };
+  const asked = () => vi.mocked(api.get).mock.calls.filter(([path]) => String(path).startsWith("/automations/"));
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path.startsWith("/automations/") ? runs : []));
+  });
+
+  it("puts the chip first in the header row, before the extension slot", async () => {
+    registerExtension("one", {
+      key: "one",
+      sdkVersion: UI_SDK_VERSION,
+      slots: [{ slot: "card.detail.header", id: "a", component: () => <span>slot-chip</span> }],
+    });
+    renderContent();
+    const chip = await screen.findByRole("link", { name: /2 automation runs/ });
+    const row = screen.getByTestId("card-header-slot");
+    expect(row.firstElementChild).toBe(chip);
+    expect(row).toContainElement(screen.getByText("slot-chip"));
+  });
+
+  it("shows it on the PPM initiative page's card tab", async () => {
+    render(
+      <MemoryRouter>
+        <CardDetailContent card={{ ...card, type: "Initiative" }} perms={perms} onCardUpdate={() => {}} showBpmTabs={false} showPpmTab={false} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("link", { name: /2 automation runs/ })).toHaveAttribute("href", "/admin/automations/activity?card=card-1");
+  });
+
+  it("asks for nothing without automations.view", async () => {
+    pml.canAutomations = false;
+    renderContent();
+    await screen.findByText("Indicator A");
+    expect(asked()).toHaveLength(0);
+    expect(screen.getByTestId("card-header-slot")).toBeEmptyDOMElement();
+  });
+
+  it("asks for nothing on a scoped card", async () => {
+    renderContent(true);
+    await screen.findByText("Indicator A");
+    expect(asked()).toHaveLength(0);
   });
 });
 

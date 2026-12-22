@@ -5,11 +5,24 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.249.1] - 2026-12-22
+## [2.250.1] - 2026-12-22
 
 ### Fixed
 
 - Automations now report a validation error when a trigger type is a list or object instead of text.
+
+## [2.250.0] - 2026-12-22
+
+### Added
+
+- Automations: a rule can notify people. Each person gets one notification per rule, with later ones grouped into a summary that lists the cards; nobody is told about a card they cannot read.
+- Automations: start a rule from a template (Admin → Automations → Templates).
+- A card shows how many automation runs touched it, with a link to them.
+
+### Changed
+
+- Automations: Activity keeps the last 90 days.
+- Automations: a test run no longer delays a scheduled run or Run now of the same rule.
 
 ## [2.249.0] - 2026-12-19
 

@@ -69,6 +69,8 @@ NOTIFICATION_TYPE_SPECS: tuple[NotificationTypeSpec, ...] = (
     NotificationTypeSpec("card_updated"),
     NotificationTypeSpec("comment_added"),
     NotificationTypeSpec("approval_status_changed"),
+    # What an automation rule was set up to tell someone.
+    NotificationTypeSpec("automation_notice"),
     # --- statements of architecture work ---
     NotificationTypeSpec("soaw_sign_requested", email_default=True),
     NotificationTypeSpec("soaw_signed", email_default=True),

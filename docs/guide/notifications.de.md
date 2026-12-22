@@ -28,6 +28,7 @@ Klicken Sie auf eine beliebige Benachrichtigung, um direkt zur relevanten Karte 
 | **Kommentare zu Entscheidungen und SoAWs** | Jemand kommentiert in der Diskussion einer Entscheidung oder eines SoAW, das Sie verfasst haben, zu dessen Unterzeichnung Sie aufgefordert wurden, bei dem Sie Entscheidungsträger oder Beteiligter sind oder das Sie bereits kommentiert haben |
 | **Erwähnungen in Diskussionen** | Jemand erwähnt Sie mit **@** in einem Kommentar zu einer Entscheidung oder einem SoAW, das Sie öffnen können |
 | **Umfrageanfrage** | Eine Umfrage wurde gesendet, die Ihre Antwort erfordert |
+| **Automatisierungshinweis** | Eine [Automatisierungsregel](../admin/automations.md#personen-benachrichtigen) wurde eingerichtet, um Sie über eine Karte zu informieren |
 
 **Genehmigungsstatus geändert** deckt auch den automatischen Fall ab. Eine
 genehmigte Karte wird auf **Ungültig** gesetzt, sobald sie jemand bearbeitet oder
@@ -36,6 +37,8 @@ wenn das Archivieren ihrer übergeordneten Karte sie in der Hierarchie verschieb
 **Verlauf** der Karte festgehalten. Wenn eine Aktion mehrere Ihrer Karten
 gleichzeitig betrifft, etwa eine Massenbearbeitung, erhalten Sie eine einzige
 Zusammenfassung statt einer Benachrichtigung pro Karte.
+
+Ein **Automatisierungshinweis** zu mehreren Karten kommt als eine Zusammenfassung an. Klicken Sie darauf, um die Details zu öffnen: die Regel und die Karten, jede als Chip, den Sie öffnen können. Er listet nur Karten auf, die Sie lesen dürfen. Wird eine seiner Karten später gelöscht oder vor Ihnen verborgen, verlässt die gesamte Zusammenfassung Ihre Liste, weil ihr Text die Karten nennt.
 
 Die beiden Diskussionsbenachrichtigungen enthalten keinen Kommentartext: Klicken Sie
 auf eine, um das Dokument mit seiner Diskussion bei diesem Diskussionsstrang zu öffnen.
@@ -75,4 +78,4 @@ Spalten sind immer zunächst **aus**. Wird die Erweiterung deaktiviert oder läu
 ihre Lizenz ab, verschwindet die Spalte und die Zustellung pausiert — Ihre
 Einstellungen bleiben jedoch erhalten und kehren mit der Erweiterung zurück. Slack Notifications ist eine solche Erweiterung.
 
-Eine Erweiterung kann außerdem eigene Benachrichtigungstypen deklarieren — etwa **Automatisierungs-Benachrichtigungen** —, die hier als eigene Zeilen erscheinen (In-App standardmäßig an, E-Mail aus), sodass Sie sie getrennt von der allgemeinen Zeile **Erweiterungshinweis** einstellen. Wird die Erweiterung deaktiviert oder läuft ihre Lizenz ab, verschwinden ihre Zeilen, bis sie zurückkehrt; Ihre Auswahl bleibt erhalten. Manche Erweiterungsbenachrichtigungen öffnen beim Klick ihre **Details** in der App statt zu einer Seite zu führen: die vollständige Nachricht sowie Schaltflächen, um die zugehörige Karte oder die Seite der Erweiterung zu öffnen, sofern Sie dazu berechtigt sind.
+Eine Erweiterung kann außerdem eigene Benachrichtigungstypen deklarieren, die hier als eigene Zeilen erscheinen (In-App standardmäßig an, E-Mail aus), sodass Sie sie getrennt von der allgemeinen Zeile **Erweiterungshinweis** einstellen. Wird die Erweiterung deaktiviert oder läuft ihre Lizenz ab, verschwinden ihre Zeilen, bis sie zurückkehrt; Ihre Auswahl bleibt erhalten. Manche Erweiterungsbenachrichtigungen öffnen beim Klick ihre **Details** in der App statt zu einer Seite zu führen: die vollständige Nachricht sowie Schaltflächen, um die zugehörige Karte oder die Seite der Erweiterung zu öffnen, sofern Sie dazu berechtigt sind.

@@ -107,11 +107,27 @@ Handlinger kører i den viste rækkefølge; brug pilene til at ændre den. En re
 | **Opret en risiko** | Opretter en risiko i risikoregistret, knyttet til kortet |
 | **Opdater en risiko** | Ændrer den risiko, denne regel tidligere oprettede for det samme kort |
 | **Lav et udkast til en beslutning** | Opretter en arkitekturbeslutning som udkast. En regel underskriver aldrig en beslutning |
+| **Underret personer** | Sender en notifikation til de personer, du vælger (se [Underret personer](#underret-personer)) |
 | **Stop** | Afslutter reglen her for dette kort |
 
 Tekster, for eksempel en opgaves titel, kan indeholde pladsholdere såsom `{{card.name}}`, som udfyldes med kortets værdier, når reglen handler. En pladsholder for et omkostningsfelt efterlades tom, fordi teksten kan blive læst af personer, der ikke må se omkostninger.
 
 Hvor en handling kræver en person, kan du nævne en bruger eller pege på en person, kortet allerede kender: kortets oprettelse, den der senest ændrede det, eller indehaverne af en interessentrolle. Hvis det viser sig, at ingen passer, træder **reserveperson** fra indstillingerne i stedet.
+
+### Underret personer
+
+**Underret personer** tager en eller flere modtagere, en titel og en besked. En modtager kan være en bruger, du angiver, eller nogen, kortet allerede kender, for eksempel indehaverne af en interessentrolle.
+
+![Automatisering: handlingen Underret personer](../assets/img/da/128_admin_automations_notify.png)
+
+En regel oversvømmer ikke folk med notifikationer:
+
+- Når en regel kører over mange kort på én gang (en tidsplan, den natlige kontrol, **Kør nu**), modtager hver person **én** notifikation, som lister kortene.
+- Når en regel reagerer på ændringer, efterhånden som de sker, sendes den første notifikation med det samme. Det, der følger inden for de næste minutter, holdes tilbage og sendes samlet som ét **resumé**. Hvor lang tid det er, styres af indstillingen **Gruppér notifikationer for**. En import, der ændrer 300 kort, sender derfor først én notifikation og derefter ét resumé pr. periode, aldrig 300.
+
+Et resumé åbner sine detaljer i appen: reglen og et mærke pr. kort. Resumeet bruger handlingens **titel på resumé**; den må indeholde `{{rule.name}}`, `{{count}}` og `{{cards}}`.
+
+En person får kun besked om kort, vedkommende må læse: et kort, personen ikke kan læse, udelades af resumeet, og en notifikation om udelukkende sådanne kort sendes ikke. Et allerede leveret resumé forsvinder fra personens liste, når et af dens kort senere slettes eller skjules for vedkommende. En notifikation nævner aldrig et andet kort, så pladsholdere for de to ender af en relation tilbydes ikke her. Hver person afgør i sine [notifikationspræferencer](../guide/notifications.md#notifikationsprferencer), om **Meddelelse om automatisering** når klokken, indbakken eller ingen af dem; e-mail er slået fra som standard.
 
 ### Flere valgmuligheder
 
@@ -119,11 +135,19 @@ Hvor en handling kræver en person, kan du nævne en bruger eller pege på en pe
 - **Tjek igen hver nat** — til regler, der starter, når et kort oprettes eller opdateres: hver nat kl. 03:00 UTC tjekker reglen også alle kort af typen. Brug det til betingelser, der bliver sande med tiden og ikke gennem en redigering, såsom *udfasning inden for 90 dage*.
 - **Beskrivelse** — en note til dine kolleger om, hvorfor reglen findes.
 
+## Skabeloner
+
+Fanen **Skabeloner** tilbyder færdige regler, grupperet efter formål: governance, livscyklus, datakvalitet og levering. **Brug denne skabelon** opretter reglen, sat på pause, og åbner den i editoren, så du kan justere den, før du slår den til. Teksterne til dens opgaver, risici og notifikationer er skrevet på dit sprog.
+
+![Automatisering: siden Skabeloner](../assets/img/da/127_admin_automations_templates.png)
+
+En skabelon, som dette arbejdsområde ikke kan køre, siger, hvad der mangler, for eksempel en korttype, et felt eller en interessentrolle, der er fjernet.
+
 ## Testkørsel
 
 **Testkørsel** viser, hvad reglen *ville* gøre, og skriver ingenting: først totalerne (*ville opdatere 3 kort, oprette 2 risici*), derefter kort for kort. Du kan teste en regel, før du gemmer den.
 
-En testkørsel, du starter, dækker kun de kort, du kan læse.
+En testkørsel, du starter, dækker kun de kort, du kan læse. Den sender ingen notifikation og forsinker heller ikke en planlagt kørsel eller **Kør nu** af samme regel.
 
 ## Slå en regel til
 
@@ -147,7 +171,11 @@ Fanen **Aktivitet** viser, hvad reglerne har gjort: hvornår, hvilken regel, hvi
 
 ![Automatiseringer: siden Aktivitet](../assets/img/da/126_admin_automations_activity.png)
 
-Du ser kun kørsler på kort, du kan læse. En mislykket kørsel angiver, hvorfor, og dens regel vises under **Kræver opmærksomhed** i listen over regler.
+Du ser kun kørsler på kort, du kan læse. En mislykket kørsel angiver, hvorfor, og dens regel vises under **Kræver opmærksomhed** i listen over regler. Et resumé får sin egen række (*Resumé sendt til 3 personer om 12 kort*); det vises for personer, der kan læse alle kortene.
+
+Aktivitet gemmer de sidste 90 dage. Ældre rækker slettes; selve ændringerne bliver i hvert korts **historik**.
+
+Et kort, som regler har handlet på, viser et mærke i sin overskrift, for eksempel **3 automatiseringskørsler**, farvet efter sidste resultat. Det åbner Aktivitet filtreret på netop det kort.
 
 ### Fortryd det, en regel gjorde
 
@@ -184,8 +212,9 @@ Fanen **Indstillinger** (kræver `automations.manage`):
 
 | Indstilling | Betydning | Standard |
 |-------------|-----------|----------|
-| **Reserveperson** | Hvem der modtager en opgave, en rolle eller ansvaret for en risiko, når reglen ikke peger på nogen | Ingen |
+| **Reserveperson** | Hvem der modtager en opgave, en notifikation, en rolle eller ansvaret for en risiko, når reglen ikke peger på nogen | Ingen |
 | **Kort pr. planlagt tjek** | En planlagt kørsel læser højst så mange kort af én type, før den stopper (100 til 20.000) | 2.000 |
+| **Gruppér notifikationer for (minutter)** | Minutter, i hvilke senere notifikationer fra samme regel til samme person holdes tilbage og sendes som ét resumé (0 til 1.440). Med 0 sendes hver enkelt straks | 15 |
 
 Indstillingerne hører til denne instans: en [arbejdsområdeoverførsel](workspace-transfer.md) overfører dem ikke.
 

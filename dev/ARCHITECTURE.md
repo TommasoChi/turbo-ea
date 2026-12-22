@@ -277,12 +277,14 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 
 ### Automations Tables
 
-All three are instance-local: none is part of a workspace transfer.
+All five are instance-local: none is part of a workspace transfer.
 
 | Table | Model | Purpose |
 |-------|-------|---------|
 | `automations_rules` | `AutomationRule` | One rule: name, description, subject_type, enabled, `definition` JSONB (`trigger`, `conditions`, `actions`, `options`), template_key, last_run_at / last_outcome, created_by / updated_by |
 | `automations_runs` | `AutomationRun` | One row per card a run touched (`execution_id` groups the rows of one run): rule, subject card id, name and `subject_type` (the card's type when the run started, so a run stays hidden from who could not read the card after the card is deleted), trigger_kind, state (`running` / `done` / `failed`), `batch_id` of the change batch (no FK: batches are deleted after their retention), summary, error |
+| `automations_notify_queue` | `AutomationNotifyQueue` | A notification a rule owes a person during the quiet period: rule, person, card, title, message, summary title |
+| `automations_notify_state` | `AutomationNotifyState` | When a rule last notified a person (rule, person, `last_sent_at`): the start of the quiet period |
 | `automations_holds` | `AutomationHold` | "Act once per card": one row per (rule, card) the rule already acted on, with the fingerprint and episode it acted for |
 
 ### Supporting Tables
@@ -636,5 +638,6 @@ This section covers the **runtime** security model of a deployed Turbo EA instan
 - **The browser is never given the token.** `/auth/login` sets it as an `httponly` + `samesite=lax` cookie scoped to `path=/api`, `secure` when the original request was HTTPS, expiring with `ACCESS_TOKEN_EXPIRE_MINUTES`. It is unreachable from JavaScript, so an XSS cannot exfiltrate it, and the `EventSource` SSE stream — which cannot set headers — authenticates by it. `samesite=lax` is the current CSRF control
 
 ### Background Processes
+- **Automations run purge**: Background task runs hourly, deletes `automations_runs` rows older than 90 days (never a row still `running`). A row with `trigger_kind="summary"` records a delivered summary notification and is about no card
 - **Archived card auto-purge**: Background task runs hourly, permanently deletes cards archived for 30+ days (including their relations)
 - **Ollama model pull**: On startup (if `AI_AUTO_CONFIGURE=true`), a background task checks if the configured LLM model exists and pulls it if missing (non-blocking, 10-minute timeout)

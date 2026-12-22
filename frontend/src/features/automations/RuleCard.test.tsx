@@ -47,7 +47,24 @@ function setup(r: AutomationRule, canManage = true) {
   return { onToggle, onAction, user: userEvent.setup() };
 }
 
+// MUI's default `warning.dark`, as jsdom computes it.
+const WARNING = "rgb(230, 81, 0)";
+
+function expectIconOnlyWarning(text: HTMLElement, icon: HTMLElement) {
+  for (let el: HTMLElement | null = text; el; el = el.parentElement) {
+    expect(getComputedStyle(el).color).not.toBe(WARNING);
+  }
+  const painted = [];
+  for (let el: HTMLElement | null = icon; el; el = el.parentElement) painted.push(getComputedStyle(el).color);
+  expect(painted).toContain(WARNING);
+}
+
 describe("RuleCard", () => {
+  it("writes the reason in the text colour and keeps the warning colour for the icon", () => {
+    setup(rule({ problems: [{ code: "name_required", path: "name", params: {} }] }));
+    expectIconOnlyWarning(screen.getByText(/^Needs attention/), screen.getByText("warning"));
+  });
+
   it("shows the sentence, the trigger and card type chips and that it never ran", () => {
     setup(rule());
     expect(screen.getByText("When X, then Y.")).toBeInTheDocument();

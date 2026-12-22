@@ -73,6 +73,7 @@ import {
   useExtensionUI,
   useExtensionFieldVisibilityProviders,
 } from "@/lib/extensionHost";
+import CardRunsChip from "@/features/automations/CardRunsChip";
 import SoAWTab from "@/features/cards/sections/SoAWTab";
 import CostsSection from "@/features/cards/sections/CostsSection";
 import LicensingSection from "@/features/cards/sections/LicensingSection";
@@ -1222,6 +1223,9 @@ export default function CardDetailContent({
           "&& > *": { margin: 0 },
         }}
       >
+        {!boScoped && can("automations.view") && (
+          <CardRunsChip key={card.id} cardId={card.id} updatedAt={card.updated_at} />
+        )}
         {!boScoped && (
           <ExtensionSlot
             name="card.detail.header"

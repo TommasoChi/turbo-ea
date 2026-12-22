@@ -8,6 +8,10 @@
   "detail.sentBy": "Gesendet von {{extension}}",
   "detail.openCard": "Karte öffnen",
   "detail.open": "Öffnen",
+  "detail.cards_one": "{{count}} Karte",
+  "detail.cards_other": "{{count}} Karten",
+  "detail.moreCards_one": "+{{count}} weitere",
+  "detail.moreCards_other": "+{{count}} weitere",
   "releaseNotes.title": "{{app}} {{version}} ist verfügbar",
   "releaseNotes.titleFallback": "Release Notes",
   "releaseNotes.running": "Sie verwenden {{version}}",
@@ -56,5 +60,6 @@
   "preferences.extensionAvailable": "Neue Erweiterung verfügbar",
   "preferences.extensionUpdateAvailable": "Erweiterungs-Update verfügbar",
   "preferences.extensionUpdated": "Erweiterung aktualisiert",
-  "preferences.extensionNotice": "Erweiterungshinweis"
+  "preferences.extensionNotice": "Erweiterungshinweis",
+  "preferences.automationNotice": "Hinweis zur Automatisierung"
 }

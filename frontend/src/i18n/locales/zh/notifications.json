@@ -8,6 +8,10 @@
   "detail.sentBy": "由 {{extension}} 发送",
   "detail.openCard": "打开卡片",
   "detail.open": "打开",
+  "detail.cards_one": "{{count}} 张卡片",
+  "detail.cards_other": "{{count}} 张卡片",
+  "detail.moreCards_one": "另外 {{count}} 张",
+  "detail.moreCards_other": "另外 {{count}} 张",
   "releaseNotes.title": "{{app}} {{version}} 已发布",
   "releaseNotes.titleFallback": "发行说明",
   "releaseNotes.running": "当前运行版本为 {{version}}",
@@ -56,5 +60,6 @@
   "preferences.extensionAvailable": "有新扩展可用",
   "preferences.extensionUpdateAvailable": "有扩展更新可用",
   "preferences.extensionUpdated": "扩展已更新",
-  "preferences.extensionNotice": "扩展通知"
+  "preferences.extensionNotice": "扩展通知",
+  "preferences.automationNotice": "自动化通知"
 }

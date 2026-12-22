@@ -353,7 +353,7 @@ Le chemin d'invitation nécessite la permission **`users.invite`**, une forme d�
 
 Une modification qui ne vient pas de l'interface web porte une pastille à côté du nom de la personne : **MCP** lorsqu'un assistant IA l'a effectuée via le [serveur MCP](../admin/mcp.md) au nom de cette personne, **API**, **Extension** ou **Système** dans les autres cas.
 
-Une modification faite par une [règle d'automatisation](../admin/automations.md) affiche **Automatisation : _nom de la règle_** comme auteur, avec la pastille **Automatisation**.
+Une modification faite par une [règle d'automatisation](../admin/automations.md) affiche **Automatisation : _nom de la règle_** comme auteur, avec la pastille **Automatisation**. Pour les personnes qui peuvent voir les Automatisations, l’en-tête de la fiche indique aussi combien d’exécutions d’automatisation ont touché la fiche au cours des 90 derniers jours ; la puce ouvre la liste.
 
 Une modification effectuée par une extension lorsqu'une personne l'a utilisée — en appuyant sur un bouton d'une page d'extension, par exemple — peut être enregistrée au nom de cette personne, avec la pastille **Extension** à côté. Les modifications qu'une extension effectue d'elle-même, comme une synchronisation planifiée, affichent **Système** comme auteur.
 

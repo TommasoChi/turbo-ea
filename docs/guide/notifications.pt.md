@@ -28,6 +28,7 @@ Clique em qualquer notificação para navegar diretamente até o card ou documen
 | **Comentários em decisões e SoAW** | Alguém comenta na discussão de uma decisão ou SoAW que você escreveu, que lhe pediram para assinar, de que é decisor ou participante, ou que já comentou antes |
 | **Menções em discussões** | Alguém menciona você com **@** num comentário sobre uma decisão ou SoAW que você pode abrir |
 | **Solicitação de pesquisa** | Uma pesquisa é enviada que requer sua resposta |
+| **Aviso de automatização** | Foi configurada uma [regra de automatização](../admin/automations.md#notificar-pessoas) para avisar sobre um cartão |
 
 **Status de aprovação alterado** também abrange o caso automático. Um card
 aprovado passa a **Quebrado** assim que alguém o edita, ou quando arquivar o card
@@ -35,6 +36,8 @@ pai o desloca na hierarquia — você é notificado nos dois casos, e a alteraç
 registada na aba **Histórico** do card. Quando uma única ação quebra vários dos
 seus cards de uma vez, como uma edição em massa, você recebe um único resumo em
 vez de uma notificação por card.
+
+Um **Aviso de automatização** sobre vários cartões chega como um único resumo. Clique para abrir os detalhes: a regra e os cartões, cada um como uma etiqueta que pode abrir. Só lista cartões que pode ler. Se um dos seus cartões for depois eliminado ou ocultado para você, o resumo inteiro sai da sua lista, porque o texto nomeia os cartões.
 
 As duas notificações de discussão não trazem o texto do comentário: clique numa
 para abrir o documento com a sua discussão nesse tópico. Nunca é notificado dos

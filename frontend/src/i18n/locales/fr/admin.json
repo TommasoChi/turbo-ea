@@ -3773,5 +3773,7 @@
   "metamodel.archimate.Read": "{{from}} lit depuis {{to}}.",
   "metamodel.archimate.Write": "{{from}} écrit dans {{to}}.",
   "metamodel.archimate.ReadWrite": "{{from}} lit depuis et écrit dans {{to}}.",
-  "metamodel.archimate.Access": "{{from}} accède à {{to}}. L’opération n’est pas précisée."
+  "metamodel.archimate.Access": "{{from}} accède à {{to}}. L’opération n’est pas précisée.",
+  "securityLog.fields.notify_window_minutes": "Minutes de regroupement des notifications",
+  "securityLog.fields.template": "Modèle"
 }

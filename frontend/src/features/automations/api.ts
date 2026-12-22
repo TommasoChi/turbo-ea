@@ -41,6 +41,11 @@ export const clearHolds = (id: string) => api.delete<{ cleared: number }>(`${BAS
 export const getJob = (id: string, signal?: AbortSignal) =>
   signal ? api.get<AutomationJob>(`${BASE}/jobs/${id}`, { signal }) : api.get<AutomationJob>(`${BASE}/jobs/${id}`);
 
+export const templatesPath = `${BASE}/templates`;
+/** A new paused rule from a template, worded as the reader saw it. */
+export const createFromTemplate = (key: string, body: { name: string; description: string; texts: Record<string, string> }) =>
+  api.post<AutomationRule>(`${templatesPath}/${key}/use`, body);
+
 /** How many runs the log asks for: the server's own default, newest first; it has no offset. */
 export const RUNS_PAGE = 200;
 /** The runs the log asks for, narrowed by the filters in the address. */
@@ -51,6 +56,7 @@ export const runsPath = (f: { rule?: string; state?: string; card?: string }) =>
   if (f.card) qs.set("subject_id", f.card);
   return `${BASE}/runs?${qs}`;
 };
+export const cardRunsPath = (cardId: string) => `${BASE}/cards/${cardId}/runs`;
 export const batchPath = (id: string) => `/mutation-batches/${id}`;
 
 export const getVocabulary = (type: string) => api.get<AutomationVocabulary>(vocabularyPath(type));

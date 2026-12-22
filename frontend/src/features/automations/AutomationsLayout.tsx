@@ -56,7 +56,9 @@ export default function AutomationsLayout() {
     ? "activity"
     : pathname.startsWith(`${BASE}/settings`)
       ? "settings"
-      : "rules";
+      : pathname.startsWith(`${BASE}/templates`)
+        ? "templates"
+        : "rules";
 
   return (
     <Box>
@@ -64,6 +66,11 @@ export default function AutomationsLayout() {
         <Typography variant="h5" sx={{ flexGrow: 1 }}>
           {t("title")}
         </Typography>
+        {canManage && (
+          <Button variant="outlined" component={RouterLink} to={`${BASE}/templates`} startIcon={<Glyph icon="library_add" size={20} />}>
+            {t("templates.start")}
+          </Button>
+        )}
         {canManage && (
           <Button variant="contained" component={RouterLink} to={`${BASE}/rules/new`} startIcon={<Glyph icon="add" size={20} />}>
             {t("newRule")}
@@ -91,6 +98,7 @@ export default function AutomationsLayout() {
       </Box>
       <Tabs value={tab} variant="scrollable" scrollButtons="auto" sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}>
         <Tab value="rules" label={t("tabs.rules")} component={RouterLink} to={BASE} />
+        <Tab value="templates" label={t("tabs.templates")} component={RouterLink} to={`${BASE}/templates`} />
         <Tab value="activity" label={t("tabs.activity")} component={RouterLink} to={`${BASE}/activity`} />
         {canManage && (
           <Tab value="settings" label={t("tabs.settings")} component={RouterLink} to={`${BASE}/settings`} />

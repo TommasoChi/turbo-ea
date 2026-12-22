@@ -8,7 +8,7 @@ import type { SummaryLabels } from "./summary";
 type T = TFunction<["automations", "common"]>;
 
 /** Trigger kinds a run holds that the rule editor has no word for: a person's own request and the nightly pass. */
-const OWN_WORDS = ["reconcile", "run_now", "test_run"];
+const OWN_WORDS = ["reconcile", "run_now", "test_run", "summary"];
 
 /** A rule's trigger kind in words; a kind nobody knows reads as a neutral phrase. */
 export const triggerName = (t: TFunction<"automations">, kind: string): string =>
@@ -43,6 +43,13 @@ export const runActions = (run: AutomationRun): AutomationActionOutcome[] =>
 /** "a", "a; b", "a; b; c": the sentence's own joiner, so a translator owns the punctuation. */
 const join = (t: T, lines: string[]) => lines.reduce((a, b) => t("sum.actions", { a, b }));
 
+/** What a grouped notification row says: it holds two counts and no actions. */
+export function sentSummary(t: T, run: AutomationRun): string {
+  const { code, people = 0, cards = 0 } = run.summary ?? {};
+  if (code !== "summary_sent") return "";
+  return t("activity.summarySent", { people: t("activity.people", { count: people }), cards: t("activity.cards", { count: cards }) });
+}
+
 /** What a run did, in one line for the grid. */
 export function runSummary(
   t: T,
@@ -51,5 +58,5 @@ export function runSummary(
   run: AutomationRun,
 ): string {
   const actions = runActions(run);
-  return actions.length ? join(t, actions.map((a) => actionPlainText(t, labels, formatDate, a))) : "";
+  return actions.length ? join(t, actions.map((a) => actionPlainText(t, labels, formatDate, a))) : sentSummary(t, run);
 }

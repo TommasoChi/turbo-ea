@@ -2052,3 +2052,53 @@ async def test_expired_required_holder_can_be_removed(db, env, dry_run):
             str(card.id), str(user.id), "owner", dry_run=dry_run
         )
     assert len(list(await db.scalars(select(Stakeholder)))) == (1 if dry_run else 0)
+
+
+# ── Rule notifications ───────────────────────────────────────────────────
+
+
+async def test_readable_for_an_inactive_expired_or_partly_allowed_user(db, world):
+    await create_role(db, key="viewer", label="Viewer", permissions={"inventory.view": True})
+    await create_card_type(
+        db, key="Secret", label="Secret", role_permissions={"viewer": {"inventory.view": False}}
+    )
+    seen = str((await create_card(db)).id)
+    hidden = str((await create_card(db, card_type="Secret")).id)
+    viewer = await create_user(db, role="viewer")
+    ids = [seen, hidden, str(uuid.uuid4())]
+    assert await gateway.readable_for(db, str(viewer.id), ids) == {seen}
+    assert await gateway.readable_for(db, str(uuid.uuid4()), ids) is None
+    viewer.access_expires_at = datetime.now(UTC) + timedelta(days=1)
+    await db.flush()
+    assert await gateway.readable_for(db, str(viewer.id), ids) == {seen}
+    viewer.access_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db.flush()
+    assert await gateway.readable_for(db, str(viewer.id), ids) is None
+    viewer.access_expires_at, viewer.is_active = None, False
+    await db.flush()
+    assert await gateway.readable_for(db, str(viewer.id), ids) is None
+
+
+async def test_send_notices_accepts_string_ids(monkeypatch):
+    calls = []
+
+    async def fake(recipients, **kwargs):
+        calls.append((recipients, kwargs))
+        return len(recipients)
+
+    monkeypatch.setattr(notification_service, "deliver_notification_batch", fake)
+    user, card = uuid.uuid4(), uuid.uuid4()
+    rows = [
+        {"user_id": str(user), "card_id": str(card), "title": "t"},
+        {"user_id": str(user), "card_id": None, "title": "s"},
+    ]
+    assert await gateway.send_notices(rows) == 2
+    assert calls == [
+        (
+            [
+                {"user_id": user, "card_id": card, "title": "t"},
+                {"user_id": user, "card_id": None, "title": "s"},
+            ],
+            {"notif_type": "automation_notice", "actor_id": None},
+        )
+    ]
