@@ -230,8 +230,8 @@ export default function SoAWEditor() {
         setMeLoaded(true);
       }
     };
-    loadInitiatives();
-    loadCurrentUser();
+    void loadInitiatives();
+    void loadCurrentUser();
   }, []);
 
   // Every field from a document as the server returned it. The ONE path for
@@ -381,7 +381,7 @@ export default function SoAWEditor() {
           // Preview and Request-signatures buttons and the `?action=` deep
           // links all key off it. A bare `history.replaceState` left the
           // editor in its "new document" shape until a reload.
-          navigate(`/ea-delivery/soaw/${created.id}`, { replace: true });
+          void navigate(`/ea-delivery/soaw/${created.id}`, { replace: true });
         }
         return true;
       } catch (e) {
@@ -508,7 +508,7 @@ export default function SoAWEditor() {
     setExistingRevisionId(null);
     try {
       const data = await api.post<SoAW>(`/soaw/${soawIdRef.current}/revise`);
-      navigate(`/ea-delivery/soaw/${data.id}`);
+      void navigate(`/ea-delivery/soaw/${data.id}`);
     } catch (e) {
       const refusal = reviseRefusal(e);
       if (refusal?.kind === "open_revision_exists") {

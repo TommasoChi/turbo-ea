@@ -44,9 +44,10 @@ class TestRanking:
         assert _order(["r", "y", "x"], [("r", "x"), ("r", "y")]) == ["r", "y", "x"]
 
     def test_deterministic_across_runs(self):
-        nodes = ["a", "b", "c", "d", "e"]
+        nodes = ["e", "a", "b", "d", "c"]
         edges = [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d"), ("d", "e")]
-        assert _order(nodes, edges) == _order(nodes, edges)
+        assert _order(nodes, edges) == ["a", "b", "c", "d", "e"]
+        assert _order(nodes, edges[::-1]) == ["a", "b", "c", "d", "e"]
 
 
 class TestCycles:

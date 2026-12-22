@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import Alert from "@mui/material/Alert";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import Box from "@mui/material/Box";
@@ -6,6 +7,7 @@ import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
 import Typography from "@mui/material/Typography";
 import { api } from "@/api/client";
+import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import type { Card as CardType } from "@/types";
 import CardTypePill from "./CardTypePill";
 import SectionPaper, { EmptyState } from "./SectionPaper";
@@ -34,20 +36,27 @@ export default function MyCreatedSection({ createdCount }: Props) {
   const { t } = useTranslation("common");
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [cards, setCards] = useState<CardType[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [total, setTotal] = useState(createdCount);
 
-  useEffect(() => {
-    api
-      .get<MyCreatedResponse>(`/cards/my-created?limit=${INITIAL_PAGE_SIZE}&offset=0`)
-      .then((data) => {
-        setCards(data.items);
-        setHasMore(data.has_more);
-        setTotal(data.total);
-      })
-      .finally(() => setLoading(false));
+  useAbortableEffect(async ({ signal, isCurrent }) => {
+    try {
+      const data = await api.get<MyCreatedResponse>(
+        `/cards/my-created?limit=${INITIAL_PAGE_SIZE}&offset=0`,
+        { signal },
+      );
+      if (!isCurrent()) return;
+      setCards(data.items);
+      setHasMore(data.has_more);
+      setTotal(data.total);
+    } catch {
+      if (isCurrent()) setLoadFailed(true);
+    } finally {
+      if (isCurrent()) setLoading(false);
+    }
   }, []);
 
   const showMore = async () => {
@@ -65,6 +74,13 @@ export default function MyCreatedSection({ createdCount }: Props) {
     }
   };
 
+  function renderStatus() {
+    if (loading) return <LinearProgress />;
+    if (loadFailed) return <Alert severity="error">{t("errors.generic")}</Alert>;
+    if (cards.length === 0) return <EmptyState message={t("dashboard.workspace.empty.created")} />;
+    return null;
+  }
+
   return (
     <SectionPaper
       icon="edit_note"
@@ -78,11 +94,7 @@ export default function MyCreatedSection({ createdCount }: Props) {
         ) : undefined
       }
     >
-      {loading ? (
-        <LinearProgress />
-      ) : cards.length === 0 ? (
-        <EmptyState message={t("dashboard.workspace.empty.created")} />
-      ) : (
+      {renderStatus() ?? (
         <Box>
           {cards.map((card) => (
             <Box

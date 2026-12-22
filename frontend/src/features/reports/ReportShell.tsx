@@ -135,12 +135,16 @@ export default function ReportShell<V extends string = "chart" | "table">({
   const navigate = useNavigate();
   const theme = useTheme();
   const [exportMenu, setExportMenu] = useState<HTMLElement | null>(null);
-  const [exportFailed, setExportFailed] = useState(false);
+  const [actionError, setActionError] = useState("");
   const exporting = useSubmitOnce();
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
+  const handleCopyLink = async () => {
     setExportMenu(null);
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+    } catch {
+      setActionError(t("common:errors.generic"));
+    }
   };
 
   const activeParams = useMemo(
@@ -163,7 +167,7 @@ export default function ReportShell<V extends string = "chart" | "table">({
   const handleExport = useCallback(
     async (format: ReportExportFormat) => {
       setExportMenu(null);
-      setExportFailed(false);
+      setActionError("");
       try {
         await exporting.run(async () => {
           const data = collectExportData();
@@ -174,10 +178,10 @@ export default function ReportShell<V extends string = "chart" | "table">({
           }
         });
       } catch {
-        setExportFailed(true);
+        setActionError(t("shell.exportFailed"));
       }
     },
-    [collectExportData, exporting],
+    [collectExportData, exporting, t],
   );
 
   const exportEnabled = !disableExport && !!chartRef;
@@ -371,7 +375,7 @@ export default function ReportShell<V extends string = "chart" | "table">({
               <MenuItem
                 onClick={() => {
                   setExportMenu(null);
-                  navigate("/reports/saved");
+                  void navigate("/reports/saved");
                 }}
               >
                 <ListItemIcon>
@@ -385,13 +389,13 @@ export default function ReportShell<V extends string = "chart" | "table">({
       </Box>
 
       <Snackbar
-        open={exportFailed}
+        open={!!actionError}
         autoHideDuration={6000}
-        onClose={() => setExportFailed(false)}
+        onClose={() => setActionError("")}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
       >
-        <Alert severity="error" onClose={() => setExportFailed(false)} variant="filled">
-          {t("shell.exportFailed")}
+        <Alert severity="error" onClose={() => setActionError("")} variant="filled">
+          {actionError}
         </Alert>
       </Snackbar>
 

@@ -56,7 +56,11 @@ def test_the_shards_partition_the_suite(tree: pytest.Pytester) -> None:
 
 
 def test_a_shard_is_deterministic(tree: pytest.Pytester) -> None:
-    assert passed_ids(tree, f"--shard=2/{COUNT}") == passed_ids(tree, f"--shard=2/{COUNT}")
+    shard = f"--shard=2/{COUNT}"
+    first = passed_ids(tree, shard)
+    assert first
+    reversed_files = [f"test_mod_{i:02d}.py" for i in reversed(range(FILES))]
+    assert passed_ids(tree, shard, *reversed_files) == first
 
 
 def test_assignment_deals_the_heaviest_files_first_into_the_lightest_shard() -> None:

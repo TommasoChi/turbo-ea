@@ -2,6 +2,7 @@
  * Pure helpers shared by the dashboard widgets: the query string a generic
  * chart / KPI widget sends, and where a click on one of its marks leads.
  */
+import { compareStrings } from "@/lib/compareStrings";
 import type { DashboardQuery } from "@/types";
 
 /**
@@ -16,7 +17,7 @@ export function normalizeFlags(list: readonly string[] | string | null | undefin
     .flatMap((item) => String(item).split(","))
     .map((item) => item.trim())
     .filter((item) => item !== "");
-  return Array.from(new Set(parts)).sort().join(",");
+  return Array.from(new Set(parts)).sort(compareStrings).join(",");
 }
 
 /** The flags of a query as a list (canonical order). */

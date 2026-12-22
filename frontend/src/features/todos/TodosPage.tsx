@@ -202,14 +202,14 @@ function TodosPanel() {
 
   const handleTodoAction = (todo: Todo) => {
     if (todo.is_system && todo.link) {
-      navigate(todo.link);
+      void navigate(todo.link);
       return;
     }
     if (todo.card_id) {
-      navigate(`/cards/${todo.card_id}`);
+      void navigate(`/cards/${todo.card_id}`);
       return;
     }
-    toggleStatus(todo);
+    void toggleStatus(todo);
   };
 
   // The single quiet metadata line under a row's title. Only the card name
@@ -381,8 +381,8 @@ function TodosPanel() {
                 cursor: (todo.is_system && todo.link) || todo.card_id ? "pointer" : "default",
               }}
               onClick={() => {
-                if (todo.is_system && todo.link) navigate(todo.link);
-                else if (todo.card_id) navigate(`/cards/${todo.card_id}`);
+                if (todo.is_system && todo.link) void navigate(todo.link);
+                else if (todo.card_id) void navigate(`/cards/${todo.card_id}`);
               }}
             >
               <LinkifiedText text={todo.description} />

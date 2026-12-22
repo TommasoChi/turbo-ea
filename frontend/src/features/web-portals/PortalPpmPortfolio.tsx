@@ -76,7 +76,7 @@ export default function PortalPpmPortfolio({ slug, portal }: Props) {
 
   const handleOpen = useCallback(
     (item: PpmPortfolioItem, target?: "detail" | "reports") => {
-      navigate(target === "reports" ? `/ppm/${item.id}?tab=reports` : `/ppm/${item.id}`);
+      void navigate(target === "reports" ? `/ppm/${item.id}?tab=reports` : `/ppm/${item.id}`);
     },
     [navigate],
   );

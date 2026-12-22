@@ -259,7 +259,7 @@ export default function RiskDetailPage() {
   }, [id]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const patch = useCallback(
@@ -327,7 +327,7 @@ export default function RiskDetailPage() {
     if (!window.confirm(confirmMsg)) return;
     try {
       await api.delete(`/risks/${risk.id}`);
-      navigate("/grc?tab=risk");
+      void navigate("/grc?tab=risk");
     } catch (e) {
       if (e instanceof ApiError) setError(e.message);
     }
@@ -636,7 +636,7 @@ export default function RiskDetailPage() {
               <CardPicker
                 value={null}
                 onChange={(value) => {
-                  if (value) linkCard(value.id);
+                  if (value) void linkCard(value.id);
                 }}
                 excludeIds={linkedCardIds}
                 disabled={lockInput}

@@ -31,7 +31,7 @@ const FAVORITES_ONLY_KEY = "turboea-delivery-favorites-only";
 function readNumber(key: string, fallback: number): number {
   try {
     const raw = localStorage.getItem(key);
-    const n = raw ? Number(raw) : NaN;
+    const n = raw ? Number(raw) : Number.NaN;
     return Number.isFinite(n) ? n : fallback;
   } catch {
     return fallback;

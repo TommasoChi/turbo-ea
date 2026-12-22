@@ -555,6 +555,19 @@ describe("TurboLensResolution — vendor type labels", () => {
     });
   });
 
+  it("reorders category names when the active locale changes", async () => {
+    mockApi.on("get", LIST_URL, [WIDGET, { ...SAP, category: "Åben" }]);
+    const { user } = renderTab();
+    await screen.findByText("Vendor Hierarchy (2)");
+    const categories = () => screen.getAllByRole("option").slice(1).map(o => o.textContent);
+    await user.click(screen.getAllByRole("combobox")[1]);
+    expect(categories()).toEqual(["Åben", "Tools"]);
+    await act(async () => {
+      await i18n.changeLanguage("da");
+    });
+    expect(categories()).toEqual(["Tools", "Åben"]);
+  });
+
   /** The text of the type chip in `name`'s row. */
   function typeChip(name: string): string | null {
     return within(rowOf(name)).getAllByRole("cell")[1].textContent;

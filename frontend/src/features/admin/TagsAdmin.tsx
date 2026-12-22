@@ -97,14 +97,14 @@ export default function TagsAdmin() {
     );
 
   useEffect(() => {
-    load();
+    void load();
   }, []);
 
   const createGroup = async () => {
     if (!(await submit(() => api.post("/tag-groups", { name: groupName.trim() })))) return;
     setGroupName("");
     setCreateGroupOpen(false);
-    load();
+    void load();
   };
 
   const createTag = async () => {
@@ -120,7 +120,7 @@ export default function TagsAdmin() {
     setTagName("");
     setTagDescription("");
     setAddTagGroupId(null);
-    load();
+    void load();
   };
 
   const openEditGroup = (g: TagGroup) => {
@@ -151,7 +151,7 @@ export default function TagsAdmin() {
     };
     if (!(await submit(() => api.patch(`/tag-groups/${editGroup.id}`, payload)))) return;
     setEditGroup(null);
-    load();
+    void load();
   };
 
   const openEditTag = (tag: Tag) => {
@@ -175,7 +175,7 @@ export default function TagsAdmin() {
     );
     if (!sent) return;
     setEditTag(null);
-    load();
+    void load();
   };
 
   const openDelete = (target: DeleteTarget) => {
@@ -192,7 +192,7 @@ export default function TagsAdmin() {
     );
     if (!sent) return;
     setDeleteTarget(null);
-    load();
+    void load();
   };
 
   const errorAlert = error && (

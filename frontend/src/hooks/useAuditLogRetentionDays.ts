@@ -83,7 +83,7 @@ export function useAuditLogRetentionDays() {
     };
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setValue(_cached);
       setLoaded(true);
@@ -99,7 +99,7 @@ export function useAuditLogRetentionDays() {
     } else {
       // Re-read the audit-log window; the batch window only comes from
       // bootstrap, so the cached one is kept rather than reset to its default.
-      _fetch();
+      void _fetch();
     }
   }, []);
 

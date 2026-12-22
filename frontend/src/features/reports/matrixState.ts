@@ -9,6 +9,7 @@
  * mechanics live beside it in `matrixHierarchy`, `matrixCells` and
  * `matrixDimensions`; the export sheets in `matrixExport`.
  */
+import { compareStrings } from "@/lib/compareStrings";
 import type { CardType, RelationType } from "@/types";
 import { HEATMAP_RAMP } from "@/theme/tokens";
 import type { MatrixFilterState } from "./MatrixFilterBar";
@@ -106,10 +107,10 @@ export function matrixPath(rowType: string, colType: string, filters: MatrixFilt
   params.set("row_type", rowType);
   params.set("col_type", colType);
   if (filters.relationTypes.length > 0) {
-    params.set("relation_types", [...filters.relationTypes].sort().join(","));
+    params.set("relation_types", [...filters.relationTypes].sort(compareStrings).join(","));
   }
-  for (const key of Object.keys(filters.attrValues).sort()) {
-    for (const value of [...filters.attrValues[key]].sort()) {
+  for (const key of Object.keys(filters.attrValues).sort(compareStrings)) {
+    for (const value of [...filters.attrValues[key]].sort(compareStrings)) {
       params.append("attr", `${key}:${value}`);
     }
   }

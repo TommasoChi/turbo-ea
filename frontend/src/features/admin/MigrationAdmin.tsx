@@ -248,8 +248,8 @@ export default function MigrationAdmin() {
   }, []);
 
   useEffect(() => {
-    loadList();
-    loadSources();
+    void loadList();
+    void loadSources();
   }, [loadList, loadSources]);
 
   // Active migration polling — when a migration is mid-parse or
@@ -301,7 +301,7 @@ export default function MigrationAdmin() {
     if (!selected) return;
     const updated = migrations.find((m) => m.id === selected.id);
     if (updated && updated.status !== selected.status) {
-      refreshSelected();
+      refreshSelected().catch((e) => setError(e instanceof Error ? e.message : String(e)));
     }
   }, [migrations, selected, refreshSelected]);
 
@@ -319,7 +319,7 @@ export default function MigrationAdmin() {
         include_archived: includeArchived ? "true" : "false",
       });
       setUploadOpen(false);
-      loadList();
+      void loadList();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -341,7 +341,7 @@ export default function MigrationAdmin() {
         // CreateCardDialog, report axes, …) picks them up without a full page
         // refresh.
         await invalidateMetamodelCache();
-        loadList();
+        void loadList();
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -377,7 +377,7 @@ export default function MigrationAdmin() {
       setConfirmApply(m);
       return;
     }
-    performApply(m);
+    void performApply(m);
   };
 
   const handleDelete = async (m: Migration) => {
@@ -388,7 +388,7 @@ export default function MigrationAdmin() {
         setSelected(null);
         setPreviews({});
       }
-      loadList();
+      void loadList();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -467,6 +467,12 @@ export default function MigrationAdmin() {
     }
   };
 
+  const errorAlert = error && (
+    <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
+      {error}
+    </Alert>
+  );
+
   const stats = useMemo(() => (selected?.stats ?? {}) as Record<string, unknown>, [selected]);
   const cardStats = useMemo(
     () => ((stats.cards as Record<string, number>) ?? {}) as Record<string, number>,
@@ -529,11 +535,7 @@ export default function MigrationAdmin() {
         </Stack>
       </Stack>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
+      {!selected && errorAlert}
 
       <Paper>
         <Table size="small">
@@ -657,6 +659,7 @@ export default function MigrationAdmin() {
           )}
         </DialogTitle>
         <DialogContent dividers>
+          {errorAlert}
           {selected?.error_message && (
             <Alert severity="error" sx={{ mb: 2 }}>
               {selected.error_message}
@@ -916,7 +919,7 @@ export default function MigrationAdmin() {
             onClick={() => {
               const m = confirmApply!;
               setConfirmApply(null);
-              performApply(m);
+              void performApply(m);
             }}
           >
             {t("migration.conflicts.confirmApply", "Apply and skip conflicts")}

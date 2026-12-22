@@ -75,7 +75,8 @@ DATA_FILE = Path(__file__).parent / "data" / "gazetteer.tsv.gz"
 
 # What separates two cities inside one segment: "Munich & Berlin",
 # "Paris / Lyon", "Rome; Milan", "Oslo and Bergen", "Basel + Zurich".
-_CITY_SPLIT = re.compile(r"\s*(?:&|/|;|\+|\|)\s*|\s+and\s+", re.IGNORECASE)
+# first_city strips each part, so only "and" needs a leading space.
+_CITY_SPLIT = re.compile(r"[&/;+|]\s*|\sand\s+", re.IGNORECASE)
 _NOT_WORD = re.compile(r"[\W_]+")
 # The commas a location is written with: ASCII, fullwidth and ideographic
 # (Chinese, Japanese) and Arabic.

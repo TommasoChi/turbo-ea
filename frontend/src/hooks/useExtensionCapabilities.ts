@@ -58,7 +58,7 @@ export function useExtensionCapabilities(): ExtensionCapabilities {
   const [caps, setCaps] = useState<Set<string> | null>(_cache);
   useEffect(() => {
     let alive = true;
-    fetchCapabilities().then((s) => {
+    void fetchCapabilities().then((s) => {
       if (alive) setCaps(s);
     });
     return () => {

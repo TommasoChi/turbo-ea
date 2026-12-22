@@ -200,9 +200,7 @@ def product_key_from_title(title: str) -> str:
     )
     key = re.sub(r"[^a-z0-9._-]+", "-", folded.lower())
     key = re.sub(r"-{2,}", "-", key)
-    key = re.sub(r"^[^a-z0-9]+", "", key)
-    key = re.sub(r"[-._]+$", "", key)[:100]
-    return re.sub(r"[-._]+$", "", key)
+    return key.lstrip("-._")[:100].rstrip("-._")
 
 
 class EolCustomProductCreate(BaseModel):

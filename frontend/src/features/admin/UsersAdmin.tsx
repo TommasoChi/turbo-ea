@@ -315,10 +315,10 @@ export default function UsersAdmin() {
   }, []);
 
   useEffect(() => {
-    fetchRoles();
-    fetchUsers();
-    fetchInvitations();
-    fetchSsoStatus();
+    void fetchRoles();
+    void fetchUsers();
+    void fetchInvitations();
+    void fetchSsoStatus();
   }, [fetchRoles, fetchUsers, fetchInvitations, fetchSsoStatus]);
 
   // --- Inline role update ---
@@ -518,7 +518,7 @@ export default function UsersAdmin() {
       } else {
         setWarning(null);
       }
-      fetchInvitations();
+      void fetchInvitations();
     } catch (err) {
       setCreateUserError(
         err instanceof Error ? err.message : t("common:errors.generic")
@@ -1406,8 +1406,8 @@ export default function UsersAdmin() {
             open={importOpen}
             onClose={() => setImportOpen(false)}
             onComplete={() => {
-              fetchUsers();
-              fetchInvitations();
+              void fetchUsers();
+              void fetchInvitations();
             }}
             existingUsers={users}
             roles={roles}

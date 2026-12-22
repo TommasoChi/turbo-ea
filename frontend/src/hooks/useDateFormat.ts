@@ -148,7 +148,7 @@ export function useDateFormat() {
   useEffect(() => {
     _listeners.add(setDateFormat);
     if (!_cache) {
-      _fetchOnce().finally(() => setLoading(false));
+      void _fetchOnce().finally(() => setLoading(false));
     }
     return () => {
       _listeners.delete(setDateFormat);

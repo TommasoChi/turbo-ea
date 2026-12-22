@@ -2548,7 +2548,7 @@ export default function InventoryPage() {
   ]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   // Bumped by every write made on the page (an inline or bulk edit, a fill,
@@ -2962,13 +2962,13 @@ export default function InventoryPage() {
   // keystroke, filter toggle, archive and inline edit. Explicit refreshes
   // after a relation edit still call `fetchRelations()` directly.
   useEffect(() => {
-    fetchRelations();
+    void fetchRelations();
   }, [fetchRelations]);
 
   // A relation edited through a relation cell: the relation columns and the
   // matched cards (the rows are not reloaded for it).
   const handleRelationsChanged = useCallback(() => {
-    fetchRelations();
+    void fetchRelations();
     refreshMatches();
   }, [fetchRelations, refreshMatches]);
 
@@ -3150,7 +3150,7 @@ export default function InventoryPage() {
           // report's "Not set" group links land here as attr_<key>=__empty__.
           if (val === EMPTY_VALUE) return valueIsEmpty(actual);
           // number/cost: filter as minimum value
-          if (!isNaN(Number(val)) && val !== "" && typeof actual === "number") {
+          if (!Number.isNaN(Number(val)) && val !== "" && typeof actual === "number") {
             return actual >= Number(val);
           }
           // boolean: string comparison
@@ -3492,13 +3492,13 @@ export default function InventoryPage() {
     const field = event.colDef.field!;
     try {
       const { needsReload } = await persistCellValue(card, field, event.newValue, event.oldValue);
-      if (needsReload) reloadAfterWrite();
+      if (needsReload) void reloadAfterWrite();
     } catch (err) {
       // The server owns the rules — a cycle or name collision on a re-parent, a
       // cleared required attribute, a per-card permission denial. Surface the
       // reason and reload to revert the optimistic cell value.
       setCellEditError(err instanceof Error ? err.message : cellEditFallback(field));
-      loadData();
+      void loadData();
     }
   };
 
@@ -3559,7 +3559,7 @@ export default function InventoryPage() {
         });
       });
 
-      reloadAfterWrite();
+      void reloadAfterWrite();
       return { succeeded, failures };
     },
     [persistCellValue, cellEditFallback, reloadAfterWrite],
@@ -3586,7 +3586,7 @@ export default function InventoryPage() {
     lifecycle?: Record<string, string>;
   }): Promise<string> => {
     const card = await api.post<Card>("/cards", createData);
-    reloadAfterWrite();
+    void reloadAfterWrite();
     return card.id;
   };
 
@@ -3839,7 +3839,7 @@ export default function InventoryPage() {
     const api = gridRef.current?.api;
     const selected = api?.getSelectedRows() || [];
     if (selected.length > 0) return;
-    navigate(`/cards/${e.data.id}`);
+    void navigate(`/cards/${e.data.id}`);
   }, [gridEditMode, navigate]);
 
   // Mass-editable fields for current type.
@@ -4266,7 +4266,7 @@ export default function InventoryPage() {
       setMassEditOpen(false);
       setMassEditField("");
       setMassEditValue("");
-      reloadAfterWrite();
+      void reloadAfterWrite();
     } catch (e) {
       setMassEditError(e instanceof Error ? e.message : t("massEdit.failed"));
     } finally {
@@ -4278,21 +4278,21 @@ export default function InventoryPage() {
     setMassArchiveOpen(false);
     setSelectedIds([]);
     gridRef.current?.api?.deselectAll();
-    reloadAfterWrite();
+    void reloadAfterWrite();
   };
 
   const handleMassDeleteConfirmed = () => {
     setMassDeleteOpen(false);
     setSelectedIds([]);
     gridRef.current?.api?.deselectAll();
-    reloadAfterWrite();
+    void reloadAfterWrite();
   };
 
   const handleMassRestoreConfirmed = () => {
     setMassRestoreOpen(false);
     setSelectedIds([]);
     gridRef.current?.api?.deselectAll();
-    reloadAfterWrite();
+    void reloadAfterWrite();
   };
 
   // One column per switched-on step, in the order switched on: its header
@@ -6019,7 +6019,7 @@ export default function InventoryPage() {
                 ),
                 { canViewCosts: canViewCostsGlobally, canViewStakeholders },
               );
-              reportIfExportFails(pending);
+              void reportIfExportFails(pending);
               setExportMenuAnchor(null);
             }}
           >
@@ -6031,7 +6031,7 @@ export default function InventoryPage() {
           <Divider />
           <MenuItem
             onClick={() => {
-              reportIfExportFails(handleExportCurrentView());
+              void reportIfExportFails(handleExportCurrentView());
               setExportMenuAnchor(null);
             }}
           >

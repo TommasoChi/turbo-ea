@@ -747,6 +747,12 @@ describe("htmlToParagraphs — marks and links", () => {
     expect(xml.split("<w:p>")).toHaveLength(2);
   });
 
+  it("trims horizontal padding after a line break without removing the break", async () => {
+    const xml = await convert("<p>one<br> \t </p>");
+    expect(paraWith(xml, "one")).toContain("<w:br/>");
+    expect(textsOf(xml).join("")).toBe("one");
+  });
+
   it("trims spaces at a paragraph's edges and drops a blank one", async () => {
     expect(textsOf(await convert("<p>  x  </p>"))).toEqual(["x"]);
     expect(htmlToParagraphs("<p>   </p><p></p>")).toEqual([]);

@@ -1,7 +1,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pythonFile, runRuff, compactError } = require('./python-check.cjs');
+const { pythonFile, runRuff, mypyWarnings, compactError } = require('./python-check.cjs');
 const { selectFile, runBiome, biomeFeedback } = require('./frontend-check.cjs');
 
 function editedPaths({ tool_name, tool_input }) {
@@ -55,6 +55,7 @@ function postEdit({ pythonOnly = false } = {}) {
   if (ruffFiles.length) {
     const result = runRuff(backend, ruffFiles, true);
     messages.push(result.stdout?.trim(), compactError(result));
+    if (result.status < 2) messages.push(mypyWarnings(backend, ruffFiles));
   }
   if (biomeFiles.size) messages.push(...lintAndFixBiome(root, frontend, biomeFiles));
   const additionalContext = messages.filter(Boolean).join('\n');

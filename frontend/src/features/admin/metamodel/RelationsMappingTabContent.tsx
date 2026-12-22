@@ -11,6 +11,7 @@ import ButtonBase from "@mui/material/ButtonBase";
 import Select from "@mui/material/Select";
 import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
+import Alert from "@mui/material/Alert";
 import CircularProgress from "@mui/material/CircularProgress";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { listEnterpriseObjects } from "@/api/enterpriseObjects";
@@ -82,20 +83,19 @@ export default function RelationsMappingTabContent({ types }: RelationsMappingTa
   const typeLabel = useTypeLabel();
   const [objects, setObjects] = useState<EnterpriseObject[]>([]);
   const [relationTypes, setRelationTypes] = useState<RelationType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [collapsedLayers, setCollapsedLayers] = useState<Set<ArchimateLayer>>(() => new Set());
   const [picks, setPicks] = useState<Record<string, CellPick>>({});
 
   useEffect(() => {
-    (async () => {
-      const [eo, rt] = await Promise.all([
-        listEnterpriseObjects(true),
-        api.get<RelationType[]>("/metamodel/relation-types?include_hidden=true"),
-      ]);
+    Promise.all([
+      listEnterpriseObjects(true),
+      api.get<RelationType[]>("/metamodel/relation-types?include_hidden=true"),
+    ]).then(([eo, rt]) => {
       setObjects(eo);
       setRelationTypes(rt);
-      setLoading(false);
-    })();
+      setStatus("ready");
+    }).catch(() => setStatus("error"));
   }, []);
 
   const groups = useMemo(() => {
@@ -239,7 +239,8 @@ export default function RelationsMappingTabContent({ types }: RelationsMappingTa
     );
   };
 
-  if (loading) {
+  if (status === "error") return <Alert severity="error">{t("common:errors.generic")}</Alert>;
+  if (status === "loading") {
     return (
       <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
         <CircularProgress size={28} />

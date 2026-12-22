@@ -140,6 +140,7 @@ const RELATIONS_MAP = new Map<string, Map<string, RelatedCardRef[]>>([
         [
           ref(CARD_IDS.postgres, "PostgreSQL", "ITComponent"),
           ref(CARD_IDS.linux, "Ubuntu LTS", "ITComponent"),
+          ref("edge", "Édge", "ITComponent"),
         ],
       ],
       [CARD_IDS.crm, [ref(CARD_IDS.postgres, "PostgreSQL", "ITComponent")]],
@@ -1001,7 +1002,7 @@ describe("InventoryFilterSidebar — relationship filters", () => {
       .filter((o) => o.hasAttribute("data-value"))
       .map((o) => o.textContent);
     // Sorted, deduplicated across cards, "(empty)" first.
-    expect(names).toEqual(["(empty)", "memoryPostgreSQL", "memoryUbuntu LTS"]);
+    expect(names).toEqual(["(empty)", "memoryÉdge", "memoryPostgreSQL", "memoryUbuntu LTS"]);
 
     fireEvent.click(within(listbox).getByRole("option", { name: /PostgreSQL/ }));
     expect(last().relations).toEqual({ relAppToITC: ["PostgreSQL"] });
@@ -1375,6 +1376,34 @@ describe("InventoryFilterSidebar — stakeholders facet", () => {
     expect((call.body as { filters: Filters }).filters.stakeholders).toEqual({
       responsible: ["u-anna", "__empty__"],
     });
+  });
+
+  it("ignores a late save failure after reopening the view dialog", async () => {
+    let reject!: (error: Error) => void;
+    mockApi.on("post", "/bookmarks", () => new Promise((_, fail) => { reject = fail; }));
+    await renderSidebar({ initialFilters: { types: ["Application"] } });
+    fireEvent.click(screen.getByTestId("save-view"));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("View name"), { target: { value: "Apps" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("save-view"));
+
+    await act(async () => reject(new Error("Save failed")));
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the view name and reports a rejected save on Enter", async () => {
+    mockApi.fail("post", "/bookmarks");
+    await renderSidebar({ initialFilters: { types: ["Application"] } });
+    fireEvent.click(screen.getByRole("button", { name: /Save view/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    const name = dialog.getByLabelText("View name");
+    fireEvent.change(name, { target: { value: "Apps" } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(name).toHaveValue("Apps");
   });
 
   it("leaves filters.stakeholders out of a view saved without a pick", async () => {

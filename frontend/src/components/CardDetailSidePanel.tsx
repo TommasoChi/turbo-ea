@@ -480,7 +480,7 @@ export default function CardDetailSidePanel({
             <IconButton
               size="small"
               onClick={() => {
-                if (shownId) navigate(`/cards/${shownId}`);
+                if (shownId) void navigate(`/cards/${shownId}`);
               }}
             >
               <MaterialSymbol icon="open_in_new" size={20} />

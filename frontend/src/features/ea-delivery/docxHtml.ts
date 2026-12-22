@@ -454,7 +454,9 @@ function trimSegments(segments: DocxSegment[]): DocxSegment[] {
   }
   while (out.length > 0) {
     const last = out[out.length - 1];
-    last.text = last.text.replace(/[ \t]+$/, "");
+    let end = last.text.length;
+    while (last.text[end - 1] === " " || last.text[end - 1] === "\t") end--;
+    last.text = last.text.slice(0, end);
     if (last.text) break;
     out.pop();
   }

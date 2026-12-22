@@ -39,6 +39,7 @@ import {
   useTypeLabel,
 } from "@/hooks/useResolveLabel";
 import { formatFieldValue, type FieldMeta } from "@/lib/cardDisplayFields";
+import { compareStrings } from "@/lib/compareStrings";
 import { resolveFacetField } from "@/lib/fieldFacets";
 import { costFiscalYearName, costFiscalYearOptions } from "@/lib/fiscalYear";
 import { LICENSE_TYPES, isLicenseType, pairKey, parsePairKey, STATUS_LABEL_KEY, statusColor } from "@/lib/licenses";
@@ -409,7 +410,7 @@ export default function LicensingReport() {
     );
     const unknown = [...present]
       .filter((k) => !known.some((x) => x.key === k))
-      .sort()
+      .sort(compareStrings)
       .map((k) => {
         const [metric, type] = parsePairKey(k);
         return { key: k, metric, type };

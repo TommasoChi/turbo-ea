@@ -252,7 +252,7 @@ export default function SurveyBuilder() {
     for (const [ids, held, setHeld] of wanted) {
       const missing = ids.filter((id) => !held.some((c) => c.id === id));
       if (missing.length === 0) continue;
-      Promise.all(missing.map((id) => api.get<Card>(`/cards/${id}`).catch(() => null))).then(
+      void Promise.all(missing.map((id) => api.get<Card>(`/cards/${id}`).catch(() => null))).then(
         (cards) => {
           if (currentIdRef.current !== forSurvey) return;
           const fetched = cards.filter((c): c is Card => !!c);
@@ -638,7 +638,7 @@ export default function SurveyBuilder() {
     setError("");
     try {
       await api.post(`/surveys/${surveyId}/send`, {});
-      navigate(`/admin/surveys/${surveyId}/results`);
+      await navigate(`/admin/surveys/${surveyId}/results`);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));
     } finally {

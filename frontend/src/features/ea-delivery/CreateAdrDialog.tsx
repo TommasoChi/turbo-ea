@@ -167,7 +167,7 @@ export default function CreateAdrDialog({
           disabled={!!created}
           sx={{ mt: 1, mb: 2 }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && title.trim() && !creating) handleCreate();
+            if (e.key === "Enter" && title.trim() && !creating) void handleCreate();
           }}
         />
 

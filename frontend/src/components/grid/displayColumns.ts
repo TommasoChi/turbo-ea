@@ -59,7 +59,7 @@ function pageLocale(): string {
   return document.documentElement.lang;
 }
 
-function collatorFor(locale: string): Intl.Collator {
+export function collatorFor(locale: string): Intl.Collator {
   let collator = collators.get(locale);
   if (!collator) {
     // Built here rather than at module level, so it is evaluated when a

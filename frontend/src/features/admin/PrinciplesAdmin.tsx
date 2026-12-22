@@ -78,7 +78,7 @@ export default function PrinciplesAdmin() {
   }, [t]);
 
   useEffect(() => {
-    fetchPrinciples();
+    void fetchPrinciples();
   }, [fetchPrinciples]);
 
   const handleToggleDisplay = async (checked: boolean) => {
@@ -129,7 +129,7 @@ export default function PrinciplesAdmin() {
         });
       }
       setDialogOpen(false);
-      fetchPrinciples();
+      void fetchPrinciples();
     } catch {
       setError(t("metamodel.principles.saveError"));
     }
@@ -140,7 +140,7 @@ export default function PrinciplesAdmin() {
     try {
       await api.delete(`/metamodel/principles/${deleteConfirm.id}`);
       setDeleteConfirm(null);
-      fetchPrinciples();
+      void fetchPrinciples();
     } catch {
       setError(t("metamodel.principles.deleteError"));
     }
@@ -150,7 +150,7 @@ export default function PrinciplesAdmin() {
     await api.patch(`/metamodel/principles/${p.id}`, {
       is_active: !p.is_active,
     });
-    fetchPrinciples();
+    void fetchPrinciples();
   };
 
   return (

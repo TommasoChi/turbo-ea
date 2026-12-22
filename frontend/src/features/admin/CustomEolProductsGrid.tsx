@@ -162,7 +162,7 @@ export default function CustomEolProductsGrid() {
     [run, t],
   );
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const rows = useMemo(() => buildRows(products), [products]);
@@ -228,7 +228,7 @@ export default function CustomEolProductsGrid() {
           ? t("eol.custom.switch.doneAllMoved", { count: res.relinked })
           : t("eol.custom.switch.done", { count: res.relinked, kept: res.kept }),
     );
-    load();
+    void load();
   };
 
   // ── Columns ──────────────────────────────────────────────────────────
@@ -508,7 +508,7 @@ export default function CustomEolProductsGrid() {
         onDeleted={() => {
           setOpenKey(null);
           setNotice(t("eol.custom.deleted"));
-          load();
+          void load();
         }}
         onError={setError}
       />
@@ -519,7 +519,7 @@ export default function CustomEolProductsGrid() {
         onClose={() => setCreateOpen(false)}
         onSaved={(saved) => {
           setCreateOpen(false);
-          load();
+          void load();
           setOpenKey(saved.key);
         }}
       />

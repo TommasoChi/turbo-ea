@@ -51,6 +51,7 @@ function readStoredTab(): TabKey | null {
     return null;
   }
 }
+import { collatorFor } from "@/components/grid/displayColumns";
 import { ExtensionBoundary, useExtensionUI } from "@/lib/extensionHost";
 import EntitlementChip from "./extensions/EntitlementChip";
 import ExtensionLogo from "./extensions/ExtensionLogo";
@@ -87,7 +88,8 @@ function makeClaimToken(): string {
   bytes.forEach((b) => {
     bin += String.fromCharCode(b);
   });
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  // 24 bytes encode to 32 base64 characters without padding.
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 /**
@@ -157,7 +159,7 @@ function InstallFromFileButton({
 }
 
 export default function ExtensionsAdmin() {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
 
   const [searchParams, setSearchParams] = useSearchParams();
   const paramTab = searchParams.get("tab") as TabKey | null;
@@ -205,9 +207,9 @@ export default function ExtensionsAdmin() {
     );
     return [
       ...MODEL_TAGS.filter((tag) => union.has(tag)),
-      ...[...union].filter((tag) => !MODEL_TAGS.includes(tag)).sort(),
+      ...[...union].filter((tag) => !MODEL_TAGS.includes(tag)).sort(collatorFor(i18n.language).compare),
     ];
-  }, [catalog]);
+  }, [catalog, i18n.language]);
   const filteredItems = useMemo(() => {
     const items = catalog?.items ?? [];
     if (activeTags.length === 0) return items;

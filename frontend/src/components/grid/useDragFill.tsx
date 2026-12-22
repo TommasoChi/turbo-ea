@@ -196,7 +196,7 @@ export function useDragFill<TData = unknown>(
     const node = api.getRowNode?.(anchor.rowId);
     if (node && typeof node.rowIndex === "number") return node.rowIndex;
     // Grids without getRowId fall back to the synthetic `row:<index>` form.
-    const synthetic = anchor.rowId.startsWith("row:") ? Number(anchor.rowId.slice(4)) : NaN;
+    const synthetic = anchor.rowId.startsWith("row:") ? Number(anchor.rowId.slice(4)) : Number.NaN;
     return Number.isInteger(synthetic) ? synthetic : -1;
   }, []);
 

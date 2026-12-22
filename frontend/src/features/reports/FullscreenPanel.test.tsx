@@ -26,6 +26,16 @@ describe("FullscreenPanel", () => {
     view.unmount();
     expect(onContainerChange).toHaveBeenLastCalledWith(null);
   });
+  it("keeps the report usable when fullscreen is denied", async () => {
+    const user = userEvent.setup();
+    render(<FullscreenPanel label="Fullscreen"><div>chart</div></FullscreenPanel>);
+    const panel = screen.getByTestId("fullscreen-panel");
+    panel.requestFullscreen = vi.fn().mockRejectedValue(new Error("denied"));
+    await user.click(screen.getByRole("button", { name: "Fullscreen" }));
+    expect(panel.requestFullscreen).toHaveBeenCalledOnce();
+    expect(screen.getByText("chart")).toBeVisible();
+  });
+
   it("calls requestFullscreen on click when not fullscreen", async () => {
     const user = userEvent.setup();
     const requestFullscreen = vi.fn();

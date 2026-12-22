@@ -601,13 +601,14 @@ describe("TurboLensDuplicates — modernization", () => {
   });
 
   it("orders the type chips alphabetically and marks the active one", async () => {
+    withMetamodel(CARD_TYPES.map(type => type.key === "ITComponent" ? { ...type, label: "Áccess" } : type));
     mockApi.on("get", CLUSTERS_URL, []);
     mockApi.on("get", MODS_URL, [MODS[1], MODS[0]]);
     const { user } = renderTab();
 
     await openModernization(user, 2);
     const chips = () =>
-      ["All (2)", "Application (1)", "IT Component (1)"].map((name) =>
+      ["All (2)", "Application (1)", "Áccess (1)"].map((name) =>
         screen.getByRole("button", { name }),
       );
     expect(
@@ -615,7 +616,7 @@ describe("TurboLensDuplicates — modernization", () => {
         .getAllByRole("button")
         .map((b) => b.textContent)
         .filter((t) => /\(\d+\)$/.test(t ?? "")),
-    ).toEqual(["All (2)", "Application (1)", "IT Component (1)"]);
+    ).toEqual(["All (2)", "Áccess (1)", "Application (1)"]);
 
     let [all, app, itc] = chips();
     expect(all).toHaveClass("MuiChip-filled", "MuiChip-colorPrimary");
@@ -703,6 +704,7 @@ describe("TurboLensDuplicates — modernization", () => {
 
 describe("TurboLensDuplicates — more cluster cases", () => {
   it("orders the type filter alphabetically, whatever the load order", async () => {
+    withMetamodel(CARD_TYPES.map(type => type.key === "ITComponent" ? { ...type, label: "Áccess" } : type));
     mockApi.on("get", CLUSTERS_URL, [DB, CRM]);
     mockApi.on("get", MODS_URL, []);
     const { user } = renderTab();
@@ -711,8 +713,8 @@ describe("TurboLensDuplicates — more cluster cases", () => {
     await user.click(screen.getAllByRole("combobox")[1]);
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "All",
+      "Áccess",
       "Application",
-      "IT Component",
     ]);
   });
 

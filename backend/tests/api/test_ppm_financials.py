@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from decimal import Decimal
 from uuid import uuid4
 
@@ -677,4 +678,4 @@ async def test_invalid_historical_amount_reports_conflict(client, db, ppm_env, r
     response = await client.get(f"{BASE}/initiatives/{initiative_id}/financials", headers=headers)
     assert response.status_code == 409
     assert "non-finite" in response.json()["detail"].lower()
-    assert getattr(row, field) != getattr(row, field)
+    assert math.isnan(getattr(row, field))

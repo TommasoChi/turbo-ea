@@ -8,11 +8,13 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 const fake = vi.hoisted(() => ({
+  initialize: vi.fn(),
   click: null as null | ((e: { element?: { id: string } }) => void),
 }));
 
 vi.mock("bpmn-js/lib/NavigatedViewer", () => ({
   default: class FakeNavigatedViewer {
+    constructor() { fake.initialize(); }
     async importXML() {}
     get(name: string) {
       if (name === "canvas") return { zoom: () => {} };
@@ -75,6 +77,18 @@ beforeEach(() => {
 });
 
 describe("BpmnViewer element clicks", () => {
+  it("reports initialization failure before XML import", async () => {
+    const failure = new Error("Cannot initialize");
+    fake.initialize.mockImplementationOnce(() => { throw failure; });
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render(<MemoryRouter><BpmnViewer bpmnXml="<definitions/>" /></MemoryRouter>);
+      await waitFor(() => expect(report).toHaveBeenCalledWith("BpmnViewer initialization failed:", failure));
+    } finally {
+      report.mockRestore();
+    }
+  });
+
   it("opens the popover for a step, with what it inherits", async () => {
     const onElementClick = await renderViewer();
     clickOn("Task_1");

@@ -319,14 +319,17 @@ describe("CatalogueBrowser — filters", () => {
   });
 
   it("filters by industry from the dropdown and clears it again", async () => {
-    const { user } = renderBrowser();
+    const { user } = renderBrowser({ data: [
+      ...NODES,
+      node({ id: "BC-4", name: "Energy", level: 1, industry: "Énergie" }),
+    ] });
     const trigger = screen.getByRole("button", { name: new RegExp(`${t("industryTriggerLabel")}.*${t("industryValueAll")}`) });
     await user.click(trigger);
 
     const menu = await screen.findByRole("menu");
     const rows = within(menu).getAllByRole("menuitem").map((m) => m.textContent);
     // Cross-Industry is pinned to the top; the rest is alphabetical and split per ";".
-    expect(rows).toEqual(["Cross-Industry", "Automotive", "Manufacturing", "Retail"]);
+    expect(rows).toEqual(["Cross-Industry", "Automotive", "Énergie", "Manufacturing", "Retail"]);
 
     // Picking an industry keeps the menu open (it is modal, so the tree behind
     // it is aria-hidden); close it before reading the tree.

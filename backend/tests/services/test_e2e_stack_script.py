@@ -117,7 +117,9 @@ def test_two_branches_get_different_projects_and_ports(tmp_path: Path):
 
 
 def test_the_same_checkout_and_branch_always_get_the_same_stack(tmp_path: Path):
-    assert _info(tmp_path, "feat/x") == _info(tmp_path, "feat/x")
+    first = _info(tmp_path, "feat/x")
+    assert first[1] == "feat/x"
+    assert _info(tmp_path, "feat/x", COMPOSE_PROJECT_NAME="another-project") == first
 
 
 def test_two_clones_on_the_same_branch_get_different_stacks(tmp_path: Path):

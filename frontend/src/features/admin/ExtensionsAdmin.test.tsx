@@ -1666,7 +1666,7 @@ describe("ExtensionsAdmin", () => {
             ...STORE_ITEM,
             key: "a-ext",
             name: "Alpha Ext",
-            tags: ["commercial", "integration", "jira"],
+            tags: ["commercial", "integration", "jira", "énergie"],
           },
           {
             ...STORE_ITEM,
@@ -1690,6 +1690,8 @@ describe("ExtensionsAdmin", () => {
     expect(screen.getAllByText("free")).toHaveLength(1);
     expect(screen.getAllByText("commercial")).toHaveLength(1);
     expect(screen.getAllByText("integration")).toHaveLength(1);
+    expect(screen.getAllByText(/^(free|commercial|énergie|integration|jira|value-creation)$/).map(tag => tag.textContent))
+      .toEqual(["free", "commercial", "énergie", "integration", "jira", "value-creation"]);
 
     // one pill narrows the grid
     await userEvent.click(screen.getByText("integration"));

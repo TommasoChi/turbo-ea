@@ -582,8 +582,6 @@ def build_llm_prompt(
 # What a reasoning model writes before its answer when the server does not
 # keep the two apart (LM Studio, Ollama's OpenAI endpoint).
 _THINK_BLOCK = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
-_FENCED_BLOCK = re.compile(r"```(?:json)?\s*([\s\S]*?)```")
-_OUTERMOST_OBJECT = re.compile(r"\{[\s\S]*\}")
 
 
 def _parse_llm_content(content: Any) -> dict[str, Any]:
@@ -600,10 +598,12 @@ def _parse_llm_content(content: Any) -> dict[str, Any]:
         return {}
     text = _THINK_BLOCK.sub("", content)
     candidates = [text]
-    for pattern in (_FENCED_BLOCK, _OUTERMOST_OBJECT):
-        match = pattern.search(text)
-        if match:
-            candidates.append(match.group(match.lastindex or 0))
+    fenced, closing, _ = text.partition("```")[2].partition("```")
+    if closing:
+        candidates.append(fenced.removeprefix("json").lstrip())
+    start, end = text.find("{"), text.rfind("}")
+    if 0 <= start < end:
+        candidates.append(text[start : end + 1])
     for candidate in candidates:
         try:
             result = json.loads(candidate)

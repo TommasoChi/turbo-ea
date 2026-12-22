@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { fetchCardsByIdsDetailed } from "@/api/cardsByIds";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { compareStrings } from "@/lib/compareStrings";
 
 /** What a picked card id resolves to for the reader. */
 export type CardNameEntry =
@@ -22,7 +23,7 @@ export type CardNameEntry =
 export function useCardNames(ids: string[]): Map<string, CardNameEntry> {
   const cache = useRef(new Map<string, CardNameEntry>());
   const [version, setVersion] = useState(0);
-  const key = [...new Set(ids)].sort().join(",");
+  const key = [...new Set(ids)].sort(compareStrings).join(",");
 
   useAbortableEffect(
     async ({ signal, isCurrent }) => {

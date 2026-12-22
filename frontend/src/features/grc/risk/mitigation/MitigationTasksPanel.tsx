@@ -169,7 +169,7 @@ export default function MitigationTasksPanel({
   }, [riskId, onSummaryChange, showError]);
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   // Create, edit, complete and skip let a failed write reach their dialog,

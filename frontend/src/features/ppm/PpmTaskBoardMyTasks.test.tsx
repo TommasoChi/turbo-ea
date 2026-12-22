@@ -8,12 +8,12 @@ import type { PpmTask, User } from "@/types";
 
 import PpmTaskBoard from "./PpmTaskBoard";
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
 vi.mock("@/api/client", () => ({
   api: {
     get,
-    post: vi.fn().mockResolvedValue({}),
+    post,
     patch: vi.fn().mockResolvedValue({}),
     delete: vi.fn().mockResolvedValue({}),
   },
@@ -76,6 +76,49 @@ describe("PpmTaskBoard — My tasks shortcut", () => {
     get.mockImplementation((path: string) =>
       Promise.resolve(path.endsWith("/tasks") ? TASKS : []),
     );
+  });
+
+  it.each(["", " today"])("retries a rejected quick-add draft only on Enter (edit: %j)", async (edit) => {
+    const user = userEvent.setup();
+    post.mockRejectedValueOnce(new Error("offline"));
+    renderBoard();
+    await user.click((await screen.findAllByRole("button", { name: /Quick Add/ }))[0]);
+    const title = screen.getByPlaceholderText("Title");
+    await user.type(title, "Review tasks{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to save");
+    expect(title).toHaveValue("Review tasks");
+    if (edit) await user.type(title, edit);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(post).toHaveBeenCalledOnce();
+    expect(title).toHaveValue(`Review tasks${edit}`);
+    await user.click(title);
+    await user.keyboard("{Enter}");
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenLastCalledWith("/ppm/initiatives/i1/tasks", {
+      title: `Review tasks${edit}`,
+      status: "todo",
+    });
+    expect(title).not.toBeInTheDocument();
+  });
+
+  it("saves a fresh quick-add draft on blur", async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await user.click((await screen.findAllByRole("button", { name: /Quick Add/ }))[0]);
+    const title = screen.getByPlaceholderText("Title");
+    await user.type(title, "Review tasks");
+    await user.tab();
+    expect(post).toHaveBeenCalledOnce();
+    expect(title).not.toBeInTheDocument();
+  });
+
+  it("reports a failed board load", async () => {
+    get.mockImplementation((path: string) =>
+      path.endsWith("/tasks") ? Promise.reject(new Error("offline")) : Promise.resolve([]),
+    );
+    renderBoard();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
   });
 
   it("shows every task until the shortcut is on, then only the viewer's", async () => {

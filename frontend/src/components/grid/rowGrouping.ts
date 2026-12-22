@@ -456,7 +456,7 @@ export function normalizeTreeLevel(value: unknown): number | null {
       ? value
       : typeof value === "string" && /^\d+$/.test(value.trim())
         ? Number(value.trim())
-        : NaN;
+        : Number.NaN;
   return Number.isInteger(n) && n >= 1 ? n : null;
 }
 

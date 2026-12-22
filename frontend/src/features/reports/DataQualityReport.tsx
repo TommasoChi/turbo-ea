@@ -46,7 +46,6 @@ import {
   type DataQualityBand,
 } from "@/lib/dataQualityBands";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import { api } from "@/api/client";
 import { EOL_COVERAGE_COLORS, RAG_COLORS, STATUS_CHIP_COLORS, brand } from "@/theme";
 import { EOL_COVERAGE_BUCKETS, type EolCoverageBucket } from "@/lib/eol";
 
@@ -189,7 +188,7 @@ export default function DataQualityReport() {
   const subtypeLabel = useCardSubtypeLabel();
   const saved = useSavedReport("data-quality");
   const { chartRef, thumbnail, captureAndSave } = useThumbnailCapture(() => saved.setSaveDialogOpen(true));
-  const [data, setData] = useState<DQData | null>(null);
+  const { data, error } = useApiQuery<DQData>("/reports/data-quality");
   const [sidePanelCardId, setSidePanelCardId] = useState<string | null>(null);
   const [view, setView] = useState<"chart" | "table">("chart");
   // Which slice the side panel is showing; null keeps `useApiQuery` idle.
@@ -222,10 +221,6 @@ export default function DataQualityReport() {
     saved.resetAll();
     setView("chart");
   }, [saved]);
-
-  useEffect(() => {
-    api.get<DQData>("/reports/data-quality").then(setData);
-  }, []);
 
   // Same handoff the portfolio drawer makes: the aggregate panel steps aside
   // for the single-card panel rather than stacking two drawers.
@@ -341,7 +336,8 @@ export default function DataQualityReport() {
     [openEol],
   );
 
-  if (data === null)
+  if (error) return <Alert severity="error">{t("common:errors.generic")}</Alert>;
+  if (!data)
     return <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}><CircularProgress /></Box>;
 
   const lifecyclePct = data.total_items > 0 ? ((data.with_lifecycle / data.total_items) * 100).toFixed(0) : "0";

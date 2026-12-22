@@ -306,12 +306,12 @@ export default function SecurityLogAdmin() {
   );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const refetchActions = actionsQuery.refetch;
   const refresh = useCallback(() => {
-    load();
+    void load();
     refetchActions();
   }, [load, refetchActions]);
 
@@ -335,7 +335,7 @@ export default function SecurityLogAdmin() {
       a.remove();
       URL.revokeObjectURL(url);
       // The export itself is an audit entry — show it.
-      load();
+      void load();
     } catch (e) {
       const detail = e instanceof Error ? e.message : String(e);
       setError(`${t("securityLog.exportFailed")} ${detail}`.trim());

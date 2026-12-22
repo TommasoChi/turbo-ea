@@ -265,7 +265,7 @@ function QueryChart({ widget, config }: ChartProps) {
       } else {
         url = drillUrl(result?.dimension, key, query);
       }
-      if (url) navigate(url);
+      if (url) void navigate(url);
     },
     [drillable, isSankey, query, sides, dimension, dimension2, result?.dimension, navigate],
   );
@@ -451,7 +451,7 @@ function BubbleChart({ widget, config }: ChartProps) {
       const card = (params.data as { card?: unknown } | undefined)?.card;
       if (typeof card !== "string") return;
       const url = drillUrl("card", card, query);
-      if (url) navigate(url);
+      if (url) void navigate(url);
     },
     [drillable, query, navigate],
   );
@@ -557,7 +557,7 @@ function MapChart({ widget, config }: ChartProps) {
       const card = (params.data as { card?: unknown } | undefined)?.card;
       if (typeof card !== "string") return;
       const url = drillUrl("card", card, query);
-      if (url) navigate(url);
+      if (url) void navigate(url);
     },
     [drillable, query, navigate],
   );

@@ -41,6 +41,12 @@ beforeEach(() => {
 });
 
 describe("PrinciplesPanel", () => {
+  it("distinguishes a failed request from an empty list", async () => {
+    mockApi.fail("get", PATH);
+    render(<PrinciplesPanel />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+  });
+
   it("lists the active principles in sort order with their number and reference", async () => {
     mockApi.on("get", PATH, PRINCIPLES);
     render(<PrinciplesPanel />);

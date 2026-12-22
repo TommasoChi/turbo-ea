@@ -423,13 +423,17 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
       setWbsList(w);
       setTasks(t);
       setDependencies(d);
+      return true;
+    } catch {
+      showSnack(t("common:errors.generic"));
+      return false;
     } finally {
       setLoading(false);
     }
-  }, [initiativeId]);
+  }, [initiativeId, showSnack, t]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   /** Restore the saved viewport-centre date once on mount per initiative,
@@ -551,31 +555,38 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
   const handleDateChange: OnDateChange = useCallback(
     async (task) => {
       if (!("start" in task)) return;
-      const t = task as Task;
-      const id = t.id;
-      const newStart = toIsoDate(t.start);
-      const newEnd = toIsoDate(t.end);
+      const dated = task as Task;
+      const id = dated.id;
+      const newStart = toIsoDate(dated.start);
+      const newEnd = toIsoDate(dated.end);
 
       // Optimistic local update — prevents the bar from jumping back to old dates
-      if (id.startsWith("wbs-")) {
-        const realId = id.slice(4);
-        setWbsList((prev) =>
-          prev.map((w) =>
-            w.id === realId ? { ...w, start_date: newStart, end_date: newEnd } : w,
-          ),
-        );
-        api.patch(`/ppm/wbs/${realId}`, { start_date: newStart, end_date: newEnd }).then(loadData);
-      } else if (id.startsWith("task-")) {
-        const realId = id.slice(5);
-        setTasks((prev) =>
-          prev.map((tk) =>
-            tk.id === realId ? { ...tk, start_date: newStart, due_date: newEnd } : tk,
-          ),
-        );
-        api.patch(`/ppm/tasks/${realId}`, { start_date: newStart, due_date: newEnd }).then(loadData);
+      try {
+        if (id.startsWith("wbs-")) {
+          const realId = id.slice(4);
+          setWbsList((prev) =>
+            prev.map((w) =>
+              w.id === realId ? { ...w, start_date: newStart, end_date: newEnd } : w,
+            ),
+          );
+          await api.patch(`/ppm/wbs/${realId}`, { start_date: newStart, end_date: newEnd });
+        } else if (id.startsWith("task-")) {
+          const realId = id.slice(5);
+          setTasks((prev) =>
+            prev.map((tk) =>
+              tk.id === realId ? { ...tk, start_date: newStart, due_date: newEnd } : tk,
+            ),
+          );
+          await api.patch(`/ppm/tasks/${realId}`, { start_date: newStart, due_date: newEnd });
+        } else {
+          return;
+        }
+      } catch {
+        showSnack(t("ganttMoveFailed"));
       }
+      await loadData();
     },
-    [loadData],
+    [loadData, showSnack, t],
   );
 
   const handleProgressChange: OnProgressChange = useCallback(
@@ -661,7 +672,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
           succ_kind: succ.kind,
           succ_id: succ.id,
         });
-        await loadData();
+        if (!(await loadData())) return;
         // Always offer to snap the successor's start to the day AFTER the
         // predecessor's end — that's the natural FS reading (pred finishes
         // day X, succ starts day X+1). When the dates already align the
@@ -872,7 +883,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
   const [completionEditId, setCompletionEditId] = useState("");
   const [completionEditValue, setCompletionEditValue] = useState(0);
 
-  const handleCompletionSave = useCallback(
+  const saveCompletion = useCallback(
     async (val: number) => {
       const id = completionEditId;
       if (id.startsWith("wbs-")) {
@@ -892,6 +903,9 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
     [completionEditId, loadData, rowMeta, tasks],
   );
 
+  const handleCompletionSave = (value: number) => {
+    saveCompletion(value).catch(() => showSnack(t("saveFailed")));
+  };
 
   /** Custom title column: name is clickable (opens edit dialog), plus
    *  expander arrow for WBS parents. Avoids the library's broken onClick. */
@@ -1618,8 +1632,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
       if (!window.confirm(t("confirmDeleteDependency"))) return;
       try {
         await api.delete(`/ppm/dependencies/${depId}`);
-        await loadData();
-        showSnack(t("dependencyDeleted"));
+        if (await loadData()) showSnack(t("dependencyDeleted"));
       } catch {
         showSnack(t("dependencyDeleteFailed"));
       }
@@ -2043,7 +2056,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
           onSaved={() => {
             setWbsDialogOpen(false);
             setMilestoneDefault(false);
-            loadData();
+            void loadData();
           }}
         />
       )}
@@ -2095,7 +2108,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
             setTaskDialogOpen(false);
             setEditingTask(undefined);
             setPreselectedWbsId("");
-            loadData();
+            void loadData();
           }}
         />
       )}

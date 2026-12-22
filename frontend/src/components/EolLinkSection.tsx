@@ -810,7 +810,7 @@ export default function EolLinkSection({
     // A different product/cycle: the previous one's details must not sit under
     // the new header while its own fetch is in flight. (Refresh keeps them.)
     setCycleData(null);
-    fetchCycleData();
+    void fetchCycleData();
   }, [fetchCycleData]);
 
   if (!typeKeyTracksEol(card.type, types)) return null;

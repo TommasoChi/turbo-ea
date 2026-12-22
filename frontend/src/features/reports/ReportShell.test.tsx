@@ -446,6 +446,19 @@ describe("ReportShell", () => {
       expect(screen.getByText("Export to PowerPoint (.pptx)")).toBeInTheDocument();
     });
 
+    it("reports a denied clipboard write", async () => {
+      const user = userEvent.setup();
+      const write = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+      try {
+        renderShell({ chartRef: chartRef(), hasTableToggle: false });
+        await openMenu(user);
+        await user.click(screen.getByText("Copy link"));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+      } finally {
+        write.mockRestore();
+      }
+    });
+
     it("shows progress and refuses a second click while an export runs", async () => {
       let finish: () => void = () => {};
       exportMocks.pptx.mockImplementation(() => new Promise<void>((r) => (finish = r)));

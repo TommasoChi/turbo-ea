@@ -52,7 +52,7 @@ function channels(hex: string): [number, number, number] {
           .map((d) => d + d)
           .join("")
       : hex.slice(1, 7);
-  return [0, 2, 4].map((i) => parseInt(digits.slice(i, i + 2), 16)) as [number, number, number];
+  return [0, 2, 4].map((i) => Number.parseInt(digits.slice(i, i + 2), 16)) as [number, number, number];
 }
 
 /** The colour `ratio` (0 → `from`, 1 → `to`) of the way between two hex colours, as `#rrggbb`. */

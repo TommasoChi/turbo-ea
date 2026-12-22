@@ -70,7 +70,7 @@ export function makeSectionConfigReader(
     const direct = sc?.[key];
     if (direct) return direct;
     if (key.startsWith("custom:")) {
-      const label = customSections[parseInt(key.split(":")[1], 10)]?.section;
+      const label = customSections[Number.parseInt(key.split(":")[1], 10)]?.section;
       if (label) return sc?.[label];
     }
     return undefined;

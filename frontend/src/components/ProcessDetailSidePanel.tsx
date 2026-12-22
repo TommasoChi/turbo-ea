@@ -191,7 +191,7 @@ export default function ProcessDetailSidePanel({ processId, open, onClose }: Pro
   // opens that card, a path starting with "/" (e.g. "/cards/x?tab=1" from
   // DrawerFlow's openFlowTab) navigates there directly.
   const onNavigate = (idOrPath: string) => {
-    navigate(idOrPath.startsWith("/") ? idOrPath : `/cards/${idOrPath}`);
+    void navigate(idOrPath.startsWith("/") ? idOrPath : `/cards/${idOrPath}`);
   };
   // No Process House grid exists in a side panel to drill INTO, so both
   // "switch to this sub-process" and "drill down" just re-point the panel

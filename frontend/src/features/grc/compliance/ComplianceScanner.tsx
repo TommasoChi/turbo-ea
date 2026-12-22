@@ -308,8 +308,8 @@ export default function ComplianceScanner() {
   }, []);
 
   const reloadAll = useCallback(() => {
-    loadOverview();
-    loadCompliance();
+    void loadOverview();
+    void loadCompliance();
   }, [loadOverview, loadCompliance]);
 
   useEffect(() => {
@@ -338,7 +338,7 @@ export default function ComplianceScanner() {
   // reattach the poll loop and keep showing progress.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const active = await api.get<ActiveComplianceRuns>(
           "/compliance/active-runs",
@@ -370,7 +370,7 @@ export default function ComplianceScanner() {
       );
       setInfo(t("compliance_scan_started"));
       startCompliancePoll(res.run_id);
-      loadOverview();
+      void loadOverview();
     } catch (e) {
       if (e instanceof ApiError) setError(e.message);
       else setError(String(e));
@@ -495,9 +495,9 @@ export default function ComplianceScanner() {
           setRiskSeed(null);
           // Refresh overview + compliance so the originating finding
           // flips to "Open risk R-xxxxxx" without a reload.
-          loadOverview();
-          loadCompliance();
-          navigate(`/grc/risks/${risk.id}`);
+          void loadOverview();
+          void loadCompliance();
+          void navigate(`/grc/risks/${risk.id}`);
         }}
       />
 
@@ -512,7 +512,7 @@ export default function ComplianceScanner() {
         onSaved={() => {
           // Refresh the compliance bundle so the new/edited finding lands
           // on the active regulation tab with its updated status.
-          loadCompliance();
+          void loadCompliance();
         }}
       />
     </Box>

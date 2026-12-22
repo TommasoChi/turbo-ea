@@ -190,6 +190,7 @@ const SALES = encodeURIComponent('{"relationFilters":{"Organization":["sales"]}}
 /** The board's rows and grouping options for the current test. */
 let ganttRows: unknown[] = GANTT;
 let groupOptionRows: unknown[] = [];
+let groupOptionAnswer: () => Promise<unknown[]>;
 
 /** How the filter payload answers: at once, never (until released), or with an error. */
 let filterAnswer: () => Promise<unknown> = () => Promise.resolve(FILTER_DATA);
@@ -201,6 +202,7 @@ beforeEach(() => {
   filterAnswer = () => Promise.resolve(FILTER_DATA);
   ganttRows = GANTT;
   groupOptionRows = [];
+  groupOptionAnswer = () => Promise.resolve(groupOptionRows);
   navigationTypes = [];
   metamodelTypes = TYPES;
   metamodelLoading = false;
@@ -215,7 +217,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(((path: string) => {
     if (path.startsWith("/reports/ppm/gantt")) return Promise.resolve(ganttRows);
     if (path.startsWith("/reports/ppm/dashboard")) return Promise.resolve(DASHBOARD);
-    if (path.startsWith("/reports/ppm/group-options")) return Promise.resolve(groupOptionRows);
+    if (path.startsWith("/reports/ppm/group-options")) return groupOptionAnswer();
     if (path === "/reports/ppm/filter-data") return filterAnswer();
     return Promise.resolve([]);
   }) as typeof api.get);
@@ -279,6 +281,13 @@ async function pickOrganization(option: string) {
 }
 
 describe("PpmPortfolio Filters section", () => {
+  it("keeps the portfolio visible when grouping options fail", async () => {
+    groupOptionAnswer = () => Promise.reject(new Error("offline"));
+    renderBoard();
+    expect(await screen.findByText("Alpha Rollout")).toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls.some(([p]) => p === "/reports/ppm/group-options")).toBe(true);
+  });
+
   it("offers the other card types first and the Initiative's own facets behind the more chip", async () => {
     filterAnswer = () => Promise.resolve(FILTER_DATA_SELF);
     renderBoard();
