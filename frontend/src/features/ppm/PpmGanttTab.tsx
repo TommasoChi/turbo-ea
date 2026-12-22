@@ -48,6 +48,7 @@ import TableSortLabel from "@mui/material/TableSortLabel";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api, ApiError } from "@/api/client";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { CHART_SEQUENTIAL, brand } from "@/theme/tokens";
 import PpmWbsDialog from "./PpmWbsDialog";
 import PpmTaskDialog from "./PpmTaskDialog";
@@ -413,24 +414,29 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
   // Initiative timeline range
   const timelineRange = useMemo(() => deriveRange(card), [card]);
 
+  const dataRequest = useLatestRequest();
   const loadData = useCallback(async (saveError?: string) => {
-    try {
-      const [w, t, d] = await Promise.all([
-        api.get<PpmWbs[]>(`/ppm/initiatives/${initiativeId}/wbs`),
-        api.get<PpmTask[]>(`/ppm/initiatives/${initiativeId}/tasks`),
-        api.get<PpmDependency[]>(`/ppm/initiatives/${initiativeId}/dependencies`),
-      ]);
-      setWbsList(w);
-      setTasks(t);
-      setDependencies(d);
-      return true;
-    } catch {
-      showSnack(saveError ?? t("common:errors.generic"));
-      return false;
-    } finally {
-      setLoading(false);
-    }
-  }, [initiativeId, showSnack, t]);
+    let loaded = false;
+    await dataRequest.run(async ({ signal, isCurrent }) => {
+      try {
+        const [wbs, tasks, dependencies] = await Promise.all([
+          api.get<PpmWbs[]>(`/ppm/initiatives/${initiativeId}/wbs`, { signal }),
+          api.get<PpmTask[]>(`/ppm/initiatives/${initiativeId}/tasks`, { signal }),
+          api.get<PpmDependency[]>(`/ppm/initiatives/${initiativeId}/dependencies`, { signal }),
+        ]);
+        if (!isCurrent()) return;
+        setWbsList(wbs);
+        setTasks(tasks);
+        setDependencies(dependencies);
+        loaded = true;
+      } catch {
+        if (isCurrent()) showSnack(saveError ?? t("common:errors.generic"));
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
+    });
+    return loaded;
+  }, [dataRequest, initiativeId, showSnack, t]);
 
   useEffect(() => {
     void loadData();

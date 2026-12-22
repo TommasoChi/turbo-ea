@@ -322,6 +322,40 @@ describe("PpmGanttTab", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Failed to save");
   });
 
+  it.each(["resolves", "rejects"])(
+    "ignores a superseded progress refresh that %s after the next drag succeeds",
+    async (outcome) => {
+      serve([wbs("w2", { completion: 35 })], [task("t1")]);
+      mockApi.fail("patch", "/ppm/wbs/w2");
+      const user = await renderTab();
+      let finishRefresh!: () => void;
+      mockApi.on("get", `${base}/dependencies`, () =>
+        new Promise<PpmDependency[]>((resolve, reject) => {
+          finishRefresh = () => {
+            if (outcome === "rejects") reject(new Error("Late refresh failure"));
+            else resolve([]);
+          };
+        }),
+      );
+
+      await act(async () => gantt.props!.onProgressChange({ ...row("wbs-w2"), progress: 50 }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Failed to save");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+
+      mockApi.on("patch", "/ppm/wbs/w2", {});
+      serve([wbs("w2", { completion: 80 })], [task("t1", { status: "done" })], DEPS);
+      await act(async () => gantt.props!.onProgressChange({ ...row("wbs-w2"), progress: 80 }));
+      await waitFor(() => expect(row("wbs-w2").progress).toBe(80));
+
+      await act(async () => finishRefresh());
+      expect(row("wbs-w2").progress).toBe(80);
+      expect(row("task-t1").progress).toBe(100);
+      expect(row("wbs-w2").dependencies).toHaveLength(1);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
   it("moves a task to the status a dragged fill means, and reloads either way", async () => {
     serve([], [task("t1"), task("t2", { status: "done" })]);
     mockApi.on("patch", "/ppm/tasks/t1", {});
