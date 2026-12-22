@@ -272,51 +272,72 @@ bash scripts/test.sh tests/services/test_data_quality.py
 
 ### Code quality checks
 
-| Tool | Scope | What it checks | Local | CI |
+| Tool | Scope | Agent edit | Git hook | CI |
 |---|---|---|---|---|
-| Ruff | `backend/`, `mcp-server/` | Python errors, security patterns, style, formatting | On commit | Yes |
-| mypy | `backend/app/` | Python type consistency | On push | Reported only |
-| ESLint | `frontend/` | TypeScript and React errors | On commit | Yes |
-| TypeScript | `frontend/src/`, without tests | Frontend type consistency | On commit | Yes |
-| Biome | `frontend/` | Accessibility, unused code | On commit | Yes |
-| Vulture | `backend/app/`, `mcp-server/turbo_ea_mcp/` | Unused Python code | – | Yes |
-| Knip | `frontend/` | Unused files, exports, dependencies | – | Yes |
-| CodeQL | Python, TypeScript/JavaScript, GitHub Actions | Security flaws found by following data through the code, such as injection, path traversal and cross-site scripting | – | Pull requests, `main` and weekly |
-| SonarQube Cloud | `backend/app/`, `mcp-server/`, `frontend/src/`, `Dockerfile` | Probable bugs, duplicated code, complexity, security | – | `main` only, after the merge |
+| Ruff | Backend and MCP Python | Safe fixes, format and expanded lint | Pre-commit lint and format | Lint and format required |
+| Mypy | Backend Python | Warnings on edited files, including tests | Pre-push checks `app/` | `app/` report only |
+| Biome | Frontend TypeScript and TSX | Full local rules | Pre-commit runs seven rules | Same seven rules required |
+| ESLint | Frontend TypeScript and TSX | – | Pre-commit runs `npm run lint` | Same lint required |
+| TypeScript | Frontend `src/` excluding tests | – | Pre-commit runs `tsc --noEmit` for source changes | Type check during build |
+| Vulture | Backend and MCP packages | – | – | Checks unused code at 80% confidence |
+| Knip | Frontend | – | – | Checks unused files, exports and dependencies |
+| Gitleaks | Secrets | – | Scans staged changes | Secret Scan uses the same [allowlist](.gitleaks.toml) |
+| CodeQL | Python, JavaScript/TypeScript, GitHub Actions | – | – | Pull requests, `main` and weekly |
+| SonarQube Cloud | Backend, MCP, frontend and Dockerfile | – | – | Reports on `main` after merge |
 
-The local checks need a one-time install: see [Lint checks before a commit and a push](SETUP.md#lint-checks-before-a-commit-and-a-push).
+[Install the Git hooks](SETUP.md#lint-checks-before-a-commit-and-a-push) once per clone. The [shared edit hook](scripts/quality/post-edit.cjs) gives Codex and Claude feedback after supported edits. An **Error** in the edit column tells the agent to fix the file. An **Error** at commit or in CI blocks that check. A **Warning** is advisory. A dash means the check does not run at that stage.
 
-In the tables below, **Error** stops the commit locally and fails the CI job. **Warning** is only reported. **Edit hook** marks a finding shown only when an AI agent edits the file.
+#### Python rules
 
-| Ruff rule | Meaning | Local | CI |
-|---|---|---|---|
-| `E`, `W`, `F`, `I`, `N` | Style, code errors, import order, naming | Error | Error |
-| `S101` | `assert` in product code | Error | Error |
-| `S104` | Listening on all network interfaces | Error | Error |
-| `S105`, `S106`, `S107` | Hardcoded passwords | Error | Error |
-| `S108`, `S324` | Unsafe temporary paths, weak hashes | Error | Error |
-| `S110`, `S112` | Silently ignored exceptions | Error | Error |
-| `S314`, `S608` | Unsafe XML parsing, SQL built from strings | Error | Error |
-| `S603`, `S607` | Unsafe process launches | Error | Error |
-| `B007`, `B018`, `B023` | Unused loop variable, useless expression, loop variable captured by a function | Error | Error |
-| `B008` | Function call as a default argument | Error | Error |
-| `B010`, `B017` | `setattr` with a fixed name, test expecting any exception | Error | Error |
-| `B904`, `B905` | `raise` without its cause, `zip()` without `strict` | Error | Error |
-| `RET501` | Needless `return None` | Error | Error |
-| `UP007`, `UP017`, `UP018`, `UP031`, `UP034`, `UP035`, `UP037`, `UP041`, `UP042`, `UP045`, `UP046`, `UP047` | Outdated Python syntax | Error | Error |
-| `C901` | Function too complex | Warning (edit hook, `backend/` only) | – |
-| Other `B`, `S` and `UP` rules | Not enforced yet | Warning (edit hook, `backend/` only) | – |
+Backend and MCP use the same Ruff selection in [backend/pyproject.toml](backend/pyproject.toml) and [mcp-server/pyproject.toml](mcp-server/pyproject.toml). Each project defines its own exceptions, including test files. The edit hook preserves unused imports for review. The [pre-commit hook](.pre-commit-config.yaml) applies safe fixes and formatting. If it changes a file, inspect and stage the change before retrying the commit.
 
-Tests and historical migrations are exempt from some of these rules. The enforced list and its exemptions live in [`backend/pyproject.toml`](backend/pyproject.toml) and [`mcp-server/pyproject.toml`](mcp-server/pyproject.toml).
+| Ruff rule | Meaning | Agent edit | Pre-commit | CI |
+|---|---|---|---|---|
+| `E`, `W`, `F`, `I`, `N` | Style, code errors, import order, naming | Error | Error | Error |
+| `S101` | `assert` in product code | Error | Error | Error |
+| `S104` | Listening on all network interfaces | Error | Error | Error |
+| `S105`, `S106`, `S107` | Hardcoded passwords | Error | Error | Error |
+| `S108`, `S324` | Unsafe temporary paths, weak hashes | Error | Error | Error |
+| `S110`, `S112` | Silently ignored exceptions | Error | Error | Error |
+| `S314`, `S608` | Unsafe XML parsing, SQL built from strings | Error | Error | Error |
+| `S603`, `S607` | Unsafe process launches | Error | Error | Error |
+| `B007`, `B018`, `B023` | Unused loop variable, useless expression, loop variable captured by a function | Error | Error | Error |
+| `B008` | Function call as a default argument | Error | Error | Error |
+| `B010`, `B017` | `setattr` with a fixed name, test expecting any exception | Error | Error | Error |
+| `B904`, `B905` | `raise` without its cause, `zip()` without `strict` | Error | Error | Error |
+| `RET501` | Needless `return None` | Error | Error | Error |
+| `UP007`, `UP017`, `UP018`, `UP031`, `UP034`, `UP035`, `UP037`, `UP041`, `UP042`, `UP045`, `UP046`, `UP047` | Outdated Python syntax | Error | Error | Error |
+| `PLE2502` | Invisible bidirectional controls. Use explicit escapes such as `\u202e` in Python strings, including test fixtures. | Error | Error | Error |
+| `C901` | Function too complex | Warning | – | – |
+| Remaining `B`, `S` and `UP` rules | Additional bug, security and modernization checks | Warning | – | – |
 
-| Frontend rule | Meaning | Local | CI |
-|---|---|---|---|
-| Biome: `useSemanticElements`, `noStaticElementInteractions`, `noSvgWithoutTitle`, `useKeyWithClickEvents`, `useAriaPropsSupportedByRole` | Accessibility: keyboard, roles, SVG titles | Error | Error |
-| Biome: `noUnusedImports`, `noUnusedVariables` | Unused code | Error | Error |
-| Biome: `noExplicitAny`, `useExhaustiveDependencies` | `any` types, missing hook dependencies | Error (edit hook) | – |
-| Biome: `noExcessiveCognitiveComplexity`, `noDangerouslySetInnerHtml` | Complex functions, raw HTML | Warning (edit hook) | – |
-| ESLint: recommended rules, `no-restricted-syntax`, `no-restricted-imports` | Code errors, React hooks, UTC dates, icon imports | Error | Error |
-| ESLint: `no-explicit-any`, `no-unused-vars`, `no-unused-expressions`, `prefer-const`, `prefer-rest-params`, `only-export-components`, `exhaustive-deps` | Cleanup, missing hook dependencies | Warning | Warning |
+#### Frontend rules
+
+[Biome](frontend/biome.json) lints existing files and applies safe fixes and formatting to new files. The [frontend scripts](frontend/package.json) select the seven Biome rules for commits and CI. [ESLint](frontend/eslint.config.js) uses the JavaScript, TypeScript and React Hooks recommended sets with the overrides below.
+
+| Rule | Meaning | Agent edit | Pre-commit | CI |
+|---|---|---|---|---|
+| Biome `useSemanticElements`, `noStaticElementInteractions`, `noSvgWithoutTitle`, `useKeyWithClickEvents`, `useAriaPropsSupportedByRole` | Accessibility, keyboard support, roles and SVG titles | Error | Error | Error |
+| Biome `noUnusedImports`, `noUnusedVariables` | Unused code | Error | Error | Error |
+| Biome `noExplicitAny`, `useExhaustiveDependencies` | Explicit `any` and missing hook dependencies | Error | – | – |
+| Biome `noExcessiveCognitiveComplexity`, `noDangerouslySetInnerHtml` | Complexity above 10 and raw HTML | Warning | – | – |
+| Biome `useArraySortCompare`, `noFloatingPromises` | Missing sort comparator and unhandled promises | Warning | – | – |
+| ESLint recommended errors, `no-restricted-syntax`, `no-restricted-imports` | Code and React hook errors, UTC date slicing and icon imports | – | Error | Error |
+| ESLint `@typescript-eslint/no-explicit-any`, `@typescript-eslint/no-unused-vars`, `@typescript-eslint/no-unused-expressions`, `prefer-const`, `prefer-rest-params`, `react-refresh/only-export-components`, `react-hooks/exhaustive-deps` | Type safety, unused expressions, preferences, component exports and hook dependencies | – | Warning | Warning |
+
+#### Running the checks
+
+| From the repository root | Checks |
+|---|---|
+| `make lint` | Runs `lint-backend`, `lint-mcp` and `lint-frontend` with the required lint rules. |
+| `make lint-backend` or `make lint-mcp` | Ruff lint and format checks for one Python project. |
+| `make typecheck` | Mypy on `backend/app/`, as in the pre-push hook for backend changes. |
+| `make python-check FILE=backend/app/services/license_status.py` | Expanded Ruff checks and advisory Mypy for one backend file. |
+| `make python-check FILE=mcp-server/tests/test_vulture_gate.py` | Expanded Ruff checks for one MCP file. |
+| `make lint-frontend` | ESLint and the seven required Biome rules. |
+| `make frontend-check FILE=frontend/src/lib/costValue.ts` | Full local Biome check for one file. |
+
+The single-file commands are read-only. `make python-check` fails on Ruff findings, including those the edit hook labels as warnings. Mypy warnings remain advisory. See the [Python](SETUP.md#while-editing-python) and [frontend](SETUP.md#while-editing-typescript) PowerShell examples for use without Make.
 
 #### CodeQL
 

@@ -116,6 +116,9 @@ describe("StakeholderRolePanel — required roles", () => {
     const onRolesChanged = vi.fn();
     render(<StakeholderRolePanel typeKey="Application" onError={() => {}} onRolesChanged={onRolesChanged} />);
     const required = await screen.findByRole("checkbox", { name: /^required$/i });
+    expect(screen.getByText("Required")).toHaveAttribute(
+      "title", i18n.t("admin:metamodel.stakeholderPanel.requiredHelp"),
+    );
     expect(required).not.toBeChecked();
     await userEvent.click(required);
     await waitFor(() => expect(apiMock.patch).toHaveBeenCalledWith(
@@ -1294,22 +1297,82 @@ describe("StakeholderRolePanel — required roles (#1527)", () => {
   const showArchived = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole("checkbox", { name: "Show archived" }));
 
-  it("refreshes the metamodel when a required role is re-keyed", async () => {
-    const { user, onRolesChanged } = renderPanel();
-    await screen.findByText("Sponsor");
-    await user.click(within(roleCard("Sponsor")).getByRole("button", { name: /edit/i }));
-    const key = within(roleCard("Sponsor")).getByLabelText(/^Key/);
-    await waitFor(() => expect(key).toBeEnabled());
-    await user.clear(key);
-    await user.type(key, "patron");
-    await user.click(within(roleCard("Sponsor")).getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(apiMock.patch).toHaveBeenCalledWith(
-        "/metamodel/types/Application/stakeholder-roles/sponsor",
-        expect.objectContaining({ key: "patron" }),
-      ),
+  it.each([
+    { label: "Sponsor", key: "sponsor", subscribed: true, refreshes: 1 },
+    { label: "Steward", key: "steward", subscribed: true, refreshes: 0 },
+    { label: "Sponsor", key: "sponsor", subscribed: false, refreshes: 0 },
+  ])("re-keying $label with a refresh listener ($subscribed) triggers $refreshes refreshes", async ({
+    label, key, subscribed, refreshes,
+  }) => {
+    mockRoles();
+    const user = userEvent.setup();
+    const onRolesChanged = vi.fn();
+    const onError = vi.fn();
+    render(
+      <StakeholderRolePanel typeKey="Application" onError={onError}
+        onRolesChanged={subscribed ? onRolesChanged : undefined} />,
     );
-    await waitFor(() => expect(onRolesChanged).toHaveBeenCalledTimes(1));
+    await screen.findByText(label);
+    const card = within(roleCard(label));
+    await user.click(card.getByRole("button", { name: /edit/i }));
+    const input = card.getByLabelText(/^Key/);
+    await waitFor(() => expect(input).toBeEnabled());
+    await user.clear(input);
+    await user.type(input, "patron");
+    await user.click(card.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(input).not.toBeInTheDocument());
+    expect(apiMock.patch).toHaveBeenCalledWith(
+      `/metamodel/types/Application/stakeholder-roles/${key}`,
+      expect.objectContaining({ key: "patron" }),
+    );
+    expect(onError).not.toHaveBeenCalled();
+    expect(onRolesChanged).toHaveBeenCalledTimes(refreshes);
+  });
+
+  it("restores a required role and saves a changed requirement without a refresh listener", async () => {
+    mockRoles();
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    render(<StakeholderRolePanel typeKey="Application" onError={onError} />);
+    await screen.findByText("Sponsor");
+    await showArchived(user);
+    apiMock.get.mockResolvedValueOnce(
+      REQUIRED_ROLES.map((role) => role.key === "auditor" ? { ...role, is_archived: false } : role),
+    );
+    const auditor = within(roleCard("Auditor"));
+    await user.click(auditor.getByRole("button", { name: /restore/i }));
+    const required = await auditor.findByRole("checkbox", { name: "Required" });
+    expect(required).toBeChecked();
+    await user.click(required);
+    await waitFor(() => expect(required).toBeEnabled());
+    expect(required).not.toBeChecked();
+    expect(apiMock.patch).toHaveBeenCalledWith(
+      "/metamodel/types/Application/stakeholder-roles/auditor", { is_required: false },
+    );
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("reports the server error when the drawer saves an edit after the role was deleted", async () => {
+    mockRoles();
+    const user = userEvent.setup();
+    const ref = createRef<StakeholderRolePanelHandle>();
+    const onError = vi.fn();
+    render(<StakeholderRolePanel ref={ref} typeKey="Application" onError={onError} />);
+    await screen.findByText("Sponsor");
+    const sponsor = within(roleCard("Sponsor"));
+    await user.click(sponsor.getByRole("button", { name: /edit/i }));
+    await user.type(sponsor.getByLabelText(/^Label/), " A");
+    await user.click(sponsor.getByRole("button", { name: /delete/i }));
+    await screen.findByText(/can be safely deleted/i);
+    apiMock.get.mockResolvedValueOnce(REQUIRED_ROLES.filter((role) => role.key !== "sponsor"));
+    await user.click(screen.getByRole("button", { name: /^delete role$/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(onError).not.toHaveBeenCalled();
+    apiMock.patch.mockRejectedValueOnce(new Error("Role no longer exists"));
+    await act(async () => {
+      await expect(ref.current!.savePendingForm("edit")).resolves.toBe(false);
+    });
+    expect(onError).toHaveBeenCalledWith("Role no longer exists");
   });
 
   it("refreshes the metamodel when a required role is archived, not an optional one", async () => {
