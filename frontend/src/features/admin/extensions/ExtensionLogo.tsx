@@ -33,7 +33,8 @@ interface Props {
 
 function fallbackColor(extKey: string): string {
   let hash = 0;
-  for (const char of extKey) hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  // Sonar S7767: palette assignments rely on signed 32-bit wraparound, which Math.trunc cannot reproduce.
+  for (const char of extKey) hash = (hash * 31 + char.charCodeAt(0)) | 0; // NOSONAR
   return CATEGORICAL_COLORS[Math.abs(hash) % CATEGORICAL_COLORS.length];
 }
 

@@ -1209,7 +1209,8 @@ export default function PmlFieldSettings() {
                           label={k("result")}
                           type={calc.result_type}
                           value={rule.then}
-                          onChange={(value) => updateRule({ then: value })}
+                          // Sonar S7739: the rule stores a non-callable scalar in then.
+                          onChange={(value) => updateRule({ then: value })} // NOSONAR
                         />
                         <Box>
                           <Button
@@ -1250,7 +1251,8 @@ export default function PmlFieldSettings() {
                       changeCalculation({
                         rules: [
                           ...(calc.rules ?? []),
-                          { when: { op: "eq", input: "", value: null }, then: "" },
+                          // Sonar S7739: the new rule stores an empty string in then.
+                          { when: { op: "eq", input: "", value: null }, then: "" }, // NOSONAR
                         ],
                       })
                     }

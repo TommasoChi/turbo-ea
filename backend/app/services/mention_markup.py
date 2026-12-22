@@ -195,7 +195,9 @@ def map_ids(html: str, mapping: Callable[[str, str], str | None]) -> tuple[str, 
         return f"<span{attrs}>{match.group(2)}</span>"
 
     rewritten = MENTION_SPAN_RE.sub(_sub, html)
-    return rewritten if remapped else html, remapped, unresolved
+    # S2583 misses that the _sub callback increments the nonlocal remapped count.
+    # Zero preserves the original html object. A positive count returns rewritten.
+    return rewritten if remapped else html, remapped, unresolved  # NOSONAR
 
 
 # --- spans outside the grammar ------------------------------------------------------
