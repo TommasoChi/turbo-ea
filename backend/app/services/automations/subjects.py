@@ -102,7 +102,12 @@ def _action_needs(actions: list[dict]) -> set[str]:
     if "card.eol." in json.dumps(actions, default=str):
         need.add("eol")
     for a in actions:
-        people = [a.get("assignee"), a.get("owner")]
+        recipients = a.get("recipients")
+        people = [
+            a.get("assignee"),
+            a.get("owner"),
+            *(recipients if isinstance(recipients, list) else []),
+        ]
         if any(
             isinstance(r, dict) and r.get("kind") in ("role_holder", "parent_role_holder")
             for r in people

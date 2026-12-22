@@ -115,6 +115,9 @@ class TestCallAiTakesNoSession:
             "run_extension_store_check",
             "deliver_digests(",
         ),
+        # A rule notification emails on the way out: the queue and claim
+        # transaction is committed and closed before the batch is handed over.
+        ("app/services/automations/notices.py", "_deliver_one", "gateway.send_notices("),
     ],
 )
 def test_parse_happens_outside_any_session_block(module: str, func: str, slow_call: str):
@@ -470,11 +473,15 @@ def _calls_outside_async_with(source: str, name: str) -> list[bool]:
 def test_automation_write_sends_notifications_after_its_session_closed():
     """A card update and a to-do both collect their notices (``pending``) inside
     the write session; ``_write`` hands them to ``_deliver`` only after the
-    ``async with async_session()`` block has committed and closed, and only
-    ``_deliver`` calls ``deliver_notification_batch`` (an SMTP round-trip each)."""
+    ``async with async_session()`` block has committed and closed. Only ``_deliver`` and
+    ``send_notices`` (rule notifications) call ``deliver_notification_batch`` (an SMTP
+    round-trip each), and neither does it inside a session."""
     source = _source("app/services/automations/gateway.py")
     assert _calls_outside_async_with(source, "_deliver") == [True]
-    assert _calls_outside_async_with(source, "deliver_notification_batch") == [True]
+    assert _calls_outside_async_with(source, "deliver_notification_batch") == [True, True]
+    assert "async_session" not in _function_source(
+        "app/services/automations/gateway.py", "send_notices"
+    )
     for func in ("update_card", "create_todo"):
         body = _function_source("app/services/automations/gateway.py", func)
         assert "deliver_notification_batch" not in body

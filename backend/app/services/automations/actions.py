@@ -24,7 +24,7 @@ from app.services.card_costs import DERIVED_KEY
 from app.services.card_read_scope import CardReadScope
 from app.services.cost_field_filter import strip_change_keys
 
-from . import conditions, gateway, model, settings, templating
+from . import conditions, gateway, model, notices, settings, templating
 
 
 class ActionError(Exception):
@@ -71,6 +71,8 @@ class RunContext:
     #: a person's read scope (a test run); ``None`` for the scheduler and events.
     scope: CardReadScope | None = None
     counters: dict[str, int] = field(default_factory=dict)
+    #: A scan's (and a test run's) notifications, sent once when it ends; ``None`` for an event.
+    collector: notices.Collector | None = None
     _template_ctx: dict | None = None
     _parent_holders: dict[str, list[dict[str, str]]] = field(default_factory=dict)
 
@@ -137,11 +139,24 @@ class RunContext:
             }
         return self._template_ctx
 
-    async def render(self, template: Any) -> str:
+    async def notice_context(self) -> dict:
+        """A copy of the template context in which no other card is named: a notification
+        may reach people who cannot read it."""
+        full = await self.template_context()
+        change = full["change"]
+        return {
+            **full,
+            "card": {**full["card"], "parent_id": ""},
+            "trigger": {**full["trigger"], "source_name": "", "target_name": ""},
+            "change": {"field": "parent_id"} if change.get("field") == "parent_id" else change,
+            "changes": {k: ({} if k == "parent_id" else v) for k, v in full["changes"].items()},
+        }
+
+    async def render(self, template: Any, context: dict | None = None) -> str:
         if template is None:
             return ""
         try:
-            return templating.render(str(template), await self.template_context())
+            return templating.render(str(template), context or await self.template_context())
         except ValueError as e:
             raise ActionError("template_too_long", {"max": templating.MAX_TEMPLATE_LENGTH}) from e
 
@@ -510,6 +525,50 @@ async def act_create_todo(a: dict, ctx: RunContext) -> ActionResult:
     return ActionResult("create_todo", "todos_created", params={"count": made})
 
 
+async def act_notify(a: dict, ctx: RunContext) -> ActionResult:
+    found: list[str] = []
+    for ref in a.get("recipients") or []:
+        found += await resolve_people(ctx, ref)
+    people = list(dict.fromkeys(found))
+    if not people:
+        people = await resolve_people_with_fallback(ctx, None)
+    if not people:
+        return ActionResult("notify", "nobody_to_notify")
+    context = await ctx.notice_context()
+    title = await ctx.render(a.get("title_template"), context)
+    message = await ctx.render(a.get("message_template"), context)
+    owed = [
+        notices.Notice(
+            user_id=uid,
+            card_id=ctx.card_id,
+            card_name=str(ctx.card.get("name") or ""),
+            title=title,
+            message=message,
+            summary_title=a.get("summary_title_template") or None,
+        )
+        for uid in people
+    ]
+    sent = 0
+    # A test run never sends, with a collector or without.
+    if ctx.collector is not None or ctx.dry_run:
+        if ctx.collector is not None:
+            for notice in owed:
+                ctx.collector.add(notice)
+        queued = len(owed)
+    else:
+        out = await notices.send_or_queue(ctx.rule, owed)
+        sent, queued = out.sent, out.queued
+    if sent:
+        ctx.count("notified", sent)
+    if queued:
+        ctx.count("queued", queued)
+    if sent:
+        return ActionResult("notify", "notified", params={"count": sent, "queued": queued})
+    if queued:
+        return ActionResult("notify", "notice_queued", params={"count": queued})
+    return ActionResult("notify", "nobody_to_notify")
+
+
 def _reference(value: str) -> dict[str, str]:
     return {"reference": value} if value else {}
 
@@ -604,6 +663,7 @@ EXECUTORS: dict[str, Executor] = {
     "assign_stakeholder": act_assign_stakeholder,
     "remove_stakeholder": act_remove_stakeholder,
     "create_todo": act_create_todo,
+    "notify": act_notify,
     "create_risk": act_create_risk,
     "update_risk": act_update_risk,
     "create_decision": act_create_decision,

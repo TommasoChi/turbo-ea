@@ -256,7 +256,9 @@ async def test_list_runs_hides_rows_of_unreadable_cards(db):
     no_subject = await _run(db, rule["id"])
     secret = await _run(db, rule["id"], subject_id=hidden.id, subject_type="Secret")
     scope = _hiding("Secret")
-    assert set(_ids(await repo.list_runs(db, scope=scope))) == {str(ok), str(no_subject)}
+    # a row about no card counts cards the reader may not see
+    assert _ids(await repo.list_runs(db, scope=scope)) == [str(ok)]
+    assert await repo.get_run(db, no_subject, scope=scope) is None
     everything = await repo.list_runs(db, scope=CardReadScope.everything())
     assert len(everything) == 3
     assert len(await repo.list_runs(db)) == 3
@@ -357,7 +359,7 @@ async def test_run_counts_ignore_unreadable_cards(db):
     await _run(db, rule["id"], subject_id=seen.id)
     await _run(db, rule["id"])
     await _run(db, rule["id"], subject_id=hidden.id, subject_type="Secret", state="failed")
-    assert await repo.run_counts(db, scope=_hiding("Secret")) == {"executions": 2, "failed": 0}
+    assert await repo.run_counts(db, scope=_hiding("Secret")) == {"executions": 1, "failed": 0}
     assert await repo.run_counts(db) == {"executions": 3, "failed": 1}
 
 
@@ -557,3 +559,22 @@ async def test_record_summary_run_writes_a_closed_row(db):
     assert (run["trigger_kind"], run["state"], run["error"]) == ("summary", "done", None)
     assert run["summary"] == {"code": "summary_sent", "people": 2, "cards": 5}
     assert run["batch_id"] is None and run["finished_at"] is not None
+
+
+async def _summary(db, rule_id):
+    await repo.record_summary_run(db, rule_id=rule_id, execution_id=uuid.uuid4(), people=2, cards=3)
+
+
+async def test_run_counts_ignore_summary_rows(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    await _run(db, rule["id"])
+    await _summary(db, rule["id"])
+    assert await repo.run_counts(db) == {"executions": 1, "failed": 0}
+
+
+async def test_a_restricted_reader_sees_no_summary_row(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    await _summary(db, rule["id"])
+    assert await repo.list_runs(db, scope=_hiding("Secret")) == []
+    (row,) = await repo.list_runs(db, scope=CardReadScope.everything())
+    assert row["trigger_kind"] == "summary" and row["subject_id"] is None

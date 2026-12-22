@@ -10,12 +10,15 @@ import pytest
 from sqlalchemy import select
 
 from app.models.architecture_decision import ArchitectureDecision
+from app.models.automation_rule import AutomationRule
 from app.models.card import Card
 from app.models.relation import Relation
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
+from app.services import notification_service
 from app.services.automations import actions, gateway, subjects
+from app.services.automations import settings as automation_settings
 from tests.conftest import create_card, create_relation
 from tests.services.automations.conftest import COST_FIELD
 
@@ -472,8 +475,6 @@ async def test_create_todo_refuses_an_empty_description(db, world):
 
 
 async def test_create_todo_falls_back_to_the_fallback_user(db, world):
-    from app.services.automations import settings as automation_settings
-
     await automation_settings.save({"fallback_user_id": str(world.other.id)})
     card = await create_card(db)
     action = {
@@ -573,7 +574,7 @@ async def test_stop_is_a_released_action_that_only_says_so(db, world):
     assert (await actions.execute({"kind": "stop"}, await _ctx(card))).code == "stopped"
 
 
-@pytest.mark.parametrize("kind", ["notify", "webhook", "send_survey", "remind_survey", "nope"])
+@pytest.mark.parametrize("kind", ["webhook", "send_survey", "remind_survey", "nope"])
 async def test_an_action_this_release_does_not_offer_is_refused_not_a_key_error(db, world, kind):
     card = await create_card(db)
     error = await _refusal({"kind": kind}, await _ctx(card))
@@ -773,3 +774,130 @@ async def test_the_derived_total_is_never_rendered_for_a_type_the_snapshot_does_
 async def test_the_gateway_lists_the_derived_total_as_a_cost_field_of_every_type(db, world):
     types = {t["key"]: t for t in await gateway.card_types()}
     assert types["ITComponent"]["cost_fields"] == [COST_FIELD]
+
+
+# ── notify ──────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def bell(world, monkeypatch) -> list[dict]:
+    """The notifications handed to delivery, the rule stored so its queue has a parent."""
+    sent: list[dict] = []
+
+    async def fake(recipients, **kwargs):
+        sent.extend(recipients)
+        return len(recipients)
+
+    monkeypatch.setattr(notification_service, "deliver_notification_batch", fake)
+    return sent
+
+
+@pytest.fixture
+async def stored(db, bell):
+    db.add(
+        AutomationRule(
+            id=uuid.UUID(RULE["id"]), name="Rule", subject_type="Application", definition={}
+        )
+    )
+    await db.flush()
+    return bell
+
+
+def _notify(*recipients, **params) -> dict:
+    return {
+        "kind": "notify",
+        "recipients": list(recipients),
+        "title_template": "{{card.name}} changed",
+        **params,
+    }
+
+
+OWNER = {"kind": "role_holder", "role": "owner"}
+ARCHITECT = {"kind": "role_holder", "role": "architect"}
+
+
+async def _hold(db, card, user, role="owner"):
+    db.add(Stakeholder(card_id=card.id, user_id=user.id, role=role))
+    await db.flush()
+
+
+async def test_notify_sends_then_queues_then_does_both(db, world, stored):
+    first, second = await create_card(db, name="One"), await create_card(db, name="Two")
+    ctx = await _ctx(first)
+    result = await _run(_notify(_user(world.user.id)), ctx)
+    assert (result.code, result.params) == ("notified", {"count": 1, "queued": 0})
+    assert ctx.counters == {"notified": 1}
+    assert [r["title"] for r in stored] == ["One changed"]
+    ctx = await _ctx(second)
+    result = await _run(_notify(_user(world.user.id)), ctx)
+    assert (result.code, result.params) == ("notice_queued", {"count": 1})
+    assert ctx.counters == {"queued": 1}
+    ctx = await _ctx(second)
+    result = await _run(_notify(_user(world.user.id), _user(world.other.id)), ctx)
+    assert (result.code, result.params) == ("notified", {"count": 1, "queued": 1})
+    assert ctx.counters == {"notified": 1, "queued": 1}
+
+
+async def test_notify_says_so_when_nobody_resolves(db, world, stored):
+    card = await create_card(db)
+    result = await _run(_notify(OWNER), await _ctx(card))
+    assert (result.code, result.params) == ("nobody_to_notify", {})
+    assert stored == []
+
+
+async def test_notify_falls_back_only_when_no_recipient_resolves(db, world, stored):
+    card = await create_card(db)
+    await automation_settings.save({"fallback_user_id": str(world.other.id)})
+    await _hold(db, card, world.user)
+    await _run(_notify(ARCHITECT, OWNER), await _ctx(card))
+    assert [r["user_id"] for r in stored] == [world.user.id]
+    stored.clear()
+    await _run(_notify(ARCHITECT), await _ctx(card))
+    assert [r["user_id"] for r in stored] == [world.other.id]
+
+
+async def test_notify_tells_one_person_once(db, world, stored):
+    card = await create_card(db)
+    await _hold(db, card, world.user)
+    await _hold(db, card, world.user, "architect")
+    result = await _run(_notify(OWNER, ARCHITECT, _user(world.user.id)), await _ctx(card))
+    assert result.params == {"count": 1, "queued": 0} and len(stored) == 1
+
+
+async def test_a_test_run_of_notify_queues_nothing_and_sends_nothing(db, world, stored):
+    card = await create_card(db)
+    ctx = await _ctx(card, dry_run=True)
+    result = await actions.execute(_notify(_user(world.user.id)), ctx)
+    assert (result.code, result.params) == ("notice_queued", {"count": 1})
+    assert stored == []
+
+
+async def test_a_notify_text_has_no_cost_value_and_names_no_other_card(db, world, stored):
+    parent = await create_card(db, name="Suite")
+    card = await create_card(
+        db, name="Billing", parent_id=parent.id, attributes={COST_FIELD: 987654.0}
+    )
+    changes = {
+        "parent_id": {"old": "OLDPARENT", "new": str(parent.id)},
+        "attributes": {"old": {COST_FIELD: 111222}, "new": {COST_FIELD: 987654}},
+    }
+    ctx = await _ctx(
+        card,
+        event={"data": {"source_name": "Source card", "target_name": "Target card"}},
+    )
+    ctx.subject.changes = changes
+    other_names = (
+        "{{card.parent_id}}|{{trigger.source_name}}|{{trigger.target_name}}|"
+        "{{change.old}}|{{change.new}}|{{changes.parent_id.old}}|{{changes.parent_id.new}}"
+    )
+    cost = f"{{{{card.attributes.{COST_FIELD}}}}}{{{{changes.attributes}}}}{{{{card}}}}"
+    await _run(_notify(_user(world.user.id), message_template=f"[{other_names}] {cost}"), ctx)
+    (row,) = stored
+    message = row["message"]
+    assert message.startswith("[||||||] ")
+    for secret in ("987654", "111222", "OLDPARENT", str(parent.id), "Source card", "Target card"):
+        assert secret not in message
+    # the other actions of the same run read the context unchanged
+    assert await ctx.render(other_names) == (
+        f"{parent.id}|Source card|Target card|OLDPARENT|{parent.id}|OLDPARENT|{parent.id}"
+    )

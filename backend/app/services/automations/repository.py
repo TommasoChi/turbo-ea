@@ -96,7 +96,8 @@ def _dict(row: Any) -> dict:
 
 
 def _visible_subjects(scope: CardReadScope | None) -> list[ColumnElement[bool]]:
-    """Keep rows with no subject and rows whose card the scope reads.
+    """Keep the rows whose card the scope reads. A row about no card (a summary) is for an
+    unrestricted reader only: its card count includes cards a restricted one may not see.
 
     A card that was deleted answers by the type the run recorded, the way event feeds do.
     """
@@ -112,7 +113,6 @@ def _visible_subjects(scope: CardReadScope | None) -> list[ColumnElement[bool]]:
     exists_card = exists().where(card.id == AutomationRun.subject_id)
     return [
         or_(
-            AutomationRun.subject_id.is_(None),
             AutomationRun.subject_id.in_(select(card.id).where(card_ok)),
             # A NULL recorded type would pass ref_clause (it means "names no card"): fail closed.
             and_(not_(exists_card), AutomationRun.subject_type.is_not(None), deleted_ok),
@@ -339,7 +339,8 @@ async def get_run(
 async def run_counts(
     db: AsyncSession, *, days: int = 30, scope: CardReadScope | None = None
 ) -> dict[str, int]:
-    """Executions of the last ``days`` days; a failed one has at least one failed row."""
+    """Executions of the last ``days`` days; a failed one has at least one failed row. A
+    summary row records a delivery, not an execution."""
     cutoff = datetime.now(UTC) - timedelta(days=days)
     row = (
         await db.execute(
@@ -348,7 +349,11 @@ async def run_counts(
                 func.count(distinct(AutomationRun.execution_id)).filter(
                     AutomationRun.state == "failed"
                 ),
-            ).where(AutomationRun.started_at > cutoff, *_visible_subjects(scope))
+            ).where(
+                AutomationRun.started_at > cutoff,
+                AutomationRun.trigger_kind != "summary",
+                *_visible_subjects(scope),
+            )
         )
     ).one()
     return {"executions": row[0], "failed": row[1]}

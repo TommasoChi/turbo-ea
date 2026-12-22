@@ -490,12 +490,12 @@ class TestValidate:
         assert [o["key"] for o in source["options"]] == ["api", "manual", "custom"]
 
     def test_unreleased_action_is_refused(self):
-        notify = {"kind": "notify", "recipients": [{"kind": "actor"}], "title_template": "x"}
-        (problem,) = model.validate_rule(rule(actions=[notify]), MM, **AV)
+        survey = {"kind": "send_survey"}
+        (problem,) = model.validate_rule(rule(actions=[survey]), MM, **AV)
         assert (problem.code, problem.path, problem.params) == (
             "not_available",
             "actions[0].kind",
-            {"kind": "notify"},
+            {"kind": "send_survey"},
         )
         # refused before any deeper check of that action
         assert one_action({"kind": "inherit_lifecycle"}) == [("not_available", "actions[0].kind")]
@@ -512,7 +512,7 @@ class TestValidate:
         ]
         # outside the release altogether stays not_available, whatever the caller offers
         assert one_action(
-            {"kind": "notify"}, available_actions=model.RELEASED_ACTIONS | {"notify"}
+            {"kind": "webhook"}, available_actions=model.RELEASED_ACTIONS | {"webhook"}
         ) == [("not_available", "actions[0].kind")]
 
     def test_maintain_trigger_is_refused_in_this_release(self):
@@ -564,6 +564,7 @@ class TestValidate:
             "assign_stakeholder",
             "remove_stakeholder",
             "create_todo",
+            "notify",
             "create_risk",
             "update_risk",
             "create_decision",
@@ -1292,3 +1293,64 @@ class TestSizeBounds:
         assert ("template_too_long", "trigger.cron", {"max": 4000}) in self.codes(
             self.rule(trigger=trigger)
         )
+
+
+NOTIFY = {"kind": "notify", "recipients": [{"kind": "actor"}], "title_template": "{{card.name}}"}
+
+
+class TestNotify:
+    def test_a_valid_notify(self):
+        action = {
+            **NOTIFY,
+            "recipients": [{"kind": "actor"}, {"kind": "role_holder", "role": "owner"}],
+            "message_template": "m {{card.name}}",
+            "summary_title_template": "{{ rule.name }}: {{count}} {{cards}}",
+        }
+        assert one_action(action) == []
+
+    def test_recipients_are_required_and_each_is_a_person(self):
+        assert one_action({**NOTIFY, "recipients": []}) == [
+            ("action_param_required", "actions[0].recipients")
+        ]
+        assert one_action({**NOTIFY, "recipients": {"kind": "actor"}}) == [
+            ("person_ref_invalid", "actions[0].recipients")
+        ]
+        people = [{"kind": "user"}, {"kind": "role_holder", "role": "nope"}]
+        assert one_action({**NOTIFY, "recipients": people}) == [
+            ("person_ref_user_required", "actions[0].recipients[0].user_id"),
+            ("role_unknown", "actions[0].recipients[1].role"),
+        ]
+
+    def test_at_most_20_recipients(self):
+        actor = {"kind": "actor"}
+        assert one_action({**NOTIFY, "recipients": [actor] * 20}) == []
+        assert one_action({**NOTIFY, "recipients": [actor] * 21}) == [
+            ("too_many_recipients", "actions[0].recipients")
+        ]
+
+    def test_the_summary_title_knows_only_the_summary_placeholders(self):
+        (problem,) = model.validate_rule(
+            rule(actions=[{**NOTIFY, "summary_title_template": "{{card.name}} {{count}}"}]),
+            MM,
+            **AV,
+        )
+        assert (problem.code, problem.path, problem.params) == (
+            "placeholder_unknown",
+            "actions[0].summary_title_template",
+            {"placeholder": "card.name"},
+        )
+
+    def test_the_vocabulary_offers_notify(self):
+        vocab = model.vocabulary(MM, "Application", can_grant_roles=False)
+        (notify,) = [a for a in vocab["actions"] if a["kind"] == "notify"]
+        assert notify == {
+            "kind": "notify",
+            "category": "people",
+            "params": [
+                "recipients",
+                "title_template",
+                "message_template",
+                "summary_title_template",
+            ],
+            "required": ["recipients", "title_template"],
+        }

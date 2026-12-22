@@ -18,7 +18,7 @@ from app.models.mutation_batch import MutationBatch
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
-from app.services import rollback_service
+from app.services import notification_service, rollback_service
 from app.services.automations import actions, batching, engine, gateway, subjects
 from app.services.automations import repository as repo
 from app.services.automations.settings import AutomationSettings
@@ -236,7 +236,7 @@ async def test_run_rule_stops_at_a_stop_action(db, world):
 
 
 async def test_an_action_kind_that_is_not_released_fails_the_run(db, world):
-    rule = await _rule(db, actions_=[{"kind": "notify"}])
+    rule = await _rule(db, actions_=[{"kind": "webhook"}])
     card = await create_card(db)
     out = await engine.run_rule(
         rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
@@ -1279,3 +1279,105 @@ async def test_a_related_card_the_caller_can_read_or_no_person_reads_is_reported
     for scope in (None, _scope(unrestricted=True)):
         seen = await engine.scan(rule, trigger_kind="schedule", dry_run=True, scope=scope)
         assert seen.reports[0]["actions"][0]["code"] == "related_card_exists"
+
+
+# ── notify ──────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def bell(world, monkeypatch) -> list[dict]:
+    sent: list[dict] = []
+
+    async def fake(recipients, **kwargs):
+        sent.extend(recipients)
+        return len(recipients)
+
+    monkeypatch.setattr(notification_service, "deliver_notification_batch", fake)
+    return sent
+
+
+def _tell(*recipients) -> dict:
+    return {"kind": "notify", "recipients": list(recipients), "title_template": "{{card.name}}"}
+
+
+def _tell_ada(world) -> dict:
+    return _tell({"kind": "user", "user_id": str(world.user.id)})
+
+
+async def test_a_scan_over_three_cards_sends_one_notification(db, world, bell):
+    rule = await _rule(db, trigger="schedule", actions_=[_tell_ada(world)])
+    await _cards(db, 3)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    (notice,) = bell
+    assert notice["data"]["count"] == 3
+    assert result.counters == {"queued": 3, "notified": 1}
+    assert result.batch_ids == []
+    summary = [r for r in await _runs(db) if r.trigger_kind == "summary"]
+    assert [(str(r.execution_id), r.subject_id, r.state, r.summary) for r in summary] == [
+        (result.execution_id, None, "done", {"code": "summary_sent", "people": 1, "cards": 3})
+    ]
+
+
+async def test_three_cards_one_person_counts_one_notified(db, world, bell):
+    rule = await _rule(db, trigger="schedule", actions_=[_tell_ada(world)])
+    await _cards(db, 3)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert result.counters["notified"] == 1
+
+
+async def test_a_test_run_sends_nothing(db, world, bell):
+    rule = await _rule(db, trigger="schedule", actions_=[_tell_ada(world)])
+    await _cards(db, 3)
+    result = await engine.scan(rule, trigger_kind="schedule", dry_run=True)
+    assert result.counters == {"queued": 3, "notified": 1}
+    assert bell == [] and await _runs(db) == []
+    assert await repo.last_notice_sent(db, rule["id"], world.user.id) is None
+
+
+async def test_a_failing_card_does_not_lose_the_others_notices(db, world, bell, monkeypatch):
+    rule = await _rule(db, trigger="schedule", actions_=[_tell_ada(world)])
+    await _cards(db, 3)
+    real = engine.run_rule
+    seen: list[str] = []
+
+    async def second_fails(rule, subject, **kwargs):
+        seen.append(subject.card["id"])
+        if len(seen) == 2:
+            raise RuntimeError("card exploded")
+        return await real(rule, subject, **kwargs)
+
+    monkeypatch.setattr(engine, "run_rule", second_fails)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert result.failed == 1
+    (notice,) = bell
+    assert notice["data"]["count"] == 2
+
+
+async def test_a_role_recipient_is_resolved_without_a_stakeholder_condition(db, world, bell):
+    await _rule(db, actions_=[_tell({"kind": "role_holder", "role": "owner"})])
+    card = await create_card(db, name="Billing")
+    db.add(Stakeholder(card_id=card.id, user_id=world.user.id, role="owner"))
+    await db.flush()
+    await engine.handle_event(_message("card.created", card))
+    assert [(r["user_id"], r["title"]) for r in bell] == [(world.user.id, "Billing")]
+    # an event that sends writes no summary row
+    assert [r.trigger_kind for r in await _runs(db)] == ["card.created"]
+
+
+async def test_a_rule_deleted_mid_scan_flushes_nothing(db, world, bell, monkeypatch):
+    rule = await _rule(db, trigger="schedule", actions_=[_tell_ada(world)])
+    await _cards(db, 3)
+    real = engine.run_rule
+    seen: list[str] = []
+
+    async def deleted_on_second(rule_, subject, **kwargs):
+        seen.append(subject.card["id"])
+        if len(seen) == 2:
+            await repo.delete_rule(db, rule["id"])
+            raise RuntimeError("rule gone")
+        return await real(rule_, subject, **kwargs)
+
+    monkeypatch.setattr(engine, "run_rule", deleted_on_second)
+    await engine.scan(rule, trigger_kind="schedule")
+    assert len(seen) == 2 and bell == []
+    assert await _runs(db) == []
