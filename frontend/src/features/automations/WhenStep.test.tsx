@@ -19,7 +19,7 @@ const filled = (over: Partial<AutomationRuleDraft> = {}): AutomationRuleDraft =>
   ...over,
 });
 
-function setup(draft: AutomationRuleDraft, disabled = false) {
+function setup(draft: AutomationRuleDraft, disabled = false, canManageSurveys = false) {
   const onChange = vi.fn();
   render(
     <WhenStep
@@ -29,13 +29,14 @@ function setup(draft: AutomationRuleDraft, disabled = false) {
       relations={RELATIONS}
       onChange={onChange}
       disabled={disabled}
+      canManageSurveys={canManageSurveys}
     />,
   );
   return { onChange, user: userEvent.setup() };
 }
 
 const pickType = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
-  await user.click(screen.getByRole("combobox", { name: "Card type" }));
+  await user.click(screen.getByRole("combobox", { name: "About" }));
   await user.click(screen.getByRole("option", { name }));
 };
 
@@ -153,6 +154,47 @@ describe("WhenStep", () => {
 
   it("is read-only when disabled", () => {
     setup(filled(), true);
-    expect(screen.getByRole("combobox", { name: "Card type" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("combobox", { name: "About" })).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("WhenStep: surveys", () => {
+  const work = () => filled({ conditions: { mode: "all", members: [{ field: "name", op: "is", value: "x" }] } });
+  const open = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("combobox", { name: "About" }));
+
+  it("leaves Surveys out without surveys.manage, but keeps it for a rule already about surveys", async () => {
+    const { user } = setup(filled());
+    await open(user);
+    expect(screen.queryByRole("option", { name: "Surveys" })).toBeNull();
+  });
+
+  it("shows a rule about surveys its own choice", () => {
+    setup(filled({ subject_type: "__surveys__" }));
+    expect(screen.getByRole("combobox", { name: "About" })).toHaveTextContent("Surveys");
+  });
+
+  it("asks before clearing, then sets the schedule and drops the two options", async () => {
+    const { onChange, user } = setup(work(), false, true);
+    await open(user);
+    await user.click(screen.getByRole("option", { name: "Surveys" }));
+    expect(onChange).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Change the type" }));
+    expect(onChange.mock.calls[0][0]).toMatchObject({
+      subject_type: "__surveys__",
+      trigger: { kind: "schedule", cron: expect.any(String) },
+      conditions: { members: [] },
+      options: { once_per_subject: false, reconcile: false },
+    });
+  });
+
+  it.each([
+    ["a rule that sends a survey offers no hourly schedule", [{ kind: "send_survey" }], "0 6 * * *", false],
+    ["any other rule offers the hourly schedule", [{ kind: "stop" }], "0 6 * * *", true],
+    ["a survey rule already hourly keeps showing its choice", [{ kind: "send_survey" }], "0 * * * *", true],
+  ])("%s", async (_, actions, cron, offered) => {
+    const { user } = setup(filled({ trigger: { kind: "schedule", cron }, actions }));
+    await user.click(screen.getByRole("combobox", { name: "Every" }));
+    expect(screen.getByRole("option", { name: "day" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "hour" }) !== null).toBe(offered);
   });
 });

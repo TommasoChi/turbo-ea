@@ -61,5 +61,6 @@
   "preferences.extensionUpdateAvailable": "Udvidelsesopdatering tilgængelig",
   "preferences.extensionUpdated": "Udvidelsen er opdateret",
   "preferences.extensionNotice": "Udvidelsesbesked",
-  "preferences.automationNotice": "Meddelelse om automatisering"
+  "preferences.automationNotice": "Meddelelse om automatisering",
+  "preferences.automationSurveyReminder": "Påmindelse om undersøgelse"
 }

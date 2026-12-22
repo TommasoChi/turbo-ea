@@ -29,6 +29,7 @@ Haga clic en cualquier notificación para navegar directamente a la ficha o docu
 | **Menciones en discusiones** | Alguien le menciona con **@** en un comentario sobre una decisión o SoAW que puede abrir |
 | **Solicitud de encuesta** | Se envía una encuesta que requiere su respuesta |
 | **Aviso de automatización** | Se configuró una [regla de automatización](../admin/automations.md#notificar-a-personas) para informarle sobre una ficha |
+| **Recordatorio de encuesta** | Una [regla de automatización](../admin/automations.md#recordar-a-las-personas) le recuerda las solicitudes de encuesta sin responder; el correo electrónico está activado por defecto |
 
 **Estado de aprobación cambiado** también cubre el caso automático. Una ficha
 aprobada pasa a **Rota** en cuanto alguien la edita, o cuando archivar su ficha

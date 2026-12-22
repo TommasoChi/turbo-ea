@@ -1,6 +1,6 @@
 /** The sentences of a test run and of Run now, worded from the codes and counters a job's result holds. */
 import type { TFunction } from "i18next";
-import type { AutomationActionOutcome, AutomationScanResult } from "@/types";
+import type { AutomationActionOutcome, AutomationDelivery, AutomationScanResult } from "@/types";
 import { fieldWord } from "./problemWords";
 import type { SummaryLabels } from "./summary";
 
@@ -20,6 +20,8 @@ const COUNTERS = [
   "risks_updated",
   "decisions_created",
   "notified",
+  "surveys",
+  "reminded",
 ];
 
 /** "a", "a and b", "a, b and c": the sentence's own joiners, so a translator owns the punctuation. */
@@ -37,6 +39,23 @@ export function countsSentence(t: T, result: AutomationScanResult, mode: JobMode
   );
   if (!parts.length) return t(mode === "test" ? "testRun.nothing" : "runResult.nothing");
   return t(mode === "test" ? "testRun.would" : "runResult.did", { list: join(t, parts) });
+}
+
+const DELIVERY_COUNTS: Record<string, string> = { people: "activity.people", cards: "activity.cards", surveys: "delivery.surveys" };
+/** The delivery codes a test run words in the conditional. */
+const WOULD = ["survey_sent", "reminders_sent"];
+
+/** What a scan sent at its end, or why it could not: a test run's line, a Run now's and an Activity row's. */
+export function deliveryText(t: T, { kind, state, code, params }: AutomationDelivery, mode: JobMode): string {
+  if (state === "failed") {
+    const reason = t(`failure.${code}`, { defaultValue: t("failure.unknown") });
+    return t(kind === "survey_reminder" ? "delivery.failedReminders" : "delivery.failedSurvey", { reason });
+  }
+  const counts = Object.fromEntries(
+    Object.entries(DELIVERY_COUNTS).map(([name, key]) => [name, t(key, { count: Number(params[name] ?? 0) })]),
+  );
+  const variant = mode === "test" && WOULD.includes(code) ? "_would" : "";
+  return t(`delivery.${code}${variant}`, { ...counts, defaultValue: t("outcome.unknown") });
 }
 
 const text = (params: Record<string, unknown>, key: string) => (typeof params[key] === "string" ? (params[key] as string) : "");

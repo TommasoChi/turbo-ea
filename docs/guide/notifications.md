@@ -29,6 +29,7 @@ Click any notification to navigate directly to the relevant card or document. No
 | **Mentions in discussions** | Someone mentions you with **@** in a comment on a decision or SoAW you can open |
 | **Survey request** | A survey is sent that requires your response |
 | **Automation Notice** | An [automation rule](../admin/automations.md#notifying-people) was set up to tell you about a card |
+| **Survey Reminder** | An [automation rule](../admin/automations.md#reminding-people) reminds you of survey requests you have not answered; e-mail is on by default |
 
 **Approval status changed** also covers the automatic case. An approved card
 drops to **Broken** whenever somebody edits it, or when archiving its parent

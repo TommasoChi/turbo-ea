@@ -65,5 +65,6 @@
   "preferences.extensionUpdateAvailable": "Доступно обновление расширения",
   "preferences.extensionUpdated": "Расширение обновлено",
   "preferences.extensionNotice": "Уведомление расширения",
-  "preferences.automationNotice": "Уведомление об автоматизации"
+  "preferences.automationNotice": "Уведомление об автоматизации",
+  "preferences.automationSurveyReminder": "Напоминание об опросе"
 }

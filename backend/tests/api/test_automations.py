@@ -1169,6 +1169,16 @@ async def test_a_value_nested_three_levels_is_still_accepted(client, world):
     assert (await client.get(f"{URL}/rules", headers=world.headers["admin"])).status_code == 200
 
 
+async def test_a_cron_with_non_ascii_digits_is_invalid_not_a_server_error(client, world):
+    resp = await client.post(
+        f"{URL}/rules",
+        json=rule_body(trigger={"kind": "schedule", "cron": "*/² * * * *"}, enabled=True),
+        headers=world.headers["admin"],
+    )
+    assert resp.status_code == 422, resp.text[:200]
+    assert "cron_invalid" in [p["code"] for p in resp.json()["detail"]["problems"]]
+
+
 NOT_TEXT = [
     ({"trigger": {"kind": {"x": 1}}}, "trigger_invalid", "trigger.kind"),
     ({"trigger": {"kind": "schedule", "cron": {"x": 1}}}, "cron_required", "trigger.cron"),
@@ -1834,7 +1844,7 @@ async def test_templates_are_listed_with_their_texts(client, seeded):
     resp = await client.get(f"{URL}/templates", headers=seeded["viewer_only"])
     assert resp.status_code == 200
     listed = {t["key"]: t for t in resp.json()}
-    assert len(listed) == 8
+    assert len(listed) == 10
     assert all(t["usable"] and t["problems"] == [] for t in listed.values()), listed
     eol = listed["eol-within-180-days"]
     assert (eol["category"], eol["subject_type"]) == ("lifecycle", "Application")
@@ -2035,3 +2045,247 @@ async def test_settings_refuse_a_boolean_number(client, world, name):
     body = {"fallback_user_id": None, "max_cards_per_scan": 2000, name: True}
     resp = await client.put(f"{URL}/settings", json=body, headers=world.headers["manager"])
     assert resp.status_code == 422, resp.text
+
+
+SURVEY_RULE = {
+    "trigger": {"kind": "schedule", "cron": "0 3 * * *"},
+    "actions": [
+        {
+            "kind": "send_survey",
+            "name_template": "Check {{today}}",
+            "roles": ["owner"],
+            "fields": [{"key": "notes", "action": "confirm"}],
+        }
+    ],
+}
+
+
+async def test_a_survey_rule_is_created_by_a_manager_only(client, world):
+    body = rule_body(**SURVEY_RULE, enabled=True)
+    made = await client.post("/api/v1/automations/rules", json=body, headers=world.headers["admin"])
+    assert made.status_code == 201
+    denied = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["viewer"]
+    )
+    assert denied.status_code == 403
+
+
+async def test_a_survey_rule_scheduled_more_than_once_a_day_is_refused(client, world, db):
+    trigger = {"kind": "schedule", "cron": "* * * * *"}
+    body = rule_body(**{**SURVEY_RULE, "trigger": trigger}, enabled=True)
+    refused = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["admin"]
+    )
+    assert refused.status_code == 422, refused.text
+    assert [(p["code"], p["path"]) for p in refused.json()["detail"]["problems"]] == [
+        ("survey_schedule_too_often", "trigger.cron")
+    ]
+    assert await repo.list_rules(db) == []
+
+
+async def test_a_survey_rule_asking_for_a_cost_field_cannot_be_enabled(client, world):
+    action = {**SURVEY_RULE["actions"][0], "fields": [{"key": COST_FIELD, "action": "confirm"}]}
+    body = rule_body(**{**SURVEY_RULE, "actions": [action]}, enabled=True)
+    refused = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["admin"]
+    )
+    assert refused.status_code == 422
+    assert [(p["code"], p["path"]) for p in refused.json()["detail"]["problems"]] == [
+        ("survey_field_is_cost", "actions[0].fields[0]")
+    ]
+
+
+# --- rules about surveys -------------------------------------------------------
+
+ABOUT_SURVEYS = {
+    "name": "Chase",
+    "subject_type": "__surveys__",
+    "trigger": {"kind": "schedule", "cron": "0 8 * * 1"},
+    "actions": [{"kind": "remind_survey", "title_template": "{{count}} waiting"}],
+}
+NO_SURVEYS = [("survey_permission_required", "subject_type")]
+
+
+def _problems(resp) -> list[tuple[str, str]]:
+    assert resp.status_code == 422, resp.text
+    return [(p["code"], p["path"]) for p in resp.json()["detail"]["problems"]]
+
+
+async def _restricted_survey_manager(db):
+    await create_role(
+        db,
+        key="surveyor",
+        label="S",
+        permissions={
+            "automations.view": True,
+            "automations.manage": True,
+            "inventory.view": True,
+            "surveys.manage": True,
+        },
+        is_system=False,
+    )
+    user = await create_user(db, role="surveyor", display_name="Sam")
+    await hide_secret_from(db, "surveyor")
+    return auth_headers(user)
+
+
+async def test_the_survey_vocabulary(client, world):
+    url, params = f"{URL}/vocabulary", {"type": "__surveys__"}
+    ok = await client.get(url, params=params, headers=world.headers["viewer"])
+    assert ok.status_code == 200 and ok.json()["triggers"] == ["schedule"]
+    denied = await client.get(url, params=params, headers=world.headers["nobody"])
+    assert denied.status_code == 403
+    unknown = await client.get(url, params={"type": "Nope"}, headers=world.headers["viewer"])
+    assert unknown.status_code == 404
+
+
+async def test_saving_and_switching_on_a_survey_rule(client, world, db):
+    body = rule_body(**ABOUT_SURVEYS, enabled=True)
+    for who, status in (("viewer", 403), ("manager", 422)):
+        resp = await client.post(f"{URL}/rules", json=body, headers=world.headers[who])
+        assert resp.status_code == status, resp.text
+    assert _problems(resp) == NO_SURVEYS
+    restricted = await _restricted_survey_manager(db)
+    resp = await client.post(f"{URL}/rules", json=body, headers=restricted)
+    assert _problems(resp) == [("read_scope_restricted", "")]
+
+    rule = await make_rule(client, world, **ABOUT_SURVEYS)
+    assert rule["options"] == {"once_per_subject": False, "reconcile": False}
+    url = f"{URL}/rules/{rule['id']}"
+    put = await client.put(url, json=body, headers=world.headers["manager"])
+    assert _problems(put) == NO_SURVEYS
+    on = {"enabled": True}
+    for who, status in (("viewer", 403), ("manager", 422), ("admin", 200)):
+        resp = await client.post(f"{url}/enabled", json=on, headers=world.headers[who])
+        assert resp.status_code == status, resp.text
+    off = await client.post(
+        f"{url}/enabled", json={"enabled": False}, headers=world.headers["manager"]
+    )
+    assert off.status_code == 200 and off.json()["enabled"] is False
+    logged = await db.execute(
+        select(AuditLogEntry.details).where(AuditLogEntry.action == "admin.automation.created")
+    )
+    assert [d["context"]["card_type"] for d in logged.scalars()] == ["Surveys"]
+
+
+async def test_running_a_survey_rule_needs_surveys_manage(client, world, db):
+    rule = await make_rule(client, world, **ABOUT_SURVEYS, enabled=True)
+    restricted = await _restricted_survey_manager(db)
+    draft_body = rule_body(**ABOUT_SURVEYS)
+    calls = [
+        (f"{URL}/rules/{rule['id']}/run", None),
+        (f"{URL}/rules/{rule['id']}/test-run", None),
+        (f"{URL}/rules/test-run", draft_body),
+    ]
+    for url, body in calls:
+        denied = await client.post(url, json=body, headers=world.headers["viewer"])
+        assert denied.status_code == 403
+        plain = await client.post(url, json=body, headers=world.headers["manager"])
+        assert _problems(plain) == NO_SURVEYS
+        narrow = await client.post(url, json=body, headers=restricted)
+        assert _problems(narrow) == [("read_scope_restricted", "")]
+        ok = await client.post(url, json=body, headers=world.headers["admin"])
+        assert ok.status_code == 202, ok.text
+        await scan_jobs.wait(ok.json()["job_id"])
+
+
+async def test_survey_rows_need_surveys_manage(client, world, db):
+    about = await make_rule(client, world, **ABOUT_SURVEYS)
+    cards = await make_rule(client, world, name="Cards")
+
+    async def delivery(rule, kind, code, subject_type):
+        await repo.record_delivery_run(
+            db,
+            rule_id=rule["id"],
+            execution_id=uuid.uuid4(),
+            trigger_kind=kind,
+            state="failed",
+            summary={"code": code},
+            subject_type=subject_type,
+        )
+
+    await repo.open_run(
+        db,
+        rule_id=about["id"],
+        execution_id=uuid.uuid4(),
+        subject_id=uuid.uuid4(),
+        subject_type="__surveys__",
+        subject_name="Q4 secret survey",
+        trigger_kind="schedule",
+    )
+    await delivery(about, "survey_reminder", "nobody_to_remind", "__surveys__")
+    await delivery(about, "summary", "survey_summary_sent", "__surveys__")
+    await delivery(cards, "survey", "survey_sent", None)
+
+    admin = world.headers["admin"]
+    all_rows = (await client.get(f"{URL}/runs", headers=admin)).json()
+    assert len(all_rows) == 4
+    for who in ("manager", "viewer"):
+        headers = world.headers[who]
+        listing = await client.get(f"{URL}/runs", headers=headers)
+        assert [r["trigger_kind"] for r in listing.json()] == ["survey"]
+        assert "Q4 secret survey" not in listing.text
+        for row in all_rows:
+            one = await client.get(f"{URL}/runs/{row['id']}", headers=headers)
+            assert one.status_code == (200 if row["trigger_kind"] == "survey" else 404)
+        overview = (await client.get(f"{URL}/overview", headers=headers)).json()
+        assert (overview["executions_30d"], overview["failed_30d"]) == (1, 1)
+    overview = (await client.get(f"{URL}/overview", headers=admin)).json()
+    assert (overview["executions_30d"], overview["failed_30d"]) == (4, 3)
+
+
+async def test_sending_a_survey_needs_surveys_manage(client, world):
+    actions = [*rule_body()["actions"][:1], *SURVEY_RULE["actions"]]
+    body = rule_body(**{**SURVEY_RULE, "actions": actions}, enabled=True)
+    needed = [("survey_permission_required", "actions[1].kind")]
+    manager = world.headers["manager"]
+    assert _problems(await client.post(f"{URL}/rules", json=body, headers=manager)) == needed
+    made = await client.post(f"{URL}/rules", json=body, headers=world.headers["admin"])
+    assert made.status_code == 201, made.text
+    url = f"{URL}/rules/{made.json()['id']}"
+    for path, payload in (
+        (f"{url}/enabled", {"enabled": True}),
+        (f"{url}/run", None),
+        (f"{url}/test-run", None),
+        (f"{URL}/rules/test-run", body),
+    ):
+        assert _problems(await client.post(path, json=payload, headers=manager)) == needed
+
+
+@pytest.mark.parametrize(
+    ("shape", "path"), [(SURVEY_RULE, "actions[0].kind"), (ABOUT_SURVEYS, "subject_type")]
+)
+async def test_clearing_the_holds_of_a_survey_rule_needs_surveys_manage(
+    client, world, db, shape, path
+):
+    rule = await make_rule(client, world, **shape, enabled=True)
+    card = await create_card(db, card_type="Application", name="One")
+    card_id = str(card.id)
+    await repo.record_hold(db, rule["id"], card.id, fingerprint="f", episode="e", run_id=None)
+    url = f"{URL}/rules/{rule['id']}/holds"
+    refused = await client.delete(url, headers=world.headers["manager"])
+    assert _problems(refused) == [("survey_permission_required", path)]
+    assert await repo.held_subject_ids(db, rule["id"]) == {card_id}
+    ok = await client.delete(url, headers=world.headers["admin"])
+    assert ok.status_code == 200 and ok.json() == {"cleared": 1}
+
+
+SURVEY_TEMPLATES = ["quarterly-data-refresh", "survey-reminder"]
+
+
+@pytest.mark.parametrize("key", SURVEY_TEMPLATES)
+async def test_using_a_survey_template(client, seeded, key):
+    denied = await use(client, seeded["viewer_only"], key)
+    assert denied.status_code == 403
+    made = await use(client, seeded["admin"], key)
+    assert made.status_code == 201, made.text
+    assert (made.json()["enabled"], made.json()["template_key"]) == (False, key)
+
+
+@pytest.mark.parametrize(
+    ("key", "path"),
+    [("quarterly-data-refresh", "actions[0].kind"), ("survey-reminder", "subject_type")],
+)
+async def test_a_survey_template_needs_surveys_manage(client, seeded, key, path):
+    refused = await use(client, seeded["manager"], key)
+    assert _problems(refused) == [("survey_permission_required", path)]

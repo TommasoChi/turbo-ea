@@ -226,6 +226,8 @@ function useAuditBatch() {
 export default function ActivityPage() {
   const { t } = useTranslation(["automations", "common"]);
   const { user } = useAuthContext();
+  const canAudit = hasPermission(user?.permissions, "admin.events");
+  const canSurveys = hasPermission(user?.permissions, "surveys.manage");
   const { formatDate, formatDateTime } = useDateFormat();
   const { values, set } = useRunFilters();
 
@@ -272,11 +274,12 @@ export default function ActivityPage() {
         formatDate,
         formatDateTime,
         labelsOf,
-        canAudit: hasPermission(user?.permissions, "admin.events"),
+        canAudit,
+        canSurveys,
         onDetails: setDetail,
         onAudit: openBatch,
       }),
-    [t, formatDate, formatDateTime, labelsOf, user?.permissions, openBatch],
+    [t, formatDate, formatDateTime, labelsOf, canAudit, canSurveys, openBatch],
   );
 
   return (
@@ -294,7 +297,7 @@ export default function ActivityPage() {
         filtered={!!(values.rule || values.state || values.card)}
         columns={columns}
       />
-      {detail && <RunDetailDialog run={detail} labels={labelsOf(detail)} onClose={() => setDetail(null)} />}
+      {detail && <RunDetailDialog run={detail} labels={labelsOf(detail)} canSurveys={canSurveys} onClose={() => setDetail(null)} />}
       <AuditLogBatchDrawer batch={batch} open={!!batch} onClose={() => setBatch(null)} onRolledBack={runsQuery.refetch} />
       {notice && (
         <Snackbar open autoHideDuration={6000} onClose={() => setNotice(null)}>

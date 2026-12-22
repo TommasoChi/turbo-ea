@@ -1,6 +1,6 @@
 # Automations in core — design
 
-**Shipped:** PR 1 of 4, [TommasoChi/turbo-ea#192](https://github.com/TommasoChi/turbo-ea/pull/192).
+**Shipped:** PR 1 of 5, [TommasoChi/turbo-ea#192](https://github.com/TommasoChi/turbo-ea/pull/192); PR 2 of 5, [TommasoChi/turbo-ea#201](https://github.com/TommasoChi/turbo-ea/pull/201).
 
 **Status: approved by the owner · 18 December 2026.** Builder check done twice, each time by a fresh `spec-plan-reviewer`; the findings of both rounds are applied.
 
@@ -42,7 +42,7 @@ Today it exists as a vendor extension (`automations` 1.10.0, about 10,000 lines 
 | **B** | **Several PRs, each usable on its own (chosen)** | The owner sees and accepts one piece at a time and reviews stay readable; the feature is complete only at the last PR |
 | C | Copy the extension's code into core folders almost as it is | Fast, but keeps raw SQL, the SDK context and extension references. Ruled out by the owner |
 
-The owner chose **B**, in four PRs (section "PR split"). Within B there is one construction choice, made by the agent:
+The owner chose **B**, in five PRs (section "PR split"). Within B there is one construction choice, made by the agent:
 
 - **Keep the pure logic, rewrite the edges.** Modules that only compute (`model`, `conditions`, `templating`, `cron`, `episodes`, `batching`, `inherit`, `survey_subject`, the pure parts of `notify_digest` and `survey_reminders`) are ported with their tests and only renamed where they say "extension". The two edges are rewritten: `store.py` (raw SQL) becomes ORM models and a repository module, and every call on the SDK context becomes a call on one internal module, `gateway.py`, which calls core services directly. The engine, the actions and the lifecycle pass keep their structure and call `gateway` where they called `ctx`.
 - The alternative, rewriting the engine around core services call by call, would discard about 6,500 lines of tests that describe behaviour the owner wants to keep.
@@ -56,7 +56,7 @@ The owner chose **B**, in four PRs (section "PR split"). Within B there is one c
 5. Folder layout (section "Where the code lives").
 6. Templates are *used*, not *installed*: the button reads **Use this template**.
 7. Visual and usability improvements are left to the agent's judgement, shown to the owner with screenshots before the review chain (Visual Acceptance).
-8. Four PRs, each usable; lifecycle from relations is the fourth, on its own.
+8. Five PRs, each usable; lifecycle from relations is the fifth, on its own (the third was split on 22 December 2026).
 9. At the end the project agents are updated too.
 10. A rule's definition never shows the id of a card the caller cannot read (section "Read scope"; taken while PR 1 was being built).
 11. A text a rule writes never carries the value of a cost field (section "Read scope"; taken while PR 1 was being built).
@@ -291,7 +291,7 @@ No built-in role other than Admin (wildcard) receives them, so no role migration
 
 ### Surveys
 
-- `send_survey` (schedule rules only) collects every matched card and, at the end of the scan, sends one survey about the set through the survey services: up to 500 cards, the roles to ask, the fields to review. It joins the scan's batch, so Rollback closes the survey and withdraws unanswered requests.
+- `send_survey` (schedule rules only) collects every matched card and, at the end of the scan, sends one survey about the set through the survey services: up to 500 cards, the roles to ask, the fields to review. It joins the scan's batch, so Rollback closes the survey and withdraws unanswered requests. A rule with this action needs `surveys.manage` besides `automations.manage`, and can run at most once a day (owner decisions, 2026-12-22).
 - A rule can be about **surveys** instead of a card type (schedule only): each active survey is one subject with flat fields (name, card type surveyed, days since sent, requests, answered, pending, completion, people asked). Allowed actions: remind, notify named users, webhook, stop.
 - `remind_survey` sends each person one reminder for everything they still owe across the matched surveys, with a quiet window and a per-survey cap, counted in `automations_survey_reminders`.
 - A rule never closes a survey and never applies answers. Those stay human acts in Admin → Surveys.
@@ -362,7 +362,7 @@ None of them is read at boot, so nothing is added to `/settings/bootstrap`. Ther
 
 `seed_demo_automations.py`, key `automations` in `seed_markers`, called from `_migrate_and_seed` with the other demo seeders:
 
-- Each PR seeds only rules its own actions can run, each under its own marker key, so a demo stack seeded by an earlier version gets the later rules too: PR 1 `automations` (five rules built from card, people and governance actions, among them a nested AND/OR group and a relation trigger), PR 2 `automations_templates` (the templates the demo metamodel can run), PR 3 `automations_surveys` (a weekly schedule that sends a survey), PR 4 `automations_lifecycle` (one lifecycle rule).
+- Each PR seeds only rules its own actions can run, each under its own marker key, so a demo stack seeded by an earlier version gets the later rules too: PR 1 `automations` (five rules built from card, people and governance actions, among them a nested AND/OR group and a relation trigger), PR 2 `automations_templates` (the templates the demo metamodel can run), PR 3 `automations_surveys` (a weekly schedule that sends a survey), PR 5 `automations_lifecycle` (one lifecycle rule).
 - **All paused**: a demo stack never writes cards, never e-mails and never calls out because of them, and the browser tests of other features are not disturbed by rules firing.
 - Adds a handful of example run rows on demo cards, so Activity, the KPI tiles and the card chip are not empty in the manual's screenshots.
 - The extension's **Load demo data / Remove demo data** buttons and its demo ledger are not ported: core demo data comes from `SEED_DEMO`, like every other feature.
@@ -469,7 +469,7 @@ The nav entry is `{ labelKey: "admin.automations", icon: "smart_toy", path: "/ad
 ### Manual, rule file, feature map, agents
 
 - `docs/admin/automations.md` (new page, English, then nine siblings via `/translate`), in `mkdocs.yml` next to Surveys, with screenshots registered in `scripts/screenshots/pages.ts` under the two-way contract. The page is rewritten from the extension's README, not translated from it. `docs/guide/notifications.md`, `docs/guide/card-details.md`, `docs/guide/tasks.md` and the glossary get short cross-references. The page is started in PR 1 and completed section by section in the later PRs, because every UI change must update the manual in the PR that makes it.
-- `.claude/rules/automations.md` (new, with `paths:` covering the routes, the service package, the models, the frontend feature and the tests) is created in **PR 1**, so the agents that build PR 2 to 4 and the reviewers already load it; each later PR extends it. The rows for `.claude/rules/feature-map.md` (a new feature row, its relations, its "Where to look" row) follow the same rhythm. Both are **proposed to the owner file by file, with the exact lines, and written only after a yes**.
+- `.claude/rules/automations.md` (new, with `paths:` covering the routes, the service package, the models, the frontend feature and the tests) is created in **PR 1**, so the agents that build PR 2 to 5 and the reviewers already load it; each later PR extends it. The rows for `.claude/rules/feature-map.md` (a new feature row, its relations, its "Where to look" row) follow the same rhythm. Both are **proposed to the owner file by file, with the exact lines, and written only after a yes**.
 - `.claude/agents/backend-dev.md` and `frontend-dev.md` get their row for the new rule file in PR 1 too, since the row only points at the rule file; again after the owner's yes on the exact lines.
 - `.claude/rules/extensions-backend.md` says core owns no decision attribute; the `automation` key changes that. The corrected sentence is proposed to the owner with PR 1.
 
@@ -485,8 +485,11 @@ Each PR: tests of every kind the change needs, browser specs for its pages on th
 |---|---|---|---|
 | 1 | `feat/automations-1` | Write a rule that reacts to card, relation and to-do events or to a schedule, test it, turn it on, run it, see what it did and roll it back | Tables `rules`, `runs`, `holds`; permissions; vocabulary and validator; conditions; templating; engine, intake, schedule, jobs, batches; card actions (11), stakeholder actions, to-do, risk, decision, stop; the origin `automation` and its core changes; API; Rules, editor, Activity; Settings (fallback person, scan cap) and the settings helper; nav; namespace; demo seed (paused rules built from these actions, example runs); manual page, first version; rule file, feature-map rows and agent rows proposed |
 | 2 | `feat/automations-2` | Notify people without flooding them, start from a template, see a card's automation runs on the card | `notify` and grouping (2 tables); notification type and detail view; Templates page with the templates that need nothing later, and their demo seed; card header chip; grouping-window setting; rule file and feature map extended |
-| 3 | `feat/automations-3` | Send and chase surveys from rules, call another system, move rules between instances | `send_survey`, surveys as a subject, `remind_survey` (1 table, 1 notification type); webhook helper, allowlist, secrets; workspace transfer of rules; the remaining templates except the lifecycle one; the survey demo rule; rule file and feature map extended |
-| 4 | `feat/automations-4` | Keep lifecycle dates equal to what relations say | Lifecycle from relations: `inherit`, `maintain`, `dirty` (1 table); the core lock owner (backend, frontend and MCP server); template 14 and its demo rule; manual complete; rule file and feature map complete |
+| 3 | `feat/automations-3` | Send surveys from rules and remind the people who have not answered | `send_survey`, surveys as a subject, `remind_survey` (1 table, 1 column, 1 notification type); the two survey templates and the survey demo rule; rule file and feature map extended |
+| 4 | `feat/automations-4` | Call another system, move rules between instances | webhook helper, allowlist, secrets; the webhook template; workspace transfer of rules; rule file and feature map extended |
+| 5 | `feat/automations-5` | Keep lifecycle dates equal to what relations say | Lifecycle from relations: `inherit`, `maintain`, `dirty` (1 table); the core lock owner (backend, frontend and MCP server); template 14 and its demo rule; manual complete; rule file and feature map complete |
+
+On 22 December 2026 the owner split PR 3: surveys stay in PR 3, webhooks and workspace transfer became PR 4, and lifecycle from relations moved to PR 5.
 
 The owner first agreed to three PRs, then approved a fourth for lifecycle from relations (18 December 2026): it is about a third of the backend, it has the hardest concurrency, and it changes a guarded core rule (who may lock lifecycle phases).
 
@@ -536,7 +539,7 @@ Decisions the agent took where the owner or the code left a choice. Each can be 
 30. The fire key is stored only as a hash on to-dos, risks and decisions (plan review, 18 December 2026: the plain key would give a card's id to people who cannot read the card).
 31. The Automations settings are instance-local: their keys join `INSTANCE_LOCAL_GENERAL_KEYS`, so workspace transfer never carries them.
 32. The origin chip for `automation` uses the icon `bolt`; `smart_toy` stays the menu icon and is already the MCP origin's icon.
-33. A to-do a rule creates is marked `external_source = "core:automations"`, not `"automation"` (task review, 18 December 2026): an extension's to-dos carry its key in the same column and the extension bridge lets an extension touch the to-dos that carry its key, and `automation` is a valid extension key. A value with a colon can never be one. It is the string PR 4 uses for the lifecycle owner. The origin people see stays `automation`.
+33. A to-do a rule creates is marked `external_source = "core:automations"`, not `"automation"` (task review, 18 December 2026): an extension's to-dos carry its key in the same column and the extension bridge lets an extension touch the to-dos that carry its key, and `automation` is a valid extension key. A value with a colon can never be one. It is the string PR 5 uses for the lifecycle owner. The origin people see stays `automation`.
 34. The lifecycle phase a condition reads is core's own (`current_lifecycle_phase` in `services/lifecycle.py`), not the extension's separate computation (task review, 18 December 2026): a rule sees the phase the card page shows. Two differences from the extension follow. A card whose only lifecycle date is in the future is in that phase, where the extension said it had none. A phase whose date cannot be read counts as set, so a card with only that phase is in it. Both also apply to the "entered phase" and "left phase" conditions: setting only a future date on a phase counts as entering it.
 35. The vocabulary the backend returns carries identifiers only, never display text (task review, 18 December 2026): a field is `{path, type, group, source, key?, options?}` and an option is `{key}`. The frontend finds the label: an i18n key for built-in fields, the entity-aware hooks for metamodel fields, options, subtypes, relation types and stakeholder roles.
 36. An action the release offers but the caller may not author (a stakeholder action without `automations.grant_roles`) is reported with its own code, `role_permission_required`; `not_available` means only "not in this release".
@@ -557,7 +560,7 @@ Automations is a new feature; its own rows are proposed for the map at the end o
 | 1 Cards & inventory | 17 Data Modeller | Nothing: `archive_card` uses `archive_card_set`, which already removes business-object rows |
 | 1 Cards & inventory | 12 PPM / Initiatives | Nothing: a rule that sets a PPM-mapped Initiative date is refused by the write path and the run is recorded as failed with that reason |
 | 1 Cards & inventory | 29 Notifications | Nothing in the types; a rule's card write notifies subscribers as any write does. The manual says so |
-| 1 Cards & inventory | 42 Extensions | PR 4: the lifecycle lock gains a core owner (`core:automations`); extension-contributed fields are kept because updates merge attributes |
+| 1 Cards & inventory | 42 Extensions | PR 5: the lifecycle lock gains a core owner (`core:automations`); extension-contributed fields are kept because updates merge attributes |
 | 1 Cards & inventory | 4 Relations | Nothing: `create_related_card` and `link_relation` go through `upsert_relation` and `relation_orientation` |
 | 1 Cards & inventory | 9 Global search | Nothing: no search surface changes |
 | 1 Cards & inventory | 35 Audit & history | Card events from rules carry origin `automation` and `data["automation"]` (rule id and name), stamped by the event bus; the `changes` payload shape is unchanged; History shows "Automation: <rule>" |
@@ -577,7 +580,7 @@ Automations is a new feature; its own rows are proposed for the map at the end o
 | 2 Card page | 42 Extensions | PR 2: a core chip sits beside the header slot in the same row; the slot contract is unchanged |
 | 3 Metamodel admin | 5 Stakeholders | Nothing: rules read role definitions through `roles_for_type`; a role removed from a type shows as a problem on the rule |
 | 3 Metamodel admin | 42 Extensions | Nothing |
-| 4 Relations | 1 Cards & inventory | Nothing: the relation-lifecycle sweep is unchanged; PR 4 reads relation dates only |
+| 4 Relations | 1 Cards & inventory | Nothing: the relation-lifecycle sweep is unchanged; PR 5 reads relation dates only |
 | 5 Stakeholders | 8 Data quality & flags | Nothing: the extracted assign / remove keeps the rescore |
 | 5 Stakeholders | 6 Org chart & cones | Nothing: the extracted functions keep the organization-chart read |
 | 5 Stakeholders | 33 Users & auth | A rule can give a role, hence card permissions: authoring needs `automations.grant_roles` |
@@ -636,7 +639,7 @@ Automations is a new feature; its own rows are proposed for the map at the end o
 | 36 Workspace transfer | 16 ArchiMate | Nothing |
 | 36 Workspace transfer | 18 Diagrams | Nothing |
 | 41 AI & ServiceNow | 1 Cards & inventory | Nothing: ServiceNow writes publish card events, so rules fire on them; the manual says so |
-| 41 AI & ServiceNow | 42 Extensions | PR 4: ServiceNow respects the lock whoever owns it, through `lifecycle_gate` |
+| 41 AI & ServiceNow | 42 Extensions | PR 5: ServiceNow respects the lock whoever owns it, through `lifecycle_gate` |
 | 42 Extensions | 1 Cards & inventory | The stakeholder sequence moves from the bridge into `stakeholder_service`; the bridge calls it. Events written by an extension still trigger rules; events written by a rule are still delivered to extensions |
 | 42 Extensions | 36 Workspace transfer | Nothing: content packs cannot ship rules (the sheet is not in `CONTENT_ALLOWED_SHEETS`) |
 | 42 Extensions | 23 ADR & SoAW | Nothing: the decisions bridge still accepts only `ext.{own key}.*` attributes, so an extension cannot set or forge the `automation` key |
@@ -650,7 +653,7 @@ Automations is a new feature; its own rows are proposed for the map at the end o
 | 46 Demo data | 13 BPM | Nothing |
 | 34 Settings / module flags (§2b) | — | No module switch for Automations; five key-scoped settings; settings writes are audited |
 | 36 Workspace transfer (§2b) | — | Covers: automation rules (arrive paused, ids remapped). Does not cover, by design: runs, holds, notification queue and state, reminder counts, lifecycle ownership, Automations settings and secrets |
-| 43 MCP server (§2b) | — | No tool for Automations, by decision. An MCP card write triggers rules like any write. PR 4: the lifecycle tool and the card reads show the lock's owner label when the owner is core |
+| 43 MCP server (§2b) | — | No tool for Automations, by decision. An MCP card write triggers rules like any write. PR 5: the lifecycle tool and the card reads show the lock's owner label when the owner is core |
 | 42 Extensions, grants (§2b) | — | Nothing: no grant or bridge added; SDK versions unchanged |
 | 38 Excel import/export (§2b) | — | No Excel for Automations. An Excel import publishes card events, so rules fire on imported cards; grouping keeps notifications to one summary |
 | 39 REST / OpenAPI / OData (§2b) | — | New path group `/automations` in `docs/api/openapi.json`; no OData |

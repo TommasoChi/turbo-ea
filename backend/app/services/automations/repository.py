@@ -24,6 +24,7 @@ from sqlalchemy import (
     not_,
     or_,
     select,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -35,8 +36,13 @@ from app.models.automation_notify_queue import AutomationNotifyQueue
 from app.models.automation_notify_state import AutomationNotifyState
 from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
+from app.models.automation_survey_reminder import AutomationSurveyReminder
 from app.models.card import Card
+from app.models.survey import Survey, SurveyResponse
+from app.models.user import User
 from app.services.card_read_scope import CardReadScope
+
+from . import model
 
 _RULE_FIELDS = ("name", "description", "subject_type", "enabled", "definition", "template_key")
 _RULE_COLS = (
@@ -72,6 +78,8 @@ _RUN_COLS = (
 )
 _MAX_RUNS = 500
 RUN_RETENTION_DAYS = 90
+# Runs that record a delivery, not an execution: counted only when they failed.
+DELIVERY_KINDS = ("summary", "survey", "survey_reminder")
 
 
 def _clamp_limit(limit: int) -> int:
@@ -118,6 +126,14 @@ def _visible_subjects(scope: CardReadScope | None) -> list[ColumnElement[bool]]:
             and_(not_(exists_card), AutomationRun.subject_type.is_not(None), deleted_ok),
         )
     ]
+
+
+def _survey_rows(scope: CardReadScope | None, surveys: bool) -> list[ColumnElement[bool]]:
+    """Rows about surveys (one survey, or a delivery of a rule about surveys) are only for a
+    caller who asks for them (``surveys.manage``) and reads every card."""
+    if surveys and (scope is None or scope.is_unrestricted(mode="module")):
+        return []
+    return [AutomationRun.subject_type.is_distinct_from(model.SURVEY_SUBJECT)]
 
 
 # --- rules -------------------------------------------------------------------
@@ -263,6 +279,35 @@ async def fail_interrupted_runs(db: AsyncSession) -> int:
     return len(rule_ids)
 
 
+async def record_delivery_run(
+    db: AsyncSession,
+    *,
+    rule_id: uuid.UUID | str,
+    execution_id: uuid.UUID | str,
+    trigger_kind: str,
+    state: str,
+    summary: dict,
+    subject_type: str | None = None,
+    error: str | None = None,
+    batch_id: str | None = None,
+) -> None:
+    """One closed run about no single subject."""
+    db.add(
+        AutomationRun(
+            rule_id=_uid(rule_id),
+            execution_id=_uid(execution_id),
+            subject_type=subject_type,
+            trigger_kind=trigger_kind,
+            state=state,
+            summary=summary,
+            error=(error or "")[:4000] or None,
+            batch_id=_uid(batch_id),
+            finished_at=datetime.now(UTC),
+        )
+    )
+    await db.flush()
+
+
 async def record_summary_run(
     db: AsyncSession,
     *,
@@ -271,18 +316,15 @@ async def record_summary_run(
     people: int,
     cards: int,
 ) -> None:
-    """One closed run, about no card, for a summary of queued notifications."""
-    db.add(
-        AutomationRun(
-            rule_id=_uid(rule_id),
-            execution_id=_uid(execution_id),
-            trigger_kind="summary",
-            state="done",
-            summary={"code": "summary_sent", "people": people, "cards": cards},
-            finished_at=datetime.now(UTC),
-        )
+    """The delivery row of a summary of queued notifications."""
+    await record_delivery_run(
+        db,
+        rule_id=rule_id,
+        execution_id=execution_id,
+        trigger_kind="summary",
+        state="done",
+        summary={"code": "summary_sent", "people": people, "cards": cards},
     )
-    await db.flush()
 
 
 async def purge_runs(db: AsyncSession, *, now: datetime) -> int:
@@ -326,11 +368,11 @@ async def card_runs(db: AsyncSession, card_id: uuid.UUID, *, now: datetime) -> d
     }
 
 
-def _runs_query(scope: CardReadScope | None):
+def _runs_query(scope: CardReadScope | None, surveys: bool = False):
     return (
         select(*_RUN_COLS)
         .outerjoin(AutomationRule, AutomationRule.id == AutomationRun.rule_id)
-        .where(*_visible_subjects(scope))
+        .where(*_visible_subjects(scope), *_survey_rows(scope, surveys))
     )
 
 
@@ -342,8 +384,9 @@ async def list_runs(
     state: str | None = None,
     limit: int = 200,
     scope: CardReadScope | None = None,
+    surveys: bool = False,
 ) -> list[dict]:
-    query = _runs_query(scope)
+    query = _runs_query(scope, surveys)
     if rule_id is not None:
         query = query.where(AutomationRun.rule_id == _uid(rule_id))
     if subject_id is not None:
@@ -357,17 +400,26 @@ async def list_runs(
 
 
 async def get_run(
-    db: AsyncSession, run_id: uuid.UUID | str, *, scope: CardReadScope | None = None
+    db: AsyncSession,
+    run_id: uuid.UUID | str,
+    *,
+    scope: CardReadScope | None = None,
+    surveys: bool = False,
 ) -> dict | None:
-    row = (await db.execute(_runs_query(scope).where(AutomationRun.id == _uid(run_id)))).first()
+    query = _runs_query(scope, surveys).where(AutomationRun.id == _uid(run_id))
+    row = (await db.execute(query)).first()
     return _dict(row) if row else None
 
 
 async def run_counts(
-    db: AsyncSession, *, days: int = 30, scope: CardReadScope | None = None
+    db: AsyncSession,
+    *,
+    days: int = 30,
+    scope: CardReadScope | None = None,
+    surveys: bool = False,
 ) -> dict[str, int]:
     """Executions of the last ``days`` days; a failed one has at least one failed row. A
-    summary row records a delivery, not an execution."""
+    delivery row counts only when it failed."""
     cutoff = datetime.now(UTC) - timedelta(days=days)
     row = (
         await db.execute(
@@ -378,8 +430,12 @@ async def run_counts(
                 ),
             ).where(
                 AutomationRun.started_at > cutoff,
-                AutomationRun.trigger_kind != "summary",
+                or_(
+                    AutomationRun.trigger_kind.not_in(DELIVERY_KINDS),
+                    AutomationRun.state == "failed",
+                ),
                 *_visible_subjects(scope),
+                *_survey_rows(scope, surveys),
             )
         )
     ).one()
@@ -399,6 +455,7 @@ async def get_hold(
                 AutomationHold.episode,
                 AutomationHold.run_id,
                 AutomationHold.fired_at,
+                AutomationHold.survey_pending,
             ).where(
                 AutomationHold.rule_id == _uid(rule_id),
                 AutomationHold.subject_id == _uid(subject_id),
@@ -416,6 +473,7 @@ async def record_hold(
     fingerprint: str,
     episode: str,
     run_id: uuid.UUID | str | None,
+    survey_pending: bool = False,
 ) -> None:
     """Hold the card for the rule. A second call inside one episode keeps the episode's token."""
     stmt = insert(AutomationHold).values(
@@ -424,6 +482,7 @@ async def record_hold(
         fingerprint=fingerprint,
         episode=episode,
         run_id=_uid(run_id),
+        survey_pending=survey_pending,
     )
     await db.execute(
         stmt.on_conflict_do_update(
@@ -432,8 +491,24 @@ async def record_hold(
                 "fingerprint": stmt.excluded.fingerprint,
                 "run_id": stmt.excluded.run_id,
                 "fired_at": func.now(),
+                "survey_pending": stmt.excluded.survey_pending,
             },
         )
+    )
+
+
+async def settle_holds(
+    db: AsyncSession, rule_id: uuid.UUID | str, subject_ids: Sequence[str]
+) -> None:
+    """The survey owed on these cards has gone out."""
+    await db.execute(
+        update(AutomationHold)
+        .where(
+            AutomationHold.rule_id == _uid(rule_id),
+            AutomationHold.subject_id.in_([_uid(i) for i in subject_ids]),
+        )
+        .values(survey_pending=False)
+        .execution_options(synchronize_session=False)
     )
 
 
@@ -592,3 +667,101 @@ async def stamp_notice_sent(
     db: AsyncSession, rule_id: uuid.UUID | str, user_id: uuid.UUID | str, *, now: datetime
 ) -> None:
     await _write_notice_sent(db, rule_id, user_id, now)
+
+
+# --- survey reminders --------------------------------------------------------
+
+
+async def due_survey_requests(
+    db: AsyncSession,
+    survey_ids: Sequence[str],
+    *,
+    before: datetime,
+    now: datetime,
+    max_reminders: int,
+    after: tuple[datetime, str] | None,
+    limit: int,
+) -> list[dict]:
+    """A page of the unanswered requests a reminder may still go to, oldest survey first.
+    ``after`` is the (``sent_at``, ``response_id``) of the previous page's last row. Whoever can
+    no longer be reminded is left out here, so that they never fill a page."""
+    counts = AutomationSurveyReminder
+    query = (
+        select(
+            SurveyResponse.id.label("response_id"),
+            Survey.sent_at,
+            Survey.id.label("survey_id"),
+            Survey.name.label("survey_name"),
+            SurveyResponse.card_id,
+            SurveyResponse.user_id,
+        )
+        .join(Survey, Survey.id == SurveyResponse.survey_id)
+        .join(Card, Card.id == SurveyResponse.card_id)
+        .join(User, User.id == SurveyResponse.user_id)
+        .outerjoin(
+            counts,
+            and_(
+                counts.survey_id == SurveyResponse.survey_id,
+                counts.user_id == SurveyResponse.user_id,
+            ),
+        )
+        .where(
+            Survey.id.in_([_uid(i) for i in survey_ids]),
+            Survey.status == "active",
+            Survey.sent_at < before,
+            SurveyResponse.status == "pending",
+            Card.status == "ACTIVE",
+            User.is_active.is_(True),
+            or_(User.access_expires_at.is_(None), User.access_expires_at >= now),
+            or_(
+                counts.user_id.is_(None),
+                and_(counts.last_sent_at < before, counts.reminders < max_reminders),
+            ),
+        )
+        .order_by(Survey.sent_at, SurveyResponse.id)
+        .limit(limit)
+    )
+    if after is not None:
+        sent_at, response_id = after
+        query = query.where(
+            tuple_(Survey.sent_at, SurveyResponse.id) > tuple_(sent_at, _uid(response_id))
+        )
+    return [
+        {key: str(v) if isinstance(v, uuid.UUID) else v for key, v in row._mapping.items()}
+        for row in (await db.execute(query)).all()
+    ]
+
+
+async def claim_reminders(
+    db: AsyncSession,
+    user_id: uuid.UUID | str,
+    survey_ids: Sequence[str],
+    *,
+    now: datetime,
+    before: datetime,
+    max_reminders: int,
+) -> set[str]:
+    """Count one reminder of the person for each survey still owed one, and return those
+    surveys: of two concurrent callers only one gets a given survey."""
+    if not survey_ids:
+        return set()
+    counts = AutomationSurveyReminder
+    # In survey order, so that two callers lock the rows alike and cannot deadlock.
+    stmt = insert(counts).values(
+        [
+            {"survey_id": survey_id, "user_id": _uid(user_id), "reminders": 1, "last_sent_at": now}
+            for survey_id in sorted({uuid.UUID(str(i)) for i in survey_ids})
+        ]
+    )
+    claimed = await db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[counts.survey_id, counts.user_id],
+            set_={
+                "reminders": counts.reminders + 1,
+                "last_sent_at": stmt.excluded.last_sent_at,
+                "updated_at": func.now(),
+            },
+            where=and_(counts.last_sent_at < before, counts.reminders < max_reminders),
+        ).returning(counts.survey_id)
+    )
+    return {str(i) for i in claimed.scalars()}

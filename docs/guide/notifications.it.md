@@ -29,6 +29,7 @@ Cliccate su qualsiasi notifica per navigare direttamente alla card o al document
 | **Menzioni nelle discussioni** | Qualcuno vi menziona con **@** in un commento su una decisione o un SoAW che potete aprire |
 | **Richiesta sondaggio** | Un sondaggio che richiede la vostra risposta viene inviato |
 | **Avviso di automazione** | È stata configurata una [regola di automazione](../admin/automations.md#notifica-alle-persone) per informarti su una scheda |
+| **Sollecito del sondaggio** | Una [regola di automazione](../admin/automations.md#sollecita-le-persone) ricorda le richieste di sondaggio a cui non si è risposto; l'e-mail è attiva per impostazione predefinita |
 
 **Stato di approvazione modificato** copre anche il caso automatico. Una card
 approvata passa a **Interrotto** non appena qualcuno la modifica, oppure quando

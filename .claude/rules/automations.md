@@ -36,13 +36,27 @@ Spec: `docs/superpowers/specs/2026-12-18-automations-core-design.md`.
   in `NOT_AUDITED_KINDS`.
 - **"Once per card" means once per episode**: the card must stop matching before the
   rule fires for it again (`episodes.py`, the holds table).
-- **Jobs live in memory**: one per rule, forgotten after 15 minutes or a restart.
+- **One scan sends one survey, and a rule has at most one survey action.** The send and the
+  closing of the holds are one transaction (`survey_batch.py`, `gateway.send_survey`). A
+  hold with `survey_pending` resumes only `send_survey`, never the rule's other actions.
+  A rule with a survey action runs at most once a day.
+- **Never call `survey_service.resolve_targets` with an empty card list**: it surveys every
+  card of the type.
+- **A reminder is claimed and committed before it is sent** (`repository.claim_reminders`),
+  counted per person and survey across all rules. Days are UTC calendar days.
+- **People are asked and reminded only about cards they can open**, with an active,
+  unexpired account.
+- **Jobs live in memory**: Run now and a scheduled scan share one slot per rule; a test run has its own slot per person and rule. All are forgotten after 15 minutes or a restart.
 - **A hidden card is never named.** Definitions show it as a token (`hidden_refs.py`),
   run summaries drop it (`run_scope.py`), runs about it are neither listed nor counted.
 - **A text a rule writes never carries a cost value**: the placeholder renders empty.
   A run summary says which field changed, never its value.
 - **Giving a role needs `automations.grant_roles`**, and so does changing the fallback
   person, who receives the role when the chosen person is nobody.
+- **A rule about surveys, or with a `send_survey` action, needs `surveys.manage`** to save,
+  switch on, test, run or clear its holds; `rule_service.require_survey_access` is the one
+  gate. A rule about surveys also needs a read scope over every card, and so do its rows in
+  Activity. Switching off needs neither.
 - **Settings are key-scoped and stay on the instance** (`automations.*`). Runs are
   deleted after 90 days.
 - **A rule change in the Security & admin log uses labels**: item kinds `automation.*`,

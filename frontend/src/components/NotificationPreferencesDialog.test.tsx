@@ -97,6 +97,16 @@ describe("NotificationPreferencesDialog", () => {
     expect(await screen.findByText("Automation Notice")).toBeInTheDocument();
   });
 
+  it("labels the survey reminder row", async () => {
+    mockGet.mockResolvedValue(
+      prefs({
+        types: [{ key: "automation_survey_reminder", in_app_default: true, email_default: true, in_app_only: false, email_locked: false }],
+      }),
+    );
+    renderDialog();
+    expect(await screen.findByText("Survey Reminder")).toBeInTheDocument();
+  });
+
   it("shows only In-App and Email when no extension delivers a channel", async () => {
     mockGet.mockResolvedValue(prefs());
     renderDialog();

@@ -2,13 +2,14 @@
 import type { TFunction } from "i18next";
 import { STATUS_COLORS } from "@/theme/tokens";
 import type { AutomationActionOutcome, AutomationRun } from "@/types";
-import { actionPlainText } from "./jobWords";
+import { SURVEY_SUBJECT } from "./actionModel";
+import { actionPlainText, deliveryText } from "./jobWords";
 import type { SummaryLabels } from "./summary";
 
 type T = TFunction<["automations", "common"]>;
 
 /** Trigger kinds a run holds that the rule editor has no word for: a person's own request and the nightly pass. */
-const OWN_WORDS = ["reconcile", "run_now", "test_run", "summary"];
+const OWN_WORDS = ["reconcile", "run_now", "test_run", "summary", "survey", "survey_reminder"];
 
 /** A rule's trigger kind in words; a kind nobody knows reads as a neutral phrase. */
 export const triggerName = (t: TFunction<"automations">, kind: string): string =>
@@ -33,17 +34,21 @@ export const OUTCOME_COLORS: Record<string, string> = {
 /** A run that failed without an action saying so (its error code is all there is), worded like one that has. */
 export function unrecordedFailure(run: AutomationRun): AutomationActionOutcome | null {
   const recorded = (run.summary?.actions ?? []).some((a) => a.status === "failed");
-  return run.error && !recorded ? { kind: "", status: "failed", code: run.error, refs: [], params: {} } : null;
+  // A delivery row says why it failed in its own sentence.
+  return run.error && !recorded && !run.summary?.code ? { kind: "", status: "failed", code: run.error, refs: [], params: {} } : null;
 }
 
 /** What a run did, action by action, with a failure only its error code records as the last. */
 export const runActions = (run: AutomationRun): AutomationActionOutcome[] =>
   [...(run.summary?.actions ?? []), unrecordedFailure(run)].filter((a): a is AutomationActionOutcome => !!a);
 
-/** What a grouped notification row says: it holds two counts and no actions. */
+/** What a delivery row says (a survey, reminders or a grouped notification): counts and no actions. */
 export function sentSummary(t: T, run: AutomationRun): string {
   const { code, people = 0, cards = 0 } = run.summary ?? {};
-  if (code !== "summary_sent") return "";
+  if (!code) return "";
+  if (code !== "summary_sent") {
+    return deliveryText(t, { kind: run.trigger_kind, state: run.state, code, params: { ...run.summary } }, "run");
+  }
   return t("activity.summarySent", { people: t("activity.people", { count: people }), cards: t("activity.cards", { count: cards }) });
 }
 
@@ -62,3 +67,9 @@ export function runSummary(
   }
   return text;
 }
+
+/** The survey a row is about, or the one it sent; a row about a survey never links to a card. */
+export const surveyRef = (run: AutomationRun) => {
+  const about = run.subject_type === SURVEY_SUBJECT;
+  return { about, id: about ? run.subject_id : (run.summary?.survey_id ?? null) };
+};

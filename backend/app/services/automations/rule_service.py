@@ -111,6 +111,25 @@ def require_full_read_scope(scope: CardReadScope) -> None:
         raise RuleInvalid([model.read_scope_restricted_problem()])
 
 
+def _survey_permission_paths(rule: dict) -> list[str]:
+    """What in the rule needs ``surveys.manage``."""
+    paths = ["subject_type"] if rule.get("subject_type") == model.SURVEY_SUBJECT else []
+    return paths + [
+        f"actions[{i}].kind"
+        for i, action in enumerate(rule.get("actions") or [])
+        if action.get("kind") == "send_survey"
+    ]
+
+
+def require_survey_access(rule: dict, *, can_manage: bool, scope: CardReadScope) -> None:
+    """The one gate for survey rights: saving, switching on, both kinds of test run, Run now and
+    clearing the holds. A rule about surveys also needs a read scope over every card."""
+    if (paths := _survey_permission_paths(rule)) and not can_manage:
+        raise RuleInvalid([model.survey_permission_problem(p) for p in paths])
+    if rule.get("subject_type") == model.SURVEY_SUBJECT:
+        require_full_read_scope(scope)
+
+
 async def _raw_ref_problems(
     db: AsyncSession, scope: CardReadScope, definition: dict
 ) -> list[model.Problem]:
@@ -161,6 +180,7 @@ async def save(
     can_grant_roles: bool,
     scope: CardReadScope,
     costs: CostAccess,
+    can_manage_surveys: bool,
     template_key: str | None = None,
 ) -> tuple[dict, dict | None]:
     """Create (``rule_id`` None) or replace a rule; returns ``(saved row, the row it replaced)``.
@@ -173,6 +193,7 @@ async def save(
     require_full_read_scope(scope)
     require_role_grant(payload, can_grant_roles=can_grant_roles)
     await require_cost_access(payload, costs)
+    require_survey_access(payload, can_manage=can_manage_surveys, scope=scope)
     stored = None
     if rule_id is not None:
         stored = await repository.get_rule(db, rule_id)
@@ -203,6 +224,7 @@ async def set_enabled(
     can_grant_roles: bool,
     scope: CardReadScope,
     costs: CostAccess,
+    can_manage_surveys: bool,
 ) -> dict:
     """Switch a rule on (re-validated) or off. Switching on needs a read scope over every card,
     the grant when the rule hands out roles and the cost permissions its cost fields need."""
@@ -214,6 +236,7 @@ async def set_enabled(
         require_full_read_scope(scope)
         require_role_grant(rule, can_grant_roles=can_grant_roles)
         await require_cost_access(rule, costs)
+        require_survey_access(rule, can_manage=can_manage_surveys, scope=scope)
         problems, _ = await check(rule, can_grant_roles=can_grant_roles)
         if problems:
             raise RuleInvalid(problems)
@@ -223,13 +246,21 @@ async def set_enabled(
     return saved
 
 
-async def ensure_runnable(row: dict, *, can_grant_roles: bool, costs: CostAccess) -> dict:
+async def ensure_runnable(
+    row: dict,
+    *,
+    can_grant_roles: bool,
+    costs: CostAccess,
+    can_manage_surveys: bool,
+    scope: CardReadScope,
+) -> dict:
     """``row`` itself when the stored rule may be run by the caller and has no problem; the scan
     reads it as it is. A test run passes ``can_grant_roles=True``: it writes nothing. ``costs``
     applies to every run, a test run included: its outcome is an oracle on a cost."""
     rule = as_rule(row)
     require_role_grant(rule, can_grant_roles=can_grant_roles)
     await require_cost_access(rule, costs)
+    require_survey_access(rule, can_manage=can_manage_surveys, scope=scope)
     problems, _ = await check(rule, can_grant_roles=can_grant_roles)
     if problems:
         raise RuleInvalid(problems)
@@ -242,12 +273,14 @@ async def draft_for_scan(
     *,
     scope: CardReadScope,
     costs: CostAccess,
+    can_manage_surveys: bool,
     stored: dict | None = None,
 ) -> dict:
     """An unsaved rule as the engine reads a stored one, for a test run. A hidden-card token is
     turned back into a card only against ``stored``, the saved rule the draft edits; with none, it
     stands for nothing and is refused like any unknown token. A cost field needs ``costs``."""
     await require_cost_access(payload, costs)
+    require_survey_access(payload, can_manage=can_manage_surveys, scope=scope)
     rule = await _restore(db, scope, payload, stored)
     problems, _ = await check(rule, can_grant_roles=True)
     if problems:

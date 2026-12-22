@@ -29,6 +29,7 @@ Cliquez sur n'importe quelle notification pour naviguer directement vers la fich
 | **Mentions dans les discussions** | Quelqu'un vous mentionne avec **@** dans un commentaire sur une décision ou un SoAW que vous pouvez ouvrir |
 | **Demande d'enquête** | Une enquête vous est envoyée et nécessite votre réponse |
 | **Avis d’automatisation** | Une [règle d’automatisation](../admin/automations.md#notifier-des-personnes) a été configurée pour vous informer au sujet d’une fiche |
+| **Relance d’enquête** | Une [règle d’automatisation](../admin/automations.md#relancer-les-personnes) vous rappelle les demandes d’enquête restées sans réponse ; l’e-mail est activé par défaut |
 
 **Statut d'approbation modifié** couvre également le cas automatique. Une fiche
 approuvée passe à **Cassé** dès que quelqu'un la modifie, ou lorsque l'archivage

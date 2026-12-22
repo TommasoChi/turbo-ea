@@ -6,7 +6,7 @@ Instance-local: not part of workspace transfer.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, false, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,6 +25,8 @@ class AutomationHold(Base):
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     episode: Mapped[str] = mapped_column(String(32), nullable=False)
     run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # True: the rule acted on this card and the survey it is owed has not gone out.
+    survey_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     fired_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

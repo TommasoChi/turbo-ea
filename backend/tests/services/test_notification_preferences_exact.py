@@ -144,3 +144,10 @@ def test_without_a_configured_base_url_it_falls_back_to_localhost(monkeypatch):
     assert ns._absolute_link("/cards/1") == "http://localhost:8920/cards/1"
     monkeypatch.delattr(settings, "_app_base_url", raising=False)
     assert ns._absolute_link("/cards/1") == "http://localhost:8920/cards/1"
+
+
+def test_a_survey_reminder_is_emailed_unless_switched_off():
+    assert wants(_user({}), "automation_survey_reminder", "email") is True
+    assert wants(_user({}), "automation_notice", "email") is False
+    off = _user({"email": {"automation_survey_reminder": False}})
+    assert wants(off, "automation_survey_reminder", "email") is False

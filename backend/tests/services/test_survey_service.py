@@ -9,13 +9,19 @@ route end to end)."""
 
 from __future__ import annotations
 
+import json
+import uuid
+from datetime import date
+
 import pytest
 from sqlalchemy import select
 
 from app.models.event import Event
+from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.services import survey_service
+from app.services.automations import notices, survey_reminders
 from tests.conftest import create_card, create_card_type, create_stakeholder_role_def, create_user
 
 FIELDS_SCHEMA = [
@@ -135,3 +141,39 @@ class TestExpandFields:
             )
         with pytest.raises(ValueError, match="Unknown card type"):
             await survey_service.expand_fields(db, "Ghost", [{"key": "riskLevel"}])
+
+
+async def test_deleting_a_survey_removes_its_reminders(db, env):
+    survey = env["survey"]
+    sid, other = str(survey.id), str(uuid.uuid4())
+    user = await create_user(db, email="reminded@test.local")
+    rule = {"id": "r-1", "name": "Chase"}
+
+    def reminder(*survey_ids):
+        items = [
+            {"survey_id": s, "survey_name": "S", "card_id": f"c-{i}"}
+            for i, s in enumerate(survey_ids)
+        ]
+        return survey_reminders.compose(rule, {}, items, date(2026, 12, 22))["data"]
+
+    def notice(*survey_ids):
+        owed = [notices.SurveyNotice("u", s, "S", "t", "m") for s in survey_ids]
+        return notices.compose_surveys(rule, owed).data
+
+    gone = [
+        ("automation_survey_reminder", reminder(sid)),
+        ("automation_survey_reminder", reminder(sid, sid)),
+        ("automation_notice", notice(sid)),
+    ]
+    stays = [
+        ("automation_survey_reminder", reminder(other)),
+        ("automation_survey_reminder", reminder(sid, other)),
+        ("automation_notice", notice(sid, other)),
+    ]
+    for kind, data in gone + stays:
+        db.add(Notification(user_id=user.id, type=kind, title="t", message="m", data=data))
+    await db.flush()
+    await survey_service.delete_survey(db, survey)
+    left = (await db.execute(select(Notification.data))).scalars().all()
+    by_json = lambda rows: sorted(json.dumps(r, sort_keys=True) for r in rows)  # noqa: E731
+    assert by_json(left) == by_json(data for _, data in stays)

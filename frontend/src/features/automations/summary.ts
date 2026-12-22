@@ -13,6 +13,7 @@ import type {
   AutomationVocabulary,
 } from "@/types";
 import { parseIsoDate, toIsoDate } from "@/lib/dates";
+import { SURVEY_SUBJECT } from "./actionModel";
 import { bareField, isGroup, isHiddenCard, valueKind } from "./ruleModel";
 import { fromCron, type ScheduleForm } from "./schedule";
 
@@ -230,6 +231,14 @@ function fieldValueText(path: string, value: unknown, l: Ctx): string {
 /** The server stores the action's field as a bare attribute key; the vocabulary and the names use the path. */
 const attributePath = (a: AutomationAction) => `attributes.${String(a.field)}`;
 
+/** "a", "a and b", "a, b and c"; nobody when there is none. */
+function peopleList(l: Ctx, people: string[]): string {
+  const rest = [...people];
+  const last = rest.pop();
+  if (!last) return l.t("sum.nobody");
+  return rest.length ? l.t("sum.and", { a: fold(l, "sum.list", rest), b: last }) : last;
+}
+
 type ActionRenderer = (a: AutomationAction, l: Ctx) => string;
 const text = (l: Ctx, v: unknown) => (v ? quote(l, v) : missing(l));
 
@@ -270,12 +279,10 @@ const ACTION_RENDERERS: Record<string, ActionRenderer> = {
     l.t("sum.act.remove_stakeholder", { role: nameOf(l, l.roleNames, a.role), who: personText(a.assignee, l) }),
   create_todo: (a, l) =>
     l.t("sum.act.create_todo", { who: personText(a.assignee, l), text: text(l, a.description_template) }),
-  notify: (a, l) => {
-    const people = list(a.recipients ?? []).map((r) => personText(r, l));
-    const last = people.pop();
-    const who = !last ? l.t("sum.nobody") : people.length ? l.t("sum.and", { a: fold(l, "sum.list", people), b: last }) : last;
-    return l.t("sum.act.notify", { who });
-  },
+  notify: (a, l) => l.t("sum.act.notify", { who: peopleList(l, list(a.recipients ?? []).map((r) => personText(r, l))) }),
+  send_survey: (a, l) =>
+    l.t("sum.act.send_survey", { who: peopleList(l, list(a.roles ?? []).map((role) => l.t("sum.role", { role: nameOf(l, l.roleNames, role) }))) }),
+  remind_survey: (_a, l) => l.t("sum.act.remind_survey"),
   create_risk: (a, l) => l.t("sum.act.create_risk", { title: text(l, a.title_template) }),
   create_decision: (a, l) => l.t("sum.act.create_decision", { title: text(l, a.title_template) }),
   set_description: (_a, l) => l.t("sum.act.set_description"),
@@ -293,22 +300,27 @@ export const summarizeAction = (a: AutomationAction, labels: SummaryLabels, loca
 
 const PLAIN_TRIGGERS = ["card_created", "card_updated", "card_archived", "card_restored", "todo_completed"];
 
-function scheduleText(form: ScheduleForm, type: string, l: Ctx): string {
+function scheduleText(form: ScheduleForm, when: string, type: string, l: Ctx): string {
   const at = new Date(Date.UTC(2000, 0, 1, form.hour, form.minute));
   const time = intl(l.locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC", timeZoneName: "short" }, at);
   // 2023-01-01 was a Sunday, so weekday 0 to 6 maps onto the first week.
   const weekday = intl(l.locale, { weekday: "long", timeZone: "UTC" }, new Date(Date.UTC(2023, 0, 1 + form.weekday)));
-  return l.t(`sum.when.schedule_${form.every}`, { type, time, weekday, day: form.day, minute: form.minute });
+  return l.t(`${when}.schedule_${form.every}`, { type, time, weekday, day: form.day, minute: form.minute });
+}
+
+function scheduledText(d: AutomationRuleDraft, type: string, l: Ctx): string {
+  const { cron } = d.trigger;
+  const when = d.subject_type === SURVEY_SUBJECT ? "sum.whenSurvey" : "sum.when";
+  const form = fromCron(cron ?? "");
+  return form ? scheduleText(form, when, type, l) : l.t(`${when}.schedule`, { type, cron: cron || missing(l) });
 }
 
 function whenText(d: AutomationRuleDraft, l: Ctx): string {
-  const type = nameOf(l, l.typeNames, d.subject_type);
-  const { kind, cron, relation_type: rel } = d.trigger;
+  // A rule about surveys names no card type: its schedule has sentences of its own.
+  const type = d.subject_type === SURVEY_SUBJECT ? "" : nameOf(l, l.typeNames, d.subject_type);
+  const { kind, relation_type: rel } = d.trigger;
   const key = kind.replace(".", "_");
-  if (kind === "schedule") {
-    const form = fromCron(cron ?? "");
-    return form ? scheduleText(form, type, l) : l.t("sum.when.schedule", { type, cron: cron || missing(l) });
-  }
+  if (kind === "schedule") return scheduledText(d, type, l);
   if (kind === "relation.created" || kind === "relation.deleted") {
     return rel
       ? l.t(`sum.when.${key}`, { type, relation: nameOf(l, l.relationNames, rel) })

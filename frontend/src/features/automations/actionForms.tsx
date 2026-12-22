@@ -17,11 +17,12 @@ import Typography from "@mui/material/Typography";
 import TagPicker from "@/components/TagPicker";
 import { PHASES } from "@/lib/lifecyclePhases";
 import type { AutomationAction, AutomationProblem, AutomationVocabulary, AutomationVocabularyField, TagGroup } from "@/types";
-import { keeping, MAX_RECIPIENTS, rolePerson } from "./actionModel";
+import { keeping, MAX_RECIPIENTS, newRecipient, rolePerson, SURVEY_SUBJECT } from "./actionModel";
 import Glyph from "./Glyph";
 import { isUnder } from "./ruleModel";
 import { CardRefInput, DateSpecInput, PersonRefInput, TemplateInput, type Named, type RelationOption, type Variable } from "./refs";
 import type { SummaryLabels } from "./summary";
+import { ReminderLimits, SurveyScope } from "./SurveyForms";
 import ValueInput, { type ValueInputProps } from "./ValueInput";
 
 /** What the forms read from the vocabulary and the metamodel, for the rule's card type. */
@@ -78,8 +79,16 @@ const variable = (t: T, path: string): Variable => ({ path, label: t(`var.${path
 const SUMMARY_VARIABLES = ["rule.name", "count", "cards"];
 
 /** The `{{…}}` values a text can use, by what starts the rule. A notification never names another card. */
-function templateVariables({ vocabulary, labels, triggerKind }: FormEnv, t: T, kind: string): Variable[] {
+function templateVariables({ vocabulary, labels, triggerKind, subjectType }: FormEnv, t: T, kind: string): Variable[] {
   const named = (path: string) => variable(t, path);
+  if (kind === "send_survey") return ["rule.name", "today"].map(named);
+  if (kind === "remind_survey") {
+    return [named("rule.name"), { path: "count", label: t("var.count_requests") }, named("surveys"), named("today")];
+  }
+  if (subjectType === SURVEY_SUBJECT) {
+    const own = vocabulary.fields.filter((f) => f.path !== "target_type").map((f) => `survey.${f.path}`);
+    return ["rule.name", "today", ...own].map(named);
+  }
   const paths = ["card.name", "card.reference", "card.phase", "card.data_quality"];
   if (triggerKind !== "schedule") paths.push("actor.name");
   paths.push("today", "rule.name");
@@ -166,6 +175,7 @@ const person = (k: Kit, name: string) => personAt(k, name, k.action[name], (v) =
 function recipients(k: Kit) {
   const list = Array.isArray(k.action.recipients) ? (k.action.recipients as unknown[]) : [];
   const put = (next: unknown[]) => set(k, "recipients", next);
+  const surveys = k.env.subjectType === SURVEY_SUBJECT;
   return at(
     k,
     "recipients",
@@ -183,7 +193,7 @@ function recipients(k: Kit) {
       ))}
       {!k.env.disabled && (
         <Box>
-          <Button size="small" startIcon={<Glyph icon="person_add" />} disabled={list.length >= MAX_RECIPIENTS} onClick={() => put([...list, rolePerson()])}>
+          <Button size="small" startIcon={<Glyph icon="person_add" />} disabled={list.length >= MAX_RECIPIENTS} onClick={() => put([...list, newRecipient(surveys)])}>
             {k.t("actions.addPerson")}
           </Button>
         </Box>
@@ -192,18 +202,29 @@ function recipients(k: Kit) {
   );
 }
 
-const notify = (k: Kit) => (
-  <Box sx={column}>
-    {recipients(k)}
-    {template(k, "title_template", k.t("actions.notifyTitle"))}
-    {template(k, "message_template", k.t("actions.notifyMessage"), { multiline: true })}
-    <Typography variant="body2" color="text.secondary">
-      {k.t("actions.summaryHint")}
-    </Typography>
-    {template(k, "summary_title_template", k.t("actions.summaryTitle"), { variables: SUMMARY_VARIABLES.map((p) => variable(k.t, p)) })}
-    {hint(k)}
-  </Box>
-);
+function notify(k: Kit) {
+  const surveys = k.env.subjectType === SURVEY_SUBJECT;
+  const summary = surveys
+    ? [variable(k.t, "rule.name"), { path: "count", label: k.t("var.count_surveys") }, variable(k.t, "surveys")]
+    : SUMMARY_VARIABLES.map((p) => variable(k.t, p));
+  return (
+    <Box sx={column}>
+      {surveys && (
+        <Typography variant="body2" color="text.secondary">
+          {k.t("survey.notifyOnly")}
+        </Typography>
+      )}
+      {recipients(k)}
+      {template(k, "title_template", k.t("actions.notifyTitle"))}
+      {template(k, "message_template", k.t("actions.notifyMessage"), { multiline: true })}
+      <Typography variant="body2" color="text.secondary">
+        {k.t(surveys ? "survey.summaryHint" : "actions.summaryHint")}
+      </Typography>
+      {template(k, "summary_title_template", k.t("actions.summaryTitle"), { variables: summary })}
+      {!surveys && hint(k)}
+    </Box>
+  );
+}
 
 const card = (k: Kit, name: string, allowed: string[] | undefined, cardType: string | undefined) =>
   at(
@@ -431,7 +452,28 @@ const textAction = (k: Kit) => (
   </Box>
 );
 
+const surveyParts = (k: Kit) => ({ action: k.action, onSet: (name: string, value: unknown) => set(k, name, value), env: k.env, path: k.path });
+
+const sendSurvey = (k: Kit) => (
+  <Box sx={column}>
+    {template(k, "name_template", k.t("survey.name"))}
+    {template(k, "message_template", k.t("survey.message"), { multiline: true })}
+    {template(k, "description_template", k.t("survey.description"), { multiline: true })}
+    <SurveyScope {...surveyParts(k)} />
+  </Box>
+);
+
+const remindSurvey = (k: Kit) => (
+  <Box sx={column}>
+    {template(k, "title_template", k.t("actions.notifyTitle"))}
+    {template(k, "message_template", k.t("actions.notifyMessage"), { multiline: true })}
+    <ReminderLimits {...surveyParts(k)} />
+  </Box>
+);
+
 const FORMS: Record<string, (k: Kit) => ReactNode> = {
+  send_survey: sendSurvey,
+  remind_survey: remindSurvey,
   set_field: (k) => (
     <Box sx={row}>
       {fieldSelect(k)}

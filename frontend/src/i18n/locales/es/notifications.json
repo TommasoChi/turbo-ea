@@ -61,5 +61,6 @@
   "preferences.extensionUpdateAvailable": "Actualización de extensión disponible",
   "preferences.extensionUpdated": "Extensión actualizada",
   "preferences.extensionNotice": "Aviso de extensión",
-  "preferences.automationNotice": "Aviso de automatización"
+  "preferences.automationNotice": "Aviso de automatización",
+  "preferences.automationSurveyReminder": "Recordatorio de encuesta"
 }

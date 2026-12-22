@@ -16,6 +16,8 @@ from app.models.automation_notify_queue import AutomationNotifyQueue
 from app.models.automation_notify_state import AutomationNotifyState
 from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
+from app.models.automation_survey_reminder import AutomationSurveyReminder
+from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
 from app.services.automations import repository as repo
 from app.services.card_read_scope import CardReadScope
@@ -369,7 +371,7 @@ async def test_record_hold_is_an_upsert(db):
     assert await repo.get_hold(db, rule["id"], card.id) is None
     await repo.record_hold(db, rule["id"], card.id, fingerprint="f1", episode="e1", run_id=None)
     first = await repo.get_hold(db, rule["id"], card.id)
-    assert set(first) == {"fingerprint", "episode", "run_id", "fired_at"}
+    assert set(first) == {"fingerprint", "episode", "run_id", "fired_at", "survey_pending"}
     run_id = await _run(db, rule["id"], subject_id=card.id)
     await repo.record_hold(db, rule["id"], card.id, fingerprint="f2", episode="e2", run_id=run_id)
     again = await repo.get_hold(db, rule["id"], card.id)
@@ -578,3 +580,330 @@ async def test_a_restricted_reader_sees_no_summary_row(db):
     assert await repo.list_runs(db, scope=_hiding("Secret")) == []
     (row,) = await repo.list_runs(db, scope=CardReadScope.everything())
     assert row["trigger_kind"] == "summary" and row["subject_id"] is None
+
+
+# --- holds waiting for a survey -----------------------------------------------
+
+
+async def test_a_hold_keeps_its_episode_when_it_becomes_final(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    card, other = await create_card(db), await create_card(db)
+    for subject in (card, other):
+        await repo.record_hold(
+            db,
+            rule["id"],
+            subject.id,
+            fingerprint="f",
+            episode="e1",
+            run_id=None,
+            survey_pending=True,
+        )
+    assert (await repo.get_hold(db, rule["id"], card.id))["survey_pending"] is True
+    await repo.settle_holds(db, rule["id"], [str(card.id)])
+    settled = await repo.get_hold(db, rule["id"], card.id)
+    assert (settled["survey_pending"], settled["episode"]) == (False, "e1")
+    assert (await repo.get_hold(db, rule["id"], other.id))["survey_pending"] is True
+    # A later write of the hold writes the flag too, both ways.
+    for flag in (True, False):
+        await repo.record_hold(
+            db,
+            rule["id"],
+            card.id,
+            fingerprint="f",
+            episode="e2",
+            run_id=None,
+            survey_pending=flag,
+        )
+        assert (await repo.get_hold(db, rule["id"], card.id))["survey_pending"] is flag
+
+
+# --- survey reminders ---------------------------------------------------------
+
+DAY = timedelta(days=1)
+
+
+async def _survey(db, name="Survey", *, status="active", sent_at=NOW - 10 * DAY):
+    survey = Survey(name=name, target_type_key="Application", status=status, sent_at=sent_at)
+    db.add(survey)
+    await db.flush()
+    return survey
+
+
+async def _request(db, survey, *, user=None, card=None, status="pending"):
+    user = user or await create_user(db, email=f"{uuid.uuid4().hex}@example.com")
+    card = card or await create_card(db)
+    response = SurveyResponse(survey_id=survey.id, card_id=card.id, user_id=user.id, status=status)
+    db.add(response)
+    await db.flush()
+    return response
+
+
+async def _counted(db, survey, user, *, reminders, last_sent_at=NOW - 10 * DAY):
+    db.add(
+        AutomationSurveyReminder(
+            survey_id=survey.id,
+            user_id=user.id,
+            reminders=reminders,
+            last_sent_at=last_sent_at,
+        )
+    )
+    await db.flush()
+
+
+async def _due(db, surveys, *, after=None, limit=50):
+    return await repo.due_survey_requests(
+        db,
+        [str(s.id) for s in surveys],
+        before=NOW - DAY,
+        now=NOW,
+        max_reminders=2,
+        after=after,
+        limit=limit,
+    )
+
+
+async def _claim_reminders(db, user_id, survey_ids, *, now=NOW, max_reminders=2):
+    return await repo.claim_reminders(
+        db, user_id, survey_ids, now=now, before=now - DAY, max_reminders=max_reminders
+    )
+
+
+async def _reminders(db, survey_id, user_id):
+    return (
+        await db.execute(
+            select(AutomationSurveyReminder.reminders).where(
+                AutomationSurveyReminder.survey_id == uuid.UUID(str(survey_id)),
+                AutomationSurveyReminder.user_id == uuid.UUID(str(user_id)),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def _committed_surveys(sessions, count):
+    async with sessions() as setup:
+        user = await create_user(setup)
+        ids = sorted([str((await _survey(setup)).id) for _ in range(count)])
+        await setup.commit()
+        return str(user.id), ids
+
+
+async def _remove(sessions, user_id, survey_ids):
+    async with sessions() as cleanup:
+        await cleanup.execute(
+            delete(Survey).where(Survey.id.in_([uuid.UUID(i) for i in survey_ids]))
+        )
+        await cleanup.execute(delete(User).where(User.id == uuid.UUID(user_id)))
+        await cleanup.commit()
+
+
+async def test_a_reminder_is_claimed_once(test_engine):
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    user_id, ids = await _committed_surveys(sessions, 1)
+
+    async def claim():
+        async with sessions() as own:
+            won = await _claim_reminders(own, user_id, ids)
+            await own.commit()
+            return won
+
+    try:
+        assert sorted(await asyncio.gather(claim(), claim()), key=len) == [set(), set(ids)]
+        async with sessions() as check:
+            assert await _reminders(check, ids[0], user_id) == 1
+    finally:
+        await _remove(sessions, user_id, ids)
+
+
+async def test_two_claims_in_opposite_order_do_not_deadlock(test_engine):
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    user_id, (a, b) = await _committed_surveys(sessions, 2)
+
+    async def reversed_claim():
+        async with sessions() as own:
+            won = await _claim_reminders(own, user_id, [b, a])
+            await own.commit()
+            return won
+
+    try:
+        async with sessions() as first:
+            assert await _claim_reminders(first, user_id, [a]) == {a}
+            second = asyncio.create_task(reversed_claim())
+            await asyncio.sleep(0.5)  # the second caller is now waiting on the first one's row
+            # Deadlocks if the second caller locked b before it got stuck on a.
+            assert await asyncio.wait_for(_claim_reminders(first, user_id, [b]), 5) == {b}
+            await first.commit()
+        assert await asyncio.wait_for(second, 5) == set()
+    finally:
+        await _remove(sessions, user_id, [a, b])
+
+
+async def test_a_claim_waits_for_the_quiet_period(db):
+    survey, user = await _survey(db), await create_user(db)
+    sid = str(survey.id)
+    assert await _claim_reminders(db, user.id, [sid, sid]) == {sid}
+    assert await _claim_reminders(db, user.id, [sid], now=NOW + DAY) == set()
+    later = NOW + DAY + timedelta(seconds=1)
+    assert await _claim_reminders(db, user.id, [sid], now=later) == {sid}
+    assert await _reminders(db, sid, user.id) == 2
+    sent = await db.execute(select(AutomationSurveyReminder.last_sent_at))
+    assert sent.scalar_one() == later
+
+
+async def test_a_claim_stops_at_the_limit(db):
+    survey, user = await _survey(db), await create_user(db)
+    sid = str(survey.id)
+    for n in (1, 2):
+        assert await _claim_reminders(db, user.id, [sid], now=NOW + 2 * n * DAY) == {sid}
+    assert await _claim_reminders(db, user.id, [sid], now=NOW + 6 * DAY) == set()
+    assert await _reminders(db, sid, user.id) == 2
+    assert await _claim_reminders(db, user.id, []) == set()
+
+
+async def test_due_requests_leave_out_answered_archived_closed_and_exhausted(db):
+    survey = await _survey(db, "Due")
+    due = await _request(db, survey)
+    await _request(db, survey, status="completed")
+    await _request(db, survey, card=await create_card(db, status="ARCHIVED"))
+    closed = await _survey(db, status="closed")
+    await _request(db, closed)
+    fresh = await _survey(db, sent_at=NOW - DAY)  # sent on the boundary: not old enough
+    await _request(db, fresh)
+    exhausted = await create_user(db, email="exhausted@example.com")
+    await _request(db, survey, user=exhausted)
+    await _counted(db, survey, exhausted, reminders=2)
+    recent = await create_user(db, email="recent@example.com")
+    await _request(db, survey, user=recent)
+    await _counted(db, survey, recent, reminders=1, last_sent_at=NOW - DAY)
+    other = await _survey(db)  # due, but not asked for
+    await _request(db, other)
+
+    assert await _due(db, [survey, closed, fresh]) == [
+        {
+            "response_id": str(due.id),
+            "sent_at": survey.sent_at,
+            "survey_id": str(survey.id),
+            "survey_name": "Due",
+            "card_id": str(due.card_id),
+            "user_id": str(due.user_id),
+        }
+    ]
+
+    reminded = await create_user(db, email="reminded@example.com")
+    again = await _request(db, survey, user=reminded)
+    await _counted(db, survey, reminded, reminders=1)
+    assert {r["response_id"] for r in await _due(db, [survey])} == {str(due.id), str(again.id)}
+
+
+async def test_people_at_their_limit_do_not_use_up_the_limit(db):
+    older = await _survey(db, sent_at=NOW - 20 * DAY)
+    for n in range(2):
+        user = await create_user(db, email=f"done{n}@example.com")
+        await _request(db, older, user=user)
+        await _counted(db, older, user, reminders=2)
+    survey = await _survey(db)
+    due = await _request(db, survey)
+    assert [r["response_id"] for r in await _due(db, [older, survey], limit=1)] == [str(due.id)]
+
+
+async def test_inactive_and_expired_people_do_not_use_up_the_limit(db):
+    older = await _survey(db, sent_at=NOW - 20 * DAY)
+    inactive = await create_user(db, email="inactive@example.com")
+    inactive.is_active = False
+    expired = await create_user(db, email="expired@example.com")
+    expired.access_expires_at = NOW - timedelta(seconds=1)
+    for user in (inactive, expired):
+        await _request(db, older, user=user)
+    survey = await _survey(db)
+    later = await create_user(db, email="later@example.com")
+    later.access_expires_at = NOW + DAY
+    due = await _request(db, survey, user=later)
+    assert [r["response_id"] for r in await _due(db, [older, survey], limit=1)] == [str(due.id)]
+
+
+async def test_due_requests_page_without_gaps_or_repeats(db):
+    survey = await _survey(db)
+    made = [str((await _request(db, survey)).id) for _ in range(3)]
+    first = await _due(db, [survey], limit=2)
+    last = first[-1]
+    second = await _due(db, [survey], after=(last["sent_at"], last["response_id"]), limit=2)
+    assert [r["response_id"] for r in first + second] == sorted(made)
+
+
+@pytest.mark.parametrize("gone", ["survey", "person"])
+async def test_deleting_a_survey_or_a_person_deletes_the_counts(db, gone):
+    survey, user = await _survey(db), await create_user(db)
+    await _counted(db, survey, user, reminders=1)
+    model, row_id = (Survey, survey.id) if gone == "survey" else (User, user.id)
+    await db.execute(delete(model).where(model.id == row_id))
+    assert await _reminders(db, survey.id, user.id) is None
+
+
+# --- delivery rows ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["summary", "survey", "survey_reminder"])
+async def test_a_failed_delivery_counts_as_a_failure_and_a_good_one_does_not_count(db, kind):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+
+    async def deliver(state, **extra):
+        await repo.record_delivery_run(
+            db,
+            rule_id=rule["id"],
+            execution_id=uuid.uuid4(),
+            trigger_kind=kind,
+            state=state,
+            summary={"code": "c"},
+            **extra,
+        )
+
+    await deliver("done")
+    assert await repo.run_counts(db) == {"executions": 0, "failed": 0}
+    batch = str(uuid.uuid4())
+    await deliver("failed", subject_type="__surveys__", error="e" * 5000, batch_id=batch)
+    assert await repo.run_counts(db, surveys=True) == {"executions": 1, "failed": 1}
+    failed = (await repo.list_runs(db, state="failed", surveys=True))[0]
+    assert (failed["trigger_kind"], failed["subject_type"]) == (kind, "__surveys__")
+    assert (failed["subject_id"], failed["subject_name"]) == (None, None)
+    assert (failed["error"], failed["batch_id"]) == ("e" * 4000, batch)
+    assert failed["summary"] == {"code": "c"} and failed["finished_at"] is not None
+
+
+async def test_survey_rows_are_shown_only_when_asked_for_and_to_an_unrestricted_reader(db):
+    rule = await repo.insert_rule(
+        db,
+        data={
+            "name": "Chase",
+            "description": "",
+            "subject_type": "__surveys__",
+            "enabled": True,
+            "definition": {},
+        },
+        user_id=None,
+    )
+    about_one = await repo.open_run(
+        db,
+        rule_id=rule["id"],
+        execution_id=uuid.uuid4(),
+        subject_id=uuid.uuid4(),
+        subject_type="__surveys__",
+        subject_name="Q4",
+        trigger_kind="schedule",
+    )
+    await repo.record_delivery_run(
+        db,
+        rule_id=rule["id"],
+        execution_id=uuid.uuid4(),
+        trigger_kind="survey_reminder",
+        state="failed",
+        summary={},
+        subject_type="__surveys__",
+    )
+    everything = CardReadScope.everything()
+    for kwargs in ({}, {"scope": everything}, {"scope": _hiding("Secret"), "surveys": True}):
+        assert await repo.list_runs(db, **kwargs) == []
+        assert await repo.get_run(db, about_one, **kwargs) is None
+        assert await repo.run_counts(db, **kwargs) == {"executions": 0, "failed": 0}
+    for kwargs in ({"surveys": True}, {"surveys": True, "scope": everything}):
+        assert len(await repo.list_runs(db, **kwargs)) == 2
+        assert (await repo.get_run(db, about_one, **kwargs))["subject_name"] == "Q4"
+        assert await repo.run_counts(db, **kwargs) == {"executions": 2, "failed": 1}

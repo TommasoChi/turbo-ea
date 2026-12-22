@@ -18,6 +18,15 @@ export function CardLink({ id, name }: { id: string | null; name: string }) {
   );
 }
 
+/** A survey's name, or words about it, as a link to its results. */
+export function ResultsLink({ id, text }: { id: string; text: string }) {
+  return (
+    <Link component={RouterLink} to={`/admin/surveys/${id}/results`} underline="hover">
+      {text}
+    </Link>
+  );
+}
+
 interface Props {
   action: AutomationActionOutcome;
   labels: SummaryLabels;

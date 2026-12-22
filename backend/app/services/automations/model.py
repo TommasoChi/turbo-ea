@@ -53,6 +53,13 @@ MAX_MEMBER_KEYS = 8
 MAX_ACTION_KEYS = 12
 #: How many levels a list or object inside a condition value or an action parameter may nest.
 MAX_VALUE_DEPTH = 3
+MAX_SURVEY_CARDS = 500
+MAX_SURVEY_FIELDS = 20
+#: A survey's texts go to everybody it asks: a count would be the whole survey's.
+SURVEY_TEXT_PLACEHOLDERS = frozenset({"rule.name", "today"})
+REMINDER_TEXT_PLACEHOLDERS = frozenset({"rule.name", "count", "surveys", "today"})
+DEFAULT_AFTER_DAYS, MAX_AFTER_DAYS = 7, 365
+DEFAULT_MAX_REMINDERS, MAX_REMINDERS_CAP = 3, 20
 
 TRIGGER_KINDS = (
     "card.created",
@@ -69,7 +76,6 @@ TRIGGER_KINDS = (
 #: What this release offers; a kind outside these sets is refused with
 #: ``not_available``.
 RELEASED_TRIGGERS = frozenset(TRIGGER_KINDS) - {"maintain"}
-SURVEY_SUBJECT_RELEASED = False
 
 #: Which trigger kinds expose ``change.*`` fields.
 CHANGE_TRIGGERS = frozenset({"card.updated"})
@@ -182,8 +188,7 @@ EOL_STATUSES = ("eol", "approaching", "supported", "unknown")
 EOL_SOURCES = ("api", "manual", "custom")
 
 #: The subject key of a rule about surveys rather than cards. Conditions
-#: read these flat fields on a survey subject; rules about surveys are not
-#: offered yet (``SURVEY_SUBJECT_RELEASED``).
+#: read these flat fields on a survey subject.
 SURVEY_SUBJECT = "__surveys__"
 SURVEY_FIELDS: dict[str, str] = {
     "name": "text",
@@ -195,6 +200,11 @@ SURVEY_FIELDS: dict[str, str] = {
     "completion": "number",
     "people": "number",
 }
+#: What a notification about one survey may name.
+SURVEY_NOTIFY_PLACEHOLDERS = SURVEY_TEXT_PLACEHOLDERS | {
+    f"survey.{key}" for key in SURVEY_FIELDS if key != "target_type"
+}
+SURVEY_SUMMARY_PLACEHOLDERS = frozenset({"rule.name", "count", "surveys"})
 
 #: Metamodel field types -> condition field types.
 ATTRIBUTE_TYPES: dict[str, str] = {
@@ -229,11 +239,16 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "create_risk": ("title_template", "category", "probability", "impact"),
     "update_risk": (),
     "create_decision": ("title_template",),
+    "send_survey": ("name_template", "roles", "fields"),
+    "remind_survey": ("title_template",),
     "stop": (),
 }
 
 #: Actions known to the model but not offered yet.
-UNRELEASED_ACTIONS = ("send_survey", "remind_survey", "webhook", "inherit_lifecycle")
+UNRELEASED_ACTIONS = ("webhook", "inherit_lifecycle")
+
+#: All that a rule about surveys may do.
+SURVEY_ACTIONS = ("remind_survey", "notify", "stop")
 
 RELEASED_ACTIONS = frozenset(ACTION_KINDS)
 
@@ -254,6 +269,8 @@ _OPTIONAL_PARAMS: dict[str, tuple[str, ...]] = {
         "target",
     ),
     "create_decision": ("context_template",),
+    "send_survey": ("message_template", "description_template"),
+    "remind_survey": ("message_template", "after_days", "max_reminders"),
 }
 
 _ACTION_CATEGORIES = {
@@ -261,6 +278,8 @@ _ACTION_CATEGORIES = {
     "remove_stakeholder": "people",
     "create_todo": "people",
     "notify": "people",
+    "send_survey": "people",
+    "remind_survey": "people",
     "create_risk": "governance",
     "update_risk": "governance",
     "create_decision": "governance",
@@ -314,6 +333,7 @@ PROBLEM_CODES = frozenset(
         "cost_edit_required",
         "cron_required",
         "cron_invalid",
+        "survey_schedule_too_often",
         "relation_not_reaching",
         "group_not_object",
         "group_mode_invalid",
@@ -361,6 +381,14 @@ PROBLEM_CODES = frozenset(
         "options_not_object",
         "option_not_boolean",
         "organization_needs_admin",
+        "action_needs_schedule",
+        "survey_action_repeated",
+        "too_many_survey_fields",
+        "survey_field_repeated",
+        "survey_field_is_cost",
+        "action_not_for_subject",
+        "number_out_of_range",
+        "survey_permission_required",
     }
 )
 
@@ -395,6 +423,11 @@ def unknown_text_slot(slot: str) -> Problem:
 def read_scope_restricted_problem() -> Problem:
     """The caller's read scope does not cover every card, so they may not save or enable a rule."""
     return _p("read_scope_restricted", "")
+
+
+def survey_permission_problem(path: str) -> Problem:
+    """A part of the rule that needs ``surveys.manage``."""
+    return _p("survey_permission_required", path)
 
 
 def fallback_user_problem() -> Problem:
@@ -747,7 +780,61 @@ def _check_todo(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[P
     return _validate_person_ref(a["assignee"], subject_type, mm, f"{where}.assignee")
 
 
+def _unknown_placeholders(
+    a: dict, params: tuple[str, ...], allowed: frozenset[str], where: str
+) -> list[Problem]:
+    """Each text parameter must be text and name only ``allowed`` paths."""
+    problems: list[Problem] = []
+    for param in params:
+        text = a.get(param)
+        if _not_text(text):
+            problems.append(_p("action_value_invalid", f"{where}.{param}", field=param))
+        else:
+            problems += [
+                _p("placeholder_unknown", f"{where}.{param}", placeholder=name)
+                for name in templating.variables(text or "")
+                if name not in allowed
+            ]
+    return problems
+
+
+def _check_survey_notify(a: dict, where: str) -> list[Problem]:
+    """A survey has no role holders: a recipient is a person."""
+    recipients = a["recipients"]
+    path = f"{where}.recipients"
+    problems: list[Problem] = []
+    if not isinstance(recipients, list):
+        problems.append(_p("person_ref_invalid", path, allowed=["user"]))
+    elif len(recipients) > MAX_RECIPIENTS:
+        problems.append(_p("too_many_recipients", path, max=MAX_RECIPIENTS))
+    else:
+        for i, ref in enumerate(recipients):
+            if not isinstance(ref, dict) or ref.get("kind") != "user":
+                problems.append(_p("person_ref_invalid", f"{path}[{i}]", allowed=["user"]))
+            elif not canonical_user_id(ref.get("user_id")):
+                problems.append(_p("person_ref_user_required", f"{path}[{i}].user_id"))
+    problems += _unknown_placeholders(
+        a, ("title_template", "message_template"), SURVEY_NOTIFY_PLACEHOLDERS, where
+    )
+    return problems + _unknown_placeholders(
+        a, ("summary_title_template",), SURVEY_SUMMARY_PLACEHOLDERS, where
+    )
+
+
+def _check_reminder(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    problems = _unknown_placeholders(
+        a, ("title_template", "message_template"), REMINDER_TEXT_PLACEHOLDERS, where
+    )
+    for param, top in (("after_days", MAX_AFTER_DAYS), ("max_reminders", MAX_REMINDERS_CAP)):
+        value = a.get(param)
+        if value is not None and not (type(value) is int and 1 <= value <= top):
+            problems.append(_p("number_out_of_range", f"{where}.{param}", min=1, max=top))
+    return problems
+
+
 def _check_notify(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    if subject_type == SURVEY_SUBJECT:
+        return _check_survey_notify(a, where)
     recipients = a["recipients"]
     path = f"{where}.recipients"
     problems: list[Problem] = []
@@ -783,7 +870,46 @@ def _check_risk(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[P
     return problems
 
 
+def _check_survey_field(
+    item: Any, seen: set[str], subject_type: str, mm: Metamodel, where: str
+) -> list[Problem]:
+    info = mm.card_types.get(subject_type, {})
+    key = item.get("key") if isinstance(item, dict) else None
+    if not isinstance(key, str) or not key or item.get("action") not in ("maintain", "confirm"):
+        return [_p("action_value_invalid", where, field="fields")]
+    if key in seen:
+        return [_p("survey_field_repeated", where, field=key)]
+    seen.add(key)
+    if key in info.get("cost_fields", ()):
+        return [_p("survey_field_is_cost", where, field=key)]
+    if key not in info.get("fields", {}):
+        return [_p("action_field_unknown", where, field=key, subject_type=subject_type)]
+    return []
+
+
+def _check_survey(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    problems: list[Problem] = []
+    roles, rows = a["roles"], a["fields"]
+    if not isinstance(roles, list):
+        problems.append(_p("action_value_invalid", f"{where}.roles", field="roles"))
+    else:
+        for j, role in enumerate(roles):
+            problems += _role_unknown(role, subject_type, mm, f"{where}.roles[{j}]")
+    if not isinstance(rows, list):
+        problems.append(_p("action_value_invalid", f"{where}.fields", field="fields"))
+    elif len(rows) > MAX_SURVEY_FIELDS:
+        problems.append(_p("too_many_survey_fields", f"{where}.fields", max=MAX_SURVEY_FIELDS))
+    else:
+        seen: set[str] = set()
+        for j, item in enumerate(rows):
+            problems += _check_survey_field(item, seen, subject_type, mm, f"{where}.fields[{j}]")
+    texts = ("name_template", "message_template", "description_template")
+    return problems + _unknown_placeholders(a, texts, SURVEY_TEXT_PLACEHOLDERS, where)
+
+
 _ACTION_CHECKS = {
+    "send_survey": _check_survey,
+    "remind_survey": _check_reminder,
     "set_field": _check_field,
     "clear_field": _check_field,
     "set_lifecycle_date": _check_phase,
@@ -801,6 +927,11 @@ _ACTION_CHECKS = {
 }
 
 
+def _fits_subject(kind: str, subject_type: str) -> bool:
+    """A rule about surveys has its own few actions; only it reminds."""
+    return kind in SURVEY_ACTIONS if subject_type == SURVEY_SUBJECT else kind != "remind_survey"
+
+
 def _validate_action(
     action: Any,
     subject_type: str,
@@ -816,6 +947,8 @@ def _validate_action(
         return [_p("action_unknown", kpath, kind=kind)]
     if kind not in ACTION_KINDS:
         return [_p("not_available", kpath, kind=kind)]
+    if not _fits_subject(kind, subject_type):
+        return [_p("action_not_for_subject", kpath, kind=kind)]
     if kind not in available_actions:
         return [_p("role_permission_required", kpath, kind=kind)]
     missing = [
@@ -840,6 +973,8 @@ def _validate_trigger(
 ) -> list[Problem]:
     """Problems with the trigger; a non-empty result means the rest cannot be judged."""
     kind = trigger.get("kind") if isinstance(trigger, dict) else None
+    if subject_type == SURVEY_SUBJECT and kind != "schedule":
+        return [_p("trigger_invalid", "trigger.kind", allowed=["schedule"])]
     if not isinstance(kind, str) or kind not in TRIGGER_KINDS:
         allowed = [k for k in TRIGGER_KINDS if k in RELEASED_TRIGGERS and k in available_triggers]
         return [_p("trigger_invalid", "trigger.kind", allowed=allowed)]
@@ -888,6 +1023,34 @@ def _validate_options(options: Any) -> list[Problem]:
     ]
 
 
+def _survey_placement(actions: list, trigger_kind: str) -> list[Problem]:
+    """A survey and its reminders are a scan's, and a scan sends each once."""
+    problems: list[Problem] = []
+    found: set[str] = set()
+    for i, action in enumerate(actions):
+        kind = action.get("kind") if isinstance(action, dict) else None
+        if kind not in ("send_survey", "remind_survey"):
+            continue
+        if kind == "send_survey" and trigger_kind != "schedule":
+            problems.append(_p("action_needs_schedule", f"actions[{i}].kind"))
+        if kind in found:
+            problems.append(_p("survey_action_repeated", f"actions[{i}].kind"))
+        found.add(kind)
+    return problems
+
+
+def _survey_frequency(actions: list, trigger: dict, found: list[Problem]) -> list[Problem]:
+    """A survey writes to people: its schedule fires at most once a day."""
+    if (
+        trigger["kind"] != "schedule"
+        or any(p.path == "trigger.cron" for p in found)
+        or not any(isinstance(a, dict) and a.get("kind") == "send_survey" for a in actions)
+        or cron.at_most_daily(trigger["cron"])
+    ):
+        return []
+    return [_p("survey_schedule_too_often", "trigger.cron")]
+
+
 def validate_rule(
     rule: Any,
     mm: Metamodel,
@@ -902,9 +1065,9 @@ def validate_rule(
         return [_p("rule_not_object", "")]
     problems = _validate_name(rule.get("name"))
     subject_type = rule.get("subject_type")
-    if subject_type == SURVEY_SUBJECT and not SURVEY_SUBJECT_RELEASED:
-        return [*problems, _p("not_available", "subject_type", kind=SURVEY_SUBJECT)]
-    if not isinstance(subject_type, str) or subject_type not in mm.card_types:
+    if not isinstance(subject_type, str) or (
+        subject_type not in mm.card_types and subject_type != SURVEY_SUBJECT
+    ):
         return [*problems, _p("card_type_unknown", "subject_type", subject_type=subject_type)]
     trigger = rule.get("trigger")
     problems += _validate_trigger(trigger, subject_type, mm, available_triggers)
@@ -924,6 +1087,8 @@ def validate_rule(
             problems += _validate_action(
                 action, subject_type, mm, available_actions, f"actions[{i}]"
             )
+        problems += _survey_placement(actions, rule["trigger"]["kind"])
+        problems += _survey_frequency(actions, rule["trigger"], problems)
     return problems + _validate_options(rule.get("options") or {})
 
 
@@ -951,6 +1116,8 @@ def normalise_rule(rule: dict) -> dict:
     stored = out.get("options")
     if isinstance(stored, dict):
         options.update({k: stored[k] for k in options if k in stored})
+    if out.get("subject_type") == SURVEY_SUBJECT:
+        options = dict.fromkeys(options, False)  # a survey is never held nor caught up
     out["options"] = options
     out["enabled"] = bool(out.get("enabled", False))
     return out
@@ -1279,6 +1446,7 @@ def audit_codes() -> frozenset[str]:
             *RELEASED_TRIGGERS,
             *ACTION_KINDS,
             *CARD_FIELDS,
+            *SURVEY_FIELDS,
             *(f"lifecycle.{ph}" for ph in LIFECYCLE_PHASES),
             *(f"eol.{k}" for k in EOL_FIELDS),
         }
@@ -1288,12 +1456,24 @@ def audit_codes() -> frozenset[str]:
 def vocabulary(mm: Metamodel, subject_type: str, *, can_grant_roles: bool) -> dict[str, Any]:
     """Everything the editor offers for rules on ``subject_type``: the one
     source of the trigger, field, operator and action tables."""
+    surveys = subject_type == SURVEY_SUBJECT
+    if surveys:
+        triggers = ["schedule"]
+        fields = [
+            _field(k, t, "survey", "survey", k, list(mm.card_types) if k == "target_type" else None)
+            for k, t in SURVEY_FIELDS.items()
+        ]
+    else:
+        triggers = [k for k in TRIGGER_KINDS if k in RELEASED_TRIGGERS]
+        fields = (
+            _card_fields(subject_type, mm)
+            + _attribute_fields(subject_type, mm)
+            + _eol_fields(subject_type)
+            + _link_fields(subject_type, mm)
+        )
     return {
-        "triggers": [k for k in TRIGGER_KINDS if k in RELEASED_TRIGGERS],
-        "fields": _card_fields(subject_type, mm)
-        + _attribute_fields(subject_type, mm)
-        + _eol_fields(subject_type)
-        + _link_fields(subject_type, mm),
+        "triggers": triggers,
+        "fields": fields,
         "operators": {t: list(ops) for t, ops in OPERATORS.items() if t != "change"},
         "change_operators": {t: list(change_operators(t)) for t in OPERATORS if t != "change"},
         "no_value_ops": sorted(NO_VALUE_OPS),
@@ -1311,9 +1491,10 @@ def vocabulary(mm: Metamodel, subject_type: str, *, can_grant_roles: bool) -> di
                 "required": list(ACTION_KINDS[kind]),
             }
             for kind in action_kinds_available(can_grant_roles=can_grant_roles)
+            if _fits_subject(kind, subject_type)
         ],
-        "person_refs": list(PERSON_REFS),
-        "card_refs": list(CARD_REFS),
+        "person_refs": ["user"] if surveys else list(PERSON_REFS),
+        "card_refs": [] if surveys else list(CARD_REFS),
         "risk": {
             "categories": list(RISK_CATEGORIES),
             "probabilities": list(RISK_PROBABILITIES),

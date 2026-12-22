@@ -27,6 +27,8 @@ interface Context {
   tagGroups: TagGroup[];
   /** A watched change only works when the rule starts on an update. */
   triggerKind: string;
+  /** The rule is about surveys, not cards. */
+  surveys?: boolean;
   disabled?: boolean;
   /** Called just before a filled row or group is removed: the root keeps what it needs to put it back. */
   onFilledRemoved: (removed: Member, parent: AutomationConditionGroup, parentPath: string, index: number) => void;
@@ -102,8 +104,9 @@ function RowEditor({ row, path, ctx, onChange, onRemove }: {
 
   return (
     <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
-      <Box data-problem-path={`${path}.field`} sx={{ minWidth: 200, flex: "1 1 200px" }}>
-        <TextField select fullWidth size="small" label={t("conditions.field")} value={row.field} disabled={disabled} onChange={(e) => setField(e.target.value)}>
+      <Box data-problem-path={`${path}.field`} sx={{ minWidth: "min(100%, 240px)", flex: "1 1 240px" }}>
+        {/* A long field name wraps rather than truncating, in any language. */}
+        <TextField select fullWidth size="small" sx={{ "& .MuiSelect-select": { whiteSpace: "normal" } }} label={t("conditions.field")} value={row.field} disabled={disabled} onChange={(e) => setField(e.target.value)}>
           {groups}
         </TextField>
       </Box>
@@ -197,7 +200,7 @@ function GroupEditor({ group, path, depth, ctx, onChange, onRemove }: {
       </Box>
       {!group.members.length && (
         <Typography variant="body2" color="text.secondary">
-          {t("conditions.empty")}
+          {t(ctx.surveys ? "conditions.emptySurveys" : "conditions.empty")}
         </Typography>
       )}
       {group.members.map((m, i) => {

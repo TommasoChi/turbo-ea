@@ -112,6 +112,12 @@ export const vocabularyFixture: AutomationVocabulary = {
       required: ["title_template"],
     },
     { kind: "stop", category: "flow", params: [], required: [] },
+    {
+      kind: "send_survey",
+      category: "people",
+      params: ["name_template", "roles", "fields", "message_template", "description_template"],
+      required: ["name_template", "roles", "fields"],
+    },
   ],
   person_refs: ["user", "role_holder", "actor", "parent_role_holder"],
   card_refs: ["card", "subject", "parent", "related", "trigger_card"],
@@ -121,4 +127,34 @@ export const vocabularyFixture: AutomationVocabulary = {
     impacts: ["critical", "high", "medium", "low"],
   },
   limits: { max_depth: 2, max_members: 50, max_actions: 25, name_length: 200, template_length: 4000 },
+};
+
+const SURVEY_NUMBERS = ["sent_days_ago", "requests", "answered", "pending", "completion", "people"];
+
+/** The vocabulary of a rule about surveys. */
+export const surveyVocabularyFixture: AutomationVocabulary = {
+  ...vocabularyFixture,
+  triggers: ["schedule"],
+  fields: [
+    { path: "name", type: "text", group: "survey", source: "survey", key: "name" },
+    { path: "target_type", type: "select", group: "survey", source: "survey", key: "target_type", options: [{ key: "Application" }] },
+    ...SURVEY_NUMBERS.map((k) => ({ path: k, type: "number", group: "survey", source: "survey" as const, key: k })),
+  ],
+  actions: [
+    {
+      kind: "remind_survey",
+      category: "people",
+      params: ["title_template", "message_template", "after_days", "max_reminders"],
+      required: ["title_template"],
+    },
+    {
+      kind: "notify",
+      category: "people",
+      params: ["recipients", "title_template", "message_template", "summary_title_template"],
+      required: ["recipients", "title_template"],
+    },
+    { kind: "stop", category: "flow", params: [], required: [] },
+  ],
+  person_refs: ["user"],
+  card_refs: [],
 };

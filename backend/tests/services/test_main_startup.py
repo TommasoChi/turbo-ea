@@ -267,6 +267,10 @@ class TestMigrateAndSeed:
                 "rules": 4,
                 "invalid": [],
             },
+            "app.services.seed_demo_automations.seed_demo_automation_surveys": {
+                "rules": 1,
+                "invalid": [],
+            },
             "app.services.seed_demo_security.seed_security_demo_data": {
                 "compliance_findings": 1,
                 "analysis_runs": 2,
@@ -311,6 +315,7 @@ class TestMigrateAndSeed:
         assert "[seed_licensing] Seeded licenses on 4 cards" in out
         assert "[seed_automations] Seeded 5 paused rules, 8 example runs" in out
         assert "[seed_automations] Seeded 4 paused rules from templates; not valid: []" in out
+        assert "[seed_automations] Seeded 1 paused survey rules; not valid: []" in out
         assert "[seed_collab] Seeded 4 discussion threads, 3 replies, 2 mentions, 1 versions" in out
 
     async def test_bpm_only_seeding_keeps_an_existing_admin(self, boot, capsys):
@@ -346,6 +351,7 @@ class TestMigrateAndSeed:
             "app.services.seed_demo_licensing.seed_licensing_demo_data",
             "app.services.seed_demo_automations.seed_demo_automations",
             "app.services.seed_demo_automations.seed_demo_automation_templates",
+            "app.services.seed_demo_automations.seed_demo_automation_surveys",
         ):
             boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
         collab = AsyncMock(return_value=skipped)
@@ -378,6 +384,10 @@ class TestMigrateAndSeed:
                 "app.services.seed_demo_automations.seed_demo_automation_templates",
                 "templates seeded",
             ),
+            (
+                "app.services.seed_demo_automations.seed_demo_automation_surveys",
+                "survey rules seeded",
+            ),
         ):
             boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": reason}))
         boot.session.rows = [None, "an-admin-id"]
@@ -386,6 +396,7 @@ class TestMigrateAndSeed:
         assert "[seed_licensing] Skipped: no demo cards\n" in out
         assert "[seed_automations] Skipped: already seeded\n" in out
         assert "[seed_automations] Skipped: templates seeded\n" in out
+        assert "[seed_automations] Skipped: survey rules seeded\n" in out
         assert "[seed_licensing] Skipped: already seeded" not in out
 
     async def test_a_collaboration_skip_without_a_reason_says_unknown(self, boot, capsys):
@@ -402,6 +413,7 @@ class TestMigrateAndSeed:
             "app.services.seed_demo_licensing.seed_licensing_demo_data",
             "app.services.seed_demo_automations.seed_demo_automations",
             "app.services.seed_demo_automations.seed_demo_automation_templates",
+            "app.services.seed_demo_automations.seed_demo_automation_surveys",
         ):
             boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
         collab = AsyncMock(return_value={"skipped": True})

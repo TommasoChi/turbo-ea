@@ -1608,6 +1608,7 @@ export type NotificationType =
   | "extension_updated"
   | "extension_notice"
   | "automation_notice"
+  | "automation_survey_reminder"
   // An installed extension may declare types of its own (`ext.<key>.<name>`,
   // backend SDK 1.11); keep the union open so the bell can carry them untouched.
   | (string & {});
@@ -5416,10 +5417,14 @@ export interface AutomationRun {
   summary: {
     actions?: AutomationActionOutcome[];
     counters?: Record<string, number>;
-    /** `summary_sent` on a grouped notification row, which is about no card. */
+    /** What a delivery row sent (or why not): a survey, reminders or a grouped notification. */
     code?: string;
     people?: number;
     cards?: number;
+    requests?: number;
+    surveys?: number;
+    /** The survey a delivery row of a card rule sent. */
+    survey_id?: string;
   };
   error: string | null;
   started_at: string;
@@ -5451,6 +5456,14 @@ export interface AutomationReport {
   actions: AutomationActionOutcome[];
 }
 
+/** What a scan sent at its end: a survey, reminders or a summary. `code` and counts only. */
+export interface AutomationDelivery {
+  kind: string;
+  state: string;
+  code: string;
+  params: Record<string, unknown>;
+}
+
 /** What a finished scan holds: counters by name, a few reports and an optional note code. */
 export interface AutomationScanResult {
   scanned: number;
@@ -5461,6 +5474,7 @@ export interface AutomationScanResult {
   reports: AutomationReport[];
   note: string | null;
   truncated: boolean;
+  deliveries?: AutomationDelivery[];
 }
 
 /** The 202 that starts a test run or Run now: which job to follow, nothing more. */
@@ -5500,7 +5514,7 @@ export interface AutomationSettings {
 }
 
 /** Where a field comes from; the client names it from this, never from a label the server sends. */
-export type AutomationFieldSource = "builtin" | "attribute" | "relation" | "stakeholder" | "tag" | "eol";
+export type AutomationFieldSource = "builtin" | "attribute" | "relation" | "stakeholder" | "tag" | "eol" | "survey";
 export interface AutomationVocabularyField {
   path: string;
   type: string;

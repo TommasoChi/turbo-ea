@@ -48,14 +48,22 @@ def stakeholder_actions(user_id) -> list[dict]:
 @pytest.fixture(name="rule_sessions")
 def automation_rule_sessions(monkeypatch, db):
     """Every session the rules machinery opens is the test session."""
-    from app.services.automations import engine, gateway, subjects
+    from app.services.automations import (
+        engine,
+        gateway,
+        notices,
+        subjects,
+        survey_batch,
+        survey_reminders,
+    )
     from app.services.automations import settings as automation_settings
 
     @asynccontextmanager
     async def fake_session():
         yield db
 
-    for module in (gateway, engine, automation_settings):
+    modules = (gateway, engine, notices, automation_settings, survey_batch, survey_reminders)
+    for module in modules:
         monkeypatch.setattr(module, "async_session", fake_session)
 
     async def fake_deliver(recipients, *, notif_type, actor_id=None, require_card_read=False):

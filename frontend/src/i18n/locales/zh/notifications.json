@@ -61,5 +61,6 @@
   "preferences.extensionUpdateAvailable": "有扩展更新可用",
   "preferences.extensionUpdated": "扩展已更新",
   "preferences.extensionNotice": "扩展通知",
-  "preferences.automationNotice": "自动化通知"
+  "preferences.automationNotice": "自动化通知",
+  "preferences.automationSurveyReminder": "调查提醒"
 }
