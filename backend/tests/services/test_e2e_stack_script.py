@@ -60,6 +60,10 @@ def _run(
     (stub_dir / "docker").write_text(
         f"""#!/bin/sh
 printf '%s\\n' "$*" >> '{log}'
+if [ "$1" = compose ]; then
+    printf '%s %s %s profiles=%s\\n' "$E2E_IMAGE_PREFIX" "$MCP_PUBLIC_URL" \
+        "$MCP_WRITES_ENABLED" "$COMPOSE_PROFILES" >> '{(tmp_path / "compose-env").as_posix()}'
+fi
 case "$*" in "${{STUB_FAIL:-no such call}}"*) exit 1 ;; esac
 case "$*" in "ps -q "*) printf '%s' "${{STUB_PS:-}}" ;; esac
 case "$*" in
@@ -68,6 +72,7 @@ esac
 if [ -f '{state}' ] || [ "${{STUB_UP:-}}" = 1 ]; then
     case "$*" in
         *" ps -q nginx") echo fake-nginx ;;
+        *" logs --no-color nginx") printf '%s\\n' "$STUB_NGINX_LOG" ;;
         *" port nginx 8080")
             if [ -f '{state}' ]; then sed -n 1p '{state}'
             else printf '%s\\n' "$STUB_BIND_HTTP"; fi ;;
@@ -86,7 +91,8 @@ exit {docker_exit}
         encoding="utf-8",
     )
     (stub_dir / "curl").chmod(0o755)
-    clean = {k: v for k, v in os.environ.items() if k not in ("E2E_HOST_PORT", "E2E_TLS_PORT")}
+    excluded = {"E2E_HOST_PORT", "E2E_TLS_PORT", "E2E_CONSENT_MODE", "MCP_WRITES_ENABLED"}
+    clean = {k: v for k, v in os.environ.items() if k not in excluded}
     return subprocess.run(
         [bash, str(repo / "scripts" / "e2e" / "docker-e2e.sh"), *(mode or ("info",))],
         capture_output=True,
@@ -196,6 +202,117 @@ def _assert_own_stack_removed(tmp_path: Path, project: str) -> None:
     removed = sorted(c.removeprefix("image rm ") for c in calls if c.startswith("image rm "))
     assert removed == sorted(f"turboea-e2e-{slug}-{svc}:local" for svc in _SERVICES)
     assert not any("prune" in c for c in calls), "must not prune what other branches own"
+
+
+_CONSENT_SPEC = "e2e/mcp-consent.pw.ts"
+
+
+@pytest.mark.parametrize(
+    ("mode", "args"),
+    [
+        (None, ("all", _CONSENT_SPEC)),
+        (None, ("test", "e2e/login.spec.ts", _CONSENT_SPEC)),
+        ("", ("all", _CONSENT_SPEC)),
+        ("", ("test", "e2e/login.spec.ts", _CONSENT_SPEC)),
+        ("invalid", ("all", _CONSENT_SPEC)),
+        ("read", ("all",)),
+        ("write", ("all", "e2e/login.spec.ts")),
+        ("read", ("test", _CONSENT_SPEC)),
+        ("write", ("all", _CONSENT_SPEC, "e2e/login.spec.ts")),
+        ("read", ("all", _CONSENT_SPEC, "--pass-with-no-tests")),
+        ("read", ("all", _CONSENT_SPEC, "--repeat-each=2")),
+        ("write", ("all", _CONSENT_SPEC, "--repeat-each=3", "e2e/login.spec.ts")),
+    ],
+)
+def test_invalid_consent_invocation_stops_before_docker(
+    tmp_path: Path, mode: str | None, args: tuple[str, ...]
+):
+    if mode is None:
+        result = _run(tmp_path, "plain-1", *args)
+    else:
+        result = _run(tmp_path, "plain-1", *args, E2E_CONSENT_MODE=mode)
+    assert result.returncode != 0
+    assert not _calls(tmp_path)
+    assert not _curl_calls(tmp_path)
+
+
+def test_default_suite_keeps_mcp_optional(tmp_path: Path):
+    result = _run(tmp_path, "plain-1", "all", docker_exit=0, COMPOSE_PROFILES="mcp")
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = _calls(tmp_path)
+    assert all("--profile mcp" not in call for call in calls)
+    assert all("docker-compose.consent.yml" not in call for call in calls)
+    assert all(" exec -T nginx " not in c and " logs --no-color nginx" not in c for c in calls)
+    (runner,) = [c for c in calls if c.startswith("run ")]
+    assert "E2E_CONSENT_MODE" not in runner
+    assert "e2e/ppm-overview.spec.ts" in " ".join(calls)
+    assert _CONSENT_SPEC not in " ".join(calls)
+    assert "profiles=mcp" not in (tmp_path / "compose-env").read_text("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("mode", "writes", "extra"),
+    [("read", "false", ()), ("write", "true", ()), ("write", "true", ("--repeat-each=3",))],
+)
+def test_consent_uses_its_own_mcp_stack_and_cleans_up_on_runner_failure(
+    tmp_path: Path, mode: str, writes: str, extra: tuple[str, ...]
+):
+    project = _info(tmp_path, "plain-1")[0]
+    prefix = f"turboea-e2e-{project.removeprefix('tea-e2e-')}"
+    result = _run(
+        tmp_path,
+        "plain-1",
+        "all",
+        _CONSENT_SPEC,
+        *extra,
+        docker_exit=0,
+        E2E_CONSENT_MODE=mode,
+        MCP_WRITES_ENABLED="true" if mode == "read" else "false",
+        COMPOSE_PROFILES="other",
+        E2E_IMAGE_PREFIX="other",
+        MCP_PUBLIC_URL="https://other.invalid",
+        STUB_FAIL="run ",
+    )
+    assert result.returncode != 0
+    calls = _calls(tmp_path)
+    compose = [c for c in calls if c.startswith("compose ")]
+    assert any(c.endswith(" up -d") for c in compose)
+    assert all(f"-p {project} " in c and "--profile mcp " in c for c in compose)
+    settings = (tmp_path / "compose-env").read_text("utf-8").splitlines()
+    assert settings == [f"{prefix} http://{project}:8080/mcp {writes} profiles="] * len(compose)
+    assert any(f"--target mcp-server -t {prefix}-mcp-server:local " in c for c in calls)
+    (runner,) = [c for c in calls if c.startswith("run ")]
+    assert f"--network {project}_default " in runner
+    assert f"-e E2E_BASE_URL=http://{project}:8080 " in runner
+    assert f"-e E2E_CONSENT_MODE={mode} " in runner
+    assert " ".join((_CONSENT_SPEC, *extra)) in " ".join(calls)
+    _assert_own_stack_removed(tmp_path, project)
+
+
+def test_consent_rejects_a_logged_code_without_printing_it(tmp_path: Path):
+    project = _info(tmp_path, "plain-1")[0]
+    marker = "synthetic-consent-marker"
+    result = _run(
+        tmp_path,
+        "plain-1",
+        "all",
+        _CONSENT_SPEC,
+        docker_exit=0,
+        E2E_CONSENT_MODE="read",
+        STUB_NGINX_LOG=f"nginx | GET /mcp/oauth/callback?code={marker} HTTP/1.1",
+    )
+    assert result.returncode != 0
+    assert "Consent code found" in result.stderr
+    assert marker not in result.stdout + result.stderr
+    calls = _calls(tmp_path)
+    compose = [c for c in calls if c.startswith("compose ")]
+    assert all("docker-compose.consent.yml" in c and "--profile mcp " in c for c in compose)
+    (check,) = [c for c in compose if " exec -T nginx grep -qF " in c]
+    assert "location /mcp/ { access_log off;" in check
+    (runner,) = [c for c in calls if c.startswith("run ")]
+    (logs,) = [c for c in compose if c.endswith(" logs --no-color nginx")]
+    assert calls.index(check) < calls.index(runner) < calls.index(logs)
+    _assert_own_stack_removed(tmp_path, project)
 
 
 def test_down_removes_the_containers_volumes_and_images_of_this_branch_only(tmp_path: Path):

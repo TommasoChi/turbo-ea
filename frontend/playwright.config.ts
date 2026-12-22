@@ -19,10 +19,19 @@ import { defineConfig, devices } from "@playwright/test";
 import { requireDisposableTarget } from "./scripts/disposable-target";
 
 const baseURL = requireDisposableTarget(process.env);
+const consentMode = process.env.E2E_CONSENT_MODE;
+if (consentMode !== undefined) {
+  if (consentMode !== "read" && consentMode !== "write")
+    throw new Error("E2E_CONSENT_MODE must be read or write.");
+  if (!process.env.E2E_BASE_URL)
+    throw new Error("MCP consent tests require the isolated local E2E stack.");
+}
+
 const executablePath = process.env.E2E_CHROMIUM_PATH;
 
 export default defineConfig({
   testDir: "./e2e",
+  outputDir: consentMode ? `test-results/consent-${consentMode}` : undefined,
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -41,6 +50,7 @@ export default defineConfig({
     {
       name: "chromium",
       dependencies: ["setup"],
+      testMatch: consentMode ? "**/mcp-consent.pw.ts" : undefined,
       testIgnore: /auth\.setup\.ts/,
       use: { storageState: "e2e/.auth/admin.json" },
     },
