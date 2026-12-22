@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { captureProfile } from "./archimate-profile-support";
-import { expect, gotoApp, test } from "./fixtures";
+import { BASE_URL, expect, gotoApp, STORAGE_STATE, test as base, VIEWER, VIEWER_STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
 import { json, requireDisposableStack, Scratch } from "./ppm-support";
 
@@ -10,13 +10,20 @@ const cardPath = (id: string) => `/api/v1/cards/${id}`;
 const statusPath = (id: string) => `${cardPath(id)}/approval-status?action=approve`;
 const readCard = async (api: APIRequestContext, id: string) => json<Card>(await api.get(cardPath(id)));
 
-async function signIn(page: Page, account: { id: string; email: string; password: string }) {
-  // page.request shares the page cookie jar; retain the coverage-recording page fixture.
-  await json(await page.request.post("/api/v1/auth/login", {
-    data: { email: account.email, password: account.password },
-  }));
-  expect((await json<{ id: string }>(await page.request.get("/api/v1/auth/me"))).id).toBe(account.id);
-}
+// Reuse the two setup sessions. Only the isolated admin request provisions and cleans up the test data.
+const test = base.extend<{ admin: APIRequestContext; viewerId: string }>({
+  admin: async ({ playwright }, run) => {
+    const api = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
+    try { await run(api); } finally { await api.dispose(); }
+  },
+  viewerId: async ({ page }, run) => {
+    const viewer = await json<{ id: string; email: string; role: string }>(await page.request.get("/api/v1/auth/me"));
+    expect(viewer).toMatchObject({ email: VIEWER.email, role: "viewer" });
+    await run(viewer.id);
+  },
+});
+
+test.use({ storageState: VIEWER_STORAGE_STATE });
 
 async function assign(api: APIRequestContext, id: string, user: string) {
   return json<{ id: string }>(await api.post(`${cardPath(id)}/stakeholders`, {
@@ -89,16 +96,14 @@ test.beforeEach(() => requireDisposableStack());
 
 for (const mode of ["light", "dark"] as const) {
   for (const viewport of [{ width: 1600, height: 1000 }, { width: 390, height: 844 }]) {
-    test(`Organization Responsible can only approve, at ${viewport.width}px in ${mode}`, async ({ page, request }, testInfo) => {
+    test(`Organization Responsible can only approve, at ${viewport.width}px in ${mode}`, async ({ page, admin: request, viewerId }, testInfo) => {
       await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
       await page.setViewportSize(viewport);
       const scratch = new Scratch(request);
       try {
-        const user = await scratch.user("viewer");
         const name = `E2E approval organization ${randomUUID()}`;
         const id = await scratch.card("Organization", name, { description: "Synthetic organizational unit" });
-        await assign(request, id, user.id);
-        await signIn(page, user);
+        await assign(request, id, viewerId);
         expect((await readCard(page.request, id)).approval_actions).toEqual(["approve"]);
         expect((await json<{ can_approve: boolean }>(await page.request.get(`${cardPath(id)}/approval-readiness`))).can_approve).toBe(true);
         const approve = await openApproval(page, id, name);
@@ -125,16 +130,14 @@ for (const mode of ["light", "dark"] as const) {
 }
 
 for (const mode of ["light", "dark"] as const) {
-  test(`Organization revocation at commit returns a real 403 and makes the badge inert in ${mode}`, async ({ page, request }, testInfo) => {
+  test(`Organization revocation at commit returns a real 403 and makes the badge inert in ${mode}`, async ({ page, admin: request, viewerId }, testInfo) => {
     await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
     await page.setViewportSize({ width: 1600, height: 1000 });
     const scratch = new Scratch(request);
     try {
-      const user = await scratch.user("viewer");
       const name = `E2E revoked organization ${randomUUID()}`;
       const id = await scratch.card("Organization", name);
-      const holder = await assign(request, id, user.id);
-      await signIn(page, user);
+      const holder = await assign(request, id, viewerId);
       const approve = await openApproval(page, id, name);
       await page.route(`**${statusPath(id)}`, async (route) => {
         expect((await request.delete(`/api/v1/stakeholders/${holder.id}`)).status()).toBe(204);
@@ -158,7 +161,7 @@ for (const mode of ["light", "dark"] as const) {
 }
 
 for (const mode of ["light", "dark"] as const) {
-  test(`mixed selection previews 7 eligible and preserves skipped and revoked cards in ${mode}`, async ({ page, request }, testInfo) => {
+  test(`mixed selection previews 7 eligible and preserves skipped and revoked cards in ${mode}`, async ({ page, admin: request, viewerId }, testInfo) => {
     await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 1600, height: 1000 });
@@ -182,9 +185,7 @@ for (const mode of ["light", "dark"] as const) {
       await json(await request.patch(`/api/v1/metamodel/types/${key}/stakeholder-roles/responsible`, {
         data: { permissions: { "card.view": true, "card.approval_status": true } },
       }));
-      const user = await scratch.user("viewer");
-      const { ids, names, revokeHolder } = await mixedCards(request, scratch, key, prefix, user.id);
-      await signIn(page, user);
+      const { ids, names, revokeHolder } = await mixedCards(request, scratch, key, prefix, viewerId);
       expect((await readCard(request, ids[9])).data_quality).toBe(74);
       const submitted: string[] = [];
       await page.route("**/api/v1/cards/*/approval-status?*", async (route) => {
@@ -227,7 +228,7 @@ for (const mode of ["light", "dark"] as const) {
   });
 }
 
-test("Viewer remains protected and omitted local provisioning defaults to Viewer", async ({ request }) => {
+test("Viewer remains protected and omitted local provisioning defaults to Viewer", async ({ admin: request }) => {
   const before = await json<unknown>(await request.get("/api/v1/roles"));
   expect((await request.post("/api/v1/roles/viewer/archive")).status()).toBe(403);
   expect((await request.delete("/api/v1/roles/viewer")).status()).toBe(405);
@@ -245,16 +246,14 @@ test("Viewer remains protected and omitted local provisioning defaults to Viewer
 
 
 for (const mode of ["light", "dark"] as const) {
-  test(`an unavailable bulk-preview row masks its name and link and cannot be submitted in ${mode}`, async ({ page, request }, testInfo) => {
+  test(`an unavailable bulk-preview row masks its name and link and cannot be submitted in ${mode}`, async ({ page, admin: request, viewerId }, testInfo) => {
     await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
     await page.setViewportSize({ width: 1600, height: 1000 });
     const scratch = new Scratch(request);
     try {
-      const user = await scratch.user("viewer");
       const name = `E2E unavailable organization ${randomUUID()}`;
       const id = await scratch.card("Organization", name);
-      await assign(request, id, user.id);
-      await signIn(page, user);
+      await assign(request, id, viewerId);
       await gotoApp(page, `/inventory?type=Organization&search=${encodeURIComponent(name)}`);
       const grid = page.getByRole("grid").or(page.getByRole("treegrid"));
       await expect(grid.getByRole("row").filter({ hasText: name })).toBeVisible();
