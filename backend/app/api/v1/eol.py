@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, parse_uuid
+from app.core.logging_config import log_field
 from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
@@ -349,10 +350,14 @@ async def get_product_cycles(
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
             raise HTTPException(status_code=404, detail=f"Product '{product}' not found") from exc
-        logger.warning("endoflife.date API error for product '%s': %s", product, exc)
+        logger.warning(
+            "endoflife.date API error for product '%s': %s", log_field(product), log_field(exc)
+        )
         raise HTTPException(status_code=502, detail="endoflife.date API is unavailable") from exc
     except httpx.HTTPError as exc:
-        logger.warning("endoflife.date API error for product '%s': %s", product, exc)
+        logger.warning(
+            "endoflife.date API error for product '%s': %s", log_field(product), log_field(exc)
+        )
         raise HTTPException(status_code=502, detail="endoflife.date API is unavailable") from exc
 
     return resp.json()

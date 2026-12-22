@@ -324,5 +324,6 @@ export function summarize(draft: AutomationRuleDraft, labels: SummaryLabels, loc
   const condition = cond ? l.t("sum.if", { conditions: cond }) : l.t("sum.always");
   const actions = draft.actions.map((a) => actionText(a, l));
   const then = actions.length ? l.t("sum.then", { actions: fold(l, "sum.actions", actions) }) : l.t("sum.noActions");
-  return l.t("sum.sentence", { when: whenText(draft, l), condition, then });
+  // Sonar S7739: {{then}} interpolates a translated string and cannot be called.
+  return l.t("sum.sentence", { when: whenText(draft, l), condition, then }); // NOSONAR
 }

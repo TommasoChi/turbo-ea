@@ -17,27 +17,55 @@ afterEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
 });
-it("waits for bounded archive preparation and gives the parser only normalized bytes", async () => {
-  let finish!: (buffer: ArrayBuffer) => void;
-  state.prepare.mockReturnValue(
-    new Promise<ArrayBuffer>((resolve) => {
-      finish = resolve;
-    }),
-  );
+
+async function loadWorker() {
   const worker = {
-    onmessage: null as null | ((event: { data: { blob: Blob; index: number } }) => Promise<void>),
+    location: self.location,
+    onmessage: null as null | ((event: MessageEvent) => Promise<void>),
     postMessage: vi.fn(),
   };
   vi.stubGlobal("self", worker);
   await import("./sheetPreview.worker");
-  const pending = worker.onmessage?.({ data: { blob: new Blob(["tiny"]), index: 0 } });
-  await vi.waitFor(() => expect(state.prepare).toHaveBeenCalledOnce());
-  expect(state.read).not.toHaveBeenCalled();
-  const normalized = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).buffer;
-  finish(normalized);
-  await pending;
-  expect(state.read).toHaveBeenCalledWith(
-    normalized,
-    expect.objectContaining({ bookSheets: true }),
-  );
+  return worker;
+}
+
+function request(origin: string) {
+  return new MessageEvent("message", { origin, data: { blob: new Blob(["tiny"]), index: 0 } });
+}
+
+it("does not install the worker handler on a page", async () => {
+  const page = { document, onmessage: null };
+  vi.stubGlobal("self", page);
+  await import("./sheetPreview.worker");
+  expect(page.onmessage).toBeNull();
 });
+
+it("ignores foreign origins before reading the file", async () => {
+  const worker = await loadWorker();
+  await worker.onmessage?.(request("https://other.example"));
+  expect(state.prepare).not.toHaveBeenCalled();
+  expect(worker.postMessage).not.toHaveBeenCalled();
+});
+
+it.each(["", window.location.origin])(
+  "waits for archive preparation and parses only normalized bytes with origin '%s'",
+  async (origin) => {
+    let finish!: (buffer: ArrayBuffer) => void;
+    state.prepare.mockReturnValue(
+      new Promise<ArrayBuffer>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const worker = await loadWorker();
+    const pending = worker.onmessage?.(request(origin));
+    await vi.waitFor(() => expect(state.prepare).toHaveBeenCalledOnce());
+    expect(state.read).not.toHaveBeenCalled();
+    const normalized = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).buffer;
+    finish(normalized);
+    await pending;
+    expect(state.read).toHaveBeenCalledWith(
+      normalized,
+      expect.objectContaining({ bookSheets: true }),
+    );
+  },
+);

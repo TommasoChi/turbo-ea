@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging_config import log_field
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.relation import Relation
@@ -729,8 +730,8 @@ def _enforce_mandatory_relations(
             existing_rel_set.add((card_id, target_cap_ids[0], "relAppToBC"))
             logger.info(
                 "Guardrail: added relAppToBC from %s to capability %s",
-                card.get("name"),
-                target_cap_ids[0],
+                log_field(card.get("name")),
+                log_field(target_cap_ids[0]),
             )
 
     # 2) Every new BusinessCapability MUST link to selected Objectives
@@ -751,8 +752,8 @@ def _enforce_mandatory_relations(
                 existing_rel_set.add((oid, cap_id, "relObjectiveToBC"))
                 logger.info(
                     "Guardrail: added relObjectiveToBC from objective %s to capability %s",
-                    oid,
-                    cap.get("name"),
+                    log_field(oid),
+                    log_field(cap.get("name")),
                 )
 
     # Also ensure Objective nodes are in dep_nodes or proposedCards so edges render
@@ -772,7 +773,11 @@ def _enforce_mandatory_relations(
                 }
             )
             proposed_ids.add(oid)
-            logger.info("Guardrail: added objective %s (%s) to proposedCards", name, oid)
+            logger.info(
+                "Guardrail: added objective %s (%s) to proposedCards",
+                log_field(name),
+                log_field(oid),
+            )
 
 
 def _remove_orphan_nodes(parsed: dict[str, Any]) -> None:

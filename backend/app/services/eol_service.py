@@ -34,6 +34,7 @@ from typing import Any
 
 import httpx
 
+from app.core.logging_config import log_field
 from app.services.card_flags import (
     EOL_CYCLE_KEY,
     EOL_PRODUCT_KEY,
@@ -135,7 +136,7 @@ async def fetch_product_cycles(
             _cycles_cache[product] = (now, cycles)
             return cycles
     except httpx.HTTPError:
-        log.warning("Failed to fetch EOL data for %s", product)
+        log.warning("Failed to fetch EOL data for %s", log_field(product))
     return cached[1] if cached is not None else None
 
 
