@@ -664,10 +664,10 @@ async def apply_subtype_contributions(
             ct, existing
         ):
             logger.warning(
-                "Extension %s: a first subtype on %s would activate a requirement or "
+                "Extension %r: a first subtype on %r would activate a requirement or "
                 "a data quality weight — skipped",
                 ext_key,
-                type_key,
+                ct.key,
             )
             continue
         foreign = {

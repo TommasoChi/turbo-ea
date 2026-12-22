@@ -72,8 +72,7 @@ postgresql:
   port: 5432
   database: turboea
   username: turboea
-  # Ignored when `existingSecret` is set.
-  password: ""
+  # Set postgresql.password at install time unless existingSecret supplies it.
   # The backend is a single process, so its whole connection budget is
   # size + maxOverflow (30 by default). Shrink it when the managed plan caps
   # connections — see docs/admin/operations.md "Connection budget".
