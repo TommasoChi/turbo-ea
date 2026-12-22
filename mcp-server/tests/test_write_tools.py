@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from copy import deepcopy
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -79,6 +80,70 @@ def _parse(s: str) -> dict | list:
 
 
 class TestCreateCardsBulk:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_mixed_approval_requests_in_preview_and_commit(self, fake_token, dry_run):
+        # Same three requests as the API test. Only the backend decides each outcome.
+        rows = [
+            {
+                "row_index": 1,
+                "type": "Application",
+                "name": "Denied",
+                "approval_status": "APPROVED",
+            },
+            {
+                "row_index": 2,
+                "type": "BusinessProcess",
+                "name": "Blocked",
+                "approval_status": "APPROVED",
+            },
+            {
+                "row_index": 3,
+                "type": "BusinessContext",
+                "subtype": "process",
+                "name": "Ready",
+                "approval_status": "APPROVED",
+            },
+        ]
+        denied = {
+            "requested": "APPROVED",
+            "code": "approval_permission_missing",
+            "missing_relations": [],
+            "missing_tag_groups": [],
+            "missing_required_fields": [],
+            "data_quality": None,
+        }
+        blocked = {
+            **denied,
+            "code": "approval_blocked_policy",
+            "missing_required_fields": [
+                {"key": "owner", "kind": "field", "label": "Owner", "section": "Ownership"},
+                {"key": "owner", "kind": "stakeholder_role", "label": "Business owner"},
+            ],
+        }
+        response = {
+            "results": [
+                {
+                    "row_index": i,
+                    "status": "created",
+                    "approval_status": status,
+                    "approval_blocked": reason,
+                }
+                for i, (status, reason) in enumerate(
+                    [("DRAFT", denied), ("DRAFT", blocked), ("APPROVED", None)], start=1
+                )
+            ],
+            "created": 3,
+            "failed": 0,
+            "approval_downgraded": 2,
+            "dry_run": dry_run,
+        }
+        patcher, write_call = _patched_post_batch_aware(deepcopy(response))
+        with patcher:
+            out = await server.create_cards_bulk(cards=deepcopy(rows), dry_run=dry_run)
+        assert write_call() == ("/cards/bulk-create", {"cards": rows, "dry_run": dry_run})
+        assert _parse(out) == {**response, "batch_id": "batch-uuid-001"}
+
     @pytest.mark.asyncio
     async def test_dry_run_default(self, fake_token):
         patcher, write_call = _patched_post_batch_aware(

@@ -57,12 +57,24 @@ def test_the_parser_reads_the_real_block():
         "scripts/test.sh",
         "test/docker-compose.test.yml",
         "frontend/src/i18n/locales/en/**",
+        "scripts/extension-tools/**",
+        "examples/extensions/**",
     ]
     assert filters["ci"] == [".github/workflows/**", "scripts/ci/**"]
     assert "!deploy/terraform/**" in filters["deploy"]
     assert filters["mutation"] == ["scripts/mutation/**"]
     # the block ends where the next step begins
     assert "Look up the verdicts" not in json.dumps(filters)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["scripts/extension-tools/teax.py", "examples/extensions/local-hello/extension.json"],
+    ids=["tool", "example"],
+)
+def test_each_extension_path_triggers_backend_checks(path):
+    filters = verdicts.parse_filters(CI_TEXT)
+    assert verdicts.matcher(filters, ("backend",))(path)
 
 
 def test_every_group_names_filters_the_workflow_has():

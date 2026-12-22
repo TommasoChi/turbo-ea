@@ -34,12 +34,12 @@ describe("DataQualityPanel built-in factors", () => {
   it("renders all five built-in factors, each with a weight tier", () => {
     render(<DataQualityPanel cardType={makeType()} onRefresh={() => {}} />);
 
-    // All five built-in factor rows are present.
-    expect(screen.getByText("Description")).toBeInTheDocument();
-    expect(screen.getByText("Lifecycle")).toBeInTheDocument();
-    expect(screen.getByText("Mandatory relations")).toBeInTheDocument();
-    expect(screen.getByText("Mandatory tags")).toBeInTheDocument();
-    expect(screen.getByText("Stakeholder roles")).toBeInTheDocument();
+    // All five built-in factor rows are present (by the row's title).
+    expect(screen.getByTitle("Description")).toBeInTheDocument();
+    expect(screen.getByTitle("Lifecycle")).toBeInTheDocument();
+    expect(screen.getByTitle("Mandatory relations")).toBeInTheDocument();
+    expect(screen.getByTitle("Mandatory tags")).toBeInTheDocument();
+    expect(screen.getByTitle("Stakeholder roles")).toBeInTheDocument();
 
     // One slider per built-in (5) + one per field (1) = 6.
     expect(screen.getAllByRole("slider")).toHaveLength(6);
@@ -78,6 +78,69 @@ describe("DataQualityPanel saving", () => {
   /** The Lifecycle slider: built-ins render in a fixed order, Lifecycle second. */
   const lifecycleSlider = () => screen.getAllByRole("slider")[1];
 
+  it("defaults Subtype to zero and preserves the other settings when saving its weight", async () => {
+    const config = { __required: ["subtype"], __dataQuality: { lifecycle: 2 } };
+    const cardType = makeType({
+      subtypes: [{ key: "app", label: "App" }],
+      section_config: config as unknown as CardType["section_config"],
+    });
+    const onRefresh = vi.fn();
+    render(<DataQualityPanel cardType={cardType} onRefresh={onRefresh} />);
+    const row = within(screen.getByTitle("Subtype").parentElement!);
+    expect(row.getByText("Ignore (0)")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Subtype —/)).toBeNull();
+    fireEvent.change(row.getByRole("slider"), { target: { value: 3 } });
+    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
+      section_config: { ...config, __dataQuality: { lifecycle: 2, subtype: 3 } },
+      expected_fields: { section_config: config },
+    });
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("rejects a stale Subtype weight and preserves a concurrent requirement after reload", async () => {
+    const original = { __dataQuality: { subtype: 1 } };
+    const stale = makeType({
+      subtypes: [{ key: "app", label: "App" }],
+      section_config: original as unknown as CardType["section_config"],
+    });
+    const updated = { ...original, __required: ["subtype"] };
+    const onRefresh = vi.fn();
+    const { rerender } = render(<DataQualityPanel cardType={stale} onRefresh={onRefresh} />);
+    patch.mockRejectedValueOnce({ status: 409, detail: "field_changed: section_config" });
+    const changeWeight = () => fireEvent.change(
+      within(screen.getByTitle("Subtype").parentElement!).getByRole("slider"),
+      { target: { value: 3 } },
+    );
+    changeWeight();
+    expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("admin:metamodel.archimate.conflict"));
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch.mock.calls[0][1].expected_fields).toEqual({ section_config: original });
+    expect(within(screen.getByTitle("Subtype").parentElement!).getByText("Normal (1)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledTimes(1);
+    rerender(
+      <DataQualityPanel
+        cardType={{ ...stale, section_config: updated as unknown as CardType["section_config"] }}
+        onRefresh={onRefresh}
+      />,
+    );
+    changeWeight();
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(2));
+    expect(patch.mock.calls[1][1]).toEqual({
+      section_config: { ...updated, __dataQuality: { subtype: 3 } },
+      expected_fields: { section_config: updated },
+    });
+  });
+
+  it("excludes a stored Subtype weight until the type has subtypes", () => {
+    const cardType = makeType({ section_config: { __dataQuality: { subtype: 3 } } });
+    const { rerender } = render(<DataQualityPanel cardType={cardType} onRefresh={vi.fn()} />);
+    expect(screen.queryByLabelText(/^Subtype —/)).toBeNull();
+    rerender(<DataQualityPanel cardType={{ ...cardType, subtypes: [{ key: "app", label: "App" }] }} onRefresh={vi.fn()} />);
+    expect(screen.getByLabelText("Subtype — 30%")).toBeInTheDocument();
+  });
+
   it("locks every slider and says it is saving while a weight change is in flight", async () => {
     let resolvePatch: (v: unknown) => void = () => {};
     patch.mockImplementation(() => new Promise((resolve) => (resolvePatch = resolve)));
@@ -87,7 +150,10 @@ describe("DataQualityPanel saving", () => {
     fireEvent.change(lifecycleSlider(), { target: { value: 3 } });
 
     expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch.mock.calls[0][1]).toEqual({ section_config: { __dataQuality: { lifecycle: 3 } } });
+    expect(patch.mock.calls[0][1]).toEqual({
+      section_config: { __dataQuality: { lifecycle: 3 } },
+      expected_fields: { section_config: {} },
+    });
     expect(await screen.findByRole("status")).toHaveTextContent("Saving...");
     for (const s of screen.getAllByRole("slider")) expect(s).toBeDisabled();
     // A second change while the first is in flight is refused.
@@ -328,5 +394,34 @@ describe("DataQualityPanel approval requirements", () => {
     expect(MIN_VALUE()).toBeEnabled();
     expect(MIN_ON()).toBeChecked();
     expect(onRefresh).not.toHaveBeenCalled();
+  });
+});
+
+/* ------------------------------------------------------------------------- */
+/*  Required built-in attributes (#1527) moved to the type drawer's rows       */
+/* ------------------------------------------------------------------------- */
+
+describe("DataQualityPanel and the required built-in attributes", () => {
+  it("no longer offers the required built-in switches: they are edited from each attribute's row", () => {
+    render(
+      <DataQualityPanel
+        cardType={makeType({
+          section_config: { __required: ["description"] } as unknown as CardType["section_config"],
+        })}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("type-required-builtins")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Description" })).not.toBeInTheDocument();
+    // Only the two approval switches remain.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  });
+
+  it("explains that optional approval policies add a check on custom fields", () => {
+    render(<DataQualityPanel cardType={makeType()} onRefresh={() => {}} />);
+    const section = screen.getByTestId("type-approval-requirements");
+    expect(
+      within(section).getByText(/Turning on either rule also requires all applicable required fields/),
+    ).toBeInTheDocument();
   });
 });

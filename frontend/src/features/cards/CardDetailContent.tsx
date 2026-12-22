@@ -24,6 +24,8 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { useTranslation } from "react-i18next";
 import { manualCostFields, missingRequiredFields } from "@/features/cards/sections/cardDetailUtils";
 import { useFieldLabel, useResolveLabel } from "@/hooks/useResolveLabel";
+import { useRequiredBuiltinName, useRequiredRoleName } from "@/hooks/useRequiredBuiltinName";
+import { useBlockedRequired } from "@/features/cards/useBlockedRequired";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import EolLinkSection from "@/components/EolLinkSection";
 import ProcessFlowTab from "@/features/bpm/ProcessFlowTab";
@@ -409,6 +411,14 @@ export default function CardDetailContent({
     card.subtype,
     card.attributes,
   ).filter((f) => !isCalculated(card.type, f.key) && !autoFieldKeys.includes(f.key));
+  // Only custom fields can zero the score. Other requirements block approval independently.
+  const blockedRequired = useBlockedRequired(card, typeConfig);
+  const builtinName = useRequiredBuiltinName();
+  const roleName = useRequiredRoleName();
+  const bannerNames = [
+    ...blockedRequired.builtins.map(builtinName).filter(Boolean),
+    ...blockedRequired.roles.map(roleName),
+  ];
 
   // Calculated field keys (includes auto-computed PPM fields)
   const calcFieldKeys = calculatedFieldKeys(
@@ -1259,9 +1269,12 @@ export default function CardDetailContent({
           <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
             {missingMandatory.length > 0 && (
               <Alert severity="warning">
-                {t("requiredBanner", {
-                  fields: missingMandatory.map((f) => fieldLabel(f)).join(", "),
-                })}
+                {t("requiredBanner", { fields: missingMandatory.map((f) => fieldLabel(f)).join(", ") })}
+              </Alert>
+            )}
+            {bannerNames.length > 0 && (
+              <Alert severity="warning">
+                {t("dataQuality.approvalBlocked", { items: bannerNames.join(", ") })}
               </Alert>
             )}
             {boScoped && sectionOrder.includes("relations") && renderSection("relations")}
@@ -1336,6 +1349,7 @@ export default function CardDetailContent({
                 card={card}
                 onRefresh={refreshFrom(tabAnchor("stakeholders"))}
                 inheritedRoles={inheritedRoles}
+                missingRoles={blockedRequired.roles}
                 canManageStakeholders={perms.can_manage_stakeholders}
                 addOn={addRequest ?? undefined}
               />

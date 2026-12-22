@@ -1,3 +1,4 @@
+import { captureProfile } from "./archimate-profile-support";
 import { expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
 
@@ -48,6 +49,7 @@ for (const viewport of [
           entitlements: [{ extension_key: extension.key }],
         },
         "/api/v1/admin/extensions/instance": { instance_id: "synthetic-instance" },
+        "/api/v1/admin/extensions/community/catalog": { enabled: false, items: [] },
         "/api/v1/admin/extensions/store/catalog": {
           configured: true,
           reachable: true,
@@ -113,5 +115,97 @@ for (const viewport of [
         fullPage: true,
       });
     });
+  });
+}
+
+// Keep the actual disabled-catalogue responses. Only the installed extension
+// and its 1.47 browser entry are synthetic, so no bundle needs installing.
+for (const mode of ["light", "dark"] as const) {
+  test(`disabled channels keep local installs and SDK 1.47 routes usable in ${mode}`, async ({ page, baseURL }, info) => {
+    if (!baseURL) throw new Error("An isolated app origin is required");
+    const origin = new URL(baseURL).origin;
+    const unexpected: string[] = [];
+    const key = "local-e2e-legacy";
+    const name = "Synthetic portfolio";
+    const entry = "/synthetic-legacy.js";
+    const path = `/ext/${key}/portfolio`;
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (fontStylesheets.has(url.href)) return route.abort("blockedbyclient");
+      if (url.origin !== origin || (url.pathname.startsWith("/api/v1/admin/extensions") && request.method() !== "GET")) {
+        unexpected.push(`${request.method()} ${url.pathname}`);
+        return route.abort();
+      }
+      if (url.pathname === "/api/v1/admin/extensions") {
+        return route.fulfill({ json: [{
+          key, name, version: "1.0.0", origin: "local", enabled: true, status: "loaded",
+          capabilities: [], entitlement: { state: "free" },
+        }] });
+      }
+      if (url.pathname === "/api/v1/extensions/ui-manifest") {
+        return route.fulfill({ json: [{ key, name, entry }] });
+      }
+      if (url.pathname === entry) {
+        return route.fulfill({ contentType: "text/javascript", body: `
+          const { React, useExtensionAuth } = window.TurboEA.sdk;
+          function Portfolio() {
+            const { actor } = useExtensionAuth();
+            return actor && React.createElement("h1", null, "${name}");
+          }
+          window.TurboEA.register("${key}", {
+            key: "${key}", sdkVersion: "1.47",
+            routes: [{ id: "portfolio", path: "${path}", navGroup: "app_data",
+              label: "${name}", icon: "folder", component: Portfolio }],
+          });
+        ` });
+      }
+      return route.continue();
+    });
+
+    const store = page.waitForResponse("**/api/v1/admin/extensions/store/catalog");
+    const community = page.waitForResponse("**/api/v1/admin/extensions/community/catalog");
+    await gotoApp(page, "/admin/extensions?tab=store");
+    expect(await (await store).json()).toMatchObject({ configured: false, items: [] });
+    expect(await (await community).json()).toMatchObject({ enabled: false, items: [] });
+    await expect(page.getByRole("tab", { name: t("admin:extensions.tabs.installed") })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: t("admin:extensions.tabs.store"), exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: t("admin:extensions.community.title") })).toHaveCount(0);
+    await expect(page.getByText(t("admin:extensions.store.notConfigured"), { exact: true })).toBeVisible();
+    const install = page.getByRole("button", { name: t("admin:extensions.store.installFromFile") });
+    await expect(install).toBeEnabled();
+    const local = page.getByRole("row").filter({ hasText: name }).getByText(t("admin:extensions.origin.local"), { exact: true });
+    await expect(local).toBeVisible();
+    await captureProfile(page, info, `extensions-off-${mode}`, install);
+    await captureProfile(page, info, `extension-origin-${mode}`, local, { reveal: () => local.scrollIntoViewIfNeeded() });
+
+    // Reach the registered 1.47 route through its legacy app_data group.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "menu", exact: true }).click();
+    const drawer = page.getByRole("presentation");
+    await drawer.getByRole("button", { name: t("nav:architecture") }).click();
+    await drawer.getByRole("button", { name: t("nav:app_data") }).click();
+    const portfolio = drawer.getByRole("link", { name });
+    await expect(portfolio).toHaveAttribute("href", path);
+    await portfolio.click({ trial: true });
+    await expect(portfolio).toBeInViewport();
+    await page.screenshot({ path: info.outputPath(`sdk-legacy-navigation-${mode}-390x844.png`), animations: "disabled" });
+    await portfolio.click();
+    await expect(page).toHaveURL(path);
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    const sdk = await page.evaluate(() => {
+      const host = (window as Window & { TurboEA: { sdk: Record<string, unknown> } }).TurboEA.sdk;
+      return { version: host.uiSdkVersion, exports: Object.keys(host).filter((key) => host[key] != null) };
+    });
+    expect(sdk.version).toBe("1.48");
+    expect(sdk.exports).toEqual(expect.arrayContaining([
+      "DependencyGraph", "DiagramViewer", "ProcessDetailSidePanel", "ProcessFlowPreview",
+      "useExtensionAuth", "loadHtmlToImage", "loadBpmnViewer", "loadDocx",
+      "FieldValue", "FieldEditor", "isWriteLockedField", "isEnforcedRequiredField",
+      "isEmptyAttrValue", "requiredFieldState", "missingRequiredFields", "isValidUrl",
+    ]));
+    expect(unexpected).toEqual([]);
   });
 }

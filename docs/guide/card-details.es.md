@@ -93,6 +93,8 @@ El menú muestra las acciones disponibles para usted. Cumplir los requisitos no 
 
 #### Qué puede bloquear la aprobación { #what-can-block-approval }
 
+Para aprobar se necesitan los atributos obligatorios aplicables y una persona activa con acceso vigente asignada directamente a cada rol obligatorio. Cada ausencia solo resta su peso, pero bloquea la aprobación incluso al 100 %. Complete lo indicado en el menú de aprobación y vuelva a intentarlo.
+
 Una ficha solo puede aprobarse cuando está lo bastante completa para su tipo de ficha:
 
 - Las **relaciones obligatorias** y los **grupos de etiquetas obligatorios** deben estar siempre presentes. Una relación planificada cumple una relación obligatoria; una finalizada, solo en una ficha que haya llegado ella misma a su Fin de Vida (consulte [Cuándo se aplica una relación](#when-a-relation-applies)).

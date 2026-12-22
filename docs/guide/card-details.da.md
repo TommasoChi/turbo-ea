@@ -88,6 +88,8 @@ Menuen viser de handlinger, du har adgang til. Opfyldte krav giver ikke i sig se
 
 #### Hvad der kan blokere godkendelse { #what-can-block-approval }
 
+Godkendelse kræver alle relevante obligatoriske attributter og mindst én aktiv person med gyldig adgang direkte tildelt hver obligatorisk rolle. Hver mangel koster kun sin egen vægt, men blokerer godkendelse selv ved 100 %. Udfyld det, som godkendelsesmenuen viser, og prøv igen.
+
 Et kort kan kun godkendes, når det er komplet nok for sin korttype:
 
 - **Obligatoriske relationer** og **obligatoriske tag-grupper** skal altid være på plads. En planlagt relation opfylder en obligatorisk relation, en afsluttet gør det kun på et kort, der selv har nået End of Life (se [Hvornår en relation gælder](#when-a-relation-applies)).

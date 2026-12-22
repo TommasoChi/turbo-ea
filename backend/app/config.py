@@ -35,10 +35,17 @@ APP_VERSION = _read_version()
 
 # Extension catalogue URL — a hard constant, deliberately NOT an environment variable.
 # This fork ships no store: empty means "not configured", so the Store tab says so, the store
-# probe and the store licence refresh do nothing, and file-based install keeps working.
+# probe and the store licence refresh do nothing, and trusted internal files remain installable.
 EXTENSION_STORE_URL = ""
 #: Off by default in this fork; set LANGUAGE_CATALOGUE_URL to an index.json to switch it on.
 DEFAULT_LANGUAGE_CATALOGUE_URL = ""
+#: Upstream reference for source links only. AREA does not enable this index by default.
+DEFAULT_EXTENSION_COMMUNITY_URL = (
+    "https://raw.githubusercontent.com/vincentmakes/turbo-ea-community-extensions/dist/index.json"
+)
+#: The community extension repository's web address, used for source and report
+#: links only while EXTENSION_COMMUNITY_URL is the default.
+COMMUNITY_REPO_URL = "https://github.com/vincentmakes/turbo-ea-community-extensions"
 
 
 def _parse_role_map(raw: str) -> list[tuple[str, str]]:
@@ -287,6 +294,15 @@ class Settings:
     # constant by design (see the module-level comment) — no env override.
     EXTENSION_STORE_URL: str = EXTENSION_STORE_URL
 
+    # Operator-registered Ed25519 public keys (base64 raw 32 bytes, as
+    # ``teax keygen`` prints them; comma- or whitespace-separated) that may
+    # sign the operator's OWN extension bundles. Bundle-only and scoped to
+    # ``local-*`` extension keys: they never verify a licence and never a
+    # store extension (``extension_signing.local_public_keys``). Empty — the
+    # default — adds no operator or publisher trust. Operator-level on
+    # purpose: a backend extension runs code inside this process.
+    EXTENSION_LOCAL_PUBLIC_KEYS: str = os.getenv("EXTENSION_LOCAL_PUBLIC_KEYS", "")
+
     # Extension write-bridge guardrails (SDK 1.5). Mirrors the MCP_* write
     # guardrails: a kill switch that pauses all extension writes without a
     # restart (reads keep working), a per-batch write cap, and an in-process
@@ -316,6 +332,14 @@ class Settings:
     LANGUAGE_CATALOGUE_URL: str = os.getenv(
         "LANGUAGE_CATALOGUE_URL", DEFAULT_LANGUAGE_CATALOGUE_URL
     ).strip()
+
+    # The community extension catalogue's index.json (community-written
+    # extensions, not reviewed by the project). Read only when an administrator
+    # opens or refreshes the catalogue, installs from it, or — once a day, and
+    # only while a community or publisher extension is installed — to check for
+    # revocations. Empty switches the feature off (air-gapped installs).
+    # Bundles are downloaded from beside it.
+    EXTENSION_COMMUNITY_URL: str = os.getenv("EXTENSION_COMMUNITY_URL", "").strip()
 
     @property
     def database_url(self) -> str:

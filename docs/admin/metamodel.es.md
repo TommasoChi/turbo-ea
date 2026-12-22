@@ -107,7 +107,7 @@ Los ID son **únicos globalmente, de solo lectura y nunca se reutilizan ni cambi
 
 </div>
 
-La puntuación de **calidad de datos** de una tarjeta mide de forma ponderada cuán completa está. Cada factor que contribuye —cada campo y cinco factores integrados— se gestiona en un solo lugar: la pestaña **Calidad de datos** del editor del tipo de tarjeta. (El editor se organiza en pestañas: General, Relaciones, Roles de partes interesadas y Calidad de datos; las traducciones están disponibles desde el icono del encabezado.)
+La puntuación de **calidad de datos** de una tarjeta mide de forma ponderada cuán completa está. Cada factor que contribuye —cada campo y seis factores integrados— se gestiona en un solo lugar: la pestaña **Calidad de datos** del editor del tipo de tarjeta. (El editor se organiza en pestañas: General, Relaciones, Roles de partes interesadas y Calidad de datos; las traducciones están disponibles desde el icono del encabezado.)
 
 **Los campos obligatorios prevalecen sobre la puntuación.** Mientras algún campo obligatorio de una tarjeta siga vacío, su puntuación permanece en **0** independientemente de los pesos: el cálculo ponderado solo se aplica una vez completados todos los campos obligatorios (los campos booleanos y de solo lectura están exentos; consulta el ajuste **Requerido** más arriba).
 
@@ -120,7 +120,7 @@ La importancia de cada factor se establece con un control deslizante simple de c
 - **Importante (2)**: cuenta el doble.
 - **Crítico (3)**: cuenta el triple.
 
-El panel muestra los cinco **factores integrados** — **Descripción**, **Ciclo de vida**, **Relaciones obligatorias**, **Etiquetas obligatorias** y **Roles de partes interesadas** — y los campos agrupados por sección. Cada factor tiene un control. Por ejemplo, seleccione *Ignorar* para **Ciclo de vida** en un tipo sin fechas.
+El panel muestra los seis **factores integrados** — **Subtipo**, **Descripción**, **Ciclo de vida**, **Relaciones obligatorias**, **Etiquetas obligatorias** y **Roles de partes interesadas** — y los campos agrupados por sección. Cada factor tiene un control. Por ejemplo, seleccione *Ignorar* para **Ciclo de vida** en un tipo sin fechas.
 
 El factor **Roles de partes interesadas** obtiene su peso cuando cada rol obligatorio tiene un titular asignado directamente con cuenta activa y no caducada. El detalle de la ficha enumera los roles que faltan, que solo afectan a este factor. Sin roles obligatorios basta una asignación a un rol que **Cuenta para la calidad de datos**.
 
@@ -131,6 +131,8 @@ Los usuarios ven el resultado factor por factor en la propia ficha: al pasar el 
 Cambiar cualquier importancia vuelve a puntuar inmediatamente todas las tarjetas existentes de ese tipo. Los campos nuevos son *Normal* de forma predeterminada, por lo que cuentan para la puntuación en cuanto los agrega.
 
 #### Requisitos de aprobación { #approval-requirements }
+
+Para aprobar se necesitan los atributos obligatorios aplicables y una persona activa con acceso vigente asignada directamente a cada rol obligatorio. Cada ausencia solo resta su peso, pero bloquea la aprobación incluso al 100 %. Complete lo indicado en el menú de aprobación y vuelva a intentarlo.
 
 Los aprobadores deben tener permiso sobre la ficha. Una relación obligatoria planificada es válida; una finalizada solo lo es si la propia ficha ha llegado al fin de vida. Una ficha solo puede aprobarse cuando sus **relaciones obligatorias** y sus **grupos de etiquetas obligatorios** están completos. Se pueden activar dos reglas más por tipo de ficha, en el bloque **Requisitos de aprobación** en la parte superior de la pestaña **Calidad de datos** del editor del tipo de ficha. Ambas están **desactivadas por defecto**. Cada cambio se guarda en cuanto se hace —un interruptor al activarlo o desactivarlo, la puntuación mínima al salir del campo o pulsar Intro—, así que no hay ningún botón **Guardar** que pulsar.
 
@@ -147,6 +149,10 @@ Las reglas se aplican **solo en el momento en que se aprueba una ficha**:
 
 !!! warning "No haga obligatorio un campo que nadie pueda completar a mano"
     Un campo que no es de solo lectura pero que solo establece una extensión instalada o el módulo PPM no puede completarse desde la ficha. Si un campo así está marcado como **Obligatorio** mientras **Los campos obligatorios deben estar completos** está activado, las fichas cuyo campo siga vacío no podrán aprobarse hasta que la extensión o PPM lo complete. Deje esos campos como opcionales.
+
+#### Atributos integrados obligatorios { #required-built-in-attributes }
+
+Use el control de edición para exigir por separado la descripción, el ciclo de vida o el subtipo. Introduzca texto, al menos una fecha o un subtipo vigente. Ocultar la sección o quitar el último subtipo suspende el requisito correspondiente. El peso inicial del subtipo es cero.
 
 #### Subtipos (Sub-plantillas)
 
@@ -174,6 +180,8 @@ Una relación marcada como obligatoria en el tipo de ficha se aplica a todas las
 Defina roles personalizados para este tipo (ej., «Propietario de Aplicación», «Propietario Técnico»). Cada rol tiene **permisos a nivel de ficha** que se combinan con el rol a nivel de aplicación del usuario al acceder a una ficha. Ver [Usuarios y Roles](users.es.md) para más información sobre el modelo de permisos.
 
 Active **Obligatorio** en la fila del rol para solicitar un titular al crear la ficha. La actualización activa los valores predeterminados para Initiative, Application, IT Component, Provider, Organization y Business Process. Se conservan las asignaciones existentes y puede cambiar los indicadores después.
+
+<span id="required-stakeholder-roles"></span>
 
 ##### Roles obligatorios
 

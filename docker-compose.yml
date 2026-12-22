@@ -66,6 +66,11 @@ services:
       # Community language library (Custom Languages); off unless set to an index.json.
       LANGUAGE_CATALOGUE_URL: ${LANGUAGE_CATALOGUE_URL:-}
       NVD_API_KEY: ${NVD_API_KEY:-}
+      # Operator public keys (from `teax keygen`) trusted to sign self-built
+      # `local-*` extension bundles; empty disables new operator keys.
+      EXTENSION_LOCAL_PUBLIC_KEYS: ${EXTENSION_LOCAL_PUBLIC_KEYS:-}
+      # Community extension catalogue; empty switches it off.
+      EXTENSION_COMMUNITY_URL: ${EXTENSION_COMMUNITY_URL:-}
       # Read the client address from the X-Real-IP header the edge nginx sets
       # (the security audit log and the sign-in rate limit key on it). Only
       # turn it off if something other than that nginx can reach the backend.

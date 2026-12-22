@@ -151,6 +151,8 @@ O controlo de valor adapta-se ao tipo de campo: um campo de seleção múltipla 
 
 Definir o estado como **Aprovado** aplica as mesmas verificações da aprovação de uma ficha individual (consulte [O que pode bloquear a aprovação](card-details.md#what-can-block-approval)). Só são aprovadas as fichas que pode aprovar e que cumprem os requisitos. Para cada uma das restantes, o diálogo permanece aberto e indica o bloqueio: relações ou grupos de etiquetas em falta, campos obrigatórios vazios ou qualidade dos dados inferior ao mínimo do tipo.
 
+A aprovação exige os atributos obrigatórios aplicáveis e uma pessoa ativa com acesso válido atribuída diretamente a cada função obrigatória. Cada falta reduz apenas o respetivo peso, mas impede a aprovação mesmo a 100%. Complete os itens indicados no menu de aprovação e tente novamente.
+
 ### Reestruturar a hierarquia { #mass-edit-parent }
 
 O campo **Pai** aparece quando a grelha está filtrada por um único tipo de cartão com suporte a hierarquia. Um cartão tem exatamente um pai, por isso este único campo cobre os dois sentidos de uma reestruturação:

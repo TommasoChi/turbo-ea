@@ -54,6 +54,10 @@ Every feature is documented in the user manual under [`docs/`](docs/index.md).
 | Settings and languages | Branding, currency, date format, SMTP, UI languages and custom languages | [Settings](docs/admin/settings.md), [Custom Languages](docs/admin/custom-languages.md) |
 | REST API | Documented OpenAPI spec | [API Reference](docs/admin/api.md) |
 
+### Internal extensions
+
+Administrators can install signed internal packages from a file. The Store and Community catalogues are disabled by default. See the [extension authoring guide](docs/admin/extension-authoring.md) and [sample project](examples/extensions/local-hello). The backend SDK is 1.23 and the UI SDK is 1.48.
+
 New to Turbo EA? Start with the [beginner's guide](docs/beginners-guide/index.md).
 
 ---

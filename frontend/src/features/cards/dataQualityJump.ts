@@ -126,8 +126,10 @@ export function relationJumpTarget(
   };
 }
 
-export function jumpTargetFor(f: DataQualityFactor): DataQualityJumpTarget {
+export function jumpTargetFor(f: DataQualityFactor): DataQualityJumpTarget | null {
   switch (f.kind) {
+    case "subtype":
+      return null; // Edited from the card header.
     case "field":
       return fieldJumpTarget(f.key, f.section);
     case "description":

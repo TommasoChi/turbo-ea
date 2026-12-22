@@ -1,4 +1,5 @@
 import { focusMapping } from "./metamodel/mappingDrafts";
+import type { SavedType } from "./metamodel/patchCardType";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import { resolveLdvShape } from "@/features/archimate/mapping/resolveLdvShape";
@@ -183,6 +184,20 @@ export default function MetamodelAdmin() {
     invalidateCache();
     void fetchData().catch(() => undefined);
   }, [invalidateCache, fetchData]);
+
+  // Use the confirmed type for the next edit, even before the list refresh.
+  // Never roll back a later save that has already reached this editor.
+  const applied = useRef(new Map<string, number>());
+  const session = identityRef.current;
+  const refreshType = useCallback((saved?: SavedType) => {
+    if (identityRef.current !== session) return;
+    if (saved?.type && saved.sequence > (applied.current.get(saved.type.key) ?? 0)) {
+      const { type, sequence } = saved;
+      applied.current.set(type.key, sequence);
+      setTypes((current) => current.map((item) => item.key === type.key ? type : item));
+    }
+    refresh();
+  }, [session, refresh]);
 
   /* ---- Derived ---- */
   const displayTypes = showHidden
@@ -602,7 +617,7 @@ export default function MetamodelAdmin() {
         types={types}
         relationTypes={relationTypes}
         onClose={() => setDrawerOpen(false)}
-        onRefresh={refresh}
+        onRefresh={refreshType}
         onDeleted={() => {
           setDrawerOpen(false);
           setSelectedTypeKey(null);

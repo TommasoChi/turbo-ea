@@ -2222,12 +2222,20 @@ async def transition_card_lifecycle(
     Lifecycle/status writes lacking permission still return ``pending`` with a
     deep-link to the card detail page (``/cards/{id}?tab=approval``).
 
-    Only ``approve`` requires readiness (mandatory relations and tag groups,
-    plus the card type's enabled field and data-quality requirements). Its
-    preview reads ``/cards/{id}/approval-readiness`` separately from permission.
+    Only ``approve`` requires readiness. The backend checks the configured
+    requirements that apply to this card, including mandatory relations,
+    tag groups, built-in attributes, active stakeholder roles, custom fields
+    and minimum data quality. A hidden Description or Lifecycle section
+    suspends its requirement. Subtype is suspended if the card type defines
+    no subtypes. The preview reads ``/cards/{id}/approval-readiness``
+    separately from permission.
     A refusal returns ``error: "approval_refused"`` with the backend's ``detail``
     and code ``approval_blocked_mandatory_missing`` or ``approval_blocked_policy``.
-    Fill the listed blockers before trying again. Reject and reset need their
+    In ``missing_required_fields``, use ``kind`` and ``key`` together. A ``field``
+    is a custom field, a ``builtin`` is description, lifecycle (no phase date)
+    or subtype, and a ``stakeholder_role`` needs an eligible holder. Use the
+    role's ``label`` and ``translations`` to identify it and ``assign_stakeholders``
+    to fill it. Resolve all blockers before retrying. Reject and reset need their
     own authorization but never readiness. There is no manual Break action.
     ``gate_checked: false`` on an approval preview means readiness could not be
     verified, not that it passed. A preview never approves a card; commit always
@@ -7025,7 +7033,10 @@ async def create_cards_bulk(
             - `attributes` (dict, optional): metamodel fields keyed by field
               key. Unknown keys are accepted (stored as JSONB) but won't
               show in the UI — match the type's `fields_schema`.
-            - `lifecycle` (dict, optional): `{phase, start_date, end_date}`.
+            - `lifecycle` (dict, optional): map phase keys to dates, for
+              example `{"active": "2026-06-01"}`. When Lifecycle is required,
+              set at least one of `plan`, `phaseIn`, `active`, `phaseOut`
+              or `endOfLife`.
             - `external_id`, `alias`, `approval_status` (str, optional).
               Status defaults to DRAFT. Explicit APPROVED, REJECTED or BROKEN
               (any case) needs approval authority for that type and subtype.
@@ -7033,6 +7044,9 @@ async def create_cards_bulk(
               are preserved even on incomplete cards. When creation is allowed
               but status is refused, the row is created as DRAFT and reports
               `approval_blocked` (`requested`, `code`, and any blockers).
+              `approval_permission_missing` carries no blocker details. For
+              policy refusals, read each `missing_required_fields` entry by
+              both `kind` (`field`, `builtin`, `stakeholder_role`) and `key`.
               Each result's `approval_status` is its resolved status. Creation
               denied by the backend creates nothing; it is never a downgrade.
             Single-row imports work too — pass a 1-item list.

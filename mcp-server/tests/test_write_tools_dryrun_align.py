@@ -10,6 +10,7 @@ lands in the audit log, and nothing else is posted.
 from __future__ import annotations
 
 import json
+import re
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -52,7 +53,80 @@ def _close(summary: dict) -> tuple[str, dict]:
     return ("/mutation-batches/B-1/commit", {"summary": summary})
 
 
+@pytest.mark.asyncio
+async def test_approval_tools_explain_missing_requirement_kinds():
+    tools = {tool.name: tool.description for tool in await server.mcp.list_tools()}
+    for name in ("transition_card_lifecycle", "create_cards_bulk"):
+        terms = set(re.findall(r"\w+", tools[name]))
+        assert {"missing_required_fields", "field", "builtin", "stakeholder_role"} <= terms
+
+
+@pytest.mark.asyncio
+async def test_bulk_create_explains_lifecycle_phase_dates():
+    tools = {tool.name: tool.description for tool in await server.mcp.list_tools()}
+    description = tools["create_cards_bulk"]
+    phases = {"plan", "phaseIn", "active", "phaseOut", "endOfLife"}
+    assert phases <= set(re.findall(r"\w+", description))
+    assert '{"active": "2026-06-01"}' in description
+    assert "{phase, start_date, end_date}" not in description
+
+
+@pytest.mark.asyncio
+async def test_approval_explains_when_builtin_requirements_are_suspended():
+    tools = {tool.name: tool.description for tool in await server.mcp.list_tools()}
+    description = " ".join(tools["transition_card_lifecycle"].lower().split())
+    assert "hidden" in description and "suspend" in description
+    assert "no subtypes" in description
+    assert "always apply" not in description
+
+
 class TestTransitionCardLifecycleDryRun:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_refusal_preserves_same_key_across_requirement_kinds(self, fake_token, dry_run):
+        blockers = {
+            "missing_relations": [],
+            "missing_tag_groups": [],
+            "missing_required_fields": [
+                {"kind": "field", "key": "description", "label": "Summary"},
+                {"kind": "builtin", "key": "description", "label": "Description"},
+                {
+                    "kind": "stakeholder_role",
+                    "key": "description",
+                    "label": "Editor",
+                    "translations": {"label": {"it": "Redattore"}},
+                },
+            ],
+            "data_quality": {"score": 0, "minimum": 80},
+        }
+        code = "approval_blocked_policy"
+        reads = [{"id": "c1", "approval_actions": ["approve"]}]
+        if dry_run:
+            reads.append({"can_approve": False, "code": code, "blockers": blockers})
+
+        async def post(path, json=None):
+            if path.startswith("/mutation-batches"):
+                return {"id": "B-1"}
+            assert not dry_run and path == "/cards/c1/approval-status?action=approve"
+            response = httpx.Response(
+                400,
+                request=httpx.Request("POST", "http://backend" + path),
+                json={"detail": {"code": code, **blockers}},
+            )
+            response.raise_for_status()
+
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=reads)),
+        ):
+            out = await server.transition_card_lifecycle(
+                card_id="c1", target="approve", dry_run=dry_run
+            )
+        result = _parse(out)
+        assert result["error"] == "approval_refused"
+        assert result["detail"] == {"code": code, **blockers}
+        assert result["dry_run"] is dry_run
+
     @pytest.mark.asyncio
     async def test_dry_run_default_writes_nothing_inside_a_dry_run_batch(self, fake_token):
         post, calls = _backend()

@@ -72,12 +72,15 @@ class StakeholderRoleUpdate(BaseModel):
     is_position_role: bool | None = None
     is_required: bool = False
 
-    @field_validator("is_position_role")
+    @field_validator(
+        "label", "color", "permissions", "sort_order", "counts_for_quality", "is_position_role"
+    )
     @classmethod
-    def validate_position_role(cls, v: bool | None) -> bool:
-        if v is None:
-            raise ValueError("is_position_role cannot be null")
-        return v
+    def reject_explicit_null(cls, value: object) -> object:
+        # Omitted fields leave the stored value alone. Explicit null violates NOT NULL.
+        if value is None:
+            raise ValueError("may be omitted but cannot be null")
+        return value
 
     @field_validator("key")
     @classmethod

@@ -14,7 +14,7 @@ L'elenco utenti è un **AG Grid** (lo stesso layout Quartz utilizzato nella pagi
 | **Email** | Indirizzo email (utilizzato per il login) |
 | **Ruolo** | Ruolo assegnato (selezionabile in linea tramite menu a tendina) |
 | **Autenticazione** | Metodo di autenticazione: "Locale", "SSO", "SSO + Password" o "In attesa di configurazione" |
-| **Ultimo accesso** | Data e ora dell'ultimo accesso dell'utente. Mostra "—" se l'utente non ha mai effettuato il login |
+| **Ultimo accesso** | Data e ora dell'ultimo accesso dell'utente o dell'ultimo utilizzo di una sessione attiva (una sessione lasciata aperta nel browser si rinnova da sola ogni pochi minuti). Mostra "—" se l'utente non ha mai effettuato l'accesso. |
 | **Stato** | Attivo o Disabilitato |
 | **Azioni** | Modifica, attiva/disattiva o elimina l'utente |
 
@@ -78,6 +78,8 @@ Usa le caselle di selezione delle righe nella tabella utenti per selezionare pi�
 - **Elimina** — elimina definitivamente gli utenti selezionati (vengono rimossi solo gli utenti disattivati; gli utenti attivi nella selezione vengono saltati con una spiegazione)
 
 Si applica la protezione «ultimo amministratore»: le modifiche di ruolo in blocco che lascerebbero zero amministratori attivi vengono rifiutate. Lo stesso vale per la disattivazione o l'eliminazione dell'ultimo amministratore. Per lo stesso motivo il tuo account viene ignorato dalle modifiche di ruolo e dalle disattivazioni in blocco.
+
+Eliminare un utente, singolarmente o in blocco, lo rimuove anche da ogni card su cui ricopre un ruolo stakeholder. Ogni rimozione viene registrata nella scheda **Cronologia** di quella card, e il punteggio di qualità dei dati della card viene ricalcolato subito — a una card il cui unico titolare di un [ruolo stakeholder obbligatorio](metamodel.md#required-stakeholder-roles) è stato eliminato manca quindi quel ruolo.
 
 #### Importazione utenti da un foglio di calcolo
 

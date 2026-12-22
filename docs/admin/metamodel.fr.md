@@ -107,7 +107,7 @@ Les ID sont **uniques globalement, en lecture seule, jamais réutilisés ni modi
 
 </div>
 
-Le score de **qualité des données** d'une fiche mesure de manière pondérée son niveau de complétude. Chaque facteur contributeur – chaque champ ainsi que cinq facteurs intégrés – est géré au même endroit : l'onglet **Qualité des données** de l'éditeur de type de fiche. (L'éditeur est organisé en onglets – Principal, Relations, Rôles des parties prenantes et Qualité des données – les traductions sont accessibles via l'icône de l'en-tête.)
+Le score de **qualité des données** d'une fiche mesure de manière pondérée son niveau de complétude. Chaque facteur contributeur – chaque champ ainsi que six facteurs intégrés – est géré au même endroit : l'onglet **Qualité des données** de l'éditeur de type de fiche. (L'éditeur est organisé en onglets – Principal, Relations, Rôles des parties prenantes et Qualité des données – les traductions sont accessibles via l'icône de l'en-tête.)
 
 **Les champs obligatoires priment sur le score.** Tant qu'un champ obligatoire d'une fiche reste vide, son score reste à **0** quelles que soient les pondérations — le calcul pondéré ne s'applique qu'une fois tous les champs obligatoires remplis (les champs booléens et en lecture seule sont exemptés ; voir le réglage **Obligatoire** ci-dessus).
 
@@ -120,7 +120,7 @@ L'importance de chaque facteur se règle avec un simple curseur à quatre niveau
 - **Important (2)** – compte deux fois plus.
 - **Critique (3)** – compte trois fois plus.
 
-Le panneau présente les cinq **facteurs intégrés** — **Description**, **Cycle de vie**, **Relations obligatoires**, **Tags obligatoires** et **Rôles des parties prenantes** — puis les champs regroupés par section. Chaque facteur possède un curseur. Par exemple, réglez **Cycle de vie** sur *Ignorer* pour un type de fiche sans dates.
+Le panneau présente les six **facteurs intégrés** — **Sous-type**, **Description**, **Cycle de vie**, **Relations obligatoires**, **Tags obligatoires** et **Rôles des parties prenantes** — puis les champs regroupés par section. Chaque facteur possède un curseur. Par exemple, réglez **Cycle de vie** sur *Ignorer* pour un type de fiche sans dates.
 
 Le facteur **Rôles des parties prenantes** reçoit son poids lorsque chaque rôle obligatoire a un titulaire directement affecté avec un compte actif et non expiré. Le détail de la fiche nomme les rôles manquants, qui ne modifient que le poids de ce facteur. Sans rôle obligatoire, une affectation à un rôle qui **Compte pour la qualité des données** suffit.
 
@@ -131,6 +131,8 @@ Les utilisateurs voient le résultat facteur par facteur sur la fiche elle-même
 Modifier une importance recalcule immédiatement le score de chaque fiche existante de ce type. Les nouveaux champs sont *Normale* par défaut et comptent donc dans le score dès que vous les ajoutez.
 
 #### Exigences d'approbation { #approval-requirements }
+
+L’approbation exige les attributs obligatoires applicables et une personne active affectée directement à chaque rôle obligatoire, avec un accès valide. Chaque manque ne coûte que son poids, mais bloque l’approbation même à 100 %. Complétez les éléments signalés dans le menu d’approbation puis réessayez.
 
 Les approbateurs doivent avoir l’autorisation sur la fiche. Une relation obligatoire planifiée est acceptée ; une relation terminée ne l’est que si la fiche a elle-même atteint sa fin de vie. Une fiche ne peut jamais être approuvée tant que ses **relations obligatoires** et ses **groupes de tags obligatoires** ne sont pas en place. Deux règles supplémentaires peuvent être activées par type de fiche, dans le bloc **Exigences d’approbation** en haut de l'onglet **Qualité des données** de l'éditeur de type de fiche. Toutes deux sont **désactivées par défaut**. Chaque modification est enregistrée dès qu'elle est faite — un interrupteur dès que vous le basculez, le score minimal dès que vous quittez le champ ou appuyez sur Entrée —, il n'y a donc pas de bouton **Enregistrer** sur lequel cliquer.
 
@@ -147,6 +149,10 @@ Les règles s'appliquent **uniquement au moment où une fiche est approuvée** :
 
 !!! warning "Ne rendez pas obligatoire un champ que personne ne peut remplir à la main"
     Un champ qui n'est pas en lecture seule mais n'est renseigné que par une extension installée ou par le module PPM ne peut pas être rempli depuis la fiche. Si un tel champ est marqué **Obligatoire** alors que **Les champs obligatoires doivent être remplis** est activé, les fiches dont ce champ est encore vide ne peuvent pas être approuvées tant que l'extension ou le PPM ne l'a pas rempli. Laissez ces champs facultatifs.
+
+#### Attributs intégrés obligatoires { #required-built-in-attributes }
+
+Utilisez la commande de modification pour rendre obligatoires séparément la description, le cycle de vie ou le sous-type. Saisissez un texte non vide, au moins une date ou un sous-type valide. Masquer la section ou supprimer le dernier sous-type suspend l’obligation correspondante. Le poids initial du sous-type est nul.
 
 #### Sous-types (Sous-modèles)
 
@@ -174,6 +180,8 @@ Une relation marquée obligatoire sur le type de fiche s'applique à toutes les 
 Définissez des rôles personnalisés pour ce type (par ex. « Responsable Applicatif », « Responsable Technique »). Chaque rôle porte des **permissions au niveau de la fiche** qui sont combinées avec le rôle au niveau de l'application de l'utilisateur lors de l'accès à une fiche. Voir [Utilisateurs et rôles](users.md) pour plus de détails sur le modèle de permissions.
 
 Activez **Obligatoire** sur la ligne du rôle pour demander un titulaire à la création. La mise à niveau active les valeurs par défaut pour Initiative, Application, IT Component, Provider, Organization et Business Process. Les affectations existantes sont conservées et les indicateurs restent modifiables.
+
+<span id="required-stakeholder-roles"></span>
 
 ##### Rôles obligatoires
 

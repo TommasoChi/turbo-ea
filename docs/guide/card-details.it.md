@@ -91,6 +91,8 @@ Il menu mostra le azioni disponibili all’utente. Soddisfare i requisiti non co
 
 #### Cosa può bloccare l'approvazione { #what-can-block-approval }
 
+Per approvare una card occorre compilare gli attributi integrati obbligatori applicabili e assegnare direttamente a ogni ruolo obbligatorio almeno una persona attiva con accesso valido. Ogni voce mancante incide solo per il suo peso, ma blocca l’approvazione anche al 100%. Il menu di approvazione indica cosa completare prima di riprovare.
+
 Una card può essere approvata solo quando è sufficientemente completa per il suo tipo di card:
 
 - Le **relazioni obbligatorie** e i **gruppi di tag obbligatori** devono essere sempre presenti. Una relazione pianificata soddisfa una relazione obbligatoria; una terminata solo su una scheda che ha essa stessa raggiunto il suo End of Life (vedi [Quando si applica una relazione](#when-a-relation-applies)).

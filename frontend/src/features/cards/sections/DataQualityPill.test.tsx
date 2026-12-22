@@ -265,6 +265,30 @@ describe("DataQualityPill", () => {
     expect(within(tip).getAllByText("→ required")[0]).not.toHaveStyle({ color: "rgb(76, 175, 80)" });
   });
 
+  it("shows a missing required role separately from gains", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      ...BREAKDOWN,
+      blocked_by_required_roles: [{ key: "sponsor", label: "Sponsor" }],
+    });
+    renderPill();
+    const tip = await hoverPill();
+    await waitFor(() => expect(tip).toHaveTextContent("Approval requires Stakeholder: Sponsor."));
+    expect(tip).toHaveTextContent("Fill Annual Cost +25%");
+    expect(tip).not.toHaveTextContent("Held at 0%");
+  });
+
+  it("names a missing built-in without zeroing the score", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      ...BREAKDOWN,
+      blocked_by_required_builtins: ["lifecycle"],
+    });
+    renderPill();
+    const tip = await hoverPill();
+    await waitFor(() => expect(tip).toHaveTextContent("Approval requires Lifecycle."));
+    expect(tip).toHaveTextContent("38% data quality");
+    expect(tip).not.toHaveTextContent("Held at 0%");
+  });
+
   it("shows only the headline when the breakdown fails to load", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("boom"));
     renderPill();

@@ -14,6 +14,8 @@ import ListItemText from "@mui/material/ListItemText";
 import MuiCard from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Divider from "@mui/material/Divider";
+import Chip from "@mui/material/Chip";
+import Tooltip from "@mui/material/Tooltip";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import StakeholderHoverCard from "@/components/StakeholderHoverCard";
@@ -24,7 +26,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { focusFirstControl, useEditRequest, type EditRequest } from "@/hooks/useEditRequest";
 import { api } from "@/api/client";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import type { Card, StakeholderRef, StakeholderRoleDef, User, InheritedStakeholderRole, StakeholderCandidate } from "@/types";
+import type { Card, DataQualityRequiredRole, StakeholderRef, StakeholderRoleDef, User, InheritedStakeholderRole, StakeholderCandidate } from "@/types";
 
 // Loose email check — server-side EmailStr is authoritative; this just decides
 // whether to surface the "Invite this email" sentinel in the dropdown.
@@ -40,6 +42,7 @@ function StakeholdersTab({
   canManageStakeholders = true,
   addOn,
   inheritedRoles = [],
+  missingRoles = [],
 }: {
   card: Card;
   onRefresh: () => void;
@@ -47,6 +50,7 @@ function StakeholdersTab({
   /** A data-quality jump: open the add form (for a user who may manage). */
   addOn?: EditRequest;
   inheritedRoles?: InheritedStakeholderRole[];
+  missingRoles?: DataQualityRequiredRole[];
 }) {
   const { t } = useTranslation(["cards", "common"]);
   const roleLabel = useTypeLabel();
@@ -271,18 +275,40 @@ function StakeholdersTab({
               )}
               <Typography variant="subtitle2" fontWeight={600}>
                 {roleLabel(role)}
+                {/* A required role (#1527) is marked like a required field. */}
+                {role.is_required && (
+                  <Tooltip title={t("common:labels.required")}>
+                    <Box
+                      component="span"
+                      data-testid={`stakeholder-role-required-${role.key}`}
+                      sx={{ color: "error.main", ml: 0.25 }}
+                    >
+                      *
+                    </Box>
+                  </Tooltip>
+                )}
                 <HelpTip text={roleDescription(role)} />
               </Typography>
+              {role.is_required && (!items.length || missingRoles.some((missing) => missing.key === role.key)) && (
+                <Chip
+                  size="small"
+                  color="warning"
+                  variant="outlined"
+                  data-testid={`stakeholder-role-missing-${role.key}`}
+                  label={t("common:labels.required")}
+                  sx={{ height: 20, fontSize: "0.65rem" }}
+                />
+              )}
             </Box>
             {items.length === 0 ? (
               // A passive role nobody holds is just its title: "No observer
-              // assigned" is not a gap to fill.
-              !passive && (
-              <Typography variant="body2" color="text.secondary">
-                {t("stakeholders.noneAssigned", {
-                  role: roleLabel(role).toLowerCase(),
-                })}
-              </Typography>
+              // assigned" is not a gap to fill — unless the type requires it.
+              (!passive || role.is_required) && (
+                <Typography variant="body2" color="text.secondary">
+                  {t("stakeholders.noneAssigned", {
+                    role: roleLabel(role).toLowerCase(),
+                  })}
+                </Typography>
               )
             ) : (
               <List dense disablePadding>

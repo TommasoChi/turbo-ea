@@ -90,6 +90,8 @@ O menu mostra as ações disponíveis para si. Cumprir os requisitos não conced
 
 #### O que pode bloquear a aprovação { #what-can-block-approval }
 
+A aprovação exige os atributos obrigatórios aplicáveis e uma pessoa ativa com acesso válido atribuída diretamente a cada função obrigatória. Cada falta reduz apenas o respetivo peso, mas impede a aprovação mesmo a 100%. Complete os itens indicados no menu de aprovação e tente novamente.
+
 Um card só pode ser aprovado quando está suficientemente completo para o seu tipo de card:
 
 - As **relações obrigatórias** e os **grupos de tags obrigatórios** têm de estar sempre presentes. Uma relação planeada cumpre uma relação obrigatória; uma terminada só num card que tenha ele próprio atingido o seu Fim de Vida (ver [Quando uma relação se aplica](#when-a-relation-applies)).

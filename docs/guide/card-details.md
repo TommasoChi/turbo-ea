@@ -87,6 +87,8 @@ The approval menu shows the actions available to you. Meeting every requirement 
 
 #### What can block approval
 
+Approval always requires all applicable mandatory attributes and an active, unexpired person assigned directly to each required role. Missing items reduce only their own weight, but block approval even at 100%. The approval menu lists the gaps. Complete them and try again.
+
 A card can only be approved once it is complete enough for its card type:
 
 - **Mandatory relations** and **mandatory tag groups** must always be in place. A planned relation meets a mandatory relation; an ended one does only on a card that has itself reached its End of Life (see [When a relation applies](#when-a-relation-applies)).

@@ -379,7 +379,7 @@ O servidor expõe 39 ferramentas de escrita, cada uma anotada como **aditiva** (
 | Ferramenta | Descrição |
 |------------|-----------|
 | `create_cards_bulk` | Cria vários cards em uma única chamada (por exemplo, linhas de planilha). Suporta referências ao pai por nome dentro do mesmo lote, com ordenação topológica no servidor. |
-| `transition_card_lifecycle` | Move um card pelas fases de aprovação ou do ciclo de vida. Uma fase que uma extensão instalada define automaticamente (ver [Datas do ciclo de vida definidas por uma extensão](extensions.md#lifecycle-dates-set-by-an-extension)) é recusada com `lifecycle_maintained`, também na pré-visualização, indicando a fase e a extensão. |
+| `transition_card_lifecycle` | Move um card pelas fases de aprovação ou do ciclo de vida. Uma fase que uma extensão instalada define automaticamente (ver [Datas do ciclo de vida definidas por uma extensão](extensions.md#lifecycle-dates-set-by-an-extension)) é recusada com `lifecycle_maintained`, também na pré-visualização, indicando a fase e a extensão. A aprovação exige os atributos obrigatórios aplicáveis e uma pessoa ativa com acesso válido atribuída diretamente a cada função obrigatória. Cada falta reduz apenas o respetivo peso, mas impede a aprovação mesmo a 100%. Complete os itens indicados no menu de aprovação e tente novamente. `missing_required_fields[].kind` → `field`, `builtin`, `stakeholder_role`. |
 | `create_risks` | Cria entradas no Registro de riscos EA. |
 | `update_risks` | Atualiza entradas do Registro de riscos (campos, cards vinculados). |
 | `add_card_comment` | Publica um comentário em um card — uma nota não destrutiva e revisável em vez de alterar campos. |

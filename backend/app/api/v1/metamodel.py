@@ -42,6 +42,7 @@ from app.models.relation_type import RelationType
 from app.models.resource_type import ResourceType
 from app.models.role import Role
 from app.models.stakeholder import Stakeholder
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.user import User
 from app.schemas.archimate_catalogue import (
     CardMappingCreate,
@@ -82,6 +83,7 @@ from app.services import (
     card_reference,
     card_type_categories,
     card_type_delete,
+    data_quality,
     lifecycle_stages,
     principle_service,
 )
@@ -99,6 +101,7 @@ from app.services.archimate.ldv_mapping import (
 from app.services.archimate.taxonomy import TAB_LAYERS
 from app.services.archimate.validate import MAX_XML_BYTES, validate_exchange
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
+from app.services.data_quality import scoring_signature as _scoring_signature
 from app.services.extensions import contribution_guard, field_gate
 from app.services.extensions.registry import extension_registry
 from app.services.hierarchy import (
@@ -495,42 +498,6 @@ def _validate_archimate(body: dict, *, relation: bool = False) -> None:
         )
 
 
-def _scoring_signature(
-    fields_schema: list | None, section_config: dict | None, subtypes: list | None = None
-) -> dict:
-    """Capture the data-quality-relevant config of a card type.
-
-    Used to detect when an admin edit changes how scores are computed (field
-    weights, the required/readonly flags feeding the mandatory-field gate, the
-    built-in contributor weights, or what a subtype drops out of the score —
-    its ``hidden_fields`` and its ``optional_relations``, #1296) so existing
-    cards can be re-scored. Label/icon/order edits leave this signature
-    unchanged, and so does reordering either subtype list.
-    """
-    field_weights: dict[str, tuple] = {}
-    for section in fields_schema or []:
-        for field in section.get("fields", []):
-            if "key" in field:
-                field_weights[field["key"]] = (
-                    field.get("weight", 1),
-                    bool(field.get("required")),
-                    bool(field.get("readonly")),
-                )
-    dq_cfg = (section_config or {}).get("__dataQuality") or {}
-    # A subtype that drops nothing out of the score is left out, so adding or
-    # removing an unconfigured subtype does not rescore the whole type.
-    subtype_scope: dict[str, tuple] = {}
-    for st in subtypes or []:
-        if isinstance(st, dict) and isinstance(st.get("key"), str):
-            scope = tuple(
-                tuple(sorted(k for k in (st.get(prop) or []) if isinstance(k, str)))
-                for prop in ("hidden_fields", "optional_relations")
-            )
-            if any(scope):
-                subtype_scope[st["key"]] = scope
-    return {"fields": field_weights, "dq": dq_cfg, "subtypes": subtype_scope}
-
-
 # ── Extension-gated field capabilities ─────────────────────────────────
 #
 # Custom field types (``ext.*``) ship as INERT core plumbing: the schema
@@ -707,8 +674,35 @@ async def _validated_role_permissions(
         raise HTTPException(400, str(exc)) from exc
 
 
+async def _required_roles_by_type(
+    db: AsyncSession, type_keys: list[str] | None = None
+) -> dict[str, list[str]]:
+    """``{type key: [role key, ...]}`` of the required, non-archived
+    stakeholder roles (#1527), in the scorer's order (``sort_order``, then
+    key). One grouped query for every type (or just ``type_keys``); a type
+    with none is absent."""
+    q = (
+        select(StakeholderRoleDefinition.card_type_key, StakeholderRoleDefinition.key)
+        .where(
+            StakeholderRoleDefinition.is_required.is_(True),
+            StakeholderRoleDefinition.is_archived.is_(False),
+        )
+        .order_by(StakeholderRoleDefinition.sort_order, StakeholderRoleDefinition.key)
+    )
+    if type_keys is not None:
+        q = q.where(StakeholderRoleDefinition.card_type_key.in_(type_keys))
+    out: dict[str, list[str]] = {}
+    for type_key, role_key in (await db.execute(q)).all():
+        out.setdefault(type_key, []).append(role_key)
+    return out
+
+
 def _serialize_type(
-    t: CardType, elements: mapping_profiles.Elements, *, include_role_permissions: bool = True
+    t: CardType,
+    elements: mapping_profiles.Elements,
+    *,
+    include_role_permissions: bool = True,
+    required_stakeholder_roles: list[str] | None = None,
 ) -> dict:
     """Serialise a card type.
 
@@ -717,6 +711,11 @@ def _serialize_type(
     ``include_role_permissions=False`` for callers without ``admin.metamodel``:
     nothing outside the admin Permissions tab needs it, and it would tell any
     user which types are hidden from which role.
+
+    ``required_stakeholder_roles`` (#1527) is read-only and derived from the
+    role definitions (:func:`_required_roles_by_type`): the keys of the type's
+    required, non-archived roles, so the card page knows without another
+    request whether a card can be missing one. A create or update ignores it.
     """
     out = {
         "key": t.key,
@@ -747,6 +746,7 @@ def _serialize_type(
         # Seed default for built-in types (None for custom types) — powers the
         # admin "reset to default color" affordance.
         "default_color": DEFAULT_TYPE_COLORS.get(t.key),
+        "required_stakeholder_roles": list(required_stakeholder_roles or []),
         "archimate_type": t.archimate_type,
         "archimate_element": elements.get((t.key, None)),
     }
@@ -761,6 +761,33 @@ def _serialize_type(
     if not include_role_permissions:
         out.pop("role_permissions", None)
     return out
+
+
+def _validate_required_builtins(
+    body: dict, stored_config: object = None, stored_subtypes: list | None = None
+) -> None:
+    """Validate changed settings only. A suspended or malformed import can be echoed."""
+    config = body.get("section_config")
+    if not isinstance(config, dict):
+        return
+    stored = stored_config if isinstance(stored_config, dict) else {}
+    key = data_quality.REQUIRED_BUILTINS_KEY
+    try:
+        data_quality.validate_subtype_weight(config, stored)
+        if key not in config or key in stored and config[key] == stored[key]:
+            return
+        required = data_quality.validate_required_builtins(config[key])
+    except data_quality.RequiredBuiltinsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    for attribute in required:
+        if attribute in data_quality.required_builtins(stored):
+            continue
+        if attribute == "subtype":
+            available = bool(data_quality.subtype_keys(body.get("subtypes", stored_subtypes)))
+        else:
+            available = not data_quality.section_hidden(config, attribute)
+        if not available:
+            raise HTTPException(400, f"Cannot require unavailable attribute: {attribute}")
 
 
 def _serialize_relation_type(r: RelationType, mapping: ArchimateRelationMapping | None) -> dict:
@@ -1095,8 +1122,15 @@ async def list_types(
     result = await db.execute(q)
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
     elements = await load_element_mappings(db)
+    required = await _required_roles_by_type(db)
     return [
-        _serialize_type(t, elements, include_role_permissions=rbac) for t in result.scalars().all()
+        _serialize_type(
+            t,
+            elements,
+            include_role_permissions=rbac,
+            required_stakeholder_roles=required.get(t.key),
+        )
+        for t in result.scalars().all()
     ]
 
 
@@ -1109,8 +1143,12 @@ async def get_type(
     if not t:
         raise HTTPException(404, "Card type not found")
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
+    required = await _required_roles_by_type(db, [t.key])
     return _serialize_type(
-        t, await load_element_mappings(db, type_key=t.key), include_role_permissions=rbac
+        t,
+        await load_element_mappings(db, type_key=t.key),
+        include_role_permissions=rbac,
+        required_stakeholder_roles=required.get(t.key),
     )
 
 
@@ -1511,6 +1549,7 @@ async def create_type(
     request.require_shape_profile(misplaced_query=bool(collect_version_query(http_request)))
     _validate_color(body)
     _validate_archimate(body)
+    _validate_required_builtins(body)
     existing = await db.execute(select(CardType).where(CardType.key == body.get("key", "")))
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Type key already exists")
@@ -1558,6 +1597,7 @@ async def create_type(
         subtypes=_strip_subtype_archimate_type(subtypes),
         hierarchy_labels=body.get("hierarchy_labels", []),
         fields_schema=fields_schema,
+        section_config=body.get("section_config") or {},
         stakeholder_roles=body.get("stakeholder_roles", default_roles),
         reference_config=reference_config,
         role_permissions=role_permissions,
@@ -1733,6 +1773,7 @@ async def update_type(
     # body, so neither the cleanup nor anything after it can see a field the
     # body tried to delete, unlock or claim.
     _guard_ext_contributions(body, t, contribution_guard.active_extension_keys())
+    _validate_required_builtins(body, t.section_config, t.subtypes)
 
     # Protect fields used by PML Timeline before any field cleanup runs.
     if timeline_fields_edit:
@@ -1939,7 +1980,8 @@ async def update_type(
     if new_signature != old_signature:
         await _recompute_data_quality_for_type(db, key)
 
-    return _serialize_type(t, elements)
+    required = await _required_roles_by_type(db, [key])
+    return _serialize_type(t, elements, required_stakeholder_roles=required.get(key))
 
 
 async def _recompute_data_quality_for_type(db: AsyncSession, type_key: str) -> None:

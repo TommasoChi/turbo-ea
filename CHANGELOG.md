@@ -5,6 +5,25 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.250.0] - 2026-12-22
+
+### Added
+
+- Require stakeholder roles, Description, Lifecycle or Subtype for approval. The approval menu lists unmet requirements even at 100% Data Quality. (Upstream #1532)
+- Set a Subtype weight per card type. It defaults to zero, preserving existing scores.
+- Install signed internal extensions from a file. External distribution channels remain off by default. (Upstream #1538)
+- Extension authors can display, edit and validate card fields with UI SDK 1.48. (Upstream #1536)
+
+### Changed
+
+- Last Login includes browser session activity, refreshed at most once every five minutes. MCP connection tokens do not count. (Upstream #1536)
+
+### Fixed
+
+- Administrators can remove or demote an inactive administrator while keeping at least one active permanent administrator. (Upstream #1544)
+- Stakeholder changes from account deletion and migration update the affected cards and notify subscribers after the database commit.
+- Saving card layout, scoring or approval settings detects conflicting changes made by another administrator.
+
 ## [2.249.0] - 2026-12-19
 
 ### Added
