@@ -306,7 +306,7 @@ export function readOpeningState(
   return {
     viewMode: ((params.get("view") || fallback?.viewMode) as ViewMode) || "house",
     search: params.get("search") || "",
-    displayLevel: parseInt(level, 10),
+    displayLevel: Number.parseInt(level, 10),
     overlay: ((params.get("overlay") || fallback?.overlay) as ColorOverlay) || "processType",
     columns: isColumnCount(columns) ? columns : DEFAULT_COLUMNS,
     zoomNodeId: params.get("zoom") || null,

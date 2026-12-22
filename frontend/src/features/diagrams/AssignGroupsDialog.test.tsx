@@ -6,7 +6,7 @@
  * create (`onGroupsChanged`).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -103,6 +103,30 @@ describe("AssignGroupsDialog", () => {
     renderDialog({ groups: [] });
     expect(screen.getByText("No groups yet — create one below.")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("ignores a late inline creation failure after reopening", async () => {
+    let reject!: (error: Error) => void;
+    mockApi.on("post", "/diagram-groups", () => new Promise((_, fail) => { reject = fail; }));
+    const { user, rerender, onClose, onSaved, onGroupsChanged } = renderDialog();
+    await user.type(screen.getByPlaceholderText("Create new group"), "Finance{Enter}");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const props = { diagram: DIAGRAM, groups: GROUPS, onClose, onSaved, onGroupsChanged };
+    rerender(<AssignGroupsDialog open={false} {...props} />);
+    rerender(<AssignGroupsDialog open {...props} />);
+
+    await act(async () => reject(new Error("Create failed")));
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the typed group after an unsuccessful inline creation", async () => {
+    mockApi.fail("post", "/diagram-groups");
+    const { user, onGroupsChanged } = renderDialog();
+    const input = screen.getByPlaceholderText("Create new group");
+    await user.type(input, "Finance{Enter}");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(input).toHaveValue("Finance");
+    expect(onGroupsChanged).not.toHaveBeenCalled();
   });
 
   it("creates a group inline on Enter, ticks it and asks for a refetch", async () => {

@@ -112,7 +112,7 @@ export default function PublicDiagramPage() {
     if (!slug) return;
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       try {
         // The gate is always public: it says which access mode applies and,
         // for SSO, how to start the IdP redirect.
@@ -217,7 +217,7 @@ export default function PublicDiagramPage() {
         setSigningIn(false);
         return;
       }
-      (async () => {
+      void (async () => {
         try {
           await publicPost(`/diagrams/public/${encodeURIComponent(slug)}/sso/callback`, {
             code: msg.code,

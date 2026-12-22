@@ -7,6 +7,7 @@
  * and is the only gate.
  */
 import { ApiError } from "@/api/client";
+import { compareStrings } from "@/lib/compareStrings";
 import type {
   CommunityLanguage,
   CustomLocaleRejectedString,
@@ -165,7 +166,7 @@ export function parseLanguagePack(text: string): PackParseResult {
     strings[ns] = kept;
     stringCount += count;
   }
-  const namespaces = Object.keys(strings).sort();
+  const namespaces = Object.keys(strings).sort(compareStrings);
   if (namespaces.length === 0) return { ok: false, error: "no_strings" };
 
   const hashes = isPlainObject(raw.source_hashes)

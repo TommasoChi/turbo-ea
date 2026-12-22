@@ -47,6 +47,7 @@ vi.mock("./calledProcessModule", () => ({
 }));
 
 const modelerState = vi.hoisted(() => ({
+  initialize: vi.fn(),
   instances: [] as FakeModeler[],
   importFails: false,
   saveXmlResult: { xml: "<bpmn:definitions>saved</bpmn:definitions>" },
@@ -66,6 +67,7 @@ class FakeModeler {
   importedXml: string | undefined;
 
   constructor(public opts: unknown) {
+    modelerState.initialize();
     this.services = {
       canvas: { zoom: vi.fn((z?: unknown) => z ?? 1) },
       overlays: { add: vi.fn(), remove: vi.fn() },
@@ -145,6 +147,18 @@ describe("BpmnModeler", () => {
     mockApi.on("get", /\/draft-elements$/, []);
     mockApi.on("patch", /^\/bpm\/processes\/.*\/flow\/versions\/.*$/, {});
     mockApi.on("put", /\/draft-elements\//, {});
+  });
+
+  it("reports initialization failure before XML import", async () => {
+    const failure = new Error("Cannot initialize");
+    modelerState.initialize.mockImplementationOnce(() => { throw failure; });
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      renderModeler();
+      await waitFor(() => expect(report).toHaveBeenCalledWith("BpmnModeler initialization failed:", failure));
+    } finally {
+      report.mockRestore();
+    }
   });
 
   it("loads the given initialXml straight into the modeler, with the Save button disabled (nothing is dirty yet)", async () => {

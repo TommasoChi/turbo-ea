@@ -16,6 +16,7 @@
  */
 import { useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { compareStrings } from "@/lib/compareStrings";
 import SectionDiscussionMarker from "./SectionDiscussionMarker";
 import { SectionDiscussionContext } from "./sectionDiscussionContext";
 
@@ -44,7 +45,7 @@ export default function HtmlSectionMarkers({ containerRef, html }: Props) {
   // The headings that get a host, as a stable string: all of them for a
   // reader who may comment, else the sections with threads. A re-read that
   // changes only the counts re-renders the markers without moving their hosts.
-  const sections = !ctx ? "" : ctx.canComment ? ALL : Object.keys(ctx.counts).sort().join("\n");
+  const sections = !ctx ? "" : ctx.canComment ? ALL : Object.keys(ctx.counts).sort(compareStrings).join("\n");
 
   useLayoutEffect(() => {
     const root = containerRef.current;

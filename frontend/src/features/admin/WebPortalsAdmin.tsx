@@ -209,7 +209,7 @@ export default function WebPortalsAdmin() {
   };
 
   useEffect(() => {
-    load();
+    void load();
     api
       .get<TagGroup[]>("/tag-groups")
       .then(setTagGroups)
@@ -587,7 +587,7 @@ export default function WebPortalsAdmin() {
       }
       setDialogOpen(false);
       resetForm();
-      load();
+      void load();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("webPortals.saveError"));
     }
@@ -597,7 +597,7 @@ export default function WebPortalsAdmin() {
     try {
       await api.delete(`/web-portals/${id}`);
       setDeleteConfirm(null);
-      load();
+      void load();
     } catch {
       // ignore
     }
@@ -608,7 +608,7 @@ export default function WebPortalsAdmin() {
       await api.patch(`/web-portals/${portal.id}`, {
         is_published: !portal.is_published,
       });
-      load();
+      void load();
     } catch {
       // ignore
     }
@@ -757,10 +757,13 @@ export default function WebPortalsAdmin() {
             <Tooltip title={t("webPortals.copyUrl")}>
               <IconButton
                 size="small"
-                onClick={() => {
-                  navigator.clipboard.writeText(
-                    `${window.location.origin}/portal/${portal.slug}`
-                  );
+                onClick={async () => {
+                  const url = `${window.location.origin}/portal/${portal.slug}`;
+                  try {
+                    await navigator.clipboard.writeText(url);
+                  } catch {
+                    window.prompt(t("common:actions.copyManually"), url);
+                  }
                 }}
               >
                 <MaterialSymbol icon="content_copy" size={20} />

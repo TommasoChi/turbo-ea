@@ -1750,7 +1750,7 @@ export default function PortfolioReport({
                   } else if (aiInsights) {
                     setAiOpen(true);
                   } else {
-                    handleGenerateInsights();
+                    void handleGenerateInsights();
                   }
                 }}
                 disabled={aiLoading || filteredApps.length === 0}

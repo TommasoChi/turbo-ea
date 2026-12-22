@@ -218,7 +218,7 @@ export default function SoAWTab({ initiativeId, canManage }: Props) {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onCreated={(created) => {
-          navigate(`/ea-delivery/soaw/${created.id}`);
+          void navigate(`/ea-delivery/soaw/${created.id}`);
         }}
         fixedInitiativeId={initiativeId}
       />

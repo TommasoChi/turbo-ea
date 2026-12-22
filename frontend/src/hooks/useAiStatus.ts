@@ -36,7 +36,7 @@ export function invalidateAiStatus(v?: AiStatus) {
     _notify(v);
   } else {
     _cached = null;
-    _fetch();
+    void _fetch();
   }
 }
 
@@ -85,7 +85,7 @@ export function useAiStatus() {
     };
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setStatus(_cached);
       setLoaded(true);

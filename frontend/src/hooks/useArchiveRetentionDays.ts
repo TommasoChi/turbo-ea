@@ -52,7 +52,7 @@ export function useArchiveRetentionDays() {
     };
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setDays(_cached);
       setLoaded(true);
@@ -67,7 +67,7 @@ export function useArchiveRetentionDays() {
       _notify(newVal);
     } else {
       _cached = null;
-      _fetch();
+      void _fetch();
     }
   }, []);
 

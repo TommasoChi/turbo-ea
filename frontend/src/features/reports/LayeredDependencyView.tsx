@@ -1804,9 +1804,13 @@ function LayeredDependencyInner({
     document.addEventListener("fullscreenchange", h);
     return () => document.removeEventListener("fullscreenchange", h);
   }, []);
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else containerRef.current?.requestFullscreen?.();
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen?.();
+      else await containerRef.current?.requestFullscreen?.();
+    } catch {
+      // The browser can deny fullscreen. Only fullscreenchange updates the mode.
+    }
   }, []);
 
   /* ---- Toolbar menus ---- */
@@ -1984,7 +1988,7 @@ function LayeredDependencyInner({
     const name = createName.trim();
     if (!name || drawioBusy.current || !canCreateDiagram || !destination) return;
     if (managedDiagramId) {
-      navigate('/diagrams/' + managedDiagramId + '/edit');
+      void navigate('/diagrams/' + managedDiagramId + '/edit');
       return;
     }
     const mapped = destination === "archimate";
@@ -2043,7 +2047,7 @@ function LayeredDependencyInner({
         ? await onCreateDiagram(payload)
         : await api.post<{ id: string }>("/diagrams", { name, data: payload.data, card_ids: payload.cardIds });
       setCreateOpen(false);
-      navigate(`/diagrams/${created.id}/edit`);
+      void navigate(`/diagrams/${created.id}/edit`);
     } catch {
       setCreateError(true);
     } finally {
@@ -2997,7 +3001,7 @@ function LayeredDependencyInner({
         {/* Create-diagram: the aggregated-view caveat, then the name */}
         {nativeSnapshot && nativeCreation && <LdvArchimateCreateDialog snapshot={nativeSnapshot} viewpoints={nativeViewpoints.data ?? []}
           defaultName={t("dependency.createDiagramDefaultName", { name: centerName || t("dependency.title") })}
-          onClose={() => setNativeSnapshot(null)} onCreated={(id) => { setNativeSnapshot(null); navigate(`/admin/architectureStudio/${id}`); }}
+          onClose={() => setNativeSnapshot(null)} onCreated={(id) => { setNativeSnapshot(null); void navigate(`/admin/architectureStudio/${id}`); }}
           onRefresh={async () => { await invalidateCache(); setNativeSnapshot(null); nativeCreation.onRefresh(); nativeViewpoints.refetch(); archimate?.onRetry?.(); }}
           container={isFullscreen ? containerRef.current : undefined} />}
         <LdvExportAggregatedDialog
@@ -3026,7 +3030,7 @@ function LayeredDependencyInner({
               value={createName}
               onChange={(e) => setCreateName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") submitCreateDiagram();
+                if (e.key === "Enter") void submitCreateDiagram();
               }}
               error={createError}
               helperText={

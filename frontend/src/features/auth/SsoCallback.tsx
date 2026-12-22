@@ -95,16 +95,16 @@ export default function SsoCallback({ onSsoCallback }: Props) {
     onSsoCallback(code, redirectUri)
       .then((signedIn) => {
         if (!returnPath) {
-          navigate("/", { replace: true });
+          void navigate("/", { replace: true });
           return;
         }
         // Fail-closed: no user, or no permissions on it, means the dashboard.
         const perms = routePermissionsFor(signedIn as User | null | undefined);
         if (canAccessPath(perms, returnPath)) {
-          navigate(returnPath, { replace: true });
+          void navigate(returnPath, { replace: true });
           return;
         }
-        navigate("/", { replace: true, state: { deniedPath: returnPath } });
+        void navigate("/", { replace: true, state: { deniedPath: returnPath } });
       })
       .catch((err) => setError(err instanceof Error ? err.message : t("sso.failed")));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -147,7 +147,7 @@ export default function SsoCallback({ onSsoCallback }: Props) {
     sessionStorage.removeItem("portal_sso_nonce");
     if (!storedNonce || storedNonce !== nonce) {
       sessionStorage.setItem(flagKey, "failed");
-      back();
+      void back();
       return;
     }
 
@@ -155,7 +155,7 @@ export default function SsoCallback({ onSsoCallback }: Props) {
     // cancelled): fall back to the portal's explicit sign-in button.
     if (errorParam || !code) {
       sessionStorage.setItem(flagKey, "failed");
-      back();
+      void back();
       return;
     }
 
@@ -173,7 +173,7 @@ export default function SsoCallback({ onSsoCallback }: Props) {
           throw new Error(err.detail || res.statusText);
         }
         sessionStorage.removeItem(flagKey);
-        back();
+        void back();
       })
       .catch((e) => {
         // A real denial (domain not allowed / email unverified) — show it

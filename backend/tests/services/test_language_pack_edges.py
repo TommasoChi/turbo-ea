@@ -45,8 +45,10 @@ class TestCatalogue:
         assert lp.read_catalog(tmp_path).namespace("t").strings == {"k": "שָׁלוֹם"}
 
     def test_source_hash_is_of_the_utf8_text(self):
-        assert lp.source_hash("שלום") == lp.source_hash("שלום")
-        assert lp.source_hash("שלום") != lp.source_hash("שלוםx")
+        # First 12 hex digits of SHA-256 for the UTF-8 bytes d7a9 d79c d795 d79d.
+        expected = "b7ac0398ef74"
+        assert lp.source_hash("שלום") == expected
+        assert lp.source_hash("שלוםx") != expected
 
 
 class TestValidatorEdges:

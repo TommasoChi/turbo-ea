@@ -42,11 +42,12 @@ TARGET = "link_relation.target"
 
 
 def test_the_token_is_stable_per_rule_and_differs_between_rules_cards_and_roles():
-    assert hidden_refs.token(RULE, HIDDEN, COND) == hidden_refs.token(RULE, HIDDEN, COND)
-    assert hidden_refs.token(RULE, HIDDEN, COND) != hidden_refs.token(OTHER_RULE, HIDDEN, COND)
-    assert hidden_refs.token(RULE, HIDDEN, COND) != hidden_refs.token(RULE, SEEN, COND)
-    assert hidden_refs.token(RULE, HIDDEN, COND) != hidden_refs.token(RULE, HIDDEN, TARGET)
-    assert HIDDEN not in hidden_refs.token(RULE, HIDDEN, COND)
+    original = hidden_refs.token(RULE, HIDDEN, COND)
+    assert HIDDEN not in original
+    assert hidden_refs.token(OTHER_RULE, HIDDEN, COND) != original
+    assert hidden_refs.token(RULE, SEEN, COND) != original
+    assert hidden_refs.token(RULE, HIDDEN, TARGET) != original
+    assert hidden_refs.token(RULE, HIDDEN, COND) == original
 
 
 def test_card_ids_lists_references_and_card_condition_values_only():

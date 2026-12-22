@@ -449,7 +449,7 @@ export default function SurveyRespond() {
         if (current) setLoading(false);
       }
     };
-    load();
+    void load();
     return () => {
       current = false;
     };

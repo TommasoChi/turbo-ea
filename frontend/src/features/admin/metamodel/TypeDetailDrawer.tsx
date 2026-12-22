@@ -286,7 +286,7 @@ export default function TypeDetailDrawer({
       .catch(() => { if (requestSessionRef.current === session) setCalculatedFieldKeys([]); });
     setIdLocked(false);
     setIdMissing(0);
-    refreshReferenceUsage(cardTypeKey.key);
+    void refreshReferenceUsage(cardTypeKey.key);
   }, [open, cardTypeKey, refreshReferenceUsage]);
 
 
@@ -822,7 +822,7 @@ export default function TypeDetailDrawer({
         .filter((k) => k !== `custom:${deletedCustomIdx}`)
         .map((k) => {
           if (k.startsWith("custom:")) {
-            const idx = parseInt(k.split(":")[1], 10);
+            const idx = Number.parseInt(k.split(":")[1], 10);
             if (idx > deletedCustomIdx) return `custom:${idx - 1}`;
           }
           return k;

@@ -194,6 +194,41 @@ describe("useSentenceNames", () => {
     expect(result.current.userNames[USER]).toBe("Ada");
   });
 
+  it("does not refetch vocabularies, users or cards when the rules are reordered", async () => {
+    mockApi.on("get", "/users", [
+      { id: USER, display_name: "Ada" },
+      { id: "u2", display_name: "Bob" },
+    ]);
+    mockApi.on("get", /^\/cards/, {
+      items: [
+        { id: "c1", name: "Billing", type: "Application" },
+        { id: "c2", name: "Hosting", type: "Service" },
+      ],
+      total: 2,
+    });
+    const referencing = (subject_type: string, user_id: string, card_id: string) =>
+      rule(subject_type, {
+        subject_type,
+        actions: [
+          { kind: "create_todo", assignee: { kind: "user", user_id } },
+          { kind: "set_parent", target: { kind: "card", card_id } },
+        ],
+      });
+    const rules = [referencing("Service", "u2", "c2"), referencing("Application", USER, "c1")];
+    const { result, rerender } = renderHook(useSentenceNames, { initialProps: rules });
+    await waitFor(() => {
+      expect(result.current.vocabularies.Application).toBeDefined();
+      expect(result.current.vocabularies.Service).toBeDefined();
+      expect(result.current.userNames).toEqual({ [USER]: "Ada", u2: "Bob" });
+      expect(result.current.cardNames).toEqual({ c1: "Billing", c2: "Hosting" });
+    });
+
+    const before = mockApi.calls.length;
+    invalidateUserOptions(); // A cache hit would hide a repeated lookup.
+    rerender([...rules].reverse());
+    expect(mockApi.calls.length).toBe(before);
+  });
+
   it("does not fetch the whole user list again when the rule points at another person", async () => {
     const OTHER = "66666666-ffff-4fff-8fff-666666666666";
     mockApi.on("get", "/users", [{ id: USER, display_name: "Ada" }, { id: OTHER, display_name: "Bob" }]);

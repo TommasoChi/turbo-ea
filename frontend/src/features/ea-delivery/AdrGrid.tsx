@@ -718,7 +718,7 @@ export default function AdrGrid({
         if (target.closest(".ag-selection-checkbox")) return;
       }
       if (event.data) {
-        navigate(`/ea-delivery/adr/${event.data.id}`);
+        void navigate(`/ea-delivery/adr/${event.data.id}`);
       }
     },
     [navigate, grouping.isGroupRow],

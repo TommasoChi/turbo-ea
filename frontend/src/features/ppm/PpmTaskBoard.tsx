@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
@@ -102,6 +103,7 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tasks, setTasks] = useState<PpmTask[]>([]);
   const [wbsList, setWbsList] = useState<PpmWbs[]>([]);
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"kanban" | "list">(
     (searchParams.get("view") as "kanban" | "list") || "kanban",
@@ -116,6 +118,7 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
   const [quickAdd, setQuickAdd] = useState<{
     status: PpmTaskStatus;
     title: string;
+    submitted?: boolean;
   } | null>(null);
 
   // Filter & group state
@@ -153,13 +156,16 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
       ]);
       setTasks(taskData);
       setWbsList(wbsData);
+      setError("");
+    } catch {
+      setError(t("common:errors.generic"));
     } finally {
       setLoading(false);
     }
-  }, [initiativeId]);
+  }, [initiativeId, t]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   const wbsMap = useMemo(() => {
@@ -289,12 +295,19 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
       setQuickAdd(null);
       return;
     }
-    await api.post(`/ppm/initiatives/${initiativeId}/tasks`, {
-      title: quickAdd.title.trim(),
-      status,
-    });
+    // A blur (including dismissing an error) must never retry this draft.
+    setQuickAdd({ ...quickAdd, submitted: true });
+    try {
+      await api.post(`/ppm/initiatives/${initiativeId}/tasks`, {
+        title: quickAdd.title.trim(),
+        status,
+      });
+    } catch {
+      setError(t("saveFailed"));
+      return;
+    }
     setQuickAdd(null);
-    loadData();
+    void loadData();
   };
 
   const handleMarkDone = async (taskId: string) => {
@@ -308,7 +321,7 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
 
   const handleTaskSaved = () => {
     setTaskDialog({ open: false });
-    loadData();
+    void loadData();
   };
 
   // ── Kanban Column (reused in grouped and ungrouped modes) ──
@@ -417,10 +430,12 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
                         setQuickAdd({ ...quickAdd, title: e.target.value })
                       }
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") handleQuickAdd(status);
+                        if (e.key === "Enter") void handleQuickAdd(status);
                         if (e.key === "Escape") setQuickAdd(null);
                       }}
-                      onBlur={() => handleQuickAdd(status)}
+                      onBlur={() => {
+                        if (!quickAdd.submitted) void handleQuickAdd(status);
+                      }}
                     />
                   ) : (
                     <Button
@@ -560,7 +575,7 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
                 size="small"
                 onClick={async () => {
                   await api.delete(`/ppm/tasks/${task.id}`);
-                  loadData();
+                  void loadData();
                 }}
               >
                 <MaterialSymbol icon="delete" size={16} />
@@ -631,6 +646,7 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
 
   return (
     <Box>
+      {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
       {/* Header toolbar */}
       <Box
         display="flex"
@@ -665,43 +681,40 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
             </ToggleButton>
           )}
 
-          {/* WBS Filter */}
           {wbsList.length > 0 && (
-            <FormControl
-          size="small"
-          sx={{ minWidth: 160, flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
-        >
-              <InputLabel>{t("filterByWbs")}</InputLabel>
-              <Select
-                value={filterWbs}
-                label={t("filterByWbs")}
-                onChange={(e) => setFilterWbs(e.target.value)}
+            <>
+              <FormControl
+                size="small"
+                sx={{ minWidth: 160, flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
               >
-                <MenuItem value="">{t("allTasks")}</MenuItem>
-                <MenuItem value="__none__">{t("unassigned")}</MenuItem>
-                {wbsList.map((w) => (
-                  <MenuItem key={w.id} value={w.id}>
-                    {w.title}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          )}
-
-          {/* Group by WBS toggle */}
-          {wbsList.length > 0 && (
-            <ToggleButton
-              value="groupByWbs"
-              selected={groupByWbs}
-              onChange={() => setGroupByWbs((v) => !v)}
-              size="small"
-              sx={{ textTransform: "none", px: 1.5 }}
-            >
-              <MaterialSymbol icon="account_tree" size={18} />
-              <Typography variant="caption" sx={{ ml: 0.5 }}>
-                {t("groupBy")}
-              </Typography>
-            </ToggleButton>
+                <InputLabel>{t("filterByWbs")}</InputLabel>
+                <Select
+                  value={filterWbs}
+                  label={t("filterByWbs")}
+                  onChange={(e) => setFilterWbs(e.target.value)}
+                >
+                  <MenuItem value="">{t("allTasks")}</MenuItem>
+                  <MenuItem value="__none__">{t("unassigned")}</MenuItem>
+                  {wbsList.map((w) => (
+                    <MenuItem key={w.id} value={w.id}>
+                      {w.title}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <ToggleButton
+                value="groupByWbs"
+                selected={groupByWbs}
+                onChange={() => setGroupByWbs((v) => !v)}
+                size="small"
+                sx={{ textTransform: "none", px: 1.5 }}
+              >
+                <MaterialSymbol icon="account_tree" size={18} />
+                <Typography variant="caption" sx={{ ml: 0.5 }}>
+                  {t("groupBy")}
+                </Typography>
+              </ToggleButton>
+            </>
           )}
 
           <ToggleButtonGroup
@@ -746,4 +759,3 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
     </Box>
   );
 }
-

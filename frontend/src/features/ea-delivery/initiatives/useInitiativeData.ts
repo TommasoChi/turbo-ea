@@ -202,7 +202,7 @@ export function useInitiativeData(): UseInitiativeDataResult {
   }, [canViewDiagrams, canViewSoaws, canViewAdrs]);
 
   useEffect(() => {
-    fetchAll();
+    void fetchAll();
   }, [fetchAll]);
 
   const filteredInitiatives = useMemo(() => {

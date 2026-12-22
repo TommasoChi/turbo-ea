@@ -91,6 +91,12 @@ function renderSection() {
 }
 
 describe("StakeholderDirectorySection", () => {
+  it("reports a failed directory request", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("Load failed"));
+    renderSection();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
   it("fetches and renders the card-type tree; first type auto-expands", async () => {
     vi.mocked(api.get).mockResolvedValue(DIRECTORY);
     renderSection();

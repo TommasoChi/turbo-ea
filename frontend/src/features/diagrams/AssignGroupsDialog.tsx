@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import Alert from "@mui/material/Alert";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -36,12 +37,16 @@ export default function AssignGroupsDialog({
   const { t } = useTranslation(["diagrams", "common"]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [newName, setNewName] = useState("");
+  const [groupFailed, setGroupFailed] = useState(false);
+  const dialogGeneration = useRef(0);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    dialogGeneration.current += 1;
     if (open && diagram) {
       setSelected(new Set(diagram.group_ids || []));
       setNewName("");
+      setGroupFailed(false);
     }
   }, [open, diagram]);
 
@@ -56,13 +61,19 @@ export default function AssignGroupsDialog({
 
   const createInline = useCallback(async () => {
     if (!newName.trim()) return;
-    const created = await api.post<DiagramGroup>("/diagram-groups", {
-      name: newName.trim(),
-      sort_order: groups.length,
-    });
-    setNewName("");
-    setSelected((prev) => new Set(prev).add(created.id));
-    onGroupsChanged();
+    const generation = dialogGeneration.current;
+    setGroupFailed(false);
+    try {
+      const created = await api.post<DiagramGroup>("/diagram-groups", {
+        name: newName.trim(),
+        sort_order: groups.length,
+      });
+      setNewName("");
+      setSelected((prev) => new Set(prev).add(created.id));
+      onGroupsChanged();
+    } catch {
+      if (generation === dialogGeneration.current) setGroupFailed(true);
+    }
   }, [newName, groups.length, onGroupsChanged]);
 
   const save = useCallback(async () => {
@@ -82,6 +93,7 @@ export default function AssignGroupsDialog({
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth disableRestoreFocus>
       <DialogTitle>{t("assignGroups.title")}</DialogTitle>
       <DialogContent>
+        {groupFailed && <Alert severity="error">{t("common:errors.generic")}</Alert>}
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           {t("assignGroups.subtitle", { name: diagram?.name || "" })}
         </Typography>
@@ -129,7 +141,7 @@ export default function AssignGroupsDialog({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && newName.trim()) createInline();
+              if (e.key === "Enter" && newName.trim()) void createInline();
             }}
           />
           <Button

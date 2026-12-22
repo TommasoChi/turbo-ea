@@ -970,7 +970,7 @@ def _validate_trigger(
     kind = trigger.get("kind") if isinstance(trigger, dict) else None
     if subject_type == SURVEY_SUBJECT and kind != "schedule":
         return [_p("trigger_invalid", "trigger.kind", allowed=["schedule"])]
-    if kind not in TRIGGER_KINDS:
+    if not isinstance(kind, str) or kind not in TRIGGER_KINDS:
         allowed = [k for k in TRIGGER_KINDS if k in RELEASED_TRIGGERS and k in available_triggers]
         return [_p("trigger_invalid", "trigger.kind", allowed=allowed)]
     if kind not in RELEASED_TRIGGERS or kind not in available_triggers:

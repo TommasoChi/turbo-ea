@@ -26,8 +26,8 @@ export default function ArchimateEditorPage() {
     const fallback = canAccessPath(routePermissionsFor(user), "/diagrams")
       ? "/diagrams"
       : "/admin/architectureStudio";
-    if (inApp) navigate(-1);
-    else navigate(fallback);
+    if (inApp) void navigate(-1);
+    else void navigate(fallback);
   };
 
   return <ArchimateModeler key={id} diagramId={id} onBack={onBack} />;

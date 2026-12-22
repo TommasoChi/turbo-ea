@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { api } from "@/api/client";
+import { looksLikeEmail } from "@/lib/linkText";
 import type { AppRole, User } from "@/types";
 import { isRoleManagedExternally } from "./userRoleManaged";
 
@@ -42,7 +43,6 @@ export interface UserImportResult {
   failedDetails: { row: number; message: string }[];
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TRUTHY = new Set(["true", "yes", "1", "active", "enabled"]);
 const FALSY = new Set(["false", "no", "0", "inactive", "disabled"]);
 
@@ -99,7 +99,7 @@ export function validateUserImport(
       errors.push({ row: rowNum, column: "email", message: `Row ${rowNum}: email is required` });
       return;
     }
-    if (!EMAIL_RE.test(email)) {
+    if (!looksLikeEmail(email)) {
       errors.push({
         row: rowNum,
         column: "email",

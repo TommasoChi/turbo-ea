@@ -178,7 +178,7 @@ export default function DecisionsPanel() {
     async (adr: ArchitectureDecision) => {
       try {
         const dup = await api.post<ArchitectureDecision>(`/adr/${adr.id}/duplicate`);
-        navigate(`/ea-delivery/adr/${dup.id}`);
+        void navigate(`/ea-delivery/adr/${dup.id}`);
       } catch (e) {
         setError(e instanceof Error ? e.message : t("delivery:adr.editor.error.duplicateFailed"));
       }
@@ -437,7 +437,7 @@ export default function DecisionsPanel() {
         onClose={() => setCreateOpen(false)}
         onCreated={(adr) => {
           setCreateOpen(false);
-          navigate(`/ea-delivery/adr/${adr.id}`);
+          void navigate(`/ea-delivery/adr/${adr.id}`);
         }}
       />
     </Box>

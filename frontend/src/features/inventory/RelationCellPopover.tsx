@@ -476,7 +476,7 @@ export default function RelationCellPopover({
 
   useEffect(() => {
     if (open) {
-      loadRelations();
+      void loadRelations();
       setError("");
     }
   }, [open, loadRelations]);

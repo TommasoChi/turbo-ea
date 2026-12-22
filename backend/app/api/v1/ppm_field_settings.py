@@ -94,35 +94,33 @@ def _reference_pairs(config: PmlSectionConfig, field) -> set[tuple[uuid.UUID, st
         except (TypeError, ValueError) as exc:
             raise HTTPException(422, detail={field.key: "Invalid card reference"}) from exc
 
-    if field.kind == "card_reference":
-        add(field.default, field.card_type)
-    calculation = field.calculation
-    if calculation is None:
-        return refs
-    for value in calculation.provider_constants.values():
-        add(value, "Provider")
-    card_types = {
-        item.key: item.card_type for item in config.fields if item.kind == "card_reference"
-    }
-    card_types.update(dict.fromkeys(PROVIDER_INPUTS, "Provider"))
-    card_aliases = {
-        key: card_types[source]
-        for key, source in calculation.inputs.items()
-        if source in card_types
-    }
-
-    def visit(condition):
+    def visit(condition, card_aliases):
         if not isinstance(condition, dict):
             return
         alias = condition.get("input")
         if alias in card_aliases:
             add(condition.get("value"), card_aliases[alias])
         for child in condition.get("conditions", []):
-            visit(child)
-        visit(condition.get("condition"))
+            visit(child, card_aliases)
+        visit(condition.get("condition"), card_aliases)
 
-    for rule in calculation.rules or []:
-        visit(rule.get("when"))
+    if field.kind == "card_reference":
+        add(field.default, field.card_type)
+    calculation = field.calculation
+    if calculation is not None:
+        for value in calculation.provider_constants.values():
+            add(value, "Provider")
+        card_types = {
+            item.key: item.card_type for item in config.fields if item.kind == "card_reference"
+        }
+        card_types.update(dict.fromkeys(PROVIDER_INPUTS, "Provider"))
+        card_aliases = {
+            key: card_types[source]
+            for key, source in calculation.inputs.items()
+            if source in card_types
+        }
+        for rule in calculation.rules or []:
+            visit(rule.get("when"), card_aliases)
     return refs
 
 

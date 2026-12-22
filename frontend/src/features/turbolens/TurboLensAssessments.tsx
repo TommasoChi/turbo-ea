@@ -83,7 +83,7 @@ export default function TurboLensAssessments() {
                       variant="text"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/cards/${a.initiative_id}`);
+                        void navigate(`/cards/${a.initiative_id}`);
                       }}
                       startIcon={<MaterialSymbol icon="rocket_launch" size={14} />}
                     >
@@ -103,7 +103,7 @@ export default function TurboLensAssessments() {
                       variant="outlined"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/turbolens?tab=architect&resume=${a.id}`);
+                        void navigate(`/turbolens?tab=architect&resume=${a.id}`);
                       }}
                       startIcon={<MaterialSymbol icon="play_arrow" size={14} />}
                       sx={{ mr: 1 }}

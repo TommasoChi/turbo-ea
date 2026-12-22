@@ -32,7 +32,7 @@ export default function MySurveys() {
         setLoading(false);
       }
     };
-    load();
+    void load();
   }, []);
 
   if (loading) {

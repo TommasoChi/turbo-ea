@@ -323,7 +323,7 @@ export default function VendorField({
             // `value` is the input text itself, so freeSolo never reports a
             // typed string here: typing goes through onInputChange.
             if (newVal && typeof newVal !== "string") {
-              handleSelect(newVal as ProviderOption);
+              void handleSelect(newVal as ProviderOption);
             } else if (newVal === null) {
               onChange(undefined);
               setLinkedProvider(null);

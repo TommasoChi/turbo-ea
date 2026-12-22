@@ -272,7 +272,7 @@ export default function NotificationBell({
 
   // Initial load
   useEffect(() => {
-    fetchUnreadCount();
+    void fetchUnreadCount();
   }, [fetchUnreadCount]);
 
   // Listen for real-time notification events
@@ -314,17 +314,17 @@ export default function NotificationBell({
     // An upgrade is the usual cause: the announcement is written while the
     // backend is still starting, when no client is connected to receive it.
     useCallback(() => {
-      fetchUnreadCount();
-      if (openRef.current) fetchNotifications();
+      void fetchUnreadCount();
+      if (openRef.current) void fetchNotifications();
     }, [fetchUnreadCount, fetchNotifications])
   );
 
   const handleOpen = (e: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(e.currentTarget);
-    fetchNotifications();
+    void fetchNotifications();
     // Also re-read the count, so the badge can never disagree with the list
     // the user is looking at.
-    fetchUnreadCount();
+    void fetchUnreadCount();
   };
 
   const handleClose = () => setAnchorEl(null);
@@ -359,7 +359,7 @@ export default function NotificationBell({
       if (isExternalLink(notif.link)) {
         window.open(notif.link, "_blank", "noopener,noreferrer");
       } else {
-        navigate(notif.link);
+        void navigate(notif.link);
       }
     }
   };

@@ -1058,6 +1058,14 @@ class TestParseLlmContent:
         answer = 'Of the form {key: value}:\n```json\n{"description": "fenced"}\n```\n{end}'
         assert _parse_llm_content(answer) == {"description": "fenced"}
 
+    def test_only_the_first_closed_fence_takes_precedence_over_surrounding_braces(self):
+        answer = 'Example {bad}:\n```json\u2003\n{"id": 1}\n```\n```{"id": 2}```'
+        assert _parse_llm_content(answer) == {"id": 1}
+
+    def test_unclosed_fence_falls_back_to_the_outermost_braces(self):
+        answer = "```json" + " " * 2048 + '{"id": 1} followed by prose'
+        assert _parse_llm_content(answer) == {"id": 1}
+
     def test_a_fence_without_the_json_tag(self):
         assert _parse_llm_content('```\n{"description": "plain"}\n```') == {"description": "plain"}
 

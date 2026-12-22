@@ -11,6 +11,8 @@
  * "is AI configured?" check on the backend keeps working unchanged.
  */
 
+import { stripTrailingSlashes } from "@/lib/linkText";
+
 export type AiProviderType = "ollama" | "openai" | "azure_openai" | "anthropic" | "bedrock";
 
 export const AI_PROVIDER_TYPES: AiProviderType[] = [
@@ -127,10 +129,7 @@ const PROVIDERS: Record<AiProviderType, AiProviderUi> = {
  *  backend/app/services/azure_openai.py: the query string, fragment and
  *  trailing slashes do not count, and `/chat/completions` may follow. */
 export function azureUsesV1(providerUrl: string): boolean {
-  const endpoint = providerUrl
-    .trim()
-    .split(/[?#]/)[0]
-    .replace(/\/+$/, "");
+  const endpoint = stripTrailingSlashes(providerUrl.trim().split(/[?#]/)[0]);
   // "(^|[^/])" rather than a lookbehind, which older Safari cannot parse.
   return /(^|[^/])\/openai\/v1(?:\/chat\/completions)?$/i.test(endpoint);
 }

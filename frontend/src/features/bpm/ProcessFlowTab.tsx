@@ -264,12 +264,12 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   }, [processId, perms.can_view_drafts]);
 
   useEffect(() => {
-    loadInitial();
+    void loadInitial();
   }, [loadInitial]);
 
   useEffect(() => {
-    if (subTab === 1) loadDrafts();
-    if (subTab === 2) loadArchived();
+    if (subTab === 1) void loadDrafts();
+    if (subTab === 2) void loadArchived();
   }, [subTab, loadDrafts, loadArchived]);
 
   // ── Card linking for element editing (see CardPicker for browse + search) ──
@@ -330,7 +330,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
       });
       setShowTemplateChooser(false);
       setSubTab(1);
-      loadDrafts();
+      void loadDrafts();
     } catch (err) {
       console.error("Failed to create draft:", err);
     }
@@ -343,7 +343,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
         based_on_id: versionId,
       });
       setSubTab(1);
-      loadDrafts();
+      void loadDrafts();
     } catch (err) {
       console.error("Failed to clone version:", err);
     }
@@ -380,9 +380,9 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
         );
       }
       setConfirmAction(null);
-      loadInitial();
-      loadDrafts();
-      loadArchived();
+      void loadInitial();
+      void loadDrafts();
+      void loadArchived();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : t("flowTab.actionFailed"));
     }
@@ -399,9 +399,9 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
       );
       setWithdrawVersion(null);
       setWithdrawReason("");
-      loadInitial();
-      loadDrafts();
-      loadArchived();
+      void loadInitial();
+      void loadDrafts();
+      void loadArchived();
       // Land on Drafts: withdrawal opens a fresh draft, and that is what the
       // user needs next. Leaving them on an empty Published tab is what made
       // the flow look like it had vanished.
@@ -415,7 +415,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
 
   const ensureVersionElements = (version: ProcessFlowVersion) => {
     if (hasDraftLinks(version) && (!draftElements[version.id] || draftElementsError[version.id])) {
-      loadDraftElements(version.id);
+      void loadDraftElements(version.id);
     }
   };
 
@@ -509,7 +509,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     }
     // Load draft elements — again when the last attempt failed
     if (!draftElements[draftId] || draftElementsError[draftId]) {
-      loadDraftElements(draftId);
+      void loadDraftElements(draftId);
     }
   };
 

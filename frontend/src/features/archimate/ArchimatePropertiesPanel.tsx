@@ -46,7 +46,7 @@ const channel = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const toHex = (c: Rgb | null): string =>
   `#${[c?.r ?? 255, c?.g ?? 255, c?.b ?? 255].map((n) => channel(n).toString(16).padStart(2, "0")).join("")}`;
 const fromHex = (hex: string): Rgb => ({
-  r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16),
+  r: Number.parseInt(hex.slice(1, 3), 16), g: Number.parseInt(hex.slice(3, 5), 16), b: Number.parseInt(hex.slice(5, 7), 16),
 });
 
 /** A native color swatch (no picker library) plus a reset-to-default button. */

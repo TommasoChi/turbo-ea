@@ -499,10 +499,10 @@ export default function RiskRegisterPage() {
   );
 
   useEffect(() => {
-    reload();
+    void reload();
   }, [reload]);
   useEffect(() => {
-    reloadMetrics();
+    void reloadMetrics();
   }, [reloadMetrics]);
 
   // ── Matrix cell → further narrows the already-filtered rows by the
@@ -654,9 +654,9 @@ export default function RiskRegisterPage() {
 
   const handleCreated = (risk: Risk) => {
     setDialogSeed(null);
-    reload();
-    reloadMetrics();
-    navigate(`/grc/risks/${risk.id}`);
+    void reload();
+    void reloadMetrics();
+    void navigate(`/grc/risks/${risk.id}`);
   };
 
   const today = useMemo(() => todayIsoDate(), []);
@@ -1186,7 +1186,7 @@ export default function RiskRegisterPage() {
               onModelUpdated={grouping.handleModelUpdated}
               onRowClicked={(e: RowClickedEvent<Risk>) => {
                 if (grouping.isGroupRow(e.data as GroupedRow<Risk>)) return;
-                if (e.data) navigate(`/grc/risks/${e.data.id}`);
+                if (e.data) void navigate(`/grc/risks/${e.data.id}`);
               }}
               {...cellMenu.gridProps}
             />
@@ -1208,8 +1208,8 @@ export default function RiskRegisterPage() {
         onClose={() => setImportOpen(false)}
         onComplete={() => {
           setImportOpen(false);
-          reload();
-          reloadMetrics();
+          void reload();
+          void reloadMetrics();
         }}
       />
     </Box>

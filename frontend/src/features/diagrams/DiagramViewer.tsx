@@ -359,7 +359,7 @@ function DiagramViewerSession({ diagramId, embedded = false }: DiagramViewerProp
           onRestored={(_result, version) => {
             if (!activeSession.current) return;
             discardDiagramDraft(id, user?.id);
-            navigate(`/diagrams/${id}/edit`, { state: { restoredFrom: version } });
+            void navigate(`/diagrams/${id}/edit`, { state: { restoredFrom: version } });
           }}
         />
       )}

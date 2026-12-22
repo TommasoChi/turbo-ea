@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import re
+from collections import UserString
 
 import pytest
 
@@ -156,6 +157,19 @@ class TestValidate:
     def test_unknown_type_and_trigger_short_circuit(self):
         assert check(rule(subject_type="Nope")) == [("card_type_unknown", "subject_type")]
         assert check(rule(trigger={"kind": "sunrise"})) == [("trigger_invalid", "trigger.kind")]
+
+    @pytest.mark.parametrize(
+        "trigger",
+        [
+            None,
+            {},
+            {"kind": None},
+            {"kind": ["card.updated"]},
+            {"kind": UserString("card.updated")},
+        ],
+    )
+    def test_missing_or_non_string_trigger_kind_is_invalid(self, trigger):
+        assert check(rule(trigger=trigger)) == [("trigger_invalid", "trigger.kind")]
 
     def test_schedule_needs_a_valid_cron(self):
         assert check(rule(trigger={"kind": "schedule"})) == [("cron_required", "trigger.cron")]

@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.250.1] - 2026-12-22
+
+### Fixed
+
+- Automations now report a validation error when a trigger type is a list or object instead of text.
+
 ## [2.250.0] - 2026-12-22
 
 ### Added

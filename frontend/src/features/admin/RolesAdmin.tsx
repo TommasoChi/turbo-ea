@@ -189,14 +189,14 @@ export default function RolesAdmin({ onRolesChanged }: RolesAdminProps) {
   }, []);
 
   useEffect(() => {
-    fetchRoles();
-    fetchSchema();
+    void fetchRoles();
+    void fetchSchema();
   }, [fetchRoles, fetchSchema]);
 
   // When selection changes, fetch detail
   useEffect(() => {
     if (selectedKey) {
-      fetchRoleDetail(selectedKey);
+      void fetchRoleDetail(selectedKey);
     }
   }, [selectedKey, fetchRoleDetail]);
 
@@ -880,7 +880,7 @@ export default function RolesAdmin({ onRolesChanged }: RolesAdminProps) {
                       <Button
                         variant="outlined"
                         onClick={() => {
-                          if (selectedKey) fetchRoleDetail(selectedKey);
+                          if (selectedKey) void fetchRoleDetail(selectedKey);
                         }}
                         disabled={saving}
                       >

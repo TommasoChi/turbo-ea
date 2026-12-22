@@ -61,6 +61,22 @@ beforeEach(() => {
 });
 
 describe("MyCreatedSection", () => {
+  it("reports a failed initial request instead of showing an empty list", async () => {
+    mockApi.fail("get", FIRST_PAGE);
+    renderSection();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("ignores an obsolete first-page failure when StrictMode reloads the cards", async () => {
+    mockApi.api.get.mockRejectedValueOnce(new Error("offline"));
+    renderWithProviders(<MyCreatedSection createdCount={3} />, {
+      renderOptions: { reactStrictMode: true },
+    });
+    expect(await screen.findByText("Showing 3 of 3")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("NexaCore ERP")).toBeInTheDocument();
+  });
+
   it("lists the cards the user created with their type pills", async () => {
     renderSection(3);
     expect(screen.getByText("Cards I Created")).toBeInTheDocument();

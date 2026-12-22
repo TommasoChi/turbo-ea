@@ -129,7 +129,7 @@ export default function ArchimateSandboxPage() {
         ...(linkedCardIds.length > 0 ? { card_ids: linkedCardIds } : {}),
       }).then((made) => {
         if (request !== createGeneration.current) return;
-        navigate(`/admin/architectureStudio/${made.id}`);
+        void navigate(`/admin/architectureStudio/${made.id}`);
       }).catch((e: unknown) => {
         if (request !== createGeneration.current) return;
         setCreateError(

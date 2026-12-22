@@ -39,12 +39,15 @@ const MARKER = 'data-type="mention"';
 const EMPTY_SPAN = /<span\b([^>]*)><\/span>/g;
 /** Any mention span with its text (mention spans hold text only). */
 const MENTION_SPAN = /<span\b([^>]*\bdata-type="mention"[^>]*)>([^<]*)<\/span>/g;
-const ATTR = /([a-z][a-z0-9-]*)="([^"]*)"/g;
+// Consume bare names too, so a missing value never retries every suffix of the name.
+const ATTR = /([a-z][a-z0-9-]*)(?:="([^"]*)")?/g;
 
 /** The attributes of one opening tag, by name. */
 export function parseSpanAttributes(attrs: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const m of attrs.matchAll(ATTR)) out[m[1]] = m[2];
+  for (const [, name, value] of attrs.matchAll(ATTR)) {
+    if (value !== undefined) out[name] = value;
+  }
   return out;
 }
 
@@ -67,7 +70,7 @@ export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, body: string) => {
     if (body[0] === "#") {
       const hex = body[1] === "x" || body[1] === "X";
-      const code = parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+      const code = Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
       return String.fromCodePoint(code);
     }
     return ENTITIES[body.toLowerCase()] ?? whole;

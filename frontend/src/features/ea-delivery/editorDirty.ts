@@ -18,6 +18,7 @@
  * `&nbsp;`, `<p></p>`, `<p><br></p>`) compares as empty, as do `null` and
  * `undefined`, so an untouched document never reads as unsaved.
  */
+import { compareStrings } from "@/lib/compareStrings";
 import { canonicalMentionHtml } from "@/lib/mentionHtml";
 
 /** An object with its keys sorted (arrays and plain values unchanged). */
@@ -26,7 +27,7 @@ function sortedKeys(v: unknown): unknown {
     const obj = v as Record<string, unknown>;
     return Object.fromEntries(
       Object.keys(obj)
-        .sort()
+        .sort(compareStrings)
         .map((k) => [k, obj[k]]),
     );
   }

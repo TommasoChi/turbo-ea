@@ -543,12 +543,14 @@ export default function BpmnModeler({ processId, versionId, initialXml, onSaved,
         // Debounced auto-save
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         saveTimerRef.current = setTimeout(() => {
-          handleSave(modeler);
+          void handleSave(modeler);
         }, 5000);
       });
     }
 
-    init();
+    init().catch((err) => {
+      if (!destroyed) console.error("BpmnModeler initialization failed:", err);
+    });
 
     return () => {
       destroyed = true;
@@ -603,7 +605,7 @@ export default function BpmnModeler({ processId, versionId, initialXml, onSaved,
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
-        handleSave();
+        void handleSave();
       }
     }
     document.addEventListener("keydown", onKeyDown);

@@ -35,7 +35,7 @@ export const MIN_SEGMENT_PCT = 0.5;
 function parseDate(s: unknown): number | null {
   if (typeof s !== "string" || !s) return null;
   const d = new Date(s).getTime();
-  return isNaN(d) ? null : d;
+  return Number.isNaN(d) ? null : d;
 }
 
 /** Where `ms` falls on the axis, in % (may lie outside 0–100). */

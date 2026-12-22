@@ -466,6 +466,7 @@ i18n
       caches: ["localStorage"],
       lookupLocalStorage: "turboea-locale",
     },
-  });
+  })
+  .catch(() => console.error("Failed to initialize translations"));
 
 export default i18n;

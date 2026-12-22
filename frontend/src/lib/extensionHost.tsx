@@ -120,6 +120,7 @@ import FilterSelect from "@/components/FilterSelect";
 import CardMultiPicker from "@/components/CardMultiPicker";
 import CardPicker from "@/components/CardPicker";
 import LinkifiedText from "@/components/LinkifiedText";
+import { stripTrailingSlashes } from "@/lib/linkText";
 import { sanitizeRichHtml } from "@/lib/richHtml";
 import CardScopeDialog, { dedupeScopeRoots } from "@/components/CardScopeDialog";
 import CardScopeFilter from "@/components/CardScopeFilter";
@@ -1762,7 +1763,7 @@ export function canOpenExtensionPath(
   const pathname = path.split(/[?#]/, 1)[0] ?? "";
   if (!pathname.startsWith("/ext/")) return false;
   for (const { route } of getExtensionRoutes()) {
-    const base = route.path.replace(/\/+$/, "");
+    const base = stripTrailingSlashes(route.path);
     if (pathname !== base && !pathname.startsWith(`${base}/`)) continue;
     return route.permission ? hasPermission(perms, route.permission) : true;
   }

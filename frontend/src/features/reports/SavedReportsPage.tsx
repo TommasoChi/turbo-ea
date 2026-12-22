@@ -67,7 +67,7 @@ export default function SavedReportsPage() {
   }, [tab]);
 
   useEffect(() => {
-    fetchReports();
+    void fetchReports();
   }, [fetchReports]);
 
   // Re-render when extension bundles finish loading (they register async after
@@ -87,12 +87,12 @@ export default function SavedReportsPage() {
   const handleOpen = (report: SavedReport) => {
     const style = REPORT_TYPE_STYLE[report.report_type];
     if (style) {
-      navigate(`${style.path}?saved_report_id=${report.id}`);
+      void navigate(`${style.path}?saved_report_id=${report.id}`);
       return;
     }
     const extRoute = extRouteFor(report.report_type);
     if (extRoute) {
-      navigate(`${extRoute.path}?saved_report_id=${report.id}`);
+      void navigate(`${extRoute.path}?saved_report_id=${report.id}`);
     }
   };
 
@@ -101,7 +101,7 @@ export default function SavedReportsPage() {
     try {
       await api.delete(`/saved-reports/${deleteConfirm.id}`);
       setDeleteConfirm(null);
-      fetchReports();
+      void fetchReports();
     } catch {
       // error handled by api client
     }

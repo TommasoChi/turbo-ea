@@ -1,6 +1,7 @@
 import type CommandHandler from "diagram-js/lib/command/CommandHandler";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Connection, Element } from "diagram-js/lib/model/Types";
+import { compareStrings } from "@/lib/compareStrings";
 import type { NativeViewAppearance } from "@/types";
 import type {
   ArchimateModel,
@@ -108,8 +109,8 @@ function identities(model: ArchimateModel): unknown {
   return [
     model.id,
     model.views[0].id,
-    model.elements.map((object) => object.id).sort(),
-    model.relationships.map((object) => object.id).sort(),
+    model.elements.map((object) => object.id).sort(compareStrings),
+    model.relationships.map((object) => object.id).sort(compareStrings),
     model.views[0].nodes.map((node) => [node.id, node.elementRef]).sort(([a], [b]) => a.localeCompare(b)),
     model.views[0].connections.map((connection) => [connection.id, connection.relationshipRef]).sort(([a], [b]) => a.localeCompare(b)),
   ];

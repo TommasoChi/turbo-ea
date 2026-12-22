@@ -237,6 +237,16 @@ function pickNotation(label: string) {
 }
 
 describe("CreateDiagramDialog notation", () => {
+  it("retains the Draw.io name when creation fails on Enter", async () => {
+    createDiagram.mockRejectedValueOnce(new Error("Creation failed"));
+    renderDialog();
+    const input = screen.getByRole("textbox", { name: "Name" });
+    await userEvent.type(input, "Landscape{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Creation failed");
+    expect(input).toHaveValue("Landscape");
+    expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+  });
+
   it("starts on standard and stamps it on the new diagram", async () => {
     renderDialog();
     const select = await screen.findByRole("combobox", { name: "Notation" });

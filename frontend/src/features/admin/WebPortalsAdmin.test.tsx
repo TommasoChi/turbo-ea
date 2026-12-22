@@ -320,6 +320,14 @@ describe("WebPortalsAdmin — the portal list", () => {
     await waitFor(() => expect(mockApi.callsOf("get", "/web-portals")).toHaveLength(2));
   });
 
+  it("offers the portal URL for manual copying when clipboard access fails", async () => {
+    const { user } = await renderList([CARDS_PORTAL]);
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue(null);
+    await user.click(screen.getByRole("button", { name: t("webPortals.copyUrl") }));
+    expect(prompt).toHaveBeenCalledWith(tc("actions.copyManually"), `${window.location.origin}/portal/app-catalog`);
+  });
+
   it("copies the public URL to the clipboard", async () => {
     // `userEvent.setup()` (inside `renderWithProviders`) installs its own
     // clipboard stub over anything set beforehand, so the write is read back

@@ -350,7 +350,7 @@ export default function BoRelationshipPage() {
       <DiagramEditorHeader title={t("boRelationship.title")} onBack={() => {
         if ((drawing.removals.length || drawing.hasChanges) && !window.confirm(t(drawing.removals.length
           ? "boRelationship.discardRemovalsWarning" : "cards:detail.unsavedLeaveConfirm"))) return;
-        navigate("/diagrams");
+        void navigate("/diagrams");
       }}>
         {data && <>
           <DiagramDisplayMenu label={t("diagrams:viewSelector.cardType")} icon="palette" single
@@ -413,7 +413,7 @@ export default function BoRelationshipPage() {
                 onClick={() => void (async () => {
                   if (drawing.removals.length && !window.confirm(t("boRelationship.discardRemovalsWarning"))) return;
                   const ok = drawing.hasChanges ? await drawing.save() : true;
-                  if (ok) { recovery.clear(); navigate("/"); }
+                  if (ok) { recovery.clear(); void navigate("/"); }
                 })()} />
             </>}
             <Typography variant="body2" color={drawing.hasChanges ? "warning.main" : "text.secondary"} role="status" sx={{ px: 1 }}>

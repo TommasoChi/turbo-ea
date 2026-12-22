@@ -48,6 +48,7 @@ function fetchPortfolio(userId: string): Promise<StakeholderResponse | null> {
       if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
         return null;
       }
+      cache.delete(userId);
       throw err;
     });
   cache.set(userId, promise);
@@ -77,7 +78,7 @@ export default function StakeholderHoverCard({
   const roleLabel = useTypeLabel();
   const roleDescription = useTypeDescription();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [data, setData] = useState<StakeholderResponse | null>(null);
+  const [data, setData] = useState<StakeholderResponse | null | undefined>(null);
   const [loading, setLoading] = useState(false);
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
@@ -89,8 +90,16 @@ export default function StakeholderHoverCard({
         setAnchor(el);
         setLoading(true);
         fetchPortfolio(userId)
-          .then((res) => setData(res))
-          .finally(() => setLoading(false));
+          .then(
+            (res) => {
+              setData(res);
+              setLoading(false);
+            },
+            () => {
+              setData(undefined);
+              setLoading(false);
+            },
+          );
       }, OPEN_DELAY_MS);
     },
     [userId],
@@ -156,7 +165,7 @@ export default function StakeholderHoverCard({
         {loading && <LinearProgress sx={{ mb: 1 }} />}
         {!loading && groups.length === 0 && (
           <Typography variant="caption" color="text.secondary">
-            {t("stakeholders.hover.noRoles")}
+            {data === undefined ? t("errors.generic") : t("stakeholders.hover.noRoles")}
           </Typography>
         )}
         {!loading && groups.length > 0 && (

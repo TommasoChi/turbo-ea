@@ -49,7 +49,7 @@ export function useTurboLensReady() {
     };
     _listeners.add(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setStatus(_cached);
       setLoaded(true);
@@ -61,7 +61,7 @@ export function useTurboLensReady() {
 
   const invalidate = useCallback(() => {
     _cached = null;
-    _fetch();
+    void _fetch();
   }, []);
 
   return {

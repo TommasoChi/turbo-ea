@@ -445,7 +445,7 @@ export function FieldValue({
     const num = Number(value);
     return (
       <Typography variant="body2">
-        {!isNaN(num) ? currencyFmt.format(num) : safeString(value)}
+        {!Number.isNaN(num) ? currencyFmt.format(num) : safeString(value)}
       </Typography>
     );
   }

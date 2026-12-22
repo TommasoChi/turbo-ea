@@ -98,7 +98,7 @@ export function useAuth() {
   }, [loadUser]);
 
   useEffect(() => {
-    loadUser();
+    void loadUser();
     return () => stopRefreshTimer();
   }, [loadUser, stopRefreshTimer]);
 

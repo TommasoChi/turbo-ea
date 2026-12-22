@@ -208,7 +208,9 @@ export default function BpmnViewer({
       }
     }
 
-    init();
+    init().catch((err) => {
+      if (!destroyed) console.error("BpmnViewer initialization failed:", err);
+    });
 
     return () => {
       destroyed = true;

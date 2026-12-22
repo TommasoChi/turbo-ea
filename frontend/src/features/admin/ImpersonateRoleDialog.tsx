@@ -49,7 +49,7 @@ export default function ImpersonateRoleDialog({ open, onClose, onSuccess }: Prop
 
   useEffect(() => {
     if (open) {
-      fetchRoles();
+      void fetchRoles();
       setSelected("");
       setError(null);
     }

@@ -54,7 +54,7 @@ export default function ExtensionReleaseNotesDialog({
     // spinner for this one — the same reason ReleaseNotesDialog does it.
     setLoaded(null);
     setFailed(false);
-    (async () => {
+    void (async () => {
       try {
         const params = new URLSearchParams({ version });
         if (fromVersion) params.set("from_version", fromVersion);

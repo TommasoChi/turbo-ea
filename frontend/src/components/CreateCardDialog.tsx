@@ -523,7 +523,7 @@ export default function CreateCardDialog({
         }
       }
       onClose();
-      navigate(`/cards/${newId}`);
+      void navigate(`/cards/${newId}`);
     } catch (err: unknown) {
       // Surface the sibling-name collision (HTTP 409) on the Name field
       // directly — it's a validation error on a single input, not a
@@ -907,7 +907,7 @@ export default function CreateCardDialog({
                       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
                       e.preventDefault();
                       onClose();
-                      navigate(`/cards/${nameConflict.existingCardId}`);
+                      void navigate(`/cards/${nameConflict.existingCardId}`);
                     }}
                   >
                     {t("create.duplicate.view")}

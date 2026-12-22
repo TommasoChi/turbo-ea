@@ -49,7 +49,7 @@ export function useGamificationEnabled(): boolean {
     const listener = (v: boolean) => setEnabled(v);
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setEnabled(_cached);
     }

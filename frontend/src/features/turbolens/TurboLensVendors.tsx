@@ -28,6 +28,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import MetricCard from "@/features/reports/MetricCard";
 import { api, ApiError } from "@/api/client";
+import { collatorFor } from "@/components/grid/displayColumns";
 import type { TurboLensVendor } from "@/types";
 import { formatCost } from "./utils";
 import { useAnalysisPolling } from "./useAnalysisPolling";
@@ -56,7 +57,7 @@ function groupByCategory(
 // ---------------------------------------------------------------------------
 
 export default function TurboLensVendors() {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const theme = useTheme();
   // One label for a vendor without a category: grid, filter and table alike.
   const uncategorized = t("turbolens_vendor_uncategorized");
@@ -88,7 +89,7 @@ export default function TurboLensVendors() {
   }, []);
 
   useEffect(() => {
-    loadVendors();
+    void loadVendors();
   }, [loadVendors]);
 
   const handleAnalyse = async () => {
@@ -109,8 +110,8 @@ export default function TurboLensVendors() {
   // Derived data
   const allCategories = useMemo(() => {
     const cats = new Set(vendors.map(v => v.category || uncategorized));
-    return Array.from(cats).sort();
-  }, [vendors, uncategorized]);
+    return Array.from(cats).sort(collatorFor(i18n.language).compare);
+  }, [vendors, uncategorized, i18n.language]);
 
   const filtered = useMemo(() => {
     let result = vendors;

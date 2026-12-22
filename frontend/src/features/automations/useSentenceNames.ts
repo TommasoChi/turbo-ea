@@ -7,6 +7,7 @@ import { useApiQuery } from "@/hooks/useApiQuery";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useOptionLabel, useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
+import { compareStrings } from "@/lib/compareStrings";
 import type {
   AutomationConditionGroup,
   AutomationRule,
@@ -211,7 +212,7 @@ export function useSentenceLabels() {
   return { typeNames, typeName, labelsFor };
 }
 
-const sorted = (s: Set<string>) => [...s].sort().join(",");
+const sorted = (s: Set<string>) => [...s].sort(compareStrings).join(",");
 
 const named = (wanted: Set<string>, fetched: Names, phrase: string): Names =>
   Object.fromEntries([...wanted].map((id) => [id, fetched[id] ?? phrase]));
@@ -231,7 +232,7 @@ export function useSentenceNames(rules: RuleRefs[], tagGroupsQuery?: { data: Tag
   const [users, setUsers] = useState<Names>({});
   const [cards, setCards] = useState<Names>({});
 
-  const subjectKey = [...new Set(rules.map((r) => r.subject_type))].sort().join("|");
+  const subjectKey = [...new Set(rules.map((r) => r.subject_type))].sort(compareStrings).join("|");
   useAbortableEffect(
     async ({ isCurrent }) => {
       const subjects = subjectKey ? subjectKey.split("|") : [];
