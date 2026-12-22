@@ -12,7 +12,7 @@ from app.models.automation_hold import AutomationHold
 from app.models.automation_survey_reminder import AutomationSurveyReminder
 from app.models.mutation_batch import MutationBatch
 from app.models.survey import Survey, SurveyResponse
-from app.services import notification_service
+from app.services import notification_service, survey_service
 from app.services.automations import engine, gateway, survey_reminders
 from app.services.automations import repository as repo
 from tests.conftest import create_card, create_role, create_user
@@ -254,6 +254,28 @@ async def test_a_failing_person_does_not_stop_the_others(db, world, monkeypatch,
     assert [r["user_id"] for r in sent] == [world.other.id]
     assert (out.state, out.code, out.params) == ("failed", "unexpected_error", _done(1, 1, 1))
     assert "smtp down" in caplog.text
+    # Claimed before the send, so the failed reminder is never sent twice.
+    sid = str(survey.id)
+    assert await _counts(db) == {(sid, str(u.id)): 1 for u in (world.user, world.other)}
+
+
+async def test_a_reminder_claimed_meanwhile_is_not_sent_again(db, world, bell, monkeypatch):
+    card = await create_card(db, name="Billing")
+    survey = await _survey(db, asked=[(card, world.user)])
+    real, calls = gateway.readable_for, []
+
+    async def compete(db_, user_id, card_ids):
+        calls.append(user_id)
+        if len(calls) == 2:  # after the due read, before this claim
+            await repo.claim_reminders(
+                db_, user_id, [survey.id], now=NEXT_MONDAY, before=SENT, max_reminders=3
+            )
+        return await real(db_, user_id, card_ids)
+
+    monkeypatch.setattr(gateway, "readable_for", compete)
+    out = await _flush([survey])
+    assert out.code == "nobody_to_remind" and bell == []
+    assert await _counts(db) == {(str(survey.id), str(world.user.id)): 1}
 
 
 async def test_a_crash_of_the_whole_flush_is_a_failed_delivery(db, world, monkeypatch):
@@ -367,6 +389,36 @@ async def test_what_changes_during_the_scan_is_not_chased(db, world, bell, monke
     result = await engine.scan(await _remind_rule(db), trigger_kind="schedule")
     assert result.fired == 1 and bell == []
     assert result.deliveries[0]["code"] == "nobody_to_remind"
+
+
+@pytest.mark.parametrize("what", ["answered", "closed", "deleted"])
+async def test_a_request_no_longer_open_after_the_read_is_left_out(
+    db, world, bell, monkeypatch, what
+):
+    card = await create_card(db, name="Billing")
+    gone = await _survey(db, "Gone", asked=[(card, world.user)])
+    kept = await _survey(db, "Kept", asked=[(card, world.user)])
+    real = survey_reminders._due
+
+    async def then_change(*args, **kwargs):
+        due = await real(*args, **kwargs)
+        if what == "deleted":
+            await survey_service.delete_survey(db, gone)
+        elif what == "closed":
+            gone.status = "closed"
+        else:
+            response = await db.scalar(
+                select(SurveyResponse).where(SurveyResponse.survey_id == gone.id)
+            )
+            response.status = "completed"
+        await db.flush()
+        return due
+
+    monkeypatch.setattr(survey_reminders, "_due", then_change)
+    out = await _flush([gone, kept])
+    assert (out.code, out.params) == ("reminders_sent", _done(1, 1, 1))
+    assert [r["data"]["survey_id"] for r in bell] == [str(kept.id)]
+    assert await _counts(db) == {(str(kept.id), str(world.user.id)): 1}
 
 
 async def test_a_failed_reminder_marks_the_rule_failed(db, world, monkeypatch):

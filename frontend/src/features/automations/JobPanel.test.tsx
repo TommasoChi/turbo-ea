@@ -90,7 +90,7 @@ describe("JobPanel: what a run sends", () => {
     expect(screen.getByText("The survey could not be sent: a field the survey asks for no longer exists")).toBeInTheDocument();
     expect(screen.getByText("3 people would be reminded about 2 surveys")).toBeInTheDocument();
     expect(screen.getByText("1 card would run into a problem.")).toBeInTheDocument();
-    expect(screen.getByText(/A survey holds at most 500 cards/)).toBeInTheDocument();
+    expect(screen.getByText("A survey holds at most 500 cards. The other cards were not touched.")).toBeInTheDocument();
   });
 
   it.each([

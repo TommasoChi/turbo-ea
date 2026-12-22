@@ -36,6 +36,12 @@ describe("run words", () => {
   });
 });
 
+describe("a card matched by a survey", () => {
+  it("is only said to be considered: it joins the survey when somebody can be asked", () => {
+    expect(i18n.t("automations:action.survey_card_added")).toBe("Consider the card for the survey");
+  });
+});
+
 describe("a grouped notification row", () => {
   it("says who was told about how many cards", () => {
     const row = runFixture({

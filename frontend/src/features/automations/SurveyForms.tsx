@@ -12,7 +12,7 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import type { AutomationAction } from "@/types";
-import { keeping, MAX_SURVEY_FIELDS } from "./actionModel";
+import { keeping, MAX_AFTER_DAYS, MAX_REMINDERS_CAP, MAX_SURVEY_FIELDS } from "./actionModel";
 import type { FormEnv } from "./actionForms";
 import Glyph from "./Glyph";
 import NumberField from "./NumberField";
@@ -169,8 +169,8 @@ export function ReminderLimits(props: Props) {
   );
   return (
     <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-      {limit("after_days", t("survey.afterDays"), 365)}
-      {limit("max_reminders", t("survey.maxReminders"), 20)}
+      {limit("after_days", t("survey.afterDays"), MAX_AFTER_DAYS)}
+      {limit("max_reminders", t("survey.maxReminders"), MAX_REMINDERS_CAP)}
     </Box>
   );
 }

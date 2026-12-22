@@ -337,6 +337,11 @@ async def clear_rule_holds(
         rule_service.require_role_grant(
             rule_service.as_rule(rule), can_grant_roles=await _can_grant_roles(db, user)
         )
+        rule_service.require_survey_access(
+            rule_service.as_rule(rule),
+            can_manage=await _can_manage_surveys(db, user),
+            scope=scope,
+        )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
     cleared = await repository.clear_holds(db, rule_id)

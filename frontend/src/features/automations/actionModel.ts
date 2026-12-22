@@ -35,6 +35,9 @@ export const MAX_RECIPIENTS = 20;
 /** The subject of a rule about surveys rather than cards. */
 export const SURVEY_SUBJECT = "__surveys__";
 export const MAX_SURVEY_FIELDS = 20;
+/** The most a reminder waits, in days, and the most reminders one person gets. */
+export const MAX_AFTER_DAYS = 365;
+export const MAX_REMINDERS_CAP = 20;
 /** A scan acts once for these, so a rule holds one of each at most. */
 export const ONCE_PER_RULE = ["send_survey", "remind_survey"];
 

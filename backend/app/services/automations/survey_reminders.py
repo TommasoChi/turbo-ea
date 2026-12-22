@@ -46,12 +46,10 @@ def compose(rule: dict, action: dict, items: list[dict], today: date) -> dict:
             "card_id": one["card_id"],
             "data": {"rule_id": rule_id, "survey_id": one["survey_id"]},
         }
-    return {
-        **out,
-        "link": "/todos?tab=surveys",
-        "card_id": None,
-        "data": {"rule_id": rule_id, "survey_ids": list(surveys)},
-    }
+    data = {"rule_id": rule_id, "survey_ids": list(surveys)}
+    if len(surveys) == 1:  # deleting the survey finds its notifications by this
+        data["survey_id"] = items[0]["survey_id"]
+    return {**out, "link": "/todos?tab=surveys", "card_id": None, "data": data}
 
 
 async def _openable(items: list[dict]) -> list[dict]:
@@ -103,7 +101,8 @@ async def _remind(
     async with async_session() as db:
         # Checked again: the sends before this one may have taken minutes.
         readable = await gateway.readable_for(db, user_id, [i["card_id"] for i in items]) or set()
-        items = [i for i in items if i["card_id"] in readable]
+        still_open = await gateway.open_requests(db, [i["response_id"] for i in items])
+        items = [i for i in items if i["card_id"] in readable and i["response_id"] in still_open]
         claimed = await repository.claim_reminders(
             db,
             user_id,

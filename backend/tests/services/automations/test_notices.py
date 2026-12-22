@@ -577,7 +577,7 @@ async def test_a_survey_notice_needs_surveys_manage(db, people, bell):
     (row,) = bell
     assert row["user_id"] == ada.id and row["card_id"] is None
     assert (row["title"], row["link"]) == ("Survey 1 is late", f"{SURVEY_URL}/s-1/results")
-    assert row["data"] == {"rule_id": rule["id"], "survey_ids": ["s-1"]}
+    assert row["data"] == {"rule_id": rule["id"], "survey_ids": ["s-1"], "survey_id": "s-1"}
 
 
 async def test_several_surveys_are_one_notification(db, people, bell):
@@ -593,6 +593,18 @@ async def test_several_surveys_are_one_notification(db, people, bell):
     ]
     assert row["link"] == SURVEY_URL
     assert row["data"] == {"rule_id": rule["id"], "survey_ids": ["s-1", "s-2"]}
+
+
+def test_a_long_survey_summary_keeps_whole_lines_and_its_count():
+    owed = [
+        notices.SurveyNotice("u", f"s-{i}", f"Survey {i}", f"{i:02d} " + "x" * 197, "m")
+        for i in range(11)
+    ]
+    message = notices.compose_surveys({"id": "r", "name": "R"}, owed).message
+    _, *lines, last = message.split("\n")
+    assert len(message) <= notices.MAX_MESSAGE
+    assert lines == [f"• {n.title}" for n in owed[: len(lines)]]
+    assert last == f"+{11 - len(lines)}"
 
 
 async def test_a_survey_notice_is_never_queued(db, people, bell):

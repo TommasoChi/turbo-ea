@@ -2229,6 +2229,24 @@ async def test_sending_a_survey_needs_surveys_manage(client, world):
         assert _problems(await client.post(path, json=payload, headers=manager)) == needed
 
 
+@pytest.mark.parametrize(
+    ("shape", "path"), [(SURVEY_RULE, "actions[0].kind"), (ABOUT_SURVEYS, "subject_type")]
+)
+async def test_clearing_the_holds_of_a_survey_rule_needs_surveys_manage(
+    client, world, db, shape, path
+):
+    rule = await make_rule(client, world, **shape, enabled=True)
+    card = await create_card(db, card_type="Application", name="One")
+    card_id = str(card.id)
+    await repo.record_hold(db, rule["id"], card.id, fingerprint="f", episode="e", run_id=None)
+    url = f"{URL}/rules/{rule['id']}/holds"
+    refused = await client.delete(url, headers=world.headers["manager"])
+    assert _problems(refused) == [("survey_permission_required", path)]
+    assert await repo.held_subject_ids(db, rule["id"]) == {card_id}
+    ok = await client.delete(url, headers=world.headers["admin"])
+    assert ok.status_code == 200 and ok.json() == {"cleared": 1}
+
+
 SURVEY_TEMPLATES = ["quarterly-data-refresh", "survey-reminder"]
 
 

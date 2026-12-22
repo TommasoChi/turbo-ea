@@ -364,7 +364,7 @@ async def delete_impact(db: AsyncSession, survey_id: uuid.UUID) -> dict[str, int
 
 async def delete_survey(db: AsyncSession, survey: Survey) -> None:
     """Delete a survey, its responses (``ON DELETE CASCADE``) and the bell
-    notifications that asked people to answer it. Flushes, never commits.
+    notifications about it alone. Flushes, never commits.
 
     The cards keep whatever the survey already changed, and their history
     keeps its ``survey.sent`` and applied entries — those carry the survey's
@@ -372,7 +372,9 @@ async def delete_survey(db: AsyncSession, survey: Survey) -> None:
     """
     await db.execute(
         sqlalchemy.delete(Notification).where(
-            Notification.type.in_(("survey_request", "automation_survey_reminder")),
+            Notification.type.in_(
+                ("survey_request", "automation_survey_reminder", "automation_notice")
+            ),
             Notification.data["survey_id"].astext == str(survey.id),
         )
     )

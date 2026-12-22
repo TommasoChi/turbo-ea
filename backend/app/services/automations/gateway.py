@@ -942,6 +942,20 @@ async def active_surveys(limit: int) -> list[SurveyData]:
     ]
 
 
+async def open_requests(db: AsyncSession, response_ids: Sequence[str]) -> set[str]:
+    """The requests among ``response_ids`` still waiting for an answer on an active survey."""
+    ids = await db.scalars(
+        select(SurveyResponse.id)
+        .join(Survey, Survey.id == SurveyResponse.survey_id)
+        .where(
+            SurveyResponse.id.in_([uuid.UUID(i) for i in response_ids]),
+            SurveyResponse.status == "pending",
+            Survey.status == "active",
+        )
+    )
+    return {str(i) for i in ids}
+
+
 async def can_manage_surveys(db: AsyncSession, user_id: str) -> bool:
     user = await _usable_account(db, user_id)
     return user is not None and await PermissionService.check_permission(db, user, "surveys.manage")

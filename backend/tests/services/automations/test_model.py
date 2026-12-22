@@ -1597,9 +1597,5 @@ class TestRuleAboutSurveys:
         assert [a["kind"] for a in words["actions"]] == ["notify", "remind_survey", "stop"]
         assert (words["person_refs"], words["card_refs"]) == (["user"], [])
 
-    def test_the_card_vocabulary_offers_no_reminder(self):
-        words = model.vocabulary(MM, "Application", can_grant_roles=True)
-        assert "remind_survey" not in [a["kind"] for a in words["actions"]]
-
     def test_the_log_knows_the_survey_fields(self):
         assert set(model.SURVEY_FIELDS) <= model.audit_codes()

@@ -62,5 +62,5 @@ def test_needs_batch_is_true_once_any_action_writes():
 
 
 def test_survey_reminder_counters_are_not_writes():
-    counters = {"reminder_surveys": 40, "reminded": 3, "reminder_requests": 7, "fields_set": 2}
+    counters = {"reminder_surveys": 40, "reminded": 3, "fields_set": 2}
     assert batching.writes_in(counters) == 2

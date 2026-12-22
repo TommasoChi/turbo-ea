@@ -122,8 +122,8 @@ def _survey_permission_paths(rule: dict) -> list[str]:
 
 
 def require_survey_access(rule: dict, *, can_manage: bool, scope: CardReadScope) -> None:
-    """The one gate for survey rights: saving, switching on, both kinds of test run and Run now.
-    A rule about surveys also needs a read scope over every card."""
+    """The one gate for survey rights: saving, switching on, both kinds of test run, Run now and
+    clearing the holds. A rule about surveys also needs a read scope over every card."""
     if (paths := _survey_permission_paths(rule)) and not can_manage:
         raise RuleInvalid([model.survey_permission_problem(p) for p in paths])
     if rule.get("subject_type") == model.SURVEY_SUBJECT:

@@ -122,6 +122,25 @@ def _line(item: Notice) -> str:
     return f"• {item.card_name} — {title}"
 
 
+def _summary(
+    rule_name: str, template: str | None, placeholder: str, names: list[str], lines: list[str]
+) -> tuple[str, str]:
+    """A summary's title and message: the names, as many whole ``lines`` as fit, then ``+N``."""
+    first = names_line(names)
+    title = templating.render(
+        template or "", {"rule": {"name": rule_name}, "count": len(names), placeholder: first}
+    ).strip()
+    lines = lines[:MAX_LINES]
+
+    def body() -> str:
+        hidden = len(names) - len(lines)
+        return "\n".join([first, *lines, *([f"+{hidden}"] if hidden else [])])
+
+    while len(body()) > MAX_MESSAGE and lines:
+        lines.pop()
+    return one_line(title or f"{rule_name} ({len(names)})"), body()[:MAX_MESSAGE]
+
+
 def compose(rule: dict, notices: list[Notice]) -> Composed:
     """Everything one person is owed for ``rule`` as one notification: a single card keeps its
     own title, message and link; several become a summary."""
@@ -140,25 +159,16 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
             data={"rule_id": rule_id, "card_ids": [one.card_id]},
         )
 
-    first = names_line([n.card_name for n in items])
-    template = next((n.summary_title for n in items if n.summary_title), "")
-    title = templating.render(
-        template, {"rule": {"name": rule_name}, "count": len(items), "cards": first}
-    ).strip()
-    if not title:
-        title = f"{rule_name} ({len(items)})".strip()
-
-    lines = [_line(n) for n in items[:MAX_LINES]]
-
-    def body() -> str:
-        hidden = len(items) - len(lines)
-        return "\n".join([first, *lines, *([f"+{hidden}"] if hidden else [])])
-
-    while len(body()) > MAX_MESSAGE and lines:
-        lines.pop()
+    title, message = _summary(
+        rule_name,
+        next((n.summary_title for n in items if n.summary_title), None),
+        "cards",
+        [n.card_name for n in items],
+        [_line(n) for n in items],
+    )
     return Composed(
-        title=one_line(title),
-        message=body()[:MAX_MESSAGE],
+        title=title,
+        message=message,
         link=f"/admin/automations/activity?rule={rule_id}",
         card_id=None,
         data={
@@ -176,9 +186,10 @@ def compose_surveys(rule: dict, notices: list[SurveyNotice]) -> Composed:
     items = list({n.survey_id: n for n in notices}.values())
     rule_id, rule_name = str(rule["id"]), str(rule.get("name") or "")
     ids = [n.survey_id for n in items]
-    data = {"rule_id": rule_id, "survey_ids": ids}
+    data: dict[str, Any] = {"rule_id": rule_id, "survey_ids": ids}
     if len(items) == 1:
         one = items[0]
+        data["survey_id"] = one.survey_id  # deleting the survey finds its notifications by this
         return Composed(
             title=one_line(one.title) or one_line(rule_name),
             message=one.message[:MAX_MESSAGE],
@@ -186,17 +197,16 @@ def compose_surveys(rule: dict, notices: list[SurveyNotice]) -> Composed:
             card_id=None,
             data=data,
         )
-    first = names_line([n.survey_name for n in items])
-    template = next((n.summary_title for n in items if n.summary_title), "")
-    title = templating.render(
-        template, {"rule": {"name": rule_name}, "count": len(items), "surveys": first}
-    ).strip()
-    lines = [f"• {n.title.strip() or n.survey_name}" for n in items[:MAX_LINES]]
-    hidden = len(items) - len(lines)
-    body = "\n".join([first, *lines, *([f"+{hidden}"] if hidden else [])])
+    title, message = _summary(
+        rule_name,
+        next((n.summary_title for n in items if n.summary_title), None),
+        "surveys",
+        [n.survey_name for n in items],
+        [f"• {n.title.strip() or n.survey_name}" for n in items],
+    )
     return Composed(
-        title=one_line(title or f"{rule_name} ({len(items)})"),
-        message=body[:MAX_MESSAGE],
+        title=title,
+        message=message,
         link="/admin/surveys",
         card_id=None,
         data=data,

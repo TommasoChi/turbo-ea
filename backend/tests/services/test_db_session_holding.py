@@ -150,6 +150,8 @@ class TestCallAiTakesNoSession:
         # A rule notification emails on the way out: the queue and claim
         # transaction is committed and closed before the batch is handed over.
         ("app/services/automations/notices.py", "_deliver_one", "gateway.send_notices("),
+        ("app/services/automations/notices.py", "_tell_about_surveys", "gateway.send_notices("),
+        ("app/services/automations/survey_reminders.py", "_remind", "gateway.send_notices("),
     ],
 )
 def test_parse_happens_outside_any_session_block(module: str, func: str, slow_call: str):

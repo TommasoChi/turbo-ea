@@ -82,7 +82,7 @@ _UPDATED = {"kind": "card.updated"}
 _EVERY_RUN = {"once_per_subject": False, "reconcile": False}
 
 
-def _nightly(cron: str) -> dict[str, str]:
+def _schedule(cron: str) -> dict[str, str]:
     return {"kind": "schedule", "cron": cron}
 
 
@@ -139,7 +139,7 @@ TEMPLATES: tuple[Template, ...] = (
         ),
         rule=_rule(
             "Application",
-            _nightly("30 3 * * *"),
+            _schedule("30 3 * * *"),
             [{"field": "lifecycle.endOfLife", "op": "within_next_days", "value": 180}],
             [
                 {
@@ -186,7 +186,7 @@ TEMPLATES: tuple[Template, ...] = (
         ),
         rule=_rule(
             "Application",
-            _nightly("0 6 * * 1"),
+            _schedule("0 6 * * 1"),
             [
                 {"field": "data_quality", "op": "lt", "value": 60},
                 {"field": "updated_at", "op": "more_than_days_ago", "value": 30},
@@ -272,7 +272,7 @@ TEMPLATES: tuple[Template, ...] = (
         ),
         rule=_rule(
             "Application",
-            _nightly("15 3 * * *"),
+            _schedule("15 3 * * *"),
             [
                 {"field": f"stakeholders.{_TECHNICAL_OWNER}", "op": "has_nobody"},
                 {"field": "lifecycle.phase", "op": "is_one_of", "value": ["active", "phaseIn"]},
@@ -300,7 +300,7 @@ TEMPLATES: tuple[Template, ...] = (
         ),
         rule=_rule(
             "ITComponent",
-            _nightly("15 4 * * 1"),
+            _schedule("15 4 * * 1"),
             [{"field": "eol.status", "op": "is_one_of", "value": ["eol", "approaching"]}],
             [
                 {
@@ -338,7 +338,7 @@ TEMPLATES: tuple[Template, ...] = (
         ),
         rule=_rule(
             "Application",
-            _nightly("0 7 1 1,4,7,10 *"),
+            _schedule("0 7 1 1,4,7,10 *"),
             [{"field": "data_quality", "op": "lt", "value": 100}],
             [
                 {
@@ -368,7 +368,7 @@ TEMPLATES: tuple[Template, ...] = (
         ),
         rule=_rule(
             "__surveys__",
-            _nightly("0 8 * * 1"),
+            _schedule("0 8 * * 1"),
             [
                 {"field": "completion", "op": "lt", "value": 100},
                 {"field": "sent_days_ago", "op": "gte", "value": 7},
