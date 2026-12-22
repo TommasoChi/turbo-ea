@@ -1639,6 +1639,7 @@ async def test_import_only_locks_cards_after_finding_a_live_holder(db, env, ends
     foreign = await create_card(db, name="Other migration")
     conflict = await create_card(db, name="Conflicting card")
     unrelated = await create_card(db, name="Unrelated card")
+    await identity(db, "unreferenced", unrelated.id)
     await stage(db, another, "card", "foreign", action="update", target_id=foreign.id)
     await stage(db, env, "card", "conflict", action="conflict", target_id=conflict.id)
     await stage(db, env, "tag", "tag", action="update", target_id=unrelated.id)
