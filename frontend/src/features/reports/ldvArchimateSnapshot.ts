@@ -130,9 +130,7 @@ export function captureLdvArchimateSnapshot(
     )
       return [];
     seen.add(record.id);
-    const edge =
-      drawnById.get(record.id) ??
-      drawnByPair.get(JSON.stringify([record.type, ...[record.source, record.target].sort(compareStrings)]));
+    const edge = drawnById.get(record.id) ?? drawnByPair.get(relationPairKey(record));
     const data = edge?.data as LdvEdgeData | undefined;
     const route = edge
       ? exportRoute({
