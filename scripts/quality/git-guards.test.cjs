@@ -128,3 +128,22 @@ test('install locally without changing existing hooks and protect a real commit'
   assert.notEqual(commit.status, 0)
   assert.match(commit.stderr, /primary checkout/)
 })
+
+test('install refuses an unrelated file or a shared guard without overwriting it', t => {
+  const { cwd, run } = repo(t)
+  const guard = path.join(cwd, '.git', 'turbo-ea-guards.cjs')
+  fs.writeFileSync(guard, 'unrelated')
+  const result = run('--install')
+  if (/Git 2\.54/.test(result.stderr)) return
+  blocked(result, /another installation/)
+  assert.equal(fs.readFileSync(guard, 'utf8'), 'unrelated')
+  const old = '// Turbo EA local Git guards. Old version'
+  fs.writeFileSync(guard, old)
+  const copy = path.join(cwd, 'shared.cjs')
+  fs.linkSync(guard, copy)
+  blocked(run('--install'), /another installation/)
+  assert.equal(fs.readFileSync(copy, 'utf8'), old)
+  fs.unlinkSync(copy)
+  allowed(run('--install'))
+  assert.deepEqual(fs.readFileSync(guard), fs.readFileSync(script))
+})

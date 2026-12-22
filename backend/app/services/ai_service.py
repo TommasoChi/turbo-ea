@@ -1407,7 +1407,7 @@ async def suggest_metadata(
     query = f"{name} {search_suffix}"
     if subtype:
         query += f" {subtype}"
-    logger.info("[ai] Searching for '%s' via duckduckgo", query)
+    logger.info("[ai] Searching via DuckDuckGo")
     search_results = await web_search(query, "duckduckgo")
     logger.info("[ai] Search returned %d results", len(search_results))
 

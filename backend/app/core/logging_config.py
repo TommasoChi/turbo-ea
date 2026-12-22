@@ -14,6 +14,11 @@ import sys
 from datetime import UTC, datetime
 
 
+def log_field(value: object) -> str:
+    """Keep dynamic fields on one line even with plain-text log handlers."""
+    return str(value).replace("\r", r"\r").replace("\n", r"\n")
+
+
 class JSONFormatter(logging.Formatter):
     """Emit each log record as a single JSON line."""
 

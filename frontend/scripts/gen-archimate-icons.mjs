@@ -31,10 +31,11 @@
 
 import { createHash } from "node:crypto";
 import { createServer as createHttpServer } from "node:http";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readDrawioAsset } from "./drawio-asset.mjs";
 import { chromium } from "@playwright/test";
 import { createServer as createViteServer } from "vite";
 
@@ -172,13 +173,14 @@ const server = createHttpServer((req, res) => {
     return;
   }
   const file = resolve(drawioDir, `.${url}`);
-  if (!file.startsWith(drawioDir + sep) || !existsSync(file) || !statSync(file).isFile()) {
+  const asset = file.startsWith(drawioDir + sep) ? readDrawioAsset(file) : null;
+  if (asset === null) {
     res.writeHead(404);
     res.end();
     return;
   }
   res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
-  res.end(readFileSync(file));
+  res.end(asset);
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const base = `http://127.0.0.1:${server.address().port}`;
