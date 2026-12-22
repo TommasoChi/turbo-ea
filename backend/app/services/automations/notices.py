@@ -87,7 +87,7 @@ class _Outcome:
     queued: bool = False
 
 
-def _one_line(title: str) -> str:
+def one_line(title: str) -> str:
     return _BREAKS.sub(" ", title).strip()[:MAX_TITLE]
 
 
@@ -120,7 +120,7 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
     if len(items) == 1:
         one = items[0]
         return Composed(
-            title=_one_line(one.title) or _one_line(rule_name),
+            title=one_line(one.title) or one_line(rule_name),
             message=one.message[:MAX_MESSAGE],
             link=f"/cards/{one.card_id}",
             card_id=one.card_id,
@@ -145,7 +145,7 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
     while len(body()) > MAX_MESSAGE and lines:
         lines.pop()
     return Composed(
-        title=_one_line(title),
+        title=one_line(title),
         message=body()[:MAX_MESSAGE],
         link=f"/admin/automations/activity?rule={rule_id}",
         card_id=None,
@@ -167,7 +167,7 @@ def _by_user(notices: Sequence[Notice]) -> dict[str, list[Notice]]:
 
 
 def _clipped(rule: dict, n: Notice) -> Notice:
-    title = _one_line(n.title) or _one_line(str(rule.get("name") or ""))
+    title = one_line(n.title) or one_line(str(rule.get("name") or ""))
     return replace(n, title=title, message=n.message[:MAX_MESSAGE])
 
 

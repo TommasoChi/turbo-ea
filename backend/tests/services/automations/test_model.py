@@ -490,12 +490,12 @@ class TestValidate:
         assert [o["key"] for o in source["options"]] == ["api", "manual", "custom"]
 
     def test_unreleased_action_is_refused(self):
-        survey = {"kind": "send_survey"}
+        survey = {"kind": "remind_survey"}
         (problem,) = model.validate_rule(rule(actions=[survey]), MM, **AV)
         assert (problem.code, problem.path, problem.params) == (
             "not_available",
             "actions[0].kind",
-            {"kind": "send_survey"},
+            {"kind": "remind_survey"},
         )
         # refused before any deeper check of that action
         assert one_action({"kind": "inherit_lifecycle"}) == [("not_available", "actions[0].kind")]
@@ -550,6 +550,7 @@ class TestValidate:
     def test_the_released_sets(self):
         assert model.RELEASED_TRIGGERS == set(model.TRIGGER_KINDS) - {"maintain"}
         assert model.RELEASED_ACTIONS == {
+            "send_survey",
             "set_field",
             "clear_field",
             "set_lifecycle_date",
@@ -1362,3 +1363,101 @@ def test_a_person_must_be_a_user_id(user_id):
     assert one_action({**NOTIFY, "recipients": people}) == [
         ("person_ref_user_required", "actions[0].recipients[0].user_id")
     ]
+
+
+SEND = {
+    "kind": "send_survey",
+    "name_template": "{{rule.name}} {{today}}",
+    "roles": ["owner"],
+    "fields": [{"key": "notes", "action": "maintain"}],
+}
+
+
+def survey_problems(*actions, trigger=None):
+    return check(
+        rule(
+            trigger=trigger or {"kind": "schedule", "cron": "0 3 * * *"},
+            actions=list(actions),
+        )
+    )
+
+
+class TestSendSurvey:
+    def test_a_valid_action(self):
+        optional = {"message_template": "{{today}}", "description_template": "{{rule.name}}"}
+        assert survey_problems({**SEND, **optional}) == []
+
+    def test_an_event_trigger_is_refused(self):
+        assert survey_problems(SEND, trigger={"kind": "card.updated"}) == [
+            ("action_needs_schedule", "actions[0].kind")
+        ]
+
+    def test_at_most_one_in_a_rule(self):
+        assert survey_problems(SEND, SEND) == [("survey_action_repeated", "actions[1].kind")]
+
+    def test_required_parameters(self):
+        assert survey_problems({**SEND, "roles": []}) == [
+            ("action_param_required", "actions[0].roles")
+        ]
+
+    def test_roles_must_exist_on_the_type(self):
+        assert survey_problems({**SEND, "roles": ["owner", "nope"]}) == [
+            ("role_unknown", "actions[0].roles[1]")
+        ]
+        assert survey_problems({**SEND, "roles": "owner"}) == [
+            ("action_value_invalid", "actions[0].roles")
+        ]
+
+    def test_field_rows(self):
+        def one(*fields):
+            return survey_problems({**SEND, "fields": list(fields)})
+
+        notes = {"key": "notes", "action": "confirm"}
+        assert one(notes, notes) == [("survey_field_repeated", "actions[0].fields[1]")]
+        assert one({"key": "nope", "action": "maintain"}) == [
+            ("action_field_unknown", "actions[0].fields[0]")
+        ]
+        assert one({"key": "costTotalAnnual", "action": "maintain"}) == [
+            ("survey_field_is_cost", "actions[0].fields[0]")
+        ]
+        for bad in ({"key": "notes", "action": "erase"}, {"action": "maintain"}, "notes"):
+            assert one(bad) == [("action_value_invalid", "actions[0].fields[0]")]
+        assert survey_problems({**SEND, "fields": "notes"}) == [
+            ("action_value_invalid", "actions[0].fields")
+        ]
+
+    def test_at_most_twenty_fields(self):
+        assert (model.MAX_SURVEY_FIELDS, model.MAX_SURVEY_CARDS) == (20, 500)
+        rows = [{"key": f"f{i}", "action": "maintain"} for i in range(21)]
+        (problem,) = model.validate_rule(
+            rule(
+                trigger={"kind": "schedule", "cron": "0 3 * * *"},
+                actions=[{**SEND, "fields": rows}],
+            ),
+            MM,
+            **AV,
+        )
+        assert (problem.code, problem.path, problem.params) == (
+            "too_many_survey_fields",
+            "actions[0].fields",
+            {"max": 20},
+        )
+
+    @pytest.mark.parametrize("param", ["name_template", "message_template", "description_template"])
+    def test_texts_take_only_the_rule_name_and_the_date(self, param):
+        for placeholder in ("card.name", "count"):
+            assert survey_problems({**SEND, param: f"{{{{{placeholder}}}}}"}) == [
+                ("placeholder_unknown", f"actions[0].{param}")
+            ]
+
+    def test_a_text_that_is_not_text_is_refused(self):
+        assert survey_problems({**SEND, "message_template": 7}) == [
+            ("action_value_invalid", "actions[0].message_template")
+        ]
+
+    def test_the_vocabulary_offers_it(self):
+        actions = model.vocabulary(MM, "Application", can_grant_roles=True)["actions"]
+        entry = next(a for a in actions if a["kind"] == "send_survey")
+        assert entry["category"] == "people"
+        assert entry["required"] == ["name_template", "roles", "fields"]
+        assert "remind_survey" not in [a["kind"] for a in actions]

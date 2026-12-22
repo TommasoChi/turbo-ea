@@ -17,6 +17,9 @@ For one ``(rule, subject)``:
 A test run (``dry_run``) goes through the same path with every gateway call in dry-run mode:
 no run row, no hold, no batch, no rule outcome.
 
+A card whose survey has not gone out keeps a pending hold: the next scan resumes only the
+survey for it. The scan sends one survey for all its cards after the last one.
+
 A rule does not run on an archived subject (except for the archive trigger itself) or on a
 card of a hidden type. The fire key is built here and handed to the actions, which hand it to
 the gateway; it is stored nowhere.
@@ -30,6 +33,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from app.database import async_session
@@ -45,6 +49,7 @@ from . import (
     notices,
     repository,
     settings,
+    survey_batch,
 )
 from .subjects import build_subject, fetch_eol, has_change_rows, metamodel, requirements
 
@@ -64,7 +69,7 @@ class RunOutcome:
     fired: bool = False
     #: The subject stopped matching and its episode ended.
     released: bool = False
-    #: Why the rule did not run: ``conditions_not_met`` or ``already_fired``.
+    #: Why the rule did not run: ``conditions_not_met``, ``already_fired`` or ``survey_full``.
     skipped_reason: str | None = None
     run_id: str | None = None
     state: str = "skipped"
@@ -93,6 +98,8 @@ class ScanResult:
     #: There were more cards than the cap allowed.
     truncated: bool = False
     batch_ids: list[str] = field(default_factory=list)
+    #: What the scan sent at its end.
+    deliveries: list[dict[str, Any]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
@@ -110,6 +117,12 @@ def _definition(rule: dict) -> dict:
 
 def _once(definition: dict) -> bool:
     return bool((definition.get("options") or {}).get("once_per_subject", True))
+
+
+def _survey_action(definition: dict) -> dict | None:
+    return next(
+        (a for a in definition.get("actions") or [] if a.get("kind") == "send_survey"), None
+    )
 
 
 async def _store(fn: Callable[..., Awaitable[Any]], *args: Any, **kwargs: Any) -> Any:
@@ -303,6 +316,7 @@ async def run_rule(
     in_scan: bool = False,
     scope: CardReadScope | None = None,
     collector: notices.Collector | None = None,
+    survey_room: bool = True,
 ) -> RunOutcome:
     """Evaluate and, when matched, execute ``rule`` for ``subject``.
 
@@ -312,7 +326,8 @@ async def run_rule(
     ``in_scan`` says the subject came from a scan, which must not end the episodes of a rule
     whose conditions read a change. ``scope`` is a person's read scope (a test run): the
     related card an action looks for is one that person may read. ``collector`` is a scan's
-    too: its notifications wait there instead of going out per card.
+    too: its notifications wait there instead of going out per card. ``survey_room`` says the
+    scan's survey can take one more card.
     """
     definition = _definition(rule)
     rule_id = str(rule["id"])
@@ -330,8 +345,16 @@ async def run_rule(
     outcome.matched = True
 
     hold = await _current_hold(rule_id, subject_id, once=once, dry_run=dry_run, held=held)
+    survey = _survey_action(definition)
+    # What a run does: everything, or only the survey a held card is still owed.
+    performed = definition
     if hold is not None and not force:
-        outcome.skipped_reason = "already_fired"
+        if survey is None or not hold["survey_pending"]:
+            outcome.skipped_reason = "already_fired"
+            return outcome
+        performed = {**definition, "actions": [survey]}
+    if survey is not None and not survey_room:
+        outcome.skipped_reason = "survey_full"
         return outcome
     fingerprint = conditions.fingerprint(group, subject)
     episode = episodes.episode_for(once=once, fingerprint=fingerprint, fire=hold)
@@ -347,7 +370,7 @@ async def run_rule(
     )
     run_id = await _perform(
         rule,
-        definition,
+        performed,
         run,
         outcome,
         trigger_kind=trigger_kind,
@@ -387,7 +410,13 @@ async def _close_run(
         if hold is not None:
             subject_id, fingerprint, episode = hold
             await repository.record_hold(
-                db, rule_id, subject_id, fingerprint=fingerprint, episode=episode, run_id=run_id
+                db,
+                rule_id,
+                subject_id,
+                fingerprint=fingerprint,
+                episode=episode,
+                run_id=run_id,
+                survey_pending=bool(outcome.counters.get("survey_cards")),
             )
         if stamp:
             await repository.stamp_rule_outcome(db, rule_id, outcome.state)
@@ -472,7 +501,11 @@ def _emit_progress(
 
 
 def _tally(
-    result: ScanResult, outcome: RunOutcome, held: set[str] | None, batches: ScanBatches
+    result: ScanResult,
+    outcome: RunOutcome,
+    held: set[str] | None,
+    batches: ScanBatches,
+    survey_cards: list[str],
 ) -> None:
     subject_id = outcome.subject_id
     if outcome.released:
@@ -489,6 +522,9 @@ def _tally(
     if held is not None and subject_id:
         held.add(subject_id)
     batches.account(outcome)
+    # Tallied after ``run_rule``: a card whose hold could not be stored is not surveyed.
+    if subject_id and outcome.counters.get("survey_cards"):
+        survey_cards.append(subject_id)
     for key, value in outcome.counters.items():
         result.counters[key] = result.counters.get(key, 0) + value
 
@@ -506,6 +542,51 @@ async def _flush_notices(
     if not dry_run:
         await notices.record_summary(
             rule["id"], result.execution_id, people=out.sent, cards=out.cards
+        )
+
+
+async def _send_survey(
+    rule: dict,
+    action: dict | None,
+    card_ids: list[str],
+    result: ScanResult,
+    batches: ScanBatches,
+    *,
+    once: bool,
+    dry_run: bool,
+) -> None:
+    """The scan's one survey, inside its batch so a Rollback of the scan closes it."""
+    if action is None or not card_ids:
+        return
+    if not dry_run and await _store(repository.get_rule, rule["id"]) is None:
+        return
+    batch_id: str | None = None
+    try:
+        if not dry_run:
+            batch_id = (await batches.provide()).id
+        delivery, survey_id = await survey_batch.flush(
+            rule,
+            action,
+            card_ids,
+            once=once,
+            dry_run=dry_run,
+            today=datetime.now(UTC).date(),
+        )
+    except Exception:  # noqa: BLE001 - no batch: nothing was sent, the holds stay pending
+        logger.exception("Rule %s could not open its survey's batch", rule["id"])
+        delivery = survey_batch.Delivery("survey", "failed", "unexpected_error")
+        survey_id = None
+    result.deliveries.append(delivery.as_dict())
+    if delivery.state == "failed":
+        result.failed += 1
+    elif delivery.code == "survey_sent":
+        result.counters["surveys"] = 1
+    if not dry_run:
+        await survey_batch.record(
+            rule["id"],
+            result.execution_id,
+            delivery,
+            batch_id=batch_id if survey_id else None,
         )
 
 
@@ -538,6 +619,8 @@ async def scan(
     batches = ScanBatches(rule, trigger_kind)
     total = 0
     collector = notices.Collector()
+    survey = _survey_action(definition)
+    survey_cards: list[str] = []
     try:
         async for page, total, subject in _card_subjects(
             definition, need=requirements(definition), cap=cap, scope=scope
@@ -559,6 +642,7 @@ async def scan(
                     in_scan=True,
                     scope=scope,
                     collector=collector,
+                    survey_room=len(survey_cards) < model.MAX_SURVEY_CARDS,
                 )
             except Exception:  # noqa: BLE001 - one card's crash must not end the scan
                 logger.exception(
@@ -568,10 +652,16 @@ async def scan(
                 if await _store(repository.get_rule, rule["id"]) is None:
                     break  # the rule was deleted mid-scan: nothing is left to run
                 continue
-            _tally(result, outcome, held, batches)
+            if outcome.skipped_reason == "survey_full":
+                result.note = "survey_full"  # this card and the rest wait for the next run
+                break
+            _tally(result, outcome, held, batches, survey_cards)
             if outcome.matched and len(result.reports) < REPORT_LIMIT:
                 result.reports.append(outcome.as_dict())
             _emit_progress(progress, result, page, min(total, cap))
+        await _send_survey(
+            rule, survey, survey_cards, result, batches, once=_once(definition), dry_run=dry_run
+        )
     finally:
         await batches.close()
         await _flush_notices(collector, rule, result, dry_run=dry_run)

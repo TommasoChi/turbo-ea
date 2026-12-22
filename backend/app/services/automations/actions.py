@@ -645,6 +645,14 @@ async def act_stop(a: dict, ctx: RunContext) -> ActionResult:
     return ActionResult("stop", "stopped")
 
 
+async def act_send_survey(a: dict, ctx: RunContext) -> ActionResult:
+    """The scan sends one survey for its cards after the last one; here the card is counted."""
+    if ctx.collector is None:
+        raise ActionError("action_not_available", {"kind": "send_survey"})
+    ctx.count("survey_cards")
+    return ActionResult("send_survey", "survey_card_added")
+
+
 Executor = Callable[[dict, RunContext], Awaitable[ActionResult]]
 
 EXECUTORS: dict[str, Executor] = {
@@ -666,6 +674,7 @@ EXECUTORS: dict[str, Executor] = {
     "create_risk": act_create_risk,
     "update_risk": act_update_risk,
     "create_decision": act_create_decision,
+    "send_survey": act_send_survey,
     "stop": act_stop,
 }
 

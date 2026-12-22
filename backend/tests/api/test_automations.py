@@ -2035,3 +2035,40 @@ async def test_settings_refuse_a_boolean_number(client, world, name):
     body = {"fallback_user_id": None, "max_cards_per_scan": 2000, name: True}
     resp = await client.put(f"{URL}/settings", json=body, headers=world.headers["manager"])
     assert resp.status_code == 422, resp.text
+
+
+SURVEY_RULE = {
+    "trigger": {"kind": "schedule", "cron": "0 3 * * *"},
+    "actions": [
+        {
+            "kind": "send_survey",
+            "name_template": "Check {{today}}",
+            "roles": ["owner"],
+            "fields": [{"key": "notes", "action": "confirm"}],
+        }
+    ],
+}
+
+
+async def test_a_survey_rule_is_created_by_a_manager_only(client, world):
+    body = rule_body(**SURVEY_RULE, enabled=True)
+    made = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["manager"]
+    )
+    assert made.status_code == 201
+    denied = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["viewer"]
+    )
+    assert denied.status_code == 403
+
+
+async def test_a_survey_rule_asking_for_a_cost_field_cannot_be_enabled(client, world):
+    action = {**SURVEY_RULE["actions"][0], "fields": [{"key": COST_FIELD, "action": "confirm"}]}
+    body = rule_body(**{**SURVEY_RULE, "actions": [action]}, enabled=True)
+    refused = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["admin"]
+    )
+    assert refused.status_code == 422
+    assert [(p["code"], p["path"]) for p in refused.json()["detail"]["problems"]] == [
+        ("survey_field_is_cost", "actions[0].fields[0]")
+    ]

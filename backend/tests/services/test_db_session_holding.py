@@ -478,6 +478,10 @@ def test_automation_write_sends_notifications_after_its_session_closed():
     round-trip each), and neither does it inside a session."""
     source = _source("app/services/automations/gateway.py")
     assert _calls_outside_async_with(source, "_deliver") == [True]
+    # A survey's requests go out once ``_write`` has committed the survey and closed.
+    assert _calls_outside_async_with(source, "send_notices") == [True]
+    body = _function_source("app/services/automations/gateway.py", "send_survey")
+    assert "deliver_notification_batch" not in body and "async_session" not in body
     assert _calls_outside_async_with(source, "deliver_notification_batch") == [True, True]
     assert "async_session" not in _function_source(
         "app/services/automations/gateway.py", "send_notices"

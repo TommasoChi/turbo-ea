@@ -53,6 +53,10 @@ MAX_MEMBER_KEYS = 8
 MAX_ACTION_KEYS = 12
 #: How many levels a list or object inside a condition value or an action parameter may nest.
 MAX_VALUE_DEPTH = 3
+MAX_SURVEY_CARDS = 500
+MAX_SURVEY_FIELDS = 20
+#: A survey's texts go to everybody it asks: a count would be the whole survey's.
+SURVEY_TEXT_PLACEHOLDERS = frozenset({"rule.name", "today"})
 
 TRIGGER_KINDS = (
     "card.created",
@@ -229,11 +233,12 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "create_risk": ("title_template", "category", "probability", "impact"),
     "update_risk": (),
     "create_decision": ("title_template",),
+    "send_survey": ("name_template", "roles", "fields"),
     "stop": (),
 }
 
 #: Actions known to the model but not offered yet.
-UNRELEASED_ACTIONS = ("send_survey", "remind_survey", "webhook", "inherit_lifecycle")
+UNRELEASED_ACTIONS = ("remind_survey", "webhook", "inherit_lifecycle")
 
 RELEASED_ACTIONS = frozenset(ACTION_KINDS)
 
@@ -254,6 +259,7 @@ _OPTIONAL_PARAMS: dict[str, tuple[str, ...]] = {
         "target",
     ),
     "create_decision": ("context_template",),
+    "send_survey": ("message_template", "description_template"),
 }
 
 _ACTION_CATEGORIES = {
@@ -261,6 +267,7 @@ _ACTION_CATEGORIES = {
     "remove_stakeholder": "people",
     "create_todo": "people",
     "notify": "people",
+    "send_survey": "people",
     "create_risk": "governance",
     "update_risk": "governance",
     "create_decision": "governance",
@@ -361,6 +368,11 @@ PROBLEM_CODES = frozenset(
         "options_not_object",
         "option_not_boolean",
         "organization_needs_admin",
+        "action_needs_schedule",
+        "survey_action_repeated",
+        "too_many_survey_fields",
+        "survey_field_repeated",
+        "survey_field_is_cost",
     }
 )
 
@@ -783,7 +795,54 @@ def _check_risk(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[P
     return problems
 
 
+def _check_survey_field(
+    item: Any, seen: set[str], subject_type: str, mm: Metamodel, where: str
+) -> list[Problem]:
+    info = mm.card_types.get(subject_type, {})
+    key = item.get("key") if isinstance(item, dict) else None
+    if not isinstance(key, str) or not key or item.get("action") not in ("maintain", "confirm"):
+        return [_p("action_value_invalid", where, field="fields")]
+    if key in seen:
+        return [_p("survey_field_repeated", where, field=key)]
+    seen.add(key)
+    if key in info.get("cost_fields", ()):
+        return [_p("survey_field_is_cost", where, field=key)]
+    if key not in info.get("fields", {}):
+        return [_p("action_field_unknown", where, field=key, subject_type=subject_type)]
+    return []
+
+
+def _check_survey(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    problems: list[Problem] = []
+    roles, rows = a["roles"], a["fields"]
+    if not isinstance(roles, list):
+        problems.append(_p("action_value_invalid", f"{where}.roles", field="roles"))
+    else:
+        for j, role in enumerate(roles):
+            problems += _role_unknown(role, subject_type, mm, f"{where}.roles[{j}]")
+    if not isinstance(rows, list):
+        problems.append(_p("action_value_invalid", f"{where}.fields", field="fields"))
+    elif len(rows) > MAX_SURVEY_FIELDS:
+        problems.append(_p("too_many_survey_fields", f"{where}.fields", max=MAX_SURVEY_FIELDS))
+    else:
+        seen: set[str] = set()
+        for j, item in enumerate(rows):
+            problems += _check_survey_field(item, seen, subject_type, mm, f"{where}.fields[{j}]")
+    for param in ("name_template", "message_template", "description_template"):
+        text = a.get(param)
+        if _not_text(text):
+            problems.append(_p("action_value_invalid", f"{where}.{param}", field=param))
+        else:
+            problems += [
+                _p("placeholder_unknown", f"{where}.{param}", placeholder=name)
+                for name in templating.variables(text or "")
+                if name not in SURVEY_TEXT_PLACEHOLDERS
+            ]
+    return problems
+
+
 _ACTION_CHECKS = {
+    "send_survey": _check_survey,
     "set_field": _check_field,
     "clear_field": _check_field,
     "set_lifecycle_date": _check_phase,
@@ -888,6 +947,21 @@ def _validate_options(options: Any) -> list[Problem]:
     ]
 
 
+def _survey_placement(actions: list, trigger_kind: str) -> list[Problem]:
+    """A survey is a scan's, and a scan sends one."""
+    problems: list[Problem] = []
+    found = False
+    for i, action in enumerate(actions):
+        if not isinstance(action, dict) or action.get("kind") != "send_survey":
+            continue
+        if trigger_kind != "schedule":
+            problems.append(_p("action_needs_schedule", f"actions[{i}].kind"))
+        if found:
+            problems.append(_p("survey_action_repeated", f"actions[{i}].kind"))
+        found = True
+    return problems
+
+
 def validate_rule(
     rule: Any,
     mm: Metamodel,
@@ -924,6 +998,7 @@ def validate_rule(
             problems += _validate_action(
                 action, subject_type, mm, available_actions, f"actions[{i}]"
             )
+        problems += _survey_placement(actions, rule["trigger"]["kind"])
     return problems + _validate_options(rule.get("options") or {})
 
 
