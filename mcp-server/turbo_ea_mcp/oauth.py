@@ -8,12 +8,17 @@ Flow:
 1. AI tool fetches ``/.well-known/oauth-protected-resource`` → points here
 2. AI tool fetches ``/.well-known/oauth-authorization-server`` → discovers endpoints
 3. AI tool redirects user to ``GET /oauth/authorize`` with PKCE
-4. We redirect to SSO provider (Entra ID / Google / Okta / OIDC)
-5. User authenticates, SSO redirects back to ``GET /oauth/callback``
-6. We exchange the SSO code via Turbo EA backend → get Turbo EA JWT
-7. At the token exchange we open a durable MCP session in the backend
+4. We show the user which tool, at which address, is asking for access
+   (``consent_page.py``) and bind the request to this browser with a cookie
+5. User clicks Allow (``POST /oauth/authorize/decision``); only then do we
+   redirect to the SSO provider (Entra ID / Google / Okta / OIDC). Cancel
+   ends the request here
+6. User authenticates, SSO redirects back to ``GET /oauth/callback``, which
+   accepts only an approved request returning in the browser that approved it
+7. We exchange the SSO code via Turbo EA backend → get Turbo EA JWT
+8. At the token exchange we open a durable MCP session in the backend
    (``POST /auth/mcp/sessions``) and hand the AI tool its tokens
-8. AI tool uses the access_token on MCP requests, and the refresh_token to
+9. AI tool uses the access_token on MCP requests, and the refresh_token to
    renew it (``POST /auth/mcp/sessions/refresh``)
 
 Nothing about a connection is kept in this process, so it survives a restart:
@@ -42,14 +47,15 @@ import re
 import secrets
 import time
 from dataclasses import dataclass, field
-from html import escape
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit
 
+import httpx
 from cryptography.fernet import Fernet, InvalidToken
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from turbo_ea_mcp import api_client
+from turbo_ea_mcp import api_client, consent_page, consent_text
 from turbo_ea_mcp.api_client import RefreshUnavailableError
 from turbo_ea_mcp.config import (
     MCP_OAUTH_ALLOWED_REDIRECT_URIS,
@@ -117,7 +123,12 @@ class RegisteredClient:
 
 @dataclass
 class PendingAuth:
-    """In-flight authorization request awaiting SSO callback."""
+    """In-flight authorization request, awaiting the person's approval and then
+    the SSO callback.
+
+    ``browser_hash`` is the SHA-256 of the cookie given to the browser that was
+    shown the approval page (see ``_browser_matches``); the empty default
+    matches no browser."""
 
     client_id: str
     redirect_uri: str
@@ -126,9 +137,9 @@ class PendingAuth:
     code_challenge: str
     code_challenge_method: str
     created_at: float = field(default_factory=time.time)
-    # Set only by ``authorize_consent``: the person at this browser approved this client.
-    consented: bool = False
     client_name: str = DEFAULT_CLIENT_NAME
+    browser_hash: str = ""
+    approved: bool = False
 
 
 @dataclass
@@ -157,7 +168,8 @@ class OAuthStore:
 
     def __init__(self) -> None:
         self.clients: dict[str, RegisteredClient] = {}  # keyed by client_id
-        self.pending: dict[str, PendingAuth] = {}  # keyed by our internal state
+        # Keyed by request id until the person approves, then by our internal state
+        self.pending: dict[str, PendingAuth] = {}
         self.codes: dict[str, AuthCode] = {}  # keyed by code
 
     def cleanup_expired(self) -> None:
@@ -342,12 +354,11 @@ _sso_config_ts: float = 0.0
 _SSO_CONFIG_TTL = 300  # 5 minutes
 
 
-async def _get_sso_config() -> dict:
+async def _get_sso_config(*, force_refresh: bool = False) -> dict:
     global _sso_config_cache, _sso_config_ts
-    now = time.time()
-    if _sso_config_cache is None or now - _sso_config_ts > _SSO_CONFIG_TTL:
+    if force_refresh or _sso_config_cache is None or time.time() - _sso_config_ts > _SSO_CONFIG_TTL:
         _sso_config_cache = await api_client.get_sso_config()
-        _sso_config_ts = now
+        _sso_config_ts = time.time()
     return _sso_config_cache
 
 
@@ -488,11 +499,73 @@ def _redirect_uri_registered(client: RegisteredClient | None, redirect_uri: str 
     return redirect_uri in allowed
 
 
+# ── Browser binding ─────────────────────────────────────────────────────────
+#
+# A sign-in belongs to the browser that was shown the approval page. Without
+# that tie an attacker could start and approve one, then send only the identity
+# provider's link to somebody else, whose sign-in would complete the attacker's
+# request. The browser holds a random value in a cookie; the pending
+# request keeps its hash.
+
+_BROWSER_VALUE = re.compile(r"[A-Za-z0-9_-]{43}")  # secrets.token_urlsafe()'s shape
+
+
+def _browser_cookie() -> tuple[str, str, bool]:
+    """The cookie's name, path and Secure flag, from the public URL.
+
+    Over https the ``__Host-`` prefix stops a sibling subdomain from planting
+    the cookie; it requires Secure and ``Path=/``. A browser refuses both on
+    plain http (a local install), where the path of the public URL is used."""
+    public = urlsplit(MCP_PUBLIC_URL)
+    if public.scheme == "https":
+        return "__Host-tea-mcp-signin", "/", True
+    return "tea-mcp-signin", public.path.rstrip("/") or "/", False
+
+
+def _browser_value(request: Request) -> str | None:
+    """The well-formed value this browser's cookie carries, if any."""
+    name, _, _ = _browser_cookie()
+    value = request.cookies.get(name)
+    return value if value and _BROWSER_VALUE.fullmatch(value) else None
+
+
+def _browser_hash(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _browser_matches(request: Request, pending: PendingAuth) -> bool:
+    """Whether ``request`` comes from the browser ``pending`` was shown to."""
+    value = _browser_value(request)
+    return value is not None and hmac.compare_digest(_browser_hash(value), pending.browser_hash)
+
+
+def _locale(request: Request) -> str:
+    """The language this browser is answered in."""
+    return consent_text.negotiate(request.headers.get(consent_text.ACCEPT_LANGUAGE))
+
+
+def _sign_in_refused(request: Request) -> HTMLResponse:
+    """The direct 400 for a sign-in this browser may not continue. Never a
+    redirect: the request may be an attacker's, and so may its address."""
+    return consent_page.message_page(_locale(request), "refused", 400)
+
+
 # ── Authorization endpoint ──────────────────────────────────────────────────
 
 
+def _sso_not_configured() -> Response:
+    return JSONResponse(
+        {"error": "server_error", "error_description": "SSO not configured"},
+        status_code=503,
+    )
+
+
 async def authorize(request: Request) -> Response:
-    """Start the authorization flow — redirect user to SSO provider."""
+    """Start the authorization flow — ask the person to approve this client.
+
+    A valid redirect_uri is not consent: registration is open, so an attacker
+    registers their own. Nothing goes to the SSO provider from here; that takes
+    the Allow button (``authorize_decision``)."""
     store.cleanup_expired()
 
     params = request.query_params
@@ -528,139 +601,59 @@ async def authorize(request: Request) -> Response:
             status_code=400,
         )
 
-    # Get SSO config from Turbo EA
-    sso_config = await _get_sso_config()
+    try:
+        sso_config = await _get_sso_config()
+    except (httpx.HTTPError, TimeoutError):
+        return _temporarily_unavailable()
     if not sso_config.get("enabled"):
-        return JSONResponse(
-            {"error": "server_error", "error_description": "SSO not configured"},
-            status_code=503,
-        )
+        return _sso_not_configured()
 
-    # Store pending auth (token_urlsafe's default is 32 random bytes)
-    internal_state = secrets.token_urlsafe()
-    store.pending[internal_state] = PendingAuth(
+    # A browser that already has a value keeps it, so two tools connecting at
+    # once do not cancel each other's sign-in.
+    browser = _browser_value(request) or secrets.token_urlsafe()
+
+    # Store pending auth (token_urlsafe's default is 32 random bytes). The
+    # request id is only in the page this browser gets, so it also stands
+    # against a forged decision.
+    request_id = secrets.token_urlsafe()
+    client_name = client.client_name if client is not None else DEFAULT_CLIENT_NAME
+    store.pending[request_id] = PendingAuth(
         client_id=client_id,
         redirect_uri=redirect_uri,
         scope=scope,
         state=state,
         code_challenge=code_challenge,
         code_challenge_method=code_challenge_method,
-        client_name=client.client_name if client is not None else DEFAULT_CLIENT_NAME,
+        client_name=client_name,
+        browser_hash=_browser_hash(browser),
     )
 
-    # Nothing is sent to the identity provider yet: the person must first see who is asking and
-    # approve. Registration is open, so any site can name itself as a client and link a signed-in
-    # user straight here; without this step that user would hand it a token without a click.
-    return _consent_page(internal_state, client, redirect_uri, scope)
-
-
-CONSENT_COOKIE = "mcp_oauth_consent"
-# The page is a decision about this browser's session: it must not be framed, cached or scripted.
-_CONSENT_HEADERS = {
-    "Cache-Control": "no-store",
-    "Pragma": "no-cache",
-    "X-Frame-Options": "DENY",
-    "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
-    ),
-}
-
-
-def _consent_cookie_ok(request: Request, state: str) -> bool:
-    """The browser that asked is the browser that answers: the cookie set with the consent page
-    must match the request's state. A state an attacker obtained in their own browser is useless
-    in the victim's."""
-    cookie = request.cookies.get(CONSENT_COOKIE)
-    return cookie is not None and hmac.compare_digest(cookie, state)
-
-
-# Static page text lives in module constants: it carries no logic, and a typo in a style rule is
-# not a behaviour a test should have to pin.
-_PAGE_HEAD = (
-    "<!doctype html><html><head><meta charset=utf-8><title>Authorize access</title>"
-    "<meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<style>body{font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem}"
-    "button{font-size:1rem;padding:.5rem 1.2rem;margin-right:.6rem}dl{margin:1.2rem 0}"
-    "dt{color:#555;font-size:.85rem}dd{margin:0 0 .8rem;font-weight:600;word-break:break-all}"
-    "</style></head><body>"
-)
-_PAGE_TAIL = "</body></html>"
-_CONSENT_BODY = (
-    "<h1>Authorize access to Turbo EA</h1>"
-    "<p>An application is asking to use your Turbo EA account, with your permissions.</p>"
-    "<dl><dt>Application (name as it describes itself)</dt><dd>{name}</dd>"
-    "<dt>It will receive the sign-in at</dt><dd>{host}</dd>"
-    "<dt>Access requested</dt><dd>{scope}</dd></dl>"
-    "<p>Only continue if you started this from an application you trust.</p>"
-    "<form method=post action=authorize/consent>"
-    "<input type=hidden name=state value='{state}'>"
-    "<button name=decision value=approve type=submit>Continue</button>"
-    "<button name=decision value=deny type=submit>Cancel</button></form>"
-)
-_EXPIRED_BODY = "<h1>This request has expired</h1><p>Start again from the application.</p>"
-_CANCELLED_BODY = "<h1>Cancelled</h1><p>No access was given. You can close this window.</p>"
-_UNNAMED_CLIENT = "MCP Client"
-_FORM_ENCODING = "utf-8"
-# Not readable by script, not sent on a cross-site POST, gone when the request would be.
-_CONSENT_COOKIE_ATTRS = {
-    "max_age": AUTH_CODE_TTL,
-    "httponly": True,
-    "samesite": "lax",
-    "path": "/",
-}
-
-
-def _html(body: str, status_code: int = 200) -> HTMLResponse:
-    return HTMLResponse(
-        _PAGE_HEAD + body + _PAGE_TAIL, status_code=status_code, headers=_CONSENT_HEADERS
+    response = consent_page.approval_page(
+        locale=_locale(request),
+        client_name=client_name,
+        default_name=DEFAULT_CLIENT_NAME,
+        redirect_uri=redirect_uri,
+        request_id=request_id,
+        # Absolute: the public URL carries the /mcp prefix the proxy strips.
+        action=f"{MCP_PUBLIC_URL.rstrip('/')}/oauth/authorize/decision",
     )
-
-
-def _consent_page(
-    state: str, client: RegisteredClient | None, redirect_uri: str, scope: str
-) -> Response:
-    # The redirect host is what the sign-in is sent to; the name is only what the client claims.
-    host = urlsplit(redirect_uri).netloc or redirect_uri
-    name = client.client_name if client else _UNNAMED_CLIENT
-    resp = _html(
-        _CONSENT_BODY.format(
-            name=escape(name), host=escape(host), scope=escape(scope), state=escape(state)
-        )
+    cookie_name, cookie_path, secure = _browser_cookie()
+    response.set_cookie(
+        cookie_name,
+        browser,
+        max_age=AUTH_CODE_TTL,
+        path=cookie_path,
+        secure=secure,
+        httponly=True,
+        # Not "strict": the SSO provider's return is a cross-site navigation.
+        samesite="lax",
     )
-    resp.set_cookie(
-        CONSENT_COOKIE,
-        state,
-        secure=MCP_PUBLIC_URL.startswith("https://"),
-        **_CONSENT_COOKIE_ATTRS,
-    )
-    return resp
+    return response
 
 
-async def authorize_consent(request: Request) -> Response:
-    """The person answered the consent page: on approval, go on to the identity provider."""
-    store.cleanup_expired()
-    fields = parse_qs((await request.body()).decode(_FORM_ENCODING, "replace"))
-    state = (fields.get("state") or [""])[0]
-    pending = store.pending.get(state)
-    if pending is None or not _consent_cookie_ok(request, state):
-        return _html(_EXPIRED_BODY, 400)
-    if fields.get("decision") != ["approve"]:
-        del store.pending[state]
-        return _html(_CANCELLED_BODY)
-
-    sso_config = await _get_sso_config()
-    if not sso_config.get("enabled"):
-        return JSONResponse(
-            {"error": "server_error", "error_description": "SSO not configured"},
-            status_code=503,
-        )
-    pending.consented = True
-    return _sso_redirect(sso_config, state)
-
-
-def _sso_redirect(sso_config: dict, internal_state: str) -> Response:
-    # Build SSO authorization URL (provider-agnostic — the backend provides
-    # the correct authorization_endpoint regardless of provider)
+def _sso_redirect_url(sso_config: dict, internal_state: str) -> str:
+    """The SSO authorization URL (provider-agnostic — the backend provides
+    the correct authorization_endpoint regardless of provider)."""
     callback_url = f"{MCP_PUBLIC_URL.rstrip('/')}/oauth/callback"
     sso_params = {
         "client_id": sso_config["client_id"],
@@ -672,12 +665,92 @@ def _sso_redirect(sso_config: dict, internal_state: str) -> Response:
         "response_mode": "query",
         "state": internal_state,
     }
+    return f"{sso_config['authorization_endpoint']}?{urlencode(sso_params)}"
 
-    authorization_endpoint = sso_config["authorization_endpoint"]
-    return RedirectResponse(
-        f"{authorization_endpoint}?{urlencode(sso_params)}",
-        status_code=302,
-    )
+
+def _unique_decision_fields(pairs: list[tuple[str, object]]) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError
+    return obj
+
+
+async def _read_decision(request: Request) -> tuple[str, str] | None:
+    """Read exactly one request and decision without collapsing duplicate fields."""
+    media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if media == "application/json":
+        body = json.loads(await request.body(), object_pairs_hook=_unique_decision_fields)
+        if not isinstance(body, dict):
+            return None
+        request_id, decision = body.get("request"), body.get("decision")
+    else:
+        async with request.form() as form:
+            requests, decisions = form.getlist("request"), form.getlist("decision")
+            if len(requests) != 1 or len(decisions) != 1:
+                return None
+            request_id, decision = requests[0], decisions[0]
+
+    if not isinstance(request_id, str) or not request_id or decision not in ("allow", "deny"):
+        return None
+    return request_id, decision
+
+
+async def authorize_decision(request: Request) -> Response:
+    """The approval page's answer: Allow goes on to the SSO provider.
+    Cancel drops the request and ends on a page here, except for a tool on the
+    person's own computer, which is told."""
+    try:
+        answer = await _read_decision(request)
+    except (ValueError, HTTPException, RecursionError):
+        return JSONResponse({"error": "invalid_request"}, status_code=400)
+    store.cleanup_expired()
+    if answer is None:
+        return _sign_in_refused(request)
+    request_id, decision = answer
+    pending = store.pending.get(request_id)
+    # An approved entry is keyed by the state the SSO provider was given; it
+    # has had its decision and takes no other.
+    if pending is None or pending.approved or not _browser_matches(request, pending):
+        return _sign_in_refused(request)
+
+    if decision == "deny":
+        del store.pending[request_id]
+        # The address may be an attacker's, and a person who refuses is not
+        # delivered to it, arriving from Turbo EA. An app on their own computer
+        # is told at once, so it does not sit waiting.
+        if not consent_page.is_loopback(pending.redirect_uri):
+            return consent_page.message_page(_locale(request), "cancelled", 200)
+        error_params = urlencode(
+            {
+                "error": "access_denied",
+                "error_description": "The connection was not approved",
+                "state": pending.state,
+            }
+        )
+        callback = urlsplit(pending.redirect_uri)
+        query = f"{callback.query}&{error_params}" if callback.query else error_params
+        return RedirectResponse(callback._replace(query=query).geturl(), status_code=303)
+
+    # The provider may have changed since the page was shown.
+    try:
+        sso_config = await _get_sso_config(force_refresh=True)
+    except (httpx.HTTPError, TimeoutError):
+        return _temporarily_unavailable()
+
+    # A second click or the original deadline may have ended this request.
+    store.cleanup_expired()
+    if store.pending.get(request_id) is not pending:
+        return _sign_in_refused(request)
+    if not sso_config.get("enabled"):
+        return _sso_not_configured()
+
+    del store.pending[request_id]
+    # A fresh key: the id in the page never travels to the SSO provider, and
+    # the state that does was never in the page.
+    internal_state = secrets.token_urlsafe()
+    pending.approved = True
+    store.pending[internal_state] = pending
+    return RedirectResponse(_sso_redirect_url(sso_config, internal_state), status_code=303)
 
 
 # ── SSO callback ────────────────────────────────────────────────────────────
@@ -714,10 +787,9 @@ async def sso_callback(request: Request) -> Response:
     if not sso_code or not internal_state:
         return JSONResponse({"error": "invalid_request"}, status_code=400)
 
-    # A pending request goes on only if the person approved it (consent) and this is the browser
-    # that was shown the consent page: a link built to skip the page fails both.
+    store.cleanup_expired()
     pending = store.pending.get(internal_state)
-    if pending is None or not (pending.consented and _consent_cookie_ok(request, internal_state)):
+    if not pending:
         return JSONResponse(
             {
                 "error": "invalid_request",
@@ -725,6 +797,12 @@ async def sso_callback(request: Request) -> Response:
             },
             status_code=400,
         )
+
+    # Only an approved request, and only back in the browser that approved it.
+    # Refused before the SSO code is spent, and the request is left in place:
+    # this browser has no say over a sign-in that is not its own.
+    if not pending.approved or not _browser_matches(request, pending):
+        return _sign_in_refused(request)
     del store.pending[internal_state]
 
     # Exchange the SSO code via Turbo EA's existing SSO callback
@@ -768,8 +846,8 @@ async def sso_callback(request: Request) -> Response:
 
     # Redirect back to the AI tool with the authorization code. Safe because
     # pending.redirect_uri was validated against the client's registration in
-    # authorize() before this PendingAuth was ever stored — authorize() is the
-    # only writer of store.pending.
+    # authorize() before this PendingAuth was ever stored (authorize_decision()
+    # only re-keys it), and the person approved that address in this browser.
     redirect_params = urlencode({"code": our_code, "state": pending.state})
     return RedirectResponse(f"{pending.redirect_uri}?{redirect_params}", status_code=302)
 
