@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { E2E_DIR, expect, gotoApp, test, VIEWER_STORAGE_STATE } from "./fixtures";
+import { expect, gotoApp, test, VIEWER_STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
 import { json, requireDisposableStack, Scratch } from "./ppm-support";
 
@@ -12,10 +11,6 @@ import { json, requireDisposableStack, Scratch } from "./ppm-support";
 const RULES = "/admin/automations";
 const RULE_URL = /\/admin\/automations\/rules\/([0-9a-f-]{36})$/;
 const TEMPLATE = "templates.initiative-kickoff";
-
-/** For the owner's visual check; taken only after the screen's assertion passed. */
-const shot = (page: Page, name: string) =>
-  page.screenshot({ path: path.join(E2E_DIR, "..", "test-results", "visual-pr2", `${name}.png`) });
 
 const ruleIds: string[] = [];
 const decisionTitles: string[] = [];
@@ -110,7 +105,6 @@ test("a template that notifies becomes a paused rule, is turned on and notifies 
     await gotoApp(page, `${RULES}/templates`);
     const card = page.getByRole("article", { name: templateName, exact: true });
     await expect(card).toContainText(t(`automations:${TEMPLATE}.description`));
-    await shot(page, "templates-page");
     await card.getByRole("button", { name: t("automations:templates.use") }).click();
     await expect(page).toHaveURL(RULE_URL);
     ruleId = RULE_URL.exec(page.url())![1];
@@ -123,7 +117,6 @@ test("a template that notifies becomes a paused rule, is turned on and notifies 
       "{{card.name}} is now active",
     );
     await notify.scrollIntoViewIfNeeded();
-    await shot(page, "editor-notify-action");
     const stored = await json<{ enabled: boolean }>(await page.request.get(`/api/v1/automations/rules/${ruleId}`));
     expect(stored.enabled).toBe(false);
   });
@@ -162,7 +155,6 @@ test("Run now over two cards sends one summary whose details show both", async (
   await expect(dialog.getByRole("heading", { name: title })).toBeVisible();
   await expect(dialog.getByText(t("notifications:detail.cards", { count: 2 }), { exact: true })).toBeVisible();
   for (const card of cards) await expect(dialog.getByRole("button", { name: card, exact: true })).toBeVisible();
-  await shot(page, "summary-notification-dialog");
 });
 
 test("the runs chip on a card opens Activity filtered on that card", async ({ page }) => {
@@ -172,7 +164,6 @@ test("the runs chip on a card opens Activity filtered on that card", async ({ pa
   await gotoApp(page, `/cards/${ids[0]}`);
   const chip = page.getByRole("link", { name: t("automations:chip.runs", { count: 1 }) });
   await expect(chip).toBeVisible();
-  await shot(page, "card-header-chip");
   await chip.click();
   await expect(page).toHaveURL(new RegExp(`${RULES}/activity\\?card=${ids[0]}$`));
   await expect(page.getByRole("row").filter({ hasText: cardName })).toBeVisible();
@@ -182,7 +173,6 @@ test("the runs chip on a card opens Activity filtered on that card", async ({ pa
 test("the Settings tab offers the notification grouping window", async ({ page }) => {
   await gotoApp(page, `${RULES}/settings`);
   await expect(page.getByRole("textbox", { name: t("automations:settings.window.label") })).toBeVisible();
-  await shot(page, "settings-tab");
 });
 
 test.describe("signed in as the viewer", () => {

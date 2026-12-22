@@ -13,6 +13,7 @@ import { useAuthContext } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import type { AutomationRuleDraft, AutomationTemplate } from "@/types";
 import { createFromTemplate, templatesPath } from "./api";
+import Glyph from "./Glyph";
 import { failureReason, problemText, withoutRepeats } from "./problemWords";
 import { RuleChips } from "./RuleCard";
 import { summarize } from "./summary";
@@ -118,13 +119,16 @@ function TemplateCard({
         />
       </Box>
       {!usable && (
-        <Box component="ul" sx={{ m: 0, pl: 2.5, color: "warning.dark" }}>
+        <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
           {withoutRepeats(problems).map((p) => (
-            <li key={`${p.code}:${p.path}`}>
+            <Box component="li" key={`${p.code}:${p.path}`} sx={{ display: "flex", gap: 0.5 }}>
+              <Box component="span" sx={{ display: "inline-flex", color: "warning.dark" }}>
+                <Glyph icon="warning" />
+              </Box>
               <Typography variant="body2" component="span">
                 {problemText(t, p, fieldNames)}
               </Typography>
-            </li>
+            </Box>
           ))}
         </Box>
       )}

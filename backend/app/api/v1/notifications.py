@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import ColumnElement, Select, Text, cast, exists, func, or_, select
+from sqlalchemy import UUID, ColumnElement, case, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,7 +15,7 @@ from app.models.survey import Survey, SurveyResponse
 from app.models.todo import Todo
 from app.models.user import User
 from app.services import notification_service
-from app.services.card_read_scope import CardReadScope
+from app.services.card_read_scope import CANONICAL_UUID, CardReadScope
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -38,10 +38,13 @@ def _notif_to_dict(n: Notification) -> dict:
     }
 
 
-def _summary_names_unreadable_card(readable_ids: Select) -> ColumnElement[bool]:
+def _summary_names_unreadable_card(clause: ColumnElement[bool] | None) -> ColumnElement[bool]:
     """An automation summary has no ``card_id``: it names the cards in ``data.card_ids``."""
     listed = func.jsonb_array_elements_text(Notification.data["card_ids"]).table_valued("value")
-    return exists(select(listed.c.value).where(listed.c.value.not_in(readable_ids)))
+    # CASE guards the cast: a malformed stored id matches no card instead of raising.
+    card_id = cast(case((listed.c.value.op("~*")(CANONICAL_UUID), listed.c.value)), UUID)
+    readable = exists().where(Card.id == card_id, *(() if clause is None else (clause,)))
+    return exists(select(listed.c.value).where(~readable))
 
 
 async def _readable_notifications(db: AsyncSession, user: User) -> tuple:
@@ -52,12 +55,9 @@ async def _readable_notifications(db: AsyncSession, user: User) -> tuple:
     read_scope = await CardReadScope.load(db, user)
     clause = read_scope.clause(Card, mode="module")
     # A deleted card is unreadable too, so a summary is checked for unrestricted readers as well.
-    readable_ids = select(cast(Card.id, Text))
-    if clause is not None:
-        readable_ids = readable_ids.where(clause)
     summaries = or_(
         Notification.type != "automation_notice",
-        ~_summary_names_unreadable_card(readable_ids),
+        ~_summary_names_unreadable_card(clause),
     )
     if clause is None:
         return (summaries,)

@@ -283,3 +283,17 @@ class TestSummaryScope:
         await db.flush()
         titles = {"Readable summary", "Other kind"}
         assert await _bell(client, summaries["viewer"]) == (titles, 2, 2)
+
+    async def test_a_malformed_card_id_drops_the_summary(self, client, db, summaries):
+        db.add(
+            Notification(
+                user_id=summaries["viewer"].id,
+                type="automation_notice",
+                title="Malformed summary",
+                message="m",
+                data={"card_ids": [str(summaries["card"].id), "not-a-uuid"]},
+            )
+        )
+        await db.flush()
+        titles = {"Readable summary", "Mixed summary", "Other kind"}
+        assert await _bell(client, summaries["viewer"]) == (titles, 3, 3)

@@ -117,6 +117,17 @@ def test_the_same_card_counts_once_and_nothing_is_an_error():
         compose(RULE, [])
 
 
+def test_a_card_told_twice_keeps_its_newest_notice():
+    c = compose(RULE, [_notice(1, title="Old", message="old"), _notice(1, title="New")])
+    assert (c.title, c.message) == ("New", "Nobody owns App 1.")
+
+
+def test_a_summary_line_carries_the_newest_notice_in_first_seen_order():
+    c = compose(RULE, [_notice(1, title="Old"), _notice(2), _notice(1, title="App 1 changed")])
+    assert c.message.split("\n")[1:] == ["• App 1 changed", "• App 2 needs an owner"]
+    assert c.data["card_ids"] == ["card-1", "card-2"]
+
+
 # --- delivery ------------------------------------------------------------------
 
 
@@ -217,6 +228,30 @@ async def test_a_scan_sends_one_notification_per_person(db, env):
     assert (out.sent, out.cards) == (2, 3)
     assert sorted(r["data"].get("count", 1) for r in sent) == [1, 3]
     assert await repo.last_notice_sent(db, rule["id"], world.other.id) is not None
+
+
+async def test_a_summary_links_to_activity_only_for_who_may_open_it(db, env):
+    rule, _, notice, sent, world = env
+    await create_role(db, key="reader", label="Reader", permissions={"inventory.view": True})
+    reader = await create_user(db, role="reader")
+    collector = notices.Collector()
+    for user in (world.user, reader):
+        collector.add(notice(0, user=user))
+        collector.add(notice(1, user=user))
+    await collector.flush(rule, dry_run=False)
+    links = {r["user_id"]: (r["data"]["open"], r["link"]) for r in sent}
+    assert links == {
+        world.user.id: ("detail", f"/admin/automations/activity?rule={rule['id']}"),
+        reader.id: ("detail", None),
+    }
+
+
+async def test_a_single_card_keeps_its_link_without_the_activity_permission(db, env):
+    rule, cards, notice, sent, _ = env
+    await create_role(db, key="reader", label="Reader", permissions={"inventory.view": True})
+    reader = await create_user(db, role="reader")
+    await notices.send_or_queue(rule, [notice(0, user=reader)])
+    assert [r["link"] for r in sent] == [f"/cards/{cards[0]}"]
 
 
 async def test_a_dry_flush_counts_and_touches_nothing(db, env):

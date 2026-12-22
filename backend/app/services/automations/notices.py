@@ -57,7 +57,7 @@ class Notice:
 class Composed:
     title: str
     message: str
-    link: str
+    link: str | None
     #: ``None`` for a summary of several cards.
     card_id: str | None
     data: dict[str, Any]
@@ -112,7 +112,7 @@ def _line(item: Notice) -> str:
 def compose(rule: dict, notices: list[Notice]) -> Composed:
     """Everything one person is owed for ``rule`` as one notification: a single card keeps its
     own title, message and link; several become a summary."""
-    items = list({n.card_id: n for n in reversed(notices)}.values())[::-1]
+    items = list({n.card_id: n for n in notices}.values())  # newest text, first position
     if not items:
         raise ValueError("nothing to compose")
     rule_id, rule_name = str(rule["id"]), str(rule.get("name") or "")
@@ -228,10 +228,15 @@ async def _deliver_one(
                 await db.commit()
                 return _Outcome(queued=bool(new))
         await repository.delete_queued(db, [r["id"] for r in rows])
+        owing = compose(rule, keep) if keep else None
+        # A summary links to the Activity page, which the e-mail would offer to anybody.
+        if owing and owing.card_id is None:
+            if not await gateway.can_see_automations(db, user_id):
+                owing = replace(owing, link=None)
         await db.commit()
-    if not keep:
+    if owing is None:
         return _Outcome()
-    await gateway.send_notices([{"user_id": user_id, **asdict(compose(rule, keep))}])
+    await gateway.send_notices([{"user_id": user_id, **asdict(owing)}])
     return _Outcome(cards=frozenset(n.card_id for n in keep))
 
 

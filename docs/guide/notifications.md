@@ -39,7 +39,8 @@ notification per card.
 
 An **Automation Notice** about several cards arrives as one summary. Click it to open its
 details: the rule and the cards, each as a chip you can open. It only ever lists cards you
-can read.
+can read. If one of its cards is later deleted or hidden from you, the whole summary leaves
+your list, because its text names the cards.
 
 The two discussion notifications carry no comment text: click one to open the
 document with its discussion on that thread. You never hear of your own
@@ -77,4 +78,4 @@ switched **off**. Disabling the extension or letting its licence lapse hides the
 column and pauses delivery, but keeps everything you chose — it all comes back if
 the extension does. Slack Notifications is one such extension.
 
-An extension may also declare notification types of its own — **Automations notifications**, say — which appear here as their own rows with in-app on and email off by default, so you tune them separately from the generic **Extension notice** row. If the extension is disabled or its licence lapses, its rows disappear until it returns; what you chose is kept. Some extension notifications open their **details** in the app when you click them instead of taking you to a page: the full message, plus buttons to open the related card or the extension's own page when you are allowed to.
+An extension may also declare notification types of its own, which appear here as their own rows with in-app on and email off by default, so you tune them separately from the generic **Extension notice** row. If the extension is disabled or its licence lapses, its rows disappear until it returns; what you chose is kept. Some extension notifications open their **details** in the app when you click them instead of taking you to a page: the full message, plus buttons to open the related card or the extension's own page when you are allowed to.

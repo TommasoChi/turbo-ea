@@ -61,8 +61,10 @@ function AttentionLine({ rule }: { rule: AutomationRule }) {
   const problem = rule.problems[0];
   if (!problem && rule.last_outcome !== "failed") return null;
   return (
-    <Typography variant="body2" sx={{ mt: 1, display: "flex", alignItems: "center", gap: 0.5 }} color="warning.dark">
-      <Glyph icon="warning" size={18} />
+    <Typography variant="body2" sx={{ mt: 1, display: "flex", alignItems: "center", gap: 0.5 }}>
+      <Box component="span" sx={{ display: "inline-flex", color: "warning.dark" }}>
+        <Glyph icon="warning" size={18} />
+      </Box>
       {problem
         ? t("card.problem", {
             problem: problemText(t, problem),

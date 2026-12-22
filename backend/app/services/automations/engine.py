@@ -498,6 +498,7 @@ async def _flush_notices(
 ) -> None:
     """One notification per person for the whole scan; a flush for a deleted rule sends
     nothing."""
+    result.counters.pop("queued", None)  # the flush sends them: a finished scan holds nothing
     out = await collector.flush(rule, dry_run=dry_run)
     if not out.sent:
         return

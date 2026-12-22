@@ -209,7 +209,7 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 28 | Surveys & Todos | 47 | Automations | events | A to-do event starts the rules that listen for it | the `todo.*` event names or payload change |
 | 29 | Notifications | 42 | Extensions | calls | Extension notification channels and declared types | channel API changes |
 | 29 | Notifications | 30 | Live updates | events | The notification bell is fed by the event stream | stream message shape changes |
-| 29 | Notifications | 47 | Automations | embeds | The notification dialog lists the cards of a rule's summary, resolved for the reader | the summary payload changes |
+| 29 | Notifications | 47 | Automations | embeds | The notification dialog lists the cards of a rule's summary, resolved for the reader; the bell and its counts leave out a summary that names a card the reader cannot read | the summary payload (`data.card_ids`) changes |
 | 30 | Live updates | 1 | Cards & inventory | events | A card refreshes only when a write publishes an event with that card's id (or calls the watch hook itself); the watch registry is in-process | a writer skips the event or the hook |
 | 30 | Live updates | 17 | Data Modeller | data | The change feed hides BO detail events of unreadable business objects | BO readability rule changes |
 | 30 | Live updates | 43 | MCP server | calls | The stream re-validates MCP-token sessions | MCP session service changes |
@@ -261,9 +261,10 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 47 | Automations | 24 | Risk Register | calls | Rules create and update risks, with source `automation` | risk service or source values change |
 | 47 | Automations | 28 | Surveys & Todos | calls | Rules create to-dos, with origin Automation | todo service or origin rules change |
 | 47 | Automations | 29 | Notifications | calls | Writes made by a rule send the usual notifications, after the commit. The notify action sends `automation_notice`, grouped per person and rule, only about cards the person can read | the deferred-delivery contract, the batch delivery or the card detail gate changes |
-| 47 | Automations | 33 | Users & auth | data | `automations.view`, `manage` and `grant_roles`; only Admin has them by default | permission keys change |
+| 47 | Automations | 33 | Users & auth | data | `automations.view`, `manage` and `grant_roles`; only Admin has them by default. A notification is not sent to an inactive or expired account | permission keys or account status fields change |
 | 47 | Automations | 34 | Settings | data | Fallback person, scan limit and grouping window are key-scoped settings that stay on the instance | the settings helper or the instance-local list changes |
 | 47 | Automations | 35 | Audit & history | calls | One change batch per scan, which Activity can roll back; rule edits go to the security log; card history names the rule | batch, rollback or audit item contracts change |
+| 47 | Automations | 44 | Deploy | data | The event queue, the jobs and the minute tick live in the backend process: correct only with one replica | more replicas are deployed |
 
 ### 2b. What each platform feature covers, and what it does not
 
@@ -305,7 +306,7 @@ The rule files in `.claude/rules/` that govern each feature: read them before pl
 | # | Feature | Feature rules (`.claude/rules/`) |
 |---|---|---|
 | 1 | Cards & inventory | `card-read-scope.md`, `relations.md`, `frontend-grids.md`, `db-sessions-events-audit.md` |
-| 2 | Card page | `card-read-scope.md`, `cost-items.md`, `licensing-items.md`, `ppm.md`, `risk-register.md`, `turbolens-grc.md`, `archimate.md`, `diagrams.md` |
+| 2 | Card page | `card-read-scope.md`, `cost-items.md`, `licensing-items.md`, `ppm.md`, `risk-register.md`, `turbolens-grc.md`, `archimate.md`, `diagrams.md`, `automations.md` |
 | 3 | Metamodel admin | `settings-and-seed.md`, `card-read-scope.md`, `i18n-locales.md`, `custom-locales.md`, `archimate.md` |
 | 4 | Relations | `relations.md`, `data-modeller.md`, `diagrams.md` |
 | 5 | Stakeholders & roles | `card-read-scope.md`, `extensions-sdk-bridges.md` |
@@ -332,7 +333,7 @@ The rule files in `.claude/rules/` that govern each feature: read them before pl
 | 26 | EOL | `card-flags-eol.md` |
 | 27 | Calculations | `calculations.md` |
 | 28 | Surveys & Todos | `surveys.md`, `card-read-scope.md`, `cost-items.md`, `licensing-items.md`, `extensions-sdk-bridges.md` |
-| 29 | Notifications, comments, subscriptions | `db-sessions-events-audit.md`, `extensions-ui.md` |
+| 29 | Notifications, comments, subscriptions | `db-sessions-events-audit.md`, `extensions-ui.md`, `automations.md` |
 | 30 | Live updates | `db-sessions-events-audit.md`, `extensions-ui.md`, `ppm.md`, `public-access.md` |
 | 31 | Documents, attachments, resources | `uploads.md` |
 | 32 | Web portals (public) | `public-access.md` |
@@ -349,5 +350,5 @@ The rule files in `.claude/rules/` that govern each feature: read them before pl
 | 43 | MCP server | `mcp-server.md` |
 | 44 | Deploy, images, Helm | `deploy.md`, `release-audit.md` |
 | 45 | User manual | `docs.md`, `i18n-locales.md` |
-| 46 | Demo data | `settings-and-seed.md`, `testing-ci.md`, `docs.md`, `bpm.md`, `ppm.md`, `licensing-items.md` |
+| 46 | Demo data | `settings-and-seed.md`, `testing-ci.md`, `docs.md`, `bpm.md`, `ppm.md`, `licensing-items.md`, `automations.md` |
 | 47 | Automations | `automations.md`, `card-read-scope.md`, `db-sessions-events-audit.md`, `relations.md`, `workspace-transfer.md`, `frontend-grids.md` |

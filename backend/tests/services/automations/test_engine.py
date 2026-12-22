@@ -1298,12 +1298,22 @@ async def test_a_scan_over_three_cards_sends_one_notification(db, world, bell):
     result = await engine.scan(rule, trigger_kind="schedule")
     (notice,) = bell
     assert notice["data"]["count"] == 3
-    assert result.counters == {"queued": 3, "notified": 1}
+    assert result.counters == {"notified": 1}
     assert result.batch_ids == []
     summary = [r for r in await _runs(db) if r.trigger_kind == "summary"]
     assert [(str(r.execution_id), r.subject_id, r.state, r.summary) for r in summary] == [
         (result.execution_id, None, "done", {"code": "summary_sent", "people": 1, "cards": 3})
     ]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_a_scan_with_nobody_readable_holds_nothing(db, world, bell, dry_run):
+    rule = await _rule(db, trigger="schedule", actions_=[_tell_ada(world)])
+    await _cards(db, 3)
+    world.user.is_active = False
+    await db.flush()
+    result = await engine.scan(rule, trigger_kind="schedule", dry_run=dry_run)
+    assert result.counters == {}
 
 
 async def test_three_cards_one_person_counts_one_notified(db, world, bell):
@@ -1317,7 +1327,7 @@ async def test_a_test_run_sends_nothing(db, world, bell):
     rule = await _rule(db, trigger="schedule", actions_=[_tell_ada(world)])
     await _cards(db, 3)
     result = await engine.scan(rule, trigger_kind="schedule", dry_run=True)
-    assert result.counters == {"queued": 3, "notified": 1}
+    assert result.counters == {"notified": 1}
     assert bell == [] and await _runs(db) == []
     assert await repo.last_notice_sent(db, rule["id"], world.user.id) is None
 

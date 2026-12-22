@@ -93,6 +93,18 @@ beforeEach(() => {
   mockApi.on("post", "/automations/templates/phase-out-entered/use", { id: "new1" });
 });
 
+// MUI's default `warning.dark`, as jsdom computes it.
+const WARNING = "rgb(230, 81, 0)";
+
+function expectIconOnlyWarning(text: HTMLElement, icon: HTMLElement) {
+  for (let el: HTMLElement | null = text; el; el = el.parentElement) {
+    expect(getComputedStyle(el).color).not.toBe(WARNING);
+  }
+  const painted = [];
+  for (let el: HTMLElement | null = icon; el; el = el.parentElement) painted.push(getComputedStyle(el).color);
+  expect(painted).toContain(WARNING);
+}
+
 describe("TemplatesPage", () => {
   it("groups the templates by category, with their own words, sentence and chips", async () => {
     renderPage("automations.manage");
@@ -147,6 +159,12 @@ describe("TemplatesPage", () => {
     });
     expect(within(card).getByRole("button", { name: "Use this template" })).toBeDisabled();
     expect(within(card).getByText("Add at least one action.")).toBeInTheDocument();
+  });
+
+  it("writes the reasons in the text colour and keeps the warning colour for the icon", async () => {
+    renderPage("automations.manage");
+    const card = await screen.findByRole("article", { name: "Costly application without an owner" });
+    expectIconOnlyWarning(within(card).getByText("Add at least one action."), within(card).getByText("warning"));
   });
 
   it("offers no button to a reader who cannot manage rules", async () => {

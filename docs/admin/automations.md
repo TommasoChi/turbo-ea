@@ -132,7 +132,7 @@ A rule does not flood people:
 
 A summary opens its details in the app: the rule and one chip per card. The **summary title** of the action is used for it; it can contain `{{rule.name}}`, `{{count}}` and `{{cards}}`.
 
-A person is told only about cards they can read: a card they cannot read is left out of the summary, and a notification about only such cards is not sent. A notification never names another card, so the placeholders for the two ends of a relation are not offered here. Each person decides in their [notification preferences](../guide/notifications.md#notification-preferences) whether **Automation Notice** reaches the bell, their inbox or neither; e-mail is off by default.
+A person is told only about cards they can read: a card they cannot read is left out of the summary, and a notification about only such cards is not sent. A summary already delivered leaves that person's list when one of its cards is later deleted or hidden from them. A notification never names another card, so the placeholders for the two ends of a relation are not offered here. Each person decides in their [notification preferences](../guide/notifications.md#notification-preferences) whether **Automation Notice** reaches the bell, their inbox or neither; e-mail is off by default.
 
 ### More options
 
@@ -217,7 +217,7 @@ The **Settings** tab (needs `automations.manage`):
 
 | Setting | Meaning | Default |
 |---------|---------|---------|
-| **Fallback person** | Who receives a to-do, a role or the ownership of a risk when the rule points at nobody. Because this person can receive roles, changing it also needs `automations.grant_roles` | None |
+| **Fallback person** | Who receives a to-do, a notification, a role or the ownership of a risk when the rule points at nobody. Because this person can receive roles, changing it also needs `automations.grant_roles` | None |
 | **Cards per scheduled scan** | The most cards of one type a scheduled run reads before it stops (100 to 20,000) | 2,000 |
 | **Group notifications for** | Minutes during which later notifications of the same rule to the same person are held and sent as one summary (0 to 1,440). With 0 each one is sent at once | 15 |
 

@@ -78,6 +78,7 @@ from app.services.eol_service import resolve_eol_statuses
 from app.services.event_bus import request_automation, request_batch_id, request_origin
 from app.services.lifecycle import lifecycle_in_effect_sql, normalize_relation_lifecycle
 from app.services.organization_chart import require_organization_admin_role
+from app.services.permission_service import PermissionService
 
 logger = logging.getLogger("app.services.automations")
 
@@ -854,6 +855,13 @@ async def readable_for(db: AsyncSession, user_id: str, card_ids: Sequence[str]) 
         return None
     ids = await card_detail_readable_ids(db, user, [uuid.UUID(i) for i in card_ids])
     return {str(i) for i in ids}
+
+
+async def can_see_automations(db: AsyncSession, user_id: str) -> bool:
+    user = await db.get(User, uuid.UUID(user_id))  # loaded by readable_for
+    return user is not None and await PermissionService.check_permission(
+        db, user, "automations.view"
+    )
 
 
 async def send_notices(recipients: list[dict]) -> int:

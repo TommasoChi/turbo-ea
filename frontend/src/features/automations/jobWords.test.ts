@@ -88,14 +88,21 @@ describe("notifications in a result", () => {
 
   const counted = (counters: Record<string, number>) => resultFixture({ counters });
 
-  it("words the people notified and the notices held, in the tense of the run", () => {
-    const result = counted({ queued: 9, notified: 3 });
-    expect(countsSentence(t, result, "test")).toBe("It would notify 3 people and hold 9 notifications for a summary.");
-    expect(countsSentence(t, result, "run")).toBe("It notified 3 people and held 9 notifications for a summary.");
+  it("words the people notified, in the tense of the run", () => {
+    const result = counted({ notified: 3 });
+    expect(countsSentence(t, result, "test")).toBe("It would notify 3 people.");
+    expect(countsSentence(t, result, "run")).toBe("It notified 3 people.");
   });
 
-  it("does not say nothing changed when every notice was held", () => {
-    expect(countsSentence(t, counted({ queued: 1 }), "test")).toBe("It would hold 1 notification for a summary.");
-    expect(countsSentence(t, counted({ queued: 3 }), "run")).toBe("It held 3 notifications for a summary.");
+  it("says nothing changed when nobody was notified, and words no held notices", () => {
+    expect(countsSentence(t, counted({ notified: 0, queued: 3 }), "test")).toBe("No card would change.");
+    expect(countsSentence(t, counted({ queued: 3 }), "run")).toBe("No card was changed.");
+  });
+
+  it("words a notice without claiming it is held back", () => {
+    const line = (count: number) =>
+      actionPlainText(t as never, labelsFixture, fmt, outcome({ code: "notice_queued", params: { count } }));
+    expect(line(1)).toBe("Include in a notification for 1 person");
+    expect(line(2)).toBe("Include in a notification for 2 people");
   });
 });
