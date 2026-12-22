@@ -337,7 +337,7 @@ Backend and MCP use the same Ruff selection in [backend/pyproject.toml](backend/
 | `make lint-frontend` | ESLint and the seven required Biome rules. |
 | `make frontend-check FILE=frontend/src/lib/costValue.ts` | Full local Biome check for one file. |
 
-The single-file commands are read-only. The Python command returns Ruff’s exit code, including findings that the edit hook labels as warnings. See the [Python](SETUP.md#while-editing-python) and [frontend](SETUP.md#while-editing-typescript) PowerShell examples for use without Make.
+The single-file commands are read-only. `make python-check` fails on Ruff findings, including those the edit hook labels as warnings. Mypy warnings remain advisory. See the [Python](SETUP.md#while-editing-python) and [frontend](SETUP.md#while-editing-typescript) PowerShell examples for use without Make.
 
 #### CodeQL
 
