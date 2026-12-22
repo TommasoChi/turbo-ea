@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.core.logging_config import log_field
 from app.core.permissions import (
     APP_PERMISSIONS,
     TYPE_SCOPED_APP_PERMISSIONS,
@@ -1062,17 +1063,17 @@ async def _cleanup_removed_fields_and_options(
             logger.info(
                 "Skipping data cleanup for extension-owned field '%s' on type '%s' "
                 "(values preserved for re-enable)",
-                fk,
-                type_key,
+                log_field(fk),
+                log_field(type_key),
             )
             continue
         result = await db.execute(_strip_attribute_stmt(type_key, fk))
         if result.rowcount:
             logger.info(
                 "Cleaned up removed field '%s' from %d card(s) of type '%s'",
-                fk,
+                log_field(fk),
                 result.rowcount,
-                type_key,
+                log_field(type_key),
             )
 
     # 2) Removed options — null out single_select, filter out multiple_select
@@ -1100,10 +1101,10 @@ async def _cleanup_removed_fields_and_options(
             if result.rowcount:
                 logger.info(
                     "Cleaned up removed option '%s' from field '%s' on %d card(s) of type '%s'",
-                    opt_key,
-                    fk,
+                    log_field(opt_key),
+                    log_field(fk),
                     result.rowcount,
-                    type_key,
+                    log_field(type_key),
                 )
 
 

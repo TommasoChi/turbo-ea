@@ -23,12 +23,31 @@ function normalize(value) {
   return value.normalize('NFKC').toLowerCase()
 }
 
+// Verify the opened file and use that descriptor even if the name changes.
+// O_NOFOLLOW is unavailable on Windows, so also compare the directory entry.
+function withRegularFile(file, flags, invalid, use) {
+  let fd
+  try {
+    fd = fs.openSync(file, flags | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
+    const stat = fs.fstatSync(fd, { bigint: true })
+    const entry = fs.lstatSync(file, { bigint: true })
+    if (!stat.isFile() || !entry.isFile() || entry.dev !== stat.dev || entry.ino !== stat.ino) {
+      throw new Error(invalid)
+    }
+    return use(fd, stat)
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ELOOP') throw new Error(invalid)
+    throw error
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd)
+  }
+}
+
 function scanner() {
-  const stat = fs.lstatSync(termsFile, { throwIfNoEntry: false })
-  const terms = stat?.isFile()
-    ? fs.readFileSync(termsFile, 'utf8').split(/\r?\n/).map(s => normalize(s.trim())).filter(Boolean)
-    : []
-  if (!terms.length) throw new Error('Missing or empty private terms file. See SETUP.md.')
+  const missing = 'Missing or empty private terms file. See SETUP.md.'
+  const raw = withRegularFile(termsFile, fs.constants.O_RDONLY, missing, fd => fs.readFileSync(fd, 'utf8'))
+  const terms = raw.split(/\r?\n/).map(s => normalize(s.trim())).filter(Boolean)
+  if (!terms.length) throw new Error(missing)
   return (value, where) => {
     const text = normalize(value)
     if (terms.some(term => text.includes(term))) {
@@ -98,11 +117,21 @@ function install() {
       throw new Error('Existing configuration conflicts with ' + key)
     }
   }
-  const existing = fs.lstatSync(installed, { throwIfNoEntry: false })
-  if (existing && (!existing.isFile() || !fs.readFileSync(installed, 'utf8').startsWith('// Turbo EA local Git guards.'))) {
-    throw new Error('Existing Git guard file belongs to another installation.')
+  const invalid = 'Existing Git guard file belongs to another installation.'
+  try {
+    fs.copyFileSync(__filename, installed, fs.constants.COPYFILE_EXCL)
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    withRegularFile(installed, fs.constants.O_RDWR, invalid, (fd, stat) => {
+      const header = Buffer.from('// Turbo EA local Git guards.')
+      const prefix = Buffer.alloc(header.length)
+      fs.readSync(fd, prefix, 0, prefix.length, 0)
+      if (stat.nlink !== 1n || !prefix.equals(header)) throw new Error(invalid)
+      const source = fs.readFileSync(__filename)
+      fs.writeFileSync(fd, source)
+      fs.ftruncateSync(fd, source.length)
+    })
   }
-  fs.copyFileSync(__filename, installed)
   for (const [key, value] of settings) git('config', '--local', key, value)
 }
 

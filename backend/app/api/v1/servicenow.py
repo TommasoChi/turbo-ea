@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user
+from app.core.logging_config import log_field
 from app.database import get_db
 from app.models.card_type import CardType
 from app.models.servicenow import (
@@ -410,7 +411,7 @@ def _try_build_client(conn: SnowConnection, label: str) -> ServiceNowClient | No
     try:
         return _build_client(conn)
     except Exception:
-        logger.exception("Failed to build ServiceNow client for %s", label)
+        logger.error("Failed to build ServiceNow client for %s", log_field(label))
         return None
 
 
@@ -598,7 +599,7 @@ async def test_connection(
     try:
         success, _ = await client.test_connection()
     except Exception:
-        logger.error("Connection test failed for %s", conn_id)
+        logger.error("Connection test failed for %s", log_field(conn_id))
     finally:
         await client.close()
 
@@ -633,7 +634,7 @@ async def list_tables(
         tables = await client.list_tables(search)
     except Exception:
         fetch_failed = True
-        logger.error("Failed to list tables from ServiceNow connection %s", conn_id)
+        logger.error("Failed to list tables from ServiceNow connection %s", log_field(conn_id))
     finally:
         await client.close()
 
@@ -668,7 +669,11 @@ async def list_table_fields(
         fields = await client.list_table_fields(table)
     except Exception:
         fetch_failed = True
-        logger.error("Failed to list fields for table %s from connection %s", table, conn_id)
+        logger.error(
+            "Failed to list fields for table %s from connection %s",
+            log_field(table),
+            log_field(conn_id),
+        )
     finally:
         await client.close()
 
@@ -929,7 +934,7 @@ async def preview_mapping(
         )
     except Exception:
         fetch_failed = True
-        logger.error("Failed to preview records for mapping %s", mapping_id)
+        logger.error("Failed to preview records for mapping %s", log_field(mapping_id))
     finally:
         await client.close()
 
@@ -1020,7 +1025,7 @@ async def trigger_pull_sync(
         await db.commit()
     except Exception:
         sync_failed = True
-        logger.error("Pull sync failed for mapping %s", mapping_id)
+        logger.error("Pull sync failed for mapping %s", log_field(mapping_id))
     finally:
         await client.close()
 
@@ -1109,7 +1114,7 @@ async def trigger_push_sync(
         await db.commit()
     except Exception:
         sync_failed = True
-        logger.error("Push sync failed for mapping %s", mapping_id)
+        logger.error("Push sync failed for mapping %s", log_field(mapping_id))
     finally:
         await client.close()
 
@@ -1276,7 +1281,7 @@ async def apply_staged_records(
         await db.commit()
     except Exception:
         apply_failed = True
-        logger.error("Failed to apply staged records for run %s", run_id)
+        logger.error("Failed to apply staged records for run %s", log_field(run_id))
     finally:
         await client.close()
 

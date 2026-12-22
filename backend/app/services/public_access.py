@@ -28,6 +28,7 @@ from fastapi import HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.logging_config import log_field
 from app.services import sso_service
 
 logger = logging.getLogger(__name__)
@@ -75,12 +76,10 @@ def set_access_cookie(
     embed cannot. That is logged, since nothing else would say why.
     """
     if cross_site and not secure:
-        # Sonar S5145: path ends with the slug of a published diagram, which the
-        # server generated itself, so it cannot carry a line break into the log.
-        logger.warning(  # NOSONAR
+        logger.warning(
             "Cross-site session cookie requested over plain HTTP for %s; falling back to "
             "SameSite=Lax. An SSO-gated diagram embedded in another site needs HTTPS.",
-            path,
+            log_field(path),
         )
     partitioned = cross_site and secure
     response.set_cookie(
@@ -147,7 +146,7 @@ async def build_sso_gate_config(db: AsyncSession, *, context: str) -> dict | Non
             out["extra_auth_params"] = cfg["extra_auth_params"]
         return out
     except Exception:
-        logger.exception("Failed to build SSO gate config for %s", context)
+        logger.error("Failed to build SSO gate config for %s", log_field(context))
         return None
 
 

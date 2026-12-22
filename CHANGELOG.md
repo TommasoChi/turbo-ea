@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Automations: a rule can watch surveys and remind the people who have not answered.
 - Automations: two templates, Quarterly data refresh and Weekly survey reminder.
 
+## [2.251.1] - 2026-12-22
+
+### Security
+
+- Backend logs keep line breaks in user-supplied values from creating misleading entries.
+- Spreadsheet previews ignore messages from other origins.
+
 ## [2.251.0] - 2026-12-22
 
 ### Added
