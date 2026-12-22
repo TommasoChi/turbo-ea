@@ -53,8 +53,10 @@ function postEdit({ pythonOnly = false } = {}) {
   const messages = [];
   for (const { dir, files, mypy } of targets) {
     const result = runRuff(dir, files, true);
-    messages.push(result.stdout?.trim(), compactError(result));
-    if (mypy && result.status < 2) messages.push(mypyWarnings(dir, files));
+    const feedback = [result.stdout?.trim(), compactError(result)];
+    if (mypy && result.status < 2) feedback.push(mypyWarnings(dir, files));
+    if (targets.length > 1 && feedback.some(Boolean)) messages.push(path.basename(dir) + ':');
+    messages.push(...feedback);
   }
   if (biomeFiles.size) messages.push(...lintAndFixBiome(root, frontend, biomeFiles));
   const additionalContext = messages.filter(Boolean).join('\n');

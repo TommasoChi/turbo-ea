@@ -232,7 +232,7 @@ test('a failed Mypy invocation is visible without blocking an edit', t => {
 
 test('Claude and Codex flag literal bidi controls in both projects and accept escaped text', t => {
   const { write, check, hook } = fixture(t);
-  const files = ['backend/tests/test_text.py', 'mcp-server/tests/optional.py'];
+  const files = ['backend/tests/test_text.py', 'mcp-server/tests/test_text.py'];
   for (const file of files) {
     write(file, 'TEXT = "a\u202eb"\n');
     const manual = check(file);
@@ -245,8 +245,16 @@ test('Claude and Codex flag literal bidi controls in both projects and accept es
   const patch = { command: files.map(file => '*** Update File: ' + file).join('\n') };
   const both = hook('apply_patch', patch);
   const findings = JSON.parse(both.stdout).hookSpecificOutput.additionalContext.split('\n');
-  assert.equal(findings.length, 2);
-  assert.ok(findings.every(line => /^Error: .*PLE2502 /.test(line)));
+  assert.equal(findings.length, 4);
+  assert.equal(findings[0], 'backend:');
+  assert.match(findings[1], /^Error: .*PLE2502 /);
+  assert.equal(findings[2], 'mcp-server:');
+  assert.match(findings[3], /^Error: .*PLE2502 /);
+
+  write(files[0], 'TEXT = "clean"\n');
+  const one = hook('apply_patch', patch);
+  assert.match(JSON.parse(one.stdout).hookSpecificOutput.additionalContext,
+    /^mcp-server:\nError: .*PLE2502 [^\r\n]+$/);
   for (const file of files) write(file, 'TEXT = "a\\u202eb città العربية"\n');
   const clean = hook('apply_patch', patch);
   assert.equal(clean.status, 0, clean.stderr);
