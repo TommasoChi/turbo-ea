@@ -492,6 +492,16 @@ describe("SettingsAdmin — currency, date format, fiscal year", () => {
 });
 
 describe("SettingsAdmin — module toggles", () => {
+  it("reports a failed metamodel refresh after the BPM setting was saved", async () => {
+    const { user } = await renderGeneral();
+    mockApi.on("patch", "/settings/bpm-enabled", {});
+    vi.mocked(invalidateMetamodel).mockRejectedValueOnce(new Error("refresh failed"));
+    const card = section(t("settings.bpm.title"));
+    await user.click(card.getByRole("checkbox", { name: t("settings.bpm.visible") }));
+    expect(await screen.findByText("refresh failed")).toBeInTheDocument();
+    expect(card.getByRole("checkbox", { name: t("settings.bpm.hidden") })).not.toBeChecked();
+  });
+
   it("turns BPM off, invalidates the metamodel and locks the separate-approver switch", async () => {
     const { user } = await renderGeneral();
     mockApi.on("patch", "/settings/bpm-enabled", {});

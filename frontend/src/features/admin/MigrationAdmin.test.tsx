@@ -663,6 +663,20 @@ describe("MigrationAdmin detail", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("reports a failed detail refresh when polling detects a status change", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let listing: Migration[] = [UPLOADED];
+    mockApi.on("get", "/migration", () => listing);
+    mockApi.fail("get", "/migration/m3", 500);
+    const { user } = renderWithProviders(<MigrationAdmin />);
+    await user.click(await screen.findByText("Still parsing"));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("tab", { name: `${T("migration.kind.card")} (3)` });
+    listing = [{ ...UPLOADED, status: "parsed" }];
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("GET /migration/m3 failed");
+  });
+
   it("does not load field mappings for a migration that has not been parsed yet, and follows the poll into parsed", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     let listing: Migration[] = [UPLOADED];

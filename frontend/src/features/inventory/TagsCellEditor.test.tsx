@@ -110,9 +110,13 @@ describe("TagsCellEditor", () => {
     expect(gridStopEditing).toHaveBeenCalledTimes(1);
   });
 
-  it("survives a Save press without a stopEditing callback", async () => {
-    const { user } = renderEditor({ stopEditing: undefined });
+  it("keeps the selected tag on Save without a stopEditing callback", async () => {
+    const { user, onValueChange, gridStopEditing } = renderEditor({ stopEditing: undefined });
+    await pick(user, "Cloud");
     await user.click(screen.getByRole("button", { name: /Save/ }));
+    expect(screen.getByRole("button", { name: "Hosting: Cloud" })).toBeInTheDocument();
+    expect(onValueChange).toHaveBeenLastCalledWith([expect.objectContaining({ id: CLOUD.id })]);
+    expect(gridStopEditing).not.toHaveBeenCalled();
   });
   it("resolves tags from groups that arrive after the editor mounted", async () => {
     const onValueChange = vi.fn();

@@ -79,7 +79,7 @@ export function useCardTypeCategories() {
     };
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setCategories(_cached);
       setLoaded(true);

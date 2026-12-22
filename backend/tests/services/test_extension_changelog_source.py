@@ -325,6 +325,14 @@ class TestCustomerFacingMarkdown:
         assert "1.4.0" not in out and "build checks" not in out
         assert out.startswith("# Changelog")  # the preamble is not a section
 
+    def test_padded_category_names_still_hide_internal_notes(self):
+        out = customer_facing_markdown(
+            "## [1.0.0]\n###\t Internal \u2003\n- hidden\n"
+            "###Fixed\n- hidden too\n###  Fixed\n- shown"
+        )
+        assert "hidden" not in out
+        assert "- shown" in out
+
     def test_matching_is_by_name_not_by_case(self):
         out = customer_facing_markdown(
             "## [1.0.0] - x\n\n### INTERNAL\n- hidden\n\n### fixed\n- shown\n"

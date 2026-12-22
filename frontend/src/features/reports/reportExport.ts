@@ -1124,7 +1124,7 @@ function sixDigitHex(css: string): string | null {
 /** WCAG relative luminance of six hex digits. */
 function luminance(hex: string): number {
   const [r, g, b] = [0, 2, 4].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
     // Stryker disable next-line EqualityOperator: equivalent: a channel is n / 255, and no n gives exactly 0.03928 (10 / 255 is 0.0392...), so <= and < never differ
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });

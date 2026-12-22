@@ -428,7 +428,7 @@ export default function ResourcesAdmin() {
   );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   // Uploader picker options. Non-admin roles get the lite user payload,

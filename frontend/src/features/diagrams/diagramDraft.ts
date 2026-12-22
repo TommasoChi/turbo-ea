@@ -11,6 +11,8 @@
  * Pure: no DOM beyond `DOMParser`.
  */
 
+import { compareStrings } from "@/lib/compareStrings";
+
 /** One page of a diagram file, reduced to what decides whether two copies match. */
 interface PageSignature {
   name: string | null;
@@ -47,7 +49,7 @@ function canonical(el: Element, skip?: Set<string>): string {
   const attrs = Array.from(el.attributes)
     .filter((a) => !skip?.has(a.name))
     .map((a) => `${a.name}=${JSON.stringify(a.value)}`)
-    .sort();
+    .sort(compareStrings);
   const parts: string[] = [];
   for (const node of Array.from(el.childNodes)) {
     if (node.nodeType === 1) parts.push(canonical(node as Element));

@@ -328,7 +328,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   useEffect(() => {
     if (!deniedFromState) return;
     setDeniedPath(deniedFromState);
-    navigate(location.pathname + location.search, { replace: true, state: null });
+    void navigate(location.pathname + location.search, { replace: true, state: null });
   }, [deniedFromState, location.pathname, location.search, navigate]);
 
   // Reference Catalogue links, gated by the same table as their routes.
@@ -470,7 +470,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   // Read on load, and again on every navigation (covers completing a todo,
   // responding to a survey).
   useEffect(() => {
-    fetchBadgeCounts();
+    void fetchBadgeCounts();
   }, [location.pathname, fetchBadgeCounts]);
 
   // Global Cmd/Ctrl+K keyboard shortcut to open search. A key something
@@ -537,7 +537,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   });
 
   const drawerNav = (path?: string) => {
-    if (path) navigate(path);
+    if (path) void navigate(path);
     setDrawerOpen(false);
   };
 

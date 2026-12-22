@@ -40,11 +40,15 @@
         "noUnusedVariables": "error",
         "useExhaustiveDependencies": "error"
       },
+      "nursery": {
+        "noFloatingPromises": "warn"
+      },
       "security": {
         "noDangerouslySetInnerHtml": "warn"
       },
       "suspicious": {
-        "noExplicitAny": "error"
+        "noExplicitAny": "error",
+        "useArraySortCompare": "warn"
       }
     }
   }

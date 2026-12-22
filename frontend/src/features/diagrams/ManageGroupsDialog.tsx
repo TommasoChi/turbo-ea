@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import Alert from "@mui/material/Alert";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -30,13 +31,17 @@ interface Props {
 export default function ManageGroupsDialog({ open, onClose, groups, onChanged }: Props) {
   const { t } = useTranslation(["diagrams", "common"]);
   const [newName, setNewName] = useState("");
+  const [groupFailed, setGroupFailed] = useState(false);
+  const dialogGeneration = useRef(0);
   const [newColor, setNewColor] = useState(DEFAULT_COLOR);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
 
   useEffect(() => {
+    dialogGeneration.current += 1;
     if (open) {
       setNewName("");
+      setGroupFailed(false);
       setNewColor(DEFAULT_COLOR);
       setEditId(null);
     }
@@ -44,21 +49,33 @@ export default function ManageGroupsDialog({ open, onClose, groups, onChanged }:
 
   const create = useCallback(async () => {
     if (!newName.trim()) return;
-    await api.post("/diagram-groups", {
-      name: newName.trim(),
-      color: newColor,
-      sort_order: groups.length,
-    });
-    setNewName("");
-    setNewColor(DEFAULT_COLOR);
-    onChanged();
+    const generation = dialogGeneration.current;
+    setGroupFailed(false);
+    try {
+      await api.post("/diagram-groups", {
+        name: newName.trim(),
+        color: newColor,
+        sort_order: groups.length,
+      });
+      setNewName("");
+      setNewColor(DEFAULT_COLOR);
+      onChanged();
+    } catch {
+      if (generation === dialogGeneration.current) setGroupFailed(true);
+    }
   }, [newName, newColor, groups.length, onChanged]);
 
   const saveEdit = useCallback(async () => {
     if (!editId || !editName.trim()) return;
-    await api.patch(`/diagram-groups/${editId}`, { name: editName.trim() });
-    setEditId(null);
-    onChanged();
+    const generation = dialogGeneration.current;
+    setGroupFailed(false);
+    try {
+      await api.patch(`/diagram-groups/${editId}`, { name: editName.trim() });
+      setEditId(null);
+      onChanged();
+    } catch {
+      if (generation === dialogGeneration.current) setGroupFailed(true);
+    }
   }, [editId, editName, onChanged]);
 
   const updateColor = useCallback(
@@ -82,6 +99,7 @@ export default function ManageGroupsDialog({ open, onClose, groups, onChanged }:
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>{t("manageGroups.title")}</DialogTitle>
       <DialogContent>
+        {groupFailed && <Alert severity="error">{t("common:errors.generic")}</Alert>}
         {/* Create new */}
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1, mb: 2 }}>
           <ColorPicker value={newColor} onChange={setNewColor} compact />
@@ -92,7 +110,7 @@ export default function ManageGroupsDialog({ open, onClose, groups, onChanged }:
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && newName.trim()) create();
+              if (e.key === "Enter" && newName.trim()) void create();
             }}
           />
           <Button variant="contained" onClick={create} disabled={!newName.trim()}>
@@ -151,7 +169,7 @@ export default function ManageGroupsDialog({ open, onClose, groups, onChanged }:
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && editName.trim()) saveEdit();
+                        if (e.key === "Enter" && editName.trim()) void saveEdit();
                       }}
                       autoFocus
                     />

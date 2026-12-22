@@ -95,7 +95,7 @@ const DQ_SECTION_KEYS = new Set(["description", "lifecycle", "relations"]);
 
 function getSectionInfo(key: string, customSections: SectionDef[], type: CardType) {
   if (key.startsWith("custom:")) {
-    const idx = parseInt(key.split(":")[1], 10);
+    const idx = Number.parseInt(key.split(":")[1], 10);
     const sec = customSections[idx];
     return sec ? { label: sec.section, icon: "tune", isCustom: true, idx, section: sec } : null;
   }
@@ -745,11 +745,11 @@ function VisualFieldLayout({
         if (oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx) {
           const updated = { ...containers, [col]: arrayMove(items, oldIdx, newIdx) };
           setContainers(updated);
-          saveContainers(updated);
+          void saveContainers(updated);
           return;
         }
       }
-      saveContainers(containers);
+      void saveContainers(containers);
       return;
     }
 
@@ -764,12 +764,12 @@ function VisualFieldLayout({
       if (oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx) {
         const updated = { ...containers, [container]: arrayMove(items, oldIdx, newIdx) };
         setContainers(updated);
-        saveContainers(updated);
+        void saveContainers(updated);
         return;
       }
     }
     // Cross-container move already handled in onDragOver — just save
-    saveContainers(containers);
+    void saveContainers(containers);
   };
 
   const handleDragCancel = () => {
@@ -932,7 +932,7 @@ function VisualFieldLayout({
             <TextField
               size="small" placeholder={t("cardLayout.groupName")} autoFocus
               value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") handleAddGroup(); }}
+              onKeyDown={(e) => { if (e.key === "Enter") void handleAddGroup(); }}
               sx={{ width: 150 }}
             />
             <Button size="small" onClick={handleAddGroup} disabled={!newGroupName}>{t("common:actions.add")}</Button>
@@ -1529,7 +1529,7 @@ export default function CardLayoutEditor({
             <Box sx={{ display: "flex", gap: 1, alignItems: "center", mt: 1 }}>
               <TextField size="small" placeholder={t("cardLayout.sectionName")} value={newSectionName} autoFocus
                 onChange={(e) => setNewSectionName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") handleAddSection(); }}
+                onKeyDown={(e) => { if (e.key === "Enter") void handleAddSection(); }}
                 sx={{ flex: 1 }}
               />
               <Button size="small" variant="contained" onClick={handleAddSection} disabled={!newSectionName || saving}>

@@ -154,7 +154,7 @@ export default function EaDeliveryReport() {
       });
       await Promise.all(promises.filter(Boolean));
       setLinkOpen(false);
-      dataRef.current?.refetch();
+      void dataRef.current?.refetch();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("error.linkDiagrams"));
     } finally {
@@ -167,7 +167,7 @@ export default function EaDeliveryReport() {
       try {
         const newIds = diagram.card_ids.filter((id) => id !== initiativeId);
         await api.patch(`/diagrams/${diagram.id}`, { card_ids: newIds });
-        dataRef.current?.refetch();
+        void dataRef.current?.refetch();
       } catch (e) {
         setError(e instanceof Error ? e.message : t("error.unlinkDiagram"));
       }
@@ -181,7 +181,7 @@ export default function EaDeliveryReport() {
     if (!confirm(t("confirm.deleteSoaw"))) return;
     try {
       await api.delete(`/soaw/${id}`);
-      dataRef.current?.refetch();
+      void dataRef.current?.refetch();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("error.deleteSoaw"));
     }
@@ -192,8 +192,8 @@ export default function EaDeliveryReport() {
     setCtxMenu(null);
     try {
       const copy = await api.post<SoAW>(`/soaw/${soaw.id}/duplicate`);
-      dataRef.current?.refetch();
-      navigate(`/ea-delivery/soaw/${copy.id}`);
+      void dataRef.current?.refetch();
+      void navigate(`/ea-delivery/soaw/${copy.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("error.duplicateSoaw"));
     }
@@ -302,7 +302,7 @@ export default function EaDeliveryReport() {
       <Menu anchorEl={ctxMenu?.anchor} open={!!ctxMenu} onClose={() => setCtxMenu(null)}>
         <MenuItem
           onClick={() => {
-            if (ctxMenu) navigate(`/ea-delivery/soaw/${ctxMenu.soaw.id}/preview`);
+            if (ctxMenu) void navigate(`/ea-delivery/soaw/${ctxMenu.soaw.id}/preview`);
             setCtxMenu(null);
           }}
         >
@@ -314,7 +314,7 @@ export default function EaDeliveryReport() {
         {canManageSoaw && (
           <MenuItem
             onClick={() => {
-              if (ctxMenu) navigate(`/ea-delivery/soaw/${ctxMenu.soaw.id}`);
+              if (ctxMenu) void navigate(`/ea-delivery/soaw/${ctxMenu.soaw.id}`);
               setCtxMenu(null);
             }}
           >
@@ -352,8 +352,8 @@ export default function EaDeliveryReport() {
         open={soawCreateOpen}
         onClose={() => setSoawCreateOpen(false)}
         onCreated={(created) => {
-          dataRef.current?.refetch();
-          navigate(`/ea-delivery/soaw/${created.id}`);
+          void dataRef.current?.refetch();
+          void navigate(`/ea-delivery/soaw/${created.id}`);
         }}
         fixedInitiativeId={soawCreateInitiativeId || undefined}
         initiatives={initiatives}
@@ -364,8 +364,8 @@ export default function EaDeliveryReport() {
         open={adrCreateOpen}
         onClose={() => setAdrCreateOpen(false)}
         onCreated={(adr) => {
-          dataRef.current?.refetch();
-          navigate(`/ea-delivery/adr/${adr.id}`);
+          void dataRef.current?.refetch();
+          void navigate(`/ea-delivery/adr/${adr.id}`);
         }}
         preLinkedCards={adrCreatePreLinkedCards}
       />

@@ -220,7 +220,7 @@ export const NUMBER_MAX_CHARS = 40;
  * accepts is a finite double here and a `numeric` on the server. `[0-9]`,
  * never `\d`: the server's twin must not widen past ASCII.
  */
-export const NUMBER_PATTERN = /^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]{1,2})?$/;
+export const NUMBER_PATTERN = /^[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]{1,2})?$/;
 /** A stored date: `YYYY-MM-DD`, optionally an ISO time part (`lifecycle.py`'s `_SQL_DATE_PATTERN`). */
 export const DATE_VALUE_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.,+Z-]+)?$/;
 /** A date bound as the UI writes it. */

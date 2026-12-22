@@ -69,7 +69,7 @@ export function useAnalysisPolling(onComplete?: () => void, onError?: (msg: stri
     };
 
     // Check immediately, then poll at interval
-    check();
+    void check();
     timerRef.current = setInterval(check, POLL_INTERVAL_MS);
     return () => {
       cancelled = true;

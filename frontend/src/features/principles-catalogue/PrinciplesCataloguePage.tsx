@@ -79,7 +79,7 @@ export default function PrinciplesCataloguePage() {
   }, []);
 
   useEffect(() => {
-    reload();
+    void reload();
   }, [reload]);
 
   const filtered = useMemo<CataloguePrinciple[]>(() => {
@@ -430,7 +430,7 @@ export default function PrinciplesCataloguePage() {
             variant="contained"
             onClick={() => {
               setImportResult(null);
-              navigate("/admin/metamodel");
+              void navigate("/admin/metamodel");
             }}
           >
             {t("principlesCatalogue.openPrinciplesAdmin")}

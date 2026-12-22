@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { fetchCardsByIds } from "@/api/cardsByIds";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { compareStrings } from "@/lib/compareStrings";
 import type { BuildCostInitiative } from "@/types";
 
 export type InitiativeAttributes = Record<string, unknown>;
@@ -15,7 +16,7 @@ export function useInitiativeAttributes(initiatives: BuildCostInitiative[]) {
     () =>
       initiatives
         .map((i) => i.id)
-        .sort()
+        .sort(compareStrings)
         .join(","),
     [initiatives],
   );

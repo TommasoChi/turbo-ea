@@ -4,6 +4,7 @@ import copy
 import logging
 import re
 import uuid
+from collections.abc import Iterator
 from dataclasses import asdict
 from xml.etree.ElementTree import ParseError
 
@@ -530,6 +531,15 @@ _BUILTIN_FIELD_TYPES = frozenset(
 )
 
 
+def _iter_schema_fields(schema: list) -> Iterator[dict]:
+    for section in schema:
+        if not isinstance(section, dict):
+            continue
+        for field in section.get("fields", []):
+            if isinstance(field, dict):
+                yield field
+
+
 def _enforce_field_gating(
     new_schema: list | None, old_schema: list | None, granted: set[str]
 ) -> list:
@@ -538,21 +548,11 @@ def _enforce_field_gating(
     is grandfathered verbatim, so a lapse never mutates card data or blocks an
     unrelated edit. Every other attribute (help text included) passes through."""
     new_schema = new_schema or []
-    if CAP_CUSTOM_FIELD_TYPES in granted:
-        return new_schema
-
-    old_types: dict[str, object] = {}
-    for section in old_schema or []:
-        for f in section.get("fields", []) if isinstance(section, dict) else []:
-            if isinstance(f, dict) and "key" in f:
-                old_types[f["key"]] = f.get("type")
-
-    for section in new_schema:
-        if not isinstance(section, dict):
-            continue
-        for f in section.get("fields", []):
-            if not isinstance(f, dict):
-                continue
+    if CAP_CUSTOM_FIELD_TYPES not in granted:
+        old_types = {
+            f["key"]: f.get("type") for f in _iter_schema_fields(old_schema or []) if "key" in f
+        }
+        for f in _iter_schema_fields(new_schema):
             ftype = f.get("type")
             if not (isinstance(ftype, str) and ftype.startswith("ext.")):
                 continue

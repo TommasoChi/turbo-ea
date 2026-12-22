@@ -56,6 +56,13 @@ vi.mock("@wamra/gantt-task-react", async (importOriginal) => {
               </tr>
             </thead>
           </table>
+          <div className="ganttTaskContent_mock">
+            <div>
+              {props.tasks.map((task) => (
+                <div key={task.id} id={task.id}><div className="barBackground_mock" /></div>
+              ))}
+            </div>
+          </div>
           <div data-testid="gantt">{props.tasks.map((t) => t.name).join("|")}
             <svg aria-hidden="true"><g className="gridBody"><g className="today"><rect data-testid="today-line" /></g></g></svg>
           </div>
@@ -169,6 +176,23 @@ afterEach(() => {
 });
 
 describe("PpmGanttTab", () => {
+  it("restores server dates and reports a failed drag", async () => {
+    serve([wbs("w1")], [task("t1")]);
+    mockApi.fail("patch", "/ppm/tasks/t1");
+    await renderTab();
+    const original = row("task-t1");
+    await act(() =>
+      gantt.props!.onDateChange({
+        ...original,
+        start: new Date(2026, 3, 1),
+        end: new Date(2026, 3, 4),
+      }),
+    );
+    expect(await screen.findByText("The item could not be moved")).toBeInTheDocument();
+    expect(row("task-t1").start).toEqual(original.start);
+    expect(reloads()).toBe(2);
+  });
+
   it("renders the chart library's today marker as a visible narrow line", async () => {
     serve([wbs("w1")], []);
     await renderTab();
@@ -308,6 +332,44 @@ describe("PpmGanttTab", () => {
         end_date: "2026-04-06",
       }),
     );
+  });
+
+  it("keeps the refresh error and offers no alignment after creating a dependency", async () => {
+    serve([wbs("w1")], [task("t1")]);
+    mockApi.on("post", `${base}/dependencies`, {});
+    await renderTab();
+    mockApi.fail("get", `${base}/dependencies`);
+    await act(() =>
+      gantt.props!.onRelationChange(
+        [row("task-t1"), "endOfTask", false],
+        [row("wbs-w1"), "startOfTask", false],
+        false,
+      ),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(screen.queryByRole("button", { name: "Align start" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { refreshFails: true, message: "Something went wrong" },
+    { refreshFails: false, message: "Dependency removed" },
+  ])("reports $message after deleting a dependency", async ({ refreshFails, message }) => {
+    serve([wbs("w2")], [task("t1")], DEPS);
+    mockApi.on("delete", "/ppm/dependencies/d1", {});
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 40, 20));
+    try {
+      const user = await renderTab();
+      if (refreshFails) mockApi.fail("get", `${base}/dependencies`);
+      else mockApi.on("get", `${base}/dependencies`, []);
+      await user.click(await screen.findByRole("button", { name: "Delete dependency" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    } finally {
+      bounds.mockRestore();
+      confirm.mockRestore();
+    }
   });
 
   it("reads a drag that starts on a start handle the other way round", async () => {

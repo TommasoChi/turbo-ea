@@ -54,7 +54,7 @@ export default function BrowseByTypeWidget() {
           }}
           onClick={() => navigate(`/inventory?type=${ct.key}`)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") navigate(`/inventory?type=${ct.key}`);
+            if (e.key === "Enter") void navigate(`/inventory?type=${ct.key}`);
           }}
         >
           <MaterialSymbol icon={ct.icon} size={20} color={ct.color} />

@@ -25,7 +25,7 @@ function RoutedChip({
   const navigate = useNavigate();
   const follow = (event: MouseEvent | KeyboardEvent) => {
     event.preventDefault();
-    navigate(href);
+    void navigate(href);
   };
   return (
     // biome-ignore lint/a11y/useSemanticElements: the chip is a styled inline span; an anchor would take link styling and lose Space activation

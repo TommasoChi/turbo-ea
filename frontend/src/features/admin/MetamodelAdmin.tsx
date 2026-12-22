@@ -108,6 +108,7 @@ export default function MetamodelAdmin() {
   const [relationTypes, setRelationTypes] = useState<RType[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
 
   /* --- Drawer state --- */
@@ -180,9 +181,9 @@ export default function MetamodelAdmin() {
   }, [fetchData]);
 
   const refresh = useCallback(() => {
-    invalidateCache();
-    void fetchData().catch(() => undefined);
-  }, [invalidateCache, fetchData]);
+    setActionError(null);
+    Promise.all([invalidateCache(), fetchData()]).catch(() => setActionError(t("common:errors.generic")));
+  }, [invalidateCache, fetchData, t]);
 
   // Use the confirmed type for the next edit, even before the list refresh.
   // Never roll back a later save that has already reached this editor.
@@ -296,6 +297,11 @@ export default function MetamodelAdmin() {
         <Tab label={t("metamodel.tabs.regulations")} />
         <Tab label={t("metamodel.tabs.resources")} />
       </Tabs>
+      {actionError && (
+        <Alert severity="error" onClose={() => setActionError(null)} sx={{ mb: 2 }}>
+          {actionError}
+        </Alert>
+      )}
 
       {/* ============================================================ */}
       {/*  TAB 0 -- Card Types                                   */}
@@ -465,7 +471,8 @@ export default function MetamodelAdmin() {
                             e.stopPropagation();
                             api
                               .patch(`/metamodel/types/${ct.key}`, { is_hidden: !ct.is_hidden })
-                              .then(refresh);
+                              .then(refresh)
+                              .catch(() => setActionError(t("metamodel.typeDrawer.failedToUpdateVisibility")));
                           }}
                         >
                           <MaterialSymbol
@@ -655,9 +662,8 @@ export default function MetamodelAdmin() {
           onRetry={() => { invalidateArchimateShapeData(); void fetchData().catch(() => undefined); }}
           onClose={() => setPalettePreset(null)}
           onApplied={async () => {
-            invalidateCache();
             invalidateArchimateShapeData();
-            await fetchData();
+            await Promise.all([invalidateCache(), fetchData()]);
           }}
         />
       )}

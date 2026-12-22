@@ -73,6 +73,17 @@ beforeEach(() => {
 });
 
 describe("StakeholderHoverCard", () => {
+  it("distinguishes a failed request from a portfolio with no roles", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("offline"));
+    renderHover();
+    fireEvent.mouseEnter(screen.getByText("Alice trigger"));
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(await screen.findByText(i18n.t("errors.generic"))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("stakeholders.hover.noRoles"))).not.toBeInTheDocument();
+  });
+
   it("opens the popover on hover and renders the role-grouped portfolio", async () => {
     vi.mocked(api.get).mockResolvedValue(PORTFOLIO);
     renderHover();

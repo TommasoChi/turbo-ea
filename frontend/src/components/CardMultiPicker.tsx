@@ -36,6 +36,7 @@ import {
   type FlatTreeRow,
 } from "@/lib/cardTree";
 import { readableTextColor } from "@/lib/color";
+import { compareStrings } from "@/lib/compareStrings";
 import { cardSearchRank, compareByRank } from "@/lib/searchRank";
 import type { Card } from "@/types";
 
@@ -240,7 +241,7 @@ export default function CardMultiPicker({
   );
 
   const facetList = useMemo(() => Array.from(facet), [facet]);
-  const facetKey = useMemo(() => [...facetList].sort().join(","), [facetList]);
+  const facetKey = useMemo(() => [...facetList].sort(compareStrings).join(","), [facetList]);
   const query = search.trim();
 
   /**

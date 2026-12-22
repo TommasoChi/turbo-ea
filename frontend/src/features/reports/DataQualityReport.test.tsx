@@ -171,6 +171,14 @@ function panelFetchPath(match?: string): string | undefined {
 // Tests
 // ---------------------------------------------------------------------------
 
+it("shows an error instead of loading forever when the report request fails", async () => {
+  vi.mocked(api.get).mockImplementation((path: string) =>
+    path === "/reports/data-quality" ? Promise.reject(new Error("offline")) : Promise.resolve({}),
+  );
+  renderReport();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+});
+
 describe("DataQualityReport drill-down", () => {
   it("does not fetch panel cards until something is clicked", async () => {
     renderReport();

@@ -58,7 +58,7 @@ export default function SurveysAdmin() {
     try {
       const payload = tpl.contribution.build();
       const created = await api.post<Survey>("/surveys", payload);
-      navigate(`/admin/surveys/${created.id}`);
+      await navigate(`/admin/surveys/${created.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));
     } finally {
@@ -79,7 +79,7 @@ export default function SurveysAdmin() {
   };
 
   useEffect(() => {
-    fetchSurveys();
+    void fetchSurveys();
   }, []);
 
   const filtered = tab === 0

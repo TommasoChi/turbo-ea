@@ -223,7 +223,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([fetchRoles(), fetchPermissionsSchema()]).finally(() => setLoading(false));
+    void Promise.all([fetchRoles(), fetchPermissionsSchema()]).finally(() => setLoading(false));
   }, [fetchRoles, fetchPermissionsSchema]);
 
   const previousType = useRef(typeKey);
@@ -349,7 +349,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     setExpandedRole(role.key);
     // The key is only re-writable while the role is unused; find out which.
     setEditUsage(null);
-    fetchUsage(role.key).then(setEditUsage);
+    void fetchUsage(role.key).then(setEditUsage);
   };
 
   const editFormValid =
@@ -457,7 +457,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
    */
   const promptDestructive = (action: "delete" | "archive", role: StakeholderRoleDefinitionFull) => {
     setConfirm({ action, role, usage: null });
-    fetchUsage(role.key).then((usage) =>
+    void fetchUsage(role.key).then((usage) =>
       setConfirm((prev) => (prev && prev.role.key === role.key ? { ...prev, usage } : prev)),
     );
   };

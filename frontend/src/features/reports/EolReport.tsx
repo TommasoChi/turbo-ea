@@ -36,6 +36,7 @@ import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import { api } from "@/api/client";
 import { paletteInk } from "@/lib/color";
 import { useReadableColor } from "@/hooks/useReadableColor";
+import { collatorFor } from "@/components/grid/displayColumns";
 import { toLocalDate } from "@/lib/dates";
 import { eolProductLabel } from "@/lib/eolCustom";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -116,7 +117,7 @@ const STATUS_CONFIG = {
 function parseDate(s: string | undefined | null): number | null {
   if (!s) return null;
   const d = new Date(s);
-  return isNaN(d.getTime()) ? null : d.getTime();
+  return Number.isNaN(d.getTime()) ? null : d.getTime();
 }
 
 /**
@@ -247,7 +248,7 @@ function KpiCard({
 export default function EolReport() {
   const theme = useTheme();
   const readable = useReadableColor();
-  const { t } = useTranslation(["reports", "common"]);
+  const { t, i18n } = useTranslation(["reports", "common"]);
   const { getType } = useMetamodel();
   const typeLabel = useTypeLabel();
   const saved = useSavedReport("eol");
@@ -310,10 +311,12 @@ export default function EolReport() {
 
   // The type filter offers the types the report actually holds — whichever
   // types track End of Life (each type's End of Life section toggle).
-  const reportTypes = useMemo(
-    () => Array.from(new Set((data?.items ?? []).map((i) => i.type))).sort(),
-    [data],
-  );
+  const reportTypes = useMemo(() => {
+    const keys = new Set((data?.items ?? []).map((i) => i.type));
+    const { compare } = collatorFor(i18n.language);
+    return Array.from(keys, key => ({ key, label: typeLabel(getType(key)) || key }))
+      .sort((a, b) => compare(a.label, b.label));
+  }, [data, getType, typeLabel, i18n.language]);
 
   // Filter items
   const filteredItems = useMemo(() => {
@@ -482,9 +485,9 @@ export default function EolReport() {
             sx={{ minWidth: 160 }}
           >
             <MenuItem value="">{t("eol.allTypes")}</MenuItem>
-            {reportTypes.map((key) => (
+            {reportTypes.map(({ key, label }) => (
               <MenuItem key={key} value={key}>
-                {typeLabel(getType(key)) || key}
+                {label}
               </MenuItem>
             ))}
           </TextField>

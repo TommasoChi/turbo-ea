@@ -49,7 +49,7 @@ export function useEnabledLocales() {
       setLocales(cached);
     } else {
       if (!fetchPromise) fetchPromise = doFetch();
-      fetchPromise.then(setLocales);
+      void fetchPromise.then(setLocales);
     }
     return () => {
       _listeners.delete(setLocales);
@@ -62,7 +62,7 @@ export function useEnabledLocales() {
     } else {
       cached = null;
       fetchPromise = doFetch();
-      fetchPromise.then(setLocales);
+      void fetchPromise.then(setLocales);
     }
   }, []);
 

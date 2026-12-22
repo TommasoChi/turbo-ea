@@ -517,7 +517,7 @@ function EditDialog({
             label={t("calculations.executionOrder")}
             type="number"
             value={form.execution_order ?? 0}
-            onChange={(e) => setForm({ ...form, execution_order: parseInt(e.target.value) || 0 })}
+            onChange={(e) => setForm({ ...form, execution_order: Number.parseInt(e.target.value) || 0 })}
             sx={{ maxWidth: 180 }}
           />
 
@@ -994,7 +994,7 @@ export default function CalculationsAdmin() {
   }, []);
 
   useEffect(() => {
-    fetchCalculations();
+    void fetchCalculations();
   }, [fetchCalculations]);
 
   const handleSave = async (data: Partial<Calculation>) => {

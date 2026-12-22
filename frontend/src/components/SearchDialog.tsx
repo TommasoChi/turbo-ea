@@ -107,13 +107,13 @@ export default function SearchDialog({ open, onClose }: Props) {
 
   const handleResultClick = (id: string) => {
     onClose();
-    navigate(`/cards/${id}`);
+    void navigate(`/cards/${id}`);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && search.trim()) {
       onClose();
-      navigate(`/inventory?search=${encodeURIComponent(search.trim())}`);
+      void navigate(`/inventory?search=${encodeURIComponent(search.trim())}`);
     }
     if (e.key === "Escape") {
       onClose();
@@ -271,7 +271,7 @@ export default function SearchDialog({ open, onClose }: Props) {
                 <Box
                   onClick={() => {
                     onClose();
-                    navigate(`/inventory?search=${encodeURIComponent(search.trim())}`);
+                    void navigate(`/inventory?search=${encodeURIComponent(search.trim())}`);
                   }}
                   sx={{
                     display: "flex",

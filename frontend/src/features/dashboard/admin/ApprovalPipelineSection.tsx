@@ -44,7 +44,7 @@ export default function ApprovalPipelineSection({ rows, loading }: Props) {
 
   const goTo = (type: string, status?: PipelineStatus) => {
     const qs = status ? `?type=${type}&approval_status=${status}` : `?type=${type}`;
-    navigate(`/inventory${qs}`);
+    void navigate(`/inventory${qs}`);
   };
 
   const labelFor = (status: PipelineStatus) => t(`status.${status.toLowerCase()}`);

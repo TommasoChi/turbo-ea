@@ -48,7 +48,7 @@ export function shouldReloadForVersion(
 
 /** Pure decision: allow a chunk-error reload unless one happened recently. */
 export function shouldReloadForChunkError(now: number, lastReloadAt: string | null): boolean {
-  const last = lastReloadAt === null ? NaN : Number(lastReloadAt);
+  const last = lastReloadAt === null ? Number.NaN : Number(lastReloadAt);
   return !(Number.isFinite(last) && now - last < CHUNK_RELOAD_MIN_INTERVAL_MS);
 }
 

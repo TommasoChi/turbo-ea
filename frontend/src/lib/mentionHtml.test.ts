@@ -156,6 +156,13 @@ describe("canonicalMentionHtml", () => {
 });
 
 describe("helpers", () => {
+  it("skips bare names and preserves quoted values and duplicate attributes", () => {
+    expect(parseSpanAttributes(' bare a-2="a=b" data-id="old" data-id="new" other="')).toEqual({
+      "a-2": "a=b",
+      "data-id": "new",
+    });
+  });
+
   it("parseSpanAttributes reads every quoted attribute", () => {
     expect(parseSpanAttributes(' data-type="mention" data-kind="card" data-id=""')).toEqual({
       "data-type": "mention",

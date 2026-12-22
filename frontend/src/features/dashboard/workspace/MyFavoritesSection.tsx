@@ -53,7 +53,7 @@ export default function MyFavoritesSection() {
   };
 
   useEffect(() => {
-    load();
+    void load();
   }, []);
 
   const removeFavorite = async (card: CardType) => {
@@ -132,7 +132,7 @@ export default function MyFavoritesSection() {
                   aria-label={t("cards:actions.removeFromFavorites")}
                   onClick={(e) => {
                     e.stopPropagation();
-                    removeFavorite(card);
+                    void removeFavorite(card);
                   }}
                 >
                   <MaterialSymbol icon="cards_star" size={18} color={FAVORITE_COLOR} />

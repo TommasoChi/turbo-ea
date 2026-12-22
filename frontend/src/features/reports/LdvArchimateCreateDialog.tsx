@@ -364,7 +364,7 @@ function LoadedReview({
                   <Button
                     onClick={() => {
                       onClose();
-                      navigate("/admin/metamodel?tab=architectureStudio");
+                      void navigate("/admin/metamodel?tab=architectureStudio");
                     }}
                   >
                     {t("dependency.nativeCreate.cardMapping")}

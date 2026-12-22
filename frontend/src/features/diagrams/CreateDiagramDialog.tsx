@@ -69,7 +69,7 @@ export default function CreateDiagramDialog({
   const [notation, setNotation] = useState<DiagramNotation>("standard");
   const [choice, setKind] = useState<"drawio" | "archimate">("drawio");
   const kind = canChoose ? choice : defaultKind;
-  const [archimateError, setArchimateError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const generation = useRef({ open, kind, archimateTab, identityKey, canCreateArchimate });
   useEffect(() => {
     generation.current = { open, kind, archimateTab, identityKey, canCreateArchimate };
@@ -89,7 +89,7 @@ export default function CreateDiagramDialog({
       setCardIds(initialCardIds ?? []);
       setNotation("standard");
       setKind("drawio");
-      setArchimateError(null);
+      setCreateError(null);
     }
   }, [open, initialCardIds]);
 
@@ -123,6 +123,7 @@ export default function CreateDiagramDialog({
   };
 
   const submit = (body: DiagramCreateBody, suggestedCardTypes: string[] = []) => {
+    setCreateError(null);
     submittingRef.current = true;
     const request = generation.current;
     setSubmitting(true);
@@ -134,13 +135,13 @@ export default function CreateDiagramDialog({
         onCreated?.(created.id);
         onClose();
         if (!navigateOnCreate) return;
-        if (native) navigate(`/admin/architectureStudio/${created.id}`, { state });
-        else navigate(`/diagrams/${created.id}/edit`);
+        if (native) void navigate(`/admin/architectureStudio/${created.id}`, { state });
+        else void navigate(`/diagrams/${created.id}/edit`);
       })
       .catch((error: unknown) => {
         if (request !== generation.current) return;
-        if (!native) throw error;
-        setArchimateError(versionError(error, t) ?? (error instanceof Error ? error.message : t("common:errors.generic")));
+        const message = error instanceof Error ? error.message : t("common:errors.generic");
+        setCreateError(native ? versionError(error, t) ?? message : message);
       })
       .finally(() => {
         if (request !== generation.current) return;
@@ -168,10 +169,9 @@ export default function CreateDiagramDialog({
   ) => {
     if (!open || kind !== "archimate" || !canCreateArchimate || submittingRef.current) return;
     if (startingXml === null) {
-      setArchimateError(t("archimatePicker.exampleLoadFailed"));
+      setCreateError(t("archimatePicker.exampleLoadFailed"));
       return;
     }
-    setArchimateError(null);
     return submit({
       name: name.trim() || viewpointName,
       description: description.trim() || undefined,
@@ -197,7 +197,7 @@ export default function CreateDiagramDialog({
           sx={{ mt: 1, mb: 2 }}
           autoFocus
           onKeyDown={(e) => {
-            if (e.key === "Enter" && name.trim() && kind === "drawio") handleCreate();
+            if (e.key === "Enter" && name.trim() && kind === "drawio") void handleCreate();
           }}
         />
         {canChoose && (
@@ -211,7 +211,7 @@ export default function CreateDiagramDialog({
                 generation.current = { ...generation.current };
                 submittingRef.current = false;
                 setSubmitting(false);
-                setArchimateError(null);
+                setCreateError(null);
                 setKind(v);
               }
             }}
@@ -222,6 +222,7 @@ export default function CreateDiagramDialog({
           </ToggleButtonGroup>
         )}
 
+        {createError && <Alert severity="error" sx={{ mb: 2 }}>{createError}</Alert>}
         {kind === "drawio" ? (
           <>
             <TextField
@@ -277,11 +278,6 @@ export default function CreateDiagramDialog({
           </>
         ) : (
           <>
-            {archimateError && (
-              <Alert severity="error" sx={{ mb: 2 }}>
-                {archimateError}
-              </Alert>
-            )}
             <ArchimateVersionSelect value="3.2" mode="create" busy={submitting} onChange={() => {}} />
             {open && canCreateArchimate && (
               <ArchimateViewpointPicker

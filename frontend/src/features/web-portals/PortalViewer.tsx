@@ -379,7 +379,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
     setError("");
     setLocked(false);
     setSigningIn(false);
-    (async () => {
+    void (async () => {
       try {
         // The gate endpoint is always public: it tells us the access mode and,
         // for SSO, the config needed to start the IdP redirect.
@@ -570,7 +570,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
   useEffect(() => {
     // A board portal renders its own data; issuing the card query would be a
     // wasted round-trip on every load.
-    if (portal && (portal.view || "cards") === "cards") loadCards();
+    if (portal && (portal.view || "cards") === "cards") void loadCards();
   }, [portal, loadCards]);
 
   const handleSearchChange = (value: string) => {

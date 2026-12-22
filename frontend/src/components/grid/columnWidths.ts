@@ -57,7 +57,7 @@ export function sanitizeWidths(raw: unknown): ColumnWidths | undefined {
  * column never has a default to match.
  */
 function renderedOwnWidth(col: ColDef): number {
-  let width = col.width ?? NaN;
+  let width = col.width ?? Number.NaN;
   if (col.maxWidth != null) width = Math.min(width, col.maxWidth);
   if (col.minWidth != null) width = Math.max(width, col.minWidth);
   return width;

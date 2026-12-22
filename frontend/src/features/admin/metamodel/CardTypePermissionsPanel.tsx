@@ -126,7 +126,7 @@ export default function CardTypePermissionsPanel({
   useEffect(() => {
     setSaveError(null);
     setSaved(false);
-    fetchMatrix();
+    void fetchMatrix();
   }, [fetchMatrix]);
 
   const original = useMemo(() => (matrix ? toDraft(matrix) : {}), [matrix]);

@@ -163,6 +163,11 @@ describe("englishSource", () => {
     expect(englishSource("items_several", english)).toBeUndefined();
   });
 
+  it("matches the plural suffix only on the final line of a key", () => {
+    expect(englishSource("prefix\nitems_few", english)).toBe("{{count}} items");
+    expect(englishSource("items_few\nextra", english)).toBeUndefined();
+  });
+
   it("takes a plural category only as the key's last part", () => {
     // `items_oneself` is not a plural of `items`.
     expect(englishSource("items_oneself", english)).toBeUndefined();

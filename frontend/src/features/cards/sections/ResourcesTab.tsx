@@ -778,7 +778,7 @@ function ResourcesTab({
                           // The row itself navigates to the diagram; the
                           // unlink click must not ride along with it (#1166).
                           e.stopPropagation();
-                          handleUnlinkDiagram(d.id);
+                          void handleUnlinkDiagram(d.id);
                         }}
                       >
                         <MaterialSymbol icon="link_off" size={18} />
@@ -790,8 +790,8 @@ function ResourcesTab({
                   cursor: !isArchimate(d) || canOpenArchimate ? "pointer" : "default",
                 }}
                 onClick={() => {
-                  if (!isArchimate(d)) navigate(`/diagrams/${d.id}`);
-                  else if (canOpenArchimate) navigate(`/admin/architectureStudio/${d.id}`);
+                  if (!isArchimate(d)) void navigate(`/diagrams/${d.id}`);
+                  else if (canOpenArchimate) void navigate(`/admin/architectureStudio/${d.id}`);
                 }}
               >
                 {d.thumbnail && (

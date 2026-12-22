@@ -65,7 +65,7 @@ export function useFiscalYearStart() {
   useEffect(() => {
     _listeners.add(setMonth);
     if (_cache === null) {
-      _fetchOnce().finally(() => setLoading(false));
+      void _fetchOnce().finally(() => setLoading(false));
     }
     return () => {
       _listeners.delete(setMonth);

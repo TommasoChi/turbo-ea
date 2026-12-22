@@ -4,9 +4,12 @@ zero-fill."""
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.card_read_scope import CardReadScope
 from app.services.dashboard_calendar import (
     CALENDAR_DAYS,
     CALENDAR_DIMENSION,
@@ -18,6 +21,7 @@ from app.services.dashboard_calendar import (
     calendar_rows,
     card_change_condition,
     is_card_change,
+    run_calendar,
     window_bounds,
 )
 from app.services.dashboard_query import DashboardQuery
@@ -62,6 +66,28 @@ def test_calendar_days_end_today_oldest_first():
     assert len(days) == 92
     assert days[0] == "2026-09-08"
     assert days[-1] == "2026-12-08"
+
+
+def test_calendar_days_include_a_full_leap_year():
+    days = calendar_days(date(2024, 12, 31), 366)
+    assert len(days) == 366
+    assert days[0] == "2024-01-01"
+    assert days[-1] == "2024-12-31"
+
+
+@pytest.mark.parametrize("days", [-1, 0, 367])
+def test_calendar_days_reject_invalid_lengths(days):
+    with pytest.raises(ValueError):
+        calendar_days(date(2024, 12, 31), days)
+
+
+async def test_run_calendar_rejects_an_oversized_window_before_date_arithmetic_or_queries():
+    db = AsyncMock(spec=AsyncSession)
+    with pytest.raises(ValueError):
+        await run_calendar(
+            db, CardReadScope.everything(), hidden_types=frozenset(), days=367, today=date.min
+        )
+    db.execute.assert_not_called()
 
 
 def test_window_bounds_cover_whole_utc_days():

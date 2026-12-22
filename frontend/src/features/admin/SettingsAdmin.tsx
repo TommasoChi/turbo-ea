@@ -565,7 +565,7 @@ function GeneralTab() {
     try {
       await api.patch("/settings/bpm-enabled", { enabled });
       setBpmEnabled(enabled);
-      invalidateMetamodel();
+      await invalidateMetamodel();
       setSnack(enabled ? t("settings.bpm.enabledSuccess") : t("settings.bpm.disabledSuccess"));
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));

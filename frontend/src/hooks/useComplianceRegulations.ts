@@ -64,7 +64,7 @@ export function useComplianceRegulations() {
     };
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setRegulations(_cached);
       setLoaded(true);

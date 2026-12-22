@@ -49,7 +49,7 @@ export function useCurrency() {
   useEffect(() => {
     _listeners.add(setCurrency);
     if (!_cache) {
-      _fetchOnce().finally(() => setLoading(false));
+      void _fetchOnce().finally(() => setLoading(false));
     }
     return () => {
       _listeners.delete(setCurrency);

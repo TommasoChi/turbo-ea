@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Stakeholder changes from account deletion and migration update the affected cards and notify subscribers after the database commit.
 - Saving card layout, scoring or approval settings detects conflicting changes made by another administrator.
 
+## [2.250.1] - 2026-12-22
+
+### Fixed
+
+- Automations now report a validation error when a trigger type is a list or object instead of text.
+
 ## [2.250.0] - 2026-12-22
 
 ### Added

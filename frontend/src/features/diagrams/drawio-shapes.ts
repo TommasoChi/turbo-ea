@@ -37,9 +37,9 @@ function escapeXml(value: string): string {
  *  is: parsing it would write `#NaNNaNNaN` into the style. */
 function darken(hex: string, factor = 0.25): string {
   if (!isHexColor(hex)) return hex;
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
   const d = (v: number) =>
     Math.round(v * (1 - factor))
       .toString(16)

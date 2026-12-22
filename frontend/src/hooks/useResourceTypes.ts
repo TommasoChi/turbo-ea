@@ -66,7 +66,7 @@ export function useResourceTypes() {
     };
     _listeners.push(listener);
     if (_cached === null) {
-      _fetch();
+      void _fetch();
     } else {
       setResourceTypes(_cached);
       setLoaded(true);

@@ -69,7 +69,7 @@ export default function SetPasswordPage({ onSetPassword }: Props) {
     setLoading(true);
     try {
       await onSetPassword(token, password);
-      navigate("/", { replace: true });
+      void navigate("/", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : t("setPassword.failedToSet"));
     } finally {

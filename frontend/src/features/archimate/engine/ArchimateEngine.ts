@@ -16,6 +16,7 @@ import type { Point } from "diagram-js/lib/util/Types";
 import { getMid } from "diagram-js/lib/layout/LayoutUtil";
 import type CroppingConnectionDocking from "diagram-js/lib/layout/CroppingConnectionDocking";
 import { innerSVG } from "tiny-svg";
+import { compareStrings } from "@/lib/compareStrings";
 import type { ConnectorRouting } from "@/lib/connectorRouting";
 import { bindBendpointContextMenu } from "@/lib/diagramBendpointContextMenu";
 import type { EnterpriseObject } from "@/types";
@@ -202,7 +203,7 @@ export class ArchimateEngine {
     model.propertyDefinitions = model.propertyDefinitions.filter(({ id }) => id !== ROUTING_DEFINITION);
     if (ids.size) {
       model.propertyDefinitions.push({ id: ROUTING_DEFINITION, name: "turboea:orthogonalConnections", type: "string" });
-      model.properties.push({ ref: ROUTING_DEFINITION, value: JSON.stringify([...ids].sort()) });
+      model.properties.push({ ref: ROUTING_DEFINITION, value: JSON.stringify([...ids].sort(compareStrings)) });
     }
     return structuredClone(model);
   }

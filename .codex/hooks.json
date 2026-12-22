@@ -106,8 +106,8 @@
           {
             "type": "command",
             "command": "node scripts/quality/post-edit.cjs",
-            "timeout": 15,
-            "statusMessage": "Ruff e Biome: controllo dopo la modifica"
+            "timeout": 90,
+            "statusMessage": "Ruff, Mypy e Biome: controllo dopo la modifica"
           }
         ]
       }

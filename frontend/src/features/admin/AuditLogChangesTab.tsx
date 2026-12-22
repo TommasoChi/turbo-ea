@@ -298,7 +298,7 @@ export default function AuditLogChangesTab() {
   );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   // ── Client-side filtering for the multi-value / search-y filters ──────
@@ -710,7 +710,7 @@ export default function AuditLogChangesTab() {
         onRolledBack={() => {
           // Reload so the new rollback batch appears and the
           // original's conflict state updates.
-          load();
+          void load();
           // Keep the drawer open — admin can inspect the resulting events.
         }}
       />

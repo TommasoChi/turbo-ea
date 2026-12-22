@@ -213,7 +213,7 @@ export default function CardDetail() {
   // cleanup runs: that cleanup steps back over its history sentinel while the
   // URL is still this card's, which would race the push.
   useLayoutEffect(() => {
-    if (deleted) navigate("/inventory");
+    if (deleted) void navigate("/inventory");
   }, [deleted, navigate]);
 
   // Inline subtype editing
@@ -360,7 +360,7 @@ export default function CardDetail() {
       setInitialTab(0);
     }
     if (urlSubTab) {
-      setInitialSubTab(parseInt(urlSubTab, 10) || 0);
+      setInitialSubTab(Number.parseInt(urlSubTab, 10) || 0);
     } else {
       setInitialSubTab(undefined);
     }
@@ -534,7 +534,7 @@ export default function CardDetail() {
   const titleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      saveName();
+      void saveName();
     } else if (e.key === "Escape") {
       e.preventDefault();
       cancelEditName();
@@ -605,7 +605,7 @@ export default function CardDetail() {
       const refreshed = await ownWrite(() => api.get<Card>(`/cards/${card.id}`));
       setCard(refreshed);
     } catch {
-      navigate("/inventory");
+      void navigate("/inventory");
     }
   };
 
@@ -1022,7 +1022,7 @@ export default function CardDetail() {
               <MenuItem
                 onClick={() => {
                   setActionsMenuAnchor(null);
-                  toggleFavorite();
+                  void toggleFavorite();
                 }}
                 disabled={favoriteSaving}
               >
@@ -1043,7 +1043,7 @@ export default function CardDetail() {
                 <MenuItem
                   onClick={() => {
                     setActionsMenuAnchor(null);
-                    toggleObserve();
+                    void toggleObserve();
                   }}
                   disabled={observeSaving}
                 >

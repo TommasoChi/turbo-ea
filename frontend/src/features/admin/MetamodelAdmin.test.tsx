@@ -517,6 +517,16 @@ describe("MetamodelAdmin", () => {
     expect(vi.mocked(api.get)).toHaveBeenCalledWith("/metamodel/license-metrics");
   });
 
+  it("reports a rejected visibility change and leaves the type visible", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.patch).mockRejectedValueOnce(new Error("denied"));
+    renderMetamodel();
+    const [hide] = await screen.findAllByRole("button", { name: "Hidden" });
+    await user.click(hide);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to update visibility");
+    expect(hide).toBeInTheDocument();
+  });
+
   it("shows Show hidden types toggle", async () => {
     renderMetamodel();
     expect(screen.getByText("Show hidden types")).toBeInTheDocument();

@@ -247,6 +247,15 @@ describe("EolReport timeline", () => {
 });
 
 describe("EolReport filters", () => {
+  it("orders the type filter by visible labels", async () => {
+    withMetamodel([{ ...TYPES[0], label: "Équipement" }, { ...TYPES[1], label: "Software" }]);
+    renderReport();
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: /^type$/i }));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getAllByRole("option").slice(1).map(o => o.textContent))
+      .toEqual(["Équipement", "Software"]);
+  });
+
   it("narrows by status, type and source, and says when nothing is left", async () => {
     renderReport();
     await loaded();

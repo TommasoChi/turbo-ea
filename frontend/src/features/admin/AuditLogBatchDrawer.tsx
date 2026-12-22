@@ -155,7 +155,7 @@ function RollbackDialog({
     setCommittedResult(null);
     setForce(false);
     setLoadingPlan(true);
-    (async () => {
+    void (async () => {
       try {
         const p = await api.post<RollbackPlan>(
           `/mutation-batches/${batch.id}/rollback`,

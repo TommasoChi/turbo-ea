@@ -84,7 +84,7 @@ export default function ComplianceTab({ cardId }: Props) {
   }, [cardId, includeResolved]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const onUpdated = useCallback(
@@ -366,8 +366,8 @@ export default function ComplianceTab({ cardId }: Props) {
         onClose={() => setDialogSeed(null)}
         onCreated={(risk) => {
           setDialogSeed(null);
-          load();
-          navigate(`/grc/risks/${risk.id}`);
+          void load();
+          void navigate(`/grc/risks/${risk.id}`);
         }}
       />
     </Paper>

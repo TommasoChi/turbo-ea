@@ -182,6 +182,14 @@ describe("RelationsMappingTabContent", () => {
     });
   });
 
+  it("ends loading and reports a failed mapping read", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("offline"));
+    render(<RelationsMappingTabContent types={TYPES} />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
   it("fetches enterprise objects (including hidden) and relation types", async () => {
     render(<RelationsMappingTabContent types={TYPES} />);
     await screen.findByText("Business Actor");

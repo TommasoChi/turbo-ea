@@ -126,7 +126,7 @@ function BpmDashboardContent() {
 
   const drillDown = (attr: string) => (p: EChartClickParams) => {
     const key = clickedKey(p);
-    if (key) navigate(`/inventory?type=BusinessProcess&attr_${attr}=${encodeURIComponent(key)}`);
+    if (key) void navigate(`/inventory?type=BusinessProcess&attr_${attr}=${encodeURIComponent(key)}`);
   };
 
   return (

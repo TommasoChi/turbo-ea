@@ -11,7 +11,7 @@ export const HEADER_HEIGHT = 22;
 export const GROUPING_DASH = "6 4";
 export const SHAPE_IS_THE_SYMBOL = new Set(["circle", "cloud", "wave"]);
 
-const channelsOf = (hex: string) => ({ r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) });
+const channelsOf = (hex: string) => ({ r: Number.parseInt(hex.slice(1, 3), 16), g: Number.parseInt(hex.slice(3, 5), 16), b: Number.parseInt(hex.slice(5, 7), 16) });
 const tupleColor = (value: AppearanceRgb | undefined) => value && ({ r: value[0], g: value[1], b: value[2] });
 
 export function nativeFormatDefaults(type: string, registryColor?: string) {

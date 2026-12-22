@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import Alert from "@mui/material/Alert";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -7,33 +7,18 @@ import CardContent from "@mui/material/CardContent";
 import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import LinkifiedText from "@/components/LinkifiedText";
-import { api } from "@/api/client";
+import { useApiQuery } from "@/hooks/useApiQuery";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import type { EAPrinciple } from "@/types";
 
 export default function PrinciplesPanel() {
   const { t } = useTranslation("grc");
   const theme = useTheme();
-  const [loading, setLoading] = useState(true);
-  const [principles, setPrinciples] = useState<EAPrinciple[]>([]);
+  const { data: principles = [], loading, error } = useApiQuery<EAPrinciple[]>("/metamodel/principles", {
+    select: (data) => data.filter((p) => p.is_active).sort((a, b) => a.sort_order - b.sort_order),
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await api.get<EAPrinciple[]>("/metamodel/principles");
-        if (!cancelled) {
-          setPrinciples(data.filter((p) => p.is_active).sort((a, b) => a.sort_order - b.sort_order));
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+  if (error) return <Alert severity="error">{t("common:errors.generic")}</Alert>;
   if (loading) {
     return (
       <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>

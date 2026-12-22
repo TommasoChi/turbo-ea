@@ -424,7 +424,7 @@ export default function PpmTaskDialog({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
-                      handleAddComment();
+                      void handleAddComment();
                     }
                   }}
                 />

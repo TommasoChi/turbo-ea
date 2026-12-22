@@ -67,13 +67,13 @@ export default function ProcessAssessmentPanel({ processId }: Props) {
     }
   }, [processId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const handleSubmit = async () => {
     try {
       await api.post(`/bpm/processes/${processId}/assessments`, form);
       setDialogOpen(false);
-      load();
+      void load();
     } catch (err) {
       console.error("Failed to create assessment:", err);
     }
@@ -82,7 +82,7 @@ export default function ProcessAssessmentPanel({ processId }: Props) {
   const handleDelete = async (id: string) => {
     if (!confirm(t("assessment.confirmDelete"))) return;
     await api.delete(`/bpm/processes/${processId}/assessments/${id}`);
-    load();
+    void load();
   };
 
   // The dimensions with their names in the reader's language: the legend,

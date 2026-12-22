@@ -95,7 +95,7 @@ export default function AdrsTab({
   }, [cardId]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const openLink = () => {
@@ -108,7 +108,7 @@ export default function AdrsTab({
     setLinking(true);
     try {
       await api.post(`/adr/${pendingLink.id}/cards`, { card_id: cardId });
-      load();
+      void load();
       setPendingLink(null);
       setLinkOpen(false);
     } catch {
@@ -123,7 +123,7 @@ export default function AdrsTab({
     if (!confirm(t("cards:adrs.confirmUnlink"))) return;
     try {
       await api.delete(`/adr/${adrId}/cards/${cardId}`);
-      load();
+      void load();
     } catch {
       setError(t("cards:resources.error.unlinkFailed"));
     }
@@ -237,7 +237,7 @@ export default function AdrsTab({
                         size="small"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleUnlink(adr.id);
+                          void handleUnlink(adr.id);
                         }}
                       >
                         <MaterialSymbol icon="link_off" size={18} />

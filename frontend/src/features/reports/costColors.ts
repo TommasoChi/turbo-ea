@@ -7,7 +7,7 @@ export const OTHER_GROUP = "__other__";
 
 const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const toRgb = (hex: string) => {
-  const n = parseInt(hex.replace("#", ""), 16);
+  const n = Number.parseInt(hex.replace("#", ""), 16);
   return [n >> 16, (n >> 8) & 255, n & 255];
 };
 

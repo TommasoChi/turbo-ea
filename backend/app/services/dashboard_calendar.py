@@ -43,7 +43,8 @@ from app.services.card_read_scope import CardReadScope, event_read_filters
 from app.services.dashboard_query import DashboardQuery, DashboardQueryError
 
 DEFAULT_CALENDAR_DAYS = 92
-CALENDAR_DAYS = (7, 366)
+MAX_CALENDAR_DAYS = 366
+CALENDAR_DAYS = (7, MAX_CALENDAR_DAYS)
 CALENDAR_DIMENSION = "date"
 # The one query field a calendar widget may hold.
 CALENDAR_QUERY_FIELDS: frozenset[str] = frozenset({"card_type"})
@@ -95,6 +96,8 @@ def calendar_query_problem(query: DashboardQuery) -> str | None:
 def calendar_days(today: date, days: int) -> list[str]:
     """The ``days`` UTC days ending with ``today``, as ``YYYY-MM-DD``, oldest
     first."""
+    if days < 1 or days > MAX_CALENDAR_DAYS:
+        raise ValueError(f"days must be between 1 and {MAX_CALENDAR_DAYS}")
     first = today - timedelta(days=days - 1)
     return [(first + timedelta(days=i)).isoformat() for i in range(days)]
 
@@ -137,6 +140,7 @@ async def run_calendar(
     on the event's UTC day counting distinct cards, and one distinct count over
     the whole window."""
     day = today or datetime.now(UTC).date()
+    day_keys = calendar_days(day, days)
     start, end = window_bounds(day, days)
     filters = [
         Event.created_at >= start,
@@ -175,7 +179,7 @@ async def run_calendar(
     return {
         "dimension": CALENDAR_DIMENSION,
         "dimension_2": None,
-        "rows": calendar_rows(counts, calendar_days(day, days)),
+        "rows": calendar_rows(counts, day_keys),
         "total": total,
         "days": days,
     }

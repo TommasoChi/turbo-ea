@@ -25,12 +25,9 @@ import { useTypeDescription, useTypeLabel } from "@/hooks/useResolveLabel";
 import { useAuth } from "@/hooks/useAuth";
 import { focusFirstControl, useEditRequest, type EditRequest } from "@/hooks/useEditRequest";
 import { api } from "@/api/client";
+import { looksLikeEmail } from "@/lib/linkText";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import type { Card, DataQualityRequiredRole, StakeholderRef, StakeholderRoleDef, User, InheritedStakeholderRole, StakeholderCandidate } from "@/types";
-
-// Loose email check — server-side EmailStr is authoritative; this just decides
-// whether to surface the "Invite this email" sentinel in the dropdown.
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type UserOption = { kind: "user"; user: User };
 type InviteOption = { kind: "invite"; email: string };
@@ -187,7 +184,7 @@ function StakeholdersTab({
   };
 
   const handleInviteAndAdd = async () => {
-    if (!addRole || !EMAIL_RE.test(inviteEmail) || !inviteDisplayName.trim()) return;
+    if (!addRole || !looksLikeEmail(inviteEmail) || !inviteDisplayName.trim()) return;
     setInviteSubmitting(true);
     setInviteFeedback(null);
     try {
@@ -549,7 +546,7 @@ function StakeholdersTab({
                     canInvite &&
                     !opts.some((o) => o.kind === "user" && o.user.email?.toLowerCase() === q)
                   ) {
-                    const prefill = EMAIL_RE.test(q) ? q : "";
+                    const prefill = looksLikeEmail(q) ? q : "";
                     return [...matches, { kind: "invite", email: prefill } as InviteOption];
                   }
                   return matches;
@@ -664,7 +661,7 @@ function StakeholdersTab({
                     inviteSubmitting ||
                     !addRole ||
                     !inviteDisplayName.trim() ||
-                    !EMAIL_RE.test(inviteEmail)
+                    !looksLikeEmail(inviteEmail)
                   }
                 >
                   {t("stakeholders.inviteAndAdd")}
