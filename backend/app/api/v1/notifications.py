@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, Select, Text, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -38,6 +38,12 @@ def _notif_to_dict(n: Notification) -> dict:
     }
 
 
+def _summary_names_unreadable_card(readable_ids: Select) -> ColumnElement[bool]:
+    """An automation summary has no ``card_id``: it names the cards in ``data.card_ids``."""
+    listed = func.jsonb_array_elements_text(Notification.data["card_ids"]).table_valued("value")
+    return exists(select(listed.c.value).where(listed.c.value.not_in(readable_ids)))
+
+
 async def _readable_notifications(db: AsyncSession, user: User) -> tuple:
     """Keep notifications about a card hidden from the user out of the bell.
 
@@ -45,9 +51,18 @@ async def _readable_notifications(db: AsyncSession, user: User) -> tuple:
     """
     read_scope = await CardReadScope.load(db, user)
     clause = read_scope.clause(Card, mode="module")
+    # A deleted card is unreadable too, so a summary is checked for unrestricted readers as well.
+    readable_ids = select(cast(Card.id, Text))
+    if clause is not None:
+        readable_ids = readable_ids.where(clause)
+    summaries = or_(
+        Notification.type != "automation_notice",
+        ~_summary_names_unreadable_card(readable_ids),
+    )
     if clause is None:
-        return ()
+        return (summaries,)
     return (
+        summaries,
         or_(
             Notification.card_id.is_(None),
             Notification.card_id.in_(select(Card.id).where(clause)),

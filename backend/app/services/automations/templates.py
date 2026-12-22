@@ -64,15 +64,13 @@ def _rule(
     trigger: dict[str, Any],
     members: list[dict[str, Any]],
     actions: list[dict[str, Any]],
-    *,
-    reconcile: bool = True,
 ) -> dict[str, Any]:
     return {
         "subject_type": subject_type,
         "trigger": trigger,
         "conditions": {"mode": "all", "members": members},
         "actions": actions,
-        "options": {"once_per_subject": True, "reconcile": reconcile},
+        "options": {"once_per_subject": True, "reconcile": True},
     }
 
 

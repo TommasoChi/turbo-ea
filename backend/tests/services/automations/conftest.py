@@ -56,6 +56,19 @@ def rules_env(monkeypatch, db):
 
 
 @pytest.fixture
+def bell(rules_env, monkeypatch) -> list[dict]:
+    """The rows handed to notification delivery, in order."""
+    sent: list[dict] = []
+
+    async def fake(recipients, **kwargs):
+        sent.extend(recipients)
+        return len(recipients)
+
+    monkeypatch.setattr(notification_service, "deliver_notification_batch", fake)
+    return sent
+
+
+@pytest.fixture
 async def world(db, rules_env):
     """Application (hierarchical, with fields and a subtype), IT Component, Organization."""
     await create_role(db, key="admin", label="Admin")

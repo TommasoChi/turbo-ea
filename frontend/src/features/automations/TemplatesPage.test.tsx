@@ -131,9 +131,6 @@ describe("TemplatesPage", () => {
   });
 
   it("says why a refused template was not used", async () => {
-    mockApi.reset();
-    mockApi.on("get", "/automations/templates", TEMPLATES);
-    mockApi.on("get", /^\/automations\/vocabulary/, vocabularyFixture);
     mockApi.fail("post", "/automations/templates/phase-out-entered/use", 422, {
       problems: [{ code: "actions_required", path: "actions", params: {} }],
     });
@@ -159,13 +156,10 @@ describe("TemplatesPage", () => {
   });
 
   it("says the templates could not be loaded and tries again", async () => {
-    mockApi.reset();
     mockApi.fail("get", "/automations/templates", 500);
     const { user } = renderPage("automations.manage");
     expect(await screen.findByText("The templates could not be loaded.")).toBeInTheDocument();
-    mockApi.reset();
     mockApi.on("get", "/automations/templates", TEMPLATES);
-    mockApi.on("get", /^\/automations\/vocabulary/, vocabularyFixture);
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await phaseOut()).toBeInTheDocument();
   });

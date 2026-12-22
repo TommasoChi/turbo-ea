@@ -18,7 +18,7 @@ from app.models.mutation_batch import MutationBatch
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
-from app.services import notification_service, rollback_service
+from app.services import rollback_service
 from app.services.automations import actions, batching, engine, gateway, subjects
 from app.services.automations import repository as repo
 from app.services.automations.settings import AutomationSettings
@@ -1282,18 +1282,6 @@ async def test_a_related_card_the_caller_can_read_or_no_person_reads_is_reported
 
 
 # ── notify ──────────────────────────────────────────────────────────────
-
-
-@pytest.fixture
-def bell(world, monkeypatch) -> list[dict]:
-    sent: list[dict] = []
-
-    async def fake(recipients, **kwargs):
-        sent.extend(recipients)
-        return len(recipients)
-
-    monkeypatch.setattr(notification_service, "deliver_notification_batch", fake)
-    return sent
 
 
 def _tell(*recipients) -> dict:

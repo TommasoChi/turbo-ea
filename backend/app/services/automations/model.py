@@ -34,6 +34,7 @@ stakeholder roles) is handed in as a plain :class:`Metamodel` snapshot.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -604,11 +605,21 @@ def _role_unknown(role: Any, subject_type: str, mm: Metamodel, where: str) -> li
     return [_p("role_unknown", where, role=role, subject_type=subject_type)]
 
 
+def canonical_user_id(value: Any) -> str | None:
+    """One spelling per user id, so one person is told once; ``None`` when it is no id."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return None
+
+
 def _validate_person_ref(ref: Any, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
     if not isinstance(ref, dict) or ref.get("kind") not in PERSON_REFS:
         return [_p("person_ref_invalid", where, allowed=list(PERSON_REFS))]
     kind = ref["kind"]
-    if kind == "user" and not ref.get("user_id"):
+    if kind == "user" and not canonical_user_id(ref.get("user_id")):
         return [_p("person_ref_user_required", f"{where}.user_id")]
     if kind in ("role_holder", "parent_role_holder"):
         return _role_unknown(ref.get("role"), subject_type, mm, f"{where}.role")

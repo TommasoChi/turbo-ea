@@ -47,6 +47,8 @@ _BOUNDS = {
 
 
 def _clamped(name: str, value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a whole number")
     try:
         number = int(value)
     except (TypeError, ValueError) as e:
@@ -55,18 +57,19 @@ def _clamped(name: str, value: Any) -> int:
     return max(low, min(high, number))
 
 
+def _number(stored: Mapping[str, Any], name: str, default: int) -> int:
+    raw = stored.get(_key(name))
+    return default if raw is None else _clamped(name, raw)
+
+
 def _build(stored: Mapping[str, Any]) -> AutomationSettings:
     fallback = stored.get(_key("fallback_user_id"))
-    raw_max = stored.get(_key("max_cards_per_scan"))
-    raw_window = stored.get(_key("notify_window_minutes"))
     return AutomationSettings(
         fallback_user_id=str(fallback) if fallback else None,
-        max_cards_per_scan=_clamped("max_cards_per_scan", raw_max)
-        if raw_max is not None
-        else DEFAULT_MAX_CARDS_PER_SCAN,
-        notify_window_minutes=_clamped("notify_window_minutes", raw_window)
-        if raw_window is not None
-        else DEFAULT_NOTIFY_WINDOW_MINUTES,
+        max_cards_per_scan=_number(stored, "max_cards_per_scan", DEFAULT_MAX_CARDS_PER_SCAN),
+        notify_window_minutes=_number(
+            stored, "notify_window_minutes", DEFAULT_NOTIFY_WINDOW_MINUTES
+        ),
     )
 
 

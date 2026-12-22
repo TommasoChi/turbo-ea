@@ -5335,7 +5335,6 @@ export interface AutomationRule extends AutomationRuleDraft {
   updated_at: string;
 }
 
-/** One row of the run log. `state` and `trigger_kind` are codes; `error` is the code of the action that failed. */
 /** `GET /automations/templates`: a ready-made rule; `texts` maps `actions.<i>.<param>` to its English text. */
 export interface AutomationTemplate {
   key: string;
@@ -5357,6 +5356,7 @@ export interface AutomationCardRuns {
   last_started_at: string | null;
 }
 
+/** One row of the run log. `state` and `trigger_kind` are codes; `error` is the code of the action that failed. */
 export interface AutomationRun {
   id: string;
   rule_id: string;

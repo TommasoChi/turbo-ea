@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.services.automations import settings as automation_settings
 
@@ -28,7 +29,27 @@ class ProblemsDetail(BaseModel):
     detail: ProblemsBody
 
 
-class RuleIn(BaseModel):
+#: PostgreSQL stores no NUL, and neither it nor the response can encode an unpaired surrogate.
+_UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")
+
+
+class _StorableText(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def storable_text(cls, data: Any) -> Any:
+        pending = [data]
+        while pending:
+            value = pending.pop()
+            if isinstance(value, str) and _UNSTORABLE.search(value):
+                raise ValueError("Text holds a NUL character or an unpaired surrogate")
+            if isinstance(value, dict):
+                pending += [*value.keys(), *value.values()]
+            elif isinstance(value, list):
+                pending += value
+        return data
+
+
+class RuleIn(_StorableText):
     # The rule model words an empty or over-long name (``name_required``, ``name_too_long``) and
     # an empty card type; the schema bounds only what would cost the server to read.
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10_000)]
@@ -77,7 +98,7 @@ class TemplateOut(BaseModel):
     problems: list[ProblemOut] = Field(default_factory=list)
 
 
-class UseTemplateIn(BaseModel):
+class UseTemplateIn(_StorableText):
     """The rule to make of a template: its name, description and texts, as the person wants them
     saved. A slot left out keeps the English text."""
 
@@ -190,9 +211,11 @@ class SettingsOut(BaseModel):
 class SettingsIn(BaseModel):
     fallback_user_id: uuid.UUID | None = None
     max_cards_per_scan: int = Field(
-        ge=automation_settings.MIN_MAX_CARDS_PER_SCAN, le=automation_settings.MAX_MAX_CARDS_PER_SCAN
+        strict=True,
+        ge=automation_settings.MIN_MAX_CARDS_PER_SCAN,
+        le=automation_settings.MAX_MAX_CARDS_PER_SCAN,
     )
     #: Null keeps the stored window.
     notify_window_minutes: int | None = Field(
-        default=None, ge=0, le=automation_settings.MAX_NOTIFY_WINDOW_MINUTES
+        default=None, strict=True, ge=0, le=automation_settings.MAX_NOTIFY_WINDOW_MINUTES
     )

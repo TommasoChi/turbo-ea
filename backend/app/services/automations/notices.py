@@ -13,8 +13,10 @@ crash in between loses the notification and never doubles it.
 from __future__ import annotations
 
 import logging
+import re
+import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -31,6 +33,12 @@ MAX_MESSAGE = 2000
 MAX_LINES = 10  # per-card detail lines in a summary
 FIRST_LINE_BUDGET = 90  # what the bell shows of the message
 MAX_LISTED_IDS = 50
+
+#: A line break in a title fails the e-mail that uses it as its subject.
+_BREAKS = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
+
+#: Which delivery path a notification comes by.
+_Path = Literal["event", "tick", "scan"]
 
 
 @dataclass(frozen=True)
@@ -78,6 +86,10 @@ class _Outcome:
     queued: bool = False
 
 
+def _one_line(title: str) -> str:
+    return _BREAKS.sub(" ", title).strip()[:MAX_TITLE]
+
+
 def _names_line(names: list[str]) -> str:
     shown = names[:1]
     for name in names[1:]:
@@ -107,7 +119,7 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
     if len(items) == 1:
         one = items[0]
         return Composed(
-            title=(one.title.strip() or rule_name)[:MAX_TITLE],
+            title=_one_line(one.title) or _one_line(rule_name),
             message=one.message[:MAX_MESSAGE],
             link=f"/cards/{one.card_id}",
             card_id=one.card_id,
@@ -131,7 +143,7 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
     while len(body()) > MAX_MESSAGE and lines:
         lines.pop()
     return Composed(
-        title=title[:MAX_TITLE],
+        title=_one_line(title),
         message=body()[:MAX_MESSAGE],
         link=f"/admin/automations/activity?rule={rule_id}",
         card_id=None,
@@ -153,8 +165,8 @@ def _by_user(notices: Sequence[Notice]) -> dict[str, list[Notice]]:
 
 
 def _clipped(rule: dict, n: Notice) -> Notice:
-    title = n.title.strip() or str(rule.get("name") or "")
-    return replace(n, title=title[:MAX_TITLE], message=n.message[:MAX_MESSAGE])
+    title = _one_line(n.title) or _one_line(str(rule.get("name") or ""))
+    return replace(n, title=title, message=n.message[:MAX_MESSAGE])
 
 
 async def _window() -> timedelta:
@@ -164,16 +176,7 @@ async def _window() -> timedelta:
 
 async def _enqueue(db: AsyncSession, rule_id: str, notices: list[Notice]) -> None:
     for n in notices:
-        await repository.enqueue_notice(
-            db,
-            rule_id=rule_id,
-            user_id=n.user_id,
-            card_id=n.card_id,
-            card_name=n.card_name,
-            title=n.title,
-            message=n.message,
-            summary_title=n.summary_title,
-        )
+        await repository.enqueue_notice(db, rule_id=rule_id, **asdict(n))
 
 
 async def _deliver_one(
@@ -181,7 +184,7 @@ async def _deliver_one(
     user_id: str,
     new: list[Notice],
     *,
-    kind: Literal["event", "tick", "scan"],
+    kind: _Path,
     window: timedelta,
     now: datetime,
 ) -> _Outcome:
@@ -228,19 +231,7 @@ async def _deliver_one(
         await db.commit()
     if not keep:
         return _Outcome()
-    composed = compose(rule, keep)
-    await gateway.send_notices(
-        [
-            {
-                "user_id": user_id,
-                "title": composed.title,
-                "message": composed.message,
-                "link": composed.link,
-                "card_id": composed.card_id,
-                "data": composed.data,
-            }
-        ]
-    )
+    await gateway.send_notices([{"user_id": user_id, **asdict(compose(rule, keep))}])
     return _Outcome(cards=frozenset(n.card_id for n in keep))
 
 
@@ -249,7 +240,7 @@ async def _attempt(
     user_id: str,
     new: list[Notice],
     *,
-    kind: Literal["event", "tick", "scan"],
+    kind: _Path,
     window: timedelta,
     now: datetime,
 ) -> _Outcome:
@@ -269,15 +260,19 @@ def _sent(outcomes: list[_Outcome]) -> Sent:
     )
 
 
-async def send_or_queue(rule: dict, notices: list[Notice]) -> Sent:
-    """The event path: send now, or queue inside the person's quiet period."""
+async def _deliver_all(rule: dict, people: dict[str, list[Notice]], *, kind: _Path) -> Sent:
     window, now = await _window(), datetime.now(UTC)
     return _sent(
         [
-            await _attempt(str(rule["id"]), user_id, owed, kind="event", window=window, now=now)
-            for user_id, owed in _by_user(notices).items()
+            await _attempt(str(rule["id"]), user_id, owed, kind=kind, window=window, now=now)
+            for user_id, owed in people.items()
         ]
     )
+
+
+async def send_or_queue(rule: dict, notices: list[Notice]) -> Sent:
+    """The event path: send now, or queue inside the person's quiet period."""
+    return await _deliver_all(rule, _by_user(notices), kind="event")
 
 
 class Collector:
@@ -296,15 +291,7 @@ class Collector:
         if not people:
             return Sent()
         if not dry_run:
-            window, now = await _window(), datetime.now(UTC)
-            return _sent(
-                [
-                    await _attempt(
-                        str(rule["id"]), user_id, owed, kind="scan", window=window, now=now
-                    )
-                    for user_id, owed in people.items()
-                ]
-            )
+            return await _deliver_all(rule, people, kind="scan")
         outcomes = []
         for user_id, owed in people.items():
             try:
@@ -327,7 +314,23 @@ async def flush_queue(now: datetime) -> list[Flushed]:
         outcome = await _attempt(rule_id, user_id, [], kind="tick", window=window, now=now)
         if outcome.cards:
             by_rule.setdefault(rule_id, []).append(outcome)
-    return [
-        Flushed(rule_id, people=sent.sent, cards=sent.cards)
-        for rule_id, sent in ((r, _sent(o)) for r, o in by_rule.items())
-    ]
+    flushed = []
+    for rule_id, outcomes in by_rule.items():
+        total = _sent(outcomes)
+        flushed.append(Flushed(rule_id, people=total.sent, cards=total.cards))
+    return flushed
+
+
+async def record_summary(
+    rule_id: str, execution_id: str | uuid.UUID, *, people: int, cards: int
+) -> None:
+    """The Activity row of a grouped delivery. Never raises: the notifications are already
+    out, and the rule may have been deleted since."""
+    try:
+        async with async_session() as db:
+            await repository.record_summary_run(
+                db, rule_id=rule_id, execution_id=execution_id, people=people, cards=cards
+            )
+            await db.commit()
+    except Exception:  # noqa: BLE001 - logged; the next rule still gets its row
+        logger.exception("No summary row for rule %s", rule_id)

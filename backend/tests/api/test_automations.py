@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 
 import pytest
@@ -1988,3 +1989,49 @@ async def test_settings_refuse_a_window_out_of_range(client, world, window):
         headers=world.headers["manager"],
     )
     assert resp.status_code == 422
+
+
+# --- characters the database or the response cannot hold ----------------------------
+
+_USE = "templates/eol-within-180-days/use"
+_SLOT = "actions.0.description_template"
+
+
+def _bad_bodies(bad: str) -> list[tuple[str, dict]]:
+    use_body = {"name": "Mine", "description": "D", "texts": {}}
+    person = {
+        "kind": "notify",
+        "title_template": "t",
+        "message_template": "m",
+        "recipients": [{"kind": "user", "user_id": bad}],
+    }
+    return [
+        (_USE, {**use_body, "name": bad}),
+        (_USE, {**use_body, "description": bad}),
+        (_USE, {**use_body, "texts": {_SLOT: bad}}),
+        (_USE, {**use_body, "texts": {bad: "x"}}),
+        ("rules", rule_body(name=bad)),
+        ("rules", rule_body(description=bad)),
+        ("rules", rule_body(actions=[person])),
+        ("rules/test-run", rule_body(name=bad)),
+    ]
+
+
+@pytest.mark.parametrize("bad", ["a\x00b", "a\ud800b"], ids=["nul", "surrogate"])
+async def test_an_unstorable_character_is_a_422(client, seeded, db, bad):
+    for path, body in _bad_bodies(bad):
+        # ``json=`` cannot carry a lone surrogate; the escaped text can.
+        resp = await client.post(
+            f"{URL}/{path}",
+            content=json.dumps(body),
+            headers={**seeded["admin"], "content-type": "application/json"},
+        )
+        assert resp.status_code == 422, (path, body, resp.text)
+    assert await repo.list_rules(db) == []
+
+
+@pytest.mark.parametrize("name", ["max_cards_per_scan", "notify_window_minutes"])
+async def test_settings_refuse_a_boolean_number(client, world, name):
+    body = {"fallback_user_id": None, "max_cards_per_scan": 2000, name: True}
+    resp = await client.put(f"{URL}/settings", json=body, headers=world.headers["manager"])
+    assert resp.status_code == 422, resp.text

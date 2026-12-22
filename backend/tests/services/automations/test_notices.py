@@ -18,6 +18,7 @@ from app.models.user import User
 from app.services import general_settings, notification_service
 from app.services.automations import gateway, notices
 from app.services.automations import repository as repo
+from app.services.automations import settings as automation_settings
 from app.services.automations.notices import Notice, compose
 from tests.conftest import create_card, create_card_type, create_role, create_user
 
@@ -103,7 +104,8 @@ def test_detail_lines_and_listed_ids_are_capped():
 def test_title_and_message_are_clipped():
     items = [_notice(i, card_name="N" * 400, title="T" * 200) for i in range(60)]
     c = compose(RULE, items)
-    assert len(c.message) <= 2000 and c.message.endswith("+" + c.message.rsplit("+", 1)[1])
+    # two 400-character detail lines fit, the other 58 are counted
+    assert len(c.message) <= 2000 and c.message.endswith("\n+58")
     assert len(compose({"id": "r", "name": "R" * 300}, items[:2]).title) <= 200
     long = [_notice(i, summary_title=None) for i in (1, 2)]
     assert len(compose({"id": "r", "name": "R" * 300}, long).title) == 200
@@ -469,3 +471,20 @@ async def test_an_event_during_the_tick_flush_is_sent_once(live, monkeypatch):
     assert [r["title"] for r in sent] == ["Live 0 changed"]
     async with sessions() as db:
         assert await _queued(db, rule) == [notice(1).card_id]
+
+
+async def test_a_title_is_one_line_and_the_message_keeps_its_own(db, env):
+    rule, _, notice, sent, _ = env
+    await notices.send_or_queue(rule, [notice(0, title="A\r\nBcc: x\x00\ty ", message="1\n2")])
+    assert (sent[0]["title"], sent[0]["message"]) == ("A Bcc: x y", "1\n2")
+
+
+def test_a_summary_title_is_one_line():
+    rule = {"id": "r-1", "name": "Two\nlines"}
+    c = compose(rule, [_notice(1, summary_title=None), _notice(2, summary_title=None)])
+    assert c.title == "Two lines (2)"
+
+
+async def test_the_window_setting_refuses_a_boolean(db, world):
+    with pytest.raises(ValueError):
+        await automation_settings.save({"notify_window_minutes": True}, db=db)

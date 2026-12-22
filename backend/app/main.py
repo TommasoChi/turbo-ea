@@ -1602,14 +1602,18 @@ async def lifespan(app: FastAPI):
 
 
 async def validation_error_handler(_request: Request, exc: RequestValidationError):
-    """Default 422 body, except a non-finite float echoed back as its text.
+    """Default 422 body, except what JSON cannot carry back: a non-finite float is echoed as
+    its text, an unpaired surrogate as ``?``.
 
     FastAPI puts the rejected input in the error and JSON cannot hold NaN or
     infinity, so a body like {"value": 1e999} turned its own 422 into a 500.
     """
     errors = jsonable_encoder(
         exc.errors(),
-        custom_encoder={float: lambda f: f if math.isfinite(f) else str(f)},
+        custom_encoder={
+            float: lambda f: f if math.isfinite(f) else str(f),
+            str: lambda s: s.encode("utf-8", "replace").decode(),
+        },
     )
     # A rejected full layout or map query may contain a now-private branch.
     if "dashboards" in getattr(_request.scope.get("route"), "tags", ()):

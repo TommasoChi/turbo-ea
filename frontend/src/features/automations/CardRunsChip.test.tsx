@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -87,7 +87,8 @@ describe("CardRunsChip", () => {
   it("renders nothing without runs", async () => {
     vi.mocked(api.get).mockResolvedValue(reply({ count: 0, last_state: null }));
     const { container } = render(chip());
-    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    // Let the answer render: before it does, the chip is empty whatever the count.
+    await act(async () => {});
     expect(container).toBeEmptyDOMElement();
   });
 

@@ -1354,3 +1354,11 @@ class TestNotify:
             ],
             "required": ["recipients", "title_template"],
         }
+
+
+@pytest.mark.parametrize("user_id", ["not-a-uuid", ["x"], 5], ids=["text", "list", "number"])
+def test_a_person_must_be_a_user_id(user_id):
+    people = [{"kind": "user", "user_id": user_id}]
+    assert one_action({**NOTIFY, "recipients": people}) == [
+        ("person_ref_user_required", "actions[0].recipients[0].user_id")
+    ]

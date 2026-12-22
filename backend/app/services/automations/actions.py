@@ -188,7 +188,8 @@ async def resolve_people(ctx: RunContext, ref: dict | None) -> list[str]:
         return []
     kind = ref.get("kind")
     if kind == "user":
-        return [str(ref["user_id"])] if ref.get("user_id") else []
+        uid = model.canonical_user_id(ref.get("user_id"))
+        return [uid] if uid else []
     if kind == "actor":
         uid = ctx.event.get("user_id")
         return [str(uid)] if uid else []
@@ -548,21 +549,19 @@ async def act_notify(a: dict, ctx: RunContext) -> ActionResult:
         )
         for uid in people
     ]
-    sent = 0
+    if ctx.collector is not None:
+        for notice in owed:
+            ctx.collector.add(notice)
     # A test run never sends, with a collector or without.
     if ctx.collector is not None or ctx.dry_run:
-        if ctx.collector is not None:
-            for notice in owed:
-                ctx.collector.add(notice)
-        queued = len(owed)
+        sent, queued = 0, len(owed)
     else:
         out = await notices.send_or_queue(ctx.rule, owed)
         sent, queued = out.sent, out.queued
-    if sent:
-        ctx.count("notified", sent)
     if queued:
         ctx.count("queued", queued)
     if sent:
+        ctx.count("notified", sent)
         return ActionResult("notify", "notified", params={"count": sent, "queued": queued})
     if queued:
         return ActionResult("notify", "notice_queued", params={"count": queued})

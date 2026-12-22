@@ -84,18 +84,9 @@ async def _flush_notices(now_utc: datetime) -> None:
         logger.exception("Sending the queued notifications failed")
         return
     for flushed in sent:
-        try:
-            async with async_session() as db:
-                await repository.record_summary_run(
-                    db,
-                    rule_id=flushed.rule_id,
-                    execution_id=uuid.uuid4(),
-                    people=flushed.people,
-                    cards=flushed.cards,
-                )
-                await db.commit()
-        except Exception:  # the rule may have been deleted since the flush
-            logger.exception("No summary row for rule %s", flushed.rule_id)
+        await notices.record_summary(
+            flushed.rule_id, uuid.uuid4(), people=flushed.people, cards=flushed.cards
+        )
 
 
 async def tick(now_utc: datetime) -> None:

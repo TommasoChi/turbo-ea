@@ -503,16 +503,9 @@ async def _flush_notices(
         return
     result.counters["notified"] = out.sent
     if not dry_run:
-        try:
-            await _store(
-                repository.record_summary_run,
-                rule_id=rule["id"],
-                execution_id=result.execution_id,
-                people=out.sent,
-                cards=out.cards,
-            )
-        except Exception:  # noqa: BLE001 - the rule may have been deleted since the flush
-            logger.exception("No summary row for rule %s", rule["id"])
+        await notices.record_summary(
+            rule["id"], result.execution_id, people=out.sent, cards=out.cards
+        )
 
 
 async def scan(

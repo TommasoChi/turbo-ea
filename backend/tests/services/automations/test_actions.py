@@ -16,7 +16,6 @@ from app.models.relation import Relation
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
-from app.services import notification_service
 from app.services.automations import actions, gateway, subjects
 from app.services.automations import settings as automation_settings
 from tests.conftest import create_card, create_relation
@@ -780,20 +779,8 @@ async def test_the_gateway_lists_the_derived_total_as_a_cost_field_of_every_type
 
 
 @pytest.fixture
-def bell(world, monkeypatch) -> list[dict]:
-    """The notifications handed to delivery, the rule stored so its queue has a parent."""
-    sent: list[dict] = []
-
-    async def fake(recipients, **kwargs):
-        sent.extend(recipients)
-        return len(recipients)
-
-    monkeypatch.setattr(notification_service, "deliver_notification_batch", fake)
-    return sent
-
-
-@pytest.fixture
 async def stored(db, bell):
+    """``bell``, with the rule stored so its queue has a parent."""
     db.add(
         AutomationRule(
             id=uuid.UUID(RULE["id"]), name="Rule", subject_type="Application", definition={}
@@ -901,3 +888,12 @@ async def test_a_notify_text_has_no_cost_value_and_names_no_other_card(db, world
     assert await ctx.render(other_names) == (
         f"{parent.id}|Source card|Target card|OLDPARENT|{parent.id}|OLDPARENT|{parent.id}"
     )
+
+
+async def test_notify_tells_one_person_once_however_the_id_is_spelled(db, world, stored):
+    card = await create_card(db)
+    uid = world.user.id
+    spellings = (str(uid), str(uid).upper(), f"{{{uid}}}", uid.urn, uid.hex)
+    result = await _run(_notify(*[_user(s) for s in spellings]), await _ctx(card))
+    assert [r["user_id"] for r in stored] == [uid]
+    assert result.params == {"count": 1, "queued": 0}
