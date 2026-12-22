@@ -1377,6 +1377,22 @@ describe("InventoryFilterSidebar — stakeholders facet", () => {
     });
   });
 
+  it("ignores a late save failure after reopening the view dialog", async () => {
+    let reject!: (error: Error) => void;
+    mockApi.on("post", "/bookmarks", () => new Promise((_, fail) => { reject = fail; }));
+    await renderSidebar({ initialFilters: { types: ["Application"] } });
+    fireEvent.click(screen.getByTestId("save-view"));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("View name"), { target: { value: "Apps" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("save-view"));
+
+    await act(async () => reject(new Error("Save failed")));
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("keeps the view name and reports a rejected save on Enter", async () => {
     mockApi.fail("post", "/bookmarks");
     await renderSidebar({ initialFilters: { types: ["Application"] } });

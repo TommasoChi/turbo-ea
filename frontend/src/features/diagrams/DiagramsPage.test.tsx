@@ -169,6 +169,25 @@ beforeEach(() => {
 });
 
 describe("DiagramsPage", () => {
+  it("ignores a late rename failure after reopening the same Draw.io diagram", async () => {
+    setupApi([diagrams[0]]);
+    let reject!: (error: Error) => void;
+    vi.mocked(api.patch).mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    renderPage({ "diagrams.view": true, "diagrams.manage": true });
+    const openRename = async () => {
+      await userEvent.click((await screen.findByText("more_vert")).closest("button")!);
+      await userEvent.click(await screen.findByRole("menuitem", { name: /Rename/ }));
+      return screen.findByDisplayValue(diagrams[0].name);
+    };
+    fireEvent.keyDown(await openRename(), { key: "Enter" });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await openRename();
+
+    await act(async () => reject(new Error("Rename failed")));
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("keeps the Draw.io draft open if renaming fails", async () => {
     setupApi([diagrams[0]]);
     vi.mocked(api.patch).mockRejectedValueOnce(new Error("Rename failed"));

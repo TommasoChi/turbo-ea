@@ -78,7 +78,7 @@ describe("PpmTaskBoard — My tasks shortcut", () => {
     );
   });
 
-  it("keeps a quick-add draft after a rejected save", async () => {
+  it.each(["", " today"])("retries a rejected quick-add draft only on Enter (edit: %j)", async (edit) => {
     const user = userEvent.setup();
     post.mockRejectedValueOnce(new Error("offline"));
     renderBoard();
@@ -87,7 +87,30 @@ describe("PpmTaskBoard — My tasks shortcut", () => {
     await user.type(title, "Review tasks{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to save");
     expect(title).toHaveValue("Review tasks");
+    if (edit) await user.type(title, edit);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(post).toHaveBeenCalledOnce();
+    expect(title).toHaveValue(`Review tasks${edit}`);
+    await user.click(title);
+    await user.keyboard("{Enter}");
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenLastCalledWith("/ppm/initiatives/i1/tasks", {
+      title: `Review tasks${edit}`,
+      status: "todo",
+    });
+    expect(title).not.toBeInTheDocument();
+  });
+
+  it("saves a fresh quick-add draft on blur", async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await user.click((await screen.findAllByRole("button", { name: /Quick Add/ }))[0]);
+    const title = screen.getByPlaceholderText("Title");
+    await user.type(title, "Review tasks");
+    await user.tab();
+    expect(post).toHaveBeenCalledOnce();
+    expect(title).not.toBeInTheDocument();
   });
 
   it("reports a failed board load", async () => {

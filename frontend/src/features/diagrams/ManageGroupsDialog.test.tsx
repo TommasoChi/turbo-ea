@@ -5,7 +5,7 @@
  * gallery refetches.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -104,6 +104,34 @@ describe("ManageGroupsDialog", () => {
     await user.click(add);
     expect(mockApi.callsOf("post", "/diagram-groups")).toHaveLength(1);
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["post", "patch"] as const)("ignores a late group %s failure after reopening", async (method) => {
+    let reject!: (error: Error) => void;
+    mockApi.on(method, "/diagram-groups*", () => new Promise((_, fail) => { reject = fail; }));
+    const { user, rerender, onClose, onChanged } = renderDialog();
+    if (method === "patch") {
+      await user.click(within(rowOf("Architecture")).getByTitle("Rename"));
+      await user.type(screen.getByDisplayValue("Architecture"), " updated{Enter}");
+    } else {
+      await user.type(screen.getByPlaceholderText("New group name"), "Ops{Enter}");
+    }
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    const props = { groups: GROUPS, onClose, onChanged };
+    rerender(<ManageGroupsDialog open={false} {...props} />);
+    rerender(<ManageGroupsDialog open {...props} />);
+
+    await act(async () => reject(new Error("Group failed")));
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the new group name for retry when creation fails", async () => {
+    mockApi.fail("post", "/diagram-groups");
+    const { user } = renderDialog();
+    const input = screen.getByPlaceholderText("New group name");
+    await user.type(input, "Finance{Enter}");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(input).toHaveValue("Finance");
   });
 
   it("preserves the rename for retry if the patch fails", async () => {

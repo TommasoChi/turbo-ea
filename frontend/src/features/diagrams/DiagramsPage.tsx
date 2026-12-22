@@ -159,6 +159,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
 
   const [editOpen, setEditOpen] = useState(false);
   const [editFailed, setEditFailed] = useState(false);
+  const editGeneration = useRef(0);
   const [editDiagram, setEditDiagram] = useState<DiagramGalleryRow | null>(null);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
@@ -395,6 +396,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
     setEditName(row.name);
     setEditDesc(row.description || "");
     setEditCardIds(row.card_ids || []);
+    editGeneration.current += 1;
     setEditFailed(false);
     setEditOpen(true);
     setMenuAnchor(null);
@@ -403,6 +405,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const handleEdit = async () => {
     if (!editDiagram || !editName.trim() || !currentRow(editDiagram)) return;
     const current = nativeOperationCurrent(editDiagram);
+    const generation = editGeneration.current;
     setEditFailed(false);
     try {
       await api.patch(`/diagrams/${editDiagram.id}`, {
@@ -415,7 +418,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       setEditDiagram(null);
       loadDiagrams();
     } catch {
-      setEditFailed(true);
+      if (generation === editGeneration.current) setEditFailed(true);
     }
   };
 

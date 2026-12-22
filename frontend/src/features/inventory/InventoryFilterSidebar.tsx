@@ -650,6 +650,7 @@ export default function InventoryFilterSidebar({
   // Views state
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [saveFailed, setSaveFailed] = useState(false);
+  const saveGeneration = useRef(0);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [editingBookmark, setEditingBookmark] = useState<Bookmark | null>(null);
   const [viewName, setViewName] = useState("");
@@ -917,6 +918,12 @@ export default function InventoryFilterSidebar({
 
   /* ---- Views actions ---- */
 
+  const openSaveDialog = () => {
+    saveGeneration.current += 1;
+    setSaveFailed(false);
+    setSaveDialogOpen(true);
+  };
+
   const openCreateDialog = (query: CardQuerySet | null = null) => {
     setPendingQuery(query);
     setEditingBookmark(null);
@@ -924,7 +931,7 @@ export default function InventoryFilterSidebar({
     setDialogVisibility("private");
     setDialogOdata(false);
     setDialogSharedWith([]);
-    setSaveDialogOpen(true);
+    openSaveDialog();
   };
 
   // A query built in the path strip opens the save dialog with it attached.
@@ -937,14 +944,16 @@ export default function InventoryFilterSidebar({
   }, [pendingSave]);
 
   const closeSaveDialog = () => {
-    setSaveFailed(false);
     setSaveDialogOpen(false);
     setPendingQuery(null);
   };
 
   const handleSaveView = () => {
     setSaveFailed(false);
-    saveView().catch(() => setSaveFailed(true));
+    const generation = saveGeneration.current;
+    saveView().catch(() => {
+      if (generation === saveGeneration.current) setSaveFailed(true);
+    });
   };
 
   const saveView = async () => {
@@ -1140,7 +1149,7 @@ export default function InventoryFilterSidebar({
       can_edit: s.can_edit,
     }));
     setDialogSharedWith(shared);
-    setSaveDialogOpen(true);
+    openSaveDialog();
   };
 
   // Load all users when shared visibility is selected

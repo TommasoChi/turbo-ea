@@ -423,8 +423,10 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
       setWbsList(w);
       setTasks(t);
       setDependencies(d);
+      return true;
     } catch {
       showSnack(t("common:errors.generic"));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -670,7 +672,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
           succ_kind: succ.kind,
           succ_id: succ.id,
         });
-        await loadData();
+        if (!(await loadData())) return;
         // Always offer to snap the successor's start to the day AFTER the
         // predecessor's end — that's the natural FS reading (pred finishes
         // day X, succ starts day X+1). When the dates already align the
@@ -1630,8 +1632,7 @@ export default function PpmGanttTab({ initiativeId, card, canEdit }: Props) {
       if (!window.confirm(t("confirmDeleteDependency"))) return;
       try {
         await api.delete(`/ppm/dependencies/${depId}`);
-        await loadData();
-        showSnack(t("dependencyDeleted"));
+        if (await loadData()) showSnack(t("dependencyDeleted"));
       } catch {
         showSnack(t("dependencyDeleteFailed"));
       }

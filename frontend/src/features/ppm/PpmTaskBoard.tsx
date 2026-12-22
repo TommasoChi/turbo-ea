@@ -118,6 +118,7 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
   const [quickAdd, setQuickAdd] = useState<{
     status: PpmTaskStatus;
     title: string;
+    submitted?: boolean;
   } | null>(null);
 
   // Filter & group state
@@ -294,6 +295,8 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
       setQuickAdd(null);
       return;
     }
+    // A blur (including dismissing an error) must never retry this draft.
+    setQuickAdd({ ...quickAdd, submitted: true });
     try {
       await api.post(`/ppm/initiatives/${initiativeId}/tasks`, {
         title: quickAdd.title.trim(),
@@ -430,7 +433,9 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
                         if (e.key === "Enter") void handleQuickAdd(status);
                         if (e.key === "Escape") setQuickAdd(null);
                       }}
-                      onBlur={() => handleQuickAdd(status)}
+                      onBlur={() => {
+                        if (!quickAdd.submitted) void handleQuickAdd(status);
+                      }}
                     />
                   ) : (
                     <Button
@@ -754,4 +759,3 @@ export default function PpmTaskBoard({ initiativeId, canEdit }: Props) {
     </Box>
   );
 }
-

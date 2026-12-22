@@ -1,5 +1,5 @@
 import Alert from "@mui/material/Alert";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import Box from "@mui/material/Box";
@@ -7,6 +7,7 @@ import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
 import Typography from "@mui/material/Typography";
 import { api } from "@/api/client";
+import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import type { Card as CardType } from "@/types";
 import CardTypePill from "./CardTypePill";
 import SectionPaper, { EmptyState } from "./SectionPaper";
@@ -41,16 +42,21 @@ export default function MyCreatedSection({ createdCount }: Props) {
   const [hasMore, setHasMore] = useState(false);
   const [total, setTotal] = useState(createdCount);
 
-  useEffect(() => {
-    void api
-      .get<MyCreatedResponse>(`/cards/my-created?limit=${INITIAL_PAGE_SIZE}&offset=0`)
-      .then((data) => {
-        setCards(data.items);
-        setHasMore(data.has_more);
-        setTotal(data.total);
-      })
-      .catch(() => setLoadFailed(true))
-      .finally(() => setLoading(false));
+  useAbortableEffect(async ({ signal, isCurrent }) => {
+    try {
+      const data = await api.get<MyCreatedResponse>(
+        `/cards/my-created?limit=${INITIAL_PAGE_SIZE}&offset=0`,
+        { signal },
+      );
+      if (!isCurrent()) return;
+      setCards(data.items);
+      setHasMore(data.has_more);
+      setTotal(data.total);
+    } catch {
+      if (isCurrent()) setLoadFailed(true);
+    } finally {
+      if (isCurrent()) setLoading(false);
+    }
   }, []);
 
   const showMore = async () => {

@@ -1,5 +1,5 @@
 import Alert from "@mui/material/Alert";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -32,11 +32,13 @@ export default function ManageGroupsDialog({ open, onClose, groups, onChanged }:
   const { t } = useTranslation(["diagrams", "common"]);
   const [newName, setNewName] = useState("");
   const [groupFailed, setGroupFailed] = useState(false);
+  const dialogGeneration = useRef(0);
   const [newColor, setNewColor] = useState(DEFAULT_COLOR);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
 
   useEffect(() => {
+    dialogGeneration.current += 1;
     if (open) {
       setNewName("");
       setGroupFailed(false);
@@ -47,6 +49,7 @@ export default function ManageGroupsDialog({ open, onClose, groups, onChanged }:
 
   const create = useCallback(async () => {
     if (!newName.trim()) return;
+    const generation = dialogGeneration.current;
     setGroupFailed(false);
     try {
       await api.post("/diagram-groups", {
@@ -58,19 +61,20 @@ export default function ManageGroupsDialog({ open, onClose, groups, onChanged }:
       setNewColor(DEFAULT_COLOR);
       onChanged();
     } catch {
-      setGroupFailed(true);
+      if (generation === dialogGeneration.current) setGroupFailed(true);
     }
   }, [newName, newColor, groups.length, onChanged]);
 
   const saveEdit = useCallback(async () => {
     if (!editId || !editName.trim()) return;
+    const generation = dialogGeneration.current;
     setGroupFailed(false);
     try {
       await api.patch(`/diagram-groups/${editId}`, { name: editName.trim() });
       setEditId(null);
       onChanged();
     } catch {
-      setGroupFailed(true);
+      if (generation === dialogGeneration.current) setGroupFailed(true);
     }
   }, [editId, editName, onChanged]);
 

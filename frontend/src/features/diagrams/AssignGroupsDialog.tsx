@@ -1,5 +1,5 @@
 import Alert from "@mui/material/Alert";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -38,9 +38,11 @@ export default function AssignGroupsDialog({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [newName, setNewName] = useState("");
   const [groupFailed, setGroupFailed] = useState(false);
+  const dialogGeneration = useRef(0);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    dialogGeneration.current += 1;
     if (open && diagram) {
       setSelected(new Set(diagram.group_ids || []));
       setNewName("");
@@ -59,6 +61,7 @@ export default function AssignGroupsDialog({
 
   const createInline = useCallback(async () => {
     if (!newName.trim()) return;
+    const generation = dialogGeneration.current;
     setGroupFailed(false);
     try {
       const created = await api.post<DiagramGroup>("/diagram-groups", {
@@ -69,7 +72,7 @@ export default function AssignGroupsDialog({
       setSelected((prev) => new Set(prev).add(created.id));
       onGroupsChanged();
     } catch {
-      setGroupFailed(true);
+      if (generation === dialogGeneration.current) setGroupFailed(true);
     }
   }, [newName, groups.length, onGroupsChanged]);
 
