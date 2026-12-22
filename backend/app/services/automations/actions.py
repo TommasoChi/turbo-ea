@@ -139,6 +139,14 @@ class RunContext:
             }
         return self._template_ctx
 
+    def survey_context(self) -> dict:
+        """What a text of a rule about surveys may name."""
+        return {
+            "survey": {k: v for k, v in self.card.items() if k in model.SURVEY_FIELDS},
+            "rule": {"name": self.rule.get("name")},
+            "today": self.subject.today,
+        }
+
     async def notice_context(self) -> dict:
         """A copy of the template context in which no other card is named: a notification
         may reach people who cannot read it."""
@@ -535,18 +543,16 @@ async def act_notify(a: dict, ctx: RunContext) -> ActionResult:
         people = await resolve_people_with_fallback(ctx, None)
     if not people:
         return ActionResult("notify", "nobody_to_notify")
-    context = await ctx.notice_context()
+    about_survey = ctx.card.get("type") == model.SURVEY_SUBJECT
+    context = ctx.survey_context() if about_survey else await ctx.notice_context()
     title = await ctx.render(a.get("title_template"), context)
     message = await ctx.render(a.get("message_template"), context)
-    owed = [
-        notices.Notice(
-            user_id=uid,
-            card_id=ctx.card_id,
-            card_name=str(ctx.card.get("name") or ""),
-            title=title,
-            message=message,
-            summary_title=a.get("summary_title_template") or None,
-        )
+    summary_title = a.get("summary_title_template") or None
+    name = str(ctx.card.get("name") or "")
+    owed: list[Any] = [
+        notices.SurveyNotice(uid, ctx.card_id, name, title, message, summary_title)
+        if about_survey
+        else notices.Notice(uid, ctx.card_id, name, title, message, summary_title)
         for uid in people
     ]
     if ctx.collector is not None:
@@ -653,6 +659,14 @@ async def act_send_survey(a: dict, ctx: RunContext) -> ActionResult:
     return ActionResult("send_survey", "survey_card_added")
 
 
+async def act_remind_survey(a: dict, ctx: RunContext) -> ActionResult:
+    """The scan reminds once for all its surveys after the last one; here the survey is counted."""
+    if ctx.collector is None:
+        raise ActionError("action_not_available", {"kind": "remind_survey"})
+    ctx.count("reminder_surveys")
+    return ActionResult("remind_survey", "survey_reminder_added")
+
+
 Executor = Callable[[dict, RunContext], Awaitable[ActionResult]]
 
 EXECUTORS: dict[str, Executor] = {
@@ -675,6 +689,7 @@ EXECUTORS: dict[str, Executor] = {
     "update_risk": act_update_risk,
     "create_decision": act_create_decision,
     "send_survey": act_send_survey,
+    "remind_survey": act_remind_survey,
     "stop": act_stop,
 }
 

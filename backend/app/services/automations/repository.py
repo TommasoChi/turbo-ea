@@ -42,6 +42,8 @@ from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
 from app.services.card_read_scope import CardReadScope
 
+from . import model
+
 _RULE_FIELDS = ("name", "description", "subject_type", "enabled", "definition", "template_key")
 _RULE_COLS = (
     AutomationRule.id,
@@ -124,6 +126,14 @@ def _visible_subjects(scope: CardReadScope | None) -> list[ColumnElement[bool]]:
             and_(not_(exists_card), AutomationRun.subject_type.is_not(None), deleted_ok),
         )
     ]
+
+
+def _survey_rows(scope: CardReadScope | None, surveys: bool) -> list[ColumnElement[bool]]:
+    """Rows about surveys (one survey, or a delivery of a rule about surveys) are only for a
+    caller who asks for them (``surveys.manage``) and reads every card."""
+    if surveys and (scope is None or scope.is_unrestricted(mode="module")):
+        return []
+    return [AutomationRun.subject_type.is_distinct_from(model.SURVEY_SUBJECT)]
 
 
 # --- rules -------------------------------------------------------------------
@@ -358,11 +368,11 @@ async def card_runs(db: AsyncSession, card_id: uuid.UUID, *, now: datetime) -> d
     }
 
 
-def _runs_query(scope: CardReadScope | None):
+def _runs_query(scope: CardReadScope | None, surveys: bool = False):
     return (
         select(*_RUN_COLS)
         .outerjoin(AutomationRule, AutomationRule.id == AutomationRun.rule_id)
-        .where(*_visible_subjects(scope))
+        .where(*_visible_subjects(scope), *_survey_rows(scope, surveys))
     )
 
 
@@ -374,8 +384,9 @@ async def list_runs(
     state: str | None = None,
     limit: int = 200,
     scope: CardReadScope | None = None,
+    surveys: bool = False,
 ) -> list[dict]:
-    query = _runs_query(scope)
+    query = _runs_query(scope, surveys)
     if rule_id is not None:
         query = query.where(AutomationRun.rule_id == _uid(rule_id))
     if subject_id is not None:
@@ -389,14 +400,23 @@ async def list_runs(
 
 
 async def get_run(
-    db: AsyncSession, run_id: uuid.UUID | str, *, scope: CardReadScope | None = None
+    db: AsyncSession,
+    run_id: uuid.UUID | str,
+    *,
+    scope: CardReadScope | None = None,
+    surveys: bool = False,
 ) -> dict | None:
-    row = (await db.execute(_runs_query(scope).where(AutomationRun.id == _uid(run_id)))).first()
+    query = _runs_query(scope, surveys).where(AutomationRun.id == _uid(run_id))
+    row = (await db.execute(query)).first()
     return _dict(row) if row else None
 
 
 async def run_counts(
-    db: AsyncSession, *, days: int = 30, scope: CardReadScope | None = None
+    db: AsyncSession,
+    *,
+    days: int = 30,
+    scope: CardReadScope | None = None,
+    surveys: bool = False,
 ) -> dict[str, int]:
     """Executions of the last ``days`` days; a failed one has at least one failed row. A
     delivery row counts only when it failed."""
@@ -415,6 +435,7 @@ async def run_counts(
                     AutomationRun.state == "failed",
                 ),
                 *_visible_subjects(scope),
+                *_survey_rows(scope, surveys),
             )
         )
     ).one()

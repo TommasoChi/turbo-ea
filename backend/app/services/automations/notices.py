@@ -55,6 +55,18 @@ class Notice:
 
 
 @dataclass(frozen=True)
+class SurveyNotice:
+    """What a rule about surveys wants to tell one person about one survey."""
+
+    user_id: str
+    survey_id: str
+    survey_name: str
+    title: str
+    message: str
+    summary_title: str | None = None
+
+
+@dataclass(frozen=True)
 class Composed:
     title: str
     message: str
@@ -70,7 +82,7 @@ class Sent:
     sent: int = 0
     #: People who will get it in a later summary.
     queued: int = 0
-    #: Cards the sent notifications cover.
+    #: Cards the sent notifications cover (surveys, for a rule about surveys).
     cards: int = 0
 
 
@@ -91,7 +103,7 @@ def one_line(title: str) -> str:
     return _BREAKS.sub(" ", title).strip()[:MAX_TITLE]
 
 
-def _names_line(names: list[str]) -> str:
+def names_line(names: list[str]) -> str:
     shown = names[:1]
     for name in names[1:]:
         if len(", ".join([*shown, name])) > FIRST_LINE_BUDGET:
@@ -128,7 +140,7 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
             data={"rule_id": rule_id, "card_ids": [one.card_id]},
         )
 
-    first = _names_line([n.card_name for n in items])
+    first = names_line([n.card_name for n in items])
     template = next((n.summary_title for n in items if n.summary_title), "")
     title = templating.render(
         template, {"rule": {"name": rule_name}, "count": len(items), "cards": first}
@@ -157,6 +169,62 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
             "card_ids": [n.card_id for n in items[:MAX_LISTED_IDS]],
         },
     )
+
+
+def compose_surveys(rule: dict, notices: list[SurveyNotice]) -> Composed:
+    """Everything one person is owed about surveys as one notification."""
+    items = list({n.survey_id: n for n in notices}.values())
+    rule_id, rule_name = str(rule["id"]), str(rule.get("name") or "")
+    ids = [n.survey_id for n in items]
+    data = {"rule_id": rule_id, "survey_ids": ids}
+    if len(items) == 1:
+        one = items[0]
+        return Composed(
+            title=one_line(one.title) or one_line(rule_name),
+            message=one.message[:MAX_MESSAGE],
+            link=f"/admin/surveys/{one.survey_id}/results",
+            card_id=None,
+            data=data,
+        )
+    first = names_line([n.survey_name for n in items])
+    template = next((n.summary_title for n in items if n.summary_title), "")
+    title = templating.render(
+        template, {"rule": {"name": rule_name}, "count": len(items), "surveys": first}
+    ).strip()
+    lines = [f"• {n.title.strip() or n.survey_name}" for n in items[:MAX_LINES]]
+    hidden = len(items) - len(lines)
+    body = "\n".join([first, *lines, *([f"+{hidden}"] if hidden else [])])
+    return Composed(
+        title=one_line(title or f"{rule_name} ({len(items)})"),
+        message=body[:MAX_MESSAGE],
+        link="/admin/surveys",
+        card_id=None,
+        data=data,
+    )
+
+
+async def _tell_about_surveys(rule: dict, owed: list[SurveyNotice], *, dry_run: bool) -> Sent:
+    """One notification per person who can manage surveys, never queued."""
+    people: dict[str, list[SurveyNotice]] = {}
+    for n in owed:
+        people.setdefault(n.user_id, []).append(n)
+    sent = 0
+    surveys: set[str] = set()
+    for user_id, mine in people.items():
+        try:
+            async with async_session() as db:
+                if not dry_run and await repository.get_rule(db, rule["id"]) is None:
+                    break
+                if not await gateway.can_manage_surveys(db, user_id):
+                    continue
+            if not dry_run:
+                composed = compose_surveys(rule, mine)
+                await gateway.send_notices([{"user_id": user_id, **asdict(composed)}])
+            sent += 1
+            surveys.update(n.survey_id for n in mine)
+        except Exception:  # noqa: BLE001 - logged; the next person is still owed theirs
+            logger.exception("Notification of rule %s to %s failed", rule["id"], user_id)
+    return Sent(sent=sent, cards=len(surveys))
 
 
 def _by_user(notices: Sequence[Notice]) -> dict[str, list[Notice]]:
@@ -287,13 +355,19 @@ class Collector:
 
     def __init__(self) -> None:
         self._notices: list[Notice] = []
+        self._surveys: list[SurveyNotice] = []
 
-    def add(self, notice: Notice) -> None:
-        self._notices.append(notice)
+    def add(self, notice: Notice | SurveyNotice) -> None:
+        if isinstance(notice, SurveyNotice):
+            self._surveys.append(notice)
+        else:
+            self._notices.append(notice)
 
     async def flush(self, rule: dict, *, dry_run: bool) -> Sent:
         """A dry run counts who would be told and takes, stamps and sends nothing; its rule
         may be a draft with no row."""
+        if self._surveys:  # a rule is about cards or about surveys, never both
+            return await _tell_about_surveys(rule, self._surveys, dry_run=dry_run)
         people = _by_user(self._notices)
         if not people:
             return Sent()

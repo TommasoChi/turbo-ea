@@ -64,19 +64,22 @@ def _rule(
     trigger: dict[str, Any],
     members: list[dict[str, Any]],
     actions: list[dict[str, Any]],
+    options: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
     return {
         "subject_type": subject_type,
         "trigger": trigger,
         "conditions": {"mode": "all", "members": members},
         "actions": actions,
-        "options": {"once_per_subject": True, "reconcile": True},
+        "options": options or {"once_per_subject": True, "reconcile": True},
     }
 
 
 _BUSINESS_OWNER = "businessApplicationOwner"
 _TECHNICAL_OWNER = "technicalApplicationOwner"
 _UPDATED = {"kind": "card.updated"}
+# Every run acts again: with a hold, a card would only be asked about the first time.
+_EVERY_RUN = {"once_per_subject": False, "reconcile": False}
 
 
 def _nightly(cron: str) -> dict[str, str]:
@@ -322,6 +325,67 @@ TEMPLATES: tuple[Template, ...] = (
                     "due": _in_days(30),
                 },
             ],
+        ),
+    ),
+    Template(
+        key="quarterly-data-refresh",
+        category="data_quality",
+        name="Quarterly data refresh",
+        description=(
+            "On the first day of every quarter, send one survey about the applications that are "
+            "not fully documented, asking their owners to confirm the criticality and update the "
+            "hosting type."
+        ),
+        rule=_rule(
+            "Application",
+            _nightly("0 7 1 1,4,7,10 *"),
+            [{"field": "data_quality", "op": "lt", "value": 100}],
+            [
+                {
+                    "kind": "send_survey",
+                    "name_template": "Quarterly data refresh, {{today}}",
+                    "message_template": (
+                        "It is time for the quarterly refresh: please confirm the criticality of "
+                        "your applications and update their hosting type."
+                    ),
+                    "roles": ["responsible", _TECHNICAL_OWNER],
+                    "fields": [
+                        {"key": "businessCriticality", "action": "confirm"},
+                        {"key": "hostingType", "action": "maintain"},
+                    ],
+                }
+            ],
+            _EVERY_RUN,
+        ),
+    ),
+    Template(
+        key="survey-reminder",
+        category="data_quality",
+        name="Weekly survey reminder",
+        description=(
+            "Every Monday, for surveys sent at least a week ago and not fully answered, remind "
+            "each person who still owes an answer, at most three times per survey."
+        ),
+        rule=_rule(
+            "__surveys__",
+            _nightly("0 8 * * 1"),
+            [
+                {"field": "completion", "op": "lt", "value": 100},
+                {"field": "sent_days_ago", "op": "gte", "value": 7},
+            ],
+            [
+                {
+                    "kind": "remind_survey",
+                    "after_days": 7,
+                    "max_reminders": 3,
+                    "title_template": "Reminder: {{count}} survey requests waiting for you",
+                    "message_template": (
+                        "You still have unanswered survey requests in: {{surveys}}. "
+                        "It only takes a minute."
+                    ),
+                }
+            ],
+            _EVERY_RUN,
         ),
     ),
 )

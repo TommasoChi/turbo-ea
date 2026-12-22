@@ -573,7 +573,7 @@ async def test_stop_is_a_released_action_that_only_says_so(db, world):
     assert (await actions.execute({"kind": "stop"}, await _ctx(card))).code == "stopped"
 
 
-@pytest.mark.parametrize("kind", ["webhook", "remind_survey", "nope"])
+@pytest.mark.parametrize("kind", ["webhook", "inherit_lifecycle", "nope"])
 async def test_an_action_this_release_does_not_offer_is_refused_not_a_key_error(db, world, kind):
     card = await create_card(db)
     error = await _refusal({"kind": kind}, await _ctx(card))

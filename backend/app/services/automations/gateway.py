@@ -52,7 +52,7 @@ from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
-from app.models.survey import Survey
+from app.models.survey import Survey, SurveyResponse
 from app.models.tag import Tag, TagGroup
 from app.models.todo import Todo
 from app.models.user import User
@@ -174,6 +174,17 @@ class EolData:
     eol_date: str | None
     support_date: str | None
     latest: str | None
+
+
+@dataclass(frozen=True)
+class SurveyData:
+    id: str
+    name: str
+    target_type: str
+    sent_at: datetime
+    requests: int
+    answered: int
+    people: int
 
 
 @dataclass(frozen=True)
@@ -892,6 +903,44 @@ async def send_notices(recipients: list[dict], *, notif_type: str = "automation_
 
 
 # ── Surveys ──────────────────────────────────────────────────────────────
+
+
+async def active_surveys(limit: int) -> list[SurveyData]:
+    """The active surveys, newest send first, with what each is still waiting for."""
+    async with async_session() as db:
+        surveys = list(
+            await db.scalars(
+                select(Survey)
+                .where(Survey.status == "active", Survey.sent_at.is_not(None))
+                .order_by(Survey.sent_at.desc(), Survey.id)
+                .limit(limit)
+            )
+        )
+        rows = await db.execute(
+            select(
+                SurveyResponse.survey_id,
+                func.count(),
+                func.count().filter(SurveyResponse.status != "pending"),
+                func.count(SurveyResponse.user_id.distinct()),
+            )
+            .where(SurveyResponse.survey_id.in_([s.id for s in surveys]))
+            .group_by(SurveyResponse.survey_id)
+        )
+        counts = {row[0]: (row[1], row[2], row[3]) for row in rows}
+    return [
+        SurveyData(str(s.id), s.name, s.target_type_key, s.sent_at, *counts.get(s.id, (0, 0, 0)))
+        for s in surveys
+        if s.sent_at is not None  # the query filters it; this narrows the type
+    ]
+
+
+async def can_manage_surveys(db: AsyncSession, user_id: str) -> bool:
+    user = await db.get(User, uuid.UUID(user_id), populate_existing=True)
+    if user is None or not user.is_active:
+        return False
+    if user.access_expires_at is not None and user.access_expires_at < datetime.now(UTC):
+        return False
+    return await PermissionService.check_permission(db, user, "surveys.manage")
 
 
 async def _check_survey(

@@ -372,7 +372,7 @@ async def delete_survey(db: AsyncSession, survey: Survey) -> None:
     """
     await db.execute(
         sqlalchemy.delete(Notification).where(
-            Notification.type == "survey_request",
+            Notification.type.in_(("survey_request", "automation_survey_reminder")),
             Notification.data["survey_id"].astext == str(survey.id),
         )
     )

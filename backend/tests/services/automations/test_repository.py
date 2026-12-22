@@ -860,9 +860,50 @@ async def test_a_failed_delivery_counts_as_a_failure_and_a_good_one_does_not_cou
     assert await repo.run_counts(db) == {"executions": 0, "failed": 0}
     batch = str(uuid.uuid4())
     await deliver("failed", subject_type="__surveys__", error="e" * 5000, batch_id=batch)
-    assert await repo.run_counts(db) == {"executions": 1, "failed": 1}
-    failed = (await repo.list_runs(db, state="failed"))[0]
+    assert await repo.run_counts(db, surveys=True) == {"executions": 1, "failed": 1}
+    failed = (await repo.list_runs(db, state="failed", surveys=True))[0]
     assert (failed["trigger_kind"], failed["subject_type"]) == (kind, "__surveys__")
     assert (failed["subject_id"], failed["subject_name"]) == (None, None)
     assert (failed["error"], failed["batch_id"]) == ("e" * 4000, batch)
     assert failed["summary"] == {"code": "c"} and failed["finished_at"] is not None
+
+
+async def test_survey_rows_are_shown_only_when_asked_for_and_to_an_unrestricted_reader(db):
+    rule = await repo.insert_rule(
+        db,
+        data={
+            "name": "Chase",
+            "description": "",
+            "subject_type": "__surveys__",
+            "enabled": True,
+            "definition": {},
+        },
+        user_id=None,
+    )
+    about_one = await repo.open_run(
+        db,
+        rule_id=rule["id"],
+        execution_id=uuid.uuid4(),
+        subject_id=uuid.uuid4(),
+        subject_type="__surveys__",
+        subject_name="Q4",
+        trigger_kind="schedule",
+    )
+    await repo.record_delivery_run(
+        db,
+        rule_id=rule["id"],
+        execution_id=uuid.uuid4(),
+        trigger_kind="survey_reminder",
+        state="failed",
+        summary={},
+        subject_type="__surveys__",
+    )
+    everything = CardReadScope.everything()
+    for kwargs in ({}, {"scope": everything}, {"scope": _hiding("Secret"), "surveys": True}):
+        assert await repo.list_runs(db, **kwargs) == []
+        assert await repo.get_run(db, about_one, **kwargs) is None
+        assert await repo.run_counts(db, **kwargs) == {"executions": 0, "failed": 0}
+    for kwargs in ({"surveys": True}, {"surveys": True, "scope": everything}):
+        assert len(await repo.list_runs(db, **kwargs)) == 2
+        assert (await repo.get_run(db, about_one, **kwargs))["subject_name"] == "Q4"
+        assert await repo.run_counts(db, **kwargs) == {"executions": 2, "failed": 1}

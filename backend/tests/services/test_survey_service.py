@@ -9,10 +9,13 @@ route end to end)."""
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 
 from app.models.event import Event
+from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.services import survey_service
@@ -135,3 +138,22 @@ class TestExpandFields:
             )
         with pytest.raises(ValueError, match="Unknown card type"):
             await survey_service.expand_fields(db, "Ghost", [{"key": "riskLevel"}])
+
+
+async def test_deleting_a_survey_removes_its_reminders(db, env):
+    survey = env["survey"]
+    user = await create_user(db, email="reminded@test.local")
+    for data in ({"survey_id": str(survey.id)}, {"survey_id": str(uuid.uuid4())}):
+        db.add(
+            Notification(
+                user_id=user.id,
+                type="automation_survey_reminder",
+                title="t",
+                message="m",
+                data=data,
+            )
+        )
+    await db.flush()
+    await survey_service.delete_survey(db, survey)
+    left = (await db.execute(select(Notification.data))).scalars().all()
+    assert [d["survey_id"] != str(survey.id) for d in left] == [True]

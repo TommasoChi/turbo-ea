@@ -83,6 +83,17 @@ async def _cost_access(db: AsyncSession, user: User) -> rule_service.CostAccess:
     )
 
 
+async def _can_manage_surveys(db: AsyncSession, user: User) -> bool:
+    return await PermissionService.check_permission(db, user, "surveys.manage")
+
+
+async def _subject_label(db: AsyncSession, subject_type: str) -> str:
+    """What the admin log calls what a rule is about."""
+    if subject_type == model.SURVEY_SUBJECT:
+        return "Surveys"
+    return await audit_labels.card_type_label(db, subject_type)
+
+
 def _not_found() -> HTTPException:
     return HTTPException(404, "Rule not found")
 
@@ -114,7 +125,7 @@ async def _record_saved(
     db: AsyncSession, user: User, saved: dict, before: dict | None, **context: str
 ) -> None:
     """The log entry of a create or an edit: what a person would name as changed."""
-    card_type = await audit_labels.card_type_label(db, saved["subject_type"])
+    card_type = await _subject_label(db, saved["subject_type"])
     if before is None:
         await _record(db, user, "created", saved, context={"card_type": card_type, **context})
         return
@@ -128,7 +139,7 @@ async def _record_saved(
     labels = await rule_service.definition_labels(db, saved["subject_type"])
     if before["subject_type"] != saved["subject_type"]:
         changes["card_type"] = {
-            "old": await audit_labels.card_type_label(db, before["subject_type"]),
+            "old": await _subject_label(db, before["subject_type"]),
             "new": card_type,
         }
         labels = {**await rule_service.definition_labels(db, before["subject_type"]), **labels}
@@ -156,7 +167,7 @@ async def get_vocabulary(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     mm = await subjects.metamodel()
-    if card_type not in mm.card_types:
+    if card_type not in mm.card_types and card_type != model.SURVEY_SUBJECT:
         raise HTTPException(404, "Card type not found")
     return model.vocabulary(mm, card_type, can_grant_roles=await _can_grant_roles(db, user))
 
@@ -168,7 +179,9 @@ async def get_overview(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
     rules = await repository.list_rules(db)
-    counts = await repository.run_counts(db, scope=scope)
+    counts = await repository.run_counts(
+        db, scope=scope, surveys=await _can_manage_surveys(db, user)
+    )
     return {
         "rules": len(rules),
         "enabled": sum(1 for r in rules if r["enabled"]),
@@ -217,6 +230,7 @@ async def _save(
             can_grant_roles=await _can_grant_roles(db, user),
             scope=scope,
             costs=await _cost_access(db, user),
+            can_manage_surveys=await _can_manage_surveys(db, user),
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
@@ -272,7 +286,7 @@ async def delete_rule(
         user,
         "deleted",
         rule,
-        context={"card_type": await audit_labels.card_type_label(db, rule["subject_type"])},
+        context={"card_type": await _subject_label(db, rule["subject_type"])},
     )
     await db.commit()
     return Response(status_code=204)
@@ -297,6 +311,7 @@ async def set_rule_enabled(
             can_grant_roles=await _can_grant_roles(db, user),
             scope=scope,
             costs=await _cost_access(db, user),
+            can_manage_surveys=await _can_manage_surveys(db, user),
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
@@ -435,6 +450,7 @@ async def test_run_draft(
             body.model_dump(exclude={"rule_id"}),
             scope=scope,
             costs=await _cost_access(db, user),
+            can_manage_surveys=await _can_manage_surveys(db, user),
             stored=stored,
         )
     except rule_service.RuleInvalid as e:
@@ -467,7 +483,11 @@ async def test_run_saved_rule(
     row = await _stored(db, rule_id)
     try:
         await rule_service.ensure_runnable(
-            row, can_grant_roles=True, costs=await _cost_access(db, user)
+            row,
+            can_grant_roles=True,
+            costs=await _cost_access(db, user),
+            can_manage_surveys=await _can_manage_surveys(db, user),
+            scope=scope,
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
@@ -516,6 +536,8 @@ async def run_rule_now(
             row,
             can_grant_roles=await _can_grant_roles(db, user),
             costs=await _cost_access(db, user),
+            can_manage_surveys=await _can_manage_surveys(db, user),
+            scope=scope,
         )
     except rule_service.RuleInvalid as e:
         raise _refused(e.problems) from None
@@ -530,7 +552,7 @@ async def run_rule_now(
     except jobs.JobBusy as e:
         raise _job_busy(e.job_id, user) from None
     try:
-        card_type = await audit_labels.card_type_label(db, row["subject_type"])
+        card_type = await _subject_label(db, row["subject_type"])
         await _record(
             db, user, "run_started", row, context={"card_type": card_type, "again": again}
         )
@@ -575,7 +597,13 @@ async def list_runs(
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     runs = await repository.list_runs(
-        db, rule_id=rule_id, subject_id=subject_id, state=state, limit=limit, scope=scope
+        db,
+        rule_id=rule_id,
+        subject_id=subject_id,
+        state=state,
+        limit=limit,
+        scope=scope,
+        surveys=await _can_manage_surveys(db, user),
     )
     return await _runs_out(db, scope, runs)
 
@@ -587,7 +615,9 @@ async def get_run(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    run = await repository.get_run(db, automation_run_id, scope=scope)
+    run = await repository.get_run(
+        db, automation_run_id, scope=scope, surveys=await _can_manage_surveys(db, user)
+    )
     if run is None:
         raise HTTPException(404, "Run not found")
     (shown,) = await _runs_out(db, scope, [run])

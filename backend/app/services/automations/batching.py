@@ -36,7 +36,7 @@ BATCH_WRITE_BUDGET = 400
 # and outbound webhooks.
 #: ``survey_cards`` counts cards queued for the scan's survey; the survey
 #: itself is the write (``surveys``), one per action and scan.
-#: ``reminder_cards`` / ``reminded`` / ``reminder_requests`` count survey
+#: ``reminder_surveys`` / ``reminded`` / ``reminder_requests`` count survey
 #: reminders — notifications, never audited.
 NOT_WRITES = frozenset(
     {
@@ -45,7 +45,7 @@ NOT_WRITES = frozenset(
         "digests",
         "webhooks",
         "survey_cards",
-        "reminder_cards",
+        "reminder_surveys",
         "reminded",
         "reminder_requests",
     }
