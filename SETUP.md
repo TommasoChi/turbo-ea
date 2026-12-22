@@ -260,6 +260,7 @@ The formatter aims for lines of about 100 columns. This setting does not affect 
 A clean result produces no Biome feedback. On both new and edited files the agent sees one line
 per remaining error or warning. Warnings are prefixed with `Warning:` and appear even when Biome
 exits successfully. `useArraySortCompare` warns locally when an array sort omits its comparator.
+`noFloatingPromises` warns locally about unhandled promises.
 A warning alone does not fail CI. The CI command `npm run lint:biome` checks
 the five selected accessibility rules and the unused imports and variables rules on `src`, `e2e`,
 `scripts` and the root config files. The hook and the manual check honor existing ESLint waivers for the matching
@@ -375,22 +376,22 @@ Keep the protected release, test and documentation stacks separate.
 ```mermaid
 flowchart TD
     edit["Create or edit a Python file"] --> hook{"Did the post-edit hook run?"}
-    hook -->|Yes| automatic["Claude or Codex runs Ruff<br/>Then Mypy on the edited files"]
-    hook -->|No| manual["Run Ruff and Mypy using the PowerShell example below"]
+    hook -->|Yes| automatic["Claude or Codex runs Ruff<br/>Then Mypy for backend files only"]
+    hook -->|No| manual["Run the single-file check below"]
     automatic --> review["Resolve findings and review the diff"]
     manual --> review
-    review --> tests["Before handoff, backend-dev runs targeted Pytest once"]
+    review --> tests["Run targeted Pytest in the affected project"]
 ```
 
 #### While editing Python
 
 The shared Ruff hook runs after Claude Code's `Edit` and `Write` and Codex's `apply_patch`.
 It applies safe fixes from the standard rule set, formats the affected Python files under
-`backend/`, then checks each whole file with the standard rules plus `B`, `S`, `C901` and `UP`.
+`backend/` and `mcp-server/`, then checks each whole file with the standard rules plus `B`, `S`, `C901` and `UP`.
 The hook reports `F401` without removing the unused import, which an in-progress edit may still need.
 `backend/pyproject.toml` exempts Pytest files under `backend/tests/` from `S101`. A clean edit produces no
 Ruff feedback. Each remaining finding appears once. `Error:` means the file also fails that
-check under the CI configuration in `backend/pyproject.toml` (for example, `F401`).
+check under the corresponding project’s `pyproject.toml` (for example, `F401` or `PLE2502`).
 `Warning:` identifies a finding from the expanded local check (for example, `S102` in
 application code). Promoting a rule in the CI configuration changes its hook label automatically.
 
@@ -402,11 +403,12 @@ changing the Ruff exit code. Keep the full `python -m mypy app/` check before ha
 See [project hook approval](#review-project-hooks).
 
 For a Python file created or modified outside the hook, run this read-only check from the repository
-root with that file's path. Both the hook and the PowerShell example look for Ruff in `backend/venv`,
-then `backend/.venv`, then on `PATH`.
+root with that file's path. The hook and the PowerShell examples look for Ruff in the selected
+project’s `venv`, then `.venv`, then on `PATH`. Mypy runs only for backend files.
 
 ```powershell
 node scripts/quality/python-check.cjs backend/app/services/license_status.py
+node scripts/quality/python-check.cjs mcp-server/tests/test_vulture_gate.py
 ```
 
 #### Before handing off backend work
@@ -425,7 +427,7 @@ collected tests, especially when passing a path. For the runner's built-in unit-
 `./scripts/test.sh --unit`. On its first run in a checkout the runner creates `backend/venv` and
 installs the dev dependencies itself, in Git Bash too.
 
-The repository-wide Ruff check still uses the standard rule set. Run it from `backend/` before
+The backend Ruff check uses the rules in `backend/pyproject.toml`. Run it from `backend/` before
 committing.
 
 ```powershell
@@ -785,7 +787,7 @@ Under `PostToolUse`, identify the quality hook by the command `node scripts/qual
 Its progress message is **Ruff, Mypy e Biome: controllo dopo la modifica**. The menu can show a numbered
 entry. Review changed commands again when Codex asks and open a fresh chat after changing the hook configuration.
 
-The shared quality hook runs Ruff and Mypy for backend Python files and Biome for frontend
+The shared quality hook runs Ruff for backend and MCP Python files, Mypy for backend files and Biome for frontend
 TypeScript files. The agent runs tests and full type checks before handoff. Graphify's Git hooks schedule graph refreshes
 after Git operations. Trail's chat hooks supply project context.
 

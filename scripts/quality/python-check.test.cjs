@@ -28,7 +28,9 @@ function fixture(t) {
     fs.writeFileSync(filename, source);
   }
 
-  write('backend/pyproject.toml', fs.readFileSync(path.join(project, 'backend/pyproject.toml')));
+  for (const dir of ['backend', 'mcp-server']) {
+    write(dir + '/pyproject.toml', fs.readFileSync(path.join(project, dir, 'pyproject.toml')));
+  }
   // The tooling CI installs Ruff only. Keep the Mypy response independent of the host.
   const testEnv = { ...env, PYTHONPATH: path.join(cwd, 'stubs') };
   write('stubs/mypy.py', `import sys
@@ -85,7 +87,7 @@ test('keeps pytest assertions and checks other lint rules on the same test file'
   assert.equal(clean.stdout, '');
 });
 
-test('requires an existing backend Python file before running Ruff', t => {
+test('requires an existing backend or MCP Python file before running Ruff', t => {
   const { write, check } = fixture(t);
   write('outside.py', 'assert False\n');
   for (const args of [[], ['backend'], ['outside.py'], ['backend/missing.py']]) {
@@ -114,7 +116,7 @@ test('Claude Edit formats the named file, preserves its unused import and report
   assert.equal(read('backend/app/other.py'), 'import sys\n');
 });
 
-test('the Codex hook checks renamed Python and skips removed and non-backend files', t => {
+test('the Codex hook checks renamed Python and skips removed and unrelated files', t => {
   const { write, hook, read } = fixture(t);
   write('backend/app/renamed.py', 'VALUE=1\n');
   write('backend/app/pytest.py', 'assert  False\n');
@@ -226,4 +228,41 @@ test('a failed Mypy invocation is visible without blocking an edit', t => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext,
     /^Warning: Mypy: .*configuration unavailable/);
+});
+
+test('Claude and Codex flag literal bidi controls in both projects and accept escaped text', t => {
+  const { write, check, hook } = fixture(t);
+  const files = ['backend/tests/test_text.py', 'mcp-server/tests/optional.py'];
+  for (const file of files) {
+    write(file, 'TEXT = "a\u202eb"\n');
+    const manual = check(file);
+    assert.equal(manual.status, 1, manual.stderr);
+    assert.match(manual.stdout, /PLE2502/);
+    const result = hook('Edit', { file_path: file });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, /^Error: .*PLE2502 /);
+  }
+  const patch = { command: files.map(file => '*** Update File: ' + file).join('\n') };
+  const both = hook('apply_patch', patch);
+  const findings = JSON.parse(both.stdout).hookSpecificOutput.additionalContext.split('\n');
+  assert.equal(findings.length, 2);
+  assert.ok(findings.every(line => /^Error: .*PLE2502 /.test(line)));
+  for (const file of files) write(file, 'TEXT = "a\\u202eb città العربية"\n');
+  const clean = hook('apply_patch', patch);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stdout, '');
+});
+
+test('MCP uses its own Ruff settings and skips backend Mypy', t => {
+  const { write, read, check, hook } = fixture(t);
+  const config = 'mcp-server/pyproject.toml';
+  write(config, read(config).replace('[tool.ruff.lint]', '[tool.ruff.lint]\nextend-select = ["S102"]'));
+  const file = 'mcp-server/optional.py';
+  write(file, 'exec("pass")\n');
+  const result = hook('Write', { file_path: file });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, /^Error: [^\r\n]+: S102 [^\r\n]+$/);
+  const manual = check(file);
+  assert.equal(manual.status, 1, manual.stderr);
+  assert.doesNotMatch(manual.stdout, /Mypy/);
 });

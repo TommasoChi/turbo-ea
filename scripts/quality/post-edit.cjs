@@ -1,7 +1,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pythonFile, runRuff, mypyWarnings, compactError } = require('./python-check.cjs');
+const { pythonTargets, runRuff, mypyWarnings, compactError } = require('./python-check.cjs');
 const { selectFile, runBiome, biomeFeedback } = require('./frontend-check.cjs');
 
 function editedPaths({ tool_name, tool_input }) {
@@ -40,9 +40,8 @@ function postEdit({ pythonOnly = false } = {}) {
   const cwd = event.cwd || root;
   const edited = editedPaths(event).filter(({ file }) => typeof file === 'string')
     .map(({ file, moved }) => ({ file: path.resolve(cwd, file), moved }));
-  const backend = path.join(root, 'backend');
   const frontend = path.join(root, 'frontend');
-  const ruffFiles = [...new Set(edited.map(({ file }) => pythonFile(backend, cwd, file)).filter(Boolean))];
+  const targets = pythonTargets(root, cwd, edited.map(({ file }) => file));
   const biomeFiles = new Map();
   if (!pythonOnly) {
     for (const { file, moved } of edited) {
@@ -52,10 +51,10 @@ function postEdit({ pythonOnly = false } = {}) {
   }
 
   const messages = [];
-  if (ruffFiles.length) {
-    const result = runRuff(backend, ruffFiles, true);
+  for (const { dir, files, mypy } of targets) {
+    const result = runRuff(dir, files, true);
     messages.push(result.stdout?.trim(), compactError(result));
-    if (result.status < 2) messages.push(mypyWarnings(backend, ruffFiles));
+    if (mypy && result.status < 2) messages.push(mypyWarnings(dir, files));
   }
   if (biomeFiles.size) messages.push(...lintAndFixBiome(root, frontend, biomeFiles));
   const additionalContext = messages.filter(Boolean).join('\n');
