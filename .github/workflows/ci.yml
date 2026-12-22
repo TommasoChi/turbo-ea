@@ -1903,9 +1903,9 @@ jobs:
           fi
           grep -q 'publicUrl' err.log
           rendered="$(helm template turbo-ea "$CHART" --namespace turbo-ea -f "$CHART/ci/minimal-values.yaml")"
-          backend="$(printf '%s\n' "$rendered" | awk '/^kind: Deployment/{d=1} d && /name: turbo-ea-backend$/{b=1} b && /^---/{exit} b')"
-          printf '%s\n' "$backend" | grep -q '^  replicas: 1$'
-          printf '%s\n' "$backend" | grep -q 'type: Recreate'
+          backend="$(awk '/^kind: Deployment/{d=1} d && /name: turbo-ea-backend$/{b=1} b && /^---/{exit} b' <<< "$rendered")"
+          grep -q '^  replicas: 1$' <<< "$backend"
+          grep -q 'type: Recreate' <<< "$backend"
           if helm template turbo-ea "$CHART" --namespace turbo-ea -f "$CHART/ci/minimal-values.yaml" --set backend.replicaCount=3 >/dev/null 2>&1; then
             echo "::error::backend.replicaCount was accepted; values.schema.json must reject it"
             exit 1
