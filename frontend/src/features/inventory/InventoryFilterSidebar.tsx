@@ -34,7 +34,7 @@ import Autocomplete from "@mui/material/Autocomplete";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
-import { compareStrings } from "@/lib/compareStrings";
+import { collatorFor } from "@/components/grid/displayColumns";
 import { resetFilterKeys } from "@/lib/filterSections";
 import {
   sanitizeStakeholderFilters,
@@ -839,11 +839,11 @@ export default function InventoryFilterSidebar({
         for (const ref of arr) names.add(ref.name);
       }
       if (names.size > 0) {
-        result.set(facetKey, Array.from(names).sort(compareStrings));
+        result.set(facetKey, Array.from(names).sort(collatorFor(i18n.language).compare));
       }
     }
     return result;
-  }, [relationsMap, filterSides]);
+  }, [relationsMap, filterSides, i18n.language]);
 
   const clearAll = () => {
     onFiltersChange(emptyFilters());

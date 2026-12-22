@@ -140,6 +140,7 @@ const RELATIONS_MAP = new Map<string, Map<string, RelatedCardRef[]>>([
         [
           ref(CARD_IDS.postgres, "PostgreSQL", "ITComponent"),
           ref(CARD_IDS.linux, "Ubuntu LTS", "ITComponent"),
+          ref("edge", "Édge", "ITComponent"),
         ],
       ],
       [CARD_IDS.crm, [ref(CARD_IDS.postgres, "PostgreSQL", "ITComponent")]],
@@ -1001,7 +1002,7 @@ describe("InventoryFilterSidebar — relationship filters", () => {
       .filter((o) => o.hasAttribute("data-value"))
       .map((o) => o.textContent);
     // Sorted, deduplicated across cards, "(empty)" first.
-    expect(names).toEqual(["(empty)", "memoryPostgreSQL", "memoryUbuntu LTS"]);
+    expect(names).toEqual(["(empty)", "memoryÉdge", "memoryPostgreSQL", "memoryUbuntu LTS"]);
 
     fireEvent.click(within(listbox).getByRole("option", { name: /PostgreSQL/ }));
     expect(last().relations).toEqual({ relAppToITC: ["PostgreSQL"] });

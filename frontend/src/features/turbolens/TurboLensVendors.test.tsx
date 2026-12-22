@@ -392,19 +392,19 @@ describe("TurboLensVendors", () => {
   });
 
   it("orders categories alphabetically in the filter and by size in the grid, whatever the load order", async () => {
-    mockApi.on("get", LIST_URL, [MYSTERY, ORACLE, ...CRM]);
+    mockApi.on("get", LIST_URL, [MYSTERY, { ...ORACLE, category: "Énergie" }, ...CRM]);
     const { user } = renderTab();
 
     expect(await screen.findByText("Vendor Categories (3)")).toBeInTheDocument();
     const titles = Array.from(document.querySelectorAll(".MuiCard-root h6")).map((h) => h.textContent);
-    expect(titles).toEqual(["CRM", "Uncategorized", "Database"]);
+    expect(titles).toEqual(["CRM", "Uncategorized", "Énergie"]);
     expect(kpiValue("Top Category")).toBe("CRM (6)");
 
     await user.click(screen.getByRole("combobox"));
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "All",
       "CRM",
-      "Database",
+      "Énergie",
       "Uncategorized",
     ]);
   });

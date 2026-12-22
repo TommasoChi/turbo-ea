@@ -12,6 +12,7 @@ import Typography from "@mui/material/Typography";
 import { api } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useAuthContext } from "@/hooks/AuthContext";
+import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { usePermissions } from "@/hooks/usePermissions";
 import HelpTip from "@/components/HelpTip";
 import { useTypeDescription, useTypeLabel } from "@/hooks/useResolveLabel";
@@ -91,29 +92,22 @@ export default function MyRolesSection() {
     };
   }, [showPicker, pickerUsers.length, currentUser?.id]);
 
-  useEffect(() => {
-    let cancelled = false;
+  useAbortableEffect(async ({ signal, isCurrent }) => {
+    if (!isCurrent()) return;
     setLoading(true);
     setLoadFailed(false);
     const url = pickedUser
       ? `/cards/my-stakeholder?user_id=${encodeURIComponent(pickedUser.id)}`
       : "/cards/my-stakeholder";
-    void api
-      .get<MyStakeholderResponse>(url)
-      .then((data) => {
-        if (cancelled) return;
-        setItems(data.items);
-        setRolesByCard(data.roles_by_card_id || {});
-      })
-      .catch(() => {
-        if (!cancelled) setLoadFailed(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    const data = await api.get<MyStakeholderResponse>(url, { signal }).catch(() => null);
+    if (!isCurrent()) return;
+    setLoading(false);
+    if (!data) {
+      setLoadFailed(true);
+      return;
+    }
+    setItems(data.items);
+    setRolesByCard(data.roles_by_card_id || {});
   }, [pickedUser]);
 
   // Invert items × roles_by_card_id into one bucket per role.

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 
@@ -111,7 +111,7 @@ describe("MyRolesSection", () => {
     await waitFor(() => {
       expect(screen.getByText("NexaCore ERP")).toBeInTheDocument();
     });
-    expect(api.get).toHaveBeenCalledWith("/cards/my-stakeholder");
+    expect(api.get).toHaveBeenCalledWith("/cards/my-stakeholder", { signal: expect.any(AbortSignal) });
   });
 
   it("hides the user picker for callers without stakeholders.view", async () => {
@@ -145,6 +145,32 @@ describe("MyRolesSection", () => {
     expect(screen.queryByText("NexaCore ERP")).not.toBeInTheDocument();
   });
 
+  it("aborts the previous request and ignores its late response after picking Alice", async () => {
+    vi.mocked(useAuthContext).mockReturnValue(adminUser());
+    let resolveSelf!: (data: typeof SELF_RESPONSE) => void;
+    const pendingSelf = new Promise<typeof SELF_RESPONSE>((resolve) => {
+      resolveSelf = resolve;
+    });
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/cards/my-stakeholder") return pendingSelf;
+      if (url === "/users") return USERS;
+      if (url === "/cards/my-stakeholder?user_id=u-alice") return ALICE_RESPONSE;
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    renderSection();
+    const selfSignal = vi.mocked(api.get).mock.calls[0][1]?.signal;
+    await userEvent.click(screen.getByLabelText("View another user's roles"));
+    await userEvent.type(screen.getByPlaceholderText("View another user's roles"), "Alic");
+    await userEvent.click(await screen.findByText("Alice"));
+    expect(selfSignal?.aborted).toBe(true);
+    expect(await screen.findByText("Alice's Custom App")).toBeInTheDocument();
+
+    await act(async () => resolveSelf(SELF_RESPONSE));
+    expect(screen.getByText("Alice's Custom App")).toBeInTheDocument();
+    expect(screen.queryByText("NexaCore ERP")).not.toBeInTheDocument();
+  });
+
   it("refetches with ?user_id=... when another user is picked", async () => {
     vi.mocked(useAuthContext).mockReturnValue(adminUser());
     vi.mocked(api.get).mockImplementation(async (url: string) => {
@@ -170,6 +196,7 @@ describe("MyRolesSection", () => {
     await waitFor(() => {
       expect(api.get).toHaveBeenCalledWith(
         "/cards/my-stakeholder?user_id=u-alice",
+        { signal: expect.any(AbortSignal) },
       );
     });
     expect(await screen.findByText("Alice's Custom App")).toBeInTheDocument();
@@ -256,7 +283,10 @@ describe("MyRolesSection — picked user label", () => {
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith(`/cards/my-stakeholder?user_id=${PICKABLE[index].id}`),
+      expect(api.get).toHaveBeenCalledWith(
+        `/cards/my-stakeholder?user_id=${PICKABLE[index].id}`,
+        { signal: expect.any(AbortSignal) },
+      ),
     );
     await waitFor(() =>
       expect(screen.getByPlaceholderText("View another user's roles")).toHaveValue(expected),

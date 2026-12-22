@@ -24,6 +24,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import MetricCard from "@/features/reports/MetricCard";
 import { api, ApiError } from "@/api/client";
+import { collatorFor } from "@/components/grid/displayColumns";
 import { compareStrings } from "@/lib/compareStrings";
 import type { TurboLensDuplicateCluster, TurboLensModernization } from "@/types";
 import { statusColor, priorityColor, effortColor } from "./utils";
@@ -52,7 +53,7 @@ const STATUS_KEYS = ["pending", "confirmed", "investigating", "dismissed"] as co
 // ---------------------------------------------------------------------------
 
 export default function TurboLensDuplicates() {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   // A status, priority or effort outside the known vocabulary (the AI's
   // answer) still shows, as it came — never as a key path.
   const valueLabel = (prefix: string, value: string) =>
@@ -144,10 +145,16 @@ export default function TurboLensDuplicates() {
     return result;
   }, [clusters, statusFilter, typeFilter]);
 
+  const { compare } = collatorFor(i18n.language);
+  const compareTypes = useCallback(
+    (a: string, b: string) => compare(typeLabel(a), typeLabel(b)),
+    [compare, typeLabel],
+  );
+
   const clusterTypes = useMemo(() => {
     const types = new Set(clusters.map(c => c.card_type));
-    return Array.from(types).sort(compareStrings);
-  }, [clusters]);
+    return Array.from(types).sort(compareTypes);
+  }, [clusters, compareTypes]);
 
   const filteredMods = useMemo(() => {
     if (modTypeFilter === "__all__") return modernizations;
@@ -156,8 +163,8 @@ export default function TurboLensDuplicates() {
 
   const modTypes = useMemo(() => {
     const types = new Set(modernizations.map(m => m.target_type));
-    return Array.from(types).sort(compareStrings);
-  }, [modernizations]);
+    return Array.from(types).sort(compareTypes);
+  }, [modernizations, compareTypes]);
 
   // ── KPI calculations ──────────────────────────────────────────────
   const pendingCount = clusters.filter(c => c.status === "pending").length;

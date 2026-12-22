@@ -23,7 +23,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import MetricCard from "@/features/reports/MetricCard";
 import { api, ApiError } from "@/api/client";
-import { compareStrings } from "@/lib/compareStrings";
+import { collatorFor } from "@/components/grid/displayColumns";
 import type { TurboLensVendorHierarchy } from "@/types";
 import { formatCost, vendorTypeColor } from "./utils";
 import { useAnalysisPolling } from "./useAnalysisPolling";
@@ -40,7 +40,7 @@ type SortKey = "linked" | "cost" | "name" | "confidence";
 // ---------------------------------------------------------------------------
 
 export default function TurboLensResolution() {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const [hierarchy, setHierarchy] = useState<TurboLensVendorHierarchy[]>([]);
   const [loading, setLoading] = useState(true);
   const [resolving, setResolving] = useState(false);
@@ -102,8 +102,8 @@ export default function TurboLensResolution() {
 
   const allCategories = useMemo(() => {
     const cats = new Set(hierarchy.map(v => v.category).filter(Boolean) as string[]);
-    return Array.from(cats).sort(compareStrings);
-  }, [hierarchy]);
+    return Array.from(cats).sort(collatorFor(i18n.language).compare);
+  }, [hierarchy, i18n.language]);
 
   const filtered = useMemo(() => {
     let result = hierarchy;

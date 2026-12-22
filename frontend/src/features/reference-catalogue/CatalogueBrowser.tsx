@@ -12,7 +12,7 @@ import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import { alpha, useTheme } from "@mui/material/styles";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { compareStrings } from "@/lib/compareStrings";
+import { collatorFor } from "@/components/grid/displayColumns";
 import IndustryFilter from "./IndustryFilter";
 import type { CatalogueNode, CatalogueKindConfig } from "./types";
 import "./referenceCatalogue.css";
@@ -66,7 +66,7 @@ export default function CatalogueBrowser({
   onOpenDetail,
   config,
 }: Props) {
-  const { t } = useTranslation(["cards", "common"]);
+  const { t, i18n } = useTranslation(["cards", "common"]);
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
   const ns = config.i18nNamespace;
@@ -115,8 +115,8 @@ export default function CatalogueBrowser({
   const allIndustries = useMemo(() => {
     const s = new Set<string>();
     for (const c of data) for (const ind of splitIndustry(c.industry ?? null)) s.add(ind);
-    return Array.from(s).sort(compareStrings);
-  }, [data]);
+    return Array.from(s).sort(collatorFor(i18n.language).compare);
+  }, [data, i18n.language]);
 
   // Filter / view state ----------------------------------------------------
   const [query, setQuery] = useState("");
