@@ -2592,61 +2592,28 @@ export function ProcessNavigatorBody() {
                           {t("navigator.noProcessesDefined", { type: t("navigator.processRow", { type: rowOption.label }) })}
                         </Typography>
                       </Box>
-                    ) : (() => {
-                      // Check if nodes will render as containers (expanded with children)
-                      // or as compact leaf cards. This determines the grid layout.
-                      const allLeaves = nodes.every(
-                        (n) => n.level >= displayLevel || n.children.length === 0,
-                      );
-                      // Honour the user's column choice, but never leave a
-                      // short row stretched across empty tracks.
-                      const rowCols = Math.min(columns, nodes.length) as ColumnCount;
-                      return allLeaves ? (
-                        // Leaf cards: multi-column grid filling the row
-                        <Box {...columnGridProps(rowCols, { gap: 1.5 })}>
-                          {nodes.map((node) => (
-                            <HouseCard
-                              key={node.id}
-                              node={node}
-                              displayLevel={displayLevel}
-                              columns={columns}
-                              overlay={overlay}
-                              search={search}
-                              isAdmin={isAdmin}
-                              rowType={rowType}
-                              inProcessRow
-                              onOpen={handleOpenDrawer}
-                              onDrill={handleDrill}
-                              onViewFlow={handleViewFlow}
-                              dragRef={dragRef}
-                              onDragDrop={handleDragDrop}
-                            />
-                          ))}
-                        </Box>
-                      ) : (
-                        // Container cards: same column choice as leaf rows
-                        <Box {...columnGridProps(rowCols, { gap: 1.5 })}>
-                          {nodes.map((node) => (
-                            <HouseCard
-                              key={node.id}
-                              node={node}
-                              displayLevel={displayLevel}
-                              columns={columns}
-                              overlay={overlay}
-                              search={search}
-                              isAdmin={isAdmin}
-                              rowType={rowType}
-                              inProcessRow
-                              onOpen={handleOpenDrawer}
-                              onDrill={handleDrill}
-                              onViewFlow={handleViewFlow}
-                              dragRef={dragRef}
-                              onDragDrop={handleDragDrop}
-                            />
-                          ))}
-                        </Box>
-                      );
-                    })()}
+                    ) : (
+                      <Box {...columnGridProps(Math.min(columns, nodes.length) as ColumnCount, { gap: 1.5 })}>
+                        {nodes.map((node) => (
+                          <HouseCard
+                            key={node.id}
+                            node={node}
+                            displayLevel={displayLevel}
+                            columns={columns}
+                            overlay={overlay}
+                            search={search}
+                            isAdmin={isAdmin}
+                            rowType={rowType}
+                            inProcessRow
+                            onOpen={handleOpenDrawer}
+                            onDrill={handleDrill}
+                            onViewFlow={handleViewFlow}
+                            dragRef={dragRef}
+                            onDragDrop={handleDragDrop}
+                          />
+                        ))}
+                      </Box>
+                    )}
                   </Box>
                 );
               })}

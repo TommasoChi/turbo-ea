@@ -211,6 +211,8 @@ export default function AiSuggestPanel({
   };
 
   const hasDescription = !!suggestion;
+  const sources = (response.sources ?? []).filter((s) => s.title?.trim()).slice(0, 5);
+  const hasSources = sources.length > 0;
   const buttonLabel = extraSuggestions.length > 0 ? t("ai.applySuggestions") : t("ai.applyDescription");
 
   return (
@@ -331,7 +333,7 @@ export default function AiSuggestPanel({
       })}
 
       {/* Sources & model */}
-      {(response.sources?.length || response.model) && (
+      {(hasSources || response.model) && (
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, alignItems: "center", mt: 1.5 }}>
           {response.model && (
             <Chip
@@ -342,30 +344,27 @@ export default function AiSuggestPanel({
               sx={{ height: 20, fontSize: "0.7rem" }}
             />
           )}
-          {response.sources && response.sources.length > 0 && (
+          {hasSources && (
             <Typography variant="caption" color="text.secondary" component="span">
               {t("ai.sources")}:{" "}
-              {response.sources
-                .filter((s) => s.title)
-                .slice(0, 5)
-                .map((s, i) => (
-                  <span key={i}>
-                    {i > 0 && ", "}
-                    {s.url ? (
-                      <Link
-                        href={s.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        variant="caption"
-                        underline="hover"
-                      >
-                        {s.title}
-                      </Link>
-                    ) : (
-                      s.title
-                    )}
-                  </span>
-                ))}
+              {sources.map((s, i) => (
+                <span key={i}>
+                  {i > 0 && ", "}
+                  {s.url ? (
+                    <Link
+                      href={s.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="caption"
+                      underline="hover"
+                    >
+                      {s.title}
+                    </Link>
+                  ) : (
+                    s.title
+                  )}
+                </span>
+              ))}
             </Typography>
           )}
         </Box>

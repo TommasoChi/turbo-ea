@@ -21,17 +21,17 @@ interface GanttProps {
   columns: Column[];
   viewMode: string;
   distances: { columnWidth: number };
-  onDateChange: (task: TaskOrEmpty) => Promise<void>;
-  onProgressChange: (task: Task) => Promise<void>;
+  onDateChange: (task: TaskOrEmpty) => void;
+  onProgressChange: (task: Task) => void;
   onRelationChange: (
     from: [Task, string, boolean],
     to: [Task, string, boolean],
     isOneDescendant: boolean,
-  ) => Promise<void>;
+  ) => void;
   onChangeExpandState: (task: Task) => void;
   onDoubleClick: (task: Task) => void;
-  onMoveTaskBefore: (target: TaskOrEmpty, moved: TaskOrEmpty) => Promise<void>;
-  onMoveTaskAfter: (target: TaskOrEmpty, moved: TaskOrEmpty) => Promise<void>;
+  onMoveTaskBefore: (target: TaskOrEmpty, moved: TaskOrEmpty) => void;
+  onMoveTaskAfter: (target: TaskOrEmpty, moved: TaskOrEmpty) => void;
   onMoveTaskInside: (parent: Task, childs: readonly TaskOrEmpty[]) => void;
 }
 const gantt: { props: GanttProps | null } = { props: null };
@@ -290,6 +290,38 @@ describe("PpmGanttTab", () => {
     expect(mockApi.callsOf("patch", "/ppm/wbs/w2")[0].body).toEqual({ completion: 43 });
   });
 
+  it.each([
+    { id: "wbs-w1", path: "/ppm/wbs/w1", saved: 35 },
+    { id: "task-t1", path: "/ppm/tasks/t1", saved: 50 },
+  ])("reports a failed progress drag and reloads $id", async ({ id, path, saved }) => {
+    serve([wbs("w1")], [task("t1")]);
+    mockApi.fail("patch", path);
+    await renderTab();
+    serve([wbs("w1", { completion: 35 })], [task("t1", { status: "in_progress" })]);
+    await act(() => gantt.props!.onProgressChange({ ...row(id), progress: 100 }));
+    expect(await screen.findByText("Failed to save")).toBeInTheDocument();
+    await waitFor(() => expect(row(id).progress).toBe(saved));
+  });
+
+  it("keeps the progress save error when the subsequent refresh also fails", async () => {
+    serve([], [task("t1")]);
+    mockApi.fail("patch", "/ppm/tasks/t1");
+    await renderTab();
+    let failRefresh!: () => void;
+    mockApi.on("get", `${base}/tasks`, () =>
+      new Promise<never>((_, reject) => {
+        failRefresh = () => reject(new Error("Refresh failed"));
+      }),
+    );
+
+    await act(() => gantt.props!.onProgressChange({ ...row("task-t1"), progress: 100 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to save");
+    expect(reloads()).toBe(2);
+
+    await act(async () => failRefresh());
+    expect(screen.getByRole("alert")).toHaveTextContent("Failed to save");
+  });
+
   it("moves a task to the status a dragged fill means, and reloads either way", async () => {
     serve([], [task("t1"), task("t2", { status: "done" })]);
     mockApi.on("patch", "/ppm/tasks/t1", {});
@@ -299,7 +331,7 @@ describe("PpmGanttTab", () => {
     const before = reloads();
     await act(() => gantt.props!.onProgressChange({ ...row("task-t2"), progress: 100 }));
     expect(mockApi.callsOf("patch", "/ppm/tasks/t2")).toEqual([]);
-    expect(reloads()).toBe(before + 1);
+    await waitFor(() => expect(reloads()).toBe(before + 1));
   });
 
   it("creates a finish-to-start dependency and offers to align the successor", async () => {
@@ -346,7 +378,7 @@ describe("PpmGanttTab", () => {
         false,
       ),
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
     expect(screen.queryByRole("button", { name: "Align start" })).not.toBeInTheDocument();
   });
 
@@ -793,7 +825,7 @@ describe("PpmGanttTab — dragging a row in the task list", () => {
     expect(moves().map((c) => c.body)).toEqual([
       { kind: "task", id: "t1", parent_wbs_id: "w1", position: 1 },
     ]);
-    expect(reloads()).toBe(before + 1);
+    await waitFor(() => expect(reloads()).toBe(before + 1));
   });
 
   it("saves a row dropped before a row under another parent", async () => {
@@ -869,6 +901,6 @@ describe("PpmGanttTab — dragging a row in the task list", () => {
     const before = reloads();
     await act(() => gantt.props!.onMoveTaskAfter(row("task-t2"), row("task-t1")));
     expect(await screen.findByText("The item could not be moved")).toBeInTheDocument();
-    expect(reloads()).toBe(before + 1);
+    await waitFor(() => expect(reloads()).toBe(before + 1));
   });
 });

@@ -68,14 +68,19 @@ export async function openPdf(data: ArrayBuffer, signal?: AbortSignal): Promise<
     useWasm: false,
     disableWorkerRendering: true,
   });
+  const destroy = async () => {
+    try {
+      await task.destroy();
+    } catch {
+      // Cleanup must not mask the document error.
+    }
+  };
   let destroyed = false;
   const close = () => {
     if (destroyed) return;
     destroyed = true;
     signal?.removeEventListener("abort", close);
-    try {
-      void Promise.resolve(task.destroy()).catch(() => {});
-    } catch { /* Cleanup must not mask the document error. */ }
+    void destroy();
   };
   signal?.addEventListener("abort", close, { once: true });
   if (signal?.aborted) close();

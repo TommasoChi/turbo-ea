@@ -311,6 +311,5 @@ def schedule_warnings(formula: str, recalculate_daily: bool) -> tuple[str, ...]:
     recalculated every night. Nothing fails at runtime — the value is simply
     the one of the card's last save — so a warning is the only way to say it.
     """
-    if recalculate_daily or not _calls(formula, "TODAY"):
-        return ()
-    return (TODAY_WITHOUT_NIGHTLY,)
+    needs_nightly = not recalculate_daily and _calls(formula, "TODAY")
+    return (TODAY_WITHOUT_NIGHTLY,) if needs_nightly else ()

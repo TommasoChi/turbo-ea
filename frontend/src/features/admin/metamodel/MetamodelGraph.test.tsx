@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { invalidateCardTypeCategories } from "@/hooks/useCardTypeCategories";
-import { makeCardType } from "@/test/fixtures/metamodel";
+import { makeCardType, makeRelationType } from "@/test/fixtures/metamodel";
 import type { CardTypeCategory } from "@/types";
 import MetamodelGraph from "./MetamodelGraph";
 
@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  invalidateCardTypeCategories([]);
+  act(() => invalidateCardTypeCategories([]));
 });
 
 describe("MetamodelGraph layers", () => {
@@ -57,6 +57,23 @@ describe("MetamodelGraph layers", () => {
     ]);
     // Hidden types are not drawn.
     expect(screen.queryByText("Ghost")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Application", 340],
+    ["Firewall", 266.5],
+    ["Loose", 193],
+  ] as const)("centres the label on the middle segment from Objective to %s", (target, x) => {
+    invalidateCardTypeCategories([]);
+    const relation = makeRelationType({
+      key: "supports",
+      label: "supports",
+      source_type_key: "Objective",
+      target_type_key: target,
+    });
+    render(<MetamodelGraph types={TYPES} relationTypes={[relation]} onNodeClick={() => {}} />);
+    // The node ports line up at x=340. Each intermediate layer forces a detour via x=193.
+    expect(screen.getByText("supports")).toHaveAttribute("x", String(x));
   });
 
   it("translates the layer names", async () => {

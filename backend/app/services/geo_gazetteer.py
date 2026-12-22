@@ -163,9 +163,10 @@ def spellings(key: str) -> tuple[str, ...]:
     """A normalised city name as written, then with a leading "St" spelled
     out: the list holds "Sankt Gallen" and "Saint-Étienne", people write
     "St. Gallen" and "St-Étienne"."""
+    variants: tuple[str, ...] = (key,)
     if key.startswith("st "):
-        return (key, "sankt " + key[3:], "saint " + key[3:])
-    return (key,)
+        variants += ("sankt " + key[3:], "saint " + key[3:])
+    return variants
 
 
 def first_city(segment: str) -> str:
