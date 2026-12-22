@@ -53,7 +53,7 @@ Turbo EA checks your permissions on every request
 
 Finish sign-in in the same browser profile within 10 minutes. If you cancel, the tool gets no access. If the request expires, start again from the tool.
 
-**What you authorize.** With `MCP_WRITES_ENABLED=false`, the tool can only read data you are allowed to see. With writes enabled, it can also make changes you are allowed to make. Approving a connection never expands your permissions.
+**What you authorize.** With `MCP_WRITES_ENABLED=false`, the tool can only read data you are allowed to see. With writes enabled, it can also make changes you are allowed to make. Each request follows the current server settings and your current permissions, even if they change after sign-in.
 
 With a shared `SECRET_KEY`, the backend opens a connection for your account and the tool. The tool can renew its access automatically, even after the MCP server restarts. See [How long a connection lasts](#connection-lifetime).
 
