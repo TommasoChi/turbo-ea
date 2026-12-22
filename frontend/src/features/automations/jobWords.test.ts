@@ -82,3 +82,13 @@ describe("failureText and actionPlainText", () => {
     expect(actionPlainText(t, labelsFixture, fmt, outcome({ code: "nonsense" }))).toBe("Act on the card");
   });
 });
+
+describe("notifications in a result", () => {
+  const t = i18n.getFixedT("en", ["automations", "common"]) as unknown as Parameters<typeof countsSentence>[0];
+
+  it("counts the people a test run would notify, never the queued notices", () => {
+    const result = { scanned: 3, matched: 3, fired: 3, failed: 0, counters: { notified: 3, queued: 9 }, reports: [], note: null, truncated: false };
+    expect(countsSentence(t, result, "test")).toBe("It would notify 3 people.");
+    expect(countsSentence(t, result, "run")).toBe("It notified 3 people.");
+  });
+});

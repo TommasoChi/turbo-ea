@@ -76,3 +76,12 @@ describe("RunDetailDialog", () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+describe("RunDetailDialog on a grouped notification", () => {
+  it("says what was sent in place of the actions", () => {
+    renderDialog(
+      runFixture({ trigger_kind: "summary", subject_id: null, subject_name: null, summary: { code: "summary_sent", people: 2, cards: 5 } }),
+    );
+    expect(screen.getByText("Summary sent to 2 people about 5 cards")).toBeInTheDocument();
+  });
+});

@@ -386,6 +386,11 @@ def unknown_card_ref(path: str) -> Problem:
     return _p("card_ref_unknown", path)
 
 
+def unknown_text_slot(slot: str) -> Problem:
+    """A text sent for a slot the template does not have."""
+    return _p("action_value_invalid", f"texts.{slot}", field=slot)
+
+
 def read_scope_restricted_problem() -> Problem:
     """The caller's read scope does not cover every card, so they may not save or enable a rule."""
     return _p("read_scope_restricted", "")

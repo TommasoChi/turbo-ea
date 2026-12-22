@@ -2,8 +2,9 @@ import type { TFunction } from "i18next";
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import type { AutomationRun } from "@/types";
+import { fixtureLabels } from "./formEnvFixture";
 import { runFixture } from "./jobFixtures";
-import { outcomeWord, triggerWord, unrecordedFailure } from "./runWords";
+import { outcomeWord, runSummary, triggerWord, unrecordedFailure } from "./runWords";
 
 const t = i18n.getFixedT("en", ["automations", "common"]) as unknown as TFunction<["automations", "common"]>;
 
@@ -32,5 +33,19 @@ describe("run words", () => {
     });
     expect(unrecordedFailure(recorded)).toBeNull();
     expect(unrecordedFailure(runFixture({ error: null }))).toBeNull();
+  });
+});
+
+describe("a grouped notification row", () => {
+  it("says who was told about how many cards", () => {
+    const row = runFixture({
+      trigger_kind: "summary",
+      subject_id: null,
+      summary: { code: "summary_sent", people: 3, cards: 12 },
+    });
+    expect(triggerWord(t, "summary")).toBe("Grouped notification");
+    expect(runSummary(t, fixtureLabels(), (d) => d, row)).toBe("Summary sent to 3 people about 12 cards");
+    const one = runFixture({ summary: { code: "summary_sent", people: 1, cards: 1 } });
+    expect(runSummary(t, fixtureLabels(), (d) => d, one)).toBe("Summary sent to 1 person about 1 card");
   });
 });

@@ -11,7 +11,7 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import type { ReactNode } from "react";
 import type { AutomationRun } from "@/types";
 import ActionLine, { CardLink } from "./ActionLine";
-import { OUTCOME_COLORS, outcomeWord, runActions, triggerWord } from "./runWords";
+import { OUTCOME_COLORS, outcomeWord, runActions, sentSummary, triggerWord } from "./runWords";
 import type { SummaryLabels } from "./summary";
 
 interface Props {
@@ -70,7 +70,7 @@ export default function RunDetailDialog({ run, labels, onClose }: Props) {
           </Box>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            {t("runDetail.none")}
+            {sentSummary(t, run) || t("runDetail.none")}
           </Typography>
         )}
       </DialogContent>

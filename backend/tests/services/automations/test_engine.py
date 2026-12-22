@@ -1381,3 +1381,19 @@ async def test_a_rule_deleted_mid_scan_flushes_nothing(db, world, bell, monkeypa
     await engine.scan(rule, trigger_kind="schedule")
     assert len(seen) == 2 and bell == []
     assert await _runs(db) == []
+
+
+async def test_a_summary_row_that_cannot_be_written_does_not_fail_the_scan(
+    db, world, bell, monkeypatch, caplog
+):
+    rule = await _rule(db, trigger="schedule", actions_=[_tell_ada(world)])
+    await _cards(db, 2)
+
+    async def rule_gone(session, **kwargs):
+        raise RuntimeError("foreign key")
+
+    monkeypatch.setattr(repo, "record_summary_run", rule_gone)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert result.counters["notified"] == 1
+    assert rule["id"] in caplog.text
+    assert [r.trigger_kind for r in await _runs(db)] == ["schedule", "schedule"]

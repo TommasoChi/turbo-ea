@@ -1564,6 +1564,7 @@ export type NotificationType =
   | "extension_update_available"
   | "extension_updated"
   | "extension_notice"
+  | "automation_notice"
   // An installed extension may declare types of its own (`ext.<key>.<name>`,
   // backend SDK 1.11); keep the union open so the bell can carry them untouched.
   | (string & {});
@@ -5335,6 +5336,27 @@ export interface AutomationRule extends AutomationRuleDraft {
 }
 
 /** One row of the run log. `state` and `trigger_kind` are codes; `error` is the code of the action that failed. */
+/** `GET /automations/templates`: a ready-made rule; `texts` maps `actions.<i>.<param>` to its English text. */
+export interface AutomationTemplate {
+  key: string;
+  category: "governance" | "lifecycle" | "data_quality" | "delivery";
+  name: string;
+  description: string;
+  subject_type: string;
+  definition: Pick<AutomationRuleDraft, "trigger" | "conditions" | "actions" | "options">;
+  texts: Record<string, string>;
+  usable: boolean;
+  problems: AutomationProblem[];
+}
+
+/** `GET /automations/cards/{id}/runs`: what the card header chip shows. */
+export interface AutomationCardRuns {
+  count: number;
+  last_state: "done" | "failed" | "running" | null;
+  last_rule_name: string | null;
+  last_started_at: string | null;
+}
+
 export interface AutomationRun {
   id: string;
   rule_id: string;
@@ -5348,7 +5370,14 @@ export interface AutomationRun {
   batch_id: string | null;
   execution_id: string;
   /** References to cards the reader may not see are already removed. */
-  summary: { actions?: AutomationActionOutcome[]; counters?: Record<string, number> };
+  summary: {
+    actions?: AutomationActionOutcome[];
+    counters?: Record<string, number>;
+    /** `summary_sent` on a grouped notification row, which is about no card. */
+    code?: string;
+    people?: number;
+    cards?: number;
+  };
   error: string | null;
   started_at: string;
   finished_at: string | null;
@@ -5424,6 +5453,7 @@ export interface AutomationOverview {
 export interface AutomationSettings {
   fallback_user_id: string | null;
   max_cards_per_scan: number;
+  notify_window_minutes: number;
 }
 
 /** Where a field comes from; the client names it from this, never from a label the server sends. */

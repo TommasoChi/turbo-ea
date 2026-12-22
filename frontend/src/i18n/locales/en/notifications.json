@@ -8,6 +8,10 @@
   "detail.sentBy": "Sent by {{extension}}",
   "detail.openCard": "Open card",
   "detail.open": "Open",
+  "detail.cards_one": "{{count}} card",
+  "detail.cards_other": "{{count}} cards",
+  "detail.moreCards_one": "+{{count}} more",
+  "detail.moreCards_other": "+{{count}} more",
   "releaseNotes.title": "{{app}} {{version}} is available",
   "releaseNotes.titleFallback": "Release notes",
   "releaseNotes.running": "You are running {{version}}",
@@ -56,5 +60,6 @@
   "preferences.extensionAvailable": "New Extension Available",
   "preferences.extensionUpdateAvailable": "Extension Update Available",
   "preferences.extensionUpdated": "Extension Updated",
-  "preferences.extensionNotice": "Extension Notice"
+  "preferences.extensionNotice": "Extension Notice",
+  "preferences.automationNotice": "Automation Notice"
 }

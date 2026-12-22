@@ -222,3 +222,60 @@ async def test_an_old_run_is_not_counted(client, world, db):
     )
     resp = await client.get(f"{URL}/overview", headers=world.headers["viewer"])
     assert resp.json()["executions_30d"] == 0
+
+
+# --- the runs of one card -------------------------------------------------------------
+
+
+async def card_runs(client, headers, card_id):
+    return await client.get(f"{URL}/cards/{card_id}/runs", headers=headers)
+
+
+async def age_run(db, run_id, days) -> None:
+    await db.execute(
+        update(AutomationRun)
+        .where(AutomationRun.id == uuid.UUID(run_id))
+        .values(started_at=AutomationRun.started_at - timedelta(days=days))
+    )
+
+
+async def test_a_card_without_runs_counts_none(client, world, db):
+    card = await create_card(db, card_type="Application", name="One")
+    resp = await card_runs(client, world.headers["viewer"], card.id)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {
+        "count": 0,
+        "last_state": None,
+        "last_rule_name": None,
+        "last_started_at": None,
+    }
+
+
+async def test_a_card_counts_its_runs_and_shows_the_last_one(client, world, db):
+    card = await create_card(db, card_type="Application", name="One")
+    other = await create_card(db, card_type="Application", name="Two")
+    first, last = await make_rule(db, "First"), await make_rule(db, "Last")
+    await age_run(db, await make_run(db, first, card), 2)
+    await age_run(db, await make_run(db, first, card), 1)
+    newest = await make_run(db, last, card, state="failed")
+    await age_run(db, await make_run(db, first, card), 91)  # past retention, not yet purged
+    await make_run(db, first, other)
+    body = (await card_runs(client, world.headers["viewer"], card.id)).json()
+    assert (body["count"], body["last_state"], body["last_rule_name"]) == (3, "failed", "Last")
+    run = await repo.get_run(db, newest)
+    assert body["last_started_at"] == run["started_at"]
+
+
+async def test_the_runs_of_a_card_need_the_view_permission(client, world, db):
+    card = await create_card(db, card_type="Application", name="One")
+    assert (await card_runs(client, world.headers["nobody"], card.id)).status_code == 403
+
+
+async def test_a_hidden_card_answers_like_an_unknown_one(client, world, db):
+    secret = await create_card(db, card_type="Secret", name="Hush")
+    await make_run(db, await make_rule(db), secret)
+    await hide_secret_from(db, "viewer_only")
+    hidden = await card_runs(client, world.headers["viewer"], secret.id)
+    unknown = await card_runs(client, world.headers["viewer"], uuid.uuid4())
+    assert (hidden.status_code, unknown.status_code) == (404, 404)
+    assert hidden.json() == unknown.json()

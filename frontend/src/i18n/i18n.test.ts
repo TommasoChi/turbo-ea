@@ -52,7 +52,7 @@ function getKeys(resource: Record<string, string>): string[] {
 
 /** Extract all {{placeholder}} names from a translation value. */
 function extractPlaceholders(value: string): string[] {
-  const matches = value.match(/\{\{(\w+)\}\}/g);
+  const matches = value.match(/\{\{([\w.]+)\}\}/g);
   if (!matches) return [];
   return matches.map((m) => m.replace(/[{}]/g, "")).sort();
 }

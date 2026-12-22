@@ -19,6 +19,7 @@ const COUNTERS = [
   "risks_created",
   "risks_updated",
   "decisions_created",
+  "notified",
 ];
 
 /** "a", "a and b", "a, b and c": the sentence's own joiners, so a translator owns the punctuation. */

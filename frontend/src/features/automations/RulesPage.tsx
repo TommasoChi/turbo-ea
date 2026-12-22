@@ -222,9 +222,14 @@ export default function RulesPage() {
           {t("list.empty")}
         </Typography>
         {canManage && (
-          <Button variant="contained" component={RouterLink} to="/admin/automations/rules/new">
-            {t("newRule")}
-          </Button>
+          <Box sx={{ display: "flex", gap: 2, justifyContent: "center", flexWrap: "wrap" }}>
+            <Button variant="contained" component={RouterLink} to="/admin/automations/rules/new">
+              {t("newRule")}
+            </Button>
+            <Button variant="outlined" component={RouterLink} to="/admin/automations/templates">
+              {t("templates.start")}
+            </Button>
+          </Box>
         )}
       </Box>
     );

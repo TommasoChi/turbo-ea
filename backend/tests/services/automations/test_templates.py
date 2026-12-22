@@ -1,0 +1,96 @@
+"""The rule templates: data that must stay valid against the seeded metamodel."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from app.services import seed
+from app.services.automations import model, templates
+from app.services.seed_demo_automations import _metamodel
+
+KEYS = {
+    "unowned-cost-centre": "governance",
+    "eol-within-180-days": "lifecycle",
+    "new-app-without-capability": "data_quality",
+    "low-data-quality": "data_quality",
+    "phase-out-entered": "lifecycle",
+    "initiative-kickoff": "delivery",
+    "critical-without-technical-owner": "governance",
+    "component-end-of-life": "lifecycle",
+}
+
+
+def _all_texts(t: templates.Template) -> list[str]:
+    return [t.name, t.description, *templates.slots(t).values()]
+
+
+def _built(t: templates.Template) -> dict:
+    return templates.build(t, name=t.name, description=t.description, texts={})
+
+
+def test_the_eight_templates_and_their_categories():
+    assert {t.key: t.category for t in templates.TEMPLATES} == KEYS
+
+
+async def test_every_template_is_valid_on_the_seeded_metamodel(db):
+    await seed.seed_metamodel(db)
+    mm = await _metamodel(db)
+    for t in templates.TEMPLATES:
+        rule = _built(t)
+        assert model.structure_problems(rule) == [], t.key
+        problems = model.validate_rule(
+            rule,
+            mm,
+            available_actions=frozenset(model.action_kinds_available(can_grant_roles=False)),
+            available_triggers=model.RELEASED_TRIGGERS,
+        )
+        assert problems == [], (t.key, problems)
+
+
+async def test_no_template_text_prints_a_cost_field(db):
+    await seed.seed_metamodel(db)
+    mm = await _metamodel(db)
+    costs = {key for info in mm.card_types.values() for key in info.get("cost_fields", ())}
+    assert "costTotalAnnual" in costs
+    for t in templates.TEMPLATES:
+        for text in _all_texts(t):
+            assert not [k for k in costs if k in text], (t.key, text)
+            # nor the figure its cost condition compares with
+            assert not re.search(r"100[,.\s]?000", text), (t.key, text)
+
+
+def test_no_template_uses_an_unreleased_action():
+    for t in templates.TEMPLATES:
+        kinds = {a["kind"] for a in _built(t)["actions"]}
+        assert kinds <= model.RELEASED_ACTIONS - model.ROLE_ACTIONS, t.key
+
+
+def test_build_replaces_only_known_slots():
+    t = next(t for t in templates.TEMPLATES if t.key == "unowned-cost-centre")
+    english = templates.slots(t)
+    assert set(english) == {
+        "actions.0.title_template",
+        "actions.0.description_template",
+        "actions.1.title_template",
+        "actions.1.message_template",
+        "actions.1.summary_title_template",
+    }
+    rule = templates.build(
+        t, name="N", description="D", texts={"actions.1.title_template": "{{card.name}}!"}
+    )
+    assert (rule["name"], rule["description"], rule["subject_type"]) == ("N", "D", "Application")
+    assert rule["actions"][1]["title_template"] == "{{card.name}}!"
+    assert rule["actions"][1]["message_template"] == english["actions.1.message_template"]
+    # the template itself is untouched
+    assert templates.slots(t) == english
+
+
+@pytest.mark.parametrize(
+    "slot", ["actions.0.category", "actions.9.title_template", "name", "actions.0.owner"]
+)
+def test_build_refuses_an_unknown_slot(slot):
+    with pytest.raises(templates.UnknownSlotError) as refused:
+        templates.build(templates.TEMPLATES[0], name="N", description="", texts={slot: "x"})
+    assert isinstance(refused.value, ValueError) and refused.value.slot == slot

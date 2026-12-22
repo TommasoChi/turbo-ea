@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -333,3 +334,25 @@ async def test_the_tick_writes_one_summary_row_per_flushed_rule(db, rules_in_db,
     assert rows[first["id"]]["summary"] == {"code": "summary_sent", "people": 2, "cards": 3}
     assert rows[second["id"]]["summary"] == {"code": "summary_sent", "people": 1, "cards": 1}
     assert rows[first["id"]]["execution_id"] != rows[second["id"]]["execution_id"]
+
+
+async def test_a_summary_row_that_cannot_be_written_does_not_lose_the_others(
+    db, rules_in_db, monkeypatch, caplog
+):
+    """A rule deleted between the flush and its row fails that insert alone."""
+    gone, kept = str(uuid.uuid4()), await _insert(db, "Kept", "card.created")
+    real = repo.record_summary_run
+
+    async def flushed(now):
+        return [notices.Flushed(gone, 1, 1), notices.Flushed(kept["id"], 2, 3)]
+
+    async def record(session, *, rule_id, **kwargs):
+        if rule_id == gone:
+            raise RuntimeError("foreign key")
+        await real(session, rule_id=rule_id, **kwargs)
+
+    monkeypatch.setattr(notices, "flush_queue", flushed)
+    monkeypatch.setattr(repo, "record_summary_run", record)
+    await schedule.tick(AT_NOON)
+    assert [r["rule_id"] for r in await repo.list_runs(db)] == [kept["id"]]
+    assert gone in caplog.text

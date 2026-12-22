@@ -15,7 +15,7 @@ import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { STATUS_COLORS } from "@/theme/tokens";
-import type { AutomationRule } from "@/types";
+import type { AutomationAction, AutomationRule } from "@/types";
 import Glyph from "./Glyph";
 import { problemText } from "./problemWords";
 import { outcomeWord, triggerName } from "./runWords";
@@ -72,6 +72,23 @@ function AttentionLine({ rule }: { rule: AutomationRule }) {
   );
 }
 
+/** What starts a rule, the card type it works on and what it does, as chips. */
+export function RuleChips({ trigger, typeLabel, actions }: { trigger: string; typeLabel: string; actions: AutomationAction[] }) {
+  const { t } = useTranslation("automations");
+  const shown = actions.slice(0, MAX_ACTION_CHIPS);
+  const hidden = actions.length - shown.length;
+  return (
+    <>
+      <Chip size="small" variant="outlined" icon={<Glyph icon="bolt" />} label={triggerName(t, trigger)} />
+      <Chip size="small" variant="outlined" icon={<Glyph icon="deployed_code" />} label={typeLabel} />
+      {shown.map((a, i) => (
+        <Chip key={`${a.kind}-${i}`} size="small" variant="outlined" label={t(`act.${a.kind}`, { defaultValue: t("act.generic") })} />
+      ))}
+      {hidden > 0 && <Chip size="small" label={t("card.moreChips", { count: hidden })} />}
+    </>
+  );
+}
+
 /** One rule: its state, the sentence it reads as, what it works on and what it does. */
 export default function RuleCard({ rule, sentence, typeLabel, busy, canManage, onToggle, onAction }: Props) {
   const { t } = useTranslation("automations");
@@ -80,8 +97,6 @@ export default function RuleCard({ rule, sentence, typeLabel, busy, canManage, o
   const problem = rule.problems[0];
   const failed = rule.last_outcome === "failed";
   const accent = problem || failed ? STATUS_COLORS.warning : rule.enabled ? STATUS_COLORS.success : STATUS_COLORS.neutral;
-  const shown = rule.actions.slice(0, MAX_ACTION_CHIPS);
-  const hidden = rule.actions.length - shown.length;
   const items = MENU.filter((m) => canManage || m.action === "open");
 
   return (
@@ -141,17 +156,7 @@ export default function RuleCard({ rule, sentence, typeLabel, busy, canManage, o
       <AttentionLine rule={rule} />
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1.5, flexWrap: "wrap" }}>
-        <Chip size="small" variant="outlined" icon={<Glyph icon="bolt" />} label={triggerName(t, rule.trigger.kind)} />
-        <Chip size="small" variant="outlined" icon={<Glyph icon="deployed_code" />} label={typeLabel} />
-        {shown.map((a, i) => (
-          <Chip
-            key={`${a.kind}-${i}`}
-            size="small"
-            variant="outlined"
-            label={t(`act.${a.kind}`, { defaultValue: t("act.generic") })}
-          />
-        ))}
-        {hidden > 0 && <Chip size="small" label={t("card.moreChips", { count: hidden })} />}
+        <RuleChips trigger={rule.trigger.kind} typeLabel={typeLabel} actions={rule.actions} />
         <Typography variant="caption" color={failed ? "error" : "text.secondary"} sx={{ ml: "auto" }}>
           {lastRunText(rule, t, formatDateTime)}
         </Typography>

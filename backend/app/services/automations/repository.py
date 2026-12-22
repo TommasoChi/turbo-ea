@@ -299,6 +299,33 @@ async def purge_runs(db: AsyncSession, *, now: datetime) -> int:
     return len(purged.all())
 
 
+async def card_runs(db: AsyncSession, card_id: uuid.UUID, *, now: datetime) -> dict:
+    """How many runs about the card are within retention, and the newest one. The caller has
+    checked that the reader may read the card."""
+    kept = (
+        AutomationRun.subject_id == card_id,
+        AutomationRun.started_at >= now - timedelta(days=RUN_RETENTION_DAYS),
+    )
+    count = (
+        await db.execute(select(func.count()).select_from(AutomationRun).where(*kept))
+    ).scalar_one()
+    last = (
+        await db.execute(
+            _runs_query(None)
+            .where(*kept)
+            .order_by(AutomationRun.started_at.desc(), AutomationRun.id.desc())
+            .limit(1)
+        )
+    ).first()
+    shown = _dict(last) if last else {}
+    return {
+        "count": count,
+        "last_state": shown.get("state"),
+        "last_rule_name": shown.get("rule_name"),
+        "last_started_at": shown.get("started_at"),
+    }
+
+
 def _runs_query(scope: CardReadScope | None):
     return (
         select(*_RUN_COLS)

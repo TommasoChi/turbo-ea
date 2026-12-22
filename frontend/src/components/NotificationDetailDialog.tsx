@@ -7,6 +7,7 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import Typography from "@mui/material/Typography";
+import AutomationNoticeDetail from "@/components/AutomationNoticeDetail";
 import LinkifiedText from "@/components/LinkifiedText";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useAuthContext } from "@/hooks/AuthContext";
@@ -87,6 +88,14 @@ export default function NotificationDetailDialog({
           <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
             <LinkifiedText text={notification.message} />
           </Typography>
+        ) : null}
+        {notification.type === "automation_notice" ? (
+          <AutomationNoticeDetail
+            data={data}
+            onOpenCard={
+              canAccessPath(perms, "/cards/_") ? (id) => go(`/cards/${id}`) : undefined
+            }
+          />
         ) : null}
         {ext ? (
           <Box sx={{ mt: notification.message ? 2 : 0 }}>

@@ -87,6 +87,16 @@ describe("NotificationPreferencesDialog", () => {
     expect(screen.queryByText("ext.rules.notice")).toBeNull();
   });
 
+  it("labels the automation notice row", async () => {
+    mockGet.mockResolvedValue(
+      prefs({
+        types: [{ key: "automation_notice", in_app_default: true, email_default: false, in_app_only: false, email_locked: false }],
+      }),
+    );
+    renderDialog();
+    expect(await screen.findByText("Automation Notice")).toBeInTheDocument();
+  });
+
   it("shows only In-App and Email when no extension delivers a channel", async () => {
     mockGet.mockResolvedValue(prefs());
     renderDialog();

@@ -266,6 +266,12 @@ const ACTION_RENDERERS: Record<string, ActionRenderer> = {
     l.t("sum.act.remove_stakeholder", { role: nameOf(l, l.roleNames, a.role), who: personText(a.assignee, l) }),
   create_todo: (a, l) =>
     l.t("sum.act.create_todo", { who: personText(a.assignee, l), text: text(l, a.description_template) }),
+  notify: (a, l) => {
+    const people = list(a.recipients ?? []).map((r) => personText(r, l));
+    const last = people.pop();
+    const who = !last ? l.t("sum.nobody") : people.length ? l.t("sum.and", { a: fold(l, "sum.list", people), b: last }) : last;
+    return l.t("sum.act.notify", { who });
+  },
   create_risk: (a, l) => l.t("sum.act.create_risk", { title: text(l, a.title_template) }),
   create_decision: (a, l) => l.t("sum.act.create_decision", { title: text(l, a.title_template) }),
   set_description: (_a, l) => l.t("sum.act.set_description"),

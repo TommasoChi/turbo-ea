@@ -79,7 +79,12 @@ def minutes_to_check(last: datetime | None, now_utc: datetime) -> list[datetime]
 async def _flush_notices(now_utc: datetime) -> None:
     """Send the queued notifications whose quiet period has ended, one Activity row per rule."""
     try:
-        for flushed in await notices.flush_queue(now_utc):
+        sent = await notices.flush_queue(now_utc)
+    except Exception:
+        logger.exception("Sending the queued notifications failed")
+        return
+    for flushed in sent:
+        try:
             async with async_session() as db:
                 await repository.record_summary_run(
                     db,
@@ -89,8 +94,8 @@ async def _flush_notices(now_utc: datetime) -> None:
                     cards=flushed.cards,
                 )
                 await db.commit()
-    except Exception:
-        logger.exception("Sending the queued notifications failed")
+        except Exception:  # the rule may have been deleted since the flush
+            logger.exception("No summary row for rule %s", flushed.rule_id)
 
 
 async def tick(now_utc: datetime) -> None:
