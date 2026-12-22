@@ -79,7 +79,7 @@ interface CardProps {
   fieldNames: Record<string, string>;
   canManage: boolean;
   busy: boolean;
-  /** A template about surveys, without `surveys.manage`. A courtesy: the server refuses it too. */
+  /** A template about or sending surveys, without `surveys.manage`. A courtesy: the server refuses it too. */
   needsSurveys: boolean;
   onUse: () => void;
 }
@@ -227,7 +227,11 @@ export default function TemplatesPage() {
                     fieldNames={labels.fieldNames}
                     canManage={canManage}
                     busy={busy}
-                    needsSurveys={type === SURVEY_SUBJECT && canManage && !hasPermission(user?.permissions, "surveys.manage")}
+                    needsSurveys={
+                      (type === SURVEY_SUBJECT || item.draft.actions.some((a) => a.kind === "send_survey")) &&
+                      canManage &&
+                      !hasPermission(user?.permissions, "surveys.manage")
+                    }
                     onUse={() => use(item)}
                   />
                 );

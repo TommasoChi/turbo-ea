@@ -209,14 +209,14 @@ describe("TemplatesPage: templates about surveys", () => {
   const use = async (name: string) => within(await screen.findByRole("article", { name })).getByRole("button", { name: "Use this template" });
   const REASON = "This needs the permission to manage surveys, which you do not have.";
 
-  it("disables the reminder template without surveys.manage and says why", async () => {
+  it("disables the templates about or sending surveys without surveys.manage and says why", async () => {
     open();
     expect(await use("Weekly survey reminder")).toBeDisabled();
-    expect(screen.getByText(REASON)).toBeInTheDocument();
-    expect(await use("Quarterly data refresh")).toBeEnabled();
+    expect(await use("Quarterly data refresh")).toBeDisabled();
+    expect(screen.getAllByText(REASON)).toHaveLength(2);
   });
 
-  it("uses it with surveys.manage", async () => {
+  it("uses them with surveys.manage", async () => {
     const { user } = open("surveys.manage");
     expect(screen.queryByText(REASON)).toBeNull();
     expect(await use("Quarterly data refresh")).toBeEnabled();

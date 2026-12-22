@@ -2211,11 +2211,22 @@ async def test_survey_rows_need_surveys_manage(client, world, db):
     assert (overview["executions_30d"], overview["failed_30d"]) == (4, 3)
 
 
-# PENDING OWNER DECISION: the other answer makes this 422 (rule_service._survey_permission_paths).
-async def test_sending_a_survey_needs_only_automations_manage(client, world):
-    body = rule_body(**SURVEY_RULE, enabled=True)
-    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["manager"])
-    assert resp.status_code == 201, resp.text
+async def test_sending_a_survey_needs_surveys_manage(client, world):
+    actions = [*rule_body()["actions"][:1], *SURVEY_RULE["actions"]]
+    body = rule_body(**{**SURVEY_RULE, "actions": actions}, enabled=True)
+    needed = [("survey_permission_required", "actions[1].kind")]
+    manager = world.headers["manager"]
+    assert _problems(await client.post(f"{URL}/rules", json=body, headers=manager)) == needed
+    made = await client.post(f"{URL}/rules", json=body, headers=world.headers["admin"])
+    assert made.status_code == 201, made.text
+    url = f"{URL}/rules/{made.json()['id']}"
+    for path, payload in (
+        (f"{url}/enabled", {"enabled": True}),
+        (f"{url}/run", None),
+        (f"{url}/test-run", None),
+        (f"{URL}/rules/test-run", body),
+    ):
+        assert _problems(await client.post(path, json=payload, headers=manager)) == needed
 
 
 SURVEY_TEMPLATES = ["quarterly-data-refresh", "survey-reminder"]
@@ -2230,6 +2241,10 @@ async def test_using_a_survey_template(client, seeded, key):
     assert (made.json()["enabled"], made.json()["template_key"]) == (False, key)
 
 
-async def test_the_reminder_template_needs_surveys_manage(client, seeded):
-    refused = await use(client, seeded["manager"], "survey-reminder")
-    assert _problems(refused) == NO_SURVEYS
+@pytest.mark.parametrize(
+    ("key", "path"),
+    [("quarterly-data-refresh", "actions[0].kind"), ("survey-reminder", "subject_type")],
+)
+async def test_a_survey_template_needs_surveys_manage(client, seeded, key, path):
+    refused = await use(client, seeded["manager"], key)
+    assert _problems(refused) == [("survey_permission_required", path)]

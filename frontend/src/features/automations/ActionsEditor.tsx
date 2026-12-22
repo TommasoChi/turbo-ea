@@ -142,6 +142,7 @@ export default function ActionsEditor({ actions, onChange, vocabulary, labels, s
   const { types, relationTypes } = useMetamodel();
   const subtypeLabel = useSubtypeLabel();
   const canGrant = hasPermission(user?.permissions, "automations.grant_roles");
+  const canManageSurveys = hasPermission(user?.permissions, "surveys.manage");
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [removed, setRemoved] = useState<Removed | null>(null);
   const [focusAt, setFocusAt] = useState<number | null>(null);
@@ -196,11 +197,11 @@ export default function ActionsEditor({ actions, onChange, vocabulary, labels, s
   };
 
   const offered = vocabulary.actions.filter((a) => canGrant || !ROLE_ACTIONS.includes(a.kind));
-  // A parent needs a hierarchy, a survey a schedule; a stored action of either kind stays editable.
+  // A parent needs a hierarchy, a survey a schedule and `surveys.manage`; a stored action of either kind stays editable.
   const addable = offered.filter(
     (a) =>
       (a.kind !== "set_parent" || env.hasHierarchy) &&
-      (a.kind !== "send_survey" || triggerKind === "schedule") &&
+      (a.kind !== "send_survey" || (triggerKind === "schedule" && canManageSurveys)) &&
       !(ONCE_PER_RULE.includes(a.kind) && actions.some((held) => held.kind === a.kind)),
   );
   const authorable = (kind: string) => offered.some((a) => a.kind === kind);

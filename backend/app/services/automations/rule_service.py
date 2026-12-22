@@ -113,7 +113,12 @@ def require_full_read_scope(scope: CardReadScope) -> None:
 
 def _survey_permission_paths(rule: dict) -> list[str]:
     """What in the rule needs ``surveys.manage``."""
-    return ["subject_type"] if rule.get("subject_type") == model.SURVEY_SUBJECT else []
+    paths = ["subject_type"] if rule.get("subject_type") == model.SURVEY_SUBJECT else []
+    return paths + [
+        f"actions[{i}].kind"
+        for i, action in enumerate(rule.get("actions") or [])
+        if action.get("kind") == "send_survey"
+    ]
 
 
 def require_survey_access(rule: dict, *, can_manage: bool, scope: CardReadScope) -> None:

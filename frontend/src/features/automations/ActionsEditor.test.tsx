@@ -73,6 +73,21 @@ describe("ActionsEditor", () => {
     shape.hierarchy = true;
   });
 
+  it.each([
+    ["without", ["automations.manage"], 0],
+    ["with", ["automations.manage", "surveys.manage"], 1],
+  ])("offers to send a survey %s surveys.manage accordingly", async (_label, permissions, offers) => {
+    const { user } = show(<Harness initial={[]} triggerKind="schedule" />, ...permissions);
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    expect(screen.queryAllByRole("menuitem", { name: "Send a survey" })).toHaveLength(offers);
+  });
+
+  it("keeps a stored survey action editable without surveys.manage", () => {
+    show(<Harness initial={[{ kind: "send_survey", roles: [], fields: [] }]} triggerKind="schedule" />);
+    expect(card(1, "Send a survey")).toBeInTheDocument();
+    expect(within(card(1, "Send a survey")).getAllByRole("textbox").length).toBeGreaterThan(0);
+  });
+
   it("says there is no action yet, and offers to add one", () => {
     show(<Harness initial={[]} />);
     expect(screen.getByText("No action yet.")).toBeInTheDocument();
@@ -237,17 +252,17 @@ describe("ActionsEditor: surveys", () => {
   };
 
   it("offers Send a survey to a schedule", async () => {
-    const { user } = show(<Harness initial={[]} triggerKind="schedule" />);
+    const { user } = show(<Harness initial={[]} triggerKind="schedule" />, "automations.manage", "surveys.manage");
     expect(await menuHas(user)).toBe(true);
   });
 
   it("does not offer it to an event", async () => {
-    const { user } = show(<Harness initial={[]} />);
+    const { user } = show(<Harness initial={[]} />, "automations.manage", "surveys.manage");
     expect(await menuHas(user)).toBe(false);
   });
 
   it("does not offer a second one, and keeps the one there editable", async () => {
-    const { user } = show(<Harness initial={[{ kind: "send_survey", roles: [], fields: [] }]} triggerKind="schedule" />);
+    const { user } = show(<Harness initial={[{ kind: "send_survey", roles: [], fields: [] }]} triggerKind="schedule" />, "automations.manage", "surveys.manage");
     expect(screen.getByRole("button", { name: "Add field" })).toBeInTheDocument();
     expect(await menuHas(user)).toBe(false);
   });

@@ -291,7 +291,7 @@ No built-in role other than Admin (wildcard) receives them, so no role migration
 
 ### Surveys
 
-- `send_survey` (schedule rules only) collects every matched card and, at the end of the scan, sends one survey about the set through the survey services: up to 500 cards, the roles to ask, the fields to review. It joins the scan's batch, so Rollback closes the survey and withdraws unanswered requests.
+- `send_survey` (schedule rules only) collects every matched card and, at the end of the scan, sends one survey about the set through the survey services: up to 500 cards, the roles to ask, the fields to review. It joins the scan's batch, so Rollback closes the survey and withdraws unanswered requests. A rule with this action needs `surveys.manage` besides `automations.manage` (owner decision, 2026-12-22).
 - A rule can be about **surveys** instead of a card type (schedule only): each active survey is one subject with flat fields (name, card type surveyed, days since sent, requests, answered, pending, completion, people asked). Allowed actions: remind, notify named users, webhook, stop.
 - `remind_survey` sends each person one reminder for everything they still owe across the matched surveys, with a quiet window and a per-survey cap, counted in `automations_survey_reminders`.
 - A rule never closes a survey and never applies answers. Those stay human acts in Admin → Surveys.
