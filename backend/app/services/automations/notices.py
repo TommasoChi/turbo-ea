@@ -205,12 +205,9 @@ def compose_surveys(rule: dict, notices: list[SurveyNotice]) -> Composed:
 
 async def _tell_about_surveys(rule: dict, owed: list[SurveyNotice], *, dry_run: bool) -> Sent:
     """One notification per person who can manage surveys, never queued."""
-    people: dict[str, list[SurveyNotice]] = {}
-    for n in owed:
-        people.setdefault(n.user_id, []).append(n)
     sent = 0
     surveys: set[str] = set()
-    for user_id, mine in people.items():
+    for user_id, mine in _by_user(owed).items():
         try:
             async with async_session() as db:
                 if not dry_run and await repository.get_rule(db, rule["id"]) is None:
@@ -227,8 +224,8 @@ async def _tell_about_surveys(rule: dict, owed: list[SurveyNotice], *, dry_run: 
     return Sent(sent=sent, cards=len(surveys))
 
 
-def _by_user(notices: Sequence[Notice]) -> dict[str, list[Notice]]:
-    out: dict[str, list[Notice]] = {}
+def _by_user[N: (Notice, SurveyNotice)](notices: Sequence[N]) -> dict[str, list[N]]:
+    out: dict[str, list[N]] = {}
     for n in notices:
         out.setdefault(n.user_id, []).append(n)
     return out

@@ -867,13 +867,21 @@ async def _card(db: AsyncSession, card_id: uuid.UUID, *, for_update: bool = Fals
 # ── Rule notifications ───────────────────────────────────────────────────
 
 
-async def readable_for(db: AsyncSession, user_id: str, card_ids: Sequence[str]) -> set[str] | None:
-    """The cards among ``card_ids`` the person can open; ``None`` when they are missing,
-    inactive or expired. Reads through ``db``, the delivery's own transaction."""
+async def _usable_account(db: AsyncSession, user_id: str) -> User | None:
+    """The person as stored now; ``None`` when they are missing, inactive or expired."""
     user = await db.get(User, uuid.UUID(user_id), populate_existing=True)
     if user is None or not user.is_active:
         return None
     if user.access_expires_at is not None and user.access_expires_at < datetime.now(UTC):
+        return None
+    return user
+
+
+async def readable_for(db: AsyncSession, user_id: str, card_ids: Sequence[str]) -> set[str] | None:
+    """The cards among ``card_ids`` the person can open; ``None`` when they are missing,
+    inactive or expired. Reads through ``db``, the delivery's own transaction."""
+    user = await _usable_account(db, user_id)
+    if user is None:
         return None
     ids = await card_detail_readable_ids(db, user, [uuid.UUID(i) for i in card_ids])
     return {str(i) for i in ids}
@@ -935,12 +943,8 @@ async def active_surveys(limit: int) -> list[SurveyData]:
 
 
 async def can_manage_surveys(db: AsyncSession, user_id: str) -> bool:
-    user = await db.get(User, uuid.UUID(user_id), populate_existing=True)
-    if user is None or not user.is_active:
-        return False
-    if user.access_expires_at is not None and user.access_expires_at < datetime.now(UTC):
-        return False
-    return await PermissionService.check_permission(db, user, "surveys.manage")
+    user = await _usable_account(db, user_id)
+    return user is not None and await PermissionService.check_permission(db, user, "surveys.manage")
 
 
 async def _check_survey(

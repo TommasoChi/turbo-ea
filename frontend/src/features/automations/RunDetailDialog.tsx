@@ -1,4 +1,3 @@
-import { Link as RouterLink } from "react-router";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -6,14 +5,13 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { OptionChip } from "@/components/OptionChip";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import type { ReactNode } from "react";
 import type { AutomationRun } from "@/types";
-import ActionLine, { CardLink } from "./ActionLine";
-import { OUTCOME_COLORS, outcomeWord, resultsPath, runActions, sentSummary, surveyRef, triggerWord } from "./runWords";
+import ActionLine, { CardLink, ResultsLink } from "./ActionLine";
+import { OUTCOME_COLORS, outcomeWord, runActions, sentSummary, surveyRef, triggerWord } from "./runWords";
 import type { SummaryLabels } from "./summary";
 
 interface Props {
@@ -50,14 +48,7 @@ export default function RunDetailDialog({ run, labels, canSurveys, onClose }: Pr
   const actions = runActions(run);
   const sent = sentSummary(t, run);
   const survey = surveyRef(run);
-  const results = (text: string) =>
-    canSurveys && survey.id ? (
-      <Link component={RouterLink} to={resultsPath(survey.id)} underline="hover">
-        {text}
-      </Link>
-    ) : (
-      text
-    );
+  const results = (text: string) => (canSurveys && survey.id ? <ResultsLink id={survey.id} text={text} /> : text);
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth disableRestoreFocus aria-labelledby="run-detail-title">
       <DialogTitle id="run-detail-title">{t("runDetail.title")}</DialogTitle>

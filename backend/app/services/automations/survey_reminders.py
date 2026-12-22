@@ -145,9 +145,12 @@ async def flush(
     people: dict[str, list[dict]] = {}
     for item in due:
         people.setdefault(item["user_id"], []).append(item)
-    done: list[list[dict]] = list(people.values()) if dry_run else []
+    done: list[list[dict]] = []
     failed = False
-    for user_id, items in {} if dry_run else people.items():
+    for user_id, items in people.items():
+        if dry_run:
+            done.append(items)
+            continue
         try:
             sent = await _remind(
                 rule,

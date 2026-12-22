@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
@@ -114,15 +113,6 @@ def _refuse_first_send(monkeypatch):
         return await real(**kwargs)
 
     monkeypatch.setattr(gateway, "send_survey", once)
-
-
-@pytest.fixture(autouse=True)
-def _sessions(monkeypatch, db, rules_env):
-    @asynccontextmanager
-    async def fake_session():
-        yield db
-
-    monkeypatch.setattr(survey_batch, "async_session", fake_session)
 
 
 # ── compose ──────────────────────────────────────────────────────────────

@@ -76,7 +76,6 @@ TRIGGER_KINDS = (
 #: What this release offers; a kind outside these sets is refused with
 #: ``not_available``.
 RELEASED_TRIGGERS = frozenset(TRIGGER_KINDS) - {"maintain"}
-SURVEY_SUBJECT_RELEASED = True
 
 #: Which trigger kinds expose ``change.*`` fields.
 CHANGE_TRIGGERS = frozenset({"card.updated"})
@@ -927,6 +926,11 @@ _ACTION_CHECKS = {
 }
 
 
+def _fits_subject(kind: str, subject_type: str) -> bool:
+    """A rule about surveys has its own few actions; only it reminds."""
+    return kind in SURVEY_ACTIONS if subject_type == SURVEY_SUBJECT else kind != "remind_survey"
+
+
 def _validate_action(
     action: Any,
     subject_type: str,
@@ -942,7 +946,7 @@ def _validate_action(
         return [_p("action_unknown", kpath, kind=kind)]
     if kind not in ACTION_KINDS:
         return [_p("not_available", kpath, kind=kind)]
-    if kind not in SURVEY_ACTIONS if subject_type == SURVEY_SUBJECT else kind == "remind_survey":
+    if not _fits_subject(kind, subject_type):
         return [_p("action_not_for_subject", kpath, kind=kind)]
     if kind not in available_actions:
         return [_p("role_permission_required", kpath, kind=kind)]
@@ -1048,8 +1052,6 @@ def validate_rule(
         return [_p("rule_not_object", "")]
     problems = _validate_name(rule.get("name"))
     subject_type = rule.get("subject_type")
-    if subject_type == SURVEY_SUBJECT and not SURVEY_SUBJECT_RELEASED:
-        return [*problems, _p("not_available", "subject_type", kind=SURVEY_SUBJECT)]
     if not isinstance(subject_type, str) or (
         subject_type not in mm.card_types and subject_type != SURVEY_SUBJECT
     ):
@@ -1475,7 +1477,7 @@ def vocabulary(mm: Metamodel, subject_type: str, *, can_grant_roles: bool) -> di
                 "required": list(ACTION_KINDS[kind]),
             }
             for kind in action_kinds_available(can_grant_roles=can_grant_roles)
-            if (kind in SURVEY_ACTIONS if surveys else kind != "remind_survey")
+            if _fits_subject(kind, subject_type)
         ],
         "person_refs": ["user"] if surveys else list(PERSON_REFS),
         "card_refs": [] if surveys else list(CARD_REFS),

@@ -73,4 +73,3 @@ export const surveyRef = (run: AutomationRun) => {
   const about = run.subject_type === SURVEY_SUBJECT;
   return { about, id: about ? run.subject_id : (run.summary?.survey_id ?? null) };
 };
-export const resultsPath = (surveyId: string) => `/admin/surveys/${surveyId}/results`;

@@ -1,14 +1,12 @@
 /** The columns of the run log. Each one shows words, never a code, and its filter and sort read the same words. */
 import type { ColDef, ICellRendererParams } from "ag-grid-community";
 import type { TFunction } from "i18next";
-import { Link as RouterLink } from "react-router";
 import Button from "@mui/material/Button";
-import Link from "@mui/material/Link";
 import { OptionChip } from "@/components/OptionChip";
 import type { AutomationRun } from "@/types";
-import { CardLink } from "./ActionLine";
+import { CardLink, ResultsLink } from "./ActionLine";
 import ActivityRowMenu from "./ActivityRowMenu";
-import { OUTCOME_COLORS, outcomeWord, resultsPath, runSummary, surveyRef, triggerWord } from "./runWords";
+import { OUTCOME_COLORS, outcomeWord, runSummary, surveyRef, triggerWord } from "./runWords";
 import type { SummaryLabels } from "./summary";
 
 type T = TFunction<["automations", "common"]>;
@@ -46,12 +44,6 @@ const rule = ({ t }: ColumnContext): Def => ({
   valueFormatter: (p) => p.value ?? "",
 });
 
-const resultsLink = (surveyId: string, text: string) => (
-  <Link component={RouterLink} to={resultsPath(surveyId)} underline="hover">
-    {text}
-  </Link>
-);
-
 const card = ({ t, canSurveys }: ColumnContext): Def => ({
   colId: "card",
   headerName: t("activity.col.card"),
@@ -62,7 +54,7 @@ const card = ({ t, canSurveys }: ColumnContext): Def => ({
   cellRenderer: ({ data }: Cell) => {
     if (!data?.subject_id || !data.subject_name) return null;
     if (!surveyRef(data).about) return <CardLink id={data.subject_id} name={data.subject_name} />;
-    return canSurveys ? resultsLink(data.subject_id, data.subject_name) : data.subject_name;
+    return canSurveys ? <ResultsLink id={data.subject_id} text={data.subject_name} /> : data.subject_name;
   },
 });
 
@@ -96,7 +88,7 @@ const summary = ({ t, formatDate, labelsOf, canSurveys }: ColumnContext): Def =>
     const words = runSummary(t, labelsOf(data), formatDate, data);
     const survey = surveyRef(data);
     // A row about a survey links from its name; only a sent survey's own row links from here.
-    return canSurveys && !survey.about && survey.id ? resultsLink(survey.id, words) : words;
+    return canSurveys && !survey.about && survey.id ? <ResultsLink id={survey.id} text={words} /> : words;
   },
 });
 

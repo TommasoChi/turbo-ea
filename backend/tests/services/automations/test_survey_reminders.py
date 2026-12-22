@@ -14,6 +14,7 @@ from app.models.mutation_batch import MutationBatch
 from app.models.survey import Survey, SurveyResponse
 from app.services import notification_service
 from app.services.automations import engine, gateway, survey_reminders
+from app.services.automations import repository as repo
 from tests.conftest import create_card, create_role, create_user
 from tests.services.automations.test_engine import _count, _rule, _runs
 
@@ -378,8 +379,6 @@ async def test_a_failed_reminder_marks_the_rule_failed(db, world, monkeypatch):
     rule = await _remind_rule(db)
     result = await engine.scan(rule, trigger_kind="schedule")
     assert result.failed == 1
-    from app.services.automations import repository as repo
-
     assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "failed"
 
 
@@ -401,8 +400,6 @@ async def test_a_test_run_of_a_survey_rule_writes_nothing(db, world, bell):
 
 
 async def test_a_rule_deleted_mid_scan_sends_no_reminder(db, world, bell, monkeypatch):
-    from app.services.automations import repository as repo
-
     card = await create_card(db, name="Billing")
     await _survey(db, sent_at=await _old(), asked=[(card, world.user)])
     rule = await _remind_rule(db)

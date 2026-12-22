@@ -300,21 +300,19 @@ export const summarizeAction = (a: AutomationAction, labels: SummaryLabels, loca
 
 const PLAIN_TRIGGERS = ["card_created", "card_updated", "card_archived", "card_restored", "todo_completed"];
 
-function scheduleText(form: ScheduleForm, type: string, l: Ctx): string {
+function scheduleText(form: ScheduleForm, when: string, type: string, l: Ctx): string {
   const at = new Date(Date.UTC(2000, 0, 1, form.hour, form.minute));
   const time = intl(l.locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC", timeZoneName: "short" }, at);
   // 2023-01-01 was a Sunday, so weekday 0 to 6 maps onto the first week.
   const weekday = intl(l.locale, { weekday: "long", timeZone: "UTC" }, new Date(Date.UTC(2023, 0, 1 + form.weekday)));
-  const about = type === "" ? "sum.whenSurvey" : "sum.when";
-  return l.t(`${about}.schedule_${form.every}`, { type, time, weekday, day: form.day, minute: form.minute });
+  return l.t(`${when}.schedule_${form.every}`, { type, time, weekday, day: form.day, minute: form.minute });
 }
 
 function scheduledText(d: AutomationRuleDraft, type: string, l: Ctx): string {
   const { cron } = d.trigger;
+  const when = d.subject_type === SURVEY_SUBJECT ? "sum.whenSurvey" : "sum.when";
   const form = fromCron(cron ?? "");
-  if (form) return scheduleText(form, type, l);
-  const key = d.subject_type === SURVEY_SUBJECT ? "sum.whenSurvey.schedule" : "sum.when.schedule";
-  return l.t(key, { type, cron: cron || missing(l) });
+  return form ? scheduleText(form, when, type, l) : l.t(`${when}.schedule`, { type, cron: cron || missing(l) });
 }
 
 function whenText(d: AutomationRuleDraft, l: Ctx): string {
