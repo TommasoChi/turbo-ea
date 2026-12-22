@@ -8,9 +8,21 @@ import { readDrawioAsset } from "./drawio-asset.mjs";
 it("returns no asset for directories and missing files only", () => {
   expect(readDrawioAsset(tmpdir())).toBeNull();
   expect(readDrawioAsset(join(import.meta.dirname, "missing-viewer.js"))).toBeNull();
+  expect(readDrawioAsset(join(import.meta.filename, "missing"))).toBeNull();
   expect(() => readDrawioAsset("invalid\0name")).toThrow(
     expect.objectContaining({ code: "ERR_INVALID_ARG_VALUE" }),
   );
+});
+
+it("treats ENOTDIR as a missing asset even on platforms that report ENOENT", () => {
+  const open = vi.spyOn(fs, "openSync").mockImplementationOnce(() => {
+    throw Object.assign(new Error("Not a directory"), { code: "ENOTDIR" });
+  });
+  try {
+    expect(readDrawioAsset(join(import.meta.filename, "missing"))).toBeNull();
+  } finally {
+    open.mockRestore();
+  }
 });
 
 it("serves the file it inspected even if its path is replaced before the read", () => {
