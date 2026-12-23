@@ -159,7 +159,7 @@ helm upgrade turbo-ea oci://ghcr.io/tommasochi/turbo-ea/charts/turbo-ea \
 
 ## التحصين
 
-يعمل كل حاوٍ بمعرّف المستخدم 1000 مع نظام ملفات جذر للقراءة فقط، وبلا قدرات (capabilities)، وبلا تصعيد للامتيازات، وبملف تعريف seccomp من نوع `RuntimeDefault`؛ ولا يُحمَّل رمز ServiceAccount. هذا يستوفي معيار أمان الـ Pod *restricted* مباشرة. يضيف `networkPolicy.enabled: true` سياسات رفض افتراضي بين الطبقات (اضبط `networkPolicy.ingressController` على تسمية مساحة أسماء متحكمك)؛ وقواعد الخروج اختيارية لأن الخلفية تتواصل أيضًا مع متجر الامتدادات وendoflife.date وNVD ومكتبة لغات المجتمع (raw.githubusercontent.com) وخادم SMTP لديك ونقطة نهاية LLM. يمكن لمتحكمات القبول التي تتحقق من التواقيع تثبيت الصور والمخطط على هوية cosign المذكورة أعلاه.
+يعمل كل حاوٍ بمعرّف المستخدم 1000 مع نظام ملفات جذر للقراءة فقط، وبلا قدرات (capabilities)، وبلا تصعيد للامتيازات، وبملف تعريف seccomp من نوع `RuntimeDefault`؛ ولا يُحمَّل رمز ServiceAccount. هذا يستوفي معيار أمان الـ Pod *restricted* مباشرة. يضيف `networkPolicy.enabled: true` سياسات رفض افتراضي بين الطبقات (اضبط `networkPolicy.ingressController` على تسمية مساحة أسماء متحكمك)؛ وقواعد الخروج اختيارية لأن الخلفية تتواصل أيضًا مع متجر الامتدادات وendoflife.date وNVD ومكتبة لغات المجتمع (raw.githubusercontent.com) وخادم SMTP لديك ونقطة نهاية LLM والمضيفات التي تستدعيها [webhooks الأتمتة](automations.md#call-another-system) لديك. مع `networkPolicy.egress.enabled: true` تُحظر هذه الاستدعاءات حتى تضيف عناوين المضيفات إلى `networkPolicy.egress.extraRules`. يمكن لمتحكمات القبول التي تتحقق من التواقيع تثبيت الصور والمخطط على هوية cosign المذكورة أعلاه.
 
 ## AWS (EKS)
 

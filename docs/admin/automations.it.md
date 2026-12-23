@@ -49,6 +49,8 @@ Una regola continua a funzionare quando il suo autore perde il permesso o lascia
 
 Una regola può indicare una scheda specifica, per esempio il padre sotto cui spostare una scheda. Quando apri una regola che indica una scheda che non ti è consentito leggere, l'editor mostra **Una scheda che non puoi vedere** al suo posto, senza il nome della scheda. Puoi lasciarla così o sostituirla con una scheda che puoi leggere.
 
+Una regola che nomina una card o una persona eliminate nel frattempo lo segnala nell'elenco delle cose da correggere e non può essere attivata finché non la sostituite. Una card archiviata e una persona disattivata continuano a risultare presenti.
+
 La creazione, la modifica, l'attivazione o disattivazione e l'eliminazione di una regola sono registrate nel [registro di sicurezza e amministrazione](audit-log.md). La voce di una modifica indica chi ha cambiato quale regola e quale parte di essa: il trigger, una condizione, un'azione, l'ordine delle azioni o un'opzione. Non elenca i valori precedenti e quelli nuovi.
 
 ## Creare una regola
@@ -117,6 +119,7 @@ Le azioni vengono eseguite nell'ordine mostrato; usa le frecce per riordinarle. 
 | **Notifica alle persone** | Invia una notifica alle persone che scegli (vedi [Notifica alle persone](#notifica-alle-persone)) |
 | **Invia un sondaggio** | Chiede ai titolari dei ruoli di stakeholder di verificare i campi delle schede che corrispondono (vedi [Invia un sondaggio](#invia-un-sondaggio)). Solo per una regola che viene eseguita secondo una pianificazione |
 | **Sollecita le persone** | Sollecita le persone che non hanno risposto a un sondaggio (vedi [Regole sui sondaggi](#regole-sui-sondaggi)). Solo per una regola sui sondaggi |
+| **Chiamare un altro sistema (webhook)** | Invia la card a un indirizzo di un altro sistema tramite HTTPS (vedi [Chiamare un altro sistema](#chiamare-un-altro-sistema)) |
 | **Fermati** | Termina qui la regola per questa scheda |
 
 Testi come il titolo di un to-do possono contenere segnaposto come `{{card.name}}`, che vengono sostituiti con i valori della scheda quando la regola agisce. Un segnaposto per un campo di costo resta vuoto, perché il testo può essere letto da persone che non possono vedere i costi.
@@ -163,6 +166,68 @@ Il sondaggio è un normale sondaggio senza autore: segui le risposte, le applich
 
 **Annulla** l'esecuzione nel [registro di audit](audit-log.md) chiude il sondaggio e ritira le richieste a cui nessuno ha ancora risposto. Le risposte già date vengono mantenute. Le notifiche già inviate non vengono richiamate.
 
+### Chiamare un altro sistema
+
+**Chiamare un altro sistema (webhook)** invia la card a un indirizzo di un altro sistema, per esempio uno strumento per gli acquisti o un canale di chat, come `POST` HTTPS con un corpo JSON. È disattivato finché un amministratore non elenca gli **host consentiti** in [Impostazioni](#impostazioni).
+
+![Automazioni: la pagina Impostazioni con gli host consentiti e i segreti di firma](../assets/img/en/130_admin_automations_settings.png)
+
+Compili l'**Indirizzo** e, se lo desidera, un **Segreto di firma**.
+
+**Dove può andare una chiamata.**
+
+- Solo verso un indirizzo `https://` il cui host è tra gli host consentiti. L'elenco contiene nomi di host senza porta: consentire un host consente tutte le sue porte.
+- Solo verso indirizzi pubblici. Un host che si risolve in un indirizzo privato, di loopback o interno viene rifiutato, così una regola non può raggiungere i sistemi accanto a Turbo EA.
+- Solo verso un server il cui certificato è emesso da un'autorità di certificazione pubblica.
+- Un reindirizzamento non viene seguito, e l'altro sistema ha 10 secondi per rispondere. Qualsiasi risposta con stato 2xx conta come consegnata; viene letto solo il codice di stato.
+- La chiamata esce dal server direttamente e ignora `HTTPS_PROXY`. I webhook quindi non funzionano su un server che può raggiungere Internet solo tramite un proxy.
+
+**Che cosa viene inviato.**
+
+```json
+{
+  "rule": {"id": "…", "name": "New provider, tell another system"},
+  "trigger": "card.created",
+  "card": {
+    "id": "…", "type": "Provider", "subtype": null, "name": "Example Supplier",
+    "description": "…", "status": "ACTIVE", "approval_status": "DRAFT",
+    "lifecycle": {}, "attributes": {}, "data_quality": 40,
+    "created_at": "…", "updated_at": "…"
+  },
+  "changes": null,
+  "fire_key": "…",
+  "timestamp": "2026-01-15T09:30:00+00:00"
+}
+```
+
+- `card` contiene anche il riferimento e l'alias. Non contiene mai valori di costo o di licenza, persone, il padre né altre card. Una regola sui sondaggi invia invece `survey`, con i valori che le sue condizioni possono leggere.
+- `changes` elenca i campi modificati con il valore precedente e quello nuovo quando la regola è partita da un aggiornamento, senza valori di costo e di licenza; altrimenti è `null`.
+- `trigger` è ciò che ha avviato la regola; un'esecuzione pianificata, il controllo notturno e **Esegui ora** inviano `schedule`.
+- `fire_key` identifica la regola, la card e il momento in cui ha trovato corrispondenza, così due chiamate possono portare la stessa chiave. L'altro sistema può usarla per riconoscere una chiamata già ricevuta.
+- Un corpo di oltre 200.000 byte contiene solo l'id e il nome della card, senza modifiche.
+
+**Firma.** Con un segreto di firma la chiamata ha l'intestazione `X-Signature-256`: `sha256=` seguito dall'HMAC-SHA256 del corpo grezzo, con il segreto come chiave. L'altro sistema lo verifica così:
+
+```python
+import hashlib, hmac
+
+def is_from_turbo_ea(secret: str, raw_body: bytes, header: str) -> bool:
+    digest = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest("sha256=" + digest, header)
+```
+
+Una regola il cui segreto è stato eliminato fallisce invece di inviare una chiamata non firmata.
+
+!!! warning "Una chiamata non riuscita non viene ripetuta"
+    Quando la chiamata fallisce, la card conta comunque come gestita, Attività indica il motivo e le azioni successive non vengono eseguite: metta il webhook **per ultimo**. Per inviarla di nuovo usi **Consenti di agire di nuovo**, oppure **Esegui ora** con **Includi le card su cui ha già agito**.
+
+**Quando l'altro sistema non risponde.** Dopo tre chiamate consecutive senza risposta, l'host viene lasciato in pace per cinque minuti, qualunque sia la porta. Una modifica fatta in quel periodo conta come chiamata non riuscita. Un'esecuzione su molte card (una pianificazione, il controllo notturno, **Esegui ora**) si ferma invece, e le card che non ha raggiunto aspettano la successiva esecuzione; dopo **Esegui ora** con **Includi le card su cui ha già agito**, la avvii di nuovo. Un host che risponde, ma lentamente, non viene lasciato in pace: ogni card può richiedere fino a 10 secondi, e nel frattempo le altre regole pianificate attendono.
+
+**Una chiamata per card.** Una regola che reagisce alle modifiche fa una chiamata per ogni card: la metta in pausa prima di un import grande.
+
+!!! warning "Non metta una password nell'indirizzo"
+    Le persone che possono gestire le regole vedono l'indirizzo completo, e un [trasferimento dello spazio di lavoro](workspace-transfer.md) lo porta nel file. Chi può solo consultare le regole vede soltanto l'host. Per dimostrare da dove proviene una chiamata, usi un segreto di firma. Attività mostra l'host e il codice di stato di una chiamata non riuscita, mai il testo della risposta.
+
 ### Altre opzioni
 
 - **Agisci una volta per scheda** — la regola agisce una volta su una scheda, poi la lascia in pace finché la scheda non smette di corrispondere alle condizioni. Quando corrisponde di nuovo più tardi, la regola agisce di nuovo. Questa opzione è attiva per impostazione predefinita ed è ciò che impedisce a una regola di creare lo stesso to-do ogni volta che una scheda viene modificata.
@@ -179,7 +244,7 @@ Una regola sui sondaggi si differenzia da una regola sulle schede in questi punt
 
 - Viene eseguita solo **Secondo una pianificazione**.
 - Le sue condizioni leggono il sondaggio: il tipo di schede di destinazione, i giorni dall'invio, le richieste inviate, le risposte ricevute e mancanti, il completamento in percentuale e il numero di persone interpellate.
-- Le sue azioni sono **Sollecita le persone**, **Notifica alle persone** e **Fermati**. Può avere **Sollecita le persone** solo una volta.
+- Le sue azioni sono **Sollecita le persone**, **Notifica alle persone**, **Chiamare un altro sistema (webhook)** e **Fermati**. Può avere **Sollecita le persone** una sola volta.
 - **Agisci una volta per scheda** e **Ricontrolla ogni notte** non si applicano.
 - **Notifica alle persone** accetta solo utenti indicati per nome, e raggiunge solo quelli che possono gestire i sondaggi. Quando corrispondono più sondaggi, ogni persona riceve un riepilogo.
 
@@ -206,6 +271,10 @@ Due modelli sulla qualità dei dati riguardano i sondaggi:
 
 - **Aggiornamento trimestrale dei dati**: il primo giorno di ogni trimestre invia un sondaggio sulle applicazioni che non sono completamente documentate. Si ripete ogni trimestre finché restano in quello stato. Usarlo richiede `surveys.manage`.
 - **Sollecito settimanale dei sondaggi**: ogni lunedì sollecita le persone che devono ancora rispondere a un sondaggio inviato almeno una settimana prima, al massimo tre volte per sondaggio. Usarlo richiede `surveys.manage`.
+
+Un modello chiama un altro sistema:
+
+- **Nuovo fornitore, avvisa un altro sistema**: quando viene creato un fornitore, invia la sua card a un altro sistema, come uno strumento per gli acquisti. L'indirizzo è un segnaposto: imposti il proprio, su un host consentito, prima di attivare la regola.
 
 ![Automazioni: la pagina Modelli](../assets/img/it/127_admin_automazioni_modelli.png)
 
@@ -278,6 +347,7 @@ Una modifica fatta da una regola è una normale modifica alla scheda:
 - **Firmare, sostituire o revocare una decisione.** Una regola redige solo bozze.
 - **Chiudere un sondaggio o applicarne le risposte.** Una regola invia solo sondaggi e solleciti.
 - **Richiamare una notifica.** Annullare un'esecuzione non ritira le notifiche già inviate a causa sua.
+- **Richiamare una chiamata a un altro sistema.** Annullare un'esecuzione non avvisa l'altro sistema; ciò che ha fatto con la chiamata resta fatto.
 
 ## Impostazioni
 
@@ -288,8 +358,11 @@ La scheda **Impostazioni** (richiede `automations.manage`):
 | **Persona di riserva** | Chi riceve un to-do, una notifica, un ruolo o la responsabilità di un rischio quando la regola non indica nessuno. Poiché questa persona può ricevere ruoli, modificarla richiede anche `automations.grant_roles` | Nessuna |
 | **Schede per scansione pianificata** | Il massimo di schede di un tipo che un'esecuzione pianificata legge prima di fermarsi (da 100 a 20.000) | 2.000 |
 | **Raggruppa le notifiche per (minuti)** | Minuti durante i quali le notifiche successive della stessa regola alla stessa persona vengono trattenute e inviate come un unico riepilogo (da 0 a 1.440). Con 0 ciascuna viene inviata subito | 15 |
+| **Host consentiti** | Gli host che un webhook può chiamare, su qualsiasi porta, fino a 50. Scriva ogni nome senza schema, porta o percorso. Un elenco vuoto mantiene i webhook disattivati | Vuoto |
 
-Le impostazioni appartengono a questa istanza: un [trasferimento dello spazio di lavoro](workspace-transfer.md) non le porta con sé.
+Sotto, **Segreti di firma** contiene fino a 20 segreti con nome con cui una regola può firmare le proprie chiamate webhook. Un nome accetta lettere minuscole, cifre, trattini e trattini bassi; un segreto va da 16 a 500 caratteri e non viene mai mostrato dopo il salvataggio. Salvarne uno con un nome esistente lo sostituisce. Eliminarne uno fa fallire le regole che firmano con esso. L'aggiunta, la sostituzione e l'eliminazione di un segreto vengono registrate nel [registro di sicurezza e amministrazione](audit-log.md), senza il valore.
+
+Le impostazioni, gli host consentiti e i segreti di firma appartengono a questa istanza: un [trasferimento dello spazio di lavoro](workspace-transfer.md) non li porta con sé. Porta invece le regole, che arrivano in pausa.
 
 ## Da sapere
 

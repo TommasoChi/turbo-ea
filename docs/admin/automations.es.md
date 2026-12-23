@@ -49,6 +49,8 @@ Una regla sigue funcionando cuando su autor pierde el permiso o abandona la orga
 
 Una regla puede nombrar una ficha concreta, por ejemplo el padre bajo el que mover una ficha. Cuando abre una regla que nombra una ficha que no tiene permiso para leer, el editor muestra **Una ficha que no puede ver** en su lugar, sin el nombre de la ficha. Puede dejarla así o sustituirla por una ficha que sí pueda leer.
 
+Una regla que nombra una ficha o una persona eliminada desde entonces lo indica en la lista de cosas por corregir y no se puede activar hasta sustituirla. Una ficha archivada y una persona desactivada siguen contando como existentes.
+
 Crear, editar, activar o desactivar y eliminar una regla se registra en el [registro de seguridad y administración](audit-log.md). La entrada de una edición indica quién cambió qué regla y qué parte de ella: el disparador, una condición, una acción, el orden de las acciones o una opción. No enumera los valores anteriores ni los nuevos.
 
 ## Crear una regla
@@ -117,6 +119,7 @@ Las acciones se ejecutan en el orden mostrado; use las flechas para reordenarlas
 | **Notificar a personas** | Envía una notificación a las personas que elija (vea [Notificar a personas](#notificar-a-personas)) |
 | **Enviar una encuesta** | Pide a los titulares de los roles de interesado que revisen campos de las fichas coincidentes (vea [Enviar una encuesta](#enviar-una-encuesta)). Solo para una regla que se ejecuta según una programación |
 | **Recordar a las personas** | Recuerda a las personas que no han respondido a una encuesta (vea [Reglas sobre encuestas](#reglas-sobre-encuestas)). Solo para una regla sobre encuestas |
+| **Llamar a otro sistema (webhook)** | Envía la ficha a una dirección de otro sistema por HTTPS (vea [Llamar a otro sistema](#llamar-a-otro-sistema)) |
 | **Parar** | Termina la regla aquí para esta ficha |
 
 Los textos, como el título de una tarea, pueden contener marcadores como `{{card.name}}`, que se rellenan con los valores de la ficha cuando la regla actúa. Un marcador para un campo de coste queda vacío, porque el texto puede leerlo gente que no tiene permiso para ver costes.
@@ -163,6 +166,68 @@ La encuesta es una encuesta normal sin autor: usted sigue las respuestas, las ap
 
 **Revertir** la ejecución en el [registro de auditoría](audit-log.md) cierra la encuesta y retira las solicitudes que nadie ha respondido todavía. Las respuestas ya dadas se conservan. Las notificaciones ya enviadas no se retiran.
 
+### Llamar a otro sistema
+
+**Llamar a otro sistema (webhook)** envía la ficha a una dirección de otro sistema, por ejemplo una herramienta de compras o un canal de chat, como `POST` HTTPS con un cuerpo JSON. Está desactivado hasta que un administrador indique los **hosts permitidos** en [Ajustes](#ajustes).
+
+![Automatizaciones: la página de Ajustes con los hosts permitidos y los secretos de firma](../assets/img/en/130_admin_automations_settings.png)
+
+Complete la **Dirección** y, si lo desea, un **Secreto de firma**.
+
+**Adónde puede ir una llamada.**
+
+- Solo a una dirección `https://` cuyo host esté entre los hosts permitidos. La lista contiene nombres de host sin puerto: permitir un host permite todos sus puertos.
+- Solo a direcciones públicas. Un host que se resuelve en una dirección privada, de bucle local o interna se rechaza, para que una regla no pueda llegar a los sistemas que están junto a Turbo EA.
+- Solo a un servidor cuyo certificado emita una autoridad de certificación pública.
+- No se sigue ninguna redirección, y el otro sistema tiene 10 segundos para responder. Cualquier respuesta con estado 2xx cuenta como entregada; solo se lee el código de estado.
+- La llamada sale del servidor directamente e ignora `HTTPS_PROXY`. Por eso los webhooks no funcionan en un servidor que solo puede llegar a Internet a través de un proxy.
+
+**Qué se envía.**
+
+```json
+{
+  "rule": {"id": "…", "name": "New provider, tell another system"},
+  "trigger": "card.created",
+  "card": {
+    "id": "…", "type": "Provider", "subtype": null, "name": "Example Supplier",
+    "description": "…", "status": "ACTIVE", "approval_status": "DRAFT",
+    "lifecycle": {}, "attributes": {}, "data_quality": 40,
+    "created_at": "…", "updated_at": "…"
+  },
+  "changes": null,
+  "fire_key": "…",
+  "timestamp": "2026-01-15T09:30:00+00:00"
+}
+```
+
+- `card` también incluye la referencia y el alias. Nunca incluye valores de coste o de licencia, personas, el padre ni ninguna otra ficha. Una regla sobre encuestas envía `survey` en su lugar, con los valores que sus condiciones pueden leer.
+- `changes` lista los campos modificados con su valor anterior y nuevo cuando la regla se inició con una actualización, sin valores de coste y de licencia; en otro caso es `null`.
+- `trigger` es lo que inició la regla; una ejecución programada, la comprobación nocturna y **Ejecutar ahora** envían `schedule`.
+- `fire_key` identifica la regla, la ficha y el momento en que coincidió, de modo que dos llamadas pueden llevar la misma. El otro sistema puede usarlo para reconocer una llamada que ya recibió.
+- Un cuerpo de más de 200 000 bytes solo lleva el identificador y el nombre de la ficha, sin cambios.
+
+**Firma.** Con un secreto de firma, la llamada lleva la cabecera `X-Signature-256`: `sha256=` seguido del HMAC-SHA256 del cuerpo sin procesar, con el secreto como clave. El otro sistema lo comprueba así:
+
+```python
+import hashlib, hmac
+
+def is_from_turbo_ea(secret: str, raw_body: bytes, header: str) -> bool:
+    digest = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest("sha256=" + digest, header)
+```
+
+Una regla cuyo secreto se eliminó falla en lugar de enviar una llamada sin firma.
+
+!!! warning "Una llamada fallida no se repite"
+    Cuando la llamada falla, la ficha sigue contando como tratada, Actividad indica el motivo y las acciones posteriores no se ejecutan: coloque el webhook **al final**. Para enviarla de nuevo, use **Permitir que actúe de nuevo**, o **Ejecutar ahora** con **Incluir fichas en las que ya actuó**.
+
+**Cuando el otro sistema no responde.** Tras tres llamadas seguidas sin respuesta, el host se deja en paz durante cinco minutos, sea cual sea el puerto. Un cambio hecho en ese tiempo cuenta como llamada fallida. Una ejecución sobre muchas fichas (una programación, la comprobación nocturna, **Ejecutar ahora**) se detiene en su lugar, y las fichas que no alcanzó esperan a la próxima ejecución; tras **Ejecutar ahora** con **Incluir fichas en las que ya actuó**, vuelva a iniciarla. Un host que responde, pero despacio, no se deja en paz: cada ficha puede tardar hasta 10 segundos, y mientras tanto esperan las demás reglas programadas.
+
+**Una llamada por ficha.** Una regla que reacciona a los cambios hace una llamada por cada ficha: pausela antes de una importación grande.
+
+!!! warning "No ponga una contraseña en la dirección"
+    Las personas que pueden gestionar reglas ven la dirección completa, y una [transferencia de espacio de trabajo](workspace-transfer.md) la lleva en el archivo. Quienes solo pueden ver las reglas ven únicamente el host. Para demostrar de dónde procede una llamada, use un secreto de firma. Actividad muestra el host y el código de estado de una llamada fallida, nunca el texto de la respuesta.
+
 ### Más opciones
 
 - **Actuar una vez por ficha** — la regla actúa una vez sobre una ficha y luego la deja en paz hasta que la ficha deja de cumplir las condiciones. Cuando vuelve a cumplirlas más tarde, la regla actúa de nuevo. Esta opción viene activada por defecto y evita que una regla cree la misma tarea cada vez que se edita una ficha.
@@ -179,7 +244,7 @@ Una regla sobre encuestas se diferencia de una regla sobre fichas en estos aspec
 
 - Solo se ejecuta **Según una programación**.
 - Sus condiciones leen la encuesta: el tipo de ficha objetivo, los días desde el envío, las solicitudes enviadas, las respuestas recibidas y pendientes, la finalización en porcentaje y el número de personas consultadas.
-- Sus acciones son **Recordar a las personas**, **Notificar a personas** y **Parar**. Solo puede tener **Recordar a las personas** una vez.
+- Sus acciones son **Recordar a las personas**, **Notificar a personas**, **Llamar a otro sistema (webhook)** y **Parar**. Puede tener **Recordar a las personas** solo una vez.
 - **Actuar una vez por ficha** y **Volver a comprobar cada noche** no se aplican.
 - **Notificar a personas** solo admite usuarios nombrados, y llega solo a quienes pueden gestionar encuestas. Cuando coinciden varias encuestas, cada persona recibe un resumen.
 
@@ -206,6 +271,10 @@ Dos plantillas de calidad de datos se refieren a encuestas:
 
 - **Actualización trimestral de datos**: el primer día de cada trimestre, envía una encuesta sobre las aplicaciones que no están completamente documentadas. Vuelve a hacerlo cada trimestre mientras sigan en esa situación. Usarla requiere `surveys.manage`.
 - **Recordatorio semanal de encuestas**: cada lunes, recuerda a las personas que aún deben una respuesta a una encuesta enviada hace al menos una semana, como máximo tres veces por encuesta. Usarla requiere `surveys.manage`.
+
+Una plantilla llama a otro sistema:
+
+- **Nuevo proveedor, avisar a otro sistema**: cuando se crea un proveedor, envía su ficha a otro sistema, como una herramienta de compras. La dirección es un marcador: configure la suya, en un host permitido, antes de activar la regla.
 
 ![Automatizaciones: la página de Plantillas](../assets/img/es/127_admin_automatizaciones_plantillas.png)
 
@@ -278,6 +347,7 @@ Un cambio hecho por una regla es un cambio normal en la ficha:
 - **Firmar, reemplazar o revocar una decisión.** Una regla solo redacta borradores.
 - **Cerrar una encuesta o aplicar sus respuestas.** Una regla solo envía encuestas y recordatorios.
 - **Retirar una notificación.** Deshacer una ejecución no retira las notificaciones ya enviadas a causa de ella.
+- **Retirar una llamada a otro sistema.** Deshacer una ejecución no avisa al otro sistema; lo que hizo con la llamada se mantiene.
 
 ## Ajustes
 
@@ -288,8 +358,11 @@ La pestaña **Ajustes** (requiere `automations.manage`):
 | **Persona de respaldo** | Quién recibe una tarea, una notificación, un rol o la responsabilidad de un riesgo cuando la regla no señala a nadie. Como esta persona puede recibir roles, cambiarla también requiere `automations.grant_roles` | Ninguna |
 | **Fichas por análisis programado** | El máximo de fichas de un tipo que lee una ejecución programada antes de detenerse (de 100 a 20.000) | 2.000 |
 | **Agrupar notificaciones durante (minutos)** | Minutos durante los que las notificaciones posteriores de la misma regla a la misma persona se retienen y se envían como un único resumen (de 0 a 1.440). Con 0, cada una se envía de inmediato | 15 |
+| **Hosts permitidos** | Los hosts que un webhook puede llamar, en cualquier puerto, hasta 50. Escriba cada nombre sin esquema, puerto ni ruta. Una lista vacía mantiene los webhooks desactivados | Vacío |
 
-Los ajustes pertenecen a esta instancia: una [transferencia de espacio de trabajo](workspace-transfer.md) no los incluye.
+Debajo, **Secretos de firma** contiene hasta 20 secretos con nombre con los que una regla puede firmar sus llamadas de webhook. Un nombre admite letras minúsculas, cifras, guiones y guiones bajos; un secreto tiene de 16 a 500 caracteres y no se vuelve a mostrar después de guardarlo. Guardar uno con un nombre existente lo reemplaza. Eliminar uno hace que fallen las reglas que firman con él. Añadir, reemplazar y eliminar un secreto se registra en el [registro de seguridad y administración](audit-log.md), sin su valor.
+
+La configuración, los hosts permitidos y los secretos de firma pertenecen a esta instancia: una [transferencia de espacio de trabajo](workspace-transfer.md) no los incluye. Sí incluye las reglas, que llegan en pausa.
 
 ## Conviene saber
 

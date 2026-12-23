@@ -49,6 +49,8 @@ Une règle continue de fonctionner lorsque son auteur perd l'autorisation ou qui
 
 Une règle peut désigner une fiche précise, par exemple le parent sous lequel déplacer une fiche. Lorsque vous ouvrez une règle qui désigne une fiche que vous n'êtes pas autorisé à lire, l'éditeur affiche **Une fiche que vous ne pouvez pas voir** à sa place, sans le nom de la fiche. Vous pouvez la laisser telle quelle ou la remplacer par une fiche que vous pouvez lire.
 
+Une règle qui nomme une fiche ou une personne supprimée depuis le signale dans la liste des points à corriger et ne peut pas être activée tant que vous ne l'avez pas remplacée. Une fiche archivée et une personne désactivée comptent toujours comme présentes.
+
 La création, la modification, l'activation ou la désactivation et la suppression d'une règle sont consignées dans le [journal de sécurité et d'administration](audit-log.md). L'entrée d'une modification indique qui a changé quelle règle et quelle partie de celle-ci : le déclencheur, une condition, une action, l'ordre des actions ou une option. Elle ne liste pas les anciennes et les nouvelles valeurs.
 
 ## Créer une règle
@@ -117,6 +119,7 @@ Les actions s'exécutent dans l'ordre affiché ; utilisez les flèches pour les 
 | **Notifier des personnes** | Envoie une notification aux personnes que vous choisissez (voir [Notifier des personnes](#notifier-des-personnes)) |
 | **Envoyer une enquête** | Demande aux titulaires de rôles de partie prenante de vérifier des champs des fiches concernées (voir [Envoyer une enquête](#envoyer-une-enquete)). Uniquement pour une règle qui s'exécute selon un calendrier |
 | **Relancer les personnes** | Relance les personnes qui n'ont pas répondu à une enquête (voir [Règles sur les enquêtes](#regles-sur-les-enquetes)). Uniquement pour une règle sur les enquêtes |
+| **Appeler un autre système (webhook)** | Envoie la fiche à une adresse d'un autre système en HTTPS (voir [Appeler un autre système](#appeler-un-autre-systeme)) |
 | **Arrêter** | Met fin à la règle ici, pour cette fiche |
 
 Les textes, comme le titre d'une tâche, peuvent contenir des espaces réservés, par exemple `{{card.name}}`, qui sont remplacés par les valeurs de la fiche lorsque la règle agit. Un espace réservé pour un champ de coût reste vide, car le texte peut être lu par des personnes qui ne sont pas autorisées à voir les coûts.
@@ -163,6 +166,68 @@ L'enquête est une enquête ordinaire, sans auteur : vous suivez les réponses, 
 
 **Annuler** l'exécution dans le [journal d'audit](audit-log.md) clôture l'enquête et retire les demandes auxquelles personne n'a encore répondu. Les réponses déjà données sont conservées. Les notifications déjà envoyées ne sont pas rappelées.
 
+### Appeler un autre système
+
+**Appeler un autre système (webhook)** envoie la fiche à une adresse d'un autre système, par exemple un outil d'achats ou un canal de discussion, sous forme de `POST` HTTPS avec un corps JSON. Il reste désactivé tant qu'un administrateur n'a pas listé les **hôtes autorisés** dans les [Paramètres](#parametres).
+
+![Automatisations : la page Paramètres avec les hôtes autorisés et les secrets de signature](../assets/img/en/130_admin_automations_settings.png)
+
+Vous renseignez l'**Adresse** et, si vous le souhaitez, un **Secret de signature**.
+
+**Où un appel peut aller.**
+
+- Uniquement vers une adresse `https://` dont l'hôte figure parmi les hôtes autorisés. La liste contient des noms d'hôte sans port : autoriser un hôte autorise tous ses ports.
+- Uniquement vers des adresses publiques. Un hôte qui se résout en une adresse privée, de boucle locale ou interne est refusé, afin qu'une règle ne puisse pas atteindre les systèmes voisins de Turbo EA.
+- Uniquement vers un serveur dont le certificat est émis par une autorité de certification publique.
+- Une redirection n'est pas suivie, et l'autre système dispose de 10 secondes pour répondre. Toute réponse au statut 2xx compte comme livrée ; seul le code de statut est lu.
+- L'appel quitte le serveur directement et ignore `HTTPS_PROXY`. Les webhooks ne fonctionnent donc pas sur un serveur qui n'atteint Internet qu'à travers un proxy.
+
+**Ce qui est envoyé.**
+
+```json
+{
+  "rule": {"id": "…", "name": "New provider, tell another system"},
+  "trigger": "card.created",
+  "card": {
+    "id": "…", "type": "Provider", "subtype": null, "name": "Example Supplier",
+    "description": "…", "status": "ACTIVE", "approval_status": "DRAFT",
+    "lifecycle": {}, "attributes": {}, "data_quality": 40,
+    "created_at": "…", "updated_at": "…"
+  },
+  "changes": null,
+  "fire_key": "…",
+  "timestamp": "2026-01-15T09:30:00+00:00"
+}
+```
+
+- `card` contient aussi la référence et l'alias. Il ne contient jamais de valeurs de coût ou de licence, de personnes, de parent ni aucune autre fiche. Une règle sur les enquêtes envoie `survey` à la place, avec les valeurs que ses conditions peuvent lire.
+- `changes` liste les champs modifiés avec leur ancienne et leur nouvelle valeur lorsque la règle a démarré sur une mise à jour, sans les valeurs de coût et de licence ; sinon c'est `null`.
+- `trigger` est ce qui a déclenché la règle ; une exécution planifiée, la vérification nocturne et **Exécuter maintenant** envoient `schedule`.
+- `fire_key` désigne la règle, la fiche et le moment où elle a correspondu, de sorte que deux appels peuvent porter la même clé. L'autre système peut s'en servir pour reconnaître un appel déjà reçu.
+- Un corps de plus de 200 000 octets ne contient que l'identifiant et le nom de la fiche, sans modifications.
+
+**Signature.** Avec un secret de signature, l'appel porte l'en-tête `X-Signature-256` : `sha256=` suivi du HMAC-SHA256 du corps brut, avec le secret comme clé. L'autre système le vérifie ainsi :
+
+```python
+import hashlib, hmac
+
+def is_from_turbo_ea(secret: str, raw_body: bytes, header: str) -> bool:
+    digest = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest("sha256=" + digest, header)
+```
+
+Une règle dont le secret a été supprimé échoue au lieu d'envoyer un appel non signé.
+
+!!! warning "Un appel en échec n'est pas répété"
+    Quand l'appel échoue, la fiche compte tout de même comme traitée, l'Activité indique la raison, et les actions qui suivent ne sont pas exécutées : placez le webhook **en dernier**. Pour le renvoyer, utilisez **Laisser agir à nouveau**, ou **Exécuter maintenant** avec **Inclure les fiches sur lesquelles elle a déjà agi**.
+
+**Quand l'autre système ne répond pas.** Après trois appels consécutifs sans réponse, l'hôte est laissé tranquille pendant cinq minutes, quel que soit le port. Une modification faite pendant ce délai compte comme un appel en échec. Une exécution sur de nombreuses fiches (une planification, la vérification nocturne, **Exécuter maintenant**) s'arrête à la place, et les fiches qu'elle n'a pas atteintes attendent la prochaine exécution ; après **Exécuter maintenant** avec **Inclure les fiches sur lesquelles elle a déjà agi**, relancez-la. Un hôte qui répond, mais lentement, n'est pas laissé tranquille : chaque fiche peut prendre jusqu'à 10 secondes, et les autres règles planifiées attendent pendant ce temps.
+
+**Un appel par fiche.** Une règle qui réagit aux modifications fait un appel pour chaque fiche : mettez-la en pause avant un import volumineux.
+
+!!! warning "Ne mettez pas de mot de passe dans l'adresse"
+    Les personnes qui peuvent gérer les règles voient l'adresse complète, et un [transfert d'espace de travail](workspace-transfer.md) l'emporte dans le fichier. Celles qui ne peuvent que consulter les règles ne voient que l'hôte. Pour prouver l'origine d'un appel, utilisez un secret de signature. L'Activité affiche l'hôte et le code de statut d'un appel en échec, jamais le texte de la réponse.
+
 ### Autres options
 
 - **Agir une fois par fiche** — la règle agit une fois sur une fiche, puis la laisse tranquille jusqu'à ce que la fiche ne corresponde plus aux conditions. Si elle correspond à nouveau plus tard, la règle agit de nouveau. Cette option est activée par défaut et empêche une règle de créer la même tâche à chaque modification d'une fiche.
@@ -179,7 +244,7 @@ Une règle sur les enquêtes diffère d'une règle sur les fiches sur les points
 
 - Elle ne s'exécute **Selon un planning**.
 - Ses conditions portent sur l'enquête : le type de fiche cible, le nombre de jours depuis l'envoi, les demandes envoyées, les réponses reçues et manquantes, le taux de réponse en pourcentage et le nombre de personnes interrogées.
-- Ses actions sont **Relancer les personnes**, **Notifier des personnes** et **Arrêter**. Elle ne peut comporter **Relancer les personnes** qu'une seule fois.
+- Ses actions sont **Relancer les personnes**, **Notifier des personnes**, **Appeler un autre système (webhook)** et **Arrêter**. Elle ne peut avoir **Relancer les personnes** qu'une seule fois.
 - **Agir une fois par fiche** et **Revérifier chaque nuit** ne s'appliquent pas.
 - **Notifier des personnes** ne prend que des utilisateurs désignés, et ne touche que ceux qui peuvent gérer les enquêtes. Lorsque plusieurs enquêtes correspondent, chaque personne reçoit un récapitulatif.
 
@@ -206,6 +271,10 @@ Deux modèles de la qualité des données concernent les enquêtes :
 
 - **Actualisation trimestrielle des données** : le premier jour de chaque trimestre, envoie une enquête au sujet des applications qui ne sont pas entièrement documentées. Elle recommence chaque trimestre tant que ces applications restent dans cet état. Son utilisation exige `surveys.manage`.
 - **Relance hebdomadaire des enquêtes** : chaque lundi, relance les personnes qui doivent encore répondre à une enquête envoyée depuis au moins une semaine, au plus trois fois par enquête. Son utilisation exige `surveys.manage`.
+
+Un modèle appelle un autre système :
+
+- **Nouveau fournisseur, prévenir un autre système** : quand un fournisseur est créé, sa fiche est envoyée à un autre système, comme un outil d'achats. L'adresse est un exemple : renseignez la vôtre, sur un hôte autorisé, avant d'activer la règle.
 
 ![Automatisations : la page Modèles](../assets/img/fr/127_admin_automatisations_modeles.png)
 
@@ -278,6 +347,7 @@ Une modification faite par une règle est une modification ordinaire de la fiche
 - **Signer, remplacer ou révoquer une décision.** Une règle ne fait que rédiger des brouillons.
 - **Clôturer une enquête ou appliquer ses réponses.** Une règle ne fait qu'envoyer des enquêtes et des relances.
 - **Rappeler une notification.** Annuler une exécution ne retire pas les notifications déjà envoyées à cause d'elle.
+- **Rappeler un appel à un autre système.** Annuler une exécution n'informe pas l'autre système ; ce qu'il a fait de l'appel reste acquis.
 
 ## Paramètres
 
@@ -288,8 +358,11 @@ L'onglet **Paramètres** (nécessite `automations.manage`) :
 | **Personne de repli** | Qui reçoit une tâche, une notification, un rôle ou la responsabilité d'un risque lorsque la règle ne désigne personne. Comme cette personne peut recevoir des rôles, la modifier nécessite aussi `automations.grant_roles` | Aucune |
 | **Fiches par analyse planifiée** | Le nombre maximal de fiches d'un type qu'une exécution planifiée lit avant de s'arrêter (de 100 à 20 000) | 2 000 |
 | **Regrouper les notifications pendant (minutes)** | Minutes pendant lesquelles les notifications ultérieures de la même règle, destinées à la même personne, sont retenues et envoyées sous forme d'un seul récapitulatif (de 0 à 1 440). À 0, chacune est envoyée immédiatement | 15 |
+| **Hôtes autorisés** | Les hôtes qu'un webhook peut appeler, sur n'importe quel port, jusqu'à 50. Saisissez chaque nom sans schéma, port ni chemin. Une liste vide garde les webhooks désactivés | Vide |
 
-Les paramètres sont propres à cette instance : un [transfert d'espace de travail](workspace-transfer.md) ne les transporte pas.
+Dessous, **Secrets de signature** contient jusqu'à 20 secrets nommés, avec lesquels une règle peut signer ses appels de webhook. Un nom comprend des lettres minuscules, des chiffres, des tirets et des tirets bas ; un secret fait de 16 à 500 caractères et n'est jamais réaffiché après l'enregistrement. Enregistrer un secret sous un nom existant le remplace. Supprimer un secret fait échouer les règles qui signent avec lui. L'ajout, le remplacement et la suppression d'un secret sont enregistrés dans le [journal de sécurité et d'administration](audit-log.md), sans sa valeur.
+
+Les paramètres, les hôtes autorisés et les secrets de signature appartiennent à cette instance : un [transfert d'espace de travail](workspace-transfer.md) ne les transporte pas. Il transporte en revanche les règles, qui arrivent en pause.
 
 ## Bon à savoir
 

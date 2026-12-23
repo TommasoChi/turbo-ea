@@ -49,6 +49,8 @@ En regel fortsætter med at køre, når dens forfatter mister tilladelsen eller 
 
 En regel kan nævne et bestemt kort, for eksempel det overordnede kort, som et kort skal flyttes under. Når du åbner en regel, der nævner et kort, du ikke må læse, viser editoren **Et kort, du ikke kan se** i stedet, uden kortets navn. Du kan lade det stå eller erstatte det med et kort, du må læse.
 
+En regel, der nævner et kort eller en person, som siden er slettet, viser det på listen over ting, der skal rettes, og kan ikke slås til, før du erstatter det. Et arkiveret kort og en deaktiveret person tæller stadig som til stede.
+
 Oprettelse, redigering, til- og frakobling og sletning af en regel registreres i [sikkerheds- og administrationsloggen](audit-log.md). Posten for en redigering angiver, hvem der ændrede hvilken regel og hvilken del af den: udløseren, en betingelse, en handling, rækkefølgen af handlinger eller en indstilling. Den viser ikke de gamle og nye værdier.
 
 ## Oprettelse af en regel
@@ -117,6 +119,7 @@ Handlinger køres i den viste rækkefølge; brug pilene til at ændre rækkeføl
 | **Underret personer** | Sender en notifikation til de personer, du vælger (se [Underret personer](#underret-personer)) |
 | **Send en undersøgelse** | Beder indehaverne af interessentroller om at gennemgå felter på de kort, der matcher (se [Send en undersøgelse](#send-en-undersgelse)). Kun for en regel, der kører efter en plan |
 | **Mind personerne** | Minder de personer, der ikke har svaret på en undersøgelse (se [Regler om undersøgelser](#regler-om-undersgelser)). Kun for en regel om undersøgelser |
+| **Kald et andet system (webhook)** | Sender kortet til en adresse i et andet system over HTTPS (se [Kald et andet system](#kald-et-andet-system)) |
 | **Stop** | Afslutter reglen her for dette kort |
 
 Tekster, for eksempel en opgaves titel, kan indeholde pladsholdere som `{{card.name}}`, der udfyldes med kortets værdier, når reglen handler. En pladsholder for et omkostningsfelt efterlades tom, fordi teksten kan læses af personer, der ikke må se omkostninger.
@@ -163,6 +166,68 @@ Undersøgelsen er en almindelig undersøgelse uden forfatter: Du følger svarene
 
 **Rul tilbage** af kørslen i [revisionsloggen](audit-log.md) lukker undersøgelsen og trækker de anmodninger tilbage, som ingen endnu har besvaret. Svar, der allerede er givet, bevares. Notifikationer, der allerede er sendt, tilbagekaldes ikke.
 
+### Kald et andet system
+
+**Kald et andet system (webhook)** sender kortet til en adresse i et andet system, for eksempel et indkøbsværktøj eller en chatkanal, som en HTTPS-`POST` med en JSON-body. Den er slået fra, indtil en administrator angiver de **tilladte værter** under [Indstillinger](#indstillinger).
+
+![Automatiseringer: siden Indstillinger med de tilladte værter og signeringshemmelighederne](../assets/img/en/130_admin_automations_settings.png)
+
+Du udfylder **Adressen** og, hvis du vil, en **Signeringshemmelighed**.
+
+**Hvor et kald må hen.**
+
+- Kun til en `https://`-adresse, hvis vært er blandt de tilladte værter. Listen indeholder værtsnavne uden port: at tillade en vært tillader alle dens porte.
+- Kun til offentlige adresser. En vært, der slås op til en privat, loopback- eller anden intern adresse, afvises, så en regel ikke kan nå de systemer, der ligger ved siden af Turbo EA.
+- Kun til en server, hvis certifikat er udstedt af en offentlig certifikatudsteder.
+- En omdirigering følges ikke, og det andet system har 10 sekunder til at svare. Ethvert svar med status 2xx tæller som leveret; kun statuskoden læses.
+- Kaldet forlader serveren direkte og ignorerer `HTTPS_PROXY`. Webhooks virker derfor ikke på en server, der kun kan nå internettet via en proxy.
+
+**Hvad der sendes.**
+
+```json
+{
+  "rule": {"id": "…", "name": "New provider, tell another system"},
+  "trigger": "card.created",
+  "card": {
+    "id": "…", "type": "Provider", "subtype": null, "name": "Example Supplier",
+    "description": "…", "status": "ACTIVE", "approval_status": "DRAFT",
+    "lifecycle": {}, "attributes": {}, "data_quality": 40,
+    "created_at": "…", "updated_at": "…"
+  },
+  "changes": null,
+  "fire_key": "…",
+  "timestamp": "2026-01-15T09:30:00+00:00"
+}
+```
+
+- `card` indeholder også referencen og aliaset. Det indeholder aldrig omkostnings- eller licensværdier, personer, forælderen eller andre kort. En regel om undersøgelser sender i stedet `survey`, med de værdier, dens betingelser kan læse.
+- `changes` lister de ændrede felter med gammel og ny værdi, når reglen startede på en opdatering, uden omkostnings- og licensværdier; ellers er det `null`.
+- `trigger` er det, der startede reglen; en planlagt kørsel, den nattlige kontrol og **Kør nu** sender `schedule`.
+- `fire_key` navngiver reglen, kortet og tidspunktet for matchet, så to kald kan bære den samme. Det andet system kan bruge den til at genkende et kald, det allerede har modtaget.
+- En body over 200.000 bytes indeholder kun kortets id og navn, og ingen ændringer.
+
+**Signering.** Med en signeringshemmelighed har kaldet headeren `X-Signature-256`: `sha256=` efterfulgt af HMAC-SHA256 af den rå body, nøglet med hemmeligheden. Det andet system kontrollerer den sådan:
+
+```python
+import hashlib, hmac
+
+def is_from_turbo_ea(secret: str, raw_body: bytes, header: str) -> bool:
+    digest = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest("sha256=" + digest, header)
+```
+
+En regel, hvis hemmelighed er slettet, fejler i stedet for at sende et usigneret kald.
+
+!!! warning "Et mislykket kald gentages ikke"
+    Når kaldet fejler, tæller kortet stadig som håndteret, Aktivitet forklarer hvorfor, og handlingerne efter det kører ikke: placér webhooken **til sidst**. For at sende den igen bruger du **Lad den handle igen**, eller **Kør nu** med **Medtag kort, den allerede har handlet på**.
+
+**Når det andet system ikke svarer.** Efter tre kald i træk uden svar lades værten være i fem minutter, uanset port. En ændring i dette tidsrum tæller som et mislykket kald. En kørsel over mange kort (en tidsplan, den nattlige kontrol, **Kør nu**) stopper i stedet, og de kort, den ikke nåede, venter på næste kørsel; efter **Kør nu** med **Medtag kort, den allerede har handlet på** skal du starte den igen. En vært, der svarer, men langsomt, lades ikke være: hvert kort kan tage op til 10 sekunder, og andre planlagte regler venter imens.
+
+**Ét kald pr. kort.** En regel, der reagerer på ændringer, laver ét kald for hvert kort: sæt den på pause før en stor import.
+
+!!! warning "Læg ikke en adgangskode i adressen"
+    Personer, der kan administrere regler, ser hele adressen, og en [overførsel af arbejdsområde](workspace-transfer.md) medtager den i filen. Personer, der kun kan se regler, ser kun værten. For at bevise, hvor et kald kommer fra, bruger du en signeringshemmelighed. Aktivitet viser værten og statuskoden for et mislykket kald, aldrig svarteksten.
+
 ### Flere valgmuligheder
 
 - **Handl én gang pr. kort** — reglen handler på et kort én gang og lader det derefter være, indtil kortet holder op med at matche betingelserne. Når det matcher igen senere, handler reglen igen. Denne indstilling er slået til som standard, og den er det, der forhindrer en regel i at oprette den samme opgave, hver gang et kort redigeres.
@@ -179,7 +244,7 @@ En regel om undersøgelser adskiller sig fra en kortregel på disse punkter:
 
 - Den kører kun **Efter en tidsplan**.
 - Dens betingelser læser undersøgelsen: måltypen for kortet, antal dage siden afsendelse, de sendte anmodninger, de modtagne og manglende svar, besvarelsen i procent og antallet af personer, der blev spurgt.
-- Dens handlinger er **Mind personerne**, **Underret personer** og **Stop**. Den kan kun have **Mind personerne** én gang.
+- Dens handlinger er **Mind personerne**, **Underret personer**, **Kald et andet system (webhook)** og **Stop**. Den kan kun have **Mind personerne** én gang.
 - **Handl én gang pr. kort** og **Tjek igen hver nat** gælder ikke.
 - **Underret personer** tager kun navngivne brugere og når kun dem, der kan administrere undersøgelser. Når flere undersøgelser matcher, får hver person ét resumé.
 
@@ -206,6 +271,10 @@ To skabeloner under datakvalitet vedrører undersøgelser:
 
 - **Kvartalsvis dataopdatering**: Den første dag i hvert kvartal sender den én undersøgelse om de applikationer, der ikke er fuldt dokumenteret. Den gentages hvert kvartal, så længe de forbliver sådan. Brug kræver `surveys.manage`.
 - **Ugentlig påmindelse om undersøgelser**: Hver mandag minder den de personer, der stadig skylder et svar på en undersøgelse sendt for mindst en uge siden, højst tre gange pr. undersøgelse. Brug kræver `surveys.manage`.
+
+En skabelon kalder et andet system:
+
+- **Ny leverandør, underret et andet system**: når en leverandør oprettes, sendes dens kort til et andet system, f.eks. et indkøbsværktøj. Adressen er en pladsholder: angiv din egen, på en tilladt vært, før du slår reglen til.
 
 ![Automatiseringer: siden Skabeloner](../assets/img/da/127_admin_automations_templates.png)
 
@@ -278,6 +347,7 @@ En ændring foretaget af en regel er en almindelig ændring af kortet:
 - **Underskrive, erstatte eller tilbagekalde en beslutning.** En regel laver kun kladder.
 - **Lukke en undersøgelse eller anvende dens svar.** En regel sender kun undersøgelser og påmindelser.
 - **Tilbagekalde en notifikation.** Tilbagerulning af en kørsel trækker ikke de notifikationer tilbage, der allerede er sendt på grund af den.
+- **Tilbagekald et kald til et andet system.** Tilbagerulning af en kørsel informerer ikke det andet system; det, det gjorde med kaldet, forbliver gjort.
 
 ## Indstillinger
 
@@ -288,8 +358,11 @@ Fanen **Indstillinger** (kræver `automations.manage`):
 | **Reserveperson** | Hvem der modtager en opgave, en notifikation, en rolle eller ansvaret for en risiko, når reglen ikke peger på nogen. Fordi denne person kan modtage roller, kræver ændring af den også `automations.grant_roles` | Ingen |
 | **Kort pr. planlagt tjek** | Det højeste antal kort af en type, som en planlagt kørsel læser, før den stopper (100 til 20.000) | 2.000 |
 | **Gruppér notifikationer for (minutter)** | Minutter, hvor senere notifikationer fra den samme regel til den samme person holdes tilbage og sendes som ét resumé (0 til 1.440). Ved 0 sendes hver enkelt med det samme | 15 |
+| **Tilladte værter** | De værter, en webhook må kalde, på enhver port, op til 50. Angiv hvert navn uden protokol, port eller sti. En tom liste holder webhooks slået fra | Tom |
 
-Indstillingerne hører til denne instans: En [overførsel af arbejdsområde](workspace-transfer.md) medtager dem ikke.
+Derunder står **Signeringshemmeligheder**: op til 20 navngivne hemmeligheder, som en regel kan signere sine webhook-kald med. Et navn består af småbogstaver, cifre, bindestreger og understregninger; en hemmelighed er 16 til 500 tegn og vises aldrig igen, når den er gemt. Gemmes en under et eksisterende navn, erstattes den. Sletning af en hemmelighed får de regler, der signerer med den, til at fejle. Tilføjelse, udskiftning og sletning af en hemmelighed registreres i [sikkerheds- og administrationsloggen](audit-log.md) uden dens værdi.
+
+Indstillingerne, de tilladte værter og signeringshemmelighederne hører til denne instans: en [overførsel af arbejdsområde](workspace-transfer.md) medtager dem ikke. Den medtager dog reglerne, som ankommer sat på pause.
 
 ## Godt at vide
 

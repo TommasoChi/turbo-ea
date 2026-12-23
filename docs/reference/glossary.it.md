@@ -97,6 +97,7 @@
 | **Value Gate** | Una card Obiettivo del sottotipo *Value Gate*: un punto di controllo che un flusso di valore deve superare. I value gate sono disegnati come pillole nella fascia superiore della mappa del flusso di valore |
 | **Flusso di valore** | Una card Contesto aziendale del sottotipo *Flusso di valore*: una sequenza di fasi end-to-end che porta valore a un cliente. Le fasi sono i suoi flussi di valore figli, ordinati dalla relazione *succede a*. La mappa del flusso di valore disegna un flusso con i value gate, i processi e le capacità che ci sono dietro |
 | **Punto di vista (Viewpoint)** | In ArchiMate, una selezione predefinita di tipi di elemento e di relazione adatta a un pubblico o a una preoccupazione (per esempio Application Cooperation). In questa versione l'editor non offre il filtraggio per punto di vista |
+| **Webhook** | Una chiamata che una [regola di automazione](../admin/automations.md#chiamare-un-altro-sistema) effettua verso un altro sistema: un `POST` HTTPS con la card in JSON, verso un host consentito da un amministratore, firmato se lo si desidera |
 | **Portale web** | Una vista pubblica di sola lettura di card selezionate accessibile senza autenticazione tramite un URL univoco |
 | **Struttura di Scomposizione del Lavoro (WBS)** | Una scomposizione gerarchica dell'ambito del progetto in pacchetti di lavoro |
 | **Pacchetto di lavoro** | Un raggruppamento logico di attività all'interno di un calendario Gantt con proprie date di inizio/fine e percentuale di completamento |

@@ -3831,6 +3831,13 @@ export const DOC_PAGES: PageDef[] = [
     actions: [{ type: "wait", ms: 600 }],
     filenames: {
       en: "130_admin_automations_settings",
+      de: "130_admin_automatisierungen_einstellungen",
+      fr: "130_admin_automatisations_parametres",
+      es: "130_admin_automatizaciones_ajustes",
+      it: "130_admin_automazioni_impostazioni",
+      pt: "130_admin_automatizacoes_definicoes",
+      zh: "130_admin_zidonghua_shezhi",
+      ru: "130_admin_avtomatizacii_nastroiki",
     },
   },
 

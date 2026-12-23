@@ -3844,5 +3844,10 @@
   "metamodel.archimate.ReadWrite": "{{from}} liest aus und schreibt in {{to}}.",
   "metamodel.archimate.Access": "{{from}} greift auf {{to}} zu. Der Vorgang ist nicht angegeben.",
   "securityLog.fields.notify_window_minutes": "Minuten für die Bündelung von Benachrichtigungen",
-  "securityLog.fields.template": "Vorlage"
+  "securityLog.fields.template": "Vorlage",
+  "securityLog.actionLabels.admin_automation_webhook_secret_added": "Webhook-Signiergeheimnis hinzugefügt",
+  "securityLog.actionLabels.admin_automation_webhook_secret_replaced": "Webhook-Signiergeheimnis ersetzt",
+  "securityLog.actionLabels.admin_automation_webhook_secret_deleted": "Webhook-Signiergeheimnis gelöscht",
+  "securityLog.fields.webhook_allow_hosts": "Erlaubte Webhook-Hosts",
+  "securityLog.targetTypes.automation_webhook_secret": "Webhook-Signiergeheimnis"
 }
