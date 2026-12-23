@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -11,12 +12,14 @@ import pytest
 from sqlalchemy import select
 
 from app.models.architecture_decision import ArchitectureDecision
+from app.models.card_type import CardType
 from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.models.notification import Notification
 from app.models.relation import Relation
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
+from app.models.survey import Survey, SurveyResponse
 from app.models.todo import Todo
 from app.services import (
     adr_service,
@@ -2101,4 +2104,157 @@ async def test_send_notices_accepts_string_ids(monkeypatch):
             ],
             {"notif_type": "automation_notice", "actor_id": None},
         )
+    ]
+
+
+# ── surveys ─────────────────────────────────────────────────────────────
+
+SURVEY_ARGS: dict = {
+    "name": "Check",
+    "message": "Please look",
+    "description": "Why we ask",
+    "card_type": "Application",
+    "roles": ["owner"],
+    "fields": [{"key": "notes", "action": "maintain"}],
+    "settle": None,
+    "dry_run": False,
+}
+
+
+async def _owned(db, user, name="Billing", card_type="Application"):
+    card = await create_card(db, name=name, card_type=card_type)
+    db.add(Stakeholder(card_id=card.id, user_id=user.id, role="owner"))
+    await db.flush()
+    return card
+
+
+async def _send_survey(cards, **kwargs):
+    args = {**SURVEY_ARGS, "card_ids": [str(c.id) for c in cards], **kwargs}
+    async with gateway.batch(RULE, label="t"):
+        return await gateway.send_survey(**args)
+
+
+async def _survey(db, **kwargs) -> Survey:
+    values = {
+        "name": "S",
+        "target_type_key": "Application",
+        "status": "active",
+        "sent_at": datetime(2026, 1, 1, tzinfo=UTC),
+        **kwargs,
+    }
+    survey = Survey(**values)
+    db.add(survey)
+    await db.flush()
+    return survey
+
+
+async def _response(db, survey, card, user, status="pending") -> str:
+    response = SurveyResponse(survey_id=survey.id, card_id=card.id, user_id=user.id, status=status)
+    db.add(response)
+    await db.flush()
+    return str(response.id)
+
+
+async def test_active_surveys_are_newest_first_then_by_id(db, world):
+    def uid(n):
+        return uuid.UUID(int=n)
+
+    same = datetime(2026, 3, 1, tzinfo=UTC)
+    for n in (8, 6, 4, 2, 7, 5, 3):
+        await _survey(db, id=uid(n), sent_at=same)
+    await _survey(db, id=uid(1), sent_at=datetime(2026, 2, 1, tzinfo=UTC))
+    await _survey(db, id=uid(9), sent_at=datetime(2026, 4, 1, tzinfo=UTC))
+    found = [s.id for s in await gateway.active_surveys(20)]
+    assert found == [str(uid(n)) for n in (9, 2, 3, 4, 5, 6, 7, 8, 1)]
+
+
+async def test_active_surveys_never_give_a_limit_place_to_an_unsent_one(db, world):
+    sent = await _survey(db)
+    await _survey(db, sent_at=None)
+    assert [s.id for s in await gateway.active_surveys(1)] == [str(sent.id)]
+
+
+async def test_active_surveys_count_requests_answers_and_people(db, world):
+    survey = await _survey(db)
+    first, second = await create_card(db, name="A"), await create_card(db, name="B")
+    await _response(db, survey, first, world.user, "completed")
+    await _response(db, survey, second, world.user)
+    await _response(db, survey, first, world.other)
+    (data,) = await gateway.active_surveys(10)
+    assert data == gateway.SurveyData(str(survey.id), "S", "Application", survey.sent_at, 3, 1, 2)
+
+
+async def test_open_requests_are_only_the_asked_ones(db, world):
+    survey = await _survey(db)
+    card = await create_card(db)
+    asked = await _response(db, survey, card, world.user)
+    await _response(db, survey, card, world.other)
+    assert await gateway.open_requests(db, [asked]) == {asked}
+
+
+async def test_only_surveys_manage_lets_a_person_manage_surveys(db, world):
+    for key, permissions in (("surveyor", {"surveys.manage": True}), ("other", {})):
+        await create_role(db, key=key, label=key, permissions=permissions, is_system=False)
+    surveyor = await create_user(db, role="surveyor")
+    other = await create_user(db, role="other")
+    assert await gateway.can_manage_surveys(db, str(surveyor.id)) is True
+    assert await gateway.can_manage_surveys(db, str(other.id)) is False
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "code", "message"),
+    [
+        ({"roles": ["ghost"]}, "role_unknown", "A role of the survey no longer exists"),
+        (
+            {"fields": [{"key": "licence", "action": "confirm"}]},
+            "survey_field_is_cost",
+            "A rule's survey cannot ask for a cost",
+        ),
+        (
+            {"fields": [{"key": "ghost", "action": "confirm"}]},
+            "survey_field_unknown",
+            "Field 'ghost' does not exist on Application",
+        ),
+    ],
+    ids=["role", "cost", "field"],
+)
+async def test_a_refused_survey_says_why(db, world, kwargs, code, message):
+    ct = await db.scalar(select(CardType).where(CardType.key == "Application"))
+    licence = {"key": "licence", "type": "cost", "label": "Licence"}
+    ct.fields_schema = [*ct.fields_schema, {"section": "Money", "fields": [licence]}]
+    card = await _owned(db, world.user)
+    with pytest.raises(gateway.Refused) as caught:
+        await _send_survey([card], **kwargs)
+    assert (caught.value.code, caught.value.message) == (code, message)
+
+
+async def test_a_sent_survey_is_stored_as_given_and_asks_by_request(db, world, delivered):
+    owned = await _owned(db, world.user)
+    unowned = await create_card(db, name="Unowned")
+    sent = await _send_survey([owned, unowned])
+    assert (sent.cards, sent.people, sent.requests) == (1, 1, 1)
+    (survey,) = (await db.execute(select(Survey))).scalars()
+    assert (survey.message, survey.description, survey.target_roles) == (
+        "Please look",
+        "Why we ask",
+        ["owner"],
+    )
+    assert [c["notif_type"] for c in delivered] == ["survey_request"]
+
+
+async def test_a_card_of_another_type_is_not_considered(db, world):
+    card = await _owned(db, world.user, card_type="ITComponent")
+    assert await _send_survey([card]) == gateway.SurveySent(None, 0, 0, 0)
+
+
+async def test_an_undelivered_request_is_logged_with_its_survey(db, world, monkeypatch, caplog):
+    async def boom(*a, **kw):
+        raise RuntimeError("smtp down")
+
+    monkeypatch.setattr(notification_service, "deliver_notification_batch", boom)
+    card = await _owned(db, world.user)
+    with caplog.at_level(logging.ERROR, logger="app.services.automations"):
+        sent = await _send_survey([card])
+    assert [r.getMessage() for r in caplog.records] == [
+        f"Survey {sent.survey_id}: requests not notified"
     ]
