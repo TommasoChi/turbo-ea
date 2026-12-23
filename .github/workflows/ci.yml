@@ -290,7 +290,7 @@ jobs:
       - name: Test the post-edit lint hooks
         if: needs.changes.outputs.quality_hooks == 'true'
         run: |
-          pip install "ruff==0.17.7"
+          pip install "ruff==0.17.8"
           npm ci --prefix frontend
           node --test scripts/quality/*.test.cjs
       - name: Verify documented signature commands
@@ -311,7 +311,7 @@ jobs:
         with:
           python-version: "3.12"
       # ruff and vulture are pinned to the versions in backend/pyproject.toml's dev extras.
-      - run: pip install "ruff==0.17.7" "vulture==2.16"
+      - run: pip install "ruff==0.17.8" "vulture==2.16"
       - run: ruff check backend/
       # Dead code at >= 80% confidence; config in [tool.vulture], structural
       # false positives in backend/vulture_whitelist.py with their reasons.
