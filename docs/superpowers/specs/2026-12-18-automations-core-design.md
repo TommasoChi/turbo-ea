@@ -1,6 +1,6 @@
 # Automations in core — design
 
-**Shipped:** PR 1 of 5, [TommasoChi/turbo-ea#192](https://github.com/TommasoChi/turbo-ea/pull/192); PR 2 of 5, [TommasoChi/turbo-ea#201](https://github.com/TommasoChi/turbo-ea/pull/201).
+**Shipped:** PR 1 of 5, [TommasoChi/turbo-ea#192](https://github.com/TommasoChi/turbo-ea/pull/192); PR 2 of 5, [TommasoChi/turbo-ea#201](https://github.com/TommasoChi/turbo-ea/pull/201); PR 3 of 5, [TommasoChi/turbo-ea#207](https://github.com/TommasoChi/turbo-ea/pull/207).
 
 **Status: approved by the owner · 18 December 2026.** Builder check done twice, each time by a fresh `spec-plan-reviewer`; the findings of both rounds are applied.
 
@@ -32,7 +32,7 @@ Today it exists as a vendor extension (`automations` 1.10.0, about 10,000 lines 
 - A rule must never act with more authority than the person who wrote it was allowed to give it (role-granting actions stay behind their own permission; Organization cards stay behind the Admin rule).
 - A reader must never learn about a card they cannot read through run history, a test run, the card chip or a notification.
 - Nothing in the UI, the API, the database or the docs may read as "an extension".
-- A backend restart, a failed action or a full queue must never leave a card "handled" when the action did not happen, and must never repeat a to-do, risk or decision that was already created.
+- A backend restart, a failed action or a full queue must never leave a card "handled" when the action did not happen, and must never repeat a to-do, risk or decision that was already created. One exception, the owner's, for the `webhook` action alone: see "Webhooks", decision O2.
 
 ## Approaches
 
@@ -300,12 +300,25 @@ No built-in role other than Admin (wildcard) receives them, so no role migration
 
 Core has no helper for outbound calls to admin-chosen hosts, so `automations/webhook.py` is new code with its own tests and a VAPT pass.
 
-- `https` only, no credentials in the URL, no redirects followed, 10-second timeout, response body ignored beyond 200 characters of an error.
+- `https` only, no credentials in the URL, no redirects followed, 10-second timeout, only the status code of the answer is read.
 - The host is resolved by the helper; the call is refused when any resolved address is private, loopback, link-local, reserved, multicast, carrier-grade NAT or IPv6 unique-local; the connection goes to the vetted address with the original name as `Host` and SNI (no DNS rebinding).
 - **Off until an administrator lists the allowed hosts** (setting `automations.webhook_allow_hosts`, exact host names). The extension allowed any public host when the list was empty; core refuses.
 - The body carries the event, the rule, the fire key and the card **as a reader without cost and licence access would see it** (cost and licence fields redacted with the existing redaction helpers), capped at 200,000 bytes.
 - Signing: optional HMAC-SHA256 in `X-Signature-256`. Secrets are named values stored encrypted (`encrypt_value`) under `automations.webhook_secrets`, written through their own write-only routes, shown as names only. An action names the secret it signs with; a named secret that no longer exists fails the action instead of sending unsigned.
 - The call runs outside any database session.
+
+**Owner decisions on webhooks (23 December 2026).**
+
+- **O2. A call that fails, or whose host is not allowed, on a card event is not retried.** The card stays handled for that episode, the failure is a failed action in the rule's run history, and the manual says so. There is no retry queue and no table for one. This is the exception to the anti-goal about a card left "handled"; it is never silent, because the run is failed and the rule shows under Needs attention.
+1. The full webhook address is shown only with `automations.manage`; everybody else sees the host. Addresses often contain a token.
+2. The full address travels in a workspace transfer file, with a warning in the manual. Allowed hosts and secrets stay on the instance.
+3. A failed call keeps only the host and the status code, never the text of the answer (it often repeats the address).
+4. A card whose own call fails during a scan (schedule, nightly check, Run now) is treated as on an event: handled, not repeated, the run is failed.
+5. When the host stops answering, a scan stops there. The cards not yet reached stay untouched and the next scan calls them.
+6. Three calls in a row without an answer pause the host for five minutes; after the pause, the first unanswered call pauses it again. The pause lives in memory. A host that answers slowly never pauses.
+7. The call leaves the server directly and ignores `HTTPS_PROXY`, because a proxy would resolve the name itself. Webhooks do not work where only a proxy may go out.
+8. Any port is accepted on an allowed host. The list holds host names; the port is not part of the match.
+9. Rules are a section of the shared workspace-transfer engine, which reads and writes the rules table itself.
 
 ### Lifecycle from relations
 
