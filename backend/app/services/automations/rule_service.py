@@ -7,6 +7,7 @@ A route handler calls these and shapes the answer; nothing here knows about HTTP
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import NamedTuple
 
 from sqlalchemy import or_, select
@@ -18,7 +19,7 @@ from app.models.relation_type import RelationType
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services.card_read_scope import CardReadScope
 
-from . import hidden_refs, model, repository, settings, webhook_secrets, webhook_url
+from . import gateway, hidden_refs, model, repository, settings, webhook_secrets, webhook_url
 from .subjects import metamodel
 
 DEFINITION_KEYS = ("trigger", "conditions", "actions", "options")
@@ -80,6 +81,30 @@ async def check(
                 webhooks = await webhook_setup(db)
         problems += model.webhook_setup_problems(rule, *webhooks)
     return problems, model.rule_warnings(rule, mm)
+
+
+async def reference_problems(db: AsyncSession, rules: Sequence[dict]) -> list[list[model.Problem]]:
+    """For each rule, the cards and people it names by id that do not exist. It tells a deleted card
+    from a hidden one, so only a caller who reads every card may see the answer."""
+    named = [(hidden_refs.raw_refs(rule), model.user_refs(rule)) for rule in rules]
+    cards, users = await gateway.existing_ids(
+        db,
+        cards={i for refs, _ in named for i, _ in refs},
+        users={i for _, refs in named for i, _ in refs},
+    )
+    return [
+        [
+            model.unknown_card_ref(path)
+            for i, path in card_refs
+            if hidden_refs.canonical_id(i) not in cards
+        ]
+        + [
+            model.unknown_person_ref(path)
+            for i, path in user_refs
+            if model.canonical_user_id(i) not in users
+        ]
+        for card_refs, user_refs in named
+    ]
 
 
 def _definition(rule: dict) -> dict:
@@ -232,8 +257,10 @@ async def save(
     rule = await _restore(db, scope, payload, stored)
     webhooks = await _setup_for(db, [rule])
     problems, _ = await check(rule, can_grant_roles=can_grant_roles, webhooks=webhooks)
-    if payload["enabled"] and problems:
-        raise RuleInvalid(problems)
+    if payload["enabled"]:
+        problems += (await reference_problems(db, [rule]))[0]
+        if problems:
+            raise RuleInvalid(problems)
     data = stored_form(rule, enabled=payload["enabled"])
     if rule_id is None:
         # Set once, at creation: an edit writes no template_key, so the stored one stays.
@@ -270,6 +297,7 @@ async def set_enabled(
         require_survey_access(rule, can_manage=can_manage_surveys, scope=scope)
         webhooks = await _setup_for(db, [rule])
         problems, _ = await check(rule, can_grant_roles=can_grant_roles, webhooks=webhooks)
+        problems += (await reference_problems(db, [rule]))[0]
         if problems:
             raise RuleInvalid(problems)
     saved = await repository.set_enabled(db, rule_id, enabled, user_id)
@@ -369,10 +397,17 @@ async def present(
         set().union(*(hidden_refs.card_ids(r["definition"] or {}) for r in rows)) if rows else set()
     )
     visible = await hidden_refs.visible_ids(db, scope, named)
-    webhooks = await _setup_for(db, [as_rule(r) for r in rows])
+    rules = [as_rule(r) for r in rows]
+    webhooks = await _setup_for(db, rules)
+    gone = (
+        await reference_problems(db, rules)
+        if scope.is_unrestricted(mode="module")
+        else [[] for _ in rows]
+    )
     out = []
-    for row in rows:
-        problems, warnings = await check(as_rule(row), can_grant_roles=True, webhooks=webhooks)
+    for row, rule, missing in zip(rows, rules, gone, strict=True):
+        problems, warnings = await check(rule, can_grant_roles=True, webhooks=webhooks)
+        problems += missing
         masked = hidden_refs.mask(row["definition"] or {}, str(row["id"]), visible)
         if not full_urls:
             masked = _masked_urls(masked)

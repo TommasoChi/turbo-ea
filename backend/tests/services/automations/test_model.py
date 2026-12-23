@@ -1799,3 +1799,60 @@ class TestWebhook:
         assert {"webhook_url_invalid", "webhook_host_not_allowed", "webhook_secret_unknown"} <= (
             model.PROBLEM_CODES
         )
+
+
+def test_user_refs_finds_every_person_a_rule_names_by_id():
+    def who(n):
+        return {"kind": "user", "user_id": n}
+
+    definition = {
+        "conditions": {
+            "mode": "all",
+            "members": [
+                {"field": "stakeholders.owner", "op": "has_user", "value": "u1"},
+                {"field": "name", "op": "is", "value": "not-a-person"},
+                {
+                    "mode": "any",
+                    "members": [
+                        {"field": "stakeholders.owner", "op": "not_has_user", "value": "u2"},
+                        {"field": "stakeholders.owner", "op": "has_user", "value": ["u3", "u4"]},
+                    ],
+                },
+            ],
+        },
+        "actions": [
+            {"kind": "create_todo", "assignee": who("u5")},
+            {"kind": "create_risk", "owner": who("u6"), "target": {"kind": "subject"}},
+            {"kind": "notify", "recipients": [{"kind": "actor"}, who("u7")]},
+        ],
+    }
+    assert model.user_refs(definition) == [
+        ("u1", "conditions.members[0].value"),
+        ("u2", "conditions.members[2].members[0].value"),
+        ("u3", "conditions.members[2].members[1].value[0]"),
+        ("u4", "conditions.members[2].members[1].value[1]"),
+        ("u5", "actions[0].assignee"),
+        ("u6", "actions[1].owner"),
+        ("u7", "actions[2].recipients[1]"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        {},
+        {"conditions": "x", "actions": "y"},
+        {"conditions": {"members": ["x", {"op": ["has_user"], "value": "u1"}]}},
+        {"conditions": {"members": [{"op": "has_user", "value": 5}]}},
+        {
+            "actions": [
+                "x",
+                {"assignee": {"kind": "user"}},
+                {"owner": {"kind": "user", "user_id": 5}},
+            ]
+        },
+    ],
+    ids=["empty", "not-containers", "odd-members", "odd-value", "odd-actions"],
+)
+def test_user_refs_passes_over_a_malformed_rule(definition):
+    assert model.user_refs(definition) == []

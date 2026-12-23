@@ -378,6 +378,7 @@ PROBLEM_CODES = frozenset(
         "card_ref_card_required",
         "card_ref_relation_required",
         "card_ref_unknown",
+        "person_ref_unknown",
         "risk_category_invalid",
         "risk_probability_invalid",
         "risk_impact_invalid",
@@ -427,6 +428,11 @@ def _p(code: str, path: str, **params: Any) -> Problem:
 def unknown_card_ref(path: str) -> Problem:
     """A hidden-card token that stands for no card the saved rule names."""
     return _p("card_ref_unknown", path)
+
+
+def unknown_person_ref(path: str) -> Problem:
+    """A person named by their id who does not exist."""
+    return _p("person_ref_unknown", path)
 
 
 def unknown_text_slot(slot: str) -> Problem:
@@ -1347,6 +1353,51 @@ def identity_problems(rule: Any) -> list[Problem]:
     if rule.get("subject_type") == "":
         problems.append(_p("card_type_unknown", "subject_type", subject_type=""))
     return problems
+
+
+def _condition_users(group: Any, where: str) -> list[tuple[str, str]]:
+    members = group.get("members") if isinstance(group, dict) else None
+    found: list[tuple[Any, str]] = []
+    for i, member in enumerate(members if isinstance(members, list) else []):
+        here = f"{where}.members[{i}]"
+        if not isinstance(member, dict):
+            continue
+        if "members" in member:
+            found += _condition_users(member, here)
+            continue
+        op, value = member.get("op"), member.get("value")
+        if not isinstance(op, str) or op not in USER_VALUE_OPS:
+            continue
+        if isinstance(value, list):
+            found += [(v, f"{here}.value[{j}]") for j, v in enumerate(value)]
+        else:
+            found.append((value, f"{here}.value"))
+    return [(v, path) for v, path in found if isinstance(v, str) and v]
+
+
+def user_refs(rule: dict) -> list[tuple[str, str]]:
+    """``(user id, path)`` of every person the rule names by id: condition values, then actions."""
+    found = _condition_users(rule.get("conditions"), "conditions")
+    actions = rule.get("actions")
+    for i, action in enumerate(actions if isinstance(actions, list) else []):
+        if not isinstance(action, dict):
+            continue
+        for key, value in action.items():
+            here = f"actions[{i}].{key}"
+            refs = (
+                [(ref, f"{here}[{j}]") for j, ref in enumerate(value)]
+                if isinstance(value, list)
+                else [(value, here)]
+            )
+            found += [
+                (ref["user_id"], path)
+                for ref, path in refs
+                if isinstance(ref, dict)
+                and ref.get("kind") == "user"
+                and isinstance(ref.get("user_id"), str)
+                and ref["user_id"]
+            ]
+    return found
 
 
 def role_permission_problems(rule: Any) -> list[Problem]:

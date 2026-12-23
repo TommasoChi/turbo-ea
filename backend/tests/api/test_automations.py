@@ -7,7 +7,7 @@ import logging
 import uuid
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, event, select
 
 from app.models.app_settings import AppSettings
 from app.models.audit_log import AuditLogEntry
@@ -2577,3 +2577,122 @@ async def test_the_provider_template_is_usable_with_no_host_listed(client, seede
     assert (rule["enabled"], rule["template_key"]) == (False, "new-provider-webhook")
     assert [p["code"] for p in rule["problems"]] == ["webhook_host_not_allowed"]
     assert rule["options"]["reconcile"] is False
+
+
+# --- a rule that names somebody who is gone ------------------------------------
+
+
+def person(user_id) -> dict:
+    return {"kind": "user", "user_id": str(user_id)}
+
+
+def naming(card_id, user_id, **changes) -> dict:
+    """A rule that names a card and a person, each as a condition value and in an action."""
+    members = [
+        {"field": "parent_id", "op": "is", "value": str(card_id)},
+        {"field": "stakeholders.owner", "op": "has_user", "value": str(user_id)},
+    ]
+    actions = [
+        {"kind": "set_parent", "target": {"kind": "card", "card_id": str(card_id)}},
+        {"kind": "notify", "title_template": "t", "recipients": [person(user_id)]},
+    ]
+    return rule_body(conditions={"mode": "all", "members": members}, actions=actions, **changes)
+
+
+GONE = [
+    ("card_ref_unknown", "conditions.members[0].value"),
+    ("card_ref_unknown", "actions[0].target"),
+    ("person_ref_unknown", "conditions.members[1].value"),
+    ("person_ref_unknown", "actions[1].recipients[0]"),
+]
+
+
+async def named_and_gone(client, world, db) -> tuple[str, str]:
+    """A paused rule naming a card and a person, then both deleted; ``(rule id, rule url)``."""
+    card = await create_card(db, card_type="Application", name="Parent")
+    user = await create_user(db, role="admin")
+    created = await client.post(
+        f"{URL}/rules", json=naming(card.id, user.id), headers=world.headers["admin"]
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["problems"] == []
+    await db.delete(card)
+    await db.delete(user)
+    await db.flush()
+    return created.json()["id"], f"{URL}/rules/{created.json()['id']}"
+
+
+async def test_a_rule_naming_nobody_cannot_be_switched_on(client, world, db):
+    headers = world.headers["admin"]
+    rule_id, url = await named_and_gone(client, world, db)
+    shown = (await client.get(url, headers=headers)).json()
+    assert [(p["code"], p["path"]) for p in shown["problems"]] == GONE
+    switched = await client.post(f"{url}/enabled", json={"enabled": True}, headers=headers)
+    assert codes_of(switched) == GONE
+    # Through the save too: the tokens restore the deleted card.
+    body = rule_body(conditions=shown["conditions"], actions=shown["actions"], enabled=True)
+    assert codes_of(await client.put(url, json=body, headers=headers)) == GONE
+    assert (await repo.get_rule(db, rule_id))["enabled"] is False
+    body["enabled"] = False
+    assert (await client.put(url, json=body, headers=headers)).status_code == 200
+
+
+async def test_a_new_rule_naming_an_unknown_person_cannot_start_on(client, world, db):
+    card = await create_card(db, card_type="Application", name="Parent")
+    body = naming(card.id, uuid.uuid4(), enabled=True)
+    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["admin"])
+    assert codes_of(resp) == GONE[2:]
+    assert await repo.list_rules(db) == []
+
+
+async def test_an_archived_card_and_an_inactive_person_still_exist(client, world, db):
+    card = await create_card(db, card_type="Application", name="Old", status="ARCHIVED")
+    user = await create_user(db, role="admin")
+    user.is_active = False
+    await db.flush()
+    body = naming(card.id, user.id, enabled=True)
+    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["admin"])
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["problems"] == [] and resp.json()["enabled"] is True
+
+
+async def test_a_restricted_reader_is_not_told_a_card_is_gone(client, world, db):
+    rule_id, url = await named_and_gone(client, world, db)
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    hidden = await client.post(
+        f"{URL}/rules",
+        json=rule_body(actions=link_to(str(secret.id))),
+        headers=world.headers["admin"],
+    )
+    await hide_secret_from(db, "manager")
+    for wanted in (url, f"{URL}/rules/{hidden.json()['id']}"):
+        seen = await client.get(wanted, headers=world.headers["manager"])
+        assert seen.status_code == 200 and seen.json()["problems"] == [], seen.text
+    listed = (await client.get(f"{URL}/rules", headers=world.headers["manager"])).json()
+    assert [r["problems"] for r in listed] == [[], []]
+
+
+async def test_listing_makes_the_same_queries_for_one_rule_and_for_twenty(client, world, db):
+    headers = world.headers["admin"]
+    card = await create_card(db, card_type="Application", name="Parent")
+    body = naming(card.id, world.users["viewer"].id)
+    body["actions"].append({"kind": "webhook", "url": HOOK_URL})
+    statements: list[str] = []
+
+    def record(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    async def listing() -> int:
+        await client.get(f"{URL}/rules", headers=headers)  # warm the caches
+        engine = (await db.connection()).sync_connection
+        event.listen(engine, "before_cursor_execute", record)
+        statements.clear()
+        assert (await client.get(f"{URL}/rules", headers=headers)).status_code == 200
+        event.remove(engine, "before_cursor_execute", record)
+        return len(statements)
+
+    await client.post(f"{URL}/rules", json=body, headers=headers)
+    one = await listing()
+    for _ in range(19):
+        await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert one and await listing() == one
