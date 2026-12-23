@@ -750,6 +750,11 @@ async def apply_entity_section(
                     continue
                 kwargs[col] = import_value(model, col, row.get(col), empty_text)
         except (ValueError, TypeError) as exc:
+            # A section that judges its rows refuses an unreadable one too.
+            if section.refuse is not None:
+                sr.conflict += 1
+                sr.errors.append(f"{section.sheet}: invalid value — row skipped")
+                continue
             if not pml_kind:
                 raise
             if remap is not None and row.get("id"):

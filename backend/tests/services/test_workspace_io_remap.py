@@ -6,6 +6,7 @@ tests prove the wiring end to end.
 
 from __future__ import annotations
 
+import copy
 import uuid
 
 import pytest
@@ -2072,3 +2073,43 @@ def test_the_survey_filters_take_no_user_keys():
     kw = {"target_filters": {"stakeholders": {"owner": [USER_1]}}}
     rm.rewrite_survey_row(kw, _ctx(ids=_stakeholder_user_ids()))
     assert kw["target_filters"] == {"stakeholders": {"owner": [CARD_1]}}
+
+
+def test_a_rule_definition_moves_its_known_ids_and_counts_the_unknown():
+    card, tag, user = (str(uuid.uuid4()) for _ in range(3))
+    new_card, new_tag, new_user = (str(uuid.uuid4()) for _ in range(3))
+    lost = str(uuid.uuid4())
+    definition = {
+        "conditions": {
+            "mode": "all",
+            "members": [
+                {"field": "change.parent_id", "op": "changed_to", "value": card},
+                {"field": "change.tags", "op": "changed_from", "value": [tag, lost]},
+                {"field": "stakeholders.owner", "op": "not_has_user", "value": user},
+                {"field": "parent_id", "op": "is_empty"},
+            ],
+        },
+        "actions": [
+            {"kind": "set_parent", "target": {"kind": "card", "card_id": lost}},
+            {"kind": "set_tags", "tag_ids": tag},
+            {"kind": "notify", "recipients": [{"kind": "user", "user_id": lost}]},
+            {"kind": "set_field", "value": card},
+        ],
+    }
+    original = copy.deepcopy(definition)
+    ctx = rm.RemapContext(
+        ids=rm.IdMap(cards={card: new_card}, tags={tag: new_tag}, users={user: new_user})
+    )
+    kwargs = {"definition": definition}
+
+    tally = rm.rewrite_automation_rule_row(kwargs, ctx)
+
+    members = kwargs["definition"]["conditions"]["members"]
+    actions = kwargs["definition"]["actions"]
+    assert [m.get("value") for m in members] == [new_card, [new_tag, lost], new_user, None]
+    assert actions[0]["target"]["card_id"] == lost
+    assert actions[1]["tag_ids"] == new_tag
+    assert actions[2]["recipients"][0]["user_id"] == lost
+    assert actions[3]["value"] == new_card  # not a named place: the deep walk finds it
+    assert tally.counts == {rm.REMAPPED: 5, rm.UNRESOLVED: 3}
+    assert definition == original
