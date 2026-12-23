@@ -388,6 +388,24 @@ TEMPLATES: tuple[Template, ...] = (
             _EVERY_RUN,
         ),
     ),
+    Template(
+        key="new-provider-webhook",
+        category="governance",
+        name="New provider, tell another system",
+        description=(
+            "When a provider is created, send its card to another system, such as a purchasing "
+            "tool. Set the address before you turn the rule on."
+        ),
+        rule=_rule(
+            "Provider",
+            {"kind": "card.created"},
+            [],
+            # A name that can never exist: a rule switched on by mistake sends nothing.
+            [{"kind": "webhook", "url": "https://hooks.example.invalid/new-provider"}],
+            # No catch-up: the first night would call once for every provider already there.
+            {"once_per_subject": True, "reconcile": False},
+        ),
+    ),
 )
 
 BY_KEY = {t.key: t for t in TEMPLATES}

@@ -79,7 +79,7 @@ _RUN_COLS = (
 _MAX_RUNS = 500
 RUN_RETENTION_DAYS = 90
 # Runs that record a delivery, not an execution: counted only when they failed.
-DELIVERY_KINDS = ("summary", "survey", "survey_reminder")
+DELIVERY_KINDS = ("summary", "survey", "survey_reminder", "webhook")
 
 
 def _clamp_limit(limit: int) -> int:

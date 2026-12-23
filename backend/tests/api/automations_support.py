@@ -52,6 +52,7 @@ def automation_rule_sessions(monkeypatch, db):
         engine,
         gateway,
         notices,
+        rule_service,
         subjects,
         survey_batch,
         survey_reminders,
@@ -71,6 +72,7 @@ def automation_rule_sessions(monkeypatch, db):
         survey_batch,
         survey_reminders,
         webhook_secrets,
+        rule_service,
     )
     for module in modules:
         monkeypatch.setattr(module, "async_session", fake_session)

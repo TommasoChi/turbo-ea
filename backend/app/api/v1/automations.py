@@ -108,8 +108,15 @@ def _not_found() -> HTTPException:
     return HTTPException(404, "Rule not found")
 
 
-async def _rule_answer(db: AsyncSession, scope: CardReadScope, row: dict) -> dict:
-    (answer,) = await rule_service.present(db, scope, [row])
+async def _sees_addresses(db: AsyncSession, user: User) -> bool:
+    return await PermissionService.check_permission(db, user, "automations.manage")
+
+
+async def _rule_answer(
+    db: AsyncSession, scope: CardReadScope, row: dict, *, full_urls: bool = True
+) -> dict:
+    """A write's answer is a manager's: the whole address."""
+    (answer,) = await rule_service.present(db, scope, [row], full_urls=full_urls)
     return answer
 
 
@@ -206,7 +213,10 @@ async def list_rules(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    return await rule_service.present(db, scope, await repository.list_rules(db))
+    full_urls = await _sees_addresses(db, user)
+    return await rule_service.present(
+        db, scope, await repository.list_rules(db), full_urls=full_urls
+    )
 
 
 @router.get("/rules/{rule_id}", response_model=RuleOut)
@@ -216,7 +226,8 @@ async def get_rule(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    return await _rule_answer(db, scope, await _stored(db, rule_id))
+    row = await _stored(db, rule_id)
+    return await _rule_answer(db, scope, row, full_urls=await _sees_addresses(db, user))
 
 
 # ── Rules: write ─────────────────────────────────────────────────────────────
@@ -380,7 +391,7 @@ async def list_templates(
                 "definition": {k: rule[k] for k in rule_service.DEFINITION_KEYS},
                 "subject_type": rule["subject_type"],
                 "texts": templates.slots(t),
-                "usable": not problems,
+                "usable": all(p.code in model.TEMPLATE_SETUP_CODES for p in problems),
                 "problems": [p.as_dict() for p in problems],
             }
         )
@@ -409,8 +420,8 @@ async def use_template(
     except templates.UnknownSlotError as e:
         raise _refused([model.unknown_text_slot(e.slot)]) from None
     # ``save`` alone would keep a rule with problems as a paused one.
-    problems, _ = await rule_service.check(rule, can_grant_roles=await _can_grant_roles(db, user))
-    if problems:
+    found, _ = await rule_service.check(rule, can_grant_roles=await _can_grant_roles(db, user))
+    if problems := [p for p in found if p.code not in model.TEMPLATE_SETUP_CODES]:
         raise _refused(problems)
     payload = RuleIn(**rule, enabled=False).model_dump()
     saved, _ = await _save(db, user, scope, payload, None, template_key)

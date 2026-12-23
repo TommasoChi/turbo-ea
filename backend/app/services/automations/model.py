@@ -35,11 +35,11 @@ stakeholder roles) is handed in as a plain :class:`Metamodel` snapshot.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import cron, templating
+from . import cron, templating, webhook_url
 
 MAX_GROUP_DEPTH = 2
 MAX_MEMBERS = 50
@@ -241,14 +241,15 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "create_decision": ("title_template",),
     "send_survey": ("name_template", "roles", "fields"),
     "remind_survey": ("title_template",),
+    "webhook": ("url",),
     "stop": (),
 }
 
 #: Actions known to the model but not offered yet.
-UNRELEASED_ACTIONS = ("webhook", "inherit_lifecycle")
+UNRELEASED_ACTIONS = ("inherit_lifecycle",)
 
 #: All that a rule about surveys may do.
-SURVEY_ACTIONS = ("remind_survey", "notify", "stop")
+SURVEY_ACTIONS = ("remind_survey", "notify", "webhook", "stop")
 
 RELEASED_ACTIONS = frozenset(ACTION_KINDS)
 
@@ -271,6 +272,7 @@ _OPTIONAL_PARAMS: dict[str, tuple[str, ...]] = {
     "create_decision": ("context_template",),
     "send_survey": ("message_template", "description_template"),
     "remind_survey": ("message_template", "after_days", "max_reminders"),
+    "webhook": ("secret",),
 }
 
 _ACTION_CATEGORIES = {
@@ -284,6 +286,7 @@ _ACTION_CATEGORIES = {
     "update_risk": "governance",
     "create_decision": "governance",
     "stop": "flow",
+    "webhook": "integration",
 }
 
 MAX_RECIPIENTS = 20
@@ -393,8 +396,15 @@ PROBLEM_CODES = frozenset(
         "webhook_too_many_hosts",
         "webhook_secret_invalid",
         "webhook_too_many_secrets",
+        "webhook_url_invalid",
+        "webhook_host_not_allowed",
+        "webhook_secret_unknown",
     }
 )
+
+#: Setup problems that do not make a template unusable: the rule it makes is paused and the editor
+#: lists what to fix.
+TEMPLATE_SETUP_CODES = frozenset({"webhook_host_not_allowed"})
 
 
 @dataclass(frozen=True)
@@ -929,7 +939,36 @@ def _check_survey(a: dict, subject_type: str, mm: Metamodel, where: str) -> list
     return problems + _unknown_placeholders(a, texts, SURVEY_TEXT_PLACEHOLDERS, where)
 
 
+def _check_webhook(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    problems: list[Problem] = []
+    url = a["url"]
+    if not isinstance(url, str) or webhook_url.host_of(url) is None:
+        problems.append(_p("webhook_url_invalid", f"{where}.url"))
+    if _not_text(a.get("secret")):
+        problems.append(_p("action_value_invalid", f"{where}.secret", field="secret"))
+    return problems
+
+
+def webhook_setup_problems(
+    rule: dict, hosts: Collection[str], secret_names: Collection[str]
+) -> list[Problem]:
+    """What the instance lacks for the rule's webhooks: a listed host, a stored secret."""
+    actions = rule.get("actions")
+    problems: list[Problem] = []
+    for i, action in enumerate(actions if isinstance(actions, list) else []):
+        if not isinstance(action, dict) or action.get("kind") != "webhook":
+            continue
+        url, secret = action.get("url"), action.get("secret")
+        host = webhook_url.host_of(url) if isinstance(url, str) else None
+        if host is not None and host not in hosts:
+            problems.append(_p("webhook_host_not_allowed", f"actions[{i}].url", host=host))
+        if isinstance(secret, str) and secret not in secret_names:
+            problems.append(_p("webhook_secret_unknown", f"actions[{i}].secret", name=secret))
+    return problems
+
+
 _ACTION_CHECKS = {
+    "webhook": _check_webhook,
     "send_survey": _check_survey,
     "remind_survey": _check_reminder,
     "set_field": _check_field,

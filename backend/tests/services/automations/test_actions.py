@@ -16,7 +16,15 @@ from app.models.relation import Relation
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
-from app.services.automations import actions, gateway, model, notices, subjects
+from app.services.automations import (
+    actions,
+    gateway,
+    model,
+    notices,
+    subjects,
+    webhook,
+    webhook_secrets,
+)
 from app.services.automations import settings as automation_settings
 from tests.conftest import create_card, create_relation
 from tests.services.automations.conftest import COST_FIELD
@@ -573,7 +581,7 @@ async def test_stop_is_a_released_action_that_only_says_so(db, world):
     assert (await actions.execute({"kind": "stop"}, await _ctx(card))).code == "stopped"
 
 
-@pytest.mark.parametrize("kind", ["webhook", "inherit_lifecycle", "nope"])
+@pytest.mark.parametrize("kind", ["inherit_lifecycle", "nope"])
 async def test_an_action_this_release_does_not_offer_is_refused_not_a_key_error(db, world, kind):
     card = await create_card(db)
     error = await _refusal({"kind": kind}, await _ctx(card))
@@ -976,3 +984,160 @@ async def test_remind_survey_outside_a_scan_is_not_available(db, world):
     card = await create_card(db)
     error = await _refusal({"kind": "remind_survey"}, await _ctx(card))
     assert (error.code, error.params) == ("action_not_available", {"kind": "remind_survey"})
+
+
+# --- webhook -----------------------------------------------------------------------------
+
+HOOK_URL = "https://hooks.example.com/tok-123?key=v"
+HOOK = {"kind": "webhook", "url": HOOK_URL}
+
+
+@pytest.fixture
+async def hooks(db, world, monkeypatch) -> list[dict]:
+    """The host is allowed and ``webhook.send`` is faked; the calls it got."""
+    await automation_settings.save({"webhook_allow_hosts": ["hooks.example.com"]}, db=db)
+    calls: list[dict] = []
+
+    async def fake(url, body, *, allow_hosts, secret):
+        calls.append(
+            {"url": url, "body": json.loads(body), "hosts": list(allow_hosts), "secret": secret}
+        )
+        return 201
+
+    monkeypatch.setattr(webhook, "send", fake)
+    return calls
+
+
+async def test_a_webhook_sends_the_card_and_opens_no_write(db, world, hooks):
+    card = await create_card(db, name="Billing")
+    ctx = await _ctx(card, event={"event": "card.created", "timestamp": "2026-01-02T03:04:05"})
+    result = await actions.execute(HOOK, ctx)
+    (call,) = hooks
+    assert (result.code, result.params) == (
+        "webhook_sent",
+        {"host": "hooks.example.com", "status": 201},
+    )
+    assert ctx.counters == {"webhooks": 1}
+    assert (call["url"], call["hosts"], call["secret"]) == (
+        HOOK_URL,
+        ["hooks.example.com"],
+        None,
+    )
+    assert call["body"]["card"]["name"] == "Billing"
+    assert (call["body"]["trigger"], call["body"]["timestamp"]) == (
+        "card.created",
+        "2026-01-02T03:04:05",
+    )
+    assert call["body"]["rule"] == {"id": RULE["id"], "name": "Rule"}
+
+
+async def test_a_webhook_outside_an_event_is_a_schedule_with_a_time(db, world, hooks):
+    card = await create_card(db)
+    await actions.execute(HOOK, await _ctx(card))
+    body = hooks[0]["body"]
+    assert body["trigger"] == "schedule"
+    assert body["timestamp"].endswith("+00:00")
+
+
+async def test_the_body_drops_the_cost_fields_of_the_card_type(db, world, hooks):
+    card = await create_card(db, attributes={COST_FIELD: 424242, "notes": "n"})
+    changes = {"attributes": {"old": {COST_FIELD: 1}, "new": {COST_FIELD: 424242, "notes": "n"}}}
+    data = await gateway.get_card(str(card.id))
+    ctx = await _ctx(card, event={"event": "card.updated"})
+    ctx.subject = await subjects.build_subject(data, need=NEED, changes=changes)
+    await actions.execute(HOOK, ctx)
+    body = hooks[0]["body"]
+    assert "424242" not in json.dumps(body) and COST_FIELD not in json.dumps(body)
+    assert body["changes"] == {"attributes": {"old": {}, "new": {"notes": "n"}}}
+
+
+async def test_changes_are_sent_only_for_an_update(db, world, hooks):
+    card = await create_card(db)
+    changes = {"name": {"old": "a", "new": "b"}}
+    ctx = await _ctx_with_changes(card, changes)
+    await actions.execute(HOOK, ctx)
+    assert hooks[0]["body"]["changes"] is None
+
+
+async def test_a_relation_event_names_nothing_of_the_other_end(db, world, hooks):
+    card = await create_card(db)
+    other = await create_card(db, card_type="ITComponent", name="Hidden Server")
+    ctx = await _ctx(
+        card,
+        event={
+            "event": "relation.created",
+            "data": {
+                "type": "app_to_itc",
+                "source_id": str(card.id),
+                "target_id": str(other.id),
+                "target_name": "Hidden Server",
+            },
+        },
+    )
+    await actions.execute(HOOK, ctx)
+    text = json.dumps(hooks[0]["body"])
+    assert "Hidden Server" not in text and str(other.id) not in text
+    assert hooks[0]["body"]["trigger"] == "relation.created"
+
+
+async def test_the_body_reads_the_card_as_earlier_actions_left_it(db, world, hooks):
+    card = await create_card(db, name="Billing")
+    ctx = await _ctx(card)
+    await _run({"kind": "set_name", "template": "Renamed"}, ctx)
+    await actions.execute(HOOK, ctx)
+    assert hooks[0]["body"]["card"]["name"] == "Renamed"
+
+
+async def test_a_named_secret_signs_the_call(db, world, hooks):
+    await webhook_secrets.put(db, "ci", "s" * 20)
+    card = await create_card(db)
+    await actions.execute({**HOOK, "secret": "ci"}, await _ctx(card))
+    assert hooks[0]["secret"] == "s" * 20
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_a_missing_secret_sends_nothing(db, world, hooks, dry_run):
+    card = await create_card(db)
+    error = await _refusal({**HOOK, "secret": "gone"}, await _ctx(card, dry_run=dry_run))
+    assert (error.code, error.params) == ("webhook_secret_missing", {"name": "gone"})
+    assert hooks == []
+
+
+async def test_a_test_run_calls_nobody(db, world, monkeypatch):
+    await automation_settings.save({"webhook_allow_hosts": ["hooks.example.com"]}, db=db)
+
+    async def never(*args, **kwargs):
+        raise AssertionError("a test run called out")
+
+    monkeypatch.setattr(webhook, "send", never)
+    monkeypatch.setattr(webhook, "resolve_host", never)
+    card = await create_card(db)
+    ctx = await _ctx(card, dry_run=True)
+    result = await actions.execute(HOOK, ctx)
+    assert (result.code, result.params) == ("webhook_sent", {"host": "hooks.example.com"})
+    assert ctx.counters == {"webhooks": 1}
+
+
+async def test_a_test_run_still_refuses_a_host_not_on_the_list(db, world):
+    card = await create_card(db)
+    error = await _refusal(HOOK, await _ctx(card, dry_run=True))
+    assert (error.code, error.params) == (
+        "webhook_host_not_allowed",
+        {"host": "hooks.example.com"},
+    )
+
+
+async def test_the_summary_names_the_host_and_never_the_path(db, world, hooks, monkeypatch):
+    card = await create_card(db)
+    result = await actions.execute(HOOK, await _ctx(card))
+    assert "tok-123" not in json.dumps(result.as_dict())
+
+    async def refused(url, body, **kwargs):
+        raise webhook.WebhookError("webhook_rejected", {"host": "hooks.example.com", "status": 500})
+
+    monkeypatch.setattr(webhook, "send", refused)
+    error = await _refusal(HOOK, await _ctx(card))
+    assert (error.code, error.params) == (
+        "webhook_rejected",
+        {"host": "hooks.example.com", "status": 500},
+    )

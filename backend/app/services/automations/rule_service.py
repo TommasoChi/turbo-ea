@@ -12,12 +12,13 @@ from typing import NamedTuple
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database import async_session
 from app.models.card_type import CardType
 from app.models.relation_type import RelationType
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services.card_read_scope import CardReadScope
 
-from . import hidden_refs, model, repository
+from . import hidden_refs, model, repository, settings, webhook_secrets, webhook_url
 from .subjects import metamodel
 
 DEFINITION_KEYS = ("trigger", "conditions", "actions", "options")
@@ -38,8 +39,32 @@ def as_rule(row: dict) -> dict:
     return {"name": row["name"], "subject_type": row["subject_type"], **(row["definition"] or {})}
 
 
+class WebhookSetup(NamedTuple):
+    """The instance's allowed hosts and the names of its signing secrets."""
+
+    hosts: frozenset[str]
+    secrets: frozenset[str]
+
+
+async def webhook_setup(db: AsyncSession) -> WebhookSetup:
+    hosts = (await settings.load(db)).webhook_allow_hosts
+    return WebhookSetup(frozenset(hosts), frozenset(await webhook_secrets.names(db)))
+
+
+def _calls_out(rule: dict) -> bool:
+    actions = rule.get("actions")
+    return isinstance(actions, list) and any(
+        isinstance(a, dict) and a.get("kind") == "webhook" for a in actions
+    )
+
+
+async def _setup_for(db: AsyncSession, rules: list[dict]) -> WebhookSetup | None:
+    """The setup, read once for all of ``rules`` and only when one of them calls out."""
+    return await webhook_setup(db) if any(map(_calls_out, rules)) else None
+
+
 async def check(
-    rule: dict, *, can_grant_roles: bool
+    rule: dict, *, can_grant_roles: bool, webhooks: WebhookSetup | None = None
 ) -> tuple[list[model.Problem], list[model.Problem]]:
     """``(problems, warnings)`` of a rule, judged against the metamodel as it is now."""
     mm = await metamodel()
@@ -49,6 +74,11 @@ async def check(
         available_actions=frozenset(model.action_kinds_available(can_grant_roles=can_grant_roles)),
         available_triggers=model.RELEASED_TRIGGERS,
     )
+    if _calls_out(rule):
+        if webhooks is None:
+            async with async_session() as db:
+                webhooks = await webhook_setup(db)
+        problems += model.webhook_setup_problems(rule, *webhooks)
     return problems, model.rule_warnings(rule, mm)
 
 
@@ -200,7 +230,8 @@ async def save(
         if stored is None:
             raise RuleNotFound
     rule = await _restore(db, scope, payload, stored)
-    problems, _ = await check(rule, can_grant_roles=can_grant_roles)
+    webhooks = await _setup_for(db, [rule])
+    problems, _ = await check(rule, can_grant_roles=can_grant_roles, webhooks=webhooks)
     if payload["enabled"] and problems:
         raise RuleInvalid(problems)
     data = stored_form(rule, enabled=payload["enabled"])
@@ -237,7 +268,8 @@ async def set_enabled(
         require_role_grant(rule, can_grant_roles=can_grant_roles)
         await require_cost_access(rule, costs)
         require_survey_access(rule, can_manage=can_manage_surveys, scope=scope)
-        problems, _ = await check(rule, can_grant_roles=can_grant_roles)
+        webhooks = await _setup_for(db, [rule])
+        problems, _ = await check(rule, can_grant_roles=can_grant_roles, webhooks=webhooks)
         if problems:
             raise RuleInvalid(problems)
     saved = await repository.set_enabled(db, rule_id, enabled, user_id)
@@ -282,7 +314,8 @@ async def draft_for_scan(
     await require_cost_access(payload, costs)
     require_survey_access(payload, can_manage=can_manage_surveys, scope=scope)
     rule = await _restore(db, scope, payload, stored)
-    problems, _ = await check(rule, can_grant_roles=True)
+    webhooks = await _setup_for(db, [rule])
+    problems, _ = await check(rule, can_grant_roles=True, webhooks=webhooks)
     if problems:
         raise RuleInvalid(problems)
     row_id = str(stored["id"]) if stored else str(uuid.uuid4())
@@ -306,17 +339,43 @@ def _rule_out(
     }
 
 
-async def present(db: AsyncSession, scope: CardReadScope, rows: list[dict]) -> list[dict]:
+def _masked_url(url: object) -> str:
+    host = webhook_url.host_of(url) if isinstance(url, str) else None
+    return f"https://{host}/…" if host else ""
+
+
+def _masked_urls(definition: dict) -> dict:
+    """An address often holds a token: the host only. Every action with one, whatever its kind
+    says, so a misspelt kind hides nothing."""
+    actions = definition.get("actions")
+    if not isinstance(actions, list):
+        return definition
+    return {
+        **definition,
+        "actions": [
+            {**a, "url": _masked_url(a["url"])} if isinstance(a, dict) and "url" in a else a
+            for a in actions
+        ],
+    }
+
+
+async def present(
+    db: AsyncSession, scope: CardReadScope, rows: list[dict], *, full_urls: bool
+) -> list[dict]:
     """Rules as ``RuleOut`` data for the reader behind ``scope``: problems and warnings of the
-    stored rule, the definition with every card the reader cannot read replaced by its token."""
+    stored rule, the definition with every card the reader cannot read replaced by its token and,
+    without ``full_urls``, every webhook address cut to its host."""
     named = (
         set().union(*(hidden_refs.card_ids(r["definition"] or {}) for r in rows)) if rows else set()
     )
     visible = await hidden_refs.visible_ids(db, scope, named)
+    webhooks = await _setup_for(db, [as_rule(r) for r in rows])
     out = []
     for row in rows:
-        problems, warnings = await check(as_rule(row), can_grant_roles=True)
+        problems, warnings = await check(as_rule(row), can_grant_roles=True, webhooks=webhooks)
         masked = hidden_refs.mask(row["definition"] or {}, str(row["id"]), visible)
+        if not full_urls:
+            masked = _masked_urls(masked)
         out.append(_rule_out(row, masked, problems, warnings))
     return out
 

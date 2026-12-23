@@ -1850,8 +1850,11 @@ async def test_templates_are_listed_with_their_texts(client, seeded):
     resp = await client.get(f"{URL}/templates", headers=seeded["viewer_only"])
     assert resp.status_code == 200
     listed = {t["key"]: t for t in resp.json()}
-    assert len(listed) == 10
-    assert all(t["usable"] and t["problems"] == [] for t in listed.values()), listed
+    assert len(listed) == 11
+    assert all(t["usable"] for t in listed.values()), listed
+    hook = listed.pop("new-provider-webhook")
+    assert [p["code"] for p in hook["problems"]] == ["webhook_host_not_allowed"]
+    assert all(t["problems"] == [] for t in listed.values()), listed
     eol = listed["eol-within-180-days"]
     assert (eol["category"], eol["subject_type"]) == ("lifecycle", "Application")
     assert set(eol) == {
@@ -2450,3 +2453,127 @@ async def test_a_secret_never_leaves(client, world, db, caplog):
     for text in (logged, stored, caplog.text, str([r.__dict__ for r in caplog.records])):
         assert SIGNING not in text and short not in text
     assert "ci" in stored
+
+
+# --- webhooks: the action -----------------------------------------------------------------
+
+HOOK_URL = "https://hooks.example.com/tok-123?key=v"
+HOOK_PATH = "actions[0].url"
+
+
+def hook_body(**action) -> dict:
+    return rule_body(actions=[{"kind": "webhook", "url": HOOK_URL, **action}])
+
+
+def codes_of(resp) -> list[tuple[str, str]]:
+    assert resp.status_code == 422, resp.text
+    return [(p["code"], p["path"]) for p in resp.json()["detail"]["problems"]]
+
+
+async def test_a_webhook_rule_is_saved_by_a_manager_only(client, world):
+    saved = await client.post(f"{URL}/rules", json=hook_body(), headers=world.headers["manager"])
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["actions"][0]["url"] == HOOK_URL
+    assert [p["code"] for p in saved.json()["problems"]] == ["webhook_host_not_allowed"]
+    refused = await client.post(f"{URL}/rules", json=hook_body(), headers=world.headers["viewer"])
+    assert refused.status_code == 403
+
+
+async def test_a_host_not_allowed_cannot_be_switched_on(client, world):
+    headers = world.headers["admin"]
+    rule = (await client.post(f"{URL}/rules", json=hook_body(), headers=headers)).json()
+    url = f"{URL}/rules/{rule['id']}/enabled"
+    refused = await client.post(url, json={"enabled": True}, headers=headers)
+    assert codes_of(refused) == [("webhook_host_not_allowed", HOOK_PATH)]
+    assert "tok-123" not in refused.text
+    on_at_once = await client.post(
+        f"{URL}/rules", json={**hook_body(), "enabled": True}, headers=headers
+    )
+    assert codes_of(on_at_once) == [("webhook_host_not_allowed", HOOK_PATH)]
+    assert (await put_hosts(client, world, ["hooks.example.com"])).status_code == 200
+    on = await client.post(url, json={"enabled": True}, headers=headers)
+    assert on.status_code == 200 and on.json()["problems"] == []
+
+
+async def test_a_viewer_never_sees_the_full_address(client, world, db):
+    headers = world.headers["admin"]
+    body = rule_body(
+        actions=[
+            {"kind": "webhook", "url": HOOK_URL},
+            {"kind": "webhook", "url": "nonsense tok-123"},
+            {"kind": "webhok", "url": HOOK_URL},
+            {"kind": "stop"},
+        ]
+    )
+    created = await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert created.status_code == 201, created.text
+    rule_id = created.json()["id"]
+    masked = ["https://hooks.example.com/…", "", "https://hooks.example.com/…", None]
+    for path in ("rules", f"rules/{rule_id}"):
+        seen = await client.get(f"{URL}/{path}", headers=world.headers["viewer"])
+        assert seen.status_code == 200 and "tok-123" not in seen.text, seen.text
+        shown = seen.json()[0] if path == "rules" else seen.json()
+        assert [a.get("url") for a in shown["actions"]] == masked
+        managed = await client.get(f"{URL}/{path}", headers=world.headers["manager"])
+        shown = managed.json()[0] if path == "rules" else managed.json()
+        assert shown["actions"][0]["url"] == HOOK_URL
+    assert (await repo.get_rule(db, rule_id))["definition"]["actions"][0]["url"] == HOOK_URL
+
+
+async def test_a_secret_that_is_gone_stops_switching_on_and_every_run(client, world):
+    headers = world.headers["admin"]
+    assert (await put_hosts(client, world, ["hooks.example.com"])).status_code == 200
+    put = await client.put(f"{SECRETS}/ci", json={"value": "s" * 20}, headers=headers)
+    assert put.status_code == 200
+    body = {**hook_body(secret="ci"), "enabled": True}
+    created = await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert created.status_code == 201, created.text
+    rule = created.json()
+    assert (await client.delete(f"{SECRETS}/ci", headers=headers)).status_code == 204
+    gone = [("webhook_secret_unknown", "actions[0].secret")]
+    listed = (await client.get(f"{URL}/rules", headers=headers)).json()
+    assert [(p["code"], p["path"]) for p in listed[0]["problems"]] == gone
+    base = f"{URL}/rules/{rule['id']}"
+    for resp in (
+        await client.post(f"{base}/run", json={}, headers=headers),
+        await client.post(f"{base}/test-run", headers=headers),
+        await client.post(f"{URL}/rules/test-run", json=hook_body(secret="ci"), headers=headers),
+        await client.post(f"{base}/enabled", json={"enabled": True}, headers=headers),
+    ):
+        assert codes_of(resp) == gone
+
+
+async def test_the_webhook_setup_is_read_once_for_any_number_of_rules(client, world, monkeypatch):
+    from app.services import general_settings
+
+    headers = world.headers["admin"]
+    real = general_settings.get_keys
+    reads: list = []
+
+    async def counting(db, keys):
+        reads.append(keys)
+        return await real(db, keys)
+
+    async def listing() -> int:
+        monkeypatch.setattr(general_settings, "get_keys", counting)
+        reads.clear()
+        assert (await client.get(f"{URL}/rules", headers=headers)).status_code == 200
+        monkeypatch.setattr(general_settings, "get_keys", real)
+        return len(reads)
+
+    await client.post(f"{URL}/rules", json=hook_body(), headers=headers)
+    one = await listing()
+    for _ in range(19):
+        await client.post(f"{URL}/rules", json=hook_body(), headers=headers)
+    assert (one, await listing()) == (2, 2)
+
+
+async def test_the_provider_template_is_usable_with_no_host_listed(client, seeded, db):
+    refused = await use(client, seeded["viewer_only"], key="new-provider-webhook")
+    assert refused.status_code == 403
+    resp = await use(client, seeded["manager"], key="new-provider-webhook")
+    assert resp.status_code == 201, resp.text
+    rule = resp.json()
+    assert (rule["enabled"], rule["template_key"]) == (False, "new-provider-webhook")
+    assert [p["code"] for p in rule["problems"]] == ["webhook_host_not_allowed"]
+    assert rule["options"]["reconcile"] is False

@@ -497,18 +497,13 @@ class TestValidate:
         assert [o["key"] for o in source["options"]] == ["api", "manual", "custom"]
 
     def test_unreleased_action_is_refused(self):
-        hook = {"kind": "webhook"}
+        hook = {"kind": "inherit_lifecycle"}
         (problem,) = model.validate_rule(rule(actions=[hook]), MM, **AV)
         assert (problem.code, problem.path, problem.params) == (
             "not_available",
             "actions[0].kind",
-            {"kind": "webhook"},
+            {"kind": "inherit_lifecycle"},
         )
-        # refused before any deeper check of that action
-        assert one_action({"kind": "inherit_lifecycle"}) == [("not_available", "actions[0].kind")]
-        assert one_action({"kind": "webhook", "url": "http://x"}) == [
-            ("not_available", "actions[0].kind")
-        ]
 
     def test_an_action_outside_the_offered_set_is_refused(self):
         roles = {"kind": "assign_stakeholder", "role": "owner", "assignee": {"kind": "actor"}}
@@ -519,7 +514,8 @@ class TestValidate:
         ]
         # outside the release altogether stays not_available, whatever the caller offers
         assert one_action(
-            {"kind": "webhook"}, available_actions=model.RELEASED_ACTIONS | {"webhook"}
+            {"kind": "inherit_lifecycle"},
+            available_actions=model.RELEASED_ACTIONS | {"inherit_lifecycle"},
         ) == [("not_available", "actions[0].kind")]
 
     def test_maintain_trigger_is_refused_in_this_release(self):
@@ -577,6 +573,7 @@ class TestValidate:
             "update_risk",
             "create_decision",
             "remind_survey",
+            "webhook",
             "stop",
         }
         assert set(model.ACTION_KINDS) == model.RELEASED_ACTIONS
@@ -1645,7 +1642,12 @@ class TestRuleAboutSurveys:
         assert {(f["group"], f["source"]) for f in words["fields"]} == {("survey", "survey")}
         types = next(f for f in words["fields"] if f["path"] == "target_type")
         assert [o["key"] for o in types["options"]] == ["Application", "BusinessCapability"]
-        assert [a["kind"] for a in words["actions"]] == ["notify", "remind_survey", "stop"]
+        assert [a["kind"] for a in words["actions"]] == [
+            "notify",
+            "remind_survey",
+            "webhook",
+            "stop",
+        ]
         assert (words["person_refs"], words["card_refs"]) == (["user"], [])
 
     def test_the_log_knows_the_survey_fields(self):
@@ -1711,3 +1713,89 @@ def test_a_survey_field_of_a_card_type_that_is_gone_is_an_unknown_field():
             {"field": "anything", "subject_type": "Gone"},
         )
     ]
+
+
+class TestWebhook:
+    URL = "https://hooks.example.com/x"
+
+    def hook(self, **changes):
+        return {"kind": "webhook", "url": self.URL, **changes}
+
+    def test_valid_with_and_without_a_secret(self):
+        assert one_action(self.hook()) == []
+        assert one_action(self.hook(secret="ci")) == []
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://hooks.example.com/",
+            "https://user:pw@hooks.example.com/",
+            "https://hooks.example.com:0/",
+            "https://hooks.example.com:70000/",
+            "https://hooks.example.com:abc/",
+            "https://127.0.0.1/",
+            "https://hooks.example.com/{{card.name}}",
+            "https://hooks.example.com/a b",
+            "https://hooks.example.com/" + "a" * 2001,
+            "nonsense",
+            5,
+        ],
+    )
+    def test_a_bad_address(self, url):
+        assert ("webhook_url_invalid", "actions[0].url") in one_action(self.hook(url=url))
+
+    def test_the_address_is_required(self):
+        assert one_action({"kind": "webhook"}) == [("action_param_required", "actions[0].url")]
+
+    def test_a_secret_that_is_no_text(self):
+        assert one_action(self.hook(secret=5)) == [("action_value_invalid", "actions[0].secret")]
+
+    def test_setup_problems(self):
+        saved = rule(actions=[{"kind": "stop"}, self.hook(secret="gone")])
+        found = model.webhook_setup_problems(saved, [], [])
+        assert [p.as_dict() for p in found] == [
+            {
+                "code": "webhook_host_not_allowed",
+                "path": "actions[1].url",
+                "params": {"host": "hooks.example.com"},
+            },
+            {
+                "code": "webhook_secret_unknown",
+                "path": "actions[1].secret",
+                "params": {"name": "gone"},
+            },
+        ]
+        assert model.webhook_setup_problems(saved, ["other.test"], ["gone"])[0].code == (
+            "webhook_host_not_allowed"
+        )
+        assert model.webhook_setup_problems(saved, ["hooks.example.com"], ["gone"]) == []
+
+    def test_setup_problems_leave_a_bad_address_to_the_validator(self):
+        saved = rule(actions=[self.hook(url="nonsense"), "x"])
+        assert model.webhook_setup_problems(saved, [], []) == []
+        assert model.webhook_setup_problems({"actions": 3}, [], []) == []
+
+    def test_offered_for_surveys_and_in_the_vocabulary(self):
+        assert model.SURVEY_ACTIONS == ("remind_survey", "notify", "webhook", "stop")
+        for subject in ("Application", model.SURVEY_SUBJECT):
+            vocab = model.vocabulary(MM, subject, can_grant_roles=False)
+            (hook,) = [a for a in vocab["actions"] if a["kind"] == "webhook"]
+            assert hook == {
+                "kind": "webhook",
+                "category": "integration",
+                "params": ["url", "secret"],
+                "required": ["url"],
+            }
+        survey = rule(
+            subject_type=model.SURVEY_SUBJECT,
+            trigger={"kind": "schedule", "cron": "0 3 * * *"},
+            conditions={"mode": "all", "members": []},
+            actions=[self.hook()],
+        )
+        assert check(survey) == []
+
+    def test_templates_ignore_only_the_host_list(self):
+        assert model.TEMPLATE_SETUP_CODES == {"webhook_host_not_allowed"}
+        assert {"webhook_url_invalid", "webhook_host_not_allowed", "webhook_secret_unknown"} <= (
+            model.PROBLEM_CODES
+        )
