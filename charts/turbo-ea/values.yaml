@@ -386,8 +386,9 @@ networkPolicy:
     podSelector: {}
     #  app.kubernetes.io/name: ingress-nginx
   # Egress rules are OFF by default: the backend also talks to the extension
-  # store, endoflife.date, the NVD, your SMTP server and your LLM endpoint, and
-  # a policy that forgets one of them fails silently.
+  # store, endoflife.date, the NVD, your SMTP server, your LLM endpoint and the
+  # hosts your automation webhooks call, and a policy that forgets one of them
+  # fails silently.
   egress:
     enabled: false
     # CIDRs of the PostgreSQL endpoint(s), e.g. ["10.20.0.0/24"].

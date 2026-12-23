@@ -49,6 +49,8 @@ A rule keeps running when its author loses the permission or leaves: the permiss
 
 A rule can name a specific card, for example the parent to move a card under. When you open a rule that names a card you are not allowed to read, the editor shows **A card you cannot see** in its place, without the card's name. You can leave it as it is or replace it with a card you can read.
 
+A rule that names a card or a person that was deleted since says so in the list of things to fix, and cannot be turned on until you replace it. An archived card and a deactivated person still count as there.
+
 Creating, editing, turning on or off and deleting a rule is recorded in the [Security & admin log](audit-log.md). The entry of an edit says who changed which rule and which part of it: the trigger, a condition, an action, the order of the actions or an option. It does not list the old and new values.
 
 ## Creating a rule
@@ -117,6 +119,7 @@ Actions run in the order shown; use the arrows to reorder them. A rule can have 
 | **Notify people** | Sends a notification to the people you choose (see [Notifying people](#notifying-people)) |
 | **Send a survey** | Asks the holders of stakeholder roles to review fields of the matched cards (see [Send a survey](#send-a-survey)). Only for a rule that runs on a schedule |
 | **Remind people** | Reminds the people who have not answered a survey (see [Rules about surveys](#rules-about-surveys)). Only for a rule about surveys |
+| **Call another system (webhook)** | Sends the card to an address of another system over HTTPS (see [Call another system](#call-another-system)) |
 | **Stop** | Ends the rule here for this card |
 
 Texts such as a to-do's title can contain placeholders, for example `{{card.name}}`, which are filled in with the card's values when the rule acts. A placeholder for a cost field is left empty, because the text may be read by people who are not allowed to see costs.
@@ -163,6 +166,68 @@ The survey is a normal survey with no author: you follow the answers, apply them
 
 **Rollback** of the run in the [Audit Log](audit-log.md) closes the survey and withdraws the requests nobody has answered yet. Answers already given are kept. Notifications already sent are not recalled.
 
+### Call another system
+
+**Call another system (webhook)** sends the card to an address of another system, for example a purchasing tool or a chat channel, as an HTTPS `POST` with a JSON body. It is off until an administrator lists the **allowed hosts** in [Settings](#settings).
+
+![Automations: the Settings page with the allowed hosts and the signing secrets](../assets/img/en/130_admin_automations_settings.png)
+
+You fill in the **Address** and, if you want, a **Signing secret**.
+
+**Where a call can go.**
+
+- Only to an `https://` address whose host is in the allowed hosts. The list holds host names without a port: allowing a host allows all its ports.
+- Only to public addresses. A host that resolves to a private, loopback or otherwise internal address is refused, so a rule cannot reach the systems next to Turbo EA.
+- Only to a server whose certificate is issued by a public certificate authority.
+- A redirect is not followed, and the other system has 10 seconds to answer. Any answer with a 2xx status counts as delivered; only the status code is read.
+- The call leaves the server directly and ignores `HTTPS_PROXY`. Webhooks therefore do not work on a server that may reach the internet only through a proxy.
+
+**What is sent.**
+
+```json
+{
+  "rule": {"id": "…", "name": "New provider, tell another system"},
+  "trigger": "card.created",
+  "card": {
+    "id": "…", "type": "Provider", "subtype": null, "name": "Example Supplier",
+    "description": "…", "status": "ACTIVE", "approval_status": "DRAFT",
+    "lifecycle": {}, "attributes": {}, "data_quality": 40,
+    "created_at": "…", "updated_at": "…"
+  },
+  "changes": null,
+  "fire_key": "…",
+  "timestamp": "2026-01-15T09:30:00+00:00"
+}
+```
+
+- `card` also carries the reference and the alias. It never carries cost or license values, people, the parent or any other card. A rule about surveys sends `survey` instead, with the values its conditions can read.
+- `changes` lists the changed fields with their old and new value when the rule started on an update, without cost and license values; otherwise it is `null`.
+- `trigger` is what started the rule; a scheduled run, the nightly check and **Run now** send `schedule`.
+- `fire_key` names the rule, the card and the time it matched, so two calls can carry the same one. The other system can use it to recognise a call it already received.
+- A body over 200,000 bytes carries only the card's id and name, and no changes.
+
+**Signing.** With a signing secret, the call has the header `X-Signature-256`: `sha256=` followed by the HMAC-SHA256 of the raw body, keyed with the secret. The other system checks it like this:
+
+```python
+import hashlib, hmac
+
+def is_from_turbo_ea(secret: str, raw_body: bytes, header: str) -> bool:
+    digest = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest("sha256=" + digest, header)
+```
+
+A rule whose secret was deleted fails instead of sending an unsigned call.
+
+!!! warning "A failed call is not repeated"
+    When the call fails, the card still counts as handled, Activity says why, and the actions after it do not run: put the webhook **last**. To send it again, use **Let it act again**, or **Run now** with **Include cards it already acted on**.
+
+**When the other system does not answer.** After three calls in a row without an answer, the host is left alone for five minutes, whatever the port. A change made in that time counts as a failed call. A run over many cards (a schedule, the nightly check, **Run now**) stops instead, and the cards it did not reach wait for the next run; after **Run now** with **Include cards it already acted on**, start it again. A host that answers, but slowly, is not left alone: each card can take up to 10 seconds, and other scheduled rules wait meanwhile.
+
+**One call per card.** A rule that reacts to changes makes one call for each card: pause it before a large import.
+
+!!! warning "Do not put a password in the address"
+    People who can manage rules see the whole address, and a [workspace transfer](workspace-transfer.md) carries it in the file. People who can only view rules see the host alone. To prove where a call comes from, use a signing secret. Activity shows the host and the status code of a failed call, never the text of the answer.
+
 ### More options
 
 - **Act once per card** — the rule acts on a card once, then leaves it alone until the card stops matching the conditions. When it matches again later, the rule acts again. This is on by default and is what keeps a rule from creating the same to-do every time a card is edited.
@@ -179,7 +244,7 @@ A rule about surveys differs from a card rule in these ways:
 
 - It runs only **On a schedule**.
 - Its conditions read the survey: the target card type, the days since it was sent, the requests sent, the answers received and missing, the completion in percent and the number of people asked.
-- Its actions are **Remind people**, **Notify people** and **Stop**. It can have **Remind people** only once.
+- Its actions are **Remind people**, **Notify people**, **Call another system (webhook)** and **Stop**. It can have **Remind people** only once.
 - **Act once per card** and **Check again every night** do not apply.
 - **Notify people** takes named users only, and reaches only those who can manage surveys. When several surveys match, each person gets one summary.
 
@@ -206,6 +271,10 @@ Two templates under data quality concern surveys:
 
 - **Quarterly data refresh**: on the first day of every quarter, sends one survey about the applications that are not fully documented. It asks again every quarter for as long as they stay so. Using it needs `surveys.manage`.
 - **Weekly survey reminder**: every Monday, reminds the people who still owe an answer to a survey sent at least a week ago, at most three times per survey. Using it needs `surveys.manage`.
+
+One template calls another system:
+
+- **New provider, tell another system**: when a Provider is created, sends its card to another system, such as a purchasing tool. Its address is a placeholder: set your own, on an allowed host, before you turn the rule on.
 
 ![Automations: the Templates page](../assets/img/en/127_admin_automations_templates.png)
 
@@ -278,6 +347,7 @@ A change made by a rule is a normal change to the card:
 - **Sign, replace or revoke a decision.** A rule only drafts.
 - **Close a survey or apply its answers.** A rule only sends surveys and reminders.
 - **Recall a notification.** Rolling back a run does not withdraw the notifications already sent because of it.
+- **Recall a call to another system.** Rolling back a run does not tell the other system; what it did with the call stays done.
 
 ## Settings
 
@@ -288,8 +358,11 @@ The **Settings** tab (needs `automations.manage`):
 | **Fallback person** | Who receives a to-do, a notification, a role or the ownership of a risk when the rule points at nobody. Because this person can receive roles, changing it also needs `automations.grant_roles` | None |
 | **Cards per scheduled scan** | The most cards of one type a scheduled run reads before it stops (100 to 20,000) | 2,000 |
 | **Group notifications for** | Minutes during which later notifications of the same rule to the same person are held and sent as one summary (0 to 1,440). With 0 each one is sent at once | 15 |
+| **Allowed hosts** | The hosts a webhook can call, on any port, up to 50. Write each name without a scheme, port or path. An empty list keeps webhooks off | Empty |
 
-The settings belong to this instance: a [workspace transfer](workspace-transfer.md) does not carry them.
+Below them, **Signing secrets** holds up to 20 named secrets a rule can sign its webhook calls with. A name takes lower-case letters, digits, dashes and underscores; a secret takes 16 to 500 characters and is never shown after you save it. Saving one under an existing name replaces it. Deleting one makes the rules that sign with it fail. Adding, replacing and deleting a secret is recorded in the [Security & admin log](audit-log.md), without its value.
+
+The settings, the allowed hosts and the signing secrets belong to this instance: a [workspace transfer](workspace-transfer.md) does not carry them. It does carry the rules, which arrive paused.
 
 ## Good to know
 

@@ -3822,6 +3822,17 @@ export const DOC_PAGES: PageDef[] = [
       ru: "129_admin_avtomatizacii_opros",
     },
   },
+  {
+    id: "130_admin_automations_settings",
+    route: "/admin/automations/settings",
+    waitFor: i18nLabels("automations:settings.hosts.label")
+      .map((label) => `main label:text-is("${hasTextArg(label)}")`)
+      .join(", "),
+    actions: [{ type: "wait", ms: 600 }],
+    filenames: {
+      en: "130_admin_automations_settings",
+    },
+  },
 
 ];
 
