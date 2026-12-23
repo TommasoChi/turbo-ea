@@ -5,6 +5,19 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.253.0] - 2026-12-23
+
+### Added
+
+- Automations: a rule can call another system over HTTPS, signed if you want. Webhooks stay off until an administrator lists the allowed hosts.
+- Automations: rules move between instances with a workspace transfer and always arrive paused.
+- Automations: a template, New provider, tell another system.
+
+### Changed
+
+- Automations: a rule that names a deleted card or person says so and cannot be switched on.
+- Workspace transfer: a row with an unreadable cell in the automation rules or custom language sheets is refused on its own and no longer stops the whole import.
+
 ## [2.252.2] - 2026-12-23
 
 ### Changed
