@@ -25,11 +25,39 @@ Turbo EA Backend (:8000)
 PostgreSQL
 ```
 
-1. Ein Benutzer fügt die MCP-Server-URL zu seinem KI-Werkzeug hinzu.
-2. Bei der ersten Verbindung öffnet das KI-Werkzeug ein Browserfenster für die SSO-Authentifizierung.
-3. Nach der Anmeldung öffnet das Backend eine dauerhafte **Verbindung** für diese Person und dieses KI-Werkzeug, und der MCP-Server übergibt dem KI-Werkzeug ein Zugriffstoken und ein Erneuerungstoken.
-4. Das KI-Werkzeug verwendet das Zugriffstoken für alle nachfolgenden Anfragen und erneuert es automatisch mit dem Erneuerungstoken. Die Verbindung übersteht Neustarts und Updates des MCP-Containers; siehe [Wie lange eine Verbindung gilt](#connection-lifetime).
-5. Jede Abfrage durchläuft das normale Turbo-EA-Berechtigungssystem — Benutzer sehen nur Daten, auf die sie Zugriff haben.
+### Ein KI-Werkzeug über SSO verbinden
+
+Wenn Sie Ihr KI-Werkzeug verbinden, öffnet Turbo EA eine Genehmigungsseite in der Sprache Ihres Browsers, sofern diese unterstützt wird, andernfalls auf Englisch. Prüfen Sie, **welche Adresse Zugriff erhält**. Ein Werkzeug kann seinen Namen selbst wählen. Wählen Sie **Zulassen** nur, wenn Sie die Verbindung selbst gestartet haben und das Ziel kennen. Mit **Abbrechen** beenden Sie den Vorgang vor der Anmeldung.
+
+```text
+Verbindung im KI-Werkzeug starten
+               │
+               ▼
+Werkzeug und Ziel in Turbo EA prüfen
+               │
+       Zugriff zulassen? ─── Nein ──► Keine Verbindung
+               │ Ja
+               ▼
+Beim SSO-Anbieter anmelden
+               │
+               ▼
+Derselbe Browser und gültige Genehmigung?
+               ├────────── Nein ──► Abbrechen und im Werkzeug neu starten
+               │ Ja
+               ▼
+Das Werkzeug tauscht seinen Code gegen Token ein
+               │
+               ▼
+Turbo EA prüft Ihre Berechtigungen bei jeder Anfrage
+```
+
+![MCP-Genehmigungsseite mit Zieladresse und reinem Lesezugriff](../assets/img/de/95d_mcp_zustimmung.png)
+
+Schließen Sie die Anmeldung innerhalb von 10 Minuten im selben Browserprofil ab. Wenn Sie abbrechen, erhält das Werkzeug keinen Zugriff. Wenn die Anfrage abläuft, starten Sie den Vorgang erneut im Werkzeug.
+
+**Was Sie erlauben.** Mit `MCP_WRITES_ENABLED=false` kann das Werkzeug nur Daten lesen, die Sie sehen dürfen. Bei aktiviertem Schreibzugriff kann es auch Änderungen vornehmen, zu denen Sie berechtigt sind. Für jede Anfrage gelten die aktuellen Servereinstellungen und Ihre aktuellen Berechtigungen, auch wenn sie sich seit der Anmeldung geändert haben.
+
+Wenn Backend und MCP-Server denselben Schlüssel `SECRET_KEY` verwenden, öffnet das Backend eine Verbindung für Ihr Konto und das Werkzeug. Das Werkzeug kann den Zugriff auch nach einem Neustart des MCP-Servers automatisch erneuern. Siehe [Wie lange eine Verbindung gilt](#connection-lifetime).
 
 ---
 
@@ -79,6 +107,15 @@ Zwei Einstellungen am **Backend**-Dienst (nicht am MCP-Container) bestimmen, wie
 | `MCP_SESSION_IDLE_DAYS` | `30` | Eine Verbindung erneuert sich, solange sie in diesem Zeitraum (in Tagen) mindestens einmal genutzt wird. Bleibt sie länger ungenutzt, endet sie, und die Person meldet sich im KI-Werkzeug erneut an |
 | `MCP_SESSION_MAX_DAYS` | `180` | Eine Verbindung endet nach dieser Anzahl von Tagen seit der Anmeldung, die sie erzeugt hat, unabhängig davon, wie oft sie genutzt wird; die Person meldet sich dann erneut per SSO an. Dadurch wird irgendwann ein Konto erfasst, das beim Identitätsanbieter entfernt wurde, in Turbo EA aber noch aktiv ist. `0` schaltet dieses Ende ab (das Ende bei Nichtnutzung gilt weiterhin) |
 
+Standardmäßig erlaubt der MCP-Server Änderungen im Rahmen der Berechtigungen des jeweiligen Benutzers. Für reinen Lesezugriff setzen Sie `MCP_WRITES_ENABLED` in der Umgebung des laufenden MCP-Dienstes auf `"false"`. Die standardmäßige Compose-Datei im Repository übergibt diese Variable aus `.env` nicht an den Container. Ergänzen Sie Ihre Compose-Override-Datei um den folgenden Abschnitt und erstellen Sie den Dienst `mcp-server` mit aktiviertem Override neu.
+
+```yaml
+services:
+  mcp-server:
+    environment:
+      MCP_WRITES_ENABLED: "false"
+```
+
 ### Schritt 3: OAuth-Weiterleitungs-URI zur SSO-App hinzufügen
 
 Fügen Sie in der App-Registrierung Ihres SSO-Anbieters (dieselbe, die Sie für die Turbo-EA-Anmeldung eingerichtet haben) diese Weiterleitungs-URI hinzu:
@@ -111,14 +148,15 @@ Unter dem Schalter listet die Tabelle **Aktive Verbindungen** alle KI-Werkzeuge 
 
 ## KI-Werkzeuge verbinden
 
-Sobald MCP aktiviert ist, teilen Sie die **MCP-Server-URL** mit Ihrem Team. Jeder Benutzer fügt sie zu seinem KI-Werkzeug hinzu:
+Sobald MCP aktiviert ist, teilen Sie die **MCP-Server-URL** mit Ihrem Team. Jeder Benutzer fügt sie zu seinem KI-Werkzeug hinzu. Unabhängig vom Werkzeug zeigt der Browser zuerst die Genehmigungsseite von Turbo EA: Prüfen Sie, dass die Adresse zu dem Werkzeug gehört, das Sie verbinden (auf Ihrem eigenen Computer installierte Werkzeuge zeigen `localhost` oder `127.0.0.1`), und klicken Sie dann auf **Zulassen**, um mit SSO fortzufahren.
 
 ### Claude Desktop
 
 1. Öffnen Sie **Einstellungen > Konnektoren > Benutzerdefinierten Konnektor hinzufügen**.
 2. Geben Sie die MCP-Server-URL ein: `https://ihre-domain.beispiel.de/mcp`
-3. Klicken Sie auf **Verbinden** — ein Browserfenster öffnet sich für die SSO-Anmeldung.
-4. Nach der Authentifizierung kann Claude Ihre EA-Daten abfragen.
+3. Klicken Sie auf **Verbinden** — ein Browserfenster mit der Genehmigungsseite von Turbo EA öffnet sich.
+4. Prüfen Sie die Adresse, klicken Sie auf **Zulassen** und melden Sie sich über SSO an.
+5. Nach der Authentifizierung kann Claude Ihre EA-Daten abfragen.
 
 ### VS Code (GitHub Copilot / Cursor)
 
@@ -144,7 +182,7 @@ Copilot Studio verbindet sich aus der Microsoft-Cloud mit MCP-Servern, nicht vom
 1. Öffnen Sie in Ihrem Agenten **Tools > Tool hinzufügen > Neues Tool > Model Context Protocol**.
 2. Geben Sie die Server-URL `https://ihre-domain.beispiel.de/mcp` ein.
 3. Wählen Sie unter **Authentifizierung** **OAuth 2.0** und dann **Dynamische Erkennung** (Dynamic discovery).
-4. Erstellen Sie die Verbindung und melden Sie sich bei Aufforderung mit Ihrem SSO-Konto an.
+4. Erstellen Sie die Verbindung. Klicken Sie bei Aufforderung auf der Genehmigungsseite von Turbo EA auf **Zulassen** und melden Sie sich mit Ihrem SSO-Konto an.
 
 Copilot Studio registriert sich einmal und behält die erhaltene Client-ID. Diese ID trägt ihre eigenen Weiterleitungs-URIs, signiert mit dem `SECRET_KEY` der Instanz, und seit 2.219.0 wird die angemeldete Verbindung selbst vom Backend gespeichert, sodass sie erhalten bleibt, wenn der MCP-Container neu startet oder aktualisiert wird, und sich erneuert, solange der Agent genutzt wird. Eine Änderung von `SECRET_KEY` macht jeden registrierten Client und jede Verbindung ungültig: Erstellen Sie die Verbindung danach in Copilot Studio neu.
 
@@ -672,6 +710,7 @@ Der Datenzugriff über MCP — lesend oder schreibend — folgt demselben RBAC-M
 
 - **SSO-delegierte Authentifizierung**: Benutzer authentifizieren sich über ihren SSO-Anbieter des Unternehmens. Der MCP-Server sieht oder speichert niemals Passwörter.
 - **OAuth 2.1 mit PKCE**: Der Authentifizierungsablauf verwendet Proof Key for Code Exchange (S256), um das Abfangen von Autorisierungscodes zu verhindern.
+- **Genehmigung bei jeder Anmeldung**: Kein KI-Werkzeug wird verbunden, bevor die Person auf einer Turbo-EA-Seite, die den Namen des Werkzeugs und die Adresse zeigt, die Zugriff erhalten soll, auf **Zulassen** geklickt hat. Jedes Werkzeug kann sich unter einem beliebigen Namen beim MCP-Server registrieren, der Name beweist also nichts: Prüfen Sie die Adresse und erlauben Sie nur eine Verbindung, die Sie selbst gestartet haben. Die Genehmigung gilt nur in dem Browser, in dem sie erteilt wurde, sodass eine von jemand anderem gestartete Anmeldung nicht mit Ihrem Konto abgeschlossen werden kann, und die Seite lässt sich nicht in eine andere Website einbetten.
 - **RBAC pro Benutzer**: Jede MCP-Aktion — lesend oder schreibend — läuft mit den Berechtigungen des authentifizierten Benutzers. Keine gemeinsamen Dienstkonten.
 - **Trockenlauf standardmäßig beim Schreiben**: Außer `submit_translations` beginnen Schreib-Werkzeuge mit einer Vorschau. Bestätigen Sie eine Vorschau mit `dry_run=false`. Das Audit-Log erfasst Änderungen unter der Identität des Benutzers.
 - **Jeder Datensatz zeigt, dass er über MCP kam**: Jede Karte, jedes Diagramm, Risiko, jede Entscheidung, SoAW, jeder Kommentar und jede BPM-Flow-Version, die ein Agent anlegt, trägt `created_via: mcp` neben der Person, die den Agenten ausgeführt hat, und eine spätere Bearbeitung durch einen Agenten setzt `updated_via: mcp`. Die Weboberfläche zeigt dies als **MCP**-Chip am Datensatz, und der Filter **Herkunft** im Inventar listet alles auf, was ein Agent angelegt hat.
@@ -700,6 +739,7 @@ Eine Verbindung funktioniert ohne erneute Anmeldung weiter, solange sie mindeste
 | MCP-Schalter ist in den Einstellungen deaktiviert | SSO muss zuerst konfiguriert werden. Gehen Sie zu Einstellungen > Reiter Authentifizierung und richten Sie einen SSO-Anbieter ein. |
 | «host not found» in den Nginx-Logs | Der MCP-Dienst läuft nicht. Starten Sie ihn mit `docker compose --profile mcp up -d`. Die Nginx-Konfiguration behandelt dies problemlos (502-Antwort, kein Absturz). |
 | OAuth-Callback schlägt fehl | Überprüfen Sie, dass Sie `https://ihre-domain.beispiel.de/mcp/oauth/callback` als Weiterleitungs-URI in Ihrer SSO-App-Registrierung hinzugefügt haben. |
+| Der Browser zeigt *Diese Anmeldung kann nicht fortgesetzt werden* (in einem anderen Browser gestartet, nicht genehmigt oder abgelaufen) | Der Browser blockiert Cookies für die Turbo-EA-Adresse, die Anmeldung wurde in einem anderen Browser oder Profil abgeschlossen als dem, das die Genehmigungsseite angezeigt hat, oder sie hat länger als 10 Minuten gedauert. Starten Sie die Verbindung erneut aus dem KI-Werkzeug und schließen Sie sie im selben Browser ab. Wenn Sie sie nicht selbst gestartet haben, schließen Sie die Seite. |
 | KI-Werkzeug kann sich nicht verbinden | Überprüfen Sie, dass `MCP_PUBLIC_URL` mit der URL übereinstimmt, die vom Rechner des Benutzers aus erreichbar ist. Stellen Sie sicher, dass HTTPS funktioniert. |
 | Links, die ein KI-Werkzeug zurückgibt, öffnen `http://localhost:8920` | Der MCP-Container kennt die Adresse nicht, unter der Benutzer die Anwendung erreichen. Setzen Sie `TURBO_EA_PUBLIC_URL` (oder `MCP_PUBLIC_URL`, auf dessen Host es zurückfällt) auf die öffentliche URL und starten Sie den MCP-Container neu. |
 | Ein Werkzeugaufruf schlägt mit `Unknown argument(s): …` fehl | Das KI-Werkzeug hat einen Parameter übergeben, den das Werkzeug nicht annimmt; der Fehler listet die gültigen auf, und es wurde nichts ausgeführt. Für Schrittverknüpfungen an einem Prozessablauf verwenden Sie `link_process_flow_elements` statt `import_bpmn`. |

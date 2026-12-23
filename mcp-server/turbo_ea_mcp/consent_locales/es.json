@@ -1,0 +1,22 @@
+{
+  "title": "¿Conectar una herramienta de IA a Turbo EA?",
+  "intro": "Una herramienta de IA solicita conectarse a Turbo EA con su cuenta.",
+  "receiver_label": "El acceso se enviará a",
+  "note_loopback": "Esta dirección es una aplicación de este equipo.",
+  "note_app": "Esta dirección abre una aplicación en este dispositivo.",
+  "unreadable": "Una dirección que esta página no puede leer",
+  "note_unreadable": "Elija «{{cancel}}» a menos que sepa exactamente qué es esta dirección.",
+  "name_label": "Nombre que se ha dado la propia herramienta (no verificado)",
+  "grant_label": "Qué podrá hacer",
+  "grant": "Este servidor permite actualmente realizar cambios. La herramienta puede leer y modificar datos de Turbo EA dentro de los límites de sus permisos.",
+  "grant_read_only": "Este servidor está actualmente en modo de solo lectura. La herramienta solo puede leer los datos de Turbo EA que usted tiene permiso para ver.",
+  "grant_lifetime": "El acceso depende de la configuración actual y de sus permisos. Finaliza cuando la conexión caduca o se revoca.",
+  "advice_lead": "Permita esto solo si acaba de iniciarlo usted mismo desde la herramienta.",
+  "advice": "Si ha seguido un enlace que le envió otra persona, o no reconoce la dirección, elija «{{cancel}}».",
+  "allow": "Permitir",
+  "cancel": "Cancelar",
+  "cancelled_title": "Cancelado",
+  "cancelled_text": "No se ha conectado nada. Puede cerrar esta página.",
+  "refused_title": "Este inicio de sesión no puede continuar",
+  "refused_text": "Se inició en otro navegador, no se aprobó o ha caducado. Vuelva a su herramienta de IA e inicie de nuevo la conexión."
+}

@@ -3055,6 +3055,21 @@ export const DOC_PAGES: PageDef[] = [
       ru: "95b_admin_nastroyki_mcp",
     },
   },
+  {
+    id: "95d_mcp_consent",
+    route: "/mcp/fixture/start",
+    waitFor: 'main button[value="allow"]',
+    filenames: {
+      en: "95d_mcp_consent",
+      de: "95d_mcp_zustimmung",
+      fr: "95d_mcp_consentement",
+      es: "95d_mcp_consentimiento",
+      it: "95d_mcp_consenso",
+      pt: "95d_mcp_consentimento",
+      zh: "95d_mcp_shouquan",
+      ru: "95d_mcp_soglasie",
+    },
+  },
 
   // ── Saving a report ─────────────────────────────────────────────────────
   {

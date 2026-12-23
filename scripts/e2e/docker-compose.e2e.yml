@@ -10,6 +10,13 @@ services:
   frontend:
     image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-frontend:local
   mcp-server:
+    command: ["python", "/fixture.py"]
+    volumes:
+      - ./scripts/e2e/mcp_consent_fixture.py:/fixture.py:ro
+    environment:
+      TURBO_EA_URL: http://127.0.0.1:9
+      MCP_LOGO_FETCH_ENABLED: "false"
+      MCP_WRITES_ENABLED: "${MCP_WRITES_ENABLED:-false}"
     image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-mcp-server:local
   nginx:
     image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-nginx:local
