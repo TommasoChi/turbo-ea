@@ -178,6 +178,14 @@ def test_the_ai_key_is_dropped_by_path_whatever_the_allowlist_says(monkeypatch):
     }
 
 
+def test_the_webhook_secrets_are_dropped_by_path_without_the_instance_local_list(monkeypatch):
+    from app.services.workspace_io import secrets
+
+    monkeypatch.setattr(secrets, "INSTANCE_LOCAL_GENERAL_KEYS", frozenset())
+    general = {"automations.webhook_secrets": {"ci": "plain"}, "currency": "EUR"}
+    assert portable_general_settings(general) == {"currency": "EUR"}
+
+
 def test_no_settings_at_all_is_an_empty_blob():
     assert portable_general_settings(None) == {}
     assert portable_general_settings({}) == {}
@@ -607,7 +615,11 @@ from app.services.workspace_io import secrets as _sec  # noqa: E402
 
 
 def test_secret_path_tables_are_exact():
-    assert _sec.GENERAL_SECRET_PATHS == (("sso", "client_secret"), ("ai", "apiKey"))
+    assert _sec.GENERAL_SECRET_PATHS == (
+        ("sso", "client_secret"),
+        ("ai", "apiKey"),
+        ("automations.webhook_secrets",),
+    )
     assert _sec.EMAIL_SECRET_PATHS == (
         ("smtp_password",),
         ("oauth_client_secret",),

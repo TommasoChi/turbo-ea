@@ -42,6 +42,7 @@ from app.services.upgrade_announce import ANNOUNCED_FROM_KEY, LAST_ANNOUNCED_KEY
 GENERAL_SECRET_PATHS: tuple[tuple[str, ...], ...] = (
     ("sso", "client_secret"),
     ("ai", "apiKey"),
+    ("automations.webhook_secrets",),
 )
 EMAIL_SECRET_PATHS: tuple[tuple[str, ...], ...] = (
     ("smtp_password",),

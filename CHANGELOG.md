@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Automations: a rule that names a deleted card or person says so and cannot be switched on.
-- Workspace transfer: a row with an unreadable cell in the automation rules or custom language sheets is refused on its own and no longer stops the whole import.
+- Workspace transfer: a row with an unreadable cell in the automation rules sheet is refused on its own and no longer stops the whole import.
 
 ## [2.252.2] - 2026-12-23
 
