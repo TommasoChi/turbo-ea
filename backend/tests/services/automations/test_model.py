@@ -1390,6 +1390,15 @@ def survey_problems(*actions, trigger=None):
     )
 
 
+def _problems(rule_: dict, meta: model.Metamodel = MM) -> list[tuple[str, str, dict]]:
+    """With ``params``: the client builds its sentence from them."""
+    return [(p.code, p.path, p.params) for p in model.validate_rule(rule_, meta, **AV)]
+
+
+def _scheduled_rule(*actions: dict) -> dict:
+    return rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}, actions=list(actions))
+
+
 class TestSendSurvey:
     def test_a_valid_action(self):
         optional = {"message_template": "{{today}}", "description_template": "{{rule.name}}"}
@@ -1427,29 +1436,45 @@ class TestSendSurvey:
         ]
 
     def test_roles_must_exist_on_the_type(self):
-        assert survey_problems({**SEND, "roles": ["owner", "nope"]}) == [
-            ("role_unknown", "actions[0].roles[1]")
+        # every unknown role is reported, not only the last
+        assert survey_problems({**SEND, "roles": ["owner", "nope", "gone"]}) == [
+            ("role_unknown", "actions[0].roles[1]"),
+            ("role_unknown", "actions[0].roles[2]"),
         ]
-        assert survey_problems({**SEND, "roles": "owner"}) == [
-            ("action_value_invalid", "actions[0].roles")
+        assert _problems(_scheduled_rule({**SEND, "roles": "owner"})) == [
+            ("action_value_invalid", "actions[0].roles", {"field": "roles"})
         ]
 
     def test_field_rows(self):
-        def one(*fields):
-            return survey_problems({**SEND, "fields": list(fields)})
+        def one(*rows):
+            return _problems(_scheduled_rule({**SEND, "fields": list(rows)}))
 
         notes = {"key": "notes", "action": "confirm"}
-        assert one(notes, notes) == [("survey_field_repeated", "actions[0].fields[1]")]
+        assert one(notes, notes) == [
+            ("survey_field_repeated", "actions[0].fields[1]", {"field": "notes"})
+        ]
         assert one({"key": "nope", "action": "maintain"}) == [
-            ("action_field_unknown", "actions[0].fields[0]")
+            (
+                "action_field_unknown",
+                "actions[0].fields[0]",
+                {"field": "nope", "subject_type": "Application"},
+            )
         ]
         assert one({"key": "costTotalAnnual", "action": "maintain"}) == [
-            ("survey_field_is_cost", "actions[0].fields[0]")
+            ("survey_field_is_cost", "actions[0].fields[0]", {"field": "costTotalAnnual"})
         ]
-        for bad in ({"key": "notes", "action": "erase"}, {"action": "maintain"}, "notes"):
-            assert one(bad) == [("action_value_invalid", "actions[0].fields[0]")]
-        assert survey_problems({**SEND, "fields": "notes"}) == [
-            ("action_value_invalid", "actions[0].fields")
+        for bad in (
+            {"key": "notes", "action": "erase"},
+            {"action": "maintain"},
+            {"key": 5, "action": "confirm"},
+            {"key": "", "action": "confirm"},
+            "notes",
+        ):
+            assert one(bad) == [
+                ("action_value_invalid", "actions[0].fields[0]", {"field": "fields"})
+            ]
+        assert _problems(_scheduled_rule({**SEND, "fields": "notes"})) == [
+            ("action_value_invalid", "actions[0].fields", {"field": "fields"})
         ]
 
     def test_at_most_twenty_fields(self):
@@ -1471,14 +1496,18 @@ class TestSendSurvey:
 
     @pytest.mark.parametrize("param", ["name_template", "message_template", "description_template"])
     def test_texts_take_only_the_rule_name_and_the_date(self, param):
-        for placeholder in ("card.name", "count"):
-            assert survey_problems({**SEND, param: f"{{{{{placeholder}}}}}"}) == [
-                ("placeholder_unknown", f"actions[0].{param}")
+        for name in ("card.name", "count"):
+            assert _problems(_scheduled_rule({**SEND, param: f"{{{{{name}}}}}"})) == [
+                ("placeholder_unknown", f"actions[0].{param}", {"placeholder": name})
             ]
 
     def test_a_text_that_is_not_text_is_refused(self):
-        assert survey_problems({**SEND, "message_template": 7}) == [
-            ("action_value_invalid", "actions[0].message_template")
+        assert _problems(_scheduled_rule({**SEND, "message_template": 7})) == [
+            (
+                "action_value_invalid",
+                "actions[0].message_template",
+                {"field": "message_template"},
+            )
         ]
 
     def test_the_vocabulary_offers_it(self):
@@ -1532,7 +1561,9 @@ class TestRuleAboutSurveys:
         assert check(about_surveys(action)) == [("action_not_for_subject", "actions[0].kind")]
 
     def test_a_card_rule_cannot_remind(self):
-        assert one_action(REMIND) == [("action_not_for_subject", "actions[0].kind")]
+        assert _problems(rule(actions=[REMIND])) == [
+            ("action_not_for_subject", "actions[0].kind", {"kind": "remind_survey"})
+        ]
 
     def test_only_a_schedule_starts_it(self):
         (problem,) = model.validate_rule(about_surveys(trigger={"kind": "card.updated"}), MM, **AV)
@@ -1609,6 +1640,8 @@ class TestRuleAboutSurveys:
         words = model.vocabulary(MM, "__surveys__", can_grant_roles=True)
         assert words["triggers"] == ["schedule"]
         assert [f["key"] for f in words["fields"]] == list(model.SURVEY_FIELDS)
+        assert {f["key"]: f["type"] for f in words["fields"]} == model.SURVEY_FIELDS
+        assert [f["key"] for f in words["fields"] if "options" in f] == ["target_type"]
         assert {(f["group"], f["source"]) for f in words["fields"]} == {("survey", "survey")}
         types = next(f for f in words["fields"] if f["path"] == "target_type")
         assert [o["key"] for o in types["options"]] == ["Application", "BusinessCapability"]
@@ -1619,36 +1652,8 @@ class TestRuleAboutSurveys:
         assert set(model.SURVEY_FIELDS) <= model.audit_codes()
 
 
-def _problems(rule_: dict, meta: model.Metamodel = MM) -> list[tuple[str, str, dict]]:
-    return [(p.code, p.path, p.params) for p in model.validate_rule(rule_, meta, **AV)]
-
-
-def _scheduled_rule(*actions: dict) -> dict:
-    return rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}, actions=list(actions))
-
-
-def _fields_problems(fields: object, meta: model.Metamodel = MM) -> list[tuple[str, str, dict]]:
-    return _problems(_scheduled_rule({**SEND, "fields": fields}), meta)
-
-
 class TestProblemParams:
     """The client builds its sentence from ``params``: assert them, not the code alone."""
-
-    def test_a_text_parameter(self):
-        assert _problems(_scheduled_rule({**SEND, "message_template": 7})) == [
-            (
-                "action_value_invalid",
-                "actions[0].message_template",
-                {"field": "message_template"},
-            )
-        ]
-        assert _problems(_scheduled_rule({**SEND, "message_template": "{{card.name}}"})) == [
-            (
-                "placeholder_unknown",
-                "actions[0].message_template",
-                {"placeholder": "card.name"},
-            )
-        ]
 
     def test_survey_recipients_must_be_a_list(self):
         assert _problems(about_surveys(tell(recipients="x"))) == [
@@ -1661,43 +1666,6 @@ class TestProblemParams:
         assert _problems(about_surveys(tell(recipients=[who] * 20))) == []
         assert _problems(about_surveys(tell(recipients=[who] * 21))) == [
             ("too_many_recipients", "actions[0].recipients", {"max": 20})
-        ]
-
-    def test_roles(self):
-        assert _problems(_scheduled_rule({**SEND, "roles": "owner"})) == [
-            ("action_value_invalid", "actions[0].roles", {"field": "roles"})
-        ]
-        # every unknown role is reported, not only the last
-        assert [p[1] for p in _problems(_scheduled_rule({**SEND, "roles": ["a", "b"]}))] == [
-            "actions[0].roles[0]",
-            "actions[0].roles[1]",
-        ]
-
-    def test_fields_that_are_no_list(self):
-        assert _fields_problems("notes") == [
-            ("action_value_invalid", "actions[0].fields", {"field": "fields"})
-        ]
-
-    @pytest.mark.parametrize("key", [5, "", None], ids=repr)
-    def test_a_field_row_without_a_text_key(self, key):
-        assert _fields_problems([{"key": key, "action": "confirm"}]) == [
-            ("action_value_invalid", "actions[0].fields[0]", {"field": "fields"})
-        ]
-
-    def test_a_refused_field_row(self):
-        row = {"key": "notes", "action": "confirm"}
-        assert _fields_problems([row, row]) == [
-            ("survey_field_repeated", "actions[0].fields[1]", {"field": "notes"})
-        ]
-        assert _fields_problems([{**row, "key": "costTotalAnnual"}]) == [
-            ("survey_field_is_cost", "actions[0].fields[0]", {"field": "costTotalAnnual"})
-        ]
-        assert _fields_problems([{**row, "key": "nope"}]) == [
-            (
-                "action_field_unknown",
-                "actions[0].fields[0]",
-                {"field": "nope", "subject_type": "Application"},
-            )
         ]
 
     def test_a_type_that_lists_no_fields_and_no_costs(self):
@@ -1727,20 +1695,10 @@ class TestProblemParams:
         rule_["conditions"] = {"mode": "all", "members": []}
         assert _problems(rule_, wide) == []
 
-    def test_an_action_that_does_not_fit_the_subject(self):
-        assert _problems(rule(actions=[REMIND])) == [
-            ("action_not_for_subject", "actions[0].kind", {"kind": "remind_survey"})
-        ]
-
     def test_a_survey_after_another_action_still_needs_a_schedule(self):
         assert check(rule(actions=[{"kind": "stop"}, SEND])) == [
             ("action_needs_schedule", "actions[1].kind")
         ]
-
-    def test_survey_field_types_and_options(self):
-        fields = model.vocabulary(MM, "__surveys__", can_grant_roles=True)["fields"]
-        assert {f["key"]: f["type"] for f in fields} == model.SURVEY_FIELDS
-        assert [f["key"] for f in fields if "options" in f] == ["target_type"]
 
 
 def test_a_survey_field_of_a_card_type_that_is_gone_is_an_unknown_field():
