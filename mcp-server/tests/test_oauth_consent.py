@@ -123,7 +123,7 @@ def start(browser, redirect_uri=CB, name="My tool", **overrides):
 
 
 def query_of(resp) -> dict:
-    return dict(parse_qsl(urlsplit(resp.headers["location"]).query))
+    return dict(parse_qsl(urlsplit(resp.headers["location"]).query, strict_parsing=True))
 
 
 def host_line(name: str) -> str:
@@ -261,11 +261,12 @@ class TestTheAdvisory:
 
 
 class TestAllow:
-    def test_keeps_the_providers_query(self, browser, sso):
+    def test_keeps_the_providers_query_and_fragment(self, browser, sso):
         endpoint = IDP + "?tenant=one%2Ftwo"
-        sso.return_value = {**SSO, "authorization_endpoint": endpoint}
+        sso.return_value = {**SSO, "authorization_endpoint": endpoint + "#login"}
         resp = allow(browser, start(browser))
         assert resp.headers["location"].startswith(endpoint + "&")
+        assert urlsplit(resp.headers["location"]).fragment == "login"
         assert query_of(resp)["client_id"] == "sso-cid"
 
     def test_keeps_the_registered_query_with_the_code(self, browser, store):
@@ -332,11 +333,13 @@ class TestAllow:
         sso.return_value = SSO
         allow(browser, page)
 
-    def test_one_unambiguous_json_decision_is_accepted(self, browser, store):
+    @pytest.mark.parametrize("media", ["application/json", "application/json ; charset=utf-8"])
+    def test_one_unambiguous_json_decision_is_accepted(self, browser, store, media):
         page = start(browser)
         resp = browser.post(
             "/oauth/authorize/decision",
             json={"request": request_id(page), "decision": "allow"},
+            headers={"content-type": media},
         )
         assert resp.status_code == 303
         assert resp.headers["location"].startswith(IDP + "?")
@@ -514,6 +517,10 @@ class TestARefusedDecision:
     @pytest.mark.parametrize("decision", ["", "ALLOW", "yes"])
     def test_an_unknown_decision(self, browser, page, decision):
         assert_refused(decide(browser, page, decision))
+
+    def test_without_a_content_type(self, browser, page):
+        body = json.dumps({"request": request_id(page), "decision": "allow"})
+        assert_refused(browser.post("/oauth/authorize/decision", content=body))
 
     @pytest.mark.parametrize("missing", ["request", "decision"])
     def test_a_missing_field(self, browser, page, missing):
