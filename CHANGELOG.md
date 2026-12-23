@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Updated libraries in the images: boto3 1.45.7 in the backend, Starlette 1.11.2 and pypdf 7.4.2 in the MCP server.
+- Updated libraries in the images: boto3 1.45.7 and Starlette 1.11.2 in the backend, Starlette 1.11.2 and pypdf 7.4.2 in the MCP server.
 
 ## [2.252.1] - 2026-12-23
 
