@@ -80,6 +80,8 @@ class RunOutcome:
     #: Why the rule did not run: ``conditions_not_met``, ``already_fired``, ``survey_full`` or
     #: ``webhook_paused``.
     skipped_reason: str | None = None
+    #: With ``webhook_paused``: the host, read once so that a pause ending meanwhile loses nothing.
+    paused_host: str | None = None
     run_id: str | None = None
     state: str = "skipped"
     batch_id: str | None = None
@@ -381,7 +383,8 @@ async def run_rule(
         outcome.skipped_reason = "survey_full"
         return outcome
     # A scan leaves the cards it cannot call for the next run; an event has no next run.
-    if in_scan and not dry_run and _paused_host(performed):
+    if in_scan and not dry_run and (host := _paused_host(performed)):
+        outcome.paused_host = host
         outcome.skipped_reason = "webhook_paused"
         return outcome
     fingerprint = conditions.fingerprint(group, subject)
@@ -669,12 +672,13 @@ async def _send_reminders(
         )
 
 
-async def _record_paused(rule: dict, definition: dict, result: ScanResult) -> str | None:
+async def _record_paused(
+    rule: dict, definition: dict, host: str | None, result: ScanResult
+) -> None:
     """For a scan stopped at a paused host, its one failed delivery row, so that it leaves a
-    trace even when no card fired; the host."""
-    host = _paused_host(definition)
+    trace even when no card fired."""
     if host is None:
-        return None
+        return
     delivery = survey_batch.Delivery("webhook", "failed", "webhook_host_paused", {"host": host})
     result.note = "webhook_paused"
     result.failed += 1
@@ -685,7 +689,6 @@ async def _record_paused(rule: dict, definition: dict, result: ScanResult) -> st
         delivery,
         subject_type=model.SURVEY_SUBJECT if _about_surveys(definition) else None,
     )
-    return host
 
 
 async def scan(
@@ -721,7 +724,7 @@ async def scan(
     survey = _action_of(definition, "send_survey")
     survey_cards: list[str] = []
     reminder_surveys: list[str] = []
-    stopped_paused = False
+    paused_host: str | None = None
     subjects = (
         _survey_subjects(datetime.now(UTC).date())
         if surveys_rule
@@ -761,7 +764,7 @@ async def scan(
                 continue
             if outcome.skipped_reason in ("survey_full", "webhook_paused"):
                 result.note = outcome.skipped_reason  # this card and the rest wait
-                stopped_paused = outcome.skipped_reason == "webhook_paused"
+                paused_host = outcome.paused_host
                 break
             _tally(result, outcome, held, batches, survey_cards, reminder_surveys)
             if outcome.matched and len(result.reports) < REPORT_LIMIT:
@@ -777,7 +780,7 @@ async def scan(
             result,
             dry_run=dry_run,
         )
-        paused_host = await _record_paused(rule, definition, result) if stopped_paused else None
+        await _record_paused(rule, definition, paused_host, result)
     finally:
         await batches.close()
         await _flush_notices(collector, rule, result, dry_run=dry_run)

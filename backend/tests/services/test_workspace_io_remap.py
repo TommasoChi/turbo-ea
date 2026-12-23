@@ -2094,6 +2094,8 @@ def test_a_rule_definition_moves_its_known_ids_and_counts_the_unknown():
             {"kind": "set_tags", "tag_ids": tag},
             {"kind": "notify", "recipients": [{"kind": "user", "user_id": lost}]},
             {"kind": "set_field", "value": card},
+            {"kind": "set_parent", "target": {"kind": "card"}},
+            {"kind": "create_todo", "assignee": {"kind": "user"}},
         ],
     }
     original = copy.deepcopy(definition)
@@ -2111,5 +2113,6 @@ def test_a_rule_definition_moves_its_known_ids_and_counts_the_unknown():
     assert actions[1]["tag_ids"] == new_tag
     assert actions[2]["recipients"][0]["user_id"] == lost
     assert actions[3]["value"] == new_card  # not a named place: the deep walk finds it
+    assert actions[4:] == original["actions"][4:]  # no id to translate
     assert tally.counts == {rm.REMAPPED: 5, rm.UNRESOLVED: 3}
     assert definition == original

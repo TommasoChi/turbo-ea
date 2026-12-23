@@ -96,7 +96,8 @@ export default function SettingsPage() {
         fallback_user_id: form.fallback_user_id,
         max_cards_per_scan: form.max_cards_per_scan,
         notify_window_minutes: form.notify_window_minutes,
-        webhook_allow_hosts: hostList(hostsText),
+        // Sent only once edited, so a save cannot restore a host removed by someone else.
+        webhook_allow_hosts: edit.hostsText === undefined ? undefined : hostList(hostsText),
       });
       setEdit(saved);
       refetch();

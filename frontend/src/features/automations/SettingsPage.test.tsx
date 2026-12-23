@@ -56,7 +56,6 @@ describe("SettingsPage", () => {
       fallback_user_id: "u1",
       max_cards_per_scan: 5000,
       notify_window_minutes: 15,
-      webhook_allow_hosts: ["old.example.com"],
     });
   });
 
@@ -225,6 +224,7 @@ describe("SettingsPage, webhooks", () => {
     });
     const { user } = renderWithProviders(<SettingsPage />);
     const field = await hosts();
+    await user.type(field, "{Enter}new.example.com");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("List at most 50 hosts.")).toBeInTheDocument();
     expect(field).toHaveAccessibleDescription("List at most 50 hosts.");

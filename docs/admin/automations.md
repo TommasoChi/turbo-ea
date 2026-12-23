@@ -221,7 +221,7 @@ A rule whose secret was deleted fails instead of sending an unsigned call.
 !!! warning "A failed call is not repeated"
     When the call fails, the card still counts as handled, Activity says why, and the actions after it do not run: put the webhook **last**. To send it again, use **Let it act again**, or **Run now** with **Include cards it already acted on**.
 
-**When the other system does not answer.** After three calls in a row without an answer, the host is left alone for five minutes, whatever the port. A change made in that time counts as a failed call. A run over many cards (a schedule, the nightly check, **Run now**) stops instead, and the cards it did not reach wait for the next run; after **Run now** with **Include cards it already acted on**, start it again. A host that answers, but slowly, is not left alone: each card can take up to 10 seconds, and other scheduled rules wait meanwhile.
+**When the other system does not answer.** After three calls in a row without an answer, the host is left alone for five minutes, whatever the port. A change made in that time counts as a failed call. A run over many cards (a schedule, the nightly check, **Run now**) stops instead, and the cards it did not reach wait for the next run; after **Run now** with **Include cards it already acted on**, start it again. A host that answers, but slowly, is not left alone: each card can take up to 10 seconds. Meanwhile the rules started by a change wait, and so do the other scheduled rules.
 
 **One call per card.** A rule that reacts to changes makes one call for each card: pause it before a large import.
 

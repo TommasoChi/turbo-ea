@@ -277,7 +277,7 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 
 ### Automations Tables
 
-All six are instance-local: none is part of a workspace transfer.
+All but `automations_rules` are instance-local. Rules are part of a workspace transfer and arrive paused.
 
 | Table | Model | Purpose |
 |-------|-------|---------|
@@ -639,6 +639,6 @@ This section covers the **runtime** security model of a deployed Turbo EA instan
 - **The browser is never given the token.** `/auth/login` sets it as an `httponly` + `samesite=lax` cookie scoped to `path=/api`, `secure` when the original request was HTTPS, expiring with `ACCESS_TOKEN_EXPIRE_MINUTES`. It is unreachable from JavaScript, so an XSS cannot exfiltrate it, and the `EventSource` SSE stream — which cannot set headers — authenticates by it. `samesite=lax` is the current CSRF control
 
 ### Background Processes
-- **Automations run purge**: Background task runs hourly, deletes `automations_runs` rows older than 90 days (never a row still `running`). A row with `trigger_kind` `summary`, `survey` or `survey_reminder` records a delivery (a summary notification, a survey sent, reminders) and is about no card
+- **Automations run purge**: Background task runs hourly, deletes `automations_runs` rows older than 90 days (never a row still `running`). A row with `trigger_kind` `summary`, `survey`, `survey_reminder` or `webhook` records a delivery (a summary notification, a survey sent, reminders, a scan stopped at a paused webhook host) and is about no card
 - **Archived card auto-purge**: Background task runs hourly, permanently deletes cards archived for 30+ days (including their relations)
 - **Ollama model pull**: On startup (if `AI_AUTO_CONFIGURE=true`), a background task checks if the configured LLM model exists and pulls it if missing (non-blocking, 10-minute timeout)

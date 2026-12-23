@@ -446,3 +446,9 @@ async def test_the_certificate_is_checked_against_the_name(tmp_path, monkeypatch
     finally:
         server.close()
     assert "tok-123" not in caplog.text
+
+
+def test_the_default_tls_context_is_built_once():
+    assert webhook._default_context() is webhook._default_context()
+    assert webhook._default_context().verify_mode == ssl.CERT_REQUIRED
+    assert webhook._default_context().check_hostname

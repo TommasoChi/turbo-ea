@@ -1597,6 +1597,24 @@ async def test_a_scan_stops_at_a_paused_host(db, world, hooked):
     assert sorted(c["card"]["id"] for c in hooked.calls) == sorted(str(c.id) for c in cards[3:])
 
 
+async def test_a_pause_that_ends_before_the_record_still_leaves_a_trace(
+    db, world, hooked, monkeypatch
+):
+    async def pause_ends(*args, **kwargs):
+        webhook._paused_until.clear()
+
+    _pause()
+    monkeypatch.setattr(engine, "_send_reminders", pause_ends)
+    rule = await _rule(db, trigger="schedule", actions_=[HOOK])
+    await _cards(db, 1)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.failed, result.note) == (1, "webhook_paused")
+    assert [(r.trigger_kind, r.error) for r in await _runs(db)] == [
+        ("webhook", "webhook_host_paused")
+    ]
+    assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "failed"
+
+
 async def test_a_scan_that_starts_paused_marks_the_rule_failed(db, world, hooked):
     _pause()
     rule = await _rule(db, trigger="schedule", actions_=[HOOK])

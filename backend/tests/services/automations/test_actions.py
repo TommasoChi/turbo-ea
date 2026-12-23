@@ -26,6 +26,8 @@ from app.services.automations import (
     webhook_secrets,
 )
 from app.services.automations import settings as automation_settings
+from app.services.cost_event_redaction import LICENSE_KEYS
+from app.services.cost_field_filter import COST_ITEMS_KEY
 from tests.conftest import create_card, create_relation
 from tests.services.automations.conftest import COST_FIELD
 
@@ -1040,14 +1042,16 @@ async def test_a_webhook_outside_an_event_is_a_schedule_with_a_time(db, world, h
 
 
 async def test_the_body_drops_the_cost_fields_of_the_card_type(db, world, hooks):
-    card = await create_card(db, attributes={COST_FIELD: 424242, "notes": "n"})
-    changes = {"attributes": {"old": {COST_FIELD: 1}, "new": {COST_FIELD: 424242, "notes": "n"}}}
+    money = {COST_FIELD: 424242, COST_ITEMS_KEY: [424242], min(LICENSE_KEYS): [424242]}
+    card = await create_card(db, attributes={**money, "notes": "n"})
+    changes = {"attributes": {"old": {**money}, "new": {**money, "notes": "n"}}}
     data = await gateway.get_card(str(card.id))
     ctx = await _ctx(card, event={"event": "card.updated"})
     ctx.subject = await subjects.build_subject(data, need=NEED, changes=changes)
     await actions.execute(HOOK, ctx)
     body = hooks[0]["body"]
-    assert "424242" not in json.dumps(body) and COST_FIELD not in json.dumps(body)
+    assert "424242" not in json.dumps(body)
+    assert not [key for key in money if key in json.dumps(body)]
     assert body["changes"] == {"attributes": {"old": {}, "new": {"notes": "n"}}}
 
 

@@ -15,6 +15,7 @@ import socket
 import ssl
 import time
 from collections.abc import Awaitable, Callable, Collection, Sequence
+from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -110,13 +111,21 @@ async def resolve_host(host: str) -> list[str]:
     return [str(info[4][0]) for info in infos]
 
 
+@lru_cache(maxsize=1)
+def _default_context() -> ssl.SSLContext:
+    """Public CAs only, the environment ignored. Built once: it parses the CA bundle."""
+    return httpx.create_ssl_context(trust_env=False)
+
+
 async def exchange(
     address: str, request: httpx.Request, *, context: ssl.SSLContext | None = None
 ) -> int:
     """Send ``request``, whose URL already holds ``address``, and read the status only."""
     # The transport and not AsyncClient: it follows no redirect, keeps no cookie and logs no
     # request line with the whole address. trust_env=False: HTTPS_PROXY would resolve the name.
-    async with httpx.AsyncHTTPTransport(verify=context or True, trust_env=False) as transport:
+    async with httpx.AsyncHTTPTransport(
+        verify=context or _default_context(), trust_env=False
+    ) as transport:
         response = await transport.handle_async_request(request)
         await response.aclose()
         return response.status_code

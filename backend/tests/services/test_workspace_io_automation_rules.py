@@ -301,6 +301,11 @@ def test_transfer_problem_names_the_code_or_the_field(values, reason):
     assert transfer_problem({**row, "definition": _definition(), **values}) == reason
 
 
+def test_a_row_without_a_description_is_accepted():
+    row = {"name": "A", "subject_type": "Application"}
+    assert transfer_problem({**row, "definition": _definition()}) is None
+
+
 def test_a_reason_never_repeats_the_value():
     row = {"name": "A", "subject_type": "Application"}
     reason = transfer_problem({**row, "definition": _definition(options={"x": "\x00secret"})})
