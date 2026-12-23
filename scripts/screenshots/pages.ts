@@ -3828,7 +3828,11 @@ export const DOC_PAGES: PageDef[] = [
     waitFor: i18nLabels("automations:settings.hosts.label")
       .map((label) => `main label:text-is("${hasTextArg(label)}")`)
       .join(", "),
-    actions: [{ type: "wait", ms: 600 }],
+    // The 1280x800 viewport starts at the hosts field, so the signing secrets below it are in frame too.
+    actions: [
+      { type: "scroll", target: i18nLabels("automations:settings.hosts.label").map((label) => `main label:text-is("${hasTextArg(label)}")`).join(", "), align: "start" },
+      { type: "wait", ms: 600 },
+    ],
     filenames: {
       en: "130_admin_automations_settings",
       de: "130_admin_automatisierungen_einstellungen",

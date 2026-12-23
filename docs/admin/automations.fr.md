@@ -170,7 +170,7 @@ L'enquête est une enquête ordinaire, sans auteur : vous suivez les réponses, 
 
 **Appeler un autre système (webhook)** envoie la fiche à une adresse d'un autre système, par exemple un outil d'achats ou un canal de discussion, sous forme de `POST` HTTPS avec un corps JSON. Il reste désactivé tant qu'un administrateur n'a pas listé les **hôtes autorisés** dans les [Paramètres](#parametres).
 
-![Automatisations : la page Paramètres avec les hôtes autorisés et les secrets de signature](../assets/img/en/130_admin_automations_settings.png)
+![Automatisations : la page Paramètres avec les hôtes autorisés et les secrets de signature](../assets/img/fr/130_admin_automatisations_parametres.png)
 
 Vous renseignez l'**Adresse** et, si vous le souhaitez, un **Secret de signature**.
 

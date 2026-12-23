@@ -170,7 +170,7 @@ Die Umfrage ist eine normale Umfrage ohne Verfasser: Sie verfolgen die Antworten
 
 **Ein anderes System aufrufen (Webhook)** sendet die Karte als HTTPS-`POST` mit einem JSON-Body an eine Adresse eines anderen Systems, zum Beispiel an ein Einkaufstool oder einen Chat-Kanal. Es ist ausgeschaltet, bis ein Administrator die **erlaubten Hosts** unter [Einstellungen](#einstellungen) einträgt.
 
-![Automatisierungen: die Einstellungsseite mit den erlaubten Hosts und den Signiergeheimnissen](../assets/img/en/130_admin_automations_settings.png)
+![Automatisierungen: die Einstellungsseite mit den erlaubten Hosts und den Signiergeheimnissen](../assets/img/de/130_admin_automatisierungen_einstellungen.png)
 
 Sie tragen die **Adresse** ein und, falls gewünscht, ein **Signiergeheimnis**.
 

@@ -170,7 +170,7 @@ Il sondaggio è un normale sondaggio senza autore: segui le risposte, le applich
 
 **Chiamare un altro sistema (webhook)** invia la card a un indirizzo di un altro sistema, per esempio uno strumento per gli acquisti o un canale di chat, come `POST` HTTPS con un corpo JSON. È disattivato finché un amministratore non elenca gli **host consentiti** in [Impostazioni](#impostazioni).
 
-![Automazioni: la pagina Impostazioni con gli host consentiti e i segreti di firma](../assets/img/en/130_admin_automations_settings.png)
+![Automazioni: la pagina Impostazioni con gli host consentiti e i segreti di firma](../assets/img/it/130_admin_automazioni_impostazioni.png)
 
 Compili l'**Indirizzo** e, se lo desidera, un **Segreto di firma**.
 

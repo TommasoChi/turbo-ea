@@ -170,7 +170,7 @@ La encuesta es una encuesta normal sin autor: usted sigue las respuestas, las ap
 
 **Llamar a otro sistema (webhook)** envía la ficha a una dirección de otro sistema, por ejemplo una herramienta de compras o un canal de chat, como `POST` HTTPS con un cuerpo JSON. Está desactivado hasta que un administrador indique los **hosts permitidos** en [Ajustes](#ajustes).
 
-![Automatizaciones: la página de Ajustes con los hosts permitidos y los secretos de firma](../assets/img/en/130_admin_automations_settings.png)
+![Automatizaciones: la página de Ajustes con los hosts permitidos y los secretos de firma](../assets/img/es/130_admin_automatizaciones_ajustes.png)
 
 Complete la **Dirección** y, si lo desea, un **Secreto de firma**.
 

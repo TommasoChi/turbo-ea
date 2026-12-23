@@ -170,7 +170,7 @@
 
 **调用其他系统（webhook）** 会以带 JSON 正文的 HTTPS `POST` 形式，把卡片发送到其他系统的地址，例如采购工具或聊天频道。在管理员于设置中列出**允许的主机**之前，该功能保持关闭。
 
-![自动化：包含允许的主机和签名密钥的设置页面](../assets/img/en/130_admin_automations_settings.png)
+![自动化：包含允许的主机和签名密钥的设置页面](../assets/img/zh/130_admin_zidonghua_shezhi.png)
 
 填写**地址**，如需要，再填写**签名密钥**。
 

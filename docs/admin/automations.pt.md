@@ -170,7 +170,7 @@ A pesquisa é uma pesquisa normal sem autor: acompanha as respostas, aplica-as e
 
 **Chamar outro sistema (webhook)** envia o card para um endereço de outro sistema, por exemplo uma ferramenta de compras ou um canal de chat, como `POST` HTTPS com um corpo JSON. Fica desativado até que um administrador indique os **hosts permitidos** em [Definições](#definicoes).
 
-![Automatizações: a página de Definições com os hosts permitidos e os segredos de assinatura](../assets/img/en/130_admin_automations_settings.png)
+![Automatizações: a página de Definições com os hosts permitidos e os segredos de assinatura](../assets/img/pt/130_admin_automatizacoes_definicoes.png)
 
 Preencha o **Endereço** e, se quiser, um **Segredo de assinatura**.
 

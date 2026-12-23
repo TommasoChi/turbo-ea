@@ -170,7 +170,7 @@ Undersøgelsen er en almindelig undersøgelse uden forfatter: Du følger svarene
 
 **Kald et andet system (webhook)** sender kortet til en adresse i et andet system, for eksempel et indkøbsværktøj eller en chatkanal, som en HTTPS-`POST` med en JSON-body. Den er slået fra, indtil en administrator angiver de **tilladte værter** under [Indstillinger](#indstillinger).
 
-![Automatiseringer: siden Indstillinger med de tilladte værter og signeringshemmelighederne](../assets/img/en/130_admin_automations_settings.png)
+![Automatiseringer: siden Indstillinger med de tilladte værter og signeringshemmelighederne](../assets/img/da/130_admin_automations_settings.png)
 
 Du udfylder **Adressen** og, hvis du vil, en **Signeringshemmelighed**.
 
