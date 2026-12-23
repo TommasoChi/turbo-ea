@@ -13,6 +13,7 @@ import { problemsOf, saveSettings, settingsPath } from "./api";
 import NumberField from "./NumberField";
 import { ProblemList } from "./JobPanel";
 import { failureReason, problemText } from "./problemWords";
+import { isUnder } from "./ruleModel";
 import { UserInput } from "./ValueInput";
 import { WebhookHosts, WebhookSecrets } from "./WebhookSettings";
 
@@ -23,7 +24,7 @@ const WINDOW = { min: 0, max: 1440 };
 type Notice = { severity: "success" | "error"; text: string };
 const FALLBACK_CODES = ["fallback_user_invalid", "fallback_grant_required"];
 const HOSTS = "webhook_allow_hosts";
-const atHosts = (p: AutomationProblem) => p.path === HOSTS || p.path.startsWith(`${HOSTS}[`);
+const atHosts = (p: AutomationProblem) => isUnder(p.path, HOSTS);
 /** One host per line, blank lines left out. */
 const hostList = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 

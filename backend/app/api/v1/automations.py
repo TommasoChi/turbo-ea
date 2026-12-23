@@ -720,15 +720,10 @@ async def put_settings(
             "old": names.get(before.fallback_user_id),
             "new": names.get(after.fallback_user_id),
         }
-    for name in ("max_cards_per_scan", "notify_window_minutes"):
-        old, new = getattr(before, name), getattr(after, name)
-        if old != new:
-            changes[name] = {"old": old, "new": new}
-    if before.webhook_allow_hosts != after.webhook_allow_hosts:
-        changes["webhook_allow_hosts"] = {
-            "old": list(before.webhook_allow_hosts),
-            "new": list(after.webhook_allow_hosts),
-        }
+    old, new = _settings_out(before), _settings_out(after)
+    for name in ("max_cards_per_scan", "notify_window_minutes", "webhook_allow_hosts"):
+        if old[name] != new[name]:
+            changes[name] = {"old": old[name], "new": new[name]}
     if changes:
         await audit_log.record(
             db,

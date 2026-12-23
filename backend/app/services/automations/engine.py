@@ -669,12 +669,10 @@ async def _send_reminders(
         )
 
 
-async def _record_paused(
-    rule: dict, definition: dict, stopped_at: str | None, result: ScanResult
-) -> str | None:
-    """When the scan stopped at a paused host, its one failed delivery row, so that it leaves a
+async def _record_paused(rule: dict, definition: dict, result: ScanResult) -> str | None:
+    """For a scan stopped at a paused host, its one failed delivery row, so that it leaves a
     trace even when no card fired; the host."""
-    host = _paused_host(definition) if stopped_at == "webhook_paused" else None
+    host = _paused_host(definition)
     if host is None:
         return None
     delivery = survey_batch.Delivery("webhook", "failed", "webhook_host_paused", {"host": host})
@@ -723,7 +721,7 @@ async def scan(
     survey = _action_of(definition, "send_survey")
     survey_cards: list[str] = []
     reminder_surveys: list[str] = []
-    stopped_at: str | None = None
+    stopped_paused = False
     subjects = (
         _survey_subjects(datetime.now(UTC).date())
         if surveys_rule
@@ -763,7 +761,7 @@ async def scan(
                 continue
             if outcome.skipped_reason in ("survey_full", "webhook_paused"):
                 result.note = outcome.skipped_reason  # this card and the rest wait
-                stopped_at = outcome.skipped_reason
+                stopped_paused = outcome.skipped_reason == "webhook_paused"
                 break
             _tally(result, outcome, held, batches, survey_cards, reminder_surveys)
             if outcome.matched and len(result.reports) < REPORT_LIMIT:
@@ -779,7 +777,7 @@ async def scan(
             result,
             dry_run=dry_run,
         )
-        paused_host = await _record_paused(rule, definition, stopped_at, result)
+        paused_host = await _record_paused(rule, definition, result) if stopped_paused else None
     finally:
         await batches.close()
         await _flush_notices(collector, rule, result, dry_run=dry_run)

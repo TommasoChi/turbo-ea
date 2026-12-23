@@ -955,15 +955,22 @@ def _check_webhook(a: dict, subject_type: str, mm: Metamodel, where: str) -> lis
     return problems
 
 
+def webhook_actions(rule: dict) -> list[tuple[int, dict]]:
+    """``(index, action)`` of each webhook action; the rule may be malformed."""
+    actions = rule.get("actions")
+    return [
+        (i, a)
+        for i, a in enumerate(actions if isinstance(actions, list) else [])
+        if isinstance(a, dict) and a.get("kind") == "webhook"
+    ]
+
+
 def webhook_setup_problems(
     rule: dict, hosts: Collection[str], secret_names: Collection[str]
 ) -> list[Problem]:
     """What the instance lacks for the rule's webhooks: a listed host, a stored secret."""
-    actions = rule.get("actions")
     problems: list[Problem] = []
-    for i, action in enumerate(actions if isinstance(actions, list) else []):
-        if not isinstance(action, dict) or action.get("kind") != "webhook":
-            continue
+    for i, action in webhook_actions(rule):
         url, secret = action.get("url"), action.get("secret")
         host = webhook_url.host_of(url) if isinstance(url, str) else None
         if host is not None and host not in hosts:

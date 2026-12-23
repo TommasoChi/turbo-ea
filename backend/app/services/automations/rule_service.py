@@ -52,16 +52,9 @@ async def webhook_setup(db: AsyncSession) -> WebhookSetup:
     return WebhookSetup(frozenset(hosts), frozenset(await webhook_secrets.names(db)))
 
 
-def _calls_out(rule: dict) -> bool:
-    actions = rule.get("actions")
-    return isinstance(actions, list) and any(
-        isinstance(a, dict) and a.get("kind") == "webhook" for a in actions
-    )
-
-
 async def _setup_for(db: AsyncSession, rules: list[dict]) -> WebhookSetup | None:
     """The setup, read once for all of ``rules`` and only when one of them calls out."""
-    return await webhook_setup(db) if any(map(_calls_out, rules)) else None
+    return await webhook_setup(db) if any(map(model.webhook_actions, rules)) else None
 
 
 async def check(
@@ -75,7 +68,7 @@ async def check(
         available_actions=frozenset(model.action_kinds_available(can_grant_roles=can_grant_roles)),
         available_triggers=model.RELEASED_TRIGGERS,
     )
-    if _calls_out(rule):
+    if model.webhook_actions(rule):
         if webhooks is None:
             async with async_session() as db:
                 webhooks = await webhook_setup(db)
