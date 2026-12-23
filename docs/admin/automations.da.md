@@ -221,7 +221,7 @@ En regel, hvis hemmelighed er slettet, fejler i stedet for at sende et usigneret
 !!! warning "Et mislykket kald gentages ikke"
     Når kaldet fejler, tæller kortet stadig som håndteret, Aktivitet forklarer hvorfor, og handlingerne efter det kører ikke: placér webhooken **til sidst**. For at sende den igen bruger du **Lad den handle igen**, eller **Kør nu** med **Medtag kort, den allerede har handlet på**.
 
-**Når det andet system ikke svarer.** Efter tre kald i træk uden svar lades værten være i fem minutter, uanset port. En ændring i dette tidsrum tæller som et mislykket kald. En kørsel over mange kort (en tidsplan, den nattlige kontrol, **Kør nu**) stopper i stedet, og de kort, den ikke nåede, venter på næste kørsel; efter **Kør nu** med **Medtag kort, den allerede har handlet på** skal du starte den igen. En vært, der svarer, men langsomt, lades ikke være: hvert kort kan tage op til 10 sekunder, og andre planlagte regler venter imens.
+**Når det andet system ikke svarer.** Efter tre kald i træk uden svar lades værten være i fem minutter, uanset port. En ændring i dette tidsrum tæller som et mislykket kald. En kørsel over mange kort (en tidsplan, den nattlige kontrol, **Kør nu**) stopper i stedet, og de kort, den ikke nåede, venter på næste kørsel; efter **Kør nu** med **Medtag kort, den allerede har handlet på** skal du starte den igen. En vært, der svarer, men langsomt, lades ikke være: hvert kort kan tage op til 10 sekunder. Imens venter de regler, en ændring starter, og de andre planlagte regler venter også.
 
 **Ét kald pr. kort.** En regel, der reagerer på ændringer, laver ét kald for hvert kort: sæt den på pause før en stor import.
 
