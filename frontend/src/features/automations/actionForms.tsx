@@ -24,6 +24,7 @@ import { CardRefInput, DateSpecInput, PersonRefInput, TemplateInput, type Named,
 import type { SummaryLabels } from "./summary";
 import { ReminderLimits, SurveyScope } from "./SurveyForms";
 import ValueInput, { type ValueInputProps } from "./ValueInput";
+import WebhookForm from "./WebhookForm";
 
 /** What the forms read from the vocabulary and the metamodel, for the rule's card type. */
 export interface FormEnv {
@@ -473,6 +474,7 @@ const remindSurvey = (k: Kit) => (
 
 const FORMS: Record<string, (k: Kit) => ReactNode> = {
   send_survey: sendSurvey,
+  webhook: (k) => <WebhookForm action={k.action} onChange={k.onChange} env={k.env} path={k.path} />,
   remind_survey: remindSurvey,
   set_field: (k) => (
     <Box sx={row}>

@@ -5511,6 +5511,11 @@ export interface AutomationSettings {
   fallback_user_id: string | null;
   max_cards_per_scan: number;
   notify_window_minutes: number;
+  /** Left out of a save, the stored list stays. */
+  webhook_allow_hosts?: string[];
+}
+export interface AutomationWebhookSecrets {
+  names: string[];
 }
 
 /** Where a field comes from; the client names it from this, never from a label the server sends. */

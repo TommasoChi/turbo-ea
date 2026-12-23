@@ -202,7 +202,7 @@ describe("clientProblems", () => {
     const of = (kind: string) =>
       clientProblems(valid({ actions: [{ kind, role: "owner", assignee: { kind: "actor" } }] }), limited).map((p) => [p.code, p.path]);
     expect(of("assign_stakeholder")).toEqual([["role_permission_required", "actions[0].kind"]]);
-    expect(of("webhook")).toEqual([["not_available", "actions[0].kind"]]);
+    expect(of("inherit_lifecycle")).toEqual([["not_available", "actions[0].kind"]]);
     expect(of("stop")).toEqual([]);
   });
   it("asks for the date of a fixed date, as the server does", () => {

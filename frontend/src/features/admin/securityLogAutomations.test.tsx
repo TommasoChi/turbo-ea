@@ -208,11 +208,13 @@ describe("Automations labels in the Security & admin log", () => {
       template: "Template",
       cards: "Cards",
       again: "Include cards it already acted on",
+      webhook_allow_hosts: "Allowed webhook hosts",
     };
     for (const [key, label] of Object.entries(fields)) {
       expect(t(`securityLog.fields.${key}`), key).toBe(label);
     }
     expect(t("securityLog.targetTypes.automation")).toBe("Automation rule");
+    expect(t("securityLog.targetTypes.automation_webhook_secret")).toBe("Webhook signing secret");
   });
 
   it("labels every action the Automations routes record", () => {
@@ -225,6 +227,9 @@ describe("Automations labels in the Security & admin log", () => {
       holds_cleared: "Automation rule allowed to act again",
       run_started: "Automation rule run started",
       settings_changed: "Automations settings changed",
+      webhook_secret_added: "Webhook signing secret added",
+      webhook_secret_replaced: "Webhook signing secret replaced",
+      webhook_secret_deleted: "Webhook signing secret deleted",
     };
     for (const [verb, label] of Object.entries(names)) {
       expect(t(actionLabelKey(`admin.automation.${verb}`)), verb).toBe(label);

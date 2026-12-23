@@ -22,6 +22,7 @@ const COUNTERS = [
   "notified",
   "surveys",
   "reminded",
+  "webhooks",
 ];
 
 /** "a", "a and b", "a, b and c": the sentence's own joiners, so a translator owns the punctuation. */
@@ -47,6 +48,8 @@ const WOULD = ["survey_sent", "reminders_sent"];
 
 /** What a scan sent at its end, or why it could not: a test run's line, a Run now's and an Activity row's. */
 export function deliveryText(t: T, { kind, state, code, params }: AutomationDelivery, mode: JobMode): string {
+  // A scan stopped by a host that is being left alone.
+  if (kind === "webhook") return t("delivery.failedWebhook", { host: text(params, "host") });
   if (state === "failed") {
     const reason = t(`failure.${code}`, { defaultValue: t("failure.unknown") });
     return t(kind === "survey_reminder" ? "delivery.failedReminders" : "delivery.failedSurvey", { reason });
@@ -71,6 +74,7 @@ function wordsFor(t: T, labels: SummaryLabels, formatDate: (iso: string) => stri
     subtype: labels.subtypeNames[text(p, "subtype")] ?? t("value.unnamedOption"),
     role: labels.roleNames[text(p, "role")] ?? t("names.role"),
     relation: labels.relationNames[text(p, "relation_type")] ?? t("names.relation"),
+    host: text(p, "host"),
   };
 }
 
@@ -78,7 +82,9 @@ function wordsFor(t: T, labels: SummaryLabels, formatDate: (iso: string) => stri
 export function failureText(t: T, labels: SummaryLabels, action: AutomationActionOutcome): string {
   const max = action.params.max as number | undefined;
   const field = fieldWord(labels.fieldNames, action.params.field, t("sum.unknownField"));
-  return t("testRun.couldNot", { reason: t(`failure.${action.code}`, { max, field, defaultValue: t("failure.unknown") }) });
+  const { host, status, name } = action.params;
+  const reason = t(`failure.${action.code}`, { max, field, host, status, name, defaultValue: t("failure.unknown") });
+  return t("testRun.couldNot", { reason });
 }
 
 /** An action as one plain line, for a cell that cannot hold a link: a card is named, never linked. */

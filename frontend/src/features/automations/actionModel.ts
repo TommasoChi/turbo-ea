@@ -4,7 +4,7 @@ import type { AutomationAction } from "@/types";
 /** The two actions that hand out stakeholder roles: they need their own permission. */
 export const ROLE_ACTIONS = ["assign_stakeholder", "remove_stakeholder"];
 /** The groups of the Add action menu, in order. */
-export const CATEGORIES = ["cards", "people", "governance", "flow"];
+export const CATEGORIES = ["cards", "people", "governance", "integration", "flow"];
 export const ACTION_ICONS: Record<string, string> = {
   set_field: "edit",
   clear_field: "backspace",
@@ -25,6 +25,7 @@ export const ACTION_ICONS: Record<string, string> = {
   update_risk: "edit_note",
   create_decision: "gavel",
   stop: "block",
+  webhook: "webhook",
   send_survey: "assignment",
   remind_survey: "assignment_late",
 };
@@ -76,6 +77,7 @@ const DEFAULTS: Record<string, () => AutomationAction> = {
   update_risk: () => ({ kind: "update_risk", title_template: "", description_template: "", owner: null, target: null }),
   create_decision: () => ({ kind: "create_decision", title_template: "", context_template: "" }),
   stop: () => ({ kind: "stop" }),
+  webhook: () => ({ kind: "webhook", url: "" }),
   send_survey: () => ({ kind: "send_survey", name_template: "", message_template: "", description_template: "", roles: [], fields: [] }),
   remind_survey: () => ({ kind: "remind_survey", title_template: "", message_template: "", after_days: 7, max_reminders: 3 }),
 };

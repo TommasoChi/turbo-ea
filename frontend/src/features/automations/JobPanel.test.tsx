@@ -96,6 +96,7 @@ describe("JobPanel: what a run sends", () => {
   it.each([
     ["survey_scan_limit", /Only 200 surveys were checked/],
     ["reminder_limit", /5,000 requests/],
+    ["webhook_paused", /A host does not answer\. The remaining cards wait for the next run\./],
   ])("words the note %s", async (note, text) => {
     mockApi.on("get", "/automations/jobs/j1", () => jobFixture({ kind: "run", state: "done", result: resultFixture({ note }) }));
     renderPanel({ phase: "started", jobId: "j1", kind: "run", followed: false });

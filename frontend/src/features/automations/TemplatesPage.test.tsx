@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "react-router";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -223,6 +223,39 @@ describe("TemplatesPage: templates about surveys", () => {
     expect(await use("Quarterly data refresh")).toBeEnabled();
     await user.click(await use("Weekly survey reminder"));
     expect(await screen.findByText("/admin/automations/rules/new2")).toBeInTheDocument();
+  });
+});
+
+describe("TemplatesPage: the webhook template", () => {
+  it("posts it in its own words", async () => {
+    mockApi.on("get", "/automations/templates", [
+      {
+        key: "new-provider-webhook",
+        category: "governance",
+        name: "server name",
+        description: "server description",
+        subject_type: "Provider",
+        texts: {},
+        usable: true,
+        problems: [],
+        definition: {
+          trigger: { kind: "card.created" },
+          conditions: { mode: "all", members: [] },
+          actions: [{ kind: "webhook", url: "https://hooks.example.invalid/new-provider" }],
+          options: { once_per_subject: true, reconcile: false },
+        },
+      },
+    ]);
+    mockApi.on("post", "/automations/templates/new-provider-webhook/use", { id: "new3" });
+    const { user } = renderWithProviders(<TemplatesPage />);
+    await user.click(await screen.findByRole("button", { name: "Use this template" }));
+    await waitFor(() => expect(mockApi.callsOf("post")).toHaveLength(1));
+    expect(mockApi.callsOf("post")[0].body).toEqual({
+      name: "New provider, tell another system",
+      description:
+        "When a provider is created, send its card to another system, such as a purchasing tool. Set the address before you turn the rule on.",
+      texts: {},
+    });
   });
 });
 
