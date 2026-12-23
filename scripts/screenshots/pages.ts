@@ -3058,7 +3058,7 @@ export const DOC_PAGES: PageDef[] = [
   {
     id: "95d_mcp_consent",
     route: "/mcp/fixture/start",
-    waitFor: 'button[value="allow"]',
+    waitFor: 'main button[value="allow"]',
     filenames: {
       en: "95d_mcp_consent",
       de: "95d_mcp_zustimmung",

@@ -22,7 +22,7 @@ function fixture(t) {
   writeFileSync(join(root, "pages.js"), `
     export const LOCALES = ${JSON.stringify(locales)};
     export const DOC_PAGES = [
-      { id: "95d_mcp_consent", route: process.env.CONSENT_ROUTE || "/mcp/fixture/start", waitFor: 'button[value="allow"]', filenames: {} },
+      { id: "95d_mcp_consent", route: process.env.CONSENT_ROUTE || "/mcp/fixture/start", waitFor: 'main button[value="allow"]', filenames: {} },
       { id: "01_ok", route: "/ok", filenames: { de: "01_gut" } },
       { id: "02_missing", route: "/cards/{{cardId:absent}}", filenames: {} },
       { id: "archimate_create_version", route: "/admin/architectureStudio", filenames: {} },
@@ -78,7 +78,7 @@ function fixture(t) {
           locator(selector) {
             const dir = locale === "ar" ? "rtl" : "ltr";
             return { waitFor() {
-              if (selector !== 'html[lang="' + locale + '"][dir="' + dir + '"] button[value="allow"]') throw new Error("Wrong consent state");
+              if (selector !== 'html[lang="' + locale + '"][dir="' + dir + '"] main button[value="allow"]') throw new Error("Wrong consent state");
             } };
           },
         } : page,
