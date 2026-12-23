@@ -1,8 +1,11 @@
-"""Whether a text is a usable webhook host. Pure and standard library only."""
+"""Whether a text is a usable webhook host or address. Pure and standard library only."""
 
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
+
+MAX_URL_LENGTH = 2000
 
 _LABEL = re.compile(r"[a-z0-9-]{1,63}")
 
@@ -24,3 +27,21 @@ def normalise_host(raw: str) -> str | None:
     if labels[-1].isdigit() or labels[-1].startswith("0x"):
         return None
     return host
+
+
+def host_of(url: str) -> str | None:
+    """The normalised host of a usable webhook address, without its port, or ``None``."""
+    # Checked on the text as given: urlsplit silently drops tabs, newlines and leading blanks.
+    if len(url) > MAX_URL_LENGTH or "{{" in url or " " in url or not url.isprintable():
+        return None
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme != "https" or "@" in parts.netloc:
+        return None
+    # Not parts.hostname: it lower-cases, which turns some non-ASCII letters into ASCII ones.
+    host, colon, port = parts.netloc.partition(":")
+    if colon and not (port.isascii() and port.isdigit() and 1 <= int(port) <= 65535):
+        return None
+    return normalise_host(host)
