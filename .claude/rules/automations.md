@@ -59,9 +59,23 @@ Spec: `docs/superpowers/specs/2026-12-18-automations-core-design.md`.
   Activity. Switching off needs neither.
 - **Settings are key-scoped and stay on the instance** (`automations.*`). Runs are
   deleted after 90 days.
+- **A webhook leaves only through `webhook.py`**: `https`, a host an administrator
+  listed, on any port (an empty list means off), public addresses only, a connection to
+  the address that was checked, no redirect, 10 seconds. The address, the body and the
+  secret never reach a log, an audit entry or a run summary; a result names the host only.
+  Only `automations.manage` sees the whole address (`rule_service._masked_urls` hides
+  `url` alone), so a webhook action refuses any other key.
+- **A failed webhook is not repeated**: the card stays handled and the run is failed. A
+  scan stops before the next card when the host is paused (`webhook.paused`), and that
+  card gets no hold.
+- **A webhook body has no cost or licence value and names no other card.** Its fields are
+  an allowlist (`webhook_body.py`).
+- **Rules arrive paused from a workspace transfer**, with their ids translated. A new
+  place in a definition that holds an id goes in `remap.rewrite_automation_rule_row`.
 - **A rule change in the Security & admin log uses labels**: item kinds `automation.*`,
   worded by `securityLogAutomation.ts`.
 
 Guard tests: `tests/services/automations/`, `tests/api/test_automations*.py`,
 `test_read_scope_sentinel_sweep.py`, `test_db_session_holding.py`,
-`test_audit_log_guard.py`, `test_workspace_io_local_state.py`.
+`test_audit_log_guard.py`, `test_workspace_io_local_state.py`,
+`test_workspace_io_automation_rules.py`.
