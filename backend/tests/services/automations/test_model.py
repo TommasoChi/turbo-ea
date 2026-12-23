@@ -1623,26 +1623,26 @@ def _problems(rule_: dict, meta: model.Metamodel = MM) -> list[tuple[str, str, d
     return [(p.code, p.path, p.params) for p in model.validate_rule(rule_, meta, **AV)]
 
 
-def _survey_rule(*actions: dict) -> dict:
+def _scheduled_rule(*actions: dict) -> dict:
     return rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}, actions=list(actions))
 
 
 def _fields_problems(fields: object, meta: model.Metamodel = MM) -> list[tuple[str, str, dict]]:
-    return _problems(_survey_rule({**SEND, "fields": fields}), meta)
+    return _problems(_scheduled_rule({**SEND, "fields": fields}), meta)
 
 
 class TestProblemParams:
     """The client builds its sentence from ``params``: assert them, not the code alone."""
 
     def test_a_text_parameter(self):
-        assert _problems(_survey_rule({**SEND, "message_template": 7})) == [
+        assert _problems(_scheduled_rule({**SEND, "message_template": 7})) == [
             (
                 "action_value_invalid",
                 "actions[0].message_template",
                 {"field": "message_template"},
             )
         ]
-        assert _problems(_survey_rule({**SEND, "message_template": "{{card.name}}"})) == [
+        assert _problems(_scheduled_rule({**SEND, "message_template": "{{card.name}}"})) == [
             (
                 "placeholder_unknown",
                 "actions[0].message_template",
@@ -1664,11 +1664,11 @@ class TestProblemParams:
         ]
 
     def test_roles(self):
-        assert _problems(_survey_rule({**SEND, "roles": "owner"})) == [
+        assert _problems(_scheduled_rule({**SEND, "roles": "owner"})) == [
             ("action_value_invalid", "actions[0].roles", {"field": "roles"})
         ]
         # every unknown role is reported, not only the last
-        assert [p[1] for p in _problems(_survey_rule({**SEND, "roles": ["a", "b"]}))] == [
+        assert [p[1] for p in _problems(_scheduled_rule({**SEND, "roles": ["a", "b"]}))] == [
             "actions[0].roles[0]",
             "actions[0].roles[1]",
         ]
@@ -1707,7 +1707,7 @@ class TestProblemParams:
             stakeholder_roles={"Application": ["owner"]},
             tags={},
         )
-        rule_ = _survey_rule({**SEND, "fields": [{"key": "notes", "action": "maintain"}]})
+        rule_ = _scheduled_rule({**SEND, "fields": [{"key": "notes", "action": "maintain"}]})
         rule_["conditions"] = {"mode": "all", "members": []}
         assert [(p[0], p[1]) for p in _problems(rule_, bare)] == [
             ("action_field_unknown", "actions[0].fields[0]")
@@ -1721,7 +1721,9 @@ class TestProblemParams:
             stakeholder_roles={"Application": ["owner"]},
             tags={},
         )
-        rule_ = _survey_rule({**SEND, "fields": [{"key": k, "action": "maintain"} for k in keys]})
+        rule_ = _scheduled_rule(
+            {**SEND, "fields": [{"key": k, "action": "maintain"} for k in keys]}
+        )
         rule_["conditions"] = {"mode": "all", "members": []}
         assert _problems(rule_, wide) == []
 

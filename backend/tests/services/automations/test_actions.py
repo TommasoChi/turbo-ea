@@ -925,6 +925,7 @@ async def _survey_notify_ctx(db, **card):
 
 
 NOTICE_TEXTS: dict[str, str] = {
+    "title_template": "Late",
     "message_template": "Body",
     "summary_title_template": "{{count}} waiting",
 }
@@ -941,7 +942,7 @@ async def test_the_survey_context_names_the_survey_the_rule_and_the_day(db, worl
 
 async def test_notify_about_a_survey_collects_exactly_what_it_says(db, world):
     ctx = await _survey_notify_ctx(db, name="Q1")
-    action = _notify(_user(world.user.id), title_template="Late", **NOTICE_TEXTS)
+    action = _notify(_user(world.user.id), **NOTICE_TEXTS)
     await actions.execute(action, ctx)
     assert ctx.collector._surveys == [
         notices.SurveyNotice(
@@ -950,18 +951,16 @@ async def test_notify_about_a_survey_collects_exactly_what_it_says(db, world):
     ]
 
 
-@pytest.mark.parametrize(("name", "stored_name"), [("Billing", "Billing"), ("", "")])
-async def test_notify_about_a_card_collects_exactly_what_it_says(db, world, name, stored_name):
+@pytest.mark.parametrize("name", ["Billing", ""])
+async def test_notify_about_a_card_collects_exactly_what_it_says(db, world, name):
     card = await create_card(db)
     ctx = await _ctx(card)
     ctx.subject.card["name"] = name
     ctx.collector = notices.Collector()
-    action = _notify(_user(world.user.id), title_template="Late", **NOTICE_TEXTS)
+    action = _notify(_user(world.user.id), **NOTICE_TEXTS)
     await actions.execute(action, ctx)
     assert ctx.collector._notices == [
-        notices.Notice(
-            str(world.user.id), str(card.id), stored_name, "Late", "Body", "{{count}} waiting"
-        )
+        notices.Notice(str(world.user.id), str(card.id), name, "Late", "Body", "{{count}} waiting")
     ]
 
 
