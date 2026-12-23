@@ -59,13 +59,13 @@ dev = [
     # Capped below 9.2: pytest 9.2.0 removed `Node._nodeid`, which mutmut 3.8.0
     # reads while collecting per-test stats, so every mutation job that meets a
     # new test crashes. Lift the cap together with a mutmut bump that reads it.
-    "pytest>=8.0,<9.2",
+    "pytest>=8.0,<9.3",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=5.0.0",
     # Mutation testing; pinned exactly for the reason given in backend/pyproject.toml.
-    "mutmut==3.8.1",
+    "mutmut==3.10.0",
     # Lint and format ([tool.ruff] below); the same pin as backend/pyproject.toml.
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     # Dead-code scan ([tool.vulture] below). Pinned exactly, and to the same
     # version as backend/pyproject.toml: MCP Server Tests in
     # .github/workflows/ci.yml installs it through these extras, so this line is
