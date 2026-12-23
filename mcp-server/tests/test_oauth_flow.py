@@ -20,12 +20,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qsl, urlsplit
 
+import httpx
 import pytest
 from cryptography.fernet import Fernet
 from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
+from tests.browser import allow, approved, as_browser, request_id
 from tests.refresh_tokens import KEY as REFRESH_KEY
 from tests.refresh_tokens import signed_refresh
 from turbo_ea_mcp import api_client, config, oauth
@@ -69,21 +71,21 @@ def store(monkeypatch):
 
 @pytest.fixture
 def app(store):
-    client = TestClient(
-        Starlette(
-            routes=[
-                Route("/rs", oauth.protected_resource_metadata),
-                Route("/as", oauth.authorization_server_metadata),
-                Route("/oauth/authorize", oauth.authorize, methods=["GET"]),
-                Route("/oauth/authorize/consent", oauth.authorize_consent, methods=["POST"]),
-                Route("/oauth/callback", oauth.sso_callback, methods=["GET"]),
-                Route("/oauth/token", oauth.token_endpoint, methods=["POST"]),
-                Route("/oauth/register", oauth.register_client, methods=["POST"]),
-            ]
+    return as_browser(
+        TestClient(
+            Starlette(
+                routes=[
+                    Route("/rs", oauth.protected_resource_metadata),
+                    Route("/as", oauth.authorization_server_metadata),
+                    Route("/oauth/authorize", oauth.authorize, methods=["GET"]),
+                    Route("/oauth/authorize/decision", oauth.authorize_decision, methods=["POST"]),
+                    Route("/oauth/callback", oauth.sso_callback, methods=["GET"]),
+                    Route("/oauth/token", oauth.token_endpoint, methods=["POST"]),
+                    Route("/oauth/register", oauth.register_client, methods=["POST"]),
+                ]
+            )
         )
     )
-    client.base_url = PUBLIC  # the Secure consent cookie only travels over https
-    return client
 
 
 def body(resp) -> dict:
@@ -133,6 +135,31 @@ class TestSsoConfigCache:
     def _reset(self, monkeypatch):
         monkeypatch.setattr(oauth, "_sso_config_cache", None)
         monkeypatch.setattr(oauth, "_sso_config_ts", 0.0)
+
+    def test_page_loads_use_the_cache_until_it_expires(self, app, store, monkeypatch):
+        store.clients["good"] = RegisteredClient(client_id="good", redirect_uris=[CB])
+        fetch = AsyncMock(side_effect=[SSO, {"enabled": False}])
+        monkeypatch.setattr(api_client, "get_sso_config", fetch)
+        now = time.time()
+        for age, expected in [(0, 200), (300, 200), (301, 503)]:
+            monkeypatch.setattr(time, "time", lambda age=age: now + age)
+            assert app.get("/oauth/authorize", params=authorize_params()).status_code == expected
+        assert fetch.await_count == 2
+
+    def test_page_lookup_outage_is_retryable(self, app, store, monkeypatch):
+        store.clients["good"] = RegisteredClient(client_id="good", redirect_uris=[CB])
+        failure = httpx.HTTPStatusError(
+            "unavailable", request=httpx.Request("GET", PUBLIC), response=httpx.Response(502)
+        )
+        fetch = AsyncMock(side_effect=[failure, SSO])
+        monkeypatch.setattr(api_client, "get_sso_config", fetch)
+        resp = app.get("/oauth/authorize", params=authorize_params())
+        assert resp.status_code == 503
+        assert resp.json()["error"] == "temporarily_unavailable"
+        assert resp.headers["retry-after"] == "5"
+        assert "location" not in resp.headers
+        assert not store.pending
+        assert app.get("/oauth/authorize", params=authorize_params()).status_code == 200
 
     @pytest.mark.asyncio
     async def test_fetched_once_within_the_ttl(self, monkeypatch):
@@ -317,7 +344,8 @@ class TestAuthorize:
     def test_the_operator_allowlist_admits_a_static_uri(self, app, monkeypatch):
         monkeypatch.setattr(oauth, "MCP_OAUTH_ALLOWED_REDIRECT_URIS", ["https://fixed/cb"])
         resp = self.get(app, client_id="unregistered", redirect_uri="https://fixed/cb")
-        assert resp.status_code == 200  # the consent page
+        assert resp.status_code == 200
+        assert "<bdi>MCP Client</bdi>" in resp.text
 
     @pytest.mark.parametrize("sso", [{"enabled": False}, {}])
     def test_sso_must_be_configured(self, app, store, sso):
@@ -327,27 +355,16 @@ class TestAuthorize:
         assert resp.json() == {"error": "server_error", "error_description": "SSO not configured"}
         assert store.pending == {}
 
-    def approve(self, app, store):
-        """Answer the consent page of the one pending request; returns the redirect."""
-        [internal] = store.pending
-        return app.post(
-            "/oauth/authorize/consent",
-            data={"state": internal, "decision": "approve"},
-            follow_redirects=False,
-        )
-
     def test_redirects_to_the_idp_and_remembers_the_request(self, app, store):
-        assert self.get(app).status_code == 200
-        [internal] = store.pending
-        resp = app.post(
-            "/oauth/authorize/consent",
-            data={"state": internal, "decision": "approve"},
-            follow_redirects=False,
-        )
-        assert resp.status_code == 302
+        page = self.get(app)
+        [shown] = store.pending
+        assert request_id(page) == shown
+        assert len(shown) == 43
+        resp = allow(app, page)
         url = urlsplit(resp.headers["location"])
         assert f"{url.scheme}://{url.netloc}{url.path}" == SSO["authorization_endpoint"]
         query = dict(parse_qsl(url.query))
+        [internal] = store.pending
         assert query == {
             "client_id": "sso-cid",
             "response_type": "code",
@@ -357,6 +374,7 @@ class TestAuthorize:
             "state": internal,
         }
         assert len(internal) == 43
+        assert internal != shown
         pending = store.pending[internal]
         assert (
             pending.client_id,
@@ -383,17 +401,14 @@ class TestAuthorize:
         """The backend's ``/auth/sso/config`` scopes, extra scopes included, so an MCP
         sign-in carries the same groups claim as the app's own login."""
         self.sso.return_value = {**SSO, "scopes": "openid email profile groups"}
-        assert self.get(app).status_code == 200
-        resp = self.approve(app, store)
-        assert resp.status_code == 302
+        resp = allow(app, self.get(app))
         query = dict(parse_qsl(urlsplit(resp.headers["location"]).query))
         assert query["scope"] == "openid email profile groups"
 
     @pytest.mark.parametrize("scopes", ["", None])
     def test_empty_scopes_fall_back_to_the_base_set(self, app, store, scopes):
         self.sso.return_value = {**SSO, "scopes": scopes}
-        self.get(app)
-        resp = self.approve(app, store)
+        resp = allow(app, self.get(app))
         query = dict(parse_qsl(urlsplit(resp.headers["location"]).query))
         assert query["scope"] == "openid email profile"
 
@@ -417,18 +432,18 @@ class TestAuthorize:
 
 class TestSsoCallback:
     @pytest.fixture(autouse=True)
-    def _pending(self, app, store, monkeypatch):
-        store.pending["st8"] = PendingAuth(
-            client_id="good",
-            redirect_uri=CB,
-            scope="mcp:read",
-            state="client-state",
-            code_challenge="chal",
-            code_challenge_method="S256",
-            consented=True,
-            client_name="Claude",
+    def _pending(self, store, monkeypatch):
+        store.pending["st8"] = approved(
+            PendingAuth(
+                client_id="good",
+                redirect_uri=CB,
+                scope="mcp:read",
+                state="client-state",
+                code_challenge="chal",
+                code_challenge_method="S256",
+                client_name="Claude",
+            )
         )
-        app.cookies.set(oauth.CONSENT_COOKIE, "st8")
         self.exchange = AsyncMock(return_value={"access_token": "turbo.jwt.value"})
         monkeypatch.setattr(api_client, "exchange_sso_code", self.exchange)
 
@@ -1171,19 +1186,14 @@ class TestPublicUrlEndingInX:
     def test_authorize_callback_url(self, app, store, monkeypatch):
         store.clients["good"] = RegisteredClient(client_id="good", redirect_uris=[CB])
         monkeypatch.setattr(oauth, "_get_sso_config", AsyncMock(return_value=SSO))
-        app.get("/oauth/authorize", params=authorize_params(), follow_redirects=False)
-        [internal] = store.pending
-        resp = app.post(
-            "/oauth/authorize/consent",
-            data={"state": internal, "decision": "approve"},
-            follow_redirects=False,
-        )
+        page = app.get("/oauth/authorize", params=authorize_params(), follow_redirects=False)
+        assert f'action="{self.BASE}/oauth/authorize/decision"' in page.text
+        resp = allow(app, page)
         query = dict(parse_qsl(urlsplit(resp.headers["location"]).query))
         assert query["redirect_uri"] == f"{self.BASE}/oauth/callback"
 
     def test_sso_callback_exchange_url(self, app, store, monkeypatch):
-        store.pending["st8"] = PendingAuth("good", CB, "s", "st", "ch", "S256", consented=True)
-        app.cookies.set(oauth.CONSENT_COOKIE, "st8")
+        store.pending["st8"] = approved(PendingAuth("good", CB, "s", "st", "ch", "S256"))
         exchange = AsyncMock(return_value={"access_token": "j"})
         monkeypatch.setattr(api_client, "exchange_sso_code", exchange)
         app.get("/oauth/callback", params={"code": "c", "state": "st8"}, follow_redirects=False)

@@ -61,7 +61,7 @@
 | **Schicht (Layer)** | Eine übergeordnete Gruppierung von ArchiMate-Elementen: Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. Die ArchiMate-Palette ist nach Schichten gegliedert, und jede Schicht hat im Editor ihre eigene Farbe |
 | **Lebenszyklus** | Die fünf Phasen, die eine Komponente durchläuft: Planung, Einführung, Aktiv, Auslauf, Lebensende |
 | **LLM** | Large Language Model — ein KI-Modell, das Text generiert (z.B. Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — ein offener Standard, der KI-Werkzeugen (Claude, Copilot, Cursor) die Verbindung zu externen Datenquellen ermöglicht. Der integrierte MCP-Server von Turbo EA bietet schreibgeschützten Zugriff auf EA-Daten mit RBAC pro Benutzer |
+| **MCP** | Model Context Protocol — ein offener Standard, der KI-Werkzeugen (Claude, Copilot, Cursor) die Verbindung zu externen Datenquellen ermöglicht. In Turbo EA können die Werkzeuge Daten im Rahmen der Berechtigungen des Benutzers lesen. Änderungen können sie nur vornehmen, wenn der Server Schreibzugriffe zulässt und der Benutzer die erforderliche Berechtigung hat |
 | **Metamodell** | Das datengesteuerte Modell, das die Struktur der Plattform definiert: Kartentypen, Felder, Beziehungen und Rollen |
 | **Meilenstein** | Ein bedeutendes Ereignis oder Abschlusspunkt im Projektzeitplan, dargestellt als Rautenindikator im Gantt-Diagramm |
 | **Benachrichtigung** | Ein In-App- oder E-Mail-Hinweis, ausgelöst durch Systemereignisse (Aufgabe zugewiesen, Karte aktualisiert, Kommentar hinzugefügt usw.) |

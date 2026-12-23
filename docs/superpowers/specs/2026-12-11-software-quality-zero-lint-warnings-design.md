@@ -315,6 +315,14 @@ enforces until E35; that is accepted: they are corrected once, at the end.
 - How each by-hand finding is fixed, and the slicing of E33 and E34 inside the areas named above.
 - The wording of the board items when they close.
 
+## Future Playwright type checks
+
+Follow-up proposed during the MCP consent sync, outside the scope of E01–E35 and the sync.
+
+- [ ] Add a dedicated TypeScript configuration for `frontend/playwright.config.ts` and all of `frontend/e2e/`, including `*.spec.ts`, `*.pw.ts`, shared fixtures and helpers. Keep the application build separate.
+- [ ] Inventory and resolve existing diagnostics, including TS2345 at `frontend/e2e/fixtures.ts:151`. Verify all suites are included without suppressing errors.
+- [ ] Once the full check passes locally, make it a required CI check and verify that a type error in a browser test fails the job.
+
 ## Feature map coverage
 
 Most of this work changes no feature: it rewrites code in place and changes developer tooling. The

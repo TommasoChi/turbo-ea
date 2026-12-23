@@ -61,7 +61,7 @@
 | **Lag (Layer)** | En overordnet gruppering af ArchiMate-elementer: Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. ArchiMate-paletten er organiseret efter lag, og hvert lag har sin egen farve i editoren |
 | **Livscyklus** | De fem faser, en komponent gennemgår: Planlægning, Indfasning, Aktiv, Udfasning, End of Life |
 | **LLM** | Large Language Model — en AI-model, der genererer tekst (f.eks. Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — en åben standard, der lader AI-værktøjer (Claude, Copilot, Cursor) forbinde til eksterne datakilder. Turbo EA's indbyggede MCP-server giver skrivebeskyttet adgang til EA-data med RBAC pr. bruger |
+| **MCP** | Model Context Protocol — en åben standard, der lader AI-værktøjer (Claude, Copilot, Cursor) forbinde til eksterne datakilder. I Turbo EA kan værktøjerne læse de data, som brugeren har adgang til. De kan kun foretage ændringer, hvis serveren tillader skrivning, og brugeren har den nødvendige tilladelse |
 | **Metamodel** | Den datadrevne model, der definerer platformens struktur: korttyper, felter, relationer og roller |
 | **Milepæl** | En vigtig begivenhed eller fuldførelsespunkt i en projekttidslinje, vist som en diamantindikator i Gantt-diagrammet |
 | **Notifikation** | En in-app- eller e-mail-besked udløst af systembegivenheder (opgave tildelt, kort opdateret, kommentar tilføjet osv.) |

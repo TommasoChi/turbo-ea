@@ -613,7 +613,10 @@ class TestApprovalActions:
         ):
             await server.transition_card_lifecycle(card_id="c1", target="approve", dry_run=dry_run)
         assert raised.value is error
-        assert len(calls["post"]) == 2
+        assert [path for path, _ in calls["post"]] == [
+            "/mutation-batches?row_count=1",
+            "/mutation-batches/B-001/commit",
+        ]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("target", ["reject", "reset"])

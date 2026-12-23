@@ -63,6 +63,31 @@ usage() { sed -n '3,/^set -euo/{/^set -euo/!p}' "$0" | sed 's/^# \{0,1\}//'; exi
 MODE="$1"
 shift
 
+profile=()
+needs_consent() {
+    local docs=true filtered=false selected=false prefix
+    local -a prefixes
+    while (( $# )); do
+        case "$1" in
+            --marketing) docs=false ;;
+            --docs | --all) docs=true ;;
+            --email | --password | --locale) shift ;;
+            --only)
+                shift
+                filtered=true
+                IFS=, read -ra prefixes <<< "${1:-}"
+                for prefix in "${prefixes[@]}"; do
+                    prefix=${prefix#"${prefix%%[![:space:]]*}"}
+                    prefix=${prefix%"${prefix##*[![:space:]]}"}
+                    if [[ -n $prefix && 95d_mcp_consent == "$prefix"* ]]; then selected=true; fi
+                done
+                ;;
+        esac
+        shift
+    done
+    [[ $docs == true && ($filtered == false || $selected == true) ]]
+}
+
 # capture logs in and writes preferences: it runs against its own stack only, never a chosen URL.
 if [ "$MODE" = "capture" ]; then
     if [ -n "${BASE_URL:-}" ] || [ -n "${TURBOEA_DOCS_FIXTURE_ORIGIN:-}" ]; then
@@ -83,6 +108,7 @@ if [ "$MODE" = "capture" ]; then
         cd "$REPO/scripts/screenshots"
         exec node --import tsx capture.ts "$@"
     fi
+    if needs_consent "$@"; then profile=(-f "$HOST_REPO/scripts/e2e/docker-compose.consent.yml" --profile mcp); fi
 fi
 
 command -v docker >/dev/null || { echo "docker not found"; exit 1; }
@@ -102,7 +128,7 @@ stack() (
         ALLOWED_ORIGINS="$DOCS_ORIGIN" TURBO_EA_PUBLIC_URL="$DOCS_ORIGIN" \
         MCP_PUBLIC_URL="$DOCS_ORIGIN/mcp" \
         docker compose -p "$PROJECT" --env-file "$HOST_REPO/scripts/docs/docs.env" \
-        -f "$HOST_REPO/docker-compose.yml" -f "$HOST_REPO/scripts/docs/docker-compose.docs.yml" "$@"
+        -f "$HOST_REPO/docker-compose.yml" -f "$HOST_REPO/scripts/docs/docker-compose.docs.yml" "${profile[@]}" "$@"
 )
 
 run_check() {

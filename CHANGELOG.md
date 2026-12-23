@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.252.1] - 2026-12-23
+
+### Security
+
+- When you connect an AI tool through MCP and SSO, Turbo EA now shows the destination and current access mode and asks for your approval before sign-in. Complete the request in the same browser within ten minutes.
+
 ## [2.252.0] - 2026-12-22
 
 ### Added
