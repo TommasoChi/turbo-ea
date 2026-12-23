@@ -123,3 +123,12 @@ def test_the_reminder_template_chases_week_old_requests():
         7,
         3,
     )
+
+
+def test_a_template_rule_holds_and_reconciles_unless_told_otherwise():
+    # Called directly: TEMPLATES is built once, at import.
+    default = templates._rule("Application", {"kind": "card.updated"}, [], [])
+    assert default["options"] == {"once_per_subject": True, "reconcile": True}
+    off = {"once_per_subject": False, "reconcile": False}
+    told = templates._rule("Application", {"kind": "card.updated"}, [], [], off)
+    assert told["options"] == off

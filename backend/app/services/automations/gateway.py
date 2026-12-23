@@ -946,7 +946,7 @@ async def open_requests(db: AsyncSession, response_ids: Sequence[str]) -> set[st
     """The requests among ``response_ids`` still waiting for an answer on an active survey."""
     ids = await db.scalars(
         select(SurveyResponse.id)
-        .join(Survey, Survey.id == SurveyResponse.survey_id)
+        .join(Survey, Survey.id == SurveyResponse.survey_id)  # pragma: no mutate, one FK so same ON
         .where(
             SurveyResponse.id.in_([uuid.UUID(i) for i in response_ids]),
             SurveyResponse.status == "pending",

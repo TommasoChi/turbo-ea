@@ -425,6 +425,35 @@ class TestMigrateAndSeed:
         out = capsys.readouterr().out
         assert "[seed_collab] Skipped: unknown\n" in out
 
+    async def test_the_survey_rule_seeder_gets_a_session_and_a_bare_skip_says_unknown(
+        self, boot, capsys
+    ):
+        _engine(boot.mp, has_alembic=True, version="head123")
+        boot.mp.setattr(main.settings, "SEED_DEMO", True)
+        for target in (
+            "app.services.seed_demo.seed_demo_data",
+            "app.services.seed_demo_bpm.seed_bpm_demo_data",
+            "app.services.seed_demo_ppm.seed_ppm_demo_data",
+            "app.services.seed_demo_extras.seed_extras_demo_data",
+            "app.services.seed_demo_security.seed_security_demo_data",
+            "app.services.seed_demo_logos.seed_logo_demo_data",
+            "app.services.seed_demo_workspace.seed_workspace_demo_data",
+            "app.services.seed_demo_collab.seed_collab_demo_data",
+            "app.services.seed_demo_licensing.seed_licensing_demo_data",
+            "app.services.seed_demo_automations.seed_demo_automations",
+        ):
+            boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
+        boot.mp.setattr(
+            "app.services.seed_demo_automations.seed_demo_automation_templates",
+            AsyncMock(return_value={"skipped": True}),
+        )
+        surveys = AsyncMock(return_value={"skipped": True, "reason": "done"})
+        boot.mp.setattr("app.services.seed_demo_automations.seed_demo_automation_surveys", surveys)
+        boot.session.rows = [None, "an-admin-id"]
+        await main._migrate_and_seed(None)
+        assert surveys.await_args.args == (boot.session,)
+        assert "[seed_automations] Skipped: unknown\n" in capsys.readouterr().out
+
 
 # ── lifespan ──────────────────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
@@ -133,6 +134,77 @@ def test_compose_renders_the_date_on_one_line():
 def test_an_empty_name_falls_back_to_the_rules_name_and_is_cut_at_200():
     out = survey_batch.compose({"name": "Rule" * 100}, {"name_template": "{{card.name}}"}, TODAY)
     assert out["name"] == ("Rule" * 100)[:200]
+
+
+def test_compose_renders_the_description_and_invents_no_name():
+    out = survey_batch.compose({}, {"description_template": "On {{today}}"}, TODAY)
+    assert out == {"name": "", "message": "", "description": "On 2026-12-22"}
+
+
+# ── flush and record ─────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("once", "dry_run", "settles"),
+    [(True, False, True), (True, True, False), (False, False, False)],
+    ids=["once", "test-run", "repeating"],
+)
+async def test_flush_asks_the_gateway_for_the_rules_survey(monkeypatch, once, dry_run, settles):
+    calls: list[dict] = []
+
+    async def fake(**kwargs):
+        calls.append(kwargs)
+        return gateway.SurveySent(None, 1, 0, 0)
+
+    monkeypatch.setattr(gateway, "send_survey", fake)
+    rule = {"id": "r1", "name": "R", "definition": {"subject_type": "Application"}}
+    action = {**SEND, "name_template": "{{today}}"}
+    await survey_batch.flush(rule, action, ["c1"], once=once, dry_run=dry_run, today=TODAY)
+    (kwargs,) = calls
+    assert (kwargs.pop("settle") is not None) is settles
+    assert kwargs == {
+        "name": "2026-12-22",
+        "message": "",
+        "description": "",
+        "card_type": "Application",
+        "card_ids": ["c1"],
+        "roles": ["owner"],
+        "fields": SEND["fields"],
+        "dry_run": dry_run,
+    }
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "logged"),
+    [
+        (gateway.Refused("role_unknown", "gone"), "role_unknown", []),
+        (RuntimeError("boom"), "unexpected_error", ["Rule r1 could not send its survey"]),
+    ],
+    ids=["refused", "unexpected"],
+)
+async def test_flush_turns_a_failure_into_a_failed_delivery(
+    monkeypatch, caplog, error, code, logged
+):
+    async def fake(**kwargs):
+        raise error
+
+    monkeypatch.setattr(gateway, "send_survey", fake)
+    rule = {"id": "r1", "name": "R", "subject_type": "Application"}
+    with caplog.at_level(logging.ERROR, logger="app.services.automations"):
+        out = await survey_batch.flush(rule, SEND, [], once=True, dry_run=False, today=TODAY)
+    assert out == (survey_batch.Delivery("survey", "failed", code), None)
+    assert [r.getMessage() for r in caplog.records] == logged
+
+
+async def test_a_delivery_row_that_cannot_be_written_is_logged(monkeypatch, caplog):
+    def no_session():
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(survey_batch, "async_session", no_session)
+    delivery = survey_batch.Delivery("survey", "done", "survey_sent")
+    with caplog.at_level(logging.ERROR, logger="app.services.automations"):
+        await survey_batch.record("r1", "e1", delivery)
+    assert [r.getMessage() for r in caplog.records] == ["No delivery row for rule r1"]
 
 
 # ── gateway ──────────────────────────────────────────────────────────────

@@ -16,7 +16,7 @@ from app.models.relation import Relation
 from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
-from app.services.automations import actions, gateway, notices, subjects
+from app.services.automations import actions, gateway, model, notices, subjects
 from app.services.automations import settings as automation_settings
 from tests.conftest import create_card, create_relation
 from tests.services.automations.conftest import COST_FIELD
@@ -914,3 +914,66 @@ async def test_send_survey_outside_a_scan_is_not_available(db, world):
     card = await create_card(db)
     error = await _refusal(SEND_SURVEY, await _ctx(card))
     assert (error.code, error.params) == ("action_not_available", {"kind": "send_survey"})
+
+
+async def _survey_notify_ctx(db, **card):
+    """A run of a rule about surveys: its subject is a survey, not a card."""
+    ctx = await _ctx(await create_card(db))
+    ctx.subject.card = {"id": "survey-1", "type": model.SURVEY_SUBJECT, **card}
+    ctx.collector = notices.Collector()
+    return ctx
+
+
+NOTICE_TEXTS: dict[str, str] = {
+    "message_template": "Body",
+    "summary_title_template": "{{count}} waiting",
+}
+
+
+async def test_the_survey_context_names_the_survey_the_rule_and_the_day(db, world):
+    ctx = await _survey_notify_ctx(db, name="Q1", pending=2)
+    assert ctx.survey_context() == {
+        "survey": {"name": "Q1", "pending": 2},
+        "rule": {"name": "Rule"},
+        "today": ctx.subject.today,
+    }
+
+
+async def test_notify_about_a_survey_collects_exactly_what_it_says(db, world):
+    ctx = await _survey_notify_ctx(db, name="Q1")
+    action = _notify(_user(world.user.id), title_template="Late", **NOTICE_TEXTS)
+    await actions.execute(action, ctx)
+    assert ctx.collector._surveys == [
+        notices.SurveyNotice(
+            str(world.user.id), "survey-1", "Q1", "Late", "Body", "{{count}} waiting"
+        )
+    ]
+
+
+@pytest.mark.parametrize(("name", "stored_name"), [("Billing", "Billing"), ("", "")])
+async def test_notify_about_a_card_collects_exactly_what_it_says(db, world, name, stored_name):
+    card = await create_card(db)
+    ctx = await _ctx(card)
+    ctx.subject.card["name"] = name
+    ctx.collector = notices.Collector()
+    action = _notify(_user(world.user.id), title_template="Late", **NOTICE_TEXTS)
+    await actions.execute(action, ctx)
+    assert ctx.collector._notices == [
+        notices.Notice(
+            str(world.user.id), str(card.id), stored_name, "Late", "Body", "{{count}} waiting"
+        )
+    ]
+
+
+async def test_remind_survey_only_counts_the_survey_during_a_scan(db, world):
+    ctx = await _ctx(await create_card(db))
+    ctx.collector = notices.Collector()
+    result = await actions.execute({"kind": "remind_survey"}, ctx)
+    assert result == actions.ActionResult("remind_survey", "survey_reminder_added")
+    assert ctx.counters == {"reminder_surveys": 1}
+
+
+async def test_remind_survey_outside_a_scan_is_not_available(db, world):
+    card = await create_card(db)
+    error = await _refusal({"kind": "remind_survey"}, await _ctx(card))
+    assert (error.code, error.params) == ("action_not_available", {"kind": "remind_survey"})

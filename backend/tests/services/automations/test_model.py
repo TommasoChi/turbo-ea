@@ -1617,3 +1617,137 @@ class TestRuleAboutSurveys:
 
     def test_the_log_knows_the_survey_fields(self):
         assert set(model.SURVEY_FIELDS) <= model.audit_codes()
+
+
+def _problems(rule_: dict, meta: model.Metamodel = MM) -> list[tuple[str, str, dict]]:
+    return [(p.code, p.path, p.params) for p in model.validate_rule(rule_, meta, **AV)]
+
+
+def _survey_rule(*actions: dict) -> dict:
+    return rule(trigger={"kind": "schedule", "cron": "0 3 * * *"}, actions=list(actions))
+
+
+def _fields_problems(fields: object, meta: model.Metamodel = MM) -> list[tuple[str, str, dict]]:
+    return _problems(_survey_rule({**SEND, "fields": fields}), meta)
+
+
+class TestProblemParams:
+    """The client builds its sentence from ``params``: assert them, not the code alone."""
+
+    def test_a_text_parameter(self):
+        assert _problems(_survey_rule({**SEND, "message_template": 7})) == [
+            (
+                "action_value_invalid",
+                "actions[0].message_template",
+                {"field": "message_template"},
+            )
+        ]
+        assert _problems(_survey_rule({**SEND, "message_template": "{{card.name}}"})) == [
+            (
+                "placeholder_unknown",
+                "actions[0].message_template",
+                {"placeholder": "card.name"},
+            )
+        ]
+
+    def test_survey_recipients_must_be_a_list(self):
+        assert _problems(about_surveys(tell(recipients="x"))) == [
+            ("person_ref_invalid", "actions[0].recipients", {"allowed": ["user"]})
+        ]
+
+    def test_survey_recipients_limit(self):
+        (who,) = tell()["recipients"]
+        assert model.MAX_RECIPIENTS == 20
+        assert _problems(about_surveys(tell(recipients=[who] * 20))) == []
+        assert _problems(about_surveys(tell(recipients=[who] * 21))) == [
+            ("too_many_recipients", "actions[0].recipients", {"max": 20})
+        ]
+
+    def test_roles(self):
+        assert _problems(_survey_rule({**SEND, "roles": "owner"})) == [
+            ("action_value_invalid", "actions[0].roles", {"field": "roles"})
+        ]
+        # every unknown role is reported, not only the last
+        assert [p[1] for p in _problems(_survey_rule({**SEND, "roles": ["a", "b"]}))] == [
+            "actions[0].roles[0]",
+            "actions[0].roles[1]",
+        ]
+
+    def test_fields_that_are_no_list(self):
+        assert _fields_problems("notes") == [
+            ("action_value_invalid", "actions[0].fields", {"field": "fields"})
+        ]
+
+    @pytest.mark.parametrize("key", [5, "", None], ids=repr)
+    def test_a_field_row_without_a_text_key(self, key):
+        assert _fields_problems([{"key": key, "action": "confirm"}]) == [
+            ("action_value_invalid", "actions[0].fields[0]", {"field": "fields"})
+        ]
+
+    def test_a_refused_field_row(self):
+        row = {"key": "notes", "action": "confirm"}
+        assert _fields_problems([row, row]) == [
+            ("survey_field_repeated", "actions[0].fields[1]", {"field": "notes"})
+        ]
+        assert _fields_problems([{**row, "key": "costTotalAnnual"}]) == [
+            ("survey_field_is_cost", "actions[0].fields[0]", {"field": "costTotalAnnual"})
+        ]
+        assert _fields_problems([{**row, "key": "nope"}]) == [
+            (
+                "action_field_unknown",
+                "actions[0].fields[0]",
+                {"field": "nope", "subject_type": "Application"},
+            )
+        ]
+
+    def test_a_type_that_lists_no_fields_and_no_costs(self):
+        bare = model.Metamodel(
+            card_types={"Application": {}},
+            relation_types={},
+            stakeholder_roles={"Application": ["owner"]},
+            tags={},
+        )
+        rule_ = _survey_rule({**SEND, "fields": [{"key": "notes", "action": "maintain"}]})
+        rule_["conditions"] = {"mode": "all", "members": []}
+        assert [(p[0], p[1]) for p in _problems(rule_, bare)] == [
+            ("action_field_unknown", "actions[0].fields[0]")
+        ]
+
+    def test_exactly_the_field_limit_is_accepted(self):
+        keys = [f"f{i}" for i in range(model.MAX_SURVEY_FIELDS)]
+        wide = model.Metamodel(
+            card_types={"Application": {"fields": dict.fromkeys(keys, "text")}},
+            relation_types={},
+            stakeholder_roles={"Application": ["owner"]},
+            tags={},
+        )
+        rule_ = _survey_rule({**SEND, "fields": [{"key": k, "action": "maintain"} for k in keys]})
+        rule_["conditions"] = {"mode": "all", "members": []}
+        assert _problems(rule_, wide) == []
+
+    def test_an_action_that_does_not_fit_the_subject(self):
+        assert _problems(rule(actions=[REMIND])) == [
+            ("action_not_for_subject", "actions[0].kind", {"kind": "remind_survey"})
+        ]
+
+    def test_a_survey_after_another_action_still_needs_a_schedule(self):
+        assert check(rule(actions=[{"kind": "stop"}, SEND])) == [
+            ("action_needs_schedule", "actions[1].kind")
+        ]
+
+    def test_survey_field_types_and_options(self):
+        fields = model.vocabulary(MM, "__surveys__", can_grant_roles=True)["fields"]
+        assert {f["key"]: f["type"] for f in fields} == model.SURVEY_FIELDS
+        assert [f["key"] for f in fields if "options" in f] == ["target_type"]
+
+
+def test_a_survey_field_of_a_card_type_that_is_gone_is_an_unknown_field():
+    """The rule check refuses an unknown type first; this row check must still answer, not crash."""
+    row = {"key": "anything", "action": "maintain"}
+    assert model._check_survey_field(row, set(), "Gone", MM, "actions[0].fields[0]") == [
+        model.Problem(
+            "action_field_unknown",
+            "actions[0].fields[0]",
+            {"field": "anything", "subject_type": "Gone"},
+        )
+    ]
