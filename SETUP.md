@@ -346,8 +346,6 @@ Pop-Location
 
 A plain `--upgrade` keeps every dependency that already satisfies its requirement, so it changes nothing.
 
-The existing reference venv uses Python 3.12.10 and Ruff 0.17.8.
-
 ### Run the local development stack
 
 Use the [local source build](README.md#development-from-source) to try a change in the browser.
