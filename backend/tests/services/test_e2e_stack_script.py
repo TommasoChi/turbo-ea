@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 _REPO = Path(__file__).resolve().parents[3]
 _SCRIPT = _REPO / "scripts" / "e2e" / "docker-e2e.sh"
@@ -239,13 +240,42 @@ def _curl_calls(tmp_path: Path) -> list[str]:
     return log.read_text("utf-8").splitlines() if log.exists() else []
 
 
-def test_test_discovers_running_stack_ports_and_uses_its_network(tmp_path: Path):
+def test_mailpit_is_private_to_the_stack_and_pinned_to_the_same_image_in_ci():
+    compose = yaml.safe_load(_SCRIPT.with_name("docker-compose.e2e.yml").read_text("utf-8"))
+    mail = compose["services"]["mailpit"]
+    assert re.fullmatch(r"axllent/mailpit(?::[\w.-]+)?@sha256:[0-9a-f]{64}", mail["image"])
+    assert not {"ports", "volumes", "container_name", "network_mode", "networks"} & mail.keys()
+    assert "networks" not in compose
+
+    smtp = compose["services"]["backend"]["environment"]
+    assert smtp["SMTP_HOST"] == "mailpit"
+    assert smtp["SMTP_PORT"] == "1025"
+    assert smtp["SMTP_TLS"] == "false"
+    assert smtp["SMTP_FROM"] == "noreply@example.com"
+    assert smtp["SMTP_USER"] == smtp["SMTP_PASSWORD"] == ""
+
+    jobs = yaml.safe_load((_REPO / ".github/workflows/ci.yml").read_text("utf-8"))["jobs"]
+    assert [name for name, job in jobs.items() if "mailpit" in job.get("services", {})] == [
+        "frontend-e2e"
+    ]
+    ci = jobs["frontend-e2e"]
+    assert ci["services"]["mailpit"]["image"] == mail["image"]
+    server = next(step for step in ci["steps"] if "uvicorn app.main:app" in step.get("run", ""))
+    assert server["env"]["SMTP_HOST"] == "127.0.0.1"
+    for key in ("SMTP_PORT", "SMTP_TLS", "SMTP_FROM"):
+        assert server["env"][key] == smtp[key]
+
+
+@pytest.mark.parametrize("specs", [(), ("e2e/example.spec.ts",)])
+def test_test_discovers_running_stack_ports_and_uses_its_network(
+    tmp_path: Path, specs: tuple[str, ...]
+):
     project = _info(tmp_path, "plain-1")[0]
     result = _run(
         tmp_path,
         "plain-1",
         "test",
-        "e2e/example.spec.ts",
+        *specs,
         docker_exit=0,
         STUB_UP="1",
         STUB_BIND_HTTP="127.0.0.1:19498",
@@ -254,6 +284,12 @@ def test_test_discovers_running_stack_ports_and_uses_its_network(tmp_path: Path)
     assert result.returncode == 0, result.stdout + result.stderr
     runs = [call for call in _calls(tmp_path) if call.startswith("run ")]
     assert len(runs) == 1
+    args = _calls(tmp_path)[-1].split()
+    if specs:
+        assert args[-1] == specs[0]
+        assert "e2e/password-mailpit.spec.ts" not in args
+    else:
+        assert "e2e/password-mailpit.spec.ts" in args
     assert f"--network {project}_default" in runs[0]
     assert f"E2E_PROJECT={project}" in runs[0]
     assert f"E2E_BASE_URL=http://{project}:8080" in runs[0]

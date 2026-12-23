@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_optional_user
 from app.config import settings
+from app.core.password_links import generate_setup_token, setup_token_is_current, token_digest
 from app.core.rate_limit import limiter
 from app.core.security import (
     create_access_token,
@@ -26,6 +27,7 @@ from app.models.user import User
 from app.schemas.auth import (
     ImpersonateRequest,
     LoginRequest,
+    PasswordLinkRequest,
     RegisterRequest,
     TokenResponse,
     UserResponse,
@@ -1238,11 +1240,23 @@ class SetPasswordRequest(BaseModel):
     password: str
 
 
-@router.get("/validate-setup-token")
-async def validate_setup_token(token: str, db: AsyncSession = Depends(get_db)):
-    """Check if a password-setup token is valid. Returns the user's email."""
-    result = await db.execute(select(User).where(User.password_setup_token == token))
-    user = result.scalar_one_or_none()
+async def _setup_account(db: AsyncSession, token: str, *, redeem: bool = False) -> User | None:
+    if not setup_token_is_current(token):
+        return None
+    stmt = select(User).where(User.password_setup_token == token_digest(token))
+    if redeem:
+        # A concurrent redemption waits for the winner, then no longer matches the digest.
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    user = (await db.execute(stmt)).scalar_one_or_none()
+    if not user or _session_block(user) or not setup_token_is_current(token):
+        return None
+    return user
+
+
+@router.post("/validate-setup-token")
+async def validate_setup_token(body: PasswordLinkRequest, db: AsyncSession = Depends(get_db)):
+    """Check a password setup link without consuming it."""
+    user = await _setup_account(db, body.token)
     if not user:
         raise HTTPException(404, "Invalid or expired setup token")
     return {"email": user.email, "display_name": user.display_name}
@@ -1268,8 +1282,7 @@ async def set_password(
             "and at least one digit.",
         ) from exc
 
-    result = await db.execute(select(User).where(User.password_setup_token == body.token))
-    user = result.scalar_one_or_none()
+    user = await _setup_account(db, body.token, redeem=True)
     if not user:
         await _fail(
             db,
@@ -1281,6 +1294,8 @@ async def set_password(
 
     user.password_hash = hash_password(body.password)
     user.password_setup_token = None
+    user.password_reset_token = None
+    user.password_reset_expires_at = None
     if user.auth_provider != "sso":
         user.auth_provider = "local"
     # The user has now accepted the invite (set-password effectively logs them
@@ -1314,11 +1329,6 @@ async def logout(
         await db.commit()
     _clear_auth_cookie(response, secure=_is_secure_request(request))
     return {"ok": True}
-
-
-def generate_setup_token() -> str:
-    """Generate a cryptographically secure setup token."""
-    return secrets.token_urlsafe(48)
 
 
 # ---------------------------------------------------------------------------
@@ -1393,7 +1403,7 @@ def _build_setup_email_body(display_name: str, app_title: str, setup_url: str) -
     Used when «Forgot password» is triggered for a local account that was
     created without a password (it has a setup token but no hash). Mirrors
     the reset email's styling but frames the action as first-time setup and
-    omits the one-hour-expiry wording — setup tokens don't expire.
+    states the 24-hour lifetime of a setup link.
     """
     import html as _html
 
@@ -1419,7 +1429,7 @@ def _build_setup_email_body(display_name: str, app_title: str, setup_url: str) -
         f'<div style="{body_s}">'
         f'<p style="color:#333">{intro}</p>'
         f'<p style="color:#555">Your {safe_app} account is ready. '
-        "Click the button below to set your password and sign in.</p>"
+        "Click the button below to set your password and sign in. The link expires in 24 hours.</p>"
         f"{btn}"
         '<p style="color:#777;font-size:12px;margin-top:24px">'
         "If you didn't expect this email, you can safely ignore it.</p>"
@@ -1428,22 +1438,11 @@ def _build_setup_email_body(display_name: str, app_title: str, setup_url: str) -
     body_text = (
         f"{plain_intro}\n\n"
         f"Your {app_title} account is ready.\n"
-        f"Open the link below to set your password and sign in:\n\n"
+        f"Open the link below to set your password and sign in (valid for 24 hours):\n\n"
         f"{setup_url}\n\n"
         "If you didn't expect this email, you can safely ignore it."
     )
     return body_html, body_text
-
-
-def _resolve_app_base_url() -> str | None:
-    """The admin-configured `app_base_url` (general / email settings push it onto
-    `app_config._app_base_url`), or None.
-
-    Never derived from the request: the Host header is attacker-chosen, so a link built from it
-    would hand a reset token to whoever sent the request.
-    """
-    explicit = settings._app_base_url
-    return explicit.rstrip("/") if explicit else None
 
 
 @router.post("/forgot-password")
@@ -1460,10 +1459,7 @@ async def forgot_password(
     SMTP is configured, and its shape depends on the account's state:
 
     - The account already has a password → a one-hour **reset** link.
-    - The account has no password but a setup token (created without a
-      password, e.g. via a stakeholder invite left un-emailed) → a **set-password**
-      link so the user can self-serve on first login. A missing setup token is
-      minted here so the account is never permanently locked out.
+    - The local account has no password → a new 24-hour **set-password** link.
 
     SSO-only accounts (no password, marked `auth_provider="sso"`) get nothing.
     """
@@ -1471,11 +1467,16 @@ async def forgot_password(
     user: User | None = None
     if raw_email:
         # A missing email is treated like an unknown one — anti-enumeration.
-        result = await db.execute(select(User).where(User.email == raw_email))
+        result = await db.execute(
+            select(User)
+            .where(User.email == raw_email)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         user = result.scalar_one_or_none()
 
     email_sent = False
-    base_url = _resolve_app_base_url()
+    base_url = email_service.resolve_app_base_url()
     if user is not None and user.is_active and email_service._is_configured() and not base_url:
         logger.warning(
             "Password email not sent: set the application base URL in the email settings"
@@ -1487,21 +1488,22 @@ async def forgot_password(
         if user.password_hash is not None:
             # Existing local password → reset flow.
             token = secrets.token_urlsafe(32)
-            user.password_reset_token = token
+            user.password_setup_token = None
+            user.password_reset_token = token_digest(token)
             user.password_reset_expires_at = datetime.now(UTC) + PASSWORD_RESET_TTL
             await db.commit()
 
-            reset_url = f"{base_url}/auth/reset-password?token={token}"
+            reset_url = f"{base_url}/auth/reset-password#token={token}"
             body_html, body_text = _build_reset_email_body(user.display_name, app_title, reset_url)
             message = (f"[{app_title}] Reset your password", body_html, body_text)
         elif user.auth_provider != "sso":
-            # Password-less local account → deliver a set-password link. Mint a
-            # setup token if the row somehow lacks one so the user is never stuck.
-            if not user.password_setup_token:
-                user.password_setup_token = generate_setup_token()
-                await db.commit()
+            token = generate_setup_token()
+            user.password_setup_token = token_digest(token)
+            user.password_reset_token = None
+            user.password_reset_expires_at = None
+            await db.commit()
 
-            setup_url = f"{base_url}/auth/set-password?token={user.password_setup_token}"
+            setup_url = f"{base_url}/auth/set-password#token={token}"
             body_html, body_text = _build_setup_email_body(user.display_name, app_title, setup_url)
             message = (f"[{app_title}] Set your password", body_html, body_text)
         # else: SSO-only account — nothing to reset. Stay silent (anti-enumeration).
@@ -1514,7 +1516,7 @@ async def forgot_password(
             except Exception:
                 # Email delivery failure must not leak via response status —
                 # the user still receives the generic success screen.
-                logger.exception("Failed to send password email to %s", user.email)
+                logger.error("Failed to send password email")
 
     # Recorded once the outcome is known, always as a success, on every path.
     # Anti-enumeration is a property of the *response*, which stays identical;
@@ -1531,16 +1533,18 @@ async def forgot_password(
     return {"ok": True}
 
 
-@router.get("/validate-reset-token")
-async def validate_reset_token(token: str, db: AsyncSession = Depends(get_db)):
+@router.post("/validate-reset-token")
+async def validate_reset_token(body: PasswordLinkRequest, db: AsyncSession = Depends(get_db)):
     """Check whether a password-reset token is valid and unexpired."""
-    if not token:
+    if not body.token:
         raise HTTPException(404, "Invalid or expired reset token")
-    result = await db.execute(select(User).where(User.password_reset_token == token))
+    result = await db.execute(
+        select(User).where(User.password_reset_token == token_digest(body.token))
+    )
     user = result.scalar_one_or_none()
     if not user or not user.password_reset_expires_at:
         raise HTTPException(404, "Invalid or expired reset token")
-    if user.password_reset_expires_at < datetime.now(UTC):
+    if user.password_reset_expires_at <= datetime.now(UTC):
         raise HTTPException(404, "Invalid or expired reset token")
     return {"email": user.email}
 
@@ -1574,7 +1578,12 @@ async def reset_password(
             details={"reason": "invalid_token"},
         )
 
-    result = await db.execute(select(User).where(User.password_reset_token == body.token))
+    result = await db.execute(
+        select(User)
+        .where(User.password_reset_token == token_digest(body.token))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     user = result.scalar_one_or_none()
     if not user or not user.password_reset_expires_at:
         await _fail(
@@ -1584,7 +1593,7 @@ async def reset_password(
             action="auth.password.reset",
             details={"reason": "invalid_token"},
         )
-    if user.password_reset_expires_at < datetime.now(UTC):
+    if user.password_reset_expires_at <= datetime.now(UTC):
         # An expired link still names its account, so the row can say whose.
         await _fail(
             db,
@@ -1596,6 +1605,7 @@ async def reset_password(
         )
 
     user.password_hash = hash_password(body.password)
+    user.password_setup_token = None
     user.password_reset_token = None
     user.password_reset_expires_at = None
     # A successful reset clears any account lockout — the user proved

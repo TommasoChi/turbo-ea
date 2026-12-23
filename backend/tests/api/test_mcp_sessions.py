@@ -520,7 +520,9 @@ async def test_the_event_stream_refuses_a_token_of_an_ended_connection(
     sessions.revoke(stored, sessions.REASON_BY_USER)
     await db.flush()
 
-    resp = await client.get(f"/api/v1/events/stream?token={body['access_token']}")
+    resp = await client.get(
+        "/api/v1/events/stream", headers={"Authorization": f"Bearer {body['access_token']}"}
+    )
 
     assert resp.status_code == 401
     assert resp.json()["detail"] == "MCP connection ended"

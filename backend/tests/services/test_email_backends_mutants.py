@@ -607,7 +607,6 @@ class TestApplyToRuntime:
                 "smtp_user": "",
                 "smtp_password": "",
                 "smtp_from": "",
-                "app_base_url": "",
             }
         )
         s = cfg_sentinel
@@ -619,6 +618,11 @@ class TestApplyToRuntime:
         assert s.SMTP_FROM == "SENTINEL-SMTP_FROM"
         assert s._app_base_url == "SENTINEL-_app_base_url"
         assert s.SMTP_TLS is None  # absent key -> not touched
+
+    @pytest.mark.parametrize("value", ["", "  "])
+    def test_clearing_app_base_url_discards_previous_address(self, cfg_sentinel, value):
+        runtime.apply_email_settings_to_runtime({"app_base_url": value})
+        assert cfg_sentinel._app_base_url == ""
 
     def test_empty_settings_change_nothing(self, cfg_sentinel):
         runtime.apply_email_settings_to_runtime({})

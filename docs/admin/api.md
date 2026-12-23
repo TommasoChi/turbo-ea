@@ -52,11 +52,13 @@ window.addEventListener('DOMContentLoaded', function () {
 
 ## Authentication
 
-All endpoints except `/auth/*`, the health check, and public web portals require a JSON Web Token sent in the `Authorization` header:
+Check the OpenAPI reference for each operation's authentication requirements. The web app uses an HttpOnly session cookie. For operations that accept a Bearer token, API clients send the JWT in the `Authorization` header:
 
 ```
 Authorization: Bearer <access_token>
 ```
+
+Password setup and reset links carry a single-use token in the URL fragment (`#token=...`). The web app removes the fragment from the address bar and keeps the token in memory. To validate a link, send `{"token":"<token>"}` in the JSON body of `POST /api/v1/auth/validate-setup-token` or `POST /api/v1/auth/validate-reset-token`. Validation does not consume the token. Setting the password does.
 
 ### Obtaining a token
 
@@ -80,7 +82,7 @@ The response contains an `access_token`:
 Tokens are valid for 24 hours by default (`ACCESS_TOKEN_EXPIRE_MINUTES`). Use `POST /api/v1/auth/refresh` to extend a session without re-entering credentials.
 
 !!! tip "SSO users"
-    If your organisation uses Single Sign-On, you cannot log in with email/password. Either ask an administrator to create a service account with a local password for automation, or capture the JWT from the browser's session storage after a normal SSO login (development use only).
+    If your organisation requires Single Sign-On, use the browser session for the web app. For automation, ask your administrator for an approved integration account with only the permissions it needs.
 
 ### Using the token
 
@@ -143,6 +145,8 @@ Resource-specific filters are documented per endpoint in the live reference abov
 ## Real-Time Events (Server-Sent Events)
 
 `GET /api/v1/events/stream` is a long-lived SSE connection that pushes events as they happen (card created, updated, approved, etc.). Any HTTP client that supports SSE can subscribe — useful for building real-time dashboards or external notification bridges.
+
+The browser sends its HttpOnly session cookie automatically. External clients can send `Authorization: Bearer <access_token>` instead. If both are present, the Bearer token takes precedence. Remove the `token` query parameter from existing integrations. The stream rejects it with `400 Bad Request` even when another credential is valid. URLs can be recorded in logs.
 
 The optional `scope` query parameter chooses what the connection carries:
 

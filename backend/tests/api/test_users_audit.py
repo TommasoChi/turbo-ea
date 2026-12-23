@@ -366,6 +366,7 @@ class TestInvitations:
         async def _sent(**kwargs):
             return True
 
+        monkeypatch.setattr(email_service.settings, "_app_base_url", "https://ea.test")
         monkeypatch.setattr(email_service, "send_notification_email", _sent)
         inv_id = await self._invite(db, env)
         resp = await client.post(
@@ -384,6 +385,7 @@ class TestInvitations:
         async def _not_sent(**kwargs):
             return False
 
+        monkeypatch.setattr(email_service.settings, "_app_base_url", "https://ea.test")
         monkeypatch.setattr(email_service, "send_notification_email", _not_sent)
         inv_id = await self._invite(db, env)
         resp = await client.post(

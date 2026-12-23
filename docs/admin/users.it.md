@@ -47,6 +47,8 @@ Lo stato dei filtri, le colonne visibili, le larghezze delle colonne, la larghez
 - Viene creato anche un record di invito SSO, così se l'utente accede tramite SSO, riceve automaticamente il ruolo pre-assegnato
 - Se non viene impostata una password (un account «In attesa di configurazione»), viene generato un token monouso per l'impostazione della password. Se selezioni «Invia email di invito», viene recapitato come link per impostare la password; altrimenti l'utente imposta la propria password al primo accesso tramite l'opzione «Password dimenticata» nella pagina di accesso, che funziona anche se non ha mai avuto una password
 
+Per gli account locali, il link per impostare la password scade dopo **24 ore** e quello per reimpostarla dopo **1 ora**. Ogni link è valido una sola volta. Se richiedi un nuovo link, quello precedente non è più valido. Se la pagina si ricarica prima che tu abbia finito, riapri l’ultima email ricevuta. Se il link è scaduto, seleziona **Password dimenticata** per richiederne un altro.
+
 #### Modifica di un utente
 
 Cliccate sull'**icona di modifica** su qualsiasi riga utente per aprire la finestra Modifica utente. Potete modificare:

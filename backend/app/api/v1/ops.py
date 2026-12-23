@@ -21,9 +21,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.auth import generate_setup_token
 from app.config import APP_VERSION
 from app.core.ops_auth import verify_ops_request
+from app.core.password_links import generate_setup_token, token_digest
 from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
@@ -134,7 +134,9 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
         user.is_active = True
         user.role = "admin"
         user.password_hash = None
-        user.password_setup_token = token
+        user.password_setup_token = token_digest(token)
+        user.password_reset_token = None
+        user.password_reset_expires_at = None
         user.access_expires_at = body.expires_at
     else:
         user = User(
@@ -143,7 +145,7 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
             role="admin",
             is_active=True,
             auth_provider="local",
-            password_setup_token=token,
+            password_setup_token=token_digest(token),
             access_expires_at=body.expires_at,
         )
         db.add(user)
@@ -201,7 +203,7 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
     return {
         "user_id": str(user.id),
         "admin_email": email,
-        "setup_path": f"/auth/set-password?token={token}",
+        "setup_path": f"/auth/set-password#token={token}",
         "expires_at": body.expires_at.isoformat(),
     }
 

@@ -1108,7 +1108,7 @@
   "settings.smtp.fromAddress": "发件人地址",
   "settings.smtp.useTls": "使用 TLS",
   "settings.smtp.appBaseUrl": "应用基础 URL",
-  "settings.smtp.appBaseUrlHelper": "用于邮件通知中的链接。留空表示使用 localhost。",
+  "settings.smtp.appBaseUrlHelper": "请输入用户打开应用时使用的 URL。发送邀请邮件以及设置或重置密码的邮件时必须填写此项。",
   "settings.smtp.sendTest": "发送测试邮件",
   "settings.smtp.sending": "正在发送...",
   "settings.smtp.testSent": "测试邮件已发送至 {{email}}",

@@ -20,6 +20,7 @@ from app.core.logging_config import configure_logging
 from app.core.rate_limit import limiter
 from app.database import engine
 from app.models import Base
+from app.openapi import TurboEA
 from app.services.startup_lock import startup_lock
 
 configure_logging(environment=settings.ENVIRONMENT)
@@ -1544,14 +1545,23 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
         },
     )
     # A rejected full layout or map query may contain a now-private branch.
-    if "dashboards" in getattr(_request.scope.get("route"), "tags", ()):
+    # A missing field can make Pydantic echo the entire body, including a password or link.
+    password_form = _request.url.path.endswith(
+        (
+            "/auth/validate-setup-token",
+            "/auth/validate-reset-token",
+            "/auth/set-password",
+            "/auth/reset-password",
+        )
+    )
+    if password_form or "dashboards" in getattr(_request.scope.get("route"), "tags", ()):
         for error in errors:
             error.pop("input", None)
     return JSONResponse(status_code=422, content={"detail": errors})
 
 
 # ── H6: Conditionally disable OpenAPI docs in production ──
-app = FastAPI(
+app = TurboEA(
     title=settings.PROJECT_NAME,
     version=APP_VERSION,
     lifespan=lifespan,
@@ -1652,9 +1662,6 @@ async def capture_request_origin(request, call_next):
     raw_token = (
         raw_auth[7:] if raw_auth.startswith("Bearer ") else request.cookies.get("access_token", "")
     )
-    if request.url.path.endswith("/events/stream"):
-        # The stream (EventSource cannot set a header) reads ``?token=`` before the cookie.
-        raw_token = request.query_params.get("token") or request.cookies.get("access_token", "")
     impersonation_pair: tuple[str, str] | None = None
     if raw_token:
         payload = _decode_token_for_impersonation(raw_token)

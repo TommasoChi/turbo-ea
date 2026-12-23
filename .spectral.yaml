@@ -1,0 +1,7 @@
+extends:
+  - "@stoplight/spectral-owasp-ruleset"
+rules:
+  # Admin and regular operations share Bearer and cookie authentication.
+  # Spectral compares those schemes but cannot see server-side role permissions.
+  # backend/tests/services/test_admin_rbac_guard.py checks the permission for each admin operation.
+  "owasp:api5:2023-admin-security-unique": off

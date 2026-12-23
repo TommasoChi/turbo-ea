@@ -1250,6 +1250,14 @@ jobs:
     # The sync reached only 177 of 289 cases in the previous 25 minutes.
     timeout-minutes: 60
     services:
+      # Dedicated to this hosted runner. Keep the digest aligned with docker-compose.e2e.yml.
+      mailpit:
+        image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+        env:
+          MP_DISABLE_VERSION_CHECK: "true"
+        ports:
+          - "127.0.0.1:1025:1025"
+          - "127.0.0.1:8025:8025"
       postgres:
         image: postgres:16-alpine
         env:
@@ -1283,6 +1291,10 @@ jobs:
           POSTGRES_PASSWORD: turboea
           SEED_DEMO: "true"
           ENVIRONMENT: development
+          SMTP_HOST: "127.0.0.1"
+          SMTP_PORT: "1025"
+          SMTP_TLS: "false"
+          SMTP_FROM: noreply@example.com
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24

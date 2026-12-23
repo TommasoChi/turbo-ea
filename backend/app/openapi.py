@@ -1,0 +1,95 @@
+"""Describe the credentials read directly from Request, invisible to FastAPI's schema."""
+
+from collections.abc import Callable, Iterator
+from typing import Any, Protocol, TypeGuard
+
+from fastapi import FastAPI, routing
+from fastapi.dependencies.models import Dependant
+
+from app.api.deps import get_current_user, get_optional_user
+from app.api.v1 import diagrams, events, mcp_sessions, web_portals
+from app.core import ops_auth
+from app.services.public_access import PUBLIC_ACCESS_COOKIE
+
+
+def _key(location: str, name: str, description: str) -> dict[str, str]:
+    return {"type": "apiKey", "in": location, "name": name, "description": description}
+
+
+def _schemes() -> dict[str, dict[str, str]]:
+    return {
+        "BearerAuth": {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT",
+            "description": "Send a Bearer JWT. See RFC8725 for JWT best practices.",
+        },
+        "SessionCookie": _key("cookie", "access_token", "HTTP-only sign-in cookie."),
+        "PublishedSession": _key(
+            "cookie",
+            PUBLIC_ACCESS_COOKIE,
+            "Required for SSO-protected publications only. Bound to one portal or diagram.",
+        ),
+        "McpService": _key("header", mcp_sessions.SERVICE_HEADER, "MCP server service token."),
+        "OpsSignature": _key(
+            "header", ops_auth.SIGNATURE_HEADER, "Base64 Ed25519 request signature."
+        ),
+        "OpsTimestamp": _key("header", ops_auth.TIMESTAMP_HEADER, "Signed Unix time in seconds."),
+        "OpsNonce": _key("header", ops_auth.NONCE_HEADER, "Single-use signed request nonce."),
+    }
+
+
+def _dependencies(node: Dependant) -> Iterator[Callable[..., Any]]:
+    for child in node.dependencies:
+        if child.call is not None:
+            yield child.call
+        yield from _dependencies(child)
+
+
+def _requirements(node: Dependant) -> list[dict[str, list[str]]]:
+    # Separate objects mean OR. Credentials inside the same object are all required.
+    calls = set(_dependencies(node))
+    if get_current_user in calls or node.call is events.event_stream:
+        service: dict[str, list[str]] = (
+            {"McpService": []} if node.call is mcp_sessions.create_mcp_session else {}
+        )
+        return [{"BearerAuth": [], **service}, {"SessionCookie": [], **service}]
+    if get_optional_user in calls:
+        return [{"BearerAuth": []}, {"SessionCookie": []}, {}]
+    if node.call is mcp_sessions.refresh_mcp_session:
+        return [{"McpService": []}]
+    if ops_auth.verify_ops_request in calls:
+        return [{"OpsSignature": [], "OpsNonce": [], "OpsTimestamp": []}]
+    if diagrams.require_public_diagram in calls or web_portals.require_portal_access in calls:
+        return [{"PublishedSession": []}, {}]
+    return []
+
+
+class _SchemaRoute(Protocol):
+    include_in_schema: bool
+    dependant: Dependant
+    methods: set[str]
+    path_format: str
+
+
+def _is_api_route(route: object) -> TypeGuard[_SchemaRoute]:
+    # An included route context delegates these attributes to its effective APIRoute.
+    return isinstance(getattr(route, "original_route", route), routing.APIRoute)
+
+
+class TurboEA(FastAPI):
+    def openapi(self) -> dict[str, Any]:
+        previous = self.openapi_schema
+        schema = super().openapi()
+        if schema is previous:
+            return schema
+
+        schema.setdefault("components", {}).setdefault("securitySchemes", {}).update(_schemes())
+        # New FastAPI versions defer router inclusion. Older ones expose flat APIRoutes.
+        for route in getattr(routing, "iter_route_contexts", iter)(self.routes):
+            if not _is_api_route(route):
+                continue
+            if route.include_in_schema and (requirements := _requirements(route.dependant)):
+                for method in route.methods:
+                    schema["paths"][route.path_format][method.lower()]["security"] = requirements
+        return schema

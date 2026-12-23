@@ -18,7 +18,7 @@ import { brand } from "@/theme/tokens";
 import SetPasswordPage from "./SetPasswordPage";
 
 const TOKEN = "tok/abc+123";
-const VALIDATE = `/auth/validate-setup-token?token=${encodeURIComponent(TOKEN)}`;
+const VALIDATE = "/auth/validate-setup-token";
 
 /** The landing page; says whether the router pushed or replaced to get here. */
 function Home() {
@@ -29,14 +29,14 @@ function Home() {
 function FollowLink({ token }: { token: string }) {
   const navigate = useNavigate();
   return (
-    <button type="button" onClick={() => navigate(`/auth/set-password?token=${encodeURIComponent(token)}`)}>
+    <button type="button" onClick={() => navigate(`/auth/set-password#token=${encodeURIComponent(token)}`)}>
       follow link
     </button>
   );
 }
 
 function renderPage(
-  query = `?token=${encodeURIComponent(TOKEN)}`,
+  query = `#token=${encodeURIComponent(TOKEN)}`,
   onSetPassword = vi.fn(async (_t: string, _p: string) => {}),
   extra: ReactNode = null,
 ) {
@@ -73,7 +73,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   mockApi.reset();
-  mockApi.on("get", VALIDATE, { email: "ada@example.com", display_name: "Ada" });
+  mockApi.on("post", VALIDATE, { email: "ada@example.com", display_name: "Ada" });
 });
 
 describe("SetPasswordPage — token validation", () => {
@@ -82,28 +82,26 @@ describe("SetPasswordPage — token validation", () => {
     expect(screen.getByRole("progressbar")).toHaveStyle({ color: brand.primaryLight });
     expect(await screen.findByText("Set Your Password")).toBeInTheDocument();
     expect(screen.getByText("Welcome, Ada! Set a password for ada@example.com.")).toBeInTheDocument();
-    expect(mockApi.callsOf("get")).toEqual([{ method: "get", path: VALIDATE, body: undefined }]);
+    expect(mockApi.calls).toEqual([{ method: "post", path: VALIDATE, body: { token: TOKEN } }]);
     // Nothing has been submitted yet, so there is nothing to complain about.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("re-validates when the page is reached again with another invitation token", async () => {
     const other = "second-token";
-    const otherValidate = `/auth/validate-setup-token?token=${other}`;
-    mockApi.on("get", otherValidate, {
-      email: "bob@example.com",
-      display_name: "Bob",
-    });
     const { user } = renderPage(undefined, undefined, <FollowLink token={other} />);
     expect(await screen.findByText("Welcome, Ada! Set a password for ada@example.com.")).toBeInTheDocument();
 
+    await user.type(screen.getByLabelText(/^New Password/), "private");
+    mockApi.on("post", VALIDATE, { email: "bob@example.com", display_name: "Bob" });
     await user.click(screen.getByRole("button", { name: "follow link" }));
     expect(await screen.findByText("Welcome, Bob! Set a password for bob@example.com.")).toBeInTheDocument();
-    expect(mockApi.callsOf("get").map((c) => c.path)).toEqual([VALIDATE, otherValidate]);
+    expect(screen.getByLabelText(/^New Password/)).toHaveValue("");
+    expect(mockApi.callsOf("post", VALIDATE).map((c) => c.body)).toEqual([{ token: TOKEN }, { token: other }]);
   });
 
   it("greets by email alone when the invite carries no display name", async () => {
-    mockApi.on("get", VALIDATE, { email: "ada@example.com", display_name: "" });
+    mockApi.on("post", VALIDATE, { email: "ada@example.com", display_name: "" });
     renderPage();
     expect(await screen.findByText("Welcome! Set a password for ada@example.com.")).toBeInTheDocument();
   });
@@ -118,8 +116,14 @@ describe("SetPasswordPage — token validation", () => {
     expect(await screen.findByText("home page (REPLACE)")).toBeInTheDocument();
   });
 
+  it("ignores old query-string tokens", async () => {
+    renderPage("?token=legacy");
+    expect(await screen.findByText("Invalid Setup Link")).toBeInTheDocument();
+    expect(mockApi.calls).toHaveLength(0);
+  });
+
   it("shows the invalid-link screen when the server rejects the token", async () => {
-    mockApi.fail("get", VALIDATE, 400, "invalid token");
+    mockApi.fail("post", VALIDATE, 400, "invalid token");
     renderPage();
     expect(await screen.findByText("Invalid Setup Link")).toBeInTheDocument();
     expect(

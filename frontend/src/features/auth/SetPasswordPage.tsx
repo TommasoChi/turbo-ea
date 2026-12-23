@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router";
+import { useState } from "react";
+import { useNavigate } from "react-router";
 import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import TextField from "@mui/material/TextField";
@@ -11,47 +11,30 @@ import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { NAVBAR_DEFAULTS, RAG_COLORS, brand } from "@/theme/tokens";
 import { api } from "@/api/client";
+import { usePasswordToken, usePasswordValidation } from "./usePasswordLink";
 
 interface Props {
   onSetPassword: (token: string, password: string) => Promise<void>;
 }
 
-export default function SetPasswordPage({ onSetPassword }: Props) {
-  const { t } = useTranslation("auth");
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const token = searchParams.get("token") || "";
+function validateSetupToken(token: string) {
+  return api.post<{ email: string; display_name: string }>("/auth/validate-setup-token", { token });
+}
 
-  const [validating, setValidating] = useState(true);
-  const [email, setEmail] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [invalid, setInvalid] = useState(false);
+export default function SetPasswordPage({ onSetPassword }: Props) {
+  const token = usePasswordToken();
+  return <SetPasswordForm key={token} token={token} onSetPassword={onSetPassword} />;
+}
+
+function SetPasswordForm({ token, onSetPassword }: Props & { token: string }) {
+  const { t } = useTranslation("auth");
+  const navigate = useNavigate();
+  const user = usePasswordValidation(token, validateSetupToken);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!token) {
-      setInvalid(true);
-      setValidating(false);
-      return;
-    }
-    api
-      .get<{ email: string; display_name: string }>(
-        `/auth/validate-setup-token?token=${encodeURIComponent(token)}`
-      )
-      .then((data) => {
-        setEmail(data.email);
-        setDisplayName(data.display_name);
-        setValidating(false);
-      })
-      .catch(() => {
-        setInvalid(true);
-        setValidating(false);
-      });
-  }, [token]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +60,7 @@ export default function SetPasswordPage({ onSetPassword }: Props) {
     }
   };
 
-  if (validating) {
+  if (user === undefined) {
     return (
       <Box
         sx={{
@@ -93,7 +76,7 @@ export default function SetPasswordPage({ onSetPassword }: Props) {
     );
   }
 
-  if (invalid) {
+  if (user === null) {
     return (
       <Box
         sx={{
@@ -140,9 +123,9 @@ export default function SetPasswordPage({ onSetPassword }: Props) {
             {t("setPassword.title")}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {displayName
-              ? t("setPassword.welcomeUser", { name: displayName, email })
-              : t("setPassword.welcomeGeneric", { email })}
+            {user.display_name
+              ? t("setPassword.welcomeUser", { name: user.display_name, email: user.email })
+              : t("setPassword.welcomeGeneric", { email: user.email })}
           </Typography>
         </Box>
 

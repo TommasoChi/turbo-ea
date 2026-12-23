@@ -52,11 +52,13 @@ window.addEventListener('DOMContentLoaded', function () {
 
 ## Authentifizierung
 
-Alle Endpunkte außer `/auth/*`, dem Health-Check und öffentlichen Web-Portalen erwarten ein JSON Web Token im `Authorization`-Header:
+Die OpenAPI-Referenz beschreibt die Authentifizierungsanforderungen für jeden Vorgang. Die Web-App verwendet ein HttpOnly-Sitzungscookie. Bei Vorgängen, die ein Bearer-Token akzeptieren, senden API-Clients das JWT im `Authorization`-Header.
 
 ```
 Authorization: Bearer <access_token>
 ```
+
+Links zum Festlegen und Zurücksetzen des Passworts enthalten ein Einmaltoken im URL-Fragment (`#token=...`). Die Web-App entfernt das Fragment aus der Adressleiste und behält das Token im Arbeitsspeicher. Um einen Link zu prüfen, senden Sie `{"token":"<token>"}` im JSON-Body der Anfrage `POST /api/v1/auth/validate-setup-token` oder `POST /api/v1/auth/validate-reset-token`. Nach der Prüfung bleibt das Token gültig. Erst beim Festlegen des Passworts wird es verbraucht.
 
 ### Token erhalten
 
@@ -80,7 +82,7 @@ Die Antwort enthält ein `access_token`:
 Tokens sind standardmäßig 24 Stunden gültig (`ACCESS_TOKEN_EXPIRE_MINUTES`). Mit `POST /api/v1/auth/refresh` lässt sich eine Sitzung verlängern, ohne erneut Anmeldedaten einzugeben.
 
 !!! tip "SSO-Benutzer"
-    Wenn Ihre Organisation Single Sign-On verwendet, können Sie sich nicht mit E-Mail/Passwort anmelden. Bitten Sie entweder einen Administrator, ein Dienstkonto mit lokalem Passwort für die Automatisierung anzulegen, oder lesen Sie das JWT nach einer normalen SSO-Anmeldung aus dem Session-Storage des Browsers aus (nur zur Entwicklung).
+    Wenn Ihre Organisation Single Sign-On voraussetzt, verwenden Sie für die Web-App die Browsersitzung. Bitten Sie Ihren Administrator für die Automatisierung um ein genehmigtes Integrationskonto mit den erforderlichen Mindestberechtigungen.
 
 ### Token verwenden
 
@@ -143,6 +145,8 @@ Ressourcenspezifische Filter sind je Endpunkt in der Live-Referenz oben dokument
 ## Echtzeitereignisse (Server-Sent Events)
 
 `GET /api/v1/events/stream` ist eine langlebige SSE-Verbindung, die Ereignisse pusht, sobald sie eintreten (Karte erstellt, aktualisiert, freigegeben usw.). Jeder HTTP-Client mit SSE-Unterstützung kann sich abonnieren – nützlich für Echtzeit-Dashboards oder externe Benachrichtigungsbrücken.
+
+Der Browser sendet das HttpOnly-Sitzungscookie automatisch. Externe Clients können stattdessen `Authorization: Bearer <access_token>` senden. Sind beide vorhanden, hat das Bearer-Token Vorrang. Entfernen Sie den Abfrageparameter `token` aus bestehenden Integrationen. Enthält eine Anfrage diesen Parameter, lehnt der Stream sie mit `400 Bad Request` ab, selbst wenn andere gültige Anmeldedaten vorliegen. URLs können in Protokolldateien gespeichert werden.
 
 Der optionale Abfrageparameter `scope` legt fest, was die Verbindung transportiert:
 

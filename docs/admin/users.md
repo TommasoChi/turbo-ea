@@ -47,6 +47,8 @@ Filter state, visible columns, column widths, the sidebar width and its collapse
 - If no password is set (a "Pending Setup" account), a single-use set-password token is generated. When you tick **Send invitation email** it is delivered as a set-password link; otherwise the user sets their password on first login via the login page's **Forgot password** option — which works even though they never had a password
 - When SSO is enabled, an SSO invitation record is also created, so if the user logs in via SSO they automatically receive the pre-assigned role
 
+For local accounts, a password setup link expires after **24 hours** and a password reset link after **1 hour**. Each link works once. Requesting a new link invalidates the previous one. If the page reloads before you finish, reopen the latest email. If the link has expired, select **Forgot password** to request another.
+
 #### Editing a User
 
 Click the **edit icon** on any user row to open the Edit User dialog. You can change:

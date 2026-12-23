@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import logging
+from urllib.parse import urlsplit
 
 from app.config import settings
 from app.services.app_identity import get_app_title
@@ -21,6 +22,27 @@ logger = logging.getLogger(__name__)
 def _get_app_title() -> str:
     """Return the configured app title from the runtime config, or the default."""
     return get_app_title()
+
+
+def resolve_app_base_url() -> str | None:
+    """Account links must never fall back to localhost or the request's Host header."""
+    base = (settings._app_base_url or "").strip().rstrip("/")
+    if not base or any(c.isspace() or c in "?#\\" for c in base):
+        return None
+    try:
+        parts = urlsplit(base)
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.hostname
+            or parts.username is not None
+        ):
+            return None
+        # Reading the port also rejects malformed or out-of-range values.
+        if parts.port == 0:
+            return None
+    except ValueError:
+        return None
+    return base
 
 
 def _is_configured() -> bool:
@@ -126,6 +148,8 @@ async def send_notification_email(
     link: str | None = None,
     items: list[dict[str, str | None]] | None = None,
     items_title: str | None = None,
+    *,
+    base_url: str | None = None,
 ) -> bool:
     """Send a notification email with a standard template.
 
@@ -142,7 +166,9 @@ async def send_notification_email(
     if not _is_configured():
         return False
 
-    base_url = getattr(settings, "_app_base_url", "") or "http://localhost:8920"
+    # Invitations pass the URL checked before token rotation, even if settings changed since.
+    if base_url is None:
+        base_url = getattr(settings, "_app_base_url", "") or "http://localhost:8920"
     full_link = f"{base_url}{link}" if link else ""
     app_title = _get_app_title()
 

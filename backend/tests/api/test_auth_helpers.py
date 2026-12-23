@@ -162,19 +162,38 @@ def test_the_expiry_instant_itself_still_gets_a_session(monkeypatch):
 
 
 def test_the_base_url_prefers_the_configured_one(monkeypatch):
-    monkeypatch.setattr(settings, "_app_base_url", "https://ea.corp.example/", raising=False)
-    assert auth._resolve_app_base_url() == "https://ea.corp.example"
+    monkeypatch.setattr(settings, "_app_base_url", "  https://ea.corp.example/  ", raising=False)
+    assert auth.email_service.resolve_app_base_url() == "https://ea.corp.example"
 
 
-@pytest.mark.parametrize("configured", ["", None])
+@pytest.mark.parametrize(
+    "configured",
+    [
+        "",
+        None,
+        "  ",
+        "/",
+        "ea.test",
+        "https://",
+        "ftp://ea.test",
+        "https://ea.test/#abc",
+        "https://ea.test/?abc",
+        "https://x@ea.test",
+        "https://ea.test:0",
+        "https://ea.test:65536",
+        "https://bad host",
+        "https://[",
+        "https://ea.test\\path",
+    ],
+)
 def test_the_base_url_is_never_taken_from_the_request(monkeypatch, configured):
     monkeypatch.setattr(settings, "_app_base_url", configured, raising=False)
-    assert auth._resolve_app_base_url() is None
+    assert auth.email_service.resolve_app_base_url() is None
 
 
 def test_the_base_url_strips_only_the_trailing_slash(monkeypatch):
     monkeypatch.setattr(settings, "_app_base_url", "https://ea.exampleX/", raising=False)
-    assert auth._resolve_app_base_url() == "https://ea.exampleX"
+    assert auth.email_service.resolve_app_base_url() == "https://ea.exampleX"
 
 
 RESET_HTML = (
@@ -220,7 +239,7 @@ SETUP_HTML = (
     '<div style="padding: 24px; border: 1px solid #e0e0e0">'
     '<p style="color:#333">Hi,</p>'
     '<p style="color:#555">Your Turbo EA account is ready. '
-    "Click the button below to set your password and sign in.</p>"
+    "Click the button below to set your password and sign in. The link expires in 24 hours.</p>"
     "<a href='https://ea.example/setup?t=x' style='display: inline-block; "
     "margin-top: 12px; padding: 10px 18px; background: #1976d2; color: white; "
     "text-decoration: none; border-radius: 4px;'>Set password</a>"
@@ -231,7 +250,7 @@ SETUP_HTML = (
 SETUP_TEXT = (
     "Hi,\n\n"
     "Your Turbo EA account is ready.\n"
-    "Open the link below to set your password and sign in:\n\n"
+    "Open the link below to set your password and sign in (valid for 24 hours):\n\n"
     "https://ea.example/setup?t=x\n\n"
     "If you didn't expect this email, you can safely ignore it."
 )
@@ -259,9 +278,11 @@ def test_the_reset_email_without_a_name():
 
 
 def test_setup_tokens_are_long_and_unique():
-    tokens = {auth.generate_setup_token() for _ in range(20)}
+    from app.core.password_links import generate_setup_token
+
+    tokens = {generate_setup_token() for _ in range(20)}
     assert len(tokens) == 20
-    assert all(len(t) == 64 for t in tokens)  # 48 random bytes, url-safe base64
+    assert all(len(t.split(".")[1]) == 64 for t in tokens)  # 48 random bytes, url-safe base64
 
 
 # ── _provision_federated_user ───────────────────────────────────────────────

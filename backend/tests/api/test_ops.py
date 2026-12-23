@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.core.ops_auth import canonical_string
+from app.core.password_links import token_digest
 from app.core.security import create_access_token
 from app.models.notification import Notification
 from app.models.user import User
@@ -143,13 +144,13 @@ async def test_rescue_access_lifecycle(client, db, monkeypatch):
     response = await client.post("/api/v1/ops/rescue-access", content=body, headers=headers)
     assert response.status_code == 200
     data = response.json()
-    assert data["setup_path"].startswith("/auth/set-password?token=")
+    assert data["setup_path"].startswith("/auth/set-password#token=")
 
     # A time-boxed admin account exists
     rescue = (await db.execute(select(User).where(User.email == data["admin_email"]))).scalar_one()
     assert rescue.role == "admin"
     assert rescue.access_expires_at is not None
-    assert rescue.password_setup_token is not None
+    assert rescue.password_setup_token == token_digest(data["setup_path"].split("#token=")[1])
 
     # Every instance admin was notified (transparency requirement)
     notification = (

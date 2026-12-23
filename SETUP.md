@@ -370,6 +370,67 @@ python dev/compose.py down
 The backup goes to this checkout's `backups/` folder. Stopping the stack retains its volumes.
 Keep the protected release, test and documentation stacks separate.
 
+### Mailpit for local development (optional)
+
+Use Mailpit to read invitations and password resets sent to synthetic accounts. These steps
+are for one disposable development backend. Keep the protected instance and automated tests
+on their own networks. If `mailpit_default` or port 8025 is already in use by another stack,
+stop here. Never connect a second stack to that mailbox.
+
+1. With the development stack running, identify its backend from the worktree root in PowerShell.
+
+   ```powershell
+   python dev/compose.py project
+   python dev/compose.py ps
+   docker ps -a --filter "label=com.docker.compose.service=backend" --format "{{.Names}}"
+   ```
+
+   The last command lists backends across all projects. Use only the running backend shown
+   by `python dev/compose.py ps` for this checkout's `turboea-dev-<hash>` project.
+
+2. Create a separate `mailpit` folder outside the repository. Save this as its `docker-compose.yml`.
+   Only the web inbox is published on loopback. SMTP stays inside Docker.
+
+   ```yaml
+   name: mailpit
+   services:
+     mailpit:
+       image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+       ports:
+         - "127.0.0.1:8025:8025"
+       environment:
+         MP_DISABLE_VERSION_CHECK: "true"
+   ```
+
+3. From the `mailpit` folder, start the container and its network. Replace `<backend-name>`
+   with the exact name verified in step 1. Repeat the connection if the backend is recreated.
+
+   ```powershell
+   docker compose up -d
+   docker network connect mailpit_default <backend-name>
+   ```
+
+4. In [Admin → Settings → General → Email](docs/admin/settings.md#email), choose
+   **SMTP (username & password)**. Set **SMTP Host** to `mailpit`, **SMTP Port** to `1025`,
+   **Use TLS** to off and **From Address** to `noreply@example.com`. Leave both credentials
+   empty. Set **App Base URL** to the development URL printed by `python dev/compose.py up`.
+   Save, send a test message and open [http://localhost:8025/](http://localhost:8025/).
+
+To remove the temporary inbox and its messages, run these commands from the `mailpit` folder:
+
+```powershell
+docker network disconnect mailpit_default <backend-name>
+docker compose down
+```
+
+**Automated tests** use a separate Mailpit per worktree. The
+[E2E runner](scripts/e2e/README.md#password-emails) starts it, reads the emails and removes
+the stack automatically. Run this from the worktree root in Git Bash:
+
+```bash
+bash scripts/e2e/docker-e2e.sh all e2e/password-mailpit.spec.ts
+```
+
 ### Check
 
 ```mermaid

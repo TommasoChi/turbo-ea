@@ -60,7 +60,7 @@ e2e-drawio: ## Install the bundled DrawIO editor into frontend/dist for the brow
 e2e: ## Run the whole browser suite in this branch's isolated stack, or select specs with ARGS
 	bash scripts/e2e/docker-e2e.sh all $(or $(ARGS),e2e/)
 
-e2e-stack: ## Build this tree, start this branch's isolated demo stack (tea-e2e-<branch>, on its own port) and run the PPM browser specs in docker, then remove it (ARGS="e2e/x.spec.ts" to pick specs)
+e2e-stack: ## Build this tree, start this branch's isolated demo stack (tea-e2e-<branch>, on its own port) and run the PPM and password email specs in Docker, then remove it (ARGS="e2e/x.spec.ts" to pick specs)
 	bash scripts/e2e/docker-e2e.sh all $(ARGS)
 
 e2e-coverage: ## Collect V8 coverage from the same isolated build the browser runs

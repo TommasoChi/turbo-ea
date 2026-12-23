@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 import app.services.sso_service as sso
 from app.config import settings
+from app.core.password_links import generate_setup_token, token_digest
 from app.core.permissions import MEMBER_PERMISSIONS
 from app.core.security import create_access_token
 from app.models.audit_log import AuditLogEntry
@@ -770,7 +771,7 @@ class TestRegisterAndPasswords:
 
     async def test_reset_password_records(self, client, db):
         user = await create_user(db, email="reset@test.com", role="member")
-        user.password_reset_token = "reset-token-1"
+        user.password_reset_token = token_digest("reset-token-1")
         user.password_reset_expires_at = datetime.now(UTC) + timedelta(minutes=30)
         await db.flush()
         uid = user.id
@@ -794,7 +795,7 @@ class TestRegisterAndPasswords:
 
     async def test_expired_reset_token_names_the_account(self, client, db):
         user = await create_user(db, email="stale@test.com", role="member")
-        user.password_reset_token = "stale-token"
+        user.password_reset_token = token_digest("stale-token")
         user.password_reset_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         await db.flush()
 
@@ -810,7 +811,8 @@ class TestRegisterAndPasswords:
     async def test_set_password_records(self, client, db):
         user = await create_user(db, email="invited@test.com", role="member")
         user.password_hash = None
-        user.password_setup_token = "setup-token-1"
+        token = generate_setup_token()
+        user.password_setup_token = token_digest(token)
         await db.flush()
         uid = user.id
 
@@ -820,7 +822,7 @@ class TestRegisterAndPasswords:
         assert bad.status_code == 404
         assert bad.json() == {"detail": "Invalid or expired setup token"}
         ok = await client.post(
-            "/api/v1/auth/set-password", json={"token": "setup-token-1", "password": STRONG}
+            "/api/v1/auth/set-password", json={"token": token, "password": STRONG}
         )
         assert ok.status_code == 200
 

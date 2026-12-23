@@ -52,11 +52,13 @@ window.addEventListener('DOMContentLoaded', function () {
 
 ## Autenticazione
 
-Tutti gli endpoint tranne `/auth/*`, il controllo di salute e i portali web pubblici richiedono un JSON Web Token inviato nell'intestazione `Authorization`:
+Consulta la documentazione OpenAPI per conoscere i requisiti di autenticazione di ogni operazione. L’applicazione web utilizza un cookie di sessione HttpOnly. Per le operazioni che accettano un token Bearer, i client API inviano il JWT nell’intestazione `Authorization`.
 
 ```
 Authorization: Bearer <access_token>
 ```
+
+I link per impostare e reimpostare la password contengono un token monouso nel frammento dell’URL (`#token=...`). L’applicazione web rimuove il frammento dalla barra degli indirizzi e conserva il token in memoria. Per verificare un link, invia `{"token":"<token>"}` nel corpo JSON della richiesta `POST /api/v1/auth/validate-setup-token` o `POST /api/v1/auth/validate-reset-token`. Il token resta valido dopo la verifica e si consuma quando imposti la password.
 
 ### Ottenere un token
 
@@ -80,7 +82,7 @@ La risposta contiene un `access_token`:
 I token sono validi 24 ore per impostazione predefinita (`ACCESS_TOKEN_EXPIRE_MINUTES`). Usa `POST /api/v1/auth/refresh` per estendere una sessione senza reinserire le credenziali.
 
 !!! tip "Utenti SSO"
-    Se la tua organizzazione usa il Single Sign-On, non potrai accedere con e-mail/password. Chiedi a un amministratore di creare un account di servizio con password locale per l'automazione, oppure cattura il JWT dal session storage del browser dopo un login SSO normale (solo per sviluppo).
+    Se la tua organizzazione richiede il Single Sign-On, usa la sessione del browser per accedere all’applicazione web. Per le automazioni, chiedi all’amministratore un account di integrazione approvato con i soli permessi necessari.
 
 ### Usare il token
 
@@ -143,6 +145,8 @@ I filtri specifici per risorsa sono documentati per endpoint nel riferimento in 
 ## Eventi in tempo reale (Server-Sent Events)
 
 `GET /api/v1/events/stream` è una connessione SSE persistente che invia eventi mentre accadono (card creata, aggiornata, approvata, ecc.). Qualsiasi client HTTP che supporti SSE può sottoscriversi: utile per costruire dashboard in tempo reale o ponti di notifica esterni.
+
+Il browser invia automaticamente il cookie di sessione HttpOnly. In alternativa, i client esterni possono inviare `Authorization: Bearer <access_token>`. Se sono presenti entrambi, il token Bearer ha la precedenza. Rimuovi il parametro di query `token` dalle integrazioni esistenti. Se il parametro è presente, lo stream restituisce `400 Bad Request` anche quando un’altra credenziale è valida. Gli URL possono finire nei log.
 
 Il parametro di query facoltativo `scope` sceglie cosa trasporta la connessione:
 

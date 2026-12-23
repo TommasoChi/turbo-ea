@@ -4,9 +4,9 @@
 #
 # Usage (from anywhere inside the repository, in Git Bash / bash):
 #   scripts/e2e/docker-e2e.sh up              build this tree's images and start the stack (demo data)
-#   scripts/e2e/docker-e2e.sh test [ARGS...]  run Playwright in a container; no ARGS = the PPM set
+#   scripts/e2e/docker-e2e.sh test [ARGS...]  run Playwright in a container; no ARGS = the PPM and password email specs
 #                                             (initiative-card-page, ppm-overview, ppm-plan-budget,
-#                                             pml-financials, ppm-build-cost); ARGS replace it, e.g. `test e2e/login.spec.ts`
+#                                             pml-financials, ppm-build-cost, password-mailpit); ARGS replace it, e.g. `test e2e/login.spec.ts`
 #   scripts/e2e/docker-e2e.sh down            remove everything this branch's stack created: its
 #                                             containers, volumes and images
 #   scripts/e2e/docker-e2e.sh all [ARGS...]   up + test + down (down runs even when the tests fail)
@@ -77,7 +77,7 @@ PW_PINNED_VERSION="1.63.0"
 PW_PINNED_IMAGE="mcr.microsoft.com/playwright@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27"
 NPM_PINNED="11.19.0"
 PW_IMAGE="${E2E_PW_IMAGE:-$PW_PINNED_IMAGE}"
-DEFAULT_SPECS=(e2e/initiative-card-page.spec.ts e2e/ppm-overview.spec.ts e2e/ppm-plan-budget.spec.ts e2e/pml-financials.spec.ts e2e/ppm-build-cost.spec.ts)
+DEFAULT_SPECS=(e2e/initiative-card-page.spec.ts e2e/ppm-overview.spec.ts e2e/ppm-plan-budget.spec.ts e2e/pml-financials.spec.ts e2e/ppm-build-cost.spec.ts e2e/password-mailpit.spec.ts)
 
 usage() { sed -n '3,/^set -euo/{/^set -euo/!p}' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 

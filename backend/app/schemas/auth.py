@@ -24,6 +24,10 @@ class RegisterRequest(BaseModel):
         return _validate_password_strength(v)
 
 
+class PasswordLinkRequest(BaseModel):
+    token: str
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str

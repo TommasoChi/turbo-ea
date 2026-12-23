@@ -232,13 +232,39 @@ async def _drop_unreadable_watches(db: AsyncSession, user: User, stream_id: str)
 StreamScope = Literal["self", "all"]
 
 
-@router.get("/stream")
+def _stream_credentials(request: Request) -> tuple[str, dict[str, Any]]:
+    if "token" in request.query_params:
+        raise HTTPException(
+            status_code=400,
+            detail="Tokens in URLs are not accepted. Use a Bearer token or the session cookie.",
+        )
+    auth = request.headers.get("Authorization", "")
+    effective_token = (
+        auth[7:] if auth.startswith("Bearer ") else request.cookies.get("access_token", "")
+    )
+    if not effective_token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    payload = decode_access_token(effective_token)
+    if payload is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return effective_token, payload
+
+
+@router.get(
+    "/stream",
+    responses={
+        400: {
+            "description": "A token was supplied in the URL. Use Bearer or cookie authentication."
+        }
+    },
+)
 async def event_stream(
     request: Request,
-    token: str = Query(""),
     scope: Annotated[StreamScope, Query()] = "all",
 ):
-    """SSE endpoint. Accepts token via query parameter or httpOnly cookie.
+    """SSE endpoint. Use the HttpOnly session cookie or a Bearer access token.
+
+    A Bearer header takes precedence. A token in the URL is rejected with HTTP 400.
 
     Events are filtered per subscriber: with ``scope=all`` (the default)
     `admin.events` holders receive the full audit stream, everyone else only
@@ -260,12 +286,7 @@ async def event_stream(
     # discussion #901). The auth and permission lookups below therefore run in
     # an explicit short-lived session, closed before streaming starts;
     # `generate()` itself touches no database.
-    effective_token = token or request.cookies.get("access_token", "")
-    if not effective_token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    payload = decode_access_token(effective_token)
-    if payload is None:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    effective_token, payload = _stream_credentials(request)
 
     async with async_session() as db:
         user = await _load_stream_user(db, payload)

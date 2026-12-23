@@ -52,11 +52,13 @@ window.addEventListener('DOMContentLoaded', function () {
 
 ## 身份验证
 
-除 `/auth/*`、健康检查和公共 Web 门户之外，所有端点都要求在 `Authorization` 头中发送 JSON Web Token：
+请查阅 OpenAPI 参考文档，了解每项操作的身份验证要求。Web 应用使用 HttpOnly 会话 Cookie。对于接受 Bearer 令牌的操作，API 客户端会在 `Authorization` 请求头中发送 JWT。
 
 ```
 Authorization: Bearer <access_token>
 ```
+
+设置和重置密码的链接在 URL 片段（`#token=...`）中包含一次性令牌。Web 应用会从地址栏移除该片段，并将令牌保留在内存中。要验证链接，请在 `POST /api/v1/auth/validate-setup-token` 或 `POST /api/v1/auth/validate-reset-token` 的 JSON 请求体中发送 `{"token":"<token>"}`。验证后令牌仍然有效，只有设置密码时才会消耗令牌。
 
 ### 获取令牌
 
@@ -80,7 +82,7 @@ curl -X POST https://your-domain.example.com/api/v1/auth/login \
 令牌默认有效期为 24 小时（`ACCESS_TOKEN_EXPIRE_MINUTES`）。使用 `POST /api/v1/auth/refresh` 可以延长会话而无需重新输入凭据。
 
 !!! tip "SSO 用户"
-    如果你的组织使用单点登录，则无法用电子邮件/密码登录。可以请管理员为自动化创建一个具有本地密码的服务账户，或在通过常规 SSO 登录后从浏览器的 session storage 中读取 JWT（仅供开发使用）。
+    如果您的组织要求使用单点登录，请通过浏览器会话访问 Web 应用。如需自动化处理，请向管理员申请经批准的集成账户，仅授予该账户所需的权限。
 
 ### 使用令牌
 
@@ -143,6 +145,8 @@ API 强制执行**与 Web 界面相同的 RBAC 规则**。每个修改数据的�
 ## 实时事件（Server-Sent Events）
 
 `GET /api/v1/events/stream` 是一个长连接 SSE，会在事件发生时实时推送（card 创建、更新、批准等）。任何支持 SSE 的 HTTP 客户端都可以订阅 — 适合构建实时仪表板或外部通知桥。
+
+浏览器会自动发送 HttpOnly 会话 Cookie。外部客户端也可以改为发送 `Authorization: Bearer <access_token>`。如果两者同时存在，系统会优先使用 Bearer 令牌。请从现有集成中移除查询参数 `token`。如果请求中包含此参数，即使其他凭据有效，事件流也会返回 `400 Bad Request`。URL 可能会被记录在日志中。
 
 可选的查询参数 `scope` 决定该连接传送的内容：
 

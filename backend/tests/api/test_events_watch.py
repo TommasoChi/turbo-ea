@@ -89,8 +89,10 @@ async def env(db):
 
 
 class _FakeRequest:
-    def __init__(self) -> None:
-        self.cookies: dict[str, str] = {}
+    def __init__(self, token: str) -> None:
+        self.cookies = {"access_token": token}
+        self.headers: dict[str, str] = {}
+        self.query_params: dict[str, str] = {}
 
     async def is_disconnected(self) -> bool:
         return False
@@ -103,7 +105,7 @@ async def _open_stream(db, monkeypatch, user, **kwargs):
 
     monkeypatch.setattr(events, "async_session", session_factory_for(db))
     token = create_access_token(user.id, user.role)
-    response = await events.event_stream(_FakeRequest(), token=token, **kwargs)
+    response = await events.event_stream(_FakeRequest(token), **kwargs)
     body = response.body_iterator
     hello = await _next(body)
     return body, hello

@@ -52,11 +52,13 @@ window.addEventListener('DOMContentLoaded', function () {
 
 ## Autentificering
 
-Alle endpoints undtagen `/auth/*`, health-tjekket og offentlige webportaler kræver en JSON Web Token sendt i `Authorization`-headeren:
+Se kravene til godkendelse for hver handling i OpenAPI-dokumentationen. Webappen bruger en HttpOnly-sessionscookie. Ved handlinger, der accepterer et Bearer-token, sender API-klienter JWT’et i `Authorization`-headeren.
 
 ```
 Authorization: Bearer <access_token>
 ```
+
+Links til at angive eller nulstille adgangskoden indeholder et engangstoken i URL-fragmentet (`#token=...`). Webappen fjerner fragmentet fra adresselinjen og beholder tokenet i hukommelsen. For at validere et link skal du sende `{"token":"<token>"}` i JSON-delen af anmodningen `POST /api/v1/auth/validate-setup-token` eller `POST /api/v1/auth/validate-reset-token`. Tokenet er stadig gyldigt efter valideringen og bliver først brugt, når du angiver adgangskoden.
 
 ### Opnåelse af et token
 
@@ -80,7 +82,7 @@ Responsen indeholder et `access_token`:
 Tokens er gyldige i 24 timer som standard (`ACCESS_TOKEN_EXPIRE_MINUTES`). Brug `POST /api/v1/auth/refresh` for at forlænge en session uden at genindtaste legitimationsoplysninger.
 
 !!! tip "SSO-brugere"
-    Hvis din organisation bruger Single Sign-On, kan du ikke logge ind med e-mail/adgangskode. Bed enten en administrator om at oprette en servicekonto med en lokal adgangskode til automatisering, eller fange JWT'en fra browserens session-storage efter et normalt SSO-login (kun til udviklingsbrug).
+    Hvis din organisation kræver Single Sign-On, skal du bruge browsersessionen til webappen. Til automatisering skal du bede administratoren om en godkendt integrationskonto med netop de nødvendige tilladelser.
 
 ### Brug af tokenet
 
@@ -143,6 +145,8 @@ Ressourcespecifikke filtre er dokumenteret pr. endpoint i live-referencen ovenfo
 ## Realtids-hændelser (Server-Sent Events)
 
 `GET /api/v1/events/stream` er en langvarig SSE-forbindelse, der pusher hændelser, efterhånden som de sker (kort oprettet, opdateret, godkendt osv.). Enhver HTTP-klient, der understøtter SSE, kan abonnere — nyttigt til at bygge realtids-dashboards eller eksterne notifikationsbroer.
+
+Browseren sender automatisk sin HttpOnly-sessionscookie. Eksterne klienter kan i stedet sende `Authorization: Bearer <access_token>`. Hvis begge er til stede, har Bearer-tokenet forrang. Fjern forespørgselsparameteren `token` fra eksisterende integrationer. Hvis parameteren er med, afviser strømmen forespørgslen med `400 Bad Request`, selv når en anden form for godkendelse er gyldig. URL’er kan blive gemt i logfiler.
 
 Den valgfrie forespørgselsparameter `scope` vælger, hvad forbindelsen bærer:
 

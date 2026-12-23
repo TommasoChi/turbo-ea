@@ -1,6 +1,6 @@
 """Integration tests for the local-account password reset flow.
 
-Covers ``POST /auth/forgot-password``, ``GET /auth/validate-reset-token``,
+Covers ``POST /auth/forgot-password``, ``POST /auth/validate-reset-token``,
 and ``POST /auth/reset-password``. Key invariants:
 
 - Anti-enumeration: ``forgot-password`` always returns ``{"ok": True}``,
@@ -16,6 +16,7 @@ and ``POST /auth/reset-password``. Key invariants:
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -59,7 +60,7 @@ class TestForgotPasswordLinkHost:
             )
         assert resp.status_code == 200
         html = mock_send.call_args.args[2]
-        assert "https://ea.test/auth/reset-password?token=" in html
+        assert "https://ea.test/auth/reset-password#token=" in html
         assert "evil.example" not in html
 
     async def test_without_a_configured_base_url_no_email_is_sent(self, client, db, monkeypatch):
@@ -111,7 +112,11 @@ class TestForgotPassword:
 
         await db.refresh(user)
         assert user.password_reset_token is not None
-        assert len(user.password_reset_token) >= 32
+        raw = mock_send.await_args.args[2].split("reset-password#token=")[1].split("'")[0]
+        assert user.password_reset_token == sha256(raw.encode()).hexdigest()
+        assert user.password_reset_token not in mock_send.await_args.args[2]
+        checked = await client.post("/api/v1/auth/validate-reset-token", json={"token": raw})
+        assert checked.json() == {"email": user.email}
         assert user.password_reset_expires_at is not None
         # Should expire ~1 hour from now (allow ±5 min slack for clock skew).
         delta = user.password_reset_expires_at - datetime.now(UTC)
@@ -206,35 +211,35 @@ class TestForgotPassword:
 
 class TestValidateResetToken:
     async def test_invalid_token_returns_404(self, client, db):
-        resp = await client.get("/api/v1/auth/validate-reset-token", params={"token": "bogus"})
+        resp = await client.post("/api/v1/auth/validate-reset-token", json={"token": "bogus"})
         assert resp.status_code == 404
 
     async def test_empty_token_returns_404(self, client, db):
-        # Empty token query param.
-        resp = await client.get("/api/v1/auth/validate-reset-token", params={"token": ""})
+        # Empty token in the request body.
+        resp = await client.post("/api/v1/auth/validate-reset-token", json={"token": ""})
         assert resp.status_code == 404
 
     async def test_expired_token_returns_404(self, client, db):
         user = await create_user(db, email="expired@test.com", role="member")
-        user.password_reset_token = "expired-token-abc123"
+        user.password_reset_token = sha256(b"expired-token-abc123").hexdigest()
         user.password_reset_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         await db.commit()
 
-        resp = await client.get(
+        resp = await client.post(
             "/api/v1/auth/validate-reset-token",
-            params={"token": "expired-token-abc123"},
+            json={"token": "expired-token-abc123"},
         )
         assert resp.status_code == 404
 
     async def test_valid_token_returns_email(self, client, db):
         user = await create_user(db, email="valid@test.com", role="member")
-        user.password_reset_token = "valid-token-xyz789"
+        user.password_reset_token = sha256(b"valid-token-xyz789").hexdigest()
         user.password_reset_expires_at = datetime.now(UTC) + timedelta(minutes=30)
         await db.commit()
 
-        resp = await client.get(
+        resp = await client.post(
             "/api/v1/auth/validate-reset-token",
-            params={"token": "valid-token-xyz789"},
+            json={"token": "valid-token-xyz789"},
         )
         assert resp.status_code == 200
         assert resp.json() == {"email": "valid@test.com"}
@@ -243,7 +248,7 @@ class TestValidateResetToken:
 class TestResetPassword:
     async def _seed_token(self, db, *, email="reset@test.com", token="reset-token-1"):
         user = await create_user(db, email=email, role="member")
-        user.password_reset_token = token
+        user.password_reset_token = sha256(token.encode()).hexdigest()
         user.password_reset_expires_at = datetime.now(UTC) + timedelta(minutes=30)
         user.failed_login_attempts = 4
         user.locked_until = datetime.now(UTC) + timedelta(minutes=10)
@@ -289,7 +294,7 @@ class TestResetPassword:
 
     async def test_expired_token_404(self, client, db):
         user = await create_user(db, email="expired2@test.com", role="member")
-        user.password_reset_token = "expired-2"
+        user.password_reset_token = sha256(b"expired-2").hexdigest()
         user.password_reset_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         await db.commit()
 

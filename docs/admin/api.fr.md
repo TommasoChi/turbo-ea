@@ -52,11 +52,13 @@ window.addEventListener('DOMContentLoaded', function () {
 
 ## Authentification
 
-Tous les endpoints, sauf `/auth/*`, le contrôle de santé et les portails web publics, requièrent un JSON Web Token envoyé dans l'en-tête `Authorization` :
+Consultez la documentation OpenAPI pour connaître les exigences d’authentification de chaque opération. L’application web utilise un cookie de session HttpOnly. Pour les opérations qui acceptent un jeton Bearer, les clients API envoient le JWT dans l’en-tête `Authorization`.
 
 ```
 Authorization: Bearer <access_token>
 ```
+
+Les liens de création et de réinitialisation du mot de passe contiennent un jeton à usage unique dans le fragment de l’URL (`#token=...`). L’application web retire ce fragment de la barre d’adresse et conserve le jeton en mémoire. Pour valider un lien, envoyez `{"token":"<token>"}` dans le corps JSON de la requête `POST /api/v1/auth/validate-setup-token` ou `POST /api/v1/auth/validate-reset-token`. Le jeton reste valide après la vérification et n’est consommé qu’à la définition du mot de passe.
 
 ### Obtenir un jeton
 
@@ -80,7 +82,7 @@ La réponse contient un `access_token` :
 Les jetons sont valides 24 heures par défaut (`ACCESS_TOKEN_EXPIRE_MINUTES`). Utilisez `POST /api/v1/auth/refresh` pour prolonger une session sans ressaisir d'identifiants.
 
 !!! tip "Utilisateurs SSO"
-    Si votre organisation utilise l'authentification unique, vous ne pouvez pas vous connecter avec e-mail/mot de passe. Demandez à un administrateur de créer un compte de service avec un mot de passe local pour l'automatisation, ou récupérez le JWT depuis le session storage du navigateur après une connexion SSO normale (à des fins de développement uniquement).
+    Si votre organisation exige l’authentification unique, utilisez la session du navigateur pour accéder à l’application web. Pour les automatisations, demandez à votre administrateur un compte d’intégration approuvé disposant uniquement des autorisations nécessaires.
 
 ### Utiliser le jeton
 
@@ -143,6 +145,8 @@ Les filtres spécifiques à une ressource sont documentés par endpoint dans la 
 ## Événements en temps réel (Server-Sent Events)
 
 `GET /api/v1/events/stream` est une connexion SSE longue durée qui pousse les événements à mesure qu'ils se produisent (fiche créée, mise à jour, approuvée, etc.). Tout client HTTP compatible SSE peut s'abonner — utile pour construire des tableaux de bord en temps réel ou des passerelles de notification externes.
+
+Le navigateur envoie automatiquement le cookie de session HttpOnly. Les clients externes peuvent envoyer `Authorization: Bearer <access_token>` à la place. Si les deux sont présents, le jeton Bearer est prioritaire. Supprimez le paramètre de requête `token` des intégrations existantes. En présence de ce paramètre, le flux renvoie `400 Bad Request` même si un autre moyen d’authentification est valide. Les URL peuvent être enregistrées dans les journaux.
 
 Le paramètre de requête facultatif `scope` choisit ce que transporte la connexion :
 

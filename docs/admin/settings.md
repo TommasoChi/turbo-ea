@@ -111,7 +111,7 @@ Turbo EA sends invitation emails, survey notifications, password resets, and oth
 | Field | Description |
 |-------|-------------|
 | **From Address** | The sender address for outgoing messages |
-| **App Base URL** | The public URL of your instance (used in email links) |
+| **App Base URL** | The URL people use to open the app. Set it before sending invitations or password emails. If it is blank, the app does not send those messages. |
 
 ### SMTP (username & password)
 

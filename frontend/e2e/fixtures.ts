@@ -17,9 +17,9 @@
  *   nothing already written, and `--repeat-each` keeps every repetition
  *   instead of the last one overwriting the rest. `scripts/e2e-coverage.mjs`
  *   remaps them onto the sources and `Frontend Tests` (ci.yml) merges that
- *   with the unit suite's coverage. Every spec imports `test` from here —
- *   `login.spec.ts` included — so the fixture reaches them all. A second page
- *   (`context.newPage()`, a popup) is not recorded; no spec opens one.
+ *   with the unit suite's coverage. Every spec imports `test` from here so
+ *   coverage includes anonymous flows such as sign-in and password reset.
+ *   A second page (`context.newPage()`, a popup) is not recorded.
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -148,7 +148,7 @@ export function readCanvas(frame: Frame) {
   });
 }
 
-export const test = base.extend<Record<string, never>, { demo: DemoData }>({
+export const test = base.extend<Record<never, never>, { demo: DemoData }>({
   // The callback is `run`, not Playwright's customary `use`: in a function
   // named `page`, eslint's rules-of-hooks reads `use(...)` as a React hook.
   page: async ({ page }, run, testInfo) => {

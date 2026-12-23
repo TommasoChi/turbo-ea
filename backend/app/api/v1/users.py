@@ -11,6 +11,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.core.password_links import generate_setup_token, token_digest
 from app.core.security import hash_password
 from app.core.user_eligibility import eligible_stakeholder_user
 from app.database import get_db
@@ -30,6 +31,7 @@ from app.services import (
     audit_log,
     custom_locale_store,
     directory_roles,
+    email_service,
     proxy_auth_service,
     stakeholder_service,
 )
@@ -337,6 +339,9 @@ async def list_invitations(
     return [_invitation_response(inv) for inv in result.scalars().all()]
 
 
+_INVITE_URL_ERROR = "Set a valid application base URL in email settings before sending invitations."
+
+
 @router.post("/invitations/{invitation_id}/resend")
 async def resend_invitation_by_invitation(
     invitation_id: str,
@@ -359,25 +364,41 @@ async def resend_invitation_by_invitation(
     if not inv:
         raise HTTPException(404, "Invitation not found")
 
-    from app.services.email_service import _get_app_title, send_notification_email
+    base_url = email_service.resolve_app_base_url()
+    if not base_url:
+        raise HTTPException(400, _INVITE_URL_ERROR)
 
-    user_result = await db.execute(select(User).where(User.email == inv.email))
+    user_result = await db.execute(
+        select(User)
+        .where(User.email == inv.email)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     matching_user = user_result.scalar_one_or_none()
 
     sso_cfg = await get_sso_config(db)
     sso_enabled = sso_cfg.get("enabled", False)
+    setup_token = None
+    if matching_user and matching_user.password_setup_token and not sso_enabled:
+        setup_token = generate_setup_token()
+        matching_user.password_setup_token = token_digest(setup_token)
+        await db.commit()
     title, message, link = _build_invite_email(
-        app_title=_get_app_title(),
-        setup_token=matching_user.password_setup_token if matching_user else None,
+        app_title=email_service._get_app_title(),
+        setup_token=setup_token,
         sso_enabled=sso_enabled,
     )
 
     try:
-        sent = await send_notification_email(to=inv.email, title=title, message=message, link=link)
+        sent = await email_service.send_notification_email(
+            to=inv.email, title=title, message=message, link=link, base_url=base_url
+        )
     except Exception as exc:
         import logging
 
-        logging.getLogger(__name__).exception("Failed to resend invitation email to %s", inv.email)
+        logging.getLogger(__name__).error(
+            "Failed to resend invitation email (%s)", type(exc).__name__
+        )
         raise HTTPException(
             502,
             "Failed to send invitation email. Check the email settings and "
@@ -921,11 +942,9 @@ async def create_user(
     pw_hash = hash_password(body.password) if body.password else None
 
     # For local accounts created without a password, generate a single-use
-    # setup token. The invite email links to /auth/set-password?token=<...>
+    # setup token. The invite email links to /auth/set-password#token=<...>
     # so the user picks their own password — the password never has to
     # travel through an import sheet or the admin's clipboard.
-    from app.api.v1.auth import generate_setup_token
-
     setup_token = generate_setup_token() if auth_provider == "local" and not body.password else None
 
     u = User(
@@ -934,7 +953,7 @@ async def create_user(
         password_hash=pw_hash,
         role=role_key,
         auth_provider=auth_provider,
-        password_setup_token=setup_token,
+        password_setup_token=token_digest(setup_token) if setup_token else None,
     )
     db.add(u)
 
@@ -979,17 +998,22 @@ async def create_user(
     # and re-send (e.g. via the test-email endpoint after fixing creds).
     response = _RoleLock.from_sso(sso_cfg).response(u)
     if body.send_email:
-        from app.services.email_service import _get_app_title, send_notification_email
+        base_url = email_service.resolve_app_base_url()
+        if not base_url:
+            response["email_sent"] = False
+            response["email_error"] = f"The account was created. {_INVITE_URL_ERROR}"
+            return response
 
         invite_title, invite_message, invite_link = _build_invite_email(
-            app_title=_get_app_title(),
-            setup_token=u.password_setup_token,
+            app_title=email_service._get_app_title(),
+            setup_token=setup_token,
             sso_enabled=sso_enabled,
         )
 
         try:
-            sent = await send_notification_email(
+            sent = await email_service.send_notification_email(
                 to=email,
+                base_url=base_url,
                 title=invite_title,
                 message=invite_message,
                 link=invite_link,
@@ -1024,9 +1048,10 @@ def _build_invite_email(
     if setup_token and not sso_enabled:
         invite_message = (
             f"You have been invited to join {app_title}. "
-            "Click the button below to set your password and get started."
+            "Click the button below to set your password and get started. "
+            "The link expires in 24 hours."
         )
-        invite_link = f"/auth/set-password?token={setup_token}"
+        invite_link = f"/auth/set-password#token={setup_token}"
     elif sso_enabled:
         invite_message = (
             f"You have been invited to join {app_title}. Click the button below to sign in."
@@ -1163,6 +1188,8 @@ async def update_user(
         # Pending list so admin can still resend it, and disappears once
         # the user signs in for the first time (#539).
         u.password_setup_token = None
+        u.password_reset_token = None
+        u.password_reset_expires_at = None
 
     for field, value in data.items():
         setattr(u, field, value)

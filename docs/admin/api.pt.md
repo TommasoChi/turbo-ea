@@ -52,11 +52,13 @@ window.addEventListener('DOMContentLoaded', function () {
 
 ## Autenticação
 
-Todos os endpoints, exceto `/auth/*`, o health check e os portais web públicos, exigem um JSON Web Token enviado no cabeçalho `Authorization`:
+Consulte a documentação OpenAPI para conhecer os requisitos de autenticação de cada operação. A aplicação web utiliza um cookie de sessão HttpOnly. Nas operações que aceitam um token Bearer, os clientes da API enviam o JWT no cabeçalho `Authorization`.
 
 ```
 Authorization: Bearer <access_token>
 ```
+
+Os links para definir e redefinir a senha contêm um token de utilização única no fragmento do URL (`#token=...`). A aplicação web retira o fragmento da barra de endereços e mantém o token em memória. Para validar um link, envie `{"token":"<token>"}` no corpo JSON do pedido `POST /api/v1/auth/validate-setup-token` ou `POST /api/v1/auth/validate-reset-token`. O token continua válido após a validação e só é consumido ao definir a senha.
 
 ### Obter um token
 
@@ -80,7 +82,7 @@ A resposta contém um `access_token`:
 Os tokens são válidos por 24 horas por padrão (`ACCESS_TOKEN_EXPIRE_MINUTES`). Use `POST /api/v1/auth/refresh` para estender uma sessão sem reinserir credenciais.
 
 !!! tip "Usuários SSO"
-    Se a sua organização usa Single Sign-On, não é possível entrar com e-mail/senha. Peça a um administrador para criar uma conta de serviço com senha local para automação, ou capture o JWT do session storage do navegador após um login SSO normal (apenas para desenvolvimento).
+    Se a sua organização exigir Single Sign-On, utilize a sessão do navegador para aceder à aplicação web. Para a automatização, solicite ao administrador uma conta de integração aprovada apenas com as permissões necessárias.
 
 ### Usar o token
 
@@ -143,6 +145,8 @@ Filtros específicos por recurso são documentados por endpoint na referência a
 ## Eventos em tempo real (Server-Sent Events)
 
 `GET /api/v1/events/stream` é uma conexão SSE de longa duração que envia eventos conforme acontecem (card criada, atualizada, aprovada etc.). Qualquer cliente HTTP com suporte a SSE pode se inscrever — útil para construir painéis em tempo real ou pontes externas de notificação.
+
+O navegador envia automaticamente o cookie de sessão HttpOnly. Em alternativa, os clientes externos podem enviar `Authorization: Bearer <access_token>`. Se ambos estiverem presentes, o token Bearer tem prioridade. Remova o parâmetro de consulta `token` das integrações existentes. Se o pedido incluir este parâmetro, o fluxo devolve `400 Bad Request` mesmo que exista outra credencial válida. Os URL podem ficar guardados nos registos.
 
 O parâmetro de consulta opcional `scope` escolhe o que a conexão transporta:
 

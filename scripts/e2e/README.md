@@ -10,7 +10,7 @@ Only GitHub Actions uses Vite preview with a seeded backend on `:8000`.
 
 ```bash
 scripts/e2e/docker-e2e.sh up                       # build the five images, start the stack (about 5 to 10 minutes cold)
-scripts/e2e/docker-e2e.sh test                     # the PPM set: initiative-card-page, ppm-overview, ppm-plan-budget, pml-financials, ppm-build-cost
+scripts/e2e/docker-e2e.sh test                     # the five PPM specs and password-mailpit
 scripts/e2e/docker-e2e.sh test e2e/login.spec.ts   # any other args replace the default set
 scripts/e2e/docker-e2e.sh down                     # remove this branch's containers, volumes and images
 scripts/e2e/docker-e2e.sh all                      # up + test + down (down runs even if the tests fail)
@@ -25,6 +25,26 @@ make e2e-stack                                     # the same as `all`; ARGS="e2
 After a change to the frontend or backend, run `up` again (the images rebuild from the tree and the
 changed containers are recreated), then `test`. The report is `frontend/playwright-report/`, traces and
 screenshots of failures are in `frontend/test-results/` (both git-ignored).
+
+## Password emails
+
+Run the invitation and password reset flow on its own from the worktree:
+
+```bash
+bash scripts/e2e/docker-e2e.sh all e2e/password-mailpit.spec.ts
+```
+
+The default set also runs this spec. Compose starts a Mailpit container on the private network
+of this checkout and branch. The backend sends to `mailpit:1025`. Playwright reads the messages
+for its unique synthetic recipient from `http://mailpit:8025` on that same network. Neither port
+is published on the host. No shared inbox, manual network connection or local SMTP configuration
+is needed. The GitHub Actions browser job starts a separate Mailpit service on runner loopback.
+
+The test follows the actual email links in Chromium, checks the first session and the password
+reset, rejects both used links and the old password, and verifies the new login. It removes its
+test user and restores the application URL. The mailbox lasts until Compose removes its container.
+When upgrading Mailpit, update the image digest here in `docker-compose.e2e.yml` and in the
+`frontend-e2e` job in `.github/workflows/ci.yml` together.
 
 ## One stack per branch
 
@@ -45,10 +65,9 @@ the selected ports before starting the stack. For example,
   `info` shows preferences only. On a new stack, `up` uses Python 3 to find available ports by binding on loopback.
   Use the URL printed by `up`. Later runs discover both bindings from this project's nginx.
   `down` selects the project by name. No port needs to be copied into a test command.
-- **Disk**: a stack is five images (about 1.8 GB) and an npm cache volume. `down`, and so the end
-  of `all`, removes all of it with the containers and the database volume, so a finished test
-  leaves nothing behind; only Docker's build cache stays, which is what keeps the next `up` from
-  starting cold (`docker builder prune` clears it). The price is a fresh `npm ci` on the next
+- **Disk**: a stack uses five local images, the pinned Mailpit image and an npm cache volume.
+  `down` and `all` remove this project's containers, volumes and local image tags. The Mailpit
+  image stays cached for other worktrees. Docker also keeps its build cache (`docker builder prune` clears it). The price is a fresh `npm ci` on the next
   run. A run that was killed before its `down` leaves its stack: `list` shows every branch's, and
   `prune tea-e2e-<slug>` removes the projects you name and refuses one that is running. A branch
   still building its images has no container yet, so it is not refused: never prune a branch

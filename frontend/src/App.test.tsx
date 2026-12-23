@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ vi.mock("@/api/client", () => ({
     ssoConfig: vi.fn().mockResolvedValue({ enabled: false }),
     ssoCallback: vi.fn(),
     setPassword: vi.fn(),
+    validateResetToken: vi.fn(),
     proxySession: vi.fn().mockRejectedValue(new Error("no proxy")),
   },
   setToken: vi.fn(),
@@ -370,6 +372,43 @@ describe("deep link through sign-in", () => {
 });
 
 describe("pre-auth pages are code-split", () => {
+  it.each(["set-password", "reset-password"])(
+    "cleans the %s link before auth completes and validates the fragment once in StrictMode",
+    async (page) => {
+      const path = `/auth/${page}?lang=en`;
+      const state = { idx: 4, usr: { source: "invitation" } };
+      window.history.pushState(state, "", `${path}&token=ignored#token=a%2Fb%2Bc`);
+      const length = window.history.length;
+      vi.mocked(auth.me).mockRejectedValue(new Error("Unauthorized"));
+      vi.mocked(api.post).mockResolvedValue({ email: "ada@example.com", display_name: "Ada" });
+      vi.mocked(auth.validateResetToken).mockResolvedValue({ email: "ada@example.com" });
+
+      render(<StrictMode><App /></StrictMode>);
+
+      expect(window.location.href).toBe(window.location.origin + path);
+      expect(window.history.state).toEqual(state);
+      expect(window.history.length).toBe(length);
+      expect(await screen.findByLabelText(/^New Password/)).toBeInTheDocument();
+      if (page === "set-password") {
+        expect(vi.mocked(api.post).mock.calls).toEqual([["/auth/validate-setup-token", { token: "a/b+c" }]]);
+      } else {
+        expect(vi.mocked(auth.validateResetToken).mock.calls).toEqual([["a/b+c"]]);
+      }
+    },
+  );
+
+  it("also cleans password links with a trailing slash and leaves other fragment fields alone", async () => {
+    window.history.pushState({}, "", "/auth/reset-password/#lang=en&token=fresh");
+    vi.mocked(auth.me).mockRejectedValue(new Error("Unauthorized"));
+    vi.mocked(auth.validateResetToken).mockResolvedValue({ email: "ada@example.com" });
+
+    render(<App />);
+
+    expect(window.location.hash).toBe("#lang=en");
+    expect(await screen.findByLabelText(/^New Password/)).toBeInTheDocument();
+    expect(auth.validateResetToken).toHaveBeenCalledWith("fresh");
+  });
+
   it("renders the lazily loaded set-password page for a signed-out visitor", async () => {
     window.history.pushState({}, "", "/auth/set-password");
     vi.mocked(auth.me).mockRejectedValue(new Error("Unauthorized"));

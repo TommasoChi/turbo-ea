@@ -1,7 +1,6 @@
 /**
- * The sign-in form, in a fresh context: the login page renders in place at the
- * requested URL and lands there once signed in. The run's third and last
- * login — `/auth/login` is rate-limited and locks after five failures.
+ * In a fresh context, sign in through the form and land on the requested URL.
+ * The API logins in setup and the Mailpit test share this sign-in rate limit.
  */
 // The shared `test`, not @playwright/test's: its `page` fixture is what records
 // coverage. The worker's `demo` fixture is lazy, so nothing is looked up here.

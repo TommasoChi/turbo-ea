@@ -278,7 +278,7 @@ bash scripts/test.sh tests/services/test_data_quality.py
 
 ### Static analysis (SAST) and supply chain security
 
-[CodeQL](#codeql) and [SonarQube Cloud](#sonarqube-cloud) analyse source code. [Dependency audits and Dependabot](#dependency-checks-and-dependabot) flag vulnerable packages and propose updates. [Trivy and Docker Scout](#docker-image-scanning) inspect the built images. See the [security pipeline](.github/SECURITY_PIPELINE.md) for alert handling and release checks.
+[CodeQL](#codeql) and [SonarQube Cloud](#sonarqube-cloud) analyse source code. [OpenAPI Spec](#openapi-spec-in-ci) checks that the API reference matches the backend. [Dependency audits and Dependabot](#dependency-checks-and-dependabot) flag vulnerable packages and propose updates. [Trivy and Docker Scout](#docker-image-scanning) inspect the built images. See the [security pipeline](.github/SECURITY_PIPELINE.md) for alert handling and release checks.
 
 #### Code quality checks
 
@@ -370,6 +370,19 @@ SonarQube Cloud analyses `main` after every merge. It is informational: it does 
 
 Coverage is not measured here, because CI already checks it. A false positive gets a bare `NOSONAR` on its line and a `Sonar Sxxxx: <reason>` comment above it. In the `Dockerfile`, `# NOSONAR` goes on its own line above the instruction.
 
+#### OpenAPI Spec in CI
+
+The [OpenAPI Spec job](.github/workflows/ci.yml) runs when CI selects backend checks or the [OpenAPI document](docs/api/openapi.json) changes. It [regenerates the document from FastAPI](scripts/dump_openapi.py) and compares it with the committed file.
+
+| Event | If the generated document differs |
+|---|---|
+| Pull request | The job fails. From the repository root with the backend environment active, run `python scripts/dump_openapi.py` and commit the updated file. |
+| Push to `main` | GitHub Actions commits the refreshed document to `main` with `[skip ci]`. |
+
+This job checks for drift. A separate [backend test](backend/tests/services/test_openapi_security.py) compares the authentication documented for each operation with its FastAPI dependencies and known exceptions. It distinguishes a Bearer token or session cookie from optional sign-in, public access and service credentials. [Route checks](backend/tests/services/test_route_auth_guard.py) and [API integration tests](backend/tests/api/) cover authentication and permissions in the application.
+
+For local OpenAPI linting, [Spectral](.spectral.yaml) uses the OWASP ruleset (CLI 6.17.1, ruleset 2.0.1). Only `admin-security-unique` is disabled. Admin and regular operations share Bearer and cookie authentication. Spectral compares those schemes and cannot see the role permissions enforced by the backend. The [admin RBAC test](backend/tests/services/test_admin_rbac_guard.py) checks the required server-side permission for each operation whose path contains `/admin`. Spectral runs separately from CI.
+
 #### Dependency checks and Dependabot
 
 [CI](.github/workflows/ci.yml) runs `pip-audit` on the locked runtime dependencies of both the backend and MCP server. The frontend security job first installs dependencies from the lockfile with `npm ci`, then runs `audit-ci` separately. Any advisory in a frontend production dependency fails the job unless listed in the [npm exceptions](.github/audit-ci.jsonc).
@@ -390,7 +403,7 @@ The [GeoNames updater](scripts/update_geonames.py) regenerates the place list wh
 
 #### Docker image scanning
 
-The five images are `db`, `backend`, `frontend`, `nginx` and `mcp-server`. The scanners report findings under **Security → Code scanning**.
+GitHub lists image vulnerabilities from Trivy and Docker Scout alongside [CodeQL](#codeql) alerts under **Security → Code scanning**. Filter by **Docker Scout** to see HIGH and CRITICAL findings from the weekly scan of `db`, `backend`, `frontend`, `nginx` and `mcp-server`.
 
 | Scanner | When and what | Effect of a finding |
 |---|---|---|
@@ -429,14 +442,14 @@ The frontend **race probe** varies timing on PRs to expose missing waits. Failur
 |---|---|
 | GitHub Actions | The full browser suite runs for changes to `frontend/**`, `scripts/e2e/**`, `Dockerfile`, `.github/workflows/**` or `scripts/ci/**`. Backend-only changes do not select E2E. CI can reuse a PR verdict only when fresh browser coverage is unnecessary. |
 | Local worktree | Use the [isolated E2E runner](scripts/e2e/README.md) with synthetic data. Run an affected spec with `bash scripts/e2e/docker-e2e.sh all e2e/approval-requirements.spec.ts`. |
-| Local suites | `make e2e` selects the whole suite. The default `make e2e-stack` selects five PPM files (80 cases). On a running isolated stack, `bash scripts/e2e/docker-e2e.sh test --list` lists cases without executing them. |
+| Local suites | `make e2e` selects the whole suite. The default `make e2e-stack` runs the five PPM specs and the [Mailpit password flow](scripts/e2e/README.md#password-emails). On a running isolated stack, `bash scripts/e2e/docker-e2e.sh test --list` lists cases without executing them. |
 
 ##### Browser tests by feature
 
-Version **2.251.1** contains **306 Chromium cases in 44 spec files**. Each parameter or theme variant counts once. The inventory excludes two authentication setup cases and the optional legacy case enabled by `E2E_PML_LEGACY_ID`. These counts describe the suite, not a particular CI result.
+The browser suite contains **311 Chromium cases in 46 spec files**. Each parameter or theme variant counts once. The inventory excludes two authentication setup cases and the optional legacy case enabled by `E2E_PML_LEGACY_ID`. These counts describe the suite, not a particular CI result.
 
 <details>
-<summary>Show the 306 cases by feature and spec file</summary>
+<summary>Show the 311 cases by feature and spec file</summary>
 
 | Feature | Cases | [Spec files](frontend/e2e/) without `.spec.ts` |
 |---|---:|---|
@@ -455,7 +468,7 @@ Version **2.251.1** contains **306 Chromium cases in 44 spec files**. Each param
 | Grid tooltips | 10 | `grid-hover-title` |
 | Initiative card | 20 | `initiative-card-page` |
 | Inventory and workspace transfers | 9 | `inventory-transfer` (6), `workspace-transfer` (3) |
-| Login, viewer access and visibility | 5 | `login` (1), `viewer-access` (3), `visibility-cones` (1) |
+| Login, password emails, viewer access and visibility | 10 | `login` (1), `password-links` (4), `password-mailpit` (1), `viewer-access` (3), `visibility-cones` (1) |
 | Metamodel graph | 2 | `metamodel-graph` |
 | Navigation | 4 | `navigation-hierarchy` |
 | Financials | 11 | `pml-financials` |

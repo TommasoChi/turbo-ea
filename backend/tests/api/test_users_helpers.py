@@ -168,9 +168,9 @@ def test_invite_email_with_a_setup_token_and_no_sso():
     assert title == "You've been invited to Turbo"
     assert message == (
         "You have been invited to join Turbo. "
-        "Click the button below to set your password and get started."
+        "Click the button below to set your password and get started. The link expires in 24 hours."
     )
-    assert link == "/auth/set-password?token=tok"
+    assert link == "/auth/set-password#token=tok"
 
 
 def test_invite_email_with_sso_ignores_the_token():
