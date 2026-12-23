@@ -6,7 +6,7 @@ import re
 import uuid
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
 
 from app.services.automations import settings as automation_settings
 
@@ -206,6 +206,7 @@ class SettingsOut(BaseModel):
     fallback_user_id: uuid.UUID | None = None
     max_cards_per_scan: int
     notify_window_minutes: int
+    webhook_allow_hosts: list[str]
 
 
 class SettingsIn(BaseModel):
@@ -219,3 +220,16 @@ class SettingsIn(BaseModel):
     notify_window_minutes: int | None = Field(
         default=None, strict=True, ge=0, le=automation_settings.MAX_NOTIFY_WINDOW_MINUTES
     )
+    #: Null keeps the stored list.
+    webhook_allow_hosts: list[Annotated[str, StringConstraints(max_length=1000)]] | None = Field(
+        default=None, max_length=200
+    )
+
+
+class WebhookSecretIn(_StorableText):
+    # The service words the real limits; this bounds only what would cost the server to read.
+    value: SecretStr = Field(max_length=10_000)
+
+
+class WebhookSecretsOut(BaseModel):
+    names: list[str]

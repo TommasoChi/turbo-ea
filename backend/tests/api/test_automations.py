@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 
 import pytest
 from sqlalchemy import delete, select
 
+from app.models.app_settings import AppSettings
 from app.models.audit_log import AuditLogEntry
 from app.models.card_type import CardType
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
@@ -567,6 +569,7 @@ async def test_settings_round_trip(client, world, db):
         "fallback_user_id": None,
         "max_cards_per_scan": 2000,
         "notify_window_minutes": 15,
+        "webhook_allow_hosts": [],
     }
     resp = await client.put(
         f"{URL}/settings",
@@ -578,6 +581,7 @@ async def test_settings_round_trip(client, world, db):
         "fallback_user_id": str(user.id),
         "max_cards_per_scan": 500,
         "notify_window_minutes": 15,
+        "webhook_allow_hosts": [],
     }
     assert (await client.get(f"{URL}/settings", headers=headers)).json() == resp.json()
 
@@ -643,6 +647,7 @@ async def test_settings_changing_the_fallback_needs_grant_roles(client, world, d
         "fallback_user_id": None,
         "max_cards_per_scan": 2000,
         "notify_window_minutes": 15,
+        "webhook_allow_hosts": [],
     }
     assert len(await audit_actions(db)) == entries
 
@@ -675,6 +680,7 @@ async def test_settings_a_manager_keeps_the_fallback_and_changes_the_cap(client,
         "fallback_user_id": str(person.id),
         "max_cards_per_scan": 700,
         "notify_window_minutes": 15,
+        "webhook_allow_hosts": [],
     }
 
 
@@ -2289,3 +2295,158 @@ async def test_using_a_survey_template(client, seeded, key):
 async def test_a_survey_template_needs_surveys_manage(client, seeded, key, path):
     refused = await use(client, seeded["manager"], key)
     assert _problems(refused) == [("survey_permission_required", path)]
+
+
+# --- webhooks: allowed hosts --------------------------------------------------------------
+
+
+async def put_hosts(client, world, hosts, who="admin", **extra):
+    body = {"fallback_user_id": None, "max_cards_per_scan": 500, **extra}
+    if hosts is not None:
+        body["webhook_allow_hosts"] = hosts
+    return await client.put(f"{URL}/settings", json=body, headers=world.headers[who])
+
+
+async def test_settings_save_hosts_normalised_keep_them_on_null_and_empty_them(client, world):
+    saved = await put_hosts(client, world, ["Hooks.Example.com.", "hooks.example.com", "b.test"])
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["webhook_allow_hosts"] == ["hooks.example.com", "b.test"]
+    for kept in (await put_hosts(client, world, None), await stored_settings(client, world)):
+        body = kept if isinstance(kept, dict) else kept.json()
+        assert body["webhook_allow_hosts"] == ["hooks.example.com", "b.test"]
+    null = await client.put(
+        f"{URL}/settings",
+        json={"max_cards_per_scan": 500, "webhook_allow_hosts": None},
+        headers=world.headers["admin"],
+    )
+    assert null.json()["webhook_allow_hosts"] == ["hooks.example.com", "b.test"]
+    assert (await put_hosts(client, world, [])).json()["webhook_allow_hosts"] == []
+
+
+async def test_settings_refuse_an_address_at_its_index(client, world, db):
+    resp = await put_hosts(client, world, ["a.example", "https://b.example/x"])
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "webhook_host_invalid", "path": "webhook_allow_hosts[1]", "params": {}}
+    ]
+    assert (await stored_settings(client, world))["webhook_allow_hosts"] == []
+    assert await audit_actions(db) == []
+
+
+async def test_settings_report_a_bad_host_before_a_bad_fallback_person(client, world):
+    resp = await put_hosts(client, world, ["10.0.0.1"], fallback_user_id=str(uuid.uuid4()))
+    assert resp.status_code == 422
+    assert [p["code"] for p in resp.json()["detail"]["problems"]] == ["webhook_host_invalid"]
+
+
+async def test_settings_refuse_too_many_hosts(client, world):
+    resp = await put_hosts(client, world, [f"h{i}.example" for i in range(51)])
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "webhook_too_many_hosts", "path": "webhook_allow_hosts", "params": {"max": 50}}
+    ]
+
+
+async def test_a_host_change_is_in_the_settings_entry(client, world, db):
+    await put_hosts(client, world, ["a.example"])
+    entry = (
+        await db.execute(
+            select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.settings_changed")
+        )
+    ).scalar_one()
+    assert entry.details["changes"]["webhook_allow_hosts"] == {"old": [], "new": ["a.example"]}
+
+
+# --- webhooks: signing secrets ------------------------------------------------------------
+
+SECRETS = f"{URL}/webhook-secrets"
+SIGNING = "zq-do-not-echo-" + "z" * 12
+
+
+async def put_secret(client, world, name="ci", value=SIGNING, who="admin"):
+    return await client.put(f"{SECRETS}/{name}", json={"value": value}, headers=world.headers[who])
+
+
+async def test_secrets_are_added_replaced_listed_and_deleted(client, world, db):
+    admin = world.headers["admin"]
+    added = await put_secret(client, world)
+    assert added.status_code == 200, added.text
+    assert added.json() == {"names": ["ci"]}
+    assert (await put_secret(client, world, value="y" * 20)).json() == {"names": ["ci"]}
+    assert (await client.get(SECRETS, headers=admin)).json() == {"names": ["ci"]}
+    deleted = await client.delete(f"{SECRETS}/ci", headers=admin)
+    assert deleted.status_code == 204
+    assert (await client.get(SECRETS, headers=admin)).json() == {"names": []}
+    assert await audit_actions(db) == [
+        f"admin.automation.webhook_secret_{verb}" for verb in ("added", "replaced", "deleted")
+    ]
+    rows = (await db.execute(select(AuditLogEntry))).scalars().all()
+    assert all(
+        (r.target_type, r.target_id, r.target_label) == ("automation_webhook_secret", "ci", "ci")
+        and not r.details
+        for r in rows
+    )
+
+
+async def test_secret_routes_need_manage(client, world, db):
+    viewer = world.headers["viewer"]
+    assert (await client.get(SECRETS, headers=viewer)).status_code == 403
+    assert (await put_secret(client, world, who="viewer")).status_code == 403
+    assert (await client.delete(f"{SECRETS}/ci", headers=viewer)).status_code == 403
+    assert await audit_actions(db) == []
+
+
+async def test_a_restricted_caller_cannot_write_a_secret(client, world, db):
+    await put_secret(client, world)
+    await hide_secret_from(db, "manager")
+    for resp in (
+        await put_secret(client, world, name="other", who="manager"),
+        await client.delete(f"{SECRETS}/ci", headers=world.headers["manager"]),
+    ):
+        assert resp.status_code == 422
+        assert [p["code"] for p in resp.json()["detail"]["problems"]] == ["read_scope_restricted"]
+    assert (await client.get(SECRETS, headers=world.headers["admin"])).json() == {"names": ["ci"]}
+
+
+async def test_secret_refusals(client, world, db):
+    admin = world.headers["admin"]
+    assert (await client.delete(f"{SECRETS}/unknown", headers=admin)).status_code == 404
+    for name, value in (("ci", "v" * 15), ("A b", "v" * 32)):
+        resp = await put_secret(client, world, name=name, value=value)
+        assert resp.status_code == 422
+        assert [p["code"] for p in resp.json()["detail"]["problems"]] == ["webhook_secret_invalid"]
+    for i in range(20):
+        assert (await put_secret(client, world, name=f"s{i}")).status_code == 200
+    resp = await put_secret(client, world, name="one-more")
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "webhook_too_many_secrets", "path": "name", "params": {"max": 20}}
+    ]
+    assert len(await audit_actions(db)) == 20
+
+
+async def test_a_secret_never_leaves(client, world, db, caplog):
+    caplog.set_level(logging.DEBUG)
+    admin = world.headers["admin"]
+    short = "zq-short-value!"
+    answers = [await put_secret(client, world), await client.get(SECRETS, headers=admin)]
+    refusals = [
+        await put_secret(client, world, value=short),
+        await put_secret(client, world, value=SIGNING + "z" * 500),
+        await put_secret(client, world, value=SIGNING + "z" * 10_000),
+        await put_secret(client, world, value=[SIGNING]),
+        await client.put(f"{SECRETS}/ci", json={"valeu": SIGNING}, headers=admin),
+        await client.put(f"{SECRETS}/ci", json=SIGNING, headers=admin),
+        await client.put(f"{SECRETS}/ci", json={"value": SIGNING + "\x00"}, headers=admin),
+    ]
+    assert [r.status_code for r in refusals] == [422] * len(refusals)
+    answers += refusals
+    answers.append(await client.get(f"{URL}/settings", headers=admin))
+    for resp in answers:
+        assert SIGNING not in resp.text and short not in resp.text, resp.text
+    rows = (await db.execute(select(AuditLogEntry))).scalars().all()
+    logged = str([{c.name: getattr(r, c.name) for c in r.__table__.columns} for r in rows])
+    stored = str(await db.scalar(select(AppSettings.general_settings)))
+    for text in (logged, stored, caplog.text, str([r.__dict__ for r in caplog.records])):
+        assert SIGNING not in text and short not in text
+    assert "ci" in stored

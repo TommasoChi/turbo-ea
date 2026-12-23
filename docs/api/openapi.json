@@ -26736,6 +26736,22 @@
               }
             ],
             "title": "Notify Window Minutes"
+          },
+          "webhook_allow_hosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Allow Hosts"
           }
         },
         "required": [
@@ -26765,11 +26781,19 @@
           "notify_window_minutes": {
             "title": "Notify Window Minutes",
             "type": "integer"
+          },
+          "webhook_allow_hosts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Webhook Allow Hosts",
+            "type": "array"
           }
         },
         "required": [
           "max_cards_per_scan",
-          "notify_window_minutes"
+          "notify_window_minutes",
+          "webhook_allow_hosts"
         ],
         "title": "SettingsOut",
         "type": "object"
@@ -31114,6 +31138,38 @@
           }
         },
         "title": "WebPortalUpdate",
+        "type": "object"
+      },
+      "WebhookSecretIn": {
+        "properties": {
+          "value": {
+            "format": "password",
+            "maxLength": 10000,
+            "title": "Value",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "WebhookSecretIn",
+        "type": "object"
+      },
+      "WebhookSecretsOut": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "WebhookSecretsOut",
         "type": "object"
       },
       "WidgetLayout": {
@@ -37215,6 +37271,112 @@
           }
         },
         "summary": "Get Vocabulary",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/webhook-secrets": {
+      "get": {
+        "operationId": "list_webhook_secrets_api_v1_automations_webhook_secrets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecretsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Webhook Secrets",
+        "tags": [
+          "automations"
+        ]
+      }
+    },
+    "/api/v1/automations/webhook-secrets/{name}": {
+      "delete": {
+        "operationId": "delete_webhook_secret_api_v1_automations_webhook_secrets__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Webhook Secret",
+        "tags": [
+          "automations"
+        ]
+      },
+      "put": {
+        "operationId": "put_webhook_secret_api_v1_automations_webhook_secrets__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookSecretIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecretsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDetail"
+                }
+              }
+            },
+            "description": "The secret has a problem"
+          }
+        },
+        "summary": "Put Webhook Secret",
         "tags": [
           "automations"
         ]

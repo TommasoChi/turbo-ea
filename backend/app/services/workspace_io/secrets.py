@@ -78,6 +78,8 @@ INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
         "automations.fallback_user_id",
         "automations.max_cards_per_scan",
         "automations.notify_window_minutes",
+        "automations.webhook_allow_hosts",
+        "automations.webhook_secrets",
     }
 )
 

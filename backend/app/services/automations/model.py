@@ -389,6 +389,10 @@ PROBLEM_CODES = frozenset(
         "action_not_for_subject",
         "number_out_of_range",
         "survey_permission_required",
+        "webhook_host_invalid",
+        "webhook_too_many_hosts",
+        "webhook_secret_invalid",
+        "webhook_too_many_secrets",
     }
 )
 
@@ -438,6 +442,24 @@ def fallback_user_problem() -> Problem:
 def fallback_grant_problem() -> Problem:
     """Naming or clearing the fallback person needs ``automations.grant_roles``."""
     return _p("fallback_grant_required", "fallback_user_id")
+
+
+def webhook_host_problem(index: int) -> Problem:
+    """An allowed host that is no plain host name."""
+    return _p("webhook_host_invalid", f"webhook_allow_hosts[{index}]")
+
+
+def webhook_too_many_hosts_problem(most: int) -> Problem:
+    return _p("webhook_too_many_hosts", "webhook_allow_hosts", max=most)
+
+
+def webhook_secret_problem(path: str, shortest: int, longest: int) -> Problem:
+    """A signing secret whose ``name`` or ``value`` is refused; the limits are the value's."""
+    return _p("webhook_secret_invalid", path, min=shortest, max=longest)
+
+
+def webhook_too_many_secrets_problem(most: int) -> Problem:
+    return _p("webhook_too_many_secrets", "name", max=most)
 
 
 @dataclass(frozen=True)

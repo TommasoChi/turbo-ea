@@ -125,17 +125,22 @@ def test_the_instance_local_keys_are_exactly_these():
         "automations.fallback_user_id",
         "automations.max_cards_per_scan",
         "automations.notify_window_minutes",
+        "automations.webhook_allow_hosts",
+        "automations.webhook_secrets",
     }
     assert AI_PORTABLE_KEYS == {"enabledTypes", "portfolioInsightsEnabled"}
 
 
-def test_automation_settings_are_not_exported():
-    """A fallback user id of this instance must not reach another one."""
+def test_automations_settings_are_instance_local():
+    """A fallback user id, the allowed hosts and the signing secrets of this instance must not
+    reach another one, a plain-text secret planted in a bundle included."""
     general = {
         "currency": "EUR",
         "automations.fallback_user_id": "9f1c0000-0000-0000-0000-000000000001",
         "automations.max_cards_per_scan": 500,
         "automations.notify_window_minutes": 0,
+        "automations.webhook_allow_hosts": ["hooks.example.com"],
+        "automations.webhook_secrets": {"ci": "planted-in-plain-text"},
     }
     assert portable_general_settings(general) == {"currency": "EUR"}
 
