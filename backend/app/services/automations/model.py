@@ -792,7 +792,7 @@ def _unknown_placeholders(
         else:
             problems += [
                 _p("placeholder_unknown", f"{where}.{param}", placeholder=name)
-                for name in templating.variables(text or "")  # pragma: no mutate, no {{ }} in both
+                for name in templating.variables(text)
                 if name not in allowed
             ]
     return problems
