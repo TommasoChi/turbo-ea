@@ -261,6 +261,41 @@ class TestTheAdvisory:
 
 
 class TestAllow:
+    def test_keeps_the_providers_query(self, browser, sso):
+        endpoint = IDP + "?tenant=one%2Ftwo"
+        sso.return_value = {**SSO, "authorization_endpoint": endpoint}
+        resp = allow(browser, start(browser))
+        assert resp.headers["location"].startswith(endpoint + "&")
+        assert query_of(resp)["client_id"] == "sso-cid"
+
+    def test_keeps_the_registered_query_with_the_code(self, browser, store):
+        callback = CB + "?tool=one%20two&tool=three"
+        page = start(browser, callback, state="a+b&c")
+        state = query_of(allow(browser, page))["state"]
+        resp = browser.get("/oauth/callback", params={"code": "idp-code", "state": state})
+        assert resp.status_code == 302
+        assert resp.headers["location"].startswith(callback + "&")
+        query = query_of(resp)
+        assert query["state"] == "a+b&c"
+        assert store.codes[query["code"]].redirect_uri == callback
+
+    @pytest.mark.parametrize(
+        ("failure", "description"),
+        [(httpx.ReadTimeout("timeout"), "Token exchange failed"), (None, "No token received")],
+    )
+    def test_keeps_the_registered_query_on_error(self, browser, exchange, failure, description):
+        exchange.side_effect = failure
+        exchange.return_value = {}
+        state = query_of(allow(browser, start(browser, CB + "?tool=one")))["state"]
+        resp = browser.get("/oauth/callback", params={"code": "idp-code", "state": state})
+        assert resp.status_code == 302
+        assert query_of(resp) == {
+            "tool": "one",
+            "error": "server_error",
+            "error_description": description,
+            "state": "client-state",
+        }
+
     def test_goes_to_the_identity_provider_under_a_fresh_state(self, browser, store):
         page = start(browser)
         shown = request_id(page)

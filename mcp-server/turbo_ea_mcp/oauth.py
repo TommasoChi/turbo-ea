@@ -653,6 +653,14 @@ async def authorize(request: Request) -> Response:
     return response
 
 
+def _append_query(url: str, params: str) -> str:
+    """Keep the original address and query intact, including custom URI schemes."""
+    address, marker, fragment = url.partition("#")
+    base, _, query = address.partition("?")
+    combined = f"{query}&{params}" if query else params
+    return f"{base}?{combined}{marker}{fragment}"
+
+
 def _sso_redirect_url(sso_config: dict, internal_state: str) -> str:
     """The SSO authorization URL (provider-agnostic — the backend provides
     the correct authorization_endpoint regardless of provider)."""
@@ -667,7 +675,7 @@ def _sso_redirect_url(sso_config: dict, internal_state: str) -> str:
         "response_mode": "query",
         "state": internal_state,
     }
-    return f"{sso_config['authorization_endpoint']}?{urlencode(sso_params)}"
+    return _append_query(sso_config["authorization_endpoint"], urlencode(sso_params))
 
 
 def _unique_decision_fields(pairs: list[tuple[str, object]]) -> dict:
@@ -729,9 +737,7 @@ async def authorize_decision(request: Request) -> Response:
                 "state": pending.state,
             }
         )
-        callback = urlsplit(pending.redirect_uri)
-        query = f"{callback.query}&{error_params}" if callback.query else error_params
-        return RedirectResponse(callback._replace(query=query).geturl(), status_code=303)
+        return RedirectResponse(_append_query(pending.redirect_uri, error_params), status_code=303)
 
     # The provider may have changed since the page was shown.
     try:
@@ -821,7 +827,7 @@ async def sso_callback(request: Request) -> Response:
                 "state": pending.state,
             }
         )
-        return RedirectResponse(f"{pending.redirect_uri}?{error_params}", status_code=302)
+        return RedirectResponse(_append_query(pending.redirect_uri, error_params), status_code=302)
 
     turbo_jwt = data.get("access_token")
     if not turbo_jwt:
@@ -832,7 +838,7 @@ async def sso_callback(request: Request) -> Response:
                 "state": pending.state,
             }
         )
-        return RedirectResponse(f"{pending.redirect_uri}?{error_params}", status_code=302)
+        return RedirectResponse(_append_query(pending.redirect_uri, error_params), status_code=302)
 
     # Generate our own authorization code for the AI tool
     our_code = secrets.token_urlsafe(48)
@@ -851,7 +857,7 @@ async def sso_callback(request: Request) -> Response:
     # authorize() before this PendingAuth was ever stored (authorize_decision()
     # only re-keys it), and the person approved that address in this browser.
     redirect_params = urlencode({"code": our_code, "state": pending.state})
-    return RedirectResponse(f"{pending.redirect_uri}?{redirect_params}", status_code=302)
+    return RedirectResponse(_append_query(pending.redirect_uri, redirect_params), status_code=302)
 
 
 # ── Token endpoint ──────────────────────────────────────────────────────────
