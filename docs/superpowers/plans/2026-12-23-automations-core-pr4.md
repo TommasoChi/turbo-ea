@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI, SQLAlchemy async ORM, httpx, pytest; React 19, MUI 6, Vitest, Playwright; MkDocs. No new dependency, no migration.
 
-**Status:** draft. Reviewed by a fresh `spec-plan-reviewer` on 23 December 2026, findings applied. It needs the owner's answers to "Open points for the owner"; it is written on the recommended answers.
+**Status:** reviewed by a fresh `spec-plan-reviewer` on 23 December 2026, findings applied; the owner answered every open point the same day ("Owner decisions" below).
 
 **Spec:** `docs/superpowers/specs/2026-12-18-automations-core-design.md`: PR 4 in "PR split", "Webhooks", "Workspace transfer", "Settings", "Read scope". Lifecycle from relations is PR 5.
 
@@ -16,7 +16,7 @@
 
 - The "Global Constraints" of the PR 1 to PR 3 plans still hold, except their lists of offered actions and their version lines: no reference to the extension anywhere, ORM only, no session held across slow work, the `gateway.py` / `repository.py` boundaries, origin `automation`, problems and results are codes, English strings only.
 - This PR releases `webhook`. `inherit_lifecycle` and the trigger `maintain` stay `not_available`.
-- **Owner decision O2 (23 December 2026):** a webhook call that fails, or whose host is not allowed, on a card event is **not** retried. The card stays handled for that episode, the failure is a failed action in the rule's run history, and the manual says so. No retry queue, no new table. O2 was taken for **card events only**; what a scan does (schedule, nightly check, Run now) is open points 4 and 5.
+- **Owner decision O2 (23 December 2026):** a webhook call that fails, or whose host is not allowed, on a card event is **not** retried. The card stays handled for that episode, the failure is a failed action in the rule's run history, and the manual says so. No retry queue, no new table. O2 was taken for card events; decisions 4 and 5 below say what a scan does (schedule, nightly check, Run now).
 - **How O2 fits the spec's anti-goal** ("a failed action must never leave a card 'handled' when the action did not happen"): it is the owner's exception to it, for this one action. It is never silent: the run is failed, the rule is under **Needs attention**, and **Let it act again** repeats the call. Task 1 writes the exception into the spec.
 - **Owner decision (22 December 2026):** a rule with `send_survey` needs `surveys.manage` besides `automations.manage`. A transferred rule does not get round it: it arrives paused and is switched on through `rule_service.set_enabled` and its existing checks.
 - Rules arrive **paused** from a transfer. Every `automations.*` setting, allowed hosts and secrets included, stays on the instance.
@@ -27,6 +27,20 @@
 - No test contacts the network beyond loopback. Browser specs never log in and never call a public host.
 - No webhook address, secret or body in a log line, an audit entry, a run summary or an error.
 - Version: the next minor over `/VERSION` at implementation time (2.252.1 today, so 2.253.0), with its `CHANGELOG.md` heading.
+
+## Owner decisions
+
+All taken on 23 December 2026, after O2.
+
+1. **The full webhook address needs `automations.manage`.** Everybody else sees only the host (Task 4). Reason: addresses often contain a token.
+2. **The full address travels in a transfer file**, with a warning in the manual (Tasks 6 and 9). Hosts and secrets stay on the instance.
+3. **A failed call keeps only the host and the status code**, never the text of the answer (Task 3). This replaces the spec's "200 characters of an error"; Task 1 changes the spec.
+4. **A card whose own call fails during a scan is treated as on an event**: handled, not repeated, the run is failed (Task 4).
+5. **When the host stops answering, the scan stops there.** The cards not yet reached stay untouched and the next scan calls them (Task 4).
+6. **Three calls in a row without an answer pause the host for five minutes.** After the pause, the first unanswered call pauses it again (Task 3). Known limit: a host that answers slowly never pauses and can hold up other scheduled rules.
+7. **The call leaves directly and `HTTPS_PROXY` is ignored** (Task 3). Webhooks do not work where only a proxy may go out; the manual says so (Task 9).
+8. **Any port is accepted on an allowed host**, not only 443 (Task 3). The list holds host names; the port is not part of the match.
+9. **Rules are a section of the shared workspace-transfer engine**, which reads and writes the rules table itself (Task 6). No exception is written into `.claude/rules/automations.md`. If the `guidance-reviewer` reports the difference, the answer is this decision.
 
 ## Review Focus
 
@@ -62,7 +76,7 @@
 **Files:** modify `docs/superpowers/specs/2026-12-18-automations-core-design.md`.
 
 - [ ] **Step 1:** the "Shipped" line gains `; PR 3 of 5, [TommasoChi/turbo-ea#207](https://github.com/TommasoChi/turbo-ea/pull/207)`.
-- [ ] **Step 2:** under "Webhooks", add O2 with its date, one sentence beside the anti-goal it is an exception to, and the owner's answers to the open points below. If an answer differs from the recommendation, change the task that builds it before starting.
+- [ ] **Step 2:** under "Webhooks", add O2 with its date, one sentence beside the anti-goal it is an exception to, and the nine "Owner decisions". Decision 3 replaces the words "response body ignored beyond 200 characters of an error" with "only the status code is read", there and nowhere else (`grep -n "200 characters"`).
 - [ ] **Step 3:** commit `Record the webhook decisions in the Automations spec`.
 
 ### Task 2: Allowed hosts and signing secrets
@@ -111,9 +125,9 @@
 **Files:** create `automations/webhook.py`, `tests/services/automations/test_webhook.py`; modify `automations/webhook_url.py` and its test.
 
 **Interfaces — Produces:**
-- `webhook.TIMEOUT_SECONDS = 10`, `MAX_BODY_BYTES = 200_000`, `PORT = 443`, `PAUSE_AFTER = 3`, `PAUSE_SECONDS = 300`.
+- `webhook.TIMEOUT_SECONDS = 10`, `MAX_BODY_BYTES = 200_000`, `PAUSE_AFTER = 3`, `PAUSE_SECONDS = 300`.
 - `webhook.WebhookError(code: str, params: dict[str, Any] | None = None)`. Codes: `webhook_url_invalid`, `webhook_host_not_allowed`, `webhook_body_too_large`, `webhook_address_refused`, `webhook_unreachable`, `webhook_timeout`, `webhook_redirected`, `webhook_rejected` (`{"status"}`), `webhook_host_paused`. Every one after the first also carries `{"host"}`. Its text is the code: no address, no library message.
-- `webhook_url.MAX_URL_LENGTH = 2000`; `webhook_url.host_of(url: str) -> str | None`: the normalised host of a usable address. `None` unless the scheme is `https`, there is no user or password, the port is absent or 443, the host passes `normalise_host`, it has at most 2,000 characters, and it holds no `{{`, whitespace or control character. The fragment is ignored and never sent.
+- `webhook_url.MAX_URL_LENGTH = 2000`; `webhook_url.host_of(url: str) -> str | None`: the normalised host of a usable address. `None` unless the scheme is `https`, there is no user or password, the port is absent or a number from 1 to 65535, the host passes `normalise_host`, it has at most 2,000 characters, and it holds no `{{`, whitespace or control character. The fragment is ignored and never sent. It returns the host without the port, and that is what is compared with the list.
 - `webhook.vetted(addresses: Sequence[str]) -> str` (pure): the first address, or `webhook_address_refused` when the list is empty or **any** address is refused.
 - `webhook.sign(secret: str, body: bytes) -> str`: `"sha256=" + hex HMAC-SHA256` over the exact bytes sent.
 - `webhook.check(url: str, body: bytes, allow_hosts: Collection[str]) -> str`: the host, or `WebhookError` for the address, the host list or the size, in that order. It resolves nothing and calls nobody. `send` starts with it and a test run stops after it.
@@ -123,17 +137,18 @@
 **How it works.**
 - *Order:* `check`, host paused, then resolve, vet and call, the last three inside one `asyncio.timeout(TIMEOUT_SECONDS)`. Nothing is resolved for a host that is not allowed.
 - *Refused addresses:* anything where `is_global` is false, or `is_multicast`, `is_reserved` or (IPv6) `is_site_local` is true. `is_global` alone is not enough: for IPv4 it leaves multicast in, and for IPv6 the standard library defines it as "not private", so `::7f00:1`, `fec0::1` and `4000::1` count as global. Two IPv6 forms are judged on the IPv4 address inside them and on nothing else: `ipv4_mapped` and NAT64 `64:ff9b::/96` (its last 32 bits), which the library calls reserved. 6to4 and Teredo need no case: both lie in ranges the library calls private, so they are refused whole.
-- *Connection:* the request's URL holds the vetted address, with the original name in the `Host` header and in `extensions={"sni_hostname": host}`, so the certificate is checked against the name. `resolve_host` uses the loop's `getaddrinfo`; it is called once.
+- *Connection:* the request's URL holds the vetted address and the port of the original address (443 when it names none). The original name goes in the `Host` header, with `:<port>` when the port is not 443, and, without the port, in `extensions={"sni_hostname": host}`, so the certificate is checked against the name. `resolve_host` uses the loop's `getaddrinfo`; it is called once.
 - *Transport:* `httpx.AsyncHTTPTransport(verify=True, trust_env=False)` driven through `handle_async_request`, not `AsyncClient`. The transport follows no redirect, uses no proxy variable, keeps no cookie, and writes no "HTTP Request: POST https://…" line, which the client logs at INFO with the whole address.
 - *Answer:* only the status is read; the body is never read, and the response is closed. 3xx is `webhook_redirected`, any other status outside 2xx `webhook_rejected`. A library or TLS error becomes `webhook_unreachable`, raised `from None`.
 - *Headers:* `Content-Type: application/json`, `User-Agent: Turbo-EA-Automations`, and `X-Signature-256` when a secret is given.
-- *Dead host:* `webhook_unreachable` and `webhook_timeout` count per host in memory. The third in a row pauses the host for five minutes, in which every call answers `webhook_host_paused` without waiting. After the pause **one** more unanswered call pauses it again; any status received, an error included, clears the count. `webhook_address_refused` does not count, because it costs no waiting. A comment says it is per process, like the rest of the engine's state. A host that answers slowly never pauses.
+- *Dead host:* `webhook_unreachable` and `webhook_timeout` count per host in memory. The third in a row pauses the host for five minutes, in which every call answers `webhook_host_paused` without waiting. After the pause **one** more unanswered call pauses it again; any status received, an error included, clears the count. The count is per host, whatever the port. `webhook_address_refused` does not count, because it costs no waiting. A comment says it is per process, like the rest of the engine's state. A host that answers slowly never pauses.
 
 - [ ] **Step 1: tests**, with a fake `resolve` and `exchange`.
-  - `host_of`: a good address; `None` for `http://`, `https://user:pw@h/`, `https://h:8443/`, `https://127.0.0.1/`, `https://h/{{card.name}}`, `https://h/a b`, 2,001 characters, `"nonsense"`.
+  - `host_of`: `https://hooks.example.com/x`, `…:443/x` and `…:8443/x` all give `hooks.example.com`; `None` for `http://`, `https://user:pw@h/`, `https://h:0/`, `https://h:70000/`, `https://h:abc/`, `https://127.0.0.1/`, `https://h/{{card.name}}`, `https://h/a b`, 2,001 characters, `"nonsense"`.
   - `test_every_non_public_address_is_refused`, parametrised: `10.0.0.1`, `172.16.0.1`, `192.168.1.1`, `127.0.0.1`, `169.254.169.254`, `100.64.0.1`, `0.0.0.0`, `224.0.0.1`, `240.0.0.1`, `::1`, `::`, `fe80::1`, `fc00::1`, `ff02::1`, `::ffff:10.0.0.1`, `64:ff9b::7f00:1`, `2002:7f00:1::`, `::7f00:1`, `fec0::1`, `4000::1`. `test_one_bad_address_among_good_ones_refuses_the_call`: `["93.184.216.34", "10.0.0.1"]`. `93.184.216.34`, `2606:4700::1111`, `::ffff:8.8.8.8` and the NAT64 form of a public address, `64:ff9b::808:808`, pass.
   - `test_the_call_goes_to_the_checked_address`: the resolver returns a public address the first time and `127.0.0.1` the second; it is called once, `exchange` gets the public one, `Host` and SNI are the name, and path and query arrive unchanged.
-  - `test_the_certificate_is_checked_against_the_name`: a TLS server on loopback with a certificate for `hooks.test` made with `cryptography`; the lowest-level exchange accepts it under that name and answers `webhook_unreachable` under another. This is the only real connection in the suite: let the internal function take the port and SSL context.
+  - `test_another_port_is_called_on_an_allowed_host`: with `hooks.example.com` on the list, `https://hooks.example.com:8443/x` connects to the vetted address on 8443, `Host` is `hooks.example.com:8443`, SNI is `hooks.example.com`; without a port, or with `:443`, `Host` has no port. `test_the_port_does_not_widen_the_list`: `https://other.example.com:8443/` is refused and never resolved, and a private address is refused on 8443 too.
+  - `test_the_certificate_is_checked_against_the_name`: a TLS server on loopback with a certificate for `hooks.test` made with `cryptography`; the lowest-level exchange accepts it under that name and answers `webhook_unreachable` under another. This is the only real connection in the suite: the port is the server's own, in the address; let the internal function take the SSL context.
   - `test_a_host_not_on_the_list_is_never_resolved` (also with an empty list), `test_a_redirect_is_a_failure_and_is_not_followed` (301, 302, 307, 308; one exchange), `test_a_status_outside_2xx_is_a_failure` (400, 500), `test_200_201_and_204_succeed`.
   - `test_the_ten_seconds_cover_resolution_and_answer` (constant patched to 0.05; a slow resolver, then a slow exchange → `webhook_timeout`).
   - `test_a_body_over_the_limit_is_not_sent` (200,000 passes, 200,001 does not); `test_the_signature_is_over_the_bytes_sent` (a fixed secret and body against a literal digest); no header without a secret.
@@ -172,7 +187,7 @@
 
 **How it works.** The settings and the secret are read in their own short sessions and closed; then the body is built; then `webhook.send` runs with nothing open. O2 needs no code of its own: `_close_run` already holds the card after a failed run, and the first failing action ends the list, so the actions after a failed webhook do not run either. A scan or event with only webhooks opens no batch.
 
-*A scan and a dead host (open points 4 to 6).* In a real scan `run_rule` asks `webhook.paused` for the webhooks it is about to run, at the place where it asks `survey_room`: conditions matched, nothing written yet. A paused host answers `skipped_reason="webhook_paused"`: no action, no run row, no hold. The scan leaves its loop as for `survey_full`, sends the survey and the notifications of the cards already done, and sets the note `webhook_paused`. The remaining cards are untouched and the next scan calls them. It also records one failed delivery row, `Delivery("webhook", "failed", "webhook_host_paused", {"host"})`, adds one to `result.failed`, and stamps the rule `failed` even when no card fired: otherwise a scan that finds the host already paused would leave no trace. `repository.DELIVERY_KINDS` gains `"webhook"`.
+*A scan and a dead host (owner decisions 4 to 6).* In a real scan `run_rule` asks `webhook.paused` for the webhooks it is about to run, at the place where it asks `survey_room`: conditions matched, nothing written yet. A paused host answers `skipped_reason="webhook_paused"`: no action, no run row, no hold. The scan leaves its loop as for `survey_full`, sends the survey and the notifications of the cards already done, and sets the note `webhook_paused`. The remaining cards are untouched and the next scan calls them. It also records one failed delivery row, `Delivery("webhook", "failed", "webhook_host_paused", {"host"})`, adds one to `result.failed`, and stamps the rule `failed` even when no card fired: otherwise a scan that finds the host already paused would leave no trace. `repository.DELIVERY_KINDS` gains `"webhook"`.
 A card whose own call fails in a scan (no answer, or an error status) is held and failed as on an event: its earlier actions have already run, and repeating the card would repeat them. So a dead host costs a scan at most three cards, and one card per scan while it stays dead.
 
 - [ ] **Step 1: tests.**
@@ -262,7 +277,7 @@ A card whose own call fails in a scan (no answer, or an error status) is held an
 **Files:** create `WebhookSettings.tsx`, `WebhookSettings.test.tsx`; modify `SettingsPage.tsx`, `api.ts`, `jobWords.ts`, `runWords.ts`, `actionCodes.test.ts`, `types/index.ts`, `en/automations.json`, `en/admin.json`, `features/admin/securityLogAutomations.test.tsx`; the test file next to each.
 
 **Behaviour:**
-- *Allowed hosts* (`WebhookHosts`): a multi-line field, one host per line, saved with the page's **Save**. Help: "Only these hosts can be called. Leave it empty to keep webhooks off." A refused host is named beside the field.
+- *Allowed hosts* (`WebhookHosts`): a multi-line field, one host per line, saved with the page's **Save**. Help: "Only these hosts can be called, on any port. Write the name without a port. Leave it empty to keep webhooks off." A refused host is named beside the field.
 - *Signing secrets* (`WebhookSecrets`): the list of names, each with **Delete**; under it **Name**, **Secret** (`type="password"`, `autoComplete="new-password"`) and **Save secret**, disabled until both are valid. Saving clears the value, whatever the answer. A name that exists says "This replaces the secret." Delete asks first: "Rules that sign with it will fail." The value is never shown, and the page says so.
 - *Run history:* "Call hooks.example.com" in the tenses the other actions use; counters `counts.would.webhooks` / `counts.did.webhooks`; one `failure.*` sentence per code of `webhook.py` and for `webhook_secret_missing`, such as "hooks.example.com answered with status 500" and "hooks.example.com did not answer within 10 seconds". `failureText` passes `host`, `status` and `name`. The failed row looks like any failed action. A scan stopped by a paused host has its own row: started by "Webhook" (`OWN_WORDS`), "hooks.example.com does not answer. The remaining cards wait for the next run." (`deliveryText` gains the kind `webhook`), and the note `webhook_paused` in the Run now panel.
 - *Template:* name and description in English; usable with no host listed.
@@ -276,10 +291,10 @@ A card whose own call fails in a scan (no answer, or an error status) is held an
 **Agent:** the calling session writes the English text; docs-keeper checks. **Rules:** `docs.md`. Synthetic names only.
 
 - `docs/admin/automations.md`:
-  - The actions table gains the row; a new section **Call another system** covers: the allowed hosts, public addresses on port 443 only, no redirects, 10 seconds; the call leaves directly and does not use a proxy; the body as a short JSON example with the keys of Task 4 and what is left out; checking `X-Signature-256` (the `sha256=` prefix, over the raw body) with a six-line Python example; `fire_key` names the rule, the card and the time it matched, so two calls can carry the same one. A body over 200,000 bytes carries only the card's id and name.
+  - The actions table gains the row; a new section **Call another system** covers: the allowed hosts, public addresses only, any port (the list holds host names without a port, and allowing a host allows all its ports), no redirects, 10 seconds; the call leaves directly and ignores `HTTPS_PROXY`, so webhooks do not work on a server that may go out only through a proxy; the body as a short JSON example with the keys of Task 4 and what is left out; checking `X-Signature-256` (the `sha256=` prefix, over the raw body) with a six-line Python example; `fire_key` names the rule, the card and the time it matched, so two calls can carry the same one. A body over 200,000 bytes carries only the card's id and name.
   - **A failed call is not repeated** (O2): the card counts as handled, Activity shows why, the actions after it do not run, so put it last. To send it again: **Let it act again**, or **Run now** with **Include cards it already acted on**. After three calls in a row without an answer the host is left alone for five minutes. A change made in that time counts as a failed call. A run over many cards stops instead, and the cards it did not reach wait for the next run; after **Run now** with **Include cards it already acted on**, start it again. A host that answers, but slowly, is not left alone: up to 10 seconds per card, during which other scheduled rules wait.
   - One call per card: pause such a rule before a large import.
-  - Do not put a password in the address: people who can manage rules see it and a workspace transfer carries it; use a signing secret.
+  - Do not put a password in the address: people who can manage rules see it and a workspace transfer carries it in the file; use a signing secret. People who can only view rules see the host. Activity shows the host and the status code of a failed call, never the text of the answer.
   - Rules about surveys: webhook joins the allowed actions. Templates: the new one. "What a rule cannot do": recall a call. Settings table: allowed hosts, signing secrets. A rule that names a deleted card or person cannot be switched on.
 - `docs/admin/workspace-transfer.md`: automation rules under "What's included", always paused, a rule already there is left as it is, what blocks switching one on; the Automations settings, hosts and secrets under "never included". `docs/admin/audit-log.md`: the three secret actions. `docs/reference/glossary.md`: **Webhook**. `docs/admin/kubernetes.md`: with `networkPolicy.egress.enabled: true` the calls are blocked until the hosts' addresses are added to `networkPolicy.egress.extraRules`.
 - `charts/turbo-ea/values.yaml`: the comment above `egress` lists the outbound destinations; it gains the webhook hosts. A comment only, made by the calling session, which owns Helm; read `deploy.md` first.
@@ -322,8 +337,8 @@ The spec deletes the rules, secrets and cards it creates and restores the host l
 
 **`.claude/rules/automations.md`**, new bullets after "Settings are key-scoped":
 
-- "**A webhook leaves only through `webhook.py`**: `https`, port 443, a host an administrator listed (an empty list means off), public addresses only, a connection to the address that was checked, no redirect, 10 seconds. Never log or store the address, the body or the secret; a result names the host only."
-  *Una chiamata esterna parte solo da `webhook.py`: `https`, porta 443, un host elencato da un amministratore (lista vuota = spento), solo indirizzi pubblici, connessione all'indirizzo verificato, nessun redirect, 10 secondi. Mai scrivere nei log o salvare l'indirizzo, il contenuto o il segreto; il risultato nomina solo l'host.*
+- "**A webhook leaves only through `webhook.py`**: `https`, a host an administrator listed, on any port (an empty list means off), public addresses only, a connection to the address that was checked, no redirect, 10 seconds. Never log or store the address, the body or the secret; a result names the host only."
+  *Una chiamata esterna parte solo da `webhook.py`: `https`, un host elencato da un amministratore, su qualsiasi porta (lista vuota = spento), solo indirizzi pubblici, connessione all'indirizzo verificato, nessun redirect, 10 secondi. Mai scrivere nei log o salvare l'indirizzo, il contenuto o il segreto; il risultato nomina solo l'host.*
 - "**A failed webhook is not repeated**: the card stays handled and the run is failed. A scan stops before the next card when the host is paused (`webhook.paused`), and that card gets no hold."
   *Una chiamata fallita non si ripete: la card resta gestita e l'esecuzione risulta fallita. Una scansione si ferma prima della card successiva quando l'host è in pausa (`webhook.paused`), e quella card non viene segnata come gestita.*
 - "**A webhook body has no cost or licence value and names no other card.** Its fields are an allowlist (`webhook_body.py`)."
@@ -441,7 +456,7 @@ One row per relation of `.claude/rules/feature-map.md` that starts or ends at a 
 1. Four differences from the original body, each because of the spec: cost and licence values are out; the parent and end-of-life data are out (a receiver has no read scope); `fire_key` is hashed; `timestamp` is always filled in. The signature has the original form, `sha256=<hex>`.
 2. The template: key `new-provider-webhook`; name "New provider, tell another system"; description "When a provider is created, send its card to another system, such as a purchasing tool. Set the address before you turn the rule on."; category Governance; no signing secret (the original named one that could not exist).
 3. A host that is not allowed, or a missing secret, is a problem that stops switching on, testing and running, not only a failure at run time. Reason: the transfer section already works that way. O2 covers what changes after the rule is on.
-4. Exact ASCII host names, no wildcard and no IP address in the list. The address takes no placeholder: a card's text must not choose where data goes.
+4. Exact ASCII host names in the list, with no port, wildcard or IP address. Pinning a port in the list is a possible follow-up, not built here. The address takes no placeholder: a card's text must not choose where data goes.
 5. If one of a host's addresses is not public the call is refused, even when others are.
 6. A body over the limit is cut to the card's id and name, as the original did.
 7. The webhook is allowed in a rule about surveys: the spec says so, and today's code leaves it out only because the action did not exist.
@@ -456,12 +471,4 @@ A retry queue. A free body or custom headers. Lists of hosts per rule. Webhooks 
 
 ## Open points for the owner
 
-1. **Who sees the full webhook address?** Addresses of chat and flow services often contain a token, and the spec lets anybody with `automations.view` read a rule. *Show the full address only with `automations.manage`, and just the host to everybody else?* Recommended: **yes**.
-2. **The address in a transfer file.** Hosts and secrets stay on the instance, but the address is part of the rule. *Let the whole address travel in the file, which only people with `admin.export_workspace` can download?* Recommended: **yes**, with the warning in the manual; without it every transferred rule must be typed in again.
-3. **The text of a failed answer.** The spec keeps up to 200 characters of an error. Servers often repeat the address there, token included, and Activity is read with `automations.view` only. *Keep only the host and the status code?* Recommended: **yes**.
-4. **A card whose call fails during a scan** (schedule, nightly check, Run now). You decided "not retried" for card events. *Treat it the same way: the card counts as handled and the run is failed?* Recommended: **yes**. The alternative is to call it again at the next scan, but then the rule's other actions run again too: a second to-do, a name prefixed twice.
-5. **The cards a scan has not reached when the host stops answering.** *Stop the scan there and leave those cards untouched, so the next scan calls them?* Recommended: **yes**, as a full survey already does. The alternative is to go on and mark every remaining card as failed and handled: with a host down for one night, a rule over 2,000 cards would lose nearly all its calls. On card events your decision stays: not retried.
-6. **When a host counts as "not answering".** *After three calls in a row without an answer, fail the calls to that host at once for five minutes, and after that pause again at the first call without an answer?* Recommended: **yes**. The alternative is to wait up to 10 seconds for every card: more than five hours for 2,000 cards, while other scheduled rules wait. With **no** here, point 5 does not apply. **What this does not solve:** a host that answers slowly, in 9 seconds for example, never pauses and can still hold up the other rules for hours.
-7. **Company proxy.** To connect to the address it checked, the call must leave the server directly and ignore `HTTPS_PROXY`. Where only a proxy may go out, webhooks will not work. *Is that acceptable?* Recommended: **yes**; a proxy would resolve the name itself and undo the protection.
-8. **Only port 443?** The spec asks for `https` and names no port. *Accept only the standard port, so `https://host:8443/…` is refused?* Recommended: **yes**, because public services use it and an unusual port is often an internal tool; the alternative is any port on an allowed host.
-9. **The rule file says `repository.py` is the only module that touches the Automations tables.** The spec makes rules a section of workspace transfer, whose shared engine reads and writes every feature's table itself, this one included. *Build it that way, with no exception written in the rule file?* Recommended: **yes**; a separate path only for rules would duplicate the engine. The `guidance-reviewer` may report this as a difference from the rule file; the answer to it is this decision, because you do not want exceptions written there.
+None: all decided on 23 December 2026 (see "Owner decisions").
