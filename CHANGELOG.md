@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.252.2] - 2026-12-23
+
+### Changed
+
+- Updated libraries in the images: boto3 1.45.7 and Starlette 1.11.2 in the backend, Starlette 1.11.2 and pypdf 7.4.2 in the MCP server.
+
 ## [2.252.1] - 2026-12-23
 
 ### Security

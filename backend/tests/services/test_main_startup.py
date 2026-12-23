@@ -412,18 +412,24 @@ class TestMigrateAndSeed:
             "app.services.seed_demo_workspace.seed_workspace_demo_data",
             "app.services.seed_demo_licensing.seed_licensing_demo_data",
             "app.services.seed_demo_automations.seed_demo_automations",
-            "app.services.seed_demo_automations.seed_demo_automation_templates",
-            "app.services.seed_demo_automations.seed_demo_automation_surveys",
         ):
             boot.mp.setattr(target, AsyncMock(return_value={"skipped": True, "reason": "done"}))
+        boot.mp.setattr(
+            "app.services.seed_demo_automations.seed_demo_automation_templates",
+            AsyncMock(return_value={"skipped": True}),
+        )
+        surveys = AsyncMock(return_value={"skipped": True, "reason": "done"})
+        boot.mp.setattr("app.services.seed_demo_automations.seed_demo_automation_surveys", surveys)
         collab = AsyncMock(return_value={"skipped": True})
         boot.mp.setattr("app.services.seed_demo_collab.seed_collab_demo_data", collab)
         boot.session.rows = [None, "an-admin-id"]
         await main._migrate_and_seed(None)
-        # the seeder runs on the boot's own session
+        # each seeder runs on the boot's own session
         assert collab.await_args.args == (boot.session,)
+        assert surveys.await_args.args == (boot.session,)
         out = capsys.readouterr().out
         assert "[seed_collab] Skipped: unknown\n" in out
+        assert "[seed_automations] Skipped: unknown\n" in out
 
 
 # ── lifespan ──────────────────────────────────────────────────────────────
