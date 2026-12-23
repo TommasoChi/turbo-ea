@@ -169,6 +169,8 @@ async def test_deleting_a_survey_removes_its_reminders(db, env):
         ("automation_survey_reminder", reminder(other)),
         ("automation_survey_reminder", reminder(sid, other)),
         ("automation_notice", notice(sid, other)),
+        # another kind of notification about the same survey is not the survey's to delete
+        ("comment_added", {"survey_id": sid}),
     ]
     for kind, data in gone + stays:
         db.add(Notification(user_id=user.id, type=kind, title="t", message="m", data=data))

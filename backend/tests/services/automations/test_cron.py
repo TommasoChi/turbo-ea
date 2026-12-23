@@ -46,3 +46,15 @@ def test_validate():
 )
 def test_validate_refuses_non_ascii_digits(expr):
     assert cron.validate(expr) is not None
+
+
+@pytest.mark.parametrize(
+    ("expr", "problem"),
+    [
+        ("² * * * *", "non-ASCII cron field '²'"),
+        ("*/x * * * *", "invalid step in '*/x'"),
+    ],
+    ids=["non_ascii", "step_not_a_number"],
+)
+def test_validate_says_what_is_wrong(expr, problem):
+    assert cron.validate(expr) == problem
