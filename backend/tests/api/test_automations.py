@@ -7,10 +7,11 @@ import logging
 import uuid
 
 import pytest
-from sqlalchemy import delete, event, select
+from sqlalchemy import delete, event, select, update
 
 from app.models.app_settings import AppSettings
 from app.models.audit_log import AuditLogEntry
+from app.models.automation_rule import AutomationRule
 from app.models.card_type import CardType
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services import seed
@@ -2696,3 +2697,58 @@ async def test_listing_makes_the_same_queries_for_one_rule_and_for_twenty(client
     for _ in range(19):
         await client.post(f"{URL}/rules", json=body, headers=headers)
     assert one and await listing() == one
+
+
+@pytest.mark.parametrize("extra", ["headers", "Url"])
+@pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
+async def test_a_webhook_with_another_key_is_never_stored(client, world, extra, enabled):
+    headers = world.headers["admin"]
+    body = {**hook_body(**{extra: {"Authorization": "Bearer tok-456"}}), "enabled": enabled}
+    refused = await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert codes_of(refused) == [("action_not_object", "actions[0]")]
+    assert "tok-456" not in refused.text
+    seen = await client.get(f"{URL}/rules", headers=world.headers["viewer"])
+    assert seen.status_code == 200 and seen.json() == []
+
+
+async def test_a_stored_webhook_with_another_key_cannot_be_switched_on(client, world, db):
+    headers = world.headers["admin"]
+    assert (await put_hosts(client, world, ["hooks.example.com"])).status_code == 200
+    rule = (await client.post(f"{URL}/rules", json=hook_body(), headers=headers)).json()
+    stored = await repo.get_rule(db, rule["id"])
+    definition = stored["definition"]
+    definition["actions"][0]["headers"] = "tok-456"
+    await db.execute(
+        update(AutomationRule)
+        .where(AutomationRule.id == uuid.UUID(rule["id"]))
+        .values(definition=definition)
+    )
+    refused = await client.post(
+        f"{URL}/rules/{rule['id']}/enabled", json={"enabled": True}, headers=headers
+    )
+    assert codes_of(refused) == [("action_not_object", "actions[0]")]
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "1e999"])
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        (
+            {"actions": [{"kind": "webhook", "url": HOOK_URL}, {"kind": "stop", "x": "?"}]},
+            ("action_not_object", "actions[1]"),
+        ),
+        (
+            {"conditions": {"members": [{"field": "data_quality", "op": "gt", "value": "?"}]}},
+            ("condition_not_object", "conditions"),
+        ),
+        ({"options": {"x": "?"}}, ("options_not_object", "options")),
+    ],
+    ids=["action", "condition", "options"],
+)
+async def test_a_number_that_is_not_finite_is_refused(client, world, number, changes, problem):
+    # httpx refuses to encode these numbers, so the body is written by hand.
+    content = json.dumps(rule_body(**changes)).replace('"?"', number)
+    headers = {**world.headers["admin"], "Content-Type": "application/json"}
+    refused = await client.post(f"{URL}/rules", content=content, headers=headers)
+    assert problem in codes_of(refused)
+    assert (await client.get(f"{URL}/rules", headers=headers)).json() == []

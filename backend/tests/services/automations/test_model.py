@@ -1856,3 +1856,45 @@ def test_user_refs_finds_every_person_a_rule_names_by_id():
 )
 def test_user_refs_passes_over_a_malformed_rule(definition):
     assert model.user_refs(definition) == []
+
+
+_HOOK = {"kind": "webhook", "url": "https://hooks.example.com/t"}
+
+
+@pytest.mark.parametrize("key", ["headers", "Url", "method"])
+def test_a_webhook_action_takes_no_other_key(key):
+    action = {**_HOOK, "secret": "ci", key: "Bearer T"}
+    expected = [("action_not_object", "actions[0]")]
+    assert _codes(model.structure_problems({"actions": [action]})) == expected
+    # Switching on judges the stored rule with the validator alone.
+    assert one_action(action) == expected
+
+
+def test_the_webhook_keys_are_refused_on_a_webhook_only():
+    assert model.structure_problems({"actions": [{"kind": "stop", "headers": "x"}]}) == []
+    assert model.structure_problems({"actions": [{**_HOOK, "secret": "ci"}]}) == []
+
+
+@pytest.mark.parametrize("number", [float("nan"), float("inf"), float("-inf")], ids=str)
+@pytest.mark.parametrize(
+    ("part", "value", "code", "path"),
+    [
+        ("trigger", lambda n: {"kind": "schedule", "x": n}, "trigger_invalid", "trigger"),
+        ("conditions", lambda n: {"members": [], "x": [n]}, "condition_not_object", "conditions"),
+        (
+            "actions",
+            lambda n: [{"kind": "stop", "x": {"y": n}}],
+            "action_not_object",
+            "actions[0]",
+        ),
+        ("options", lambda n: {"x": n}, "options_not_object", "options"),
+    ],
+    ids=["trigger", "conditions", "actions", "options"],
+)
+def test_a_number_that_is_not_finite_is_a_structure_problem(number, part, value, code, path):
+    assert (code, path) in _codes(model.structure_problems({part: value(number)}))
+
+
+def test_a_finite_number_is_no_structure_problem():
+    action = {"kind": "set_field", "field": "x", "value": 1.5e308}
+    assert model.structure_problems({"actions": [action], "options": {"x": 10**400}}) == []

@@ -34,6 +34,7 @@ stakeholder roles) is handed in as a plain :class:`Metamodel` snapshot.
 
 from __future__ import annotations
 
+import math
 import uuid
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
@@ -945,8 +946,15 @@ def _check_survey(a: dict, subject_type: str, mm: Metamodel, where: str) -> list
     return problems + _unknown_placeholders(a, texts, SURVEY_TEXT_PLACEHOLDERS, where)
 
 
+def _extra_webhook_keys(a: dict) -> bool:
+    """Only ``url`` is masked for a reader, so any other key would be shown to them in full."""
+    return a.get("kind") == "webhook" and not a.keys() <= {"kind", "url", "secret"}
+
+
 def _check_webhook(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
     problems: list[Problem] = []
+    if _extra_webhook_keys(a):
+        problems.append(_p("action_not_object", where))
     url = a["url"]
     if not isinstance(url, str) or webhook_url.host_of(url) is None:
         problems.append(_p("webhook_url_invalid", f"{where}.url"))
@@ -1319,9 +1327,27 @@ def _trigger_shape(trigger: Any) -> list[Problem]:
     return problems
 
 
+def _not_finite(value: Any) -> bool:
+    """Is there a NaN or an infinity anywhere inside? PostgreSQL JSONB stores neither."""
+    pending = [value]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, float) and not math.isfinite(node):
+            return True
+        if isinstance(node, dict):
+            pending += node.values()
+        elif isinstance(node, list):
+            pending += node
+    return False
+
+
 def _action_shape(i: int, action: dict) -> list[Problem]:
     problems = _deep_problems(action, f"actions[{i}]")
-    if _too_many_keys(action, MAX_ACTION_KEYS):
+    if (
+        _too_many_keys(action, MAX_ACTION_KEYS)
+        or _extra_webhook_keys(action)
+        or _not_finite(action)
+    ):
         problems.append(_p("action_not_object", f"actions[{i}]"))
     if _not_text(action.get("kind")):
         problems.append(_p("action_unknown", f"actions[{i}].kind"))
@@ -1333,12 +1359,20 @@ def _action_shape(i: int, action: dict) -> list[Problem]:
 def structure_problems(rule: Any) -> list[Problem]:
     """The problems of shape and size that make a definition unsafe to store or to walk (a member
     that is no object, a group that is too deep, too many actions, an over-long template, a value
-    nested too deep, a code that is no text). They need no metamodel, and a rule is refused for
+    nested too deep, a code that is no text, a number that is not finite, an unknown key on a
+    webhook). They need no metamodel, and a rule is refused for
     them whether it is on or off."""
     if not isinstance(rule, dict):
         return []
     problems = _trigger_shape(rule.get("trigger"))
     problems += _deep_problems(rule.get("options"), "options")
+    for part, code in (
+        ("trigger", "trigger_invalid"),
+        ("conditions", "condition_not_object"),
+        ("options", "options_not_object"),
+    ):
+        if _not_finite(rule.get(part)):
+            problems.append(_p(code, part))
     if isinstance(rule.get("conditions"), dict):
         problems += _group_shape(rule["conditions"], 1, "conditions")
     actions = rule.get("actions")

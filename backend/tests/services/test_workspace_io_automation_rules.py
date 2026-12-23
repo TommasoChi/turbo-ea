@@ -381,3 +381,35 @@ async def test_settings_and_secrets_never_travel(db, world):
 
     assert (await load(db)).webhook_allow_hosts == (host,)
     assert await webhook_secrets.names(db) == [name]
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"options": {"x": float("nan")}}, "invalid rule: options_not_object"),
+        ({"actions": [{**_WEBHOOK, "x": float("inf")}]}, "invalid rule: action_not_object"),
+        ({"actions": [{**_WEBHOOK, "headers": "tok-456"}]}, "invalid rule: action_not_object"),
+    ],
+    ids=["nan", "infinity", "extra-key"],
+)
+async def test_a_rule_the_database_or_a_reader_must_not_get_is_one_conflict(
+    db, world, changes, reason
+):
+    await _add_rule(db, name="Good")
+    raw = await build_bundle(db)
+    await _drop_rules(db)
+
+    def spoil(sheets):
+        good = sheets[SHEET][0]
+        bad = {"id": str(uuid.uuid4()), "name": "Bad", "definition": _cell(**changes)}
+        sheets[SHEET] = [{**good, **bad}, good]
+
+    bundle = parse_bundle(raw)
+    spoil(bundle.sheets)
+    preview = _section(await diff_bundle(db, bundle, world.users["admin"]))
+    applied = _section(await _import(db, raw, world.users["admin"], spoil))
+
+    for section in (preview, applied):
+        assert (section.created, section.conflict, section.failed) == (1, 1, 0)
+        assert section.errors == [f"{SHEET}: {reason} — row skipped"]
+    assert [r.name for r in await _rules(db)] == ["Good"]
