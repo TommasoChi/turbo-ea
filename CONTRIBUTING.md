@@ -202,9 +202,11 @@ Files use a **suffix-based** naming scheme: `page.md` is English (default), `pag
 
 #### Translating with `/translate`
 
-Author English only — the `en/*.json` locale files, the English `label`s in `backend/app/services/seed.py`, the English doc page and the `en` screenshot filename. Before opening the PR, run `/translate`. It delegates the nine other locales to the [translator agent](.claude/agents/translator.md). [SETUP.md](SETUP.md#project-agents-for-claude-code-and-codex) lists the model for each host. The agent uses `scripts/i18n/check_locales.py`. You can also run the following commands directly.
+Author English only — the `en/*.json` locale files, the English `label`s in `backend/app/services/seed.py`, the English doc page and the `en` screenshot filename. Before opening the PR, run `/translate`. It delegates the nine other locales to the [translator agent](.claude/agents/translator.md). [SETUP.md](SETUP.md#project-agents-for-claude-code-and-codex) lists the model for each host. For MCP consent, edit only `mcp-server/turbo_ea_mcp/consent_locales/en.json`. The translator compares the nine other catalogues directly with English and runs `python -m pytest tests/test_consent_text.py -q` from `mcp-server/`.
 
-- `python scripts/i18n/check_locales.py report [--base origin/main] [--json]` — every gap per locale: missing keys (nested-aware), placeholder mismatches, empty values, values equal to English among the keys this branch changed (*suspect*, non-fatal), doc pages with no or stale siblings and screenshot entries missing a translated filename (both non-fatal). Exits 1 on a missing key or a placeholder mismatch.
+The following commands cover the UI and manual. They do not check the MCP catalogues.
+
+- `python scripts/i18n/check_locales.py report [--base origin/main] [--json]` — UI and manual gaps per locale: missing keys (nested-aware), placeholder mismatches, empty values, values equal to English among the keys this branch changed (*suspect*, non-fatal), doc pages with no or stale siblings and screenshot entries missing a translated filename (both non-fatal). Exits 1 on a missing key or a placeholder mismatch.
 - `python scripts/i18n/check_locales.py todo <locale> --out <file.json>` — the keys that locale still needs, as `{"<namespace>:<key>": "<English value>"}`.
 - `python scripts/i18n/check_locales.py apply <locale> <file.json>` — inserts the translated values at the English key position, keeping the file's layout; refuses an empty value, a placeholder mismatch, an unescaped ASCII `"` and, in French, « carte » used for a card.
 
