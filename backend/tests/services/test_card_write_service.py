@@ -14,7 +14,7 @@ from datetime import UTC
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.models.card import Card
 from app.models.event import Event
@@ -29,6 +29,7 @@ from tests.conftest import (
     create_relation_type,
     create_role,
     create_user,
+    write_behind_session,
 )
 
 USER_ACTOR_EMAIL = "writer@test.com"
@@ -849,12 +850,7 @@ async def test_locking_a_plain_relation_re_reads_a_loaded_row(db, env):
     )
     db.add(relation)
     await db.flush()
-    await db.execute(
-        update(Relation)
-        .where(Relation.id == relation.id)
-        .values(description="Committed by another writer")
-        .execution_options(synchronize_session=False)
-    )
+    await write_behind_session(db, relation, description="Committed by another writer")
     assert relation.description == "Loaded"
     found = await svc.lock_relation_for_write(db, relation)
     assert found.description == "Committed by another writer"

@@ -422,6 +422,8 @@ async def test_item_based_costs_leave_out_a_hidden_type(db):
     PermissionService.invalidate_type_permission_cache()
     scope = await CardReadScope.load(db, viewer)
 
+    everything = CardReadScope.everything()
+    assert await cards_with_cost(db, everything, "Application", FIELD, FY, FY, 1)
     assert await cards_with_cost(db, scope, "Application", FIELD, FY, FY, 1) == []
 
 

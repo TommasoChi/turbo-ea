@@ -2074,7 +2074,9 @@ def test_an_authored_group_key_never_counts():
 
 
 def test_a_condition_without_a_field_takes_no_label():
-    items = _rule_items(_rule(), _rule(members=[{"op": "eq"}]), labels={"XXXX": "Nope"})
+    items = _rule_items(
+        _rule(), _rule(members=[{"op": "eq"}]), labels={"XXXX": "Nope", "None": "Nope"}
+    )
     assert items == [{"kind": "automation.condition_added"}]
 
 

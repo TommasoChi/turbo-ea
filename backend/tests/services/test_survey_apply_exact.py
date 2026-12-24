@@ -9,14 +9,13 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.models.calculation import Calculation
 from app.models.event import Event
 from app.models.relation import Relation
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
-from app.models.user import User
 from app.services import (
     calculation_engine,
     card_read_scope,
@@ -33,6 +32,7 @@ from tests.conftest import (
     create_role,
     create_stakeholder_role_def,
     create_user,
+    write_behind_session,
 )
 from tests.lifecycle_lock_helpers import load_maintainer
 
@@ -952,12 +952,7 @@ async def test_a_custom_role_of_the_card_type_is_known(db):
 
 async def test_a_person_deactivated_behind_the_session_is_not_added(db):
     actor, one, two, card = await _holders_env(db)
-    await db.execute(
-        update(User)
-        .where(User.id == two.id)
-        .values(is_active=False)
-        .execution_options(synchronize_session=False)
-    )
+    await write_behind_session(db, two, is_active=False)
     assert two.is_active is True  # the session still holds the stale row
     changed = await sa.apply_stakeholder_change(
         db,
@@ -1006,4 +1001,4 @@ async def test_the_pre_lock_takes_the_response_rows_in_id_order(db, monkeypatch)
 
     monkeypatch.setattr(db, "scalars", spy)
     await sa.lock_survey_stakeholder_cards(db, survey, [str(uuid.uuid4())], actor)
-    assert "ORDER BY survey_responses.id" in seen[0]
+    assert " ".join(seen[0].split()).endswith("ORDER BY survey_responses.id FOR UPDATE")

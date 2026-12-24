@@ -13,7 +13,7 @@ import uuid
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import event, select
+from sqlalchemy import select
 
 from app.models.card_type import CardType
 from app.models.stakeholder import Stakeholder
@@ -520,19 +520,6 @@ async def test_is_stakeholder_of_with_two_roles_on_the_card(db, world):
 
 
 # ── role locks: provisioning holds the role until the account commits ───────
-
-
-@pytest.fixture
-def statements(db):
-    seen: list[str] = []
-    bind = db.sync_session.get_bind()
-
-    def record(_conn, _cursor, statement, *_args):
-        seen.append(" ".join(statement.split()))
-
-    event.listen(bind, "before_cursor_execute", record)
-    yield seen
-    event.remove(bind, "before_cursor_execute", record)
 
 
 async def test_the_default_role_lookup_share_locks_only_its_candidates(

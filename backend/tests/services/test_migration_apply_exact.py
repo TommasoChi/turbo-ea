@@ -38,6 +38,7 @@ from tests.conftest import (
     create_role,
     create_stakeholder_role_def,
     create_user,
+    write_behind_session,
 )
 from tests.migration_helpers import make_migration
 
@@ -3389,7 +3390,9 @@ async def test_only_types_this_migration_creates_cards_of_are_share_locked(db, e
     assert locked == [(["Application"], True)]
 
 
-async def test_only_user_identities_named_by_writable_subscriptions_are_holders(db, env):
+async def test_only_user_identities_named_by_writable_subscriptions_are_holders(
+    db, env, statements
+):
     people = {
         name: await create_user(db, email=f"{name}@test.com")
         for name in ("alice", "skipped", "elsewhere", "tagged")
@@ -3409,17 +3412,8 @@ async def test_only_user_identities_named_by_writable_subscriptions_are_holders(
             action="skip" if name == "skipped" else "create",
             data={"user_email": f"{name}@test.com"},
         )
-    statements = []
-    connection = (await db.connection()).sync_connection
-
-    def record(_conn, _cursor, statement, *_args):
-        statements.append(" ".join(statement.split()))
-
-    event.listen(connection, "before_cursor_execute", record)
-    try:
-        holders = await ap._lock_import_targets(db, env.m)
-    finally:
-        event.remove(connection, "before_cursor_execute", record)
+    statements.clear()
+    holders = await ap._lock_import_targets(db, env.m)
     assert holders == {"alice@test.com": people["alice"].id}
     # Accounts only, in id order, so concurrent imports cannot deadlock.
     assert any(s.endswith("ORDER BY users.id FOR SHARE OF users") for s in statements)
@@ -3440,9 +3434,10 @@ async def test_a_skipped_subscription_is_applied_and_the_next_row_still_runs(db,
 
 async def test_a_subscription_without_an_email_is_given_to_nobody(db, env, ends):
     row = await stage(db, env, "subscription", "S1", data={"entity_id": "app"})
-    assert await ap._apply_subscription_pass(
-        db, env.m, env.admin, holders={"XXXX": env.admin.id}
-    ) == zero(skipped=1)
+    holders = {"XXXX": env.admin.id, None: env.admin.id}
+    assert await ap._apply_subscription_pass(db, env.m, env.admin, holders=holders) == zero(
+        skipped=1
+    )
     assert row.error_message == "Endpoint (card or user) not resolved"
 
 
@@ -3499,12 +3494,7 @@ async def test_a_relation_moved_after_the_snapshot_is_refused_even_when_read_fre
 
     async def move_after_snapshot(session, relations):
         await lock(session, relations)
-        await session.execute(
-            update(Relation)
-            .where(Relation.id == relation.id)
-            .values(source_id=ends.other.id)
-            .execution_options(synchronize_session=False)
-        )
+        await write_behind_session(session, relation, source_id=ends.other.id)
 
     monkeypatch.setattr(ap, "lock_bo_relation_writes", move_after_snapshot)
     assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(errors=1)
