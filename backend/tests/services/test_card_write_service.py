@@ -14,7 +14,7 @@ from datetime import UTC
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.models.card import Card
 from app.models.event import Event

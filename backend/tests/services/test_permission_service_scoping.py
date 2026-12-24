@@ -13,7 +13,7 @@ import uuid
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import event, select
+from sqlalchemy import select
 
 from app.models.card_type import CardType
 from app.models.stakeholder import Stakeholder
