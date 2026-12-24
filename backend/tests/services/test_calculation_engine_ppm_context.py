@@ -12,6 +12,7 @@ from datetime import date
 
 from app.models.app_settings import AppSettings
 from app.models.calculation import Calculation
+from app.models.ppm_risk import PpmRisk
 from app.services.calculation_engine import (
     _build_context,
     _evaluate_formula,
@@ -327,3 +328,12 @@ class TestDeliveryFigures:
             _evaluate_formula('MAX(PLUCK(relations.relInitiativeToApp, "ppm.completion"))', context)
             == 70.0
         )
+
+
+async def test_a_zero_score_risk_reads_zero(db):
+    await create_card_type(db, key="Initiative", label="Initiative")
+    card = await create_card(db, card_type="Initiative", name="I")
+    db.add(PpmRisk(initiative_id=card.id, title="r", risk_score=0))
+    await db.flush()
+    ppm = (await build_ppm_map(db, [card.id], start_month=1))[str(card.id)]
+    assert (ppm["riskCount"], ppm["riskScoreMax"]) == (1, 0)

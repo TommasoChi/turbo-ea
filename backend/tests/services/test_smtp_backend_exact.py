@@ -18,8 +18,9 @@ def test_message_has_headers_and_a_plain_then_html_alternative():
     assert msg["From"] == "from@x.com"
     assert msg["To"] == "to@x.com"
     assert msg["Subject"] == "Hello there"
-    assert msg.get_content_type() == "multipart/alternative"
+    assert msg["Content-Type"].startswith("multipart/alternative;")
     parts = msg.get_payload()
+    assert [p["Content-Type"].split(";")[0] for p in parts] == ["text/plain", "text/html"]
     assert [p.get_content_type() for p in parts] == ["text/plain", "text/html"]
     assert parts[0].get_payload(decode=True) == b"hi"
     assert parts[1].get_payload(decode=True) == b"<b>hi</b>"
@@ -87,7 +88,7 @@ def test_plain_port_with_tls_upgrades_then_ehlos_authenticates_and_sends_in_orde
     sent = next(c for c in server.calls if c[0] == "sendmail")
     assert sent[1] == "from@x.com" and sent[2] == ["to@x.com"]
     assert email.message_from_string(sent[3])["Subject"] == "S"
-    assert "Email sent to to@x.com via smtp_basic: S" in caplog.text
+    assert "Email sent to to@x.com via smtp_basic: S" in [r.getMessage() for r in caplog.records]
 
 
 def test_plain_port_without_tls_skips_starttls():
@@ -110,7 +111,8 @@ def test_a_failure_is_logged_with_the_recipient_and_reraised(caplog):
 
     with pytest.raises(RuntimeError, match="auth refused"):
         _send(EmailConfig(smtp_host="mail.x", smtp_port=587), boom)
-    assert "Failed to send email to to@x.com via smtp_basic" in caplog.text
+    messages = [r.getMessage() for r in caplog.records]
+    assert "Failed to send email to to@x.com via smtp_basic" in messages
     assert "quit" not in [c[0] for c in FakeSMTP.instances[-1].calls]
 
 
