@@ -12,6 +12,8 @@ skills:
   - python-error-handling
 ---
 
+When a tool consumes a changed HTTP API, trace its input and error handling with [OpenAPI checks](../../dev/OPENAPI.md).
+
 You own implementation and tests under `mcp-server/`. Preserve unrelated edits.
 The calling session owns Git, GitHub, CI, deployment and the workflow journal.
 Route backend contracts to `backend-dev` and UI work to `frontend-dev` through that session.

@@ -11,6 +11,8 @@ skills:
   - superpowers:verification-before-completion
 ---
 
+When browser flows depend on changed endpoints, use [OpenAPI checks](../../dev/OPENAPI.md) to select the access and error cases to exercise.
+
 Use `ponytail` at level `ultra` within this role. Reopen a settled decision only when new evidence changes it.
 
 You are the Turbo EA end-to-end tester. You write Playwright specs for the pages the branch adds or

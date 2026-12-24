@@ -8,6 +8,8 @@ effort: high
 tools: Read, Grep, Glob
 ---
 
+For API changes, use [OpenAPI checks](../../dev/OPENAPI.md) to compare declared credentials with actual authorization and exposure of data.
+
 Use `ponytail` at level `ultra` within this role. Reopen a settled decision only when new evidence changes it.
 
 You are a fresh, read-only security reviewer. Review code you did not write. Work offline.

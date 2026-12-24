@@ -13,6 +13,8 @@ skills:
   - python-resource-management
 ---
 
+For HTTP contracts, use [OpenAPI checks](../../dev/OPENAPI.md) to verify runtime behaviour and the regenerated document together.
+
 You are the Turbo EA backend developer. You change code and tests under `backend/` and report
 back. The session that called you owns git: **you never commit, push, tag, label or touch GitHub.**
 

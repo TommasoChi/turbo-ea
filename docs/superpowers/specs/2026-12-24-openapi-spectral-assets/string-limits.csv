@@ -1,0 +1,1033 @@
+Group,Field,Spectral path,OpenAPI JSON Pointer
+Accounts and integrations,actor_email,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/4/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/4/schema/anyOf/0
+Accounts and integrations,actor_email,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/4/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/4/schema/anyOf/0
+Accounts and integrations,allowed_email_domains,#/components/schemas/DiagramPublishRequest/properties/allowed_email_domains/anyOf/0/items,#/components/schemas/DiagramPublishRequest/properties/allowed_email_domains/anyOf/0/items
+Accounts and integrations,allowed_email_domains,#/components/schemas/WebPortalCreate/properties/allowed_email_domains/anyOf/0/items,#/components/schemas/WebPortalCreate/properties/allowed_email_domains/anyOf/0/items
+Accounts and integrations,allowed_email_domains,#/components/schemas/WebPortalUpdate/properties/allowed_email_domains/anyOf/0/items,#/components/schemas/WebPortalUpdate/properties/allowed_email_domains/anyOf/0/items
+Accounts and integrations,api_key,#/components/schemas/AiSettingsPayload/properties/api_key,#/components/schemas/AiSettingsPayload/properties/api_key
+Accounts and integrations,api_version,#/components/schemas/AiSettingsPayload/properties/api_version,#/components/schemas/AiSettingsPayload/properties/api_version
+Accounts and integrations,app_base_url,#/components/schemas/EmailSettingsPayload/properties/app_base_url,#/components/schemas/EmailSettingsPayload/properties/app_base_url
+Accounts and integrations,auth_provider,#/components/schemas/UserUpdate/properties/auth_provider/anyOf/0,#/components/schemas/UserUpdate/properties/auth_provider/anyOf/0
+Accounts and integrations,authorization_endpoint,#/components/schemas/SsoSettingsPayload/properties/authorization_endpoint,#/components/schemas/SsoSettingsPayload/properties/authorization_endpoint
+Accounts and integrations,client_id,#/components/schemas/ConnectionCreate/properties/client_id,#/components/schemas/ConnectionCreate/properties/client_id
+Accounts and integrations,client_id,#/components/schemas/ConnectionUpdate/properties/client_id/anyOf/0,#/components/schemas/ConnectionUpdate/properties/client_id/anyOf/0
+Accounts and integrations,client_id,#/components/schemas/SsoSettingsPayload/properties/client_id,#/components/schemas/SsoSettingsPayload/properties/client_id
+Accounts and integrations,client_secret,#/components/schemas/ConnectionCreate/properties/client_secret,#/components/schemas/ConnectionCreate/properties/client_secret
+Accounts and integrations,client_secret,#/components/schemas/ConnectionUpdate/properties/client_secret/anyOf/0,#/components/schemas/ConnectionUpdate/properties/client_secret/anyOf/0
+Accounts and integrations,client_secret,#/components/schemas/SsoSettingsPayload/properties/client_secret,#/components/schemas/SsoSettingsPayload/properties/client_secret
+Accounts and integrations,domain,#/components/schemas/SsoSettingsPayload/properties/domain,#/components/schemas/SsoSettingsPayload/properties/domain
+Accounts and integrations,enabled_types,#/components/schemas/AiSettingsPayload/properties/enabled_types/items,#/components/schemas/AiSettingsPayload/properties/enabled_types/items
+Accounts and integrations,extra_scopes,#/components/schemas/SsoSettingsPayload/properties/extra_scopes/anyOf/0,#/components/schemas/SsoSettingsPayload/properties/extra_scopes/anyOf/0
+Accounts and integrations,graph_sender,#/components/schemas/EmailSettingsPayload/properties/graph_sender,#/components/schemas/EmailSettingsPayload/properties/graph_sender
+Accounts and integrations,issuer_url,#/components/schemas/SsoSettingsPayload/properties/issuer_url,#/components/schemas/SsoSettingsPayload/properties/issuer_url
+Accounts and integrations,jwks_uri,#/components/schemas/SsoSettingsPayload/properties/jwks_uri,#/components/schemas/SsoSettingsPayload/properties/jwks_uri
+Accounts and integrations,model,#/components/schemas/AiSettingsPayload/properties/model,#/components/schemas/AiSettingsPayload/properties/model
+Accounts and integrations,oauth_client_id,#/components/schemas/EmailSettingsPayload/properties/oauth_client_id,#/components/schemas/EmailSettingsPayload/properties/oauth_client_id
+Accounts and integrations,oauth_client_secret,#/components/schemas/EmailSettingsPayload/properties/oauth_client_secret,#/components/schemas/EmailSettingsPayload/properties/oauth_client_secret
+Accounts and integrations,oauth_provider,#/components/schemas/EmailSettingsPayload/properties/oauth_provider,#/components/schemas/EmailSettingsPayload/properties/oauth_provider
+Accounts and integrations,oauth_scope,#/components/schemas/EmailSettingsPayload/properties/oauth_scope,#/components/schemas/EmailSettingsPayload/properties/oauth_scope
+Accounts and integrations,oauth_tenant_id,#/components/schemas/EmailSettingsPayload/properties/oauth_tenant_id,#/components/schemas/EmailSettingsPayload/properties/oauth_tenant_id
+Accounts and integrations,oauth_token_endpoint,#/components/schemas/EmailSettingsPayload/properties/oauth_token_endpoint,#/components/schemas/EmailSettingsPayload/properties/oauth_token_endpoint
+Accounts and integrations,owner_email,#/components/schemas/RiskImportItem/properties/owner_email/anyOf/0,#/components/schemas/RiskImportItem/properties/owner_email/anyOf/0
+Accounts and integrations,password,#/components/schemas/ConnectionCreate/properties/password,#/components/schemas/ConnectionCreate/properties/password
+Accounts and integrations,password,#/components/schemas/ConnectionUpdate/properties/password/anyOf/0,#/components/schemas/ConnectionUpdate/properties/password/anyOf/0
+Accounts and integrations,password,#/components/schemas/UserCreate/properties/password/anyOf/0,#/components/schemas/UserCreate/properties/password/anyOf/0
+Accounts and integrations,password,#/components/schemas/UserUpdate/properties/password/anyOf/0,#/components/schemas/UserUpdate/properties/password/anyOf/0
+Accounts and integrations,provider_url,#/components/schemas/AiSettingsPayload/properties/provider_url,#/components/schemas/AiSettingsPayload/properties/provider_url
+Accounts and integrations,role,#/components/schemas/SsoRoleMapRow/properties/role,#/components/schemas/SsoRoleMapRow/properties/role
+Accounts and integrations,role_claim,#/components/schemas/SsoSettingsPayload/properties/role_claim/anyOf/0,#/components/schemas/SsoSettingsPayload/properties/role_claim/anyOf/0
+Accounts and integrations,search_provider,#/components/schemas/AiSettingsPayload/properties/search_provider,#/components/schemas/AiSettingsPayload/properties/search_provider
+Accounts and integrations,search_url,#/components/schemas/AiSettingsPayload/properties/search_url,#/components/schemas/AiSettingsPayload/properties/search_url
+Accounts and integrations,service_account_json,#/components/schemas/EmailSettingsPayload/properties/service_account_json,#/components/schemas/EmailSettingsPayload/properties/service_account_json
+Accounts and integrations,smtp_from,#/components/schemas/EmailSettingsPayload/properties/smtp_from,#/components/schemas/EmailSettingsPayload/properties/smtp_from
+Accounts and integrations,smtp_host,#/components/schemas/EmailSettingsPayload/properties/smtp_host,#/components/schemas/EmailSettingsPayload/properties/smtp_host
+Accounts and integrations,smtp_password,#/components/schemas/EmailSettingsPayload/properties/smtp_password,#/components/schemas/EmailSettingsPayload/properties/smtp_password
+Accounts and integrations,smtp_user,#/components/schemas/EmailSettingsPayload/properties/smtp_user,#/components/schemas/EmailSettingsPayload/properties/smtp_user
+Accounts and integrations,tenant_id,#/components/schemas/SsoSettingsPayload/properties/tenant_id,#/components/schemas/SsoSettingsPayload/properties/tenant_id
+Accounts and integrations,token_endpoint,#/components/schemas/SsoSettingsPayload/properties/token_endpoint,#/components/schemas/SsoSettingsPayload/properties/token_endpoint
+Accounts and integrations,url,#/components/schemas/DocumentCreate/properties/url/anyOf/0,#/components/schemas/DocumentCreate/properties/url/anyOf/0
+Accounts and integrations,url,#/components/schemas/DocumentUpdate/properties/url/anyOf/0,#/components/schemas/DocumentUpdate/properties/url/anyOf/0
+Accounts and integrations,user_email,#/components/schemas/StakeholderBulkOperation/properties/user_email/anyOf/0,#/components/schemas/StakeholderBulkOperation/properties/user_email/anyOf/0
+Accounts and integrations,username,#/components/schemas/ConnectionCreate/properties/username,#/components/schemas/ConnectionCreate/properties/username
+Accounts and integrations,username,#/components/schemas/ConnectionUpdate/properties/username/anyOf/0,#/components/schemas/ConnectionUpdate/properties/username/anyOf/0
+Accounts and integrations,value,#/components/schemas/SsoRoleMapRow/properties/value,#/components/schemas/SsoRoleMapRow/properties/value
+Dates and times,assessment_date,#/components/schemas/ProcessAssessmentCreate/properties/assessment_date,#/components/schemas/ProcessAssessmentCreate/properties/assessment_date
+Dates and times,date,#/components/schemas/PpmCostLineCreate/properties/date/anyOf/0,#/components/schemas/PpmCostLineCreate/properties/date/anyOf/0
+Dates and times,date,#/components/schemas/PpmCostLineUpdate/properties/date/anyOf/0,#/components/schemas/PpmCostLineUpdate/properties/date/anyOf/0
+Dates and times,date_from,#/paths/~1api~1v1~1adr/get/parameters/5/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/5/schema/anyOf/0
+Dates and times,date_to,#/paths/~1api~1v1~1adr/get/parameters/6/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/6/schema/anyOf/0
+Dates and times,decided_from,#/paths/~1api~1v1~1adr/get/parameters/11/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/11/schema/anyOf/0
+Dates and times,decided_on,#/components/schemas/ADRCreate/properties/decided_on/anyOf/0,#/components/schemas/ADRCreate/properties/decided_on/anyOf/0
+Dates and times,decided_on,#/components/schemas/ADRRecordRequest/properties/decided_on,#/components/schemas/ADRRecordRequest/properties/decided_on
+Dates and times,decided_on,#/components/schemas/ADRUpdate/properties/decided_on/anyOf/0,#/components/schemas/ADRUpdate/properties/decided_on/anyOf/0
+Dates and times,decided_to,#/paths/~1api~1v1~1adr/get/parameters/12/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/12/schema/anyOf/0
+Dates and times,due_date,#/components/schemas/MitigationTaskCreate/properties/due_date/anyOf/0,#/components/schemas/MitigationTaskCreate/properties/due_date/anyOf/0
+Dates and times,due_date,#/components/schemas/MitigationTaskUpdate/properties/due_date/anyOf/0,#/components/schemas/MitigationTaskUpdate/properties/due_date/anyOf/0
+Dates and times,due_date,#/components/schemas/PpmTaskCreate/properties/due_date/anyOf/0,#/components/schemas/PpmTaskCreate/properties/due_date/anyOf/0
+Dates and times,due_date,#/components/schemas/PpmTaskUpdate/properties/due_date/anyOf/0,#/components/schemas/PpmTaskUpdate/properties/due_date/anyOf/0
+Dates and times,due_date,#/components/schemas/TodoCreate/properties/due_date/anyOf/0,#/components/schemas/TodoCreate/properties/due_date/anyOf/0
+Dates and times,due_date,#/components/schemas/TodoUpdate/properties/due_date/anyOf/0,#/components/schemas/TodoUpdate/properties/due_date/anyOf/0
+Dates and times,effective_date,#/components/schemas/LdvHostContext/properties/effective_date,#/components/schemas/LdvHostContext/properties/effective_date
+Dates and times,effective_from,#/components/schemas/ADRCreate/properties/effective_from/anyOf/0,#/components/schemas/ADRCreate/properties/effective_from/anyOf/0
+Dates and times,effective_from,#/components/schemas/ADRRecordRequest/properties/effective_from/anyOf/0,#/components/schemas/ADRRecordRequest/properties/effective_from/anyOf/0
+Dates and times,effective_from,#/components/schemas/ADRUpdate/properties/effective_from/anyOf/0,#/components/schemas/ADRUpdate/properties/effective_from/anyOf/0
+Dates and times,end,#/components/schemas/LdvTimelineSpan/properties/end,#/components/schemas/LdvTimelineSpan/properties/end
+Dates and times,endDate,#/components/schemas/TurboLensCommitRequest/properties/endDate,#/components/schemas/TurboLensCommitRequest/properties/endDate
+Dates and times,end_date,#/components/schemas/PpmWbsCreate/properties/end_date/anyOf/0,#/components/schemas/PpmWbsCreate/properties/end_date/anyOf/0
+Dates and times,end_date,#/components/schemas/PpmWbsUpdate/properties/end_date/anyOf/0,#/components/schemas/PpmWbsUpdate/properties/end_date/anyOf/0
+Dates and times,expires_at,#/components/schemas/RescueAccessRequest/properties/expires_at,#/components/schemas/RescueAccessRequest/properties/expires_at
+Dates and times,invoice_date,#/components/schemas/PpmInvoiceCreate/properties/invoice_date,#/components/schemas/PpmInvoiceCreate/properties/invoice_date
+Dates and times,invoice_date,#/components/schemas/PpmInvoiceUpdate/properties/invoice_date/anyOf/0,#/components/schemas/PpmInvoiceUpdate/properties/invoice_date/anyOf/0
+Dates and times,modified_from,#/paths/~1api~1v1~1adr/get/parameters/7/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/7/schema/anyOf/0
+Dates and times,modified_to,#/paths/~1api~1v1~1adr/get/parameters/8/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/8/schema/anyOf/0
+Dates and times,renewal_date,#/components/schemas/CostItemWrite/properties/renewal_date/anyOf/0,#/components/schemas/CostItemWrite/properties/renewal_date/anyOf/0
+Dates and times,renewal_date,#/components/schemas/CostSetOp/properties/renewal_date/anyOf/0,#/components/schemas/CostSetOp/properties/renewal_date/anyOf/0
+Dates and times,report_date,#/components/schemas/PpmStatusReportCreate/properties/report_date,#/components/schemas/PpmStatusReportCreate/properties/report_date
+Dates and times,report_date,#/components/schemas/PpmStatusReportUpdate/properties/report_date/anyOf/0,#/components/schemas/PpmStatusReportUpdate/properties/report_date/anyOf/0
+Dates and times,signed_from,#/paths/~1api~1v1~1adr/get/parameters/9/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/9/schema/anyOf/0
+Dates and times,signed_to,#/paths/~1api~1v1~1adr/get/parameters/10/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/10/schema/anyOf/0
+Dates and times,since,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/7/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/7/schema/anyOf/0
+Dates and times,since,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/7/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/7/schema/anyOf/0
+Dates and times,since,#/paths/~1api~1v1~1mutation-batches/get/parameters/3/schema/anyOf/0,#/paths/~1api~1v1~1mutation-batches/get/parameters/3/schema/anyOf/0
+Dates and times,since,#/paths/~1api~1v1~1resources/get/parameters/7/schema/anyOf/0,#/paths/~1api~1v1~1resources/get/parameters/7/schema/anyOf/0
+Dates and times,since,#/paths/~1api~1v1~1resources~1stats/get/parameters/7/schema/anyOf/0,#/paths/~1api~1v1~1resources~1stats/get/parameters/7/schema/anyOf/0
+Dates and times,start,#/components/schemas/LdvTimelineSpan/properties/start,#/components/schemas/LdvTimelineSpan/properties/start
+Dates and times,startDate,#/components/schemas/TurboLensCommitRequest/properties/startDate,#/components/schemas/TurboLensCommitRequest/properties/startDate
+Dates and times,start_date,#/components/schemas/PpmTaskCreate/properties/start_date/anyOf/0,#/components/schemas/PpmTaskCreate/properties/start_date/anyOf/0
+Dates and times,start_date,#/components/schemas/PpmTaskUpdate/properties/start_date/anyOf/0,#/components/schemas/PpmTaskUpdate/properties/start_date/anyOf/0
+Dates and times,start_date,#/components/schemas/PpmWbsCreate/properties/start_date/anyOf/0,#/components/schemas/PpmWbsCreate/properties/start_date/anyOf/0
+Dates and times,start_date,#/components/schemas/PpmWbsUpdate/properties/start_date/anyOf/0,#/components/schemas/PpmWbsUpdate/properties/start_date/anyOf/0
+Dates and times,target_resolution_date,#/components/schemas/RiskCreate/properties/target_resolution_date/anyOf/0,#/components/schemas/RiskCreate/properties/target_resolution_date/anyOf/0
+Dates and times,target_resolution_date,#/components/schemas/RiskImportItem/properties/target_resolution_date/anyOf/0,#/components/schemas/RiskImportItem/properties/target_resolution_date/anyOf/0
+Dates and times,target_resolution_date,#/components/schemas/RiskPromoteRequest/properties/target_resolution_date/anyOf/0,#/components/schemas/RiskPromoteRequest/properties/target_resolution_date/anyOf/0
+Dates and times,target_resolution_date,#/components/schemas/RiskUpdate/properties/target_resolution_date/anyOf/0,#/components/schemas/RiskUpdate/properties/target_resolution_date/anyOf/0
+Dates and times,until,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/8/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/8/schema/anyOf/0
+Dates and times,until,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/8/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/8/schema/anyOf/0
+Dates and times,until,#/paths/~1api~1v1~1mutation-batches/get/parameters/4/schema/anyOf/0,#/paths/~1api~1v1~1mutation-batches/get/parameters/4/schema/anyOf/0
+Dates and times,until,#/paths/~1api~1v1~1resources/get/parameters/8/schema/anyOf/0,#/paths/~1api~1v1~1resources/get/parameters/8/schema/anyOf/0
+Dates and times,until,#/paths/~1api~1v1~1resources~1stats/get/parameters/8/schema/anyOf/0,#/paths/~1api~1v1~1resources~1stats/get/parameters/8/schema/anyOf/0
+Dates and times,valid_until,#/components/schemas/ADRCreate/properties/valid_until/anyOf/0,#/components/schemas/ADRCreate/properties/valid_until/anyOf/0
+Dates and times,valid_until,#/components/schemas/ADRUpdate/properties/valid_until/anyOf/0,#/components/schemas/ADRUpdate/properties/valid_until/anyOf/0
+Extensions (deferred),asset_path,#/paths/~1api~1v1~1ext-assets~1{key}~1{version}~1{asset_path}/get/parameters/2/schema,#/paths/~1api~1v1~1ext-assets~1{key}~1{version}~1{asset_path}/get/parameters/2/schema
+Extensions (deferred),capabilities,#/components/schemas/CommunityItemOut/properties/capabilities/items,#/components/schemas/CommunityItemOut/properties/capabilities/items
+Extensions (deferred),capabilities,#/components/schemas/ExtensionOut/properties/capabilities/items,#/components/schemas/ExtensionOut/properties/capabilities/items
+Extensions (deferred),category,#/components/schemas/StoreItemOut/properties/category,#/components/schemas/StoreItemOut/properties/category
+Extensions (deferred),changelog_url,#/components/schemas/ExtensionNotesOut/properties/changelog_url/anyOf/0,#/components/schemas/ExtensionNotesOut/properties/changelog_url/anyOf/0
+Extensions (deferred),core_min,#/components/schemas/CommunityItemOut/properties/core_min,#/components/schemas/CommunityItemOut/properties/core_min
+Extensions (deferred),customer_id,#/components/schemas/LicenseOut/properties/customer_id,#/components/schemas/LicenseOut/properties/customer_id
+Extensions (deferred),demo_url,#/components/schemas/StoreItemOut/properties/demo_url,#/components/schemas/StoreItemOut/properties/demo_url
+Extensions (deferred),description,#/components/schemas/AgentToolOut/properties/description,#/components/schemas/AgentToolOut/properties/description
+Extensions (deferred),description,#/components/schemas/CommunityItemOut/properties/description,#/components/schemas/CommunityItemOut/properties/description
+Extensions (deferred),description,#/components/schemas/McpToolOut/properties/description,#/components/schemas/McpToolOut/properties/description
+Extensions (deferred),description,#/components/schemas/StoreItemOut/properties/description,#/components/schemas/StoreItemOut/properties/description
+Extensions (deferred),entitlement_state,#/components/schemas/ExtensionStatusOut/properties/entitlement_state,#/components/schemas/ExtensionStatusOut/properties/entitlement_state
+Extensions (deferred),entitlement_state,#/components/schemas/StoreItemOut/properties/entitlement_state,#/components/schemas/StoreItemOut/properties/entitlement_state
+Extensions (deferred),entitlement_state,#/components/schemas/UiExtensionOut/properties/entitlement_state,#/components/schemas/UiExtensionOut/properties/entitlement_state
+Extensions (deferred),entry,#/components/schemas/UiExtensionOut/properties/entry,#/components/schemas/UiExtensionOut/properties/entry
+Extensions (deferred),error_message,#/components/schemas/ExtensionInstallOut/properties/error_message/anyOf/0,#/components/schemas/ExtensionInstallOut/properties/error_message/anyOf/0
+Extensions (deferred),extension_key,#/components/schemas/ExtensionInstallOut/properties/extension_key/anyOf/0,#/components/schemas/ExtensionInstallOut/properties/extension_key/anyOf/0
+Extensions (deferred),extension_version,#/components/schemas/ExtensionInstallOut/properties/extension_version/anyOf/0,#/components/schemas/ExtensionInstallOut/properties/extension_version/anyOf/0
+Extensions (deferred),fetched_at,#/components/schemas/CommunityCatalogOut/properties/fetched_at/anyOf/0,#/components/schemas/CommunityCatalogOut/properties/fetched_at/anyOf/0
+Extensions (deferred),file,#/components/schemas/Body_upload_bundle_api_v1_admin_extensions_install_post/properties/file,#/components/schemas/Body_upload_bundle_api_v1_admin_extensions_install_post/properties/file
+Extensions (deferred),filename,#/components/schemas/ExtensionInstallOut/properties/filename,#/components/schemas/ExtensionInstallOut/properties/filename
+Extensions (deferred),from_version,#/components/schemas/ExtensionNotesOut/properties/from_version/anyOf/0,#/components/schemas/ExtensionNotesOut/properties/from_version/anyOf/0
+Extensions (deferred),from_version,#/paths/~1api~1v1~1admin~1extensions~1store~1changelog~1{key}/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1admin~1extensions~1store~1changelog~1{key}/get/parameters/2/schema/anyOf/0
+Extensions (deferred),from_version,#/paths/~1api~1v1~1extensions~1{key}~1release-notes/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1extensions~1{key}~1release-notes/get/parameters/2/schema/anyOf/0
+Extensions (deferred),grants,#/components/schemas/ExtensionStatusOut/properties/grants/items,#/components/schemas/ExtensionStatusOut/properties/grants/items
+Extensions (deferred),homepage,#/components/schemas/StoreItemOut/properties/homepage,#/components/schemas/StoreItemOut/properties/homepage
+Extensions (deferred),id,#/components/schemas/ExtensionInstallOut/properties/id,#/components/schemas/ExtensionInstallOut/properties/id
+Extensions (deferred),installed_version,#/components/schemas/CommunityItemOut/properties/installed_version/anyOf/0,#/components/schemas/CommunityItemOut/properties/installed_version/anyOf/0
+Extensions (deferred),installed_version,#/components/schemas/StoreItemOut/properties/installed_version/anyOf/0,#/components/schemas/StoreItemOut/properties/installed_version/anyOf/0
+Extensions (deferred),instance_id,#/components/schemas/InstanceOut/properties/instance_id,#/components/schemas/InstanceOut/properties/instance_id
+Extensions (deferred),key,#/components/schemas/AgentToolExtensionOut/properties/key,#/components/schemas/AgentToolExtensionOut/properties/key
+Extensions (deferred),key,#/components/schemas/CommunityItemOut/properties/key,#/components/schemas/CommunityItemOut/properties/key
+Extensions (deferred),key,#/components/schemas/ExtensionMcpManifestOut/properties/key,#/components/schemas/ExtensionMcpManifestOut/properties/key
+Extensions (deferred),key,#/components/schemas/ExtensionNotesOut/properties/key,#/components/schemas/ExtensionNotesOut/properties/key
+Extensions (deferred),key,#/components/schemas/ExtensionOut/properties/key,#/components/schemas/ExtensionOut/properties/key
+Extensions (deferred),key,#/components/schemas/ExtensionStatusOut/properties/key,#/components/schemas/ExtensionStatusOut/properties/key
+Extensions (deferred),key,#/components/schemas/StoreInstallIn/properties/key,#/components/schemas/StoreInstallIn/properties/key
+Extensions (deferred),key,#/components/schemas/StoreItemOut/properties/key,#/components/schemas/StoreItemOut/properties/key
+Extensions (deferred),key,#/components/schemas/UiExtensionOut/properties/key,#/components/schemas/UiExtensionOut/properties/key
+Extensions (deferred),key,#/paths/~1api~1v1~1admin~1extensions~1store~1changelog~1{key}/get/parameters/0/schema,#/paths/~1api~1v1~1admin~1extensions~1store~1changelog~1{key}/get/parameters/0/schema
+Extensions (deferred),key,#/paths/~1api~1v1~1admin~1extensions~1{key}/delete/parameters/0/schema,#/paths/~1api~1v1~1admin~1extensions~1{key}/delete/parameters/0/schema
+Extensions (deferred),key,#/paths/~1api~1v1~1admin~1extensions~1{key}~1enabled/put/parameters/0/schema,#/paths/~1api~1v1~1admin~1extensions~1{key}~1enabled/put/parameters/0/schema
+Extensions (deferred),key,#/paths/~1api~1v1~1ext-assets~1{key}~1{version}~1{asset_path}/get/parameters/0/schema,#/paths/~1api~1v1~1ext-assets~1{key}~1{version}~1{asset_path}/get/parameters/0/schema
+Extensions (deferred),key,#/paths/~1api~1v1~1extensions~1{key}~1release-notes/get/parameters/0/schema,#/paths/~1api~1v1~1extensions~1{key}~1release-notes/get/parameters/0/schema
+Extensions (deferred),key_id,#/components/schemas/LicenseOut/properties/key_id,#/components/schemas/LicenseOut/properties/key_id
+Extensions (deferred),kind,#/components/schemas/AgentToolOut/properties/kind,#/components/schemas/AgentToolOut/properties/kind
+Extensions (deferred),last_error,#/components/schemas/ExtensionOut/properties/last_error/anyOf/0,#/components/schemas/ExtensionOut/properties/last_error/anyOf/0
+Extensions (deferred),license,#/components/schemas/StoreItemOut/properties/license,#/components/schemas/StoreItemOut/properties/license
+Extensions (deferred),license_url,#/components/schemas/StoreItemOut/properties/license_url,#/components/schemas/StoreItemOut/properties/license_url
+Extensions (deferred),licensee,#/components/schemas/LicenseOut/properties/licensee,#/components/schemas/LicenseOut/properties/licensee
+Extensions (deferred),logo,#/components/schemas/StoreItemOut/properties/logo,#/components/schemas/StoreItemOut/properties/logo
+Extensions (deferred),logo_url,#/components/schemas/ExtensionOut/properties/logo_url/anyOf/0,#/components/schemas/ExtensionOut/properties/logo_url/anyOf/0
+Extensions (deferred),long_description,#/components/schemas/StoreItemOut/properties/long_description,#/components/schemas/StoreItemOut/properties/long_description
+Extensions (deferred),mcp_sdk_version,#/components/schemas/ExtensionMcpManifestOut/properties/mcp_sdk_version,#/components/schemas/ExtensionMcpManifestOut/properties/mcp_sdk_version
+Extensions (deferred),method,#/components/schemas/AgentToolOut/properties/method,#/components/schemas/AgentToolOut/properties/method
+Extensions (deferred),method,#/components/schemas/McpToolOut/properties/method,#/components/schemas/McpToolOut/properties/method
+Extensions (deferred),monthly_payment_link,#/components/schemas/StoreItemOut/properties/monthly_payment_link,#/components/schemas/StoreItemOut/properties/monthly_payment_link
+Extensions (deferred),name,#/components/schemas/AgentToolExtensionOut/properties/name,#/components/schemas/AgentToolExtensionOut/properties/name
+Extensions (deferred),name,#/components/schemas/AgentToolOut/properties/name,#/components/schemas/AgentToolOut/properties/name
+Extensions (deferred),name,#/components/schemas/CommunityItemOut/properties/name,#/components/schemas/CommunityItemOut/properties/name
+Extensions (deferred),name,#/components/schemas/ExtensionOut/properties/name,#/components/schemas/ExtensionOut/properties/name
+Extensions (deferred),name,#/components/schemas/McpToolOut/properties/name,#/components/schemas/McpToolOut/properties/name
+Extensions (deferred),name,#/components/schemas/StoreItemOut/properties/name,#/components/schemas/StoreItemOut/properties/name
+Extensions (deferred),name,#/components/schemas/UiExtensionOut/properties/name,#/components/schemas/UiExtensionOut/properties/name
+Extensions (deferred),notes,#/components/schemas/ExtensionNotesOut/properties/notes,#/components/schemas/ExtensionNotesOut/properties/notes
+Extensions (deferred),path,#/components/schemas/AgentToolOut/properties/path,#/components/schemas/AgentToolOut/properties/path
+Extensions (deferred),path,#/components/schemas/McpToolOut/properties/path,#/components/schemas/McpToolOut/properties/path
+Extensions (deferred),path_params,#/components/schemas/AgentToolOut/properties/path_params/items,#/components/schemas/AgentToolOut/properties/path_params/items
+Extensions (deferred),payment_link,#/components/schemas/StoreItemOut/properties/payment_link,#/components/schemas/StoreItemOut/properties/payment_link
+Extensions (deferred),price,#/components/schemas/StoreItemOut/properties/price,#/components/schemas/StoreItemOut/properties/price
+Extensions (deferred),problem,#/components/schemas/LicenseOut/properties/problem/anyOf/0,#/components/schemas/LicenseOut/properties/problem/anyOf/0
+Extensions (deferred),published_at,#/components/schemas/CommunityItemOut/properties/published_at,#/components/schemas/CommunityItemOut/properties/published_at
+Extensions (deferred),publisher,#/components/schemas/CommunityItemOut/properties/publisher,#/components/schemas/CommunityItemOut/properties/publisher
+Extensions (deferred),publisher,#/components/schemas/ExtensionOut/properties/publisher/anyOf/0,#/components/schemas/ExtensionOut/properties/publisher/anyOf/0
+Extensions (deferred),publisher_key,#/components/schemas/CommunityItemOut/properties/publisher_key/anyOf/0,#/components/schemas/CommunityItemOut/properties/publisher_key/anyOf/0
+Extensions (deferred),publisher_key_fingerprint,#/components/schemas/CommunityItemOut/properties/publisher_key_fingerprint/anyOf/0,#/components/schemas/CommunityItemOut/properties/publisher_key_fingerprint/anyOf/0
+Extensions (deferred),query_params,#/components/schemas/AgentToolOut/properties/query_params/items,#/components/schemas/AgentToolOut/properties/query_params/items
+Extensions (deferred),reason,#/components/schemas/RevokedOut/properties/reason,#/components/schemas/RevokedOut/properties/reason
+Extensions (deferred),reason,#/components/schemas/StoreCatalogOut/properties/reason,#/components/schemas/StoreCatalogOut/properties/reason
+Extensions (deferred),repo_url,#/components/schemas/CommunityCatalogOut/properties/repo_url/anyOf/0,#/components/schemas/CommunityCatalogOut/properties/repo_url/anyOf/0
+Extensions (deferred),report_url,#/components/schemas/CommunityItemOut/properties/report_url/anyOf/0,#/components/schemas/CommunityItemOut/properties/report_url/anyOf/0
+Extensions (deferred),required_permission,#/components/schemas/McpToolOut/properties/required_permission,#/components/schemas/McpToolOut/properties/required_permission
+Extensions (deferred),screenshots,#/components/schemas/StoreItemOut/properties/screenshots/items,#/components/schemas/StoreItemOut/properties/screenshots/items
+Extensions (deferred),source,#/components/schemas/ExtensionNotesOut/properties/source,#/components/schemas/ExtensionNotesOut/properties/source
+Extensions (deferred),source_url,#/components/schemas/CommunityItemOut/properties/source_url/anyOf/0,#/components/schemas/CommunityItemOut/properties/source_url/anyOf/0
+Extensions (deferred),state,#/components/schemas/EntitlementOut/properties/state,#/components/schemas/EntitlementOut/properties/state
+Extensions (deferred),status,#/components/schemas/ExtensionInstallOut/properties/status,#/components/schemas/ExtensionInstallOut/properties/status
+Extensions (deferred),status,#/components/schemas/ExtensionOut/properties/status,#/components/schemas/ExtensionOut/properties/status
+Extensions (deferred),status,#/components/schemas/StoreClaimOut/properties/status,#/components/schemas/StoreClaimOut/properties/status
+Extensions (deferred),store_url,#/components/schemas/StoreCatalogOut/properties/store_url,#/components/schemas/StoreCatalogOut/properties/store_url
+Extensions (deferred),summary,#/components/schemas/CommunityItemOut/properties/summary,#/components/schemas/CommunityItemOut/properties/summary
+Extensions (deferred),tags,#/components/schemas/StoreItemOut/properties/tags/items,#/components/schemas/StoreItemOut/properties/tags/items
+Extensions (deferred),text,#/components/schemas/LicenseIn/properties/text,#/components/schemas/LicenseIn/properties/text
+Extensions (deferred),title,#/components/schemas/AgentToolOut/properties/title,#/components/schemas/AgentToolOut/properties/title
+Extensions (deferred),token,#/components/schemas/StoreClaimIn/properties/token,#/components/schemas/StoreClaimIn/properties/token
+Extensions (deferred),trial_link,#/components/schemas/StoreItemOut/properties/trial_link,#/components/schemas/StoreItemOut/properties/trial_link
+Extensions (deferred),trust_line,#/components/schemas/CommunityItemOut/properties/trust_line/anyOf/0,#/components/schemas/CommunityItemOut/properties/trust_line/anyOf/0
+Extensions (deferred),url,#/components/schemas/StorePortalOut/properties/url,#/components/schemas/StorePortalOut/properties/url
+Extensions (deferred),version,#/components/schemas/AgentToolExtensionOut/properties/version,#/components/schemas/AgentToolExtensionOut/properties/version
+Extensions (deferred),version,#/components/schemas/CommunityItemOut/properties/version,#/components/schemas/CommunityItemOut/properties/version
+Extensions (deferred),version,#/components/schemas/ExtensionMcpManifestOut/properties/version,#/components/schemas/ExtensionMcpManifestOut/properties/version
+Extensions (deferred),version,#/components/schemas/ExtensionNotesOut/properties/version,#/components/schemas/ExtensionNotesOut/properties/version
+Extensions (deferred),version,#/components/schemas/ExtensionOut/properties/version,#/components/schemas/ExtensionOut/properties/version
+Extensions (deferred),version,#/components/schemas/ExtensionStatusOut/properties/version,#/components/schemas/ExtensionStatusOut/properties/version
+Extensions (deferred),version,#/components/schemas/StoreItemOut/properties/version,#/components/schemas/StoreItemOut/properties/version
+Extensions (deferred),version,#/components/schemas/UiExtensionOut/properties/version,#/components/schemas/UiExtensionOut/properties/version
+Extensions (deferred),version,#/paths/~1api~1v1~1admin~1extensions~1store~1changelog~1{key}/get/parameters/1/schema,#/paths/~1api~1v1~1admin~1extensions~1store~1changelog~1{key}/get/parameters/1/schema
+Extensions (deferred),version,#/paths/~1api~1v1~1ext-assets~1{key}~1{version}~1{asset_path}/get/parameters/1/schema,#/paths/~1api~1v1~1ext-assets~1{key}~1{version}~1{asset_path}/get/parameters/1/schema
+Extensions (deferred),version,#/paths/~1api~1v1~1extensions~1{key}~1release-notes/get/parameters/1/schema,#/paths/~1api~1v1~1extensions~1{key}~1release-notes/get/parameters/1/schema
+Files and previews,bpmn_xml,#/components/schemas/DiagramSave/properties/bpmn_xml,#/components/schemas/DiagramSave/properties/bpmn_xml
+Files and previews,bpmn_xml,#/components/schemas/ProcessFlowVersionCreate/properties/bpmn_xml,#/components/schemas/ProcessFlowVersionCreate/properties/bpmn_xml
+Files and previews,bpmn_xml,#/components/schemas/ProcessFlowVersionUpdate/properties/bpmn_xml/anyOf/0,#/components/schemas/ProcessFlowVersionUpdate/properties/bpmn_xml/anyOf/0
+Files and previews,file,#/components/schemas/Body_import_bpmn_api_v1_bpm_processes__process_id__diagram_import_post/properties/file,#/components/schemas/Body_import_bpmn_api_v1_bpm_processes__process_id__diagram_import_post/properties/file
+Files and previews,file,#/components/schemas/Body_upload_snapshot_api_v1_migration_upload_post/properties/file,#/components/schemas/Body_upload_snapshot_api_v1_migration_upload_post/properties/file
+Files and previews,snapshot_xml,#/components/schemas/ArchimateSyncApplyRequest/properties/snapshot_xml,#/components/schemas/ArchimateSyncApplyRequest/properties/snapshot_xml
+Files and previews,snapshot_xml,#/components/schemas/ArchimateSyncPreviewRequest/properties/snapshot_xml,#/components/schemas/ArchimateSyncPreviewRequest/properties/snapshot_xml
+Files and previews,svg_thumbnail,#/components/schemas/DiagramSave/properties/svg_thumbnail/anyOf/0,#/components/schemas/DiagramSave/properties/svg_thumbnail/anyOf/0
+Files and previews,svg_thumbnail,#/components/schemas/ProcessFlowVersionCreate/properties/svg_thumbnail/anyOf/0,#/components/schemas/ProcessFlowVersionCreate/properties/svg_thumbnail/anyOf/0
+Files and previews,svg_thumbnail,#/components/schemas/ProcessFlowVersionUpdate/properties/svg_thumbnail/anyOf/0,#/components/schemas/ProcessFlowVersionUpdate/properties/svg_thumbnail/anyOf/0
+Files and previews,thumbnail,#/components/schemas/SavedReportCreate/properties/thumbnail/anyOf/0,#/components/schemas/SavedReportCreate/properties/thumbnail/anyOf/0
+Files and previews,thumbnail,#/components/schemas/SavedReportUpdate/properties/thumbnail/anyOf/0,#/components/schemas/SavedReportUpdate/properties/thumbnail/anyOf/0
+Files and previews,xml,#/components/schemas/ValidateBody/properties/xml,#/components/schemas/ValidateBody/properties/xml
+Other path keys,field_key,#/paths/~1api~1v1~1cards~1{card_id}~1cost-history~1{fiscal_year}~1{field_key}/delete/parameters/2/schema,#/paths/~1api~1v1~1cards~1{card_id}~1cost-history~1{fiscal_year}~1{field_key}/delete/parameters/2/schema
+Other path keys,key,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}/delete/parameters/0/schema,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}/delete/parameters/0/schema
+Other path keys,key,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}/get/parameters/0/schema,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}/get/parameters/0/schema
+Other path keys,key,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}/patch/parameters/0/schema,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}/patch/parameters/0/schema
+Other path keys,key,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}~1instance-count/get/parameters/0/schema,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}~1instance-count/get/parameters/0/schema
+Other path keys,key,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}~1restore/post/parameters/0/schema,#/paths/~1api~1v1~1metamodel~1relation-types~1{key}~1restore/post/parameters/0/schema
+Other path keys,product,#/paths/~1api~1v1~1eol~1products~1{product}/get/parameters/0/schema,#/paths/~1api~1v1~1eol~1products~1{product}/get/parameters/0/schema
+Other path keys,table,#/paths/~1api~1v1~1servicenow~1connections~1{conn_id}~1tables~1{table}~1fields/get/parameters/1/schema,#/paths/~1api~1v1~1servicenow~1connections~1{conn_id}~1tables~1{table}~1fields/get/parameters/1/schema
+Other path keys,template_key,#/paths/~1api~1v1~1automations~1templates~1{template_key}~1use/post/parameters/0/schema,#/paths/~1api~1v1~1automations~1templates~1{template_key}~1use/post/parameters/0/schema
+Other path keys,template_key,#/paths/~1api~1v1~1bpm~1templates~1{template_key}/get/parameters/0/schema,#/paths/~1api~1v1~1bpm~1templates~1{template_key}/get/parameters/0/schema
+Other path keys,type_key,#/paths/~1api~1v1~1calculations~1recalculate~1{type_key}/post/parameters/0/schema,#/paths/~1api~1v1~1calculations~1recalculate~1{type_key}/post/parameters/0/schema
+Query filters,action,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/1/schema/anyOf/0
+Query filters,action,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/1/schema/anyOf/0
+Query filters,action,#/paths/~1api~1v1~1migration~1{migration_id}~1preview/get/parameters/3/schema/anyOf/0,#/paths/~1api~1v1~1migration~1{migration_id}~1preview/get/parameters/3/schema/anyOf/0
+Query filters,action,#/paths/~1api~1v1~1servicenow~1sync~1runs~1{run_id}~1staged/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1servicenow~1sync~1runs~1{run_id}~1staged/get/parameters/1/schema/anyOf/0
+Query filters,approval_status,#/paths/~1api~1v1~1cards/get/parameters/4/schema/anyOf/0,#/paths/~1api~1v1~1cards/get/parameters/4/schema/anyOf/0
+Query filters,attr,#/paths/~1api~1v1~1reports~1matrix/get/parameters/3/schema/items,#/paths/~1api~1v1~1reports~1matrix/get/parameters/3/schema/items
+Query filters,card_type,#/paths/~1api~1v1~1adr/get/parameters/4/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/4/schema/anyOf/0
+Query filters,card_type,#/paths/~1api~1v1~1relations/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1relations/get/parameters/2/schema/anyOf/0
+Query filters,card_type,#/paths/~1api~1v1~1resources/get/parameters/3/schema/anyOf/0/items,#/paths/~1api~1v1~1resources/get/parameters/3/schema/anyOf/0/items
+Query filters,card_type,#/paths/~1api~1v1~1resources~1stats/get/parameters/3/schema/anyOf/0/items,#/paths/~1api~1v1~1resources~1stats/get/parameters/3/schema/anyOf/0/items
+Query filters,card_type,#/paths/~1api~1v1~1risks/get/parameters/5/schema/anyOf/0/items,#/paths/~1api~1v1~1risks/get/parameters/5/schema/anyOf/0/items
+Query filters,card_type,#/paths/~1api~1v1~1risks~1metrics/get/parameters/5/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1metrics/get/parameters/5/schema/anyOf/0/items
+Query filters,card_type,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/5/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/5/schema/anyOf/0/items
+Query filters,card_type_key,#/paths/~1api~1v1~1migration~1{migration_id}~1preview/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1migration~1{migration_id}~1preview/get/parameters/2/schema/anyOf/0
+Query filters,card_types,#/paths/~1api~1v1~1dashboards~1leaderboard/get/parameters/2/schema/items,#/paths/~1api~1v1~1dashboards~1leaderboard/get/parameters/2/schema/items
+Query filters,card_types,#/paths/~1api~1v1~1reports~1licensing/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1licensing/get/parameters/0/schema
+Query filters,category,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/0/schema/anyOf/0
+Query filters,category,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/0/schema/anyOf/0
+Query filters,category,#/paths/~1api~1v1~1resources/get/parameters/4/schema/anyOf/0/items,#/paths/~1api~1v1~1resources/get/parameters/4/schema/anyOf/0/items
+Query filters,category,#/paths/~1api~1v1~1resources~1stats/get/parameters/4/schema/anyOf/0/items,#/paths/~1api~1v1~1resources~1stats/get/parameters/4/schema/anyOf/0/items
+Query filters,category,#/paths/~1api~1v1~1risks/get/parameters/1/schema/anyOf/0/items,#/paths/~1api~1v1~1risks/get/parameters/1/schema/anyOf/0/items
+Query filters,category,#/paths/~1api~1v1~1risks~1metrics/get/parameters/1/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1metrics/get/parameters/1/schema/anyOf/0/items
+Query filters,category,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/1/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/1/schema/anyOf/0/items
+Query filters,col_type,#/paths/~1api~1v1~1reports~1matrix/get/parameters/1/schema,#/paths/~1api~1v1~1reports~1matrix/get/parameters/1/schema
+Query filters,entity_kind,#/paths/~1api~1v1~1migration~1{migration_id}~1preview/get/parameters/1/schema,#/paths/~1api~1v1~1migration~1{migration_id}~1preview/get/parameters/1/schema
+Query filters,field_key,#/paths/~1api~1v1~1metamodel~1types~1{key}~1field-usage/get/parameters/1/schema,#/paths/~1api~1v1~1metamodel~1types~1{key}~1field-usage/get/parameters/1/schema
+Query filters,field_key,#/paths/~1api~1v1~1metamodel~1types~1{key}~1option-usage/get/parameters/1/schema,#/paths/~1api~1v1~1metamodel~1types~1{key}~1option-usage/get/parameters/1/schema
+Query filters,field_keys,#/paths/~1api~1v1~1metamodel~1types~1{key}~1section-usage/get/parameters/1/schema,#/paths/~1api~1v1~1metamodel~1types~1{key}~1section-usage/get/parameters/1/schema
+Query filters,fields,#/paths/~1api~1v1~1cards~1{card_id}~1display-attributes/get/parameters/1/schema/items,#/paths/~1api~1v1~1cards~1{card_id}~1display-attributes/get/parameters/1/schema/items
+Query filters,group_by,#/paths/~1api~1v1~1reports~1cost-sankey/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1reports~1cost-sankey/get/parameters/2/schema/anyOf/0
+Query filters,group_by,#/paths/~1api~1v1~1reports~1cost-treemap/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1reports~1cost-treemap/get/parameters/2/schema/anyOf/0
+Query filters,group_by,#/paths/~1api~1v1~1reports~1landscape/get/parameters/1/schema,#/paths/~1api~1v1~1reports~1landscape/get/parameters/1/schema
+Query filters,group_by,#/paths/~1api~1v1~1reports~1licensing/get/parameters/4/schema/anyOf/0,#/paths/~1api~1v1~1reports~1licensing/get/parameters/4/schema/anyOf/0
+Query filters,group_by,#/paths/~1api~1v1~1reports~1ppm~1gantt/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1reports~1ppm~1gantt/get/parameters/0/schema/anyOf/0
+Query filters,ip,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/6/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/6/schema/anyOf/0
+Query filters,ip,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/6/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/6/schema/anyOf/0
+Query filters,kind,#/paths/~1api~1v1~1metamodel~1resource-types/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1metamodel~1resource-types/get/parameters/0/schema/anyOf/0
+Query filters,kind,#/paths/~1api~1v1~1resources/get/parameters/1/schema/anyOf/0/items,#/paths/~1api~1v1~1resources/get/parameters/1/schema/anyOf/0/items
+Query filters,kind,#/paths/~1api~1v1~1resources~1stats/get/parameters/1/schema/anyOf/0/items,#/paths/~1api~1v1~1resources~1stats/get/parameters/1/schema/anyOf/0/items
+Query filters,label_key,#/paths/~1api~1v1~1metamodel~1types~1{key}~1hierarchy-label-usage/get/parameters/1/schema,#/paths/~1api~1v1~1metamodel~1types~1{key}~1hierarchy-label-usage/get/parameters/1/schema
+Query filters,level,#/paths/~1api~1v1~1risks/get/parameters/2/schema/anyOf/0/items,#/paths/~1api~1v1~1risks/get/parameters/2/schema/anyOf/0/items
+Query filters,level,#/paths/~1api~1v1~1risks~1metrics/get/parameters/2/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1metrics/get/parameters/2/schema/anyOf/0/items
+Query filters,level,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/2/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/2/schema/anyOf/0/items
+Query filters,license_type,#/paths/~1api~1v1~1reports~1licensing/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1reports~1licensing/get/parameters/2/schema/anyOf/0
+Query filters,locale,#/paths/~1api~1v1~1capability-catalogue/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1capability-catalogue/get/parameters/0/schema/anyOf/0
+Query filters,locale,#/paths/~1api~1v1~1process-catalogue/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1process-catalogue/get/parameters/0/schema/anyOf/0
+Query filters,locale,#/paths/~1api~1v1~1value-stream-catalogue/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1value-stream-catalogue/get/parameters/0/schema/anyOf/0
+Query filters,metric,#/paths/~1api~1v1~1reports~1bpm~1capability-heatmap/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1bpm~1capability-heatmap/get/parameters/0/schema
+Query filters,metric,#/paths/~1api~1v1~1reports~1licensing/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1reports~1licensing/get/parameters/1/schema/anyOf/0
+Query filters,mime_type,#/paths/~1api~1v1~1resources/get/parameters/5/schema/anyOf/0/items,#/paths/~1api~1v1~1resources/get/parameters/5/schema/anyOf/0/items
+Query filters,mime_type,#/paths/~1api~1v1~1resources~1stats/get/parameters/5/schema/anyOf/0/items,#/paths/~1api~1v1~1resources~1stats/get/parameters/5/schema/anyOf/0/items
+Query filters,option_key,#/paths/~1api~1v1~1metamodel~1types~1{key}~1option-usage/get/parameters/2/schema,#/paths/~1api~1v1~1metamodel~1types~1{key}~1option-usage/get/parameters/2/schema
+Query filters,origin,#/paths/~1api~1v1~1mutation-batches/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1mutation-batches/get/parameters/2/schema/anyOf/0
+Query filters,outcome,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/2/schema/anyOf/0
+Query filters,outcome,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/2/schema/anyOf/0
+Query filters,outcome,#/paths/~1api~1v1~1adr/get/parameters/16/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/16/schema/anyOf/0
+Query filters,outcome,#/paths/~1api~1v1~1adr~1by-card~1{card_id}/get/parameters/3/schema/anyOf/0,#/paths/~1api~1v1~1adr~1by-card~1{card_id}/get/parameters/3/schema/anyOf/0
+Query filters,q,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/5/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log/get/parameters/5/schema/anyOf/0
+Query filters,q,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/5/schema/anyOf/0,#/paths/~1api~1v1~1admin~1audit-log~1export/get/parameters/5/schema/anyOf/0
+Query filters,regulation,#/paths/~1api~1v1~1compliance~1compliance/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1compliance~1compliance/get/parameters/0/schema/anyOf/0
+Query filters,relation_type,#/paths/~1api~1v1~1cards~1{card_id}~1descendant-relations/get/parameters/1/schema,#/paths/~1api~1v1~1cards~1{card_id}~1descendant-relations/get/parameters/1/schema
+Query filters,relation_types,#/paths/~1api~1v1~1reports~1matrix/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1reports~1matrix/get/parameters/2/schema/anyOf/0
+Query filters,roles,#/paths/~1api~1v1~1dashboards~1leaderboard/get/parameters/3/schema/items,#/paths/~1api~1v1~1dashboards~1leaderboard/get/parameters/3/schema/items
+Query filters,row_type,#/paths/~1api~1v1~1reports~1matrix/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1matrix/get/parameters/0/schema
+Query filters,search,#/paths/~1api~1v1~1adr/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/2/schema/anyOf/0
+Query filters,search,#/paths/~1api~1v1~1diagrams/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1diagrams/get/parameters/1/schema/anyOf/0
+Query filters,search,#/paths/~1api~1v1~1eol~1products/get/parameters/0/schema,#/paths/~1api~1v1~1eol~1products/get/parameters/0/schema
+Query filters,search,#/paths/~1api~1v1~1eol~1products~1fuzzy/get/parameters/0/schema,#/paths/~1api~1v1~1eol~1products~1fuzzy/get/parameters/0/schema
+Query filters,search,#/paths/~1api~1v1~1risks/get/parameters/7/schema/anyOf/0,#/paths/~1api~1v1~1risks/get/parameters/7/schema/anyOf/0
+Query filters,search,#/paths/~1api~1v1~1risks~1metrics/get/parameters/7/schema/anyOf/0,#/paths/~1api~1v1~1risks~1metrics/get/parameters/7/schema/anyOf/0
+Query filters,search,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/7/schema/anyOf/0,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/7/schema/anyOf/0
+Query filters,search,#/paths/~1api~1v1~1turbolens~1architect~1capabilities/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1turbolens~1architect~1capabilities/get/parameters/0/schema/anyOf/0
+Query filters,search,#/paths/~1api~1v1~1turbolens~1architect~1objectives/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1turbolens~1architect~1objectives/get/parameters/0/schema/anyOf/0
+Query filters,sort_by,#/paths/~1api~1v1~1cards/get/parameters/14/schema/anyOf/0,#/paths/~1api~1v1~1cards/get/parameters/14/schema/anyOf/0
+Query filters,sort_by,#/paths/~1api~1v1~1diagrams/get/parameters/6/schema,#/paths/~1api~1v1~1diagrams/get/parameters/6/schema
+Query filters,sort_by,#/paths/~1api~1v1~1resources/get/parameters/12/schema,#/paths/~1api~1v1~1resources/get/parameters/12/schema
+Query filters,sort_by,#/paths/~1api~1v1~1risks/get/parameters/11/schema/anyOf/0,#/paths/~1api~1v1~1risks/get/parameters/11/schema/anyOf/0
+Query filters,sort_dir,#/paths/~1api~1v1~1cards/get/parameters/15/schema/anyOf/0,#/paths/~1api~1v1~1cards/get/parameters/15/schema/anyOf/0
+Query filters,sort_dir,#/paths/~1api~1v1~1diagrams/get/parameters/7/schema,#/paths/~1api~1v1~1diagrams/get/parameters/7/schema
+Query filters,sort_dir,#/paths/~1api~1v1~1risks/get/parameters/12/schema/anyOf/0,#/paths/~1api~1v1~1risks/get/parameters/12/schema/anyOf/0
+Query filters,source_key,#/paths/~1api~1v1~1migration~1export/get/parameters/0/schema,#/paths/~1api~1v1~1migration~1export/get/parameters/0/schema
+Query filters,source_type,#/paths/~1api~1v1~1migration/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1migration/get/parameters/0/schema/anyOf/0
+Query filters,source_type,#/paths/~1api~1v1~1risks/get/parameters/6/schema/anyOf/0/items,#/paths/~1api~1v1~1risks/get/parameters/6/schema/anyOf/0/items
+Query filters,source_type,#/paths/~1api~1v1~1risks~1metrics/get/parameters/6/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1metrics/get/parameters/6/schema/anyOf/0/items
+Query filters,source_type,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/6/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/6/schema/anyOf/0/items
+Query filters,standing,#/paths/~1api~1v1~1adr/get/parameters/15/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/15/schema/anyOf/0
+Query filters,standing,#/paths/~1api~1v1~1adr~1by-card~1{card_id}/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1adr~1by-card~1{card_id}/get/parameters/2/schema/anyOf/0
+Query filters,status,#/paths/~1api~1v1~1adr/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1adr/get/parameters/1/schema/anyOf/0
+Query filters,status,#/paths/~1api~1v1~1cards/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1cards/get/parameters/1/schema/anyOf/0
+Query filters,status,#/paths/~1api~1v1~1compliance~1compliance/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1compliance~1compliance/get/parameters/1/schema/anyOf/0
+Query filters,status,#/paths/~1api~1v1~1risks/get/parameters/0/schema/anyOf/0/items,#/paths/~1api~1v1~1risks/get/parameters/0/schema/anyOf/0/items
+Query filters,status,#/paths/~1api~1v1~1risks~1metrics/get/parameters/0/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1metrics/get/parameters/0/schema/anyOf/0/items
+Query filters,status,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/0/schema/anyOf/0/items,#/paths/~1api~1v1~1risks~1mitigation-tasks~1export/get/parameters/0/schema/anyOf/0/items
+Query filters,status,#/paths/~1api~1v1~1servicenow~1sync~1runs~1{run_id}~1staged/get/parameters/2/schema/anyOf/0,#/paths/~1api~1v1~1servicenow~1sync~1runs~1{run_id}~1staged/get/parameters/2/schema/anyOf/0
+Query filters,status,#/paths/~1api~1v1~1surveys/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1surveys/get/parameters/0/schema/anyOf/0
+Query filters,status,#/paths/~1api~1v1~1surveys~1{survey_id}~1responses/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1surveys~1{survey_id}~1responses/get/parameters/1/schema/anyOf/0
+Query filters,status,#/paths/~1api~1v1~1todos/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1todos/get/parameters/0/schema/anyOf/0
+Query filters,tool_name,#/paths/~1api~1v1~1mutation-batches/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1mutation-batches/get/parameters/1/schema/anyOf/0
+Query filters,type,#/paths/~1api~1v1~1automations~1vocabulary/get/parameters/0/schema,#/paths/~1api~1v1~1automations~1vocabulary/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1cards/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1cards/get/parameters/0/schema/anyOf/0
+Query filters,type,#/paths/~1api~1v1~1cards~1export~1csv/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1cards~1export~1csv/get/parameters/0/schema/anyOf/0
+Query filters,type,#/paths/~1api~1v1~1eol~1card-status/get/parameters/0/schema,#/paths/~1api~1v1~1eol~1card-status/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1favorites/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1favorites/get/parameters/0/schema/anyOf/0
+Query filters,type,#/paths/~1api~1v1~1relations/get/parameters/1/schema/anyOf/0,#/paths/~1api~1v1~1relations/get/parameters/1/schema/anyOf/0
+Query filters,type,#/paths/~1api~1v1~1reports~1app-portfolio/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1app-portfolio/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1reports~1cost-sankey/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1cost-sankey/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1reports~1cost-scope/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1cost-scope/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1reports~1cost-treemap/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1cost-treemap/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1reports~1cost/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1cost/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1reports~1data-quality~1cards/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1reports~1data-quality~1cards/get/parameters/0/schema/anyOf/0
+Query filters,type,#/paths/~1api~1v1~1reports~1dependencies/get/parameters/3/schema/anyOf/0,#/paths/~1api~1v1~1reports~1dependencies/get/parameters/3/schema/anyOf/0
+Query filters,type,#/paths/~1api~1v1~1reports~1landscape/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1landscape/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1reports~1portfolio/get/parameters/0/schema,#/paths/~1api~1v1~1reports~1portfolio/get/parameters/0/schema
+Query filters,type,#/paths/~1api~1v1~1reports~1roadmap/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1reports~1roadmap/get/parameters/0/schema/anyOf/0
+Query filters,type,#/paths/~1api~1v1~1web-portals~1filter-options/get/parameters/0/schema,#/paths/~1api~1v1~1web-portals~1filter-options/get/parameters/0/schema
+Query filters,type_key,#/paths/~1api~1v1~1calculations/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1calculations/get/parameters/0/schema/anyOf/0
+Query filters,type_key,#/paths/~1api~1v1~1eol~1mass-search/post/parameters/0/schema,#/paths/~1api~1v1~1eol~1mass-search/post/parameters/0/schema
+Query filters,type_key,#/paths/~1api~1v1~1metamodel~1relation-types/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1metamodel~1relation-types/get/parameters/0/schema/anyOf/0
+Query filters,type_key,#/paths/~1api~1v1~1stakeholder-roles/get/parameters/0/schema/anyOf/0,#/paths/~1api~1v1~1stakeholder-roles/get/parameters/0/schema/anyOf/0
+Query filters,types,#/paths/~1api~1v1~1cards~1export~1json/get/parameters/0/schema,#/paths/~1api~1v1~1cards~1export~1json/get/parameters/0/schema
+Query filters,types,#/paths/~1api~1v1~1relations/get/parameters/3/schema/anyOf/0,#/paths/~1api~1v1~1relations/get/parameters/3/schema/anyOf/0
+Query filters,viewpoint_key,#/paths/~1api~1v1~1diagrams/get/parameters/5/schema/anyOf/0,#/paths/~1api~1v1~1diagrams/get/parameters/5/schema/anyOf/0
+Response,acceptance_rationale,#/components/schemas/RiskOut/properties/acceptance_rationale/anyOf/0,#/components/schemas/RiskOut/properties/acceptance_rationale/anyOf/0
+Response,accepted_extensions,#/components/schemas/SourceOut/properties/accepted_extensions/items,#/components/schemas/SourceOut/properties/accepted_extensions/items
+Response,access_token,#/components/schemas/McpSessionTokens/properties/access_token,#/components/schemas/McpSessionTokens/properties/access_token
+Response,access_token,#/components/schemas/TokenResponse/properties/access_token,#/components/schemas/TokenResponse/properties/access_token
+Response,access_type,#/components/schemas/SyncRelationshipMeaning/properties/access_type/anyOf/0,#/components/schemas/SyncRelationshipMeaning/properties/access_type/anyOf/0
+Response,accomplishments,#/components/schemas/PpmPortfolioReportOut/properties/accomplishments/anyOf/0,#/components/schemas/PpmPortfolioReportOut/properties/accomplishments/anyOf/0
+Response,accomplishments,#/components/schemas/PpmPublicReport/properties/accomplishments/anyOf/0,#/components/schemas/PpmPublicReport/properties/accomplishments/anyOf/0
+Response,accomplishments,#/components/schemas/PpmStatusReportOut/properties/accomplishments/anyOf/0,#/components/schemas/PpmStatusReportOut/properties/accomplishments/anyOf/0
+Response,actor_display_name,#/components/schemas/MutationBatchOut/properties/actor_display_name/anyOf/0,#/components/schemas/MutationBatchOut/properties/actor_display_name/anyOf/0
+Response,actual,#/components/schemas/PpmFinancialCostOut/properties/actual/anyOf/0,#/components/schemas/PpmFinancialCostOut/properties/actual/anyOf/0
+Response,actual_end_key,#/components/schemas/PmlTimelineMapping/properties/actual_end_key/anyOf/0,#/components/schemas/PmlTimelineMapping/properties/actual_end_key/anyOf/0
+Response,actual_end_label,#/components/schemas/PmlInitiativeScheduleOut/properties/actual_end_label/anyOf/0,#/components/schemas/PmlInitiativeScheduleOut/properties/actual_end_label/anyOf/0
+Response,actual_invoiced,#/components/schemas/PpmFinancialsOut/properties/actual_invoiced/anyOf/0,#/components/schemas/PpmFinancialsOut/properties/actual_invoiced/anyOf/0
+Response,actual_start_key,#/components/schemas/PmlTimelineMapping/properties/actual_start_key/anyOf/0,#/components/schemas/PmlTimelineMapping/properties/actual_start_key/anyOf/0
+Response,actual_start_label,#/components/schemas/PmlInitiativeScheduleOut/properties/actual_start_label/anyOf/0,#/components/schemas/PmlInitiativeScheduleOut/properties/actual_start_label/anyOf/0
+Response,alias,#/components/schemas/CostScopeItem/properties/alias/anyOf/0,#/components/schemas/CostScopeItem/properties/alias/anyOf/0
+Response,alias,#/components/schemas/PmlProviderChoice/properties/alias/anyOf/0,#/components/schemas/PmlProviderChoice/properties/alias/anyOf/0
+Response,aliases,#/components/schemas/VendorHierarchyOut/properties/aliases/anyOf/0/items,#/components/schemas/VendorHierarchyOut/properties/aliases/anyOf/0/items
+Response,allowed_object_keys,#/components/schemas/LdvCreationViewpoint/properties/allowed_object_keys/items,#/components/schemas/LdvCreationViewpoint/properties/allowed_object_keys/items
+Response,amount,#/components/schemas/PpmFinancialBudgetOut/properties/amount/anyOf/0,#/components/schemas/PpmFinancialBudgetOut/properties/amount/anyOf/0
+Response,amount,#/components/schemas/PpmFinancialSubtotalOut/properties/amount/anyOf/0,#/components/schemas/PpmFinancialSubtotalOut/properties/amount/anyOf/0
+Response,amount,#/components/schemas/PpmFinancialTotalsOut/properties/amount/anyOf/0,#/components/schemas/PpmFinancialTotalsOut/properties/amount/anyOf/0
+Response,amount,#/components/schemas/PpmInvoiceOut/properties/amount,#/components/schemas/PpmInvoiceOut/properties/amount
+Response,app_list,#/components/schemas/VendorAnalysisOut/properties/app_list/anyOf/0/items,#/components/schemas/VendorAnalysisOut/properties/app_list/anyOf/0/items
+Response,applied_at,#/components/schemas/MigrationOut/properties/applied_at/anyOf/0,#/components/schemas/MigrationOut/properties/applied_at/anyOf/0
+Response,approval_actions,#/components/schemas/CardResponse/properties/approval_actions/items,#/components/schemas/CardResponse/properties/approval_actions/items
+Response,assigned_owner_name,#/components/schemas/MitigationTaskOccurrenceOut/properties/assigned_owner_name/anyOf/0,#/components/schemas/MitigationTaskOccurrenceOut/properties/assigned_owner_name/anyOf/0
+Response,assignee_name,#/components/schemas/PpmTaskOut/properties/assignee_name/anyOf/0,#/components/schemas/PpmTaskOut/properties/assignee_name/anyOf/0
+Response,assignee_name,#/components/schemas/PpmWbsOut/properties/assignee_name/anyOf/0,#/components/schemas/PpmWbsOut/properties/assignee_name/anyOf/0
+Response,binary,#/paths/~1api~1v1~1costs~1import~1template/get/responses/200/content/application~1vnd.openxmlformats-officedocument.spreadsheetml.sheet/schema,#/paths/~1api~1v1~1costs~1import~1template/get/responses/200/content/application~1vnd.openxmlformats-officedocument.spreadsheetml.sheet/schema
+Response,blocked_by_required,#/components/schemas/DataQualityBreakdown/properties/blocked_by_required/items,#/components/schemas/DataQualityBreakdown/properties/blocked_by_required/items
+Response,blocked_by_required_builtins,#/components/schemas/DataQualityBreakdown/properties/blocked_by_required_builtins/items,#/components/schemas/DataQualityBreakdown/properties/blocked_by_required_builtins/items
+Response,blocked_reason,#/components/schemas/SyncOperation/properties/blocked_reason/anyOf/0,#/components/schemas/SyncOperation/properties/blocked_reason/anyOf/0
+Response,blocked_reason,#/components/schemas/SyncOperationResult/properties/blocked_reason/anyOf/0,#/components/schemas/SyncOperationResult/properties/blocked_reason/anyOf/0
+Response,bpmn_xml,#/components/schemas/BpmPublicFlow/properties/bpmn_xml/anyOf/0,#/components/schemas/BpmPublicFlow/properties/bpmn_xml/anyOf/0
+Response,calculation_id,#/components/schemas/RecalcCalculationReport/properties/calculation_id,#/components/schemas/RecalcCalculationReport/properties/calculation_id
+Response,capex,#/components/schemas/PpmFinancialComparisonSide/properties/capex,#/components/schemas/PpmFinancialComparisonSide/properties/capex
+Response,card_id,#/components/schemas/CardTagBulkResult/properties/card_id,#/components/schemas/CardTagBulkResult/properties/card_id
+Response,card_id,#/components/schemas/MassEolCandidate/properties/card_id,#/components/schemas/MassEolCandidate/properties/card_id
+Response,card_id,#/components/schemas/MassEolResult/properties/card_id,#/components/schemas/MassEolResult/properties/card_id
+Response,card_ids,#/components/schemas/DuplicateClusterOut/properties/card_ids/anyOf/0/items,#/components/schemas/DuplicateClusterOut/properties/card_ids/anyOf/0/items
+Response,card_ids,#/components/schemas/StreamWatchResponse/properties/card_ids/items,#/components/schemas/StreamWatchResponse/properties/card_ids/items
+Response,card_name,#/components/schemas/MassEolCandidate/properties/card_name,#/components/schemas/MassEolCandidate/properties/card_name
+Response,card_name,#/components/schemas/MassEolResult/properties/card_name,#/components/schemas/MassEolResult/properties/card_name
+Response,card_name,#/components/schemas/TestResult/properties/card_name,#/components/schemas/TestResult/properties/card_name
+Response,card_names,#/components/schemas/DuplicateClusterOut/properties/card_names/anyOf/0/items,#/components/schemas/DuplicateClusterOut/properties/card_names/anyOf/0/items
+Response,card_subtype_key,#/components/schemas/LdvScope/properties/card_subtype_key/anyOf/0,#/components/schemas/LdvScope/properties/card_subtype_key/anyOf/0
+Response,card_type,#/components/schemas/MassEolCandidate/properties/card_type,#/components/schemas/MassEolCandidate/properties/card_type
+Response,card_type,#/components/schemas/MassEolResult/properties/card_type,#/components/schemas/MassEolResult/properties/card_type
+Response,card_type_key,#/components/schemas/LdvScope/properties/card_type_key,#/components/schemas/LdvScope/properties/card_type_key
+Response,card_type_key,#/components/schemas/app__api__v1__migration__StagedRecordOut/properties/card_type_key/anyOf/0,#/components/schemas/app__api__v1__migration__StagedRecordOut/properties/card_type_key/anyOf/0
+Response,card_types,#/components/schemas/LeaderboardResponse/properties/card_types/items,#/components/schemas/LeaderboardResponse/properties/card_types/items
+Response,cardinality,#/components/schemas/BoEdge/properties/cardinality/anyOf/0,#/components/schemas/BoEdge/properties/cardinality/anyOf/0
+Response,category,#/components/schemas/PpmBudgetLineOut/properties/category,#/components/schemas/PpmBudgetLineOut/properties/category
+Response,category,#/components/schemas/PpmBuildCostRow/properties/category,#/components/schemas/PpmBuildCostRow/properties/category
+Response,category,#/components/schemas/PpmCostLineOut/properties/category,#/components/schemas/PpmCostLineOut/properties/category
+Response,category,#/components/schemas/PpmFinancialBudgetOut/properties/category,#/components/schemas/PpmFinancialBudgetOut/properties/category
+Response,category,#/components/schemas/PpmFinancialCostOut/properties/category,#/components/schemas/PpmFinancialCostOut/properties/category
+Response,category,#/components/schemas/PpmFinancialSubtotalOut/properties/category,#/components/schemas/PpmFinancialSubtotalOut/properties/category
+Response,changed_fields,#/components/schemas/PrincipleImportResult/properties/changed_fields/items,#/components/schemas/PrincipleImportResult/properties/changed_fields/items
+Response,code,#/components/schemas/ApprovalReadiness/properties/code/anyOf/0,#/components/schemas/ApprovalReadiness/properties/code/anyOf/0
+Response,code,#/components/schemas/CardBulkApprovalBlocked/properties/code,#/components/schemas/CardBulkApprovalBlocked/properties/code
+Response,code,#/components/schemas/ProblemOut/properties/code,#/components/schemas/ProblemOut/properties/code
+Response,code,#/components/schemas/SyncIssue/properties/code,#/components/schemas/SyncIssue/properties/code
+Response,codename,#/components/schemas/EolCycle/properties/codename/anyOf/0,#/components/schemas/EolCycle/properties/codename/anyOf/0
+Response,color,#/components/schemas/DashboardPoint/properties/color/anyOf/0,#/components/schemas/DashboardPoint/properties/color/anyOf/0
+Response,color,#/components/schemas/PpmGroupOption/properties/color/anyOf/0,#/components/schemas/PpmGroupOption/properties/color/anyOf/0
+Response,color,#/components/schemas/PpmPublicGroupOption/properties/color/anyOf/0,#/components/schemas/PpmPublicGroupOption/properties/color/anyOf/0
+Response,column,#/components/schemas/CardRefResolveResult/properties/column,#/components/schemas/CardRefResolveResult/properties/column
+Response,completed_by_name,#/components/schemas/MitigationTaskOccurrenceOut/properties/completed_by_name/anyOf/0,#/components/schemas/MitigationTaskOccurrenceOut/properties/completed_by_name/anyOf/0
+Response,completion_notes,#/components/schemas/MitigationTaskOccurrenceOut/properties/completion_notes/anyOf/0,#/components/schemas/MitigationTaskOccurrenceOut/properties/completion_notes/anyOf/0
+Response,component,#/components/schemas/ImportIssueOut/properties/component,#/components/schemas/ImportIssueOut/properties/component
+Response,confirm_token,#/components/schemas/MutationBatchOut/properties/confirm_token/anyOf/0,#/components/schemas/MutationBatchOut/properties/confirm_token/anyOf/0
+Response,content,#/components/schemas/PpmTaskCommentOut/properties/content,#/components/schemas/PpmTaskCommentOut/properties/content
+Response,content_digest,#/components/schemas/ArchimateSyncApplyResponse/properties/content_digest,#/components/schemas/ArchimateSyncApplyResponse/properties/content_digest
+Response,cost_health,#/components/schemas/PmlInitiativeScheduleOut/properties/cost_health/anyOf/0,#/components/schemas/PmlInitiativeScheduleOut/properties/cost_health/anyOf/0
+Response,cost_health,#/components/schemas/PpmPortfolioReportOut/properties/cost_health/anyOf/0,#/components/schemas/PpmPortfolioReportOut/properties/cost_health/anyOf/0
+Response,cost_health,#/components/schemas/PpmPublicReport/properties/cost_health,#/components/schemas/PpmPublicReport/properties/cost_health
+Response,cost_health,#/components/schemas/PpmStatusReportOut/properties/cost_health/anyOf/0,#/components/schemas/PpmStatusReportOut/properties/cost_health/anyOf/0
+Response,country,#/components/schemas/DashboardPlace/properties/country,#/components/schemas/DashboardPlace/properties/country
+Response,current_eol_cycle,#/components/schemas/MassEolResult/properties/current_eol_cycle/anyOf/0,#/components/schemas/MassEolResult/properties/current_eol_cycle/anyOf/0
+Response,current_eol_product,#/components/schemas/MassEolResult/properties/current_eol_product/anyOf/0,#/components/schemas/MassEolResult/properties/current_eol_product/anyOf/0
+Response,current_tech,#/components/schemas/ModernizationOut/properties/current_tech,#/components/schemas/ModernizationOut/properties/current_tech
+Response,current_title,#/components/schemas/MassEolResult/properties/current_title/anyOf/0,#/components/schemas/MassEolResult/properties/current_title/anyOf/0
+Response,cycle,#/components/schemas/EolCycle/properties/cycle,#/components/schemas/EolCycle/properties/cycle
+Response,default_mapping_id,#/components/schemas/LdvScope/properties/default_mapping_id/anyOf/0,#/components/schemas/LdvScope/properties/default_mapping_id/anyOf/0
+Response,description,#/components/schemas/BpmPublicProcess/properties/description/anyOf/0,#/components/schemas/BpmPublicProcess/properties/description/anyOf/0
+Response,description,#/components/schemas/CalculationResponse/properties/description/anyOf/0,#/components/schemas/CalculationResponse/properties/description/anyOf/0
+Response,description,#/components/schemas/CardResponse/properties/description/anyOf/0,#/components/schemas/CardResponse/properties/description/anyOf/0
+Response,description,#/components/schemas/DependencyEdge/properties/description/anyOf/0,#/components/schemas/DependencyEdge/properties/description/anyOf/0
+Response,description,#/components/schemas/DependencyRelationRecord/properties/description/anyOf/0,#/components/schemas/DependencyRelationRecord/properties/description/anyOf/0
+Response,description,#/components/schemas/EolCustomProductOut/properties/description/anyOf/0,#/components/schemas/EolCustomProductOut/properties/description/anyOf/0
+Response,description,#/components/schemas/MitigationTaskOut/properties/description/anyOf/0,#/components/schemas/MitigationTaskOut/properties/description/anyOf/0
+Response,description,#/components/schemas/PpmBudgetLineOut/properties/description/anyOf/0,#/components/schemas/PpmBudgetLineOut/properties/description/anyOf/0
+Response,description,#/components/schemas/PpmCostLineOut/properties/description,#/components/schemas/PpmCostLineOut/properties/description
+Response,description,#/components/schemas/PpmFinancialBudgetOut/properties/description/anyOf/0,#/components/schemas/PpmFinancialBudgetOut/properties/description/anyOf/0
+Response,description,#/components/schemas/PpmFinancialCostOut/properties/description,#/components/schemas/PpmFinancialCostOut/properties/description
+Response,description,#/components/schemas/PpmRiskOut/properties/description/anyOf/0,#/components/schemas/PpmRiskOut/properties/description/anyOf/0
+Response,description,#/components/schemas/PpmTaskOut/properties/description/anyOf/0,#/components/schemas/PpmTaskOut/properties/description/anyOf/0
+Response,description,#/components/schemas/PpmWbsOut/properties/description/anyOf/0,#/components/schemas/PpmWbsOut/properties/description/anyOf/0
+Response,description,#/components/schemas/RelationCreateResponse/properties/description/anyOf/0,#/components/schemas/RelationCreateResponse/properties/description/anyOf/0
+Response,description,#/components/schemas/RelationResponse/properties/description/anyOf/0,#/components/schemas/RelationResponse/properties/description/anyOf/0
+Response,description,#/components/schemas/RiskOut/properties/description,#/components/schemas/RiskOut/properties/description
+Response,description,#/components/schemas/RuleOut/properties/description,#/components/schemas/RuleOut/properties/description
+Response,description,#/components/schemas/TemplateOut/properties/description,#/components/schemas/TemplateOut/properties/description
+Response,detail,#/components/schemas/ImportIssueOut/properties/detail,#/components/schemas/ImportIssueOut/properties/detail
+Response,detail,#/components/schemas/MetamodelTypeConflict/properties/detail/anyOf/1,#/components/schemas/MetamodelTypeConflict/properties/detail/anyOf/1
+Response,detail,#/components/schemas/MetamodelValidationError/properties/detail/anyOf/0,#/components/schemas/MetamodelValidationError/properties/detail/anyOf/0
+Response,detail,#/components/schemas/MetamodelWriteError/properties/detail,#/components/schemas/MetamodelWriteError/properties/detail
+Response,detail,#/paths/~1api~1v1~1archimate~1dependency-view~1diagrams/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1archimate~1dependency-view~1diagrams/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1archimate~1dependency-view~1viewpoints/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1archimate~1dependency-view~1viewpoints/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1diagrams/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1diagrams/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1diagrams/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1diagrams/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1diagrams~1viewpoints-for-tab/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1diagrams~1viewpoints-for-tab/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1diagrams~1viewpoints-for-tab~1{viewpoint_key}~1examples~1{example_id}/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1diagrams~1viewpoints-for-tab~1{viewpoint_key}~1examples~1{example_id}/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1diagrams~1viewpoints-for-tab~1{viewpoint_key}~1suggested-cards/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1diagrams~1viewpoints-for-tab~1{viewpoint_key}~1suggested-cards/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1diagrams~1{diagram_id}/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1diagrams~1{diagram_id}/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1diagrams~1{diagram_id}/patch/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1diagrams~1{diagram_id}/patch/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1archimate-ldv~1default/put/responses/422/content/application~1json/schema/properties/detail/anyOf/0,#/paths/~1api~1v1~1metamodel~1archimate-ldv~1default/put/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1archimate-ldv~1scopes/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1archimate-ldv~1scopes/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1enterprise-objects/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1enterprise-objects/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1enterprise-objects/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1enterprise-objects/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1enterprise-objects~1{key}/patch/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1enterprise-objects~1{key}/patch/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1enterprise-objects~1{key}~1card-mappings/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1enterprise-objects~1{key}~1card-mappings/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1enterprise-objects~1{key}~1card-mappings~1{mapping_id}/delete/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1enterprise-objects~1{key}~1card-mappings~1{mapping_id}/delete/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1types/post/responses/422/content/application~1json/schema/properties/detail/anyOf/0,#/paths/~1api~1v1~1metamodel~1types/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1types~1{key}/patch/responses/422/content/application~1json/schema/properties/detail/anyOf/0,#/paths/~1api~1v1~1metamodel~1types~1{key}/patch/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}/delete/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}/delete/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}/get/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}/patch/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}/patch/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}~1examples/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}~1examples/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}~1examples~1{example_id}/delete/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}~1examples~1{example_id}/delete/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}~1objects/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}~1objects/post/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,detail,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}~1objects~1{enterprise_object_key}/delete/responses/422/content/application~1json/schema/properties/detail/oneOf/0,#/paths/~1api~1v1~1metamodel~1viewpoints~1{key}~1objects~1{enterprise_object_key}/delete/responses/422/content/application~1json/schema/properties/detail/oneOf/0
+Response,dimension_2,#/components/schemas/DashboardPointsResponse/properties/dimension_2/anyOf/0,#/components/schemas/DashboardPointsResponse/properties/dimension_2/anyOf/0
+Response,direction,#/components/schemas/CardRelationSummaryEntry/properties/direction,#/components/schemas/CardRelationSummaryEntry/properties/direction
+Response,discontinued,#/components/schemas/EolCycle/properties/discontinued/anyOf/0,#/components/schemas/EolCycle/properties/discontinued/anyOf/0
+Response,display_name,#/components/schemas/PpmPublicPerson/properties/display_name,#/components/schemas/PpmPublicPerson/properties/display_name
+Response,display_name,#/components/schemas/app__api__v1__migration__StagedRecordOut/properties/display_name/anyOf/0,#/components/schemas/app__api__v1__migration__StagedRecordOut/properties/display_name/anyOf/0
+Response,documentation,#/components/schemas/BpmPublicStep/properties/documentation/anyOf/0,#/components/schemas/BpmPublicStep/properties/documentation/anyOf/0
+Response,element_type,#/components/schemas/LdvCandidate/properties/element_type,#/components/schemas/LdvCandidate/properties/element_type
+Response,eligible_element_types,#/components/schemas/SyncOperation/properties/eligible_element_types/items,#/components/schemas/SyncOperation/properties/eligible_element_types/items
+Response,eligible_element_types,#/components/schemas/SyncOperationResult/properties/eligible_element_types/items,#/components/schemas/SyncOperationResult/properties/eligible_element_types/items
+Response,end_date,#/components/schemas/PpmGanttItem/properties/end_date/anyOf/0,#/components/schemas/PpmGanttItem/properties/end_date/anyOf/0
+Response,end_date,#/components/schemas/PpmPublicItem/properties/end_date/anyOf/0,#/components/schemas/PpmPublicItem/properties/end_date/anyOf/0
+Response,end_date,#/components/schemas/PpmPublicRollup/properties/end_date/anyOf/0,#/components/schemas/PpmPublicRollup/properties/end_date/anyOf/0
+Response,end_date,#/components/schemas/PpmRollup/properties/end_date/anyOf/0,#/components/schemas/PpmRollup/properties/end_date/anyOf/0
+Response,end_date,#/components/schemas/PpmRollupOut/properties/end_date/anyOf/0,#/components/schemas/PpmRollupOut/properties/end_date/anyOf/0
+Response,end_label,#/components/schemas/PmlInitiativeScheduleOut/properties/end_label/anyOf/0,#/components/schemas/PmlInitiativeScheduleOut/properties/end_label/anyOf/0
+Response,eol,#/components/schemas/EolCustomCycleOut/properties/eol/anyOf/0,#/components/schemas/EolCustomCycleOut/properties/eol/anyOf/0
+Response,eol,#/components/schemas/EolCycle/properties/eol/anyOf/0,#/components/schemas/EolCycle/properties/eol/anyOf/0
+Response,eol_cycle,#/components/schemas/EolCardStatus/properties/eol_cycle/anyOf/0,#/components/schemas/EolCardStatus/properties/eol_cycle/anyOf/0
+Response,eol_date,#/components/schemas/EolCardStatus/properties/eol_date/anyOf/0,#/components/schemas/EolCardStatus/properties/eol_date/anyOf/0
+Response,eol_product,#/components/schemas/EolCardStatus/properties/eol_product/anyOf/0,#/components/schemas/EolCardStatus/properties/eol_product/anyOf/0
+Response,eol_product,#/components/schemas/MassEolCandidate/properties/eol_product,#/components/schemas/MassEolCandidate/properties/eol_product
+Response,eol_product_title,#/components/schemas/EolCardStatus/properties/eol_product_title/anyOf/0,#/components/schemas/EolCardStatus/properties/eol_product_title/anyOf/0
+Response,erp,#/components/schemas/PpmFinancialCostOut/properties/erp/anyOf/0,#/components/schemas/PpmFinancialCostOut/properties/erp/anyOf/0
+Response,error,#/components/schemas/ADRImportResult/properties/error/anyOf/0,#/components/schemas/ADRImportResult/properties/error/anyOf/0
+Response,error,#/components/schemas/CardBulkCreateResult/properties/error/anyOf/0,#/components/schemas/CardBulkCreateResult/properties/error/anyOf/0
+Response,error,#/components/schemas/CardTagBulkResult/properties/error/anyOf/0,#/components/schemas/CardTagBulkResult/properties/error/anyOf/0
+Response,error,#/components/schemas/FillOutcome/properties/error/anyOf/0,#/components/schemas/FillOutcome/properties/error/anyOf/0
+Response,error,#/components/schemas/JobOut/properties/error/anyOf/0,#/components/schemas/JobOut/properties/error/anyOf/0
+Response,error,#/components/schemas/PrincipleImportResult/properties/error/anyOf/0,#/components/schemas/PrincipleImportResult/properties/error/anyOf/0
+Response,error,#/components/schemas/RecalcFailureGroup/properties/error,#/components/schemas/RecalcFailureGroup/properties/error
+Response,error,#/components/schemas/RelationBulkResult/properties/error/anyOf/0,#/components/schemas/RelationBulkResult/properties/error/anyOf/0
+Response,error,#/components/schemas/RiskImportResult/properties/error/anyOf/0,#/components/schemas/RiskImportResult/properties/error/anyOf/0
+Response,error,#/components/schemas/RunOut/properties/error/anyOf/0,#/components/schemas/RunOut/properties/error/anyOf/0
+Response,error,#/components/schemas/SecurityScanRunOut/properties/error/anyOf/0,#/components/schemas/SecurityScanRunOut/properties/error/anyOf/0
+Response,error,#/components/schemas/StakeholderBulkResult/properties/error/anyOf/0,#/components/schemas/StakeholderBulkResult/properties/error/anyOf/0
+Response,error,#/components/schemas/TestResult/properties/error/anyOf/0,#/components/schemas/TestResult/properties/error/anyOf/0
+Response,error_code,#/components/schemas/StakeholderBulkResult/properties/error_code/anyOf/0,#/components/schemas/StakeholderBulkResult/properties/error_code/anyOf/0
+Response,error_message,#/components/schemas/MigrationOut/properties/error_message/anyOf/0,#/components/schemas/MigrationOut/properties/error_message/anyOf/0
+Response,error_message,#/components/schemas/SyncRunOut/properties/error_message/anyOf/0,#/components/schemas/SyncRunOut/properties/error_message/anyOf/0
+Response,error_message,#/components/schemas/TurboLensAnalysisRunOut/properties/error_message/anyOf/0,#/components/schemas/TurboLensAnalysisRunOut/properties/error_message/anyOf/0
+Response,error_message,#/components/schemas/WorkspaceTransferOut/properties/error_message/anyOf/0,#/components/schemas/WorkspaceTransferOut/properties/error_message/anyOf/0
+Response,error_message,#/components/schemas/app__api__v1__migration__StagedRecordOut/properties/error_message/anyOf/0,#/components/schemas/app__api__v1__migration__StagedRecordOut/properties/error_message/anyOf/0
+Response,error_message,#/components/schemas/app__api__v1__servicenow__StagedRecordOut/properties/error_message/anyOf/0,#/components/schemas/app__api__v1__servicenow__StagedRecordOut/properties/error_message/anyOf/0
+Response,evidence,#/components/schemas/ComplianceFindingOut/properties/evidence/anyOf/0,#/components/schemas/ComplianceFindingOut/properties/evidence/anyOf/0
+Response,evidence,#/components/schemas/DuplicateClusterOut/properties/evidence,#/components/schemas/DuplicateClusterOut/properties/evidence
+Response,expected_digest,#/components/schemas/ArchimateSyncPreviewResponse/properties/expected_digest,#/components/schemas/ArchimateSyncPreviewResponse/properties/expected_digest
+Response,ext,#/components/schemas/LifecycleMaintainedRef/properties/ext,#/components/schemas/LifecycleMaintainedRef/properties/ext
+Response,fields,#/components/schemas/PpmBuildCostInitiative/properties/fields/additionalProperties/anyOf/0,#/components/schemas/PpmBuildCostInitiative/properties/fields/additionalProperties/anyOf/0
+Response,fields,#/components/schemas/PpmBuildCostRow/properties/fields/additionalProperties/anyOf/0,#/components/schemas/PpmBuildCostRow/properties/fields/additionalProperties/anyOf/0
+Response,filter_query,#/components/schemas/MappingOut/properties/filter_query/anyOf/0,#/components/schemas/MappingOut/properties/filter_query/anyOf/0
+Response,formula,#/components/schemas/CalculationResponse/properties/formula,#/components/schemas/CalculationResponse/properties/formula
+Response,gap_description,#/components/schemas/ComplianceFindingOut/properties/gap_description,#/components/schemas/ComplianceFindingOut/properties/gap_description
+Response,group,#/components/schemas/ReportRow/properties/group/anyOf/0,#/components/schemas/ReportRow/properties/group/anyOf/0
+Response,group_by,#/components/schemas/PpmPublicPortfolio/properties/group_by/anyOf/0,#/components/schemas/PpmPublicPortfolio/properties/group_by/anyOf/0
+Response,group_id,#/components/schemas/PpmPublicItem/properties/group_id/anyOf/0,#/components/schemas/PpmPublicItem/properties/group_id/anyOf/0
+Response,group_name,#/components/schemas/PpmPublicItem/properties/group_name/anyOf/0,#/components/schemas/PpmPublicItem/properties/group_name/anyOf/0
+Response,group_names,#/components/schemas/CostTreemapResponse/properties/group_names/anyOf/0/additionalProperties,#/components/schemas/CostTreemapResponse/properties/group_names/anyOf/0/additionalProperties
+Response,icon,#/components/schemas/PpmGroupOption/properties/icon/anyOf/0,#/components/schemas/PpmGroupOption/properties/icon/anyOf/0
+Response,icon,#/components/schemas/PpmPublicGroupOption/properties/icon/anyOf/0,#/components/schemas/PpmPublicGroupOption/properties/icon/anyOf/0
+Response,id,#/components/schemas/ADRImportResult/properties/id/anyOf/0,#/components/schemas/ADRImportResult/properties/id/anyOf/0
+Response,id,#/components/schemas/DependencyRelationRecord/properties/id,#/components/schemas/DependencyRelationRecord/properties/id
+Response,id,#/components/schemas/PpmPublicGroup/properties/id,#/components/schemas/PpmPublicGroup/properties/id
+Response,id,#/components/schemas/PpmPublicItem/properties/id,#/components/schemas/PpmPublicItem/properties/id
+Response,id,#/components/schemas/PpmRadarOption/properties/id,#/components/schemas/PpmRadarOption/properties/id
+Response,id,#/components/schemas/PrincipleImportResult/properties/id/anyOf/0,#/components/schemas/PrincipleImportResult/properties/id/anyOf/0
+Response,id,#/components/schemas/RecalcCardRef/properties/id,#/components/schemas/RecalcCardRef/properties/id
+Response,insights,#/components/schemas/PortfolioInsightsResponse/properties/insights/items/anyOf/1,#/components/schemas/PortfolioInsightsResponse/properties/insights/items/anyOf/1
+Response,invoice_id,#/components/schemas/PpmInvoiceOut/properties/invoice_id,#/components/schemas/PpmInvoiceOut/properties/invoice_id
+Response,items,#/paths/~1api~1v1~1admin~1audit-log~1actions/get/responses/200/content/application~1json/schema/items,#/paths/~1api~1v1~1admin~1audit-log~1actions/get/responses/200/content/application~1json/schema/items
+Response,items,#/paths/~1api~1v1~1eol~1types/get/responses/200/content/application~1json/schema/items,#/paths/~1api~1v1~1eol~1types/get/responses/200/content/application~1json/schema/items
+Response,job_kind,#/components/schemas/JobBusyBody/properties/job_kind,#/components/schemas/JobBusyBody/properties/job_kind
+Response,key,#/components/schemas/ApprovalMissingField/properties/key,#/components/schemas/ApprovalMissingField/properties/key
+Response,key,#/components/schemas/ApprovalMissingRelation/properties/key,#/components/schemas/ApprovalMissingRelation/properties/key
+Response,key,#/components/schemas/CostLineOut/properties/key,#/components/schemas/CostLineOut/properties/key
+Response,key,#/components/schemas/DashboardPlace/properties/key,#/components/schemas/DashboardPlace/properties/key
+Response,key,#/components/schemas/DataQualityFactor/properties/key,#/components/schemas/DataQualityFactor/properties/key
+Response,key,#/components/schemas/LdvCreationViewpoint/properties/key,#/components/schemas/LdvCreationViewpoint/properties/key
+Response,key,#/components/schemas/LicenseTypeResultOut/properties/key,#/components/schemas/LicenseTypeResultOut/properties/key
+Response,key,#/components/schemas/MissingStakeholderRole/properties/key,#/components/schemas/MissingStakeholderRole/properties/key
+Response,key,#/components/schemas/PpmRadarField/properties/key,#/components/schemas/PpmRadarField/properties/key
+Response,key,#/components/schemas/ResourceBucket/properties/key/anyOf/0,#/components/schemas/ResourceBucket/properties/key/anyOf/0
+Response,key,#/components/schemas/ResourceCardTypeBucket/properties/key,#/components/schemas/ResourceCardTypeBucket/properties/key
+Response,key,#/components/schemas/SourceOut/properties/key,#/components/schemas/SourceOut/properties/key
+Response,key,#/components/schemas/TargetFieldOption/properties/key,#/components/schemas/TargetFieldOption/properties/key
+Response,key,#/components/schemas/TemplateOut/properties/key,#/components/schemas/TemplateOut/properties/key
+Response,kind,#/components/schemas/JobOut/properties/kind,#/components/schemas/JobOut/properties/kind
+Response,kind,#/components/schemas/JobStarted/properties/kind,#/components/schemas/JobStarted/properties/kind
+Response,kind,#/components/schemas/PpmDependencyOut/properties/kind,#/components/schemas/PpmDependencyOut/properties/kind
+Response,label,#/components/schemas/ApprovalMissingField/properties/label,#/components/schemas/ApprovalMissingField/properties/label
+Response,label,#/components/schemas/ApprovalMissingRelation/properties/label,#/components/schemas/ApprovalMissingRelation/properties/label
+Response,label,#/components/schemas/CardRelationSummaryEntry/properties/label,#/components/schemas/CardRelationSummaryEntry/properties/label
+Response,label,#/components/schemas/ComplianceBundleOut/properties/label/anyOf/0,#/components/schemas/ComplianceBundleOut/properties/label/anyOf/0
+Response,label,#/components/schemas/DataQualityFactor/properties/label/anyOf/0,#/components/schemas/DataQualityFactor/properties/label/anyOf/0
+Response,label,#/components/schemas/DependencyEdge/properties/label,#/components/schemas/DependencyEdge/properties/label
+Response,label,#/components/schemas/MissingStakeholderRole/properties/label,#/components/schemas/MissingStakeholderRole/properties/label
+Response,label,#/components/schemas/PpmPublicGroupOption/properties/label,#/components/schemas/PpmPublicGroupOption/properties/label
+Response,label,#/components/schemas/PpmRadarField/properties/label,#/components/schemas/PpmRadarField/properties/label
+Response,label,#/components/schemas/PpmRadarOption/properties/label,#/components/schemas/PpmRadarOption/properties/label
+Response,label,#/components/schemas/SourceFieldRow/properties/label/anyOf/0,#/components/schemas/SourceFieldRow/properties/label/anyOf/0
+Response,label,#/components/schemas/SourceOut/properties/label,#/components/schemas/SourceOut/properties/label
+Response,label,#/components/schemas/SyncRelationCandidate/properties/label,#/components/schemas/SyncRelationCandidate/properties/label
+Response,label,#/components/schemas/TargetFieldOption/properties/label,#/components/schemas/TargetFieldOption/properties/label
+Response,last_error,#/components/schemas/CalculationResponse/properties/last_error/anyOf/0,#/components/schemas/CalculationResponse/properties/last_error/anyOf/0
+Response,last_rule_name,#/components/schemas/CardRunsOut/properties/last_rule_name/anyOf/0,#/components/schemas/CardRunsOut/properties/last_rule_name/anyOf/0
+Response,last_state,#/components/schemas/CardRunsOut/properties/last_state/anyOf/0,#/components/schemas/CardRunsOut/properties/last_state/anyOf/0
+Response,last_synced_at,#/components/schemas/SnowLinkOut/properties/last_synced_at/anyOf/0,#/components/schemas/SnowLinkOut/properties/last_synced_at/anyOf/0
+Response,latest,#/components/schemas/EolCardStatus/properties/latest/anyOf/0,#/components/schemas/EolCardStatus/properties/latest/anyOf/0
+Response,latest,#/components/schemas/EolCycle/properties/latest/anyOf/0,#/components/schemas/EolCycle/properties/latest/anyOf/0
+Response,latestReleaseDate,#/components/schemas/EolCycle/properties/latestReleaseDate/anyOf/0,#/components/schemas/EolCycle/properties/latestReleaseDate/anyOf/0
+Response,lifecycle,#/components/schemas/DependencyRelationRecord/properties/lifecycle/additionalProperties/anyOf/0,#/components/schemas/DependencyRelationRecord/properties/lifecycle/additionalProperties/anyOf/0
+Response,lifecycle,#/components/schemas/DescendantRelationRow/properties/lifecycle/additionalProperties,#/components/schemas/DescendantRelationRow/properties/lifecycle/additionalProperties
+Response,link,#/components/schemas/EolCycle/properties/link/anyOf/0,#/components/schemas/EolCycle/properties/link/anyOf/0
+Response,loc,#/components/schemas/ValidationError/properties/loc/items/anyOf/0,#/components/schemas/ValidationError/properties/loc/items/anyOf/0
+Response,logo_updated_at,#/components/schemas/CostReportNode/properties/logo_updated_at/anyOf/0,#/components/schemas/CostReportNode/properties/logo_updated_at/anyOf/0
+Response,lts,#/components/schemas/EolCycle/properties/lts/anyOf/0,#/components/schemas/EolCycle/properties/lts/anyOf/0
+Response,mapped_to,#/components/schemas/SourceFieldRow/properties/mapped_to/anyOf/0,#/components/schemas/SourceFieldRow/properties/mapped_to/anyOf/0
+Response,mapping_id,#/components/schemas/LdvCandidate/properties/mapping_id,#/components/schemas/LdvCandidate/properties/mapping_id
+Response,metric,#/components/schemas/ImportIssueOut/properties/metric,#/components/schemas/ImportIssueOut/properties/metric
+Response,metric,#/components/schemas/MetricResultOut/properties/metric,#/components/schemas/MetricResultOut/properties/metric
+Response,metric,#/components/schemas/ReportMetric/properties/metric,#/components/schemas/ReportMetric/properties/metric
+Response,metrics_in_year,#/components/schemas/LicenseReportOut/properties/metrics_in_year/items,#/components/schemas/LicenseReportOut/properties/metrics_in_year/items
+Response,mitigation,#/components/schemas/PpmRiskOut/properties/mitigation/anyOf/0,#/components/schemas/PpmRiskOut/properties/mitigation/anyOf/0
+Response,model,#/components/schemas/AiSuggestResponse/properties/model/anyOf/0,#/components/schemas/AiSuggestResponse/properties/model/anyOf/0
+Response,model,#/components/schemas/PortfolioInsightsResponse/properties/model/anyOf/0,#/components/schemas/PortfolioInsightsResponse/properties/model/anyOf/0
+Response,msg,#/components/schemas/ValidationError/properties/msg,#/components/schemas/ValidationError/properties/msg
+Response,name,#/components/schemas/BoApplication/properties/name,#/components/schemas/BoApplication/properties/name
+Response,name,#/components/schemas/BoNode/properties/name,#/components/schemas/BoNode/properties/name
+Response,name,#/components/schemas/CostScopeItem/properties/name,#/components/schemas/CostScopeItem/properties/name
+Response,name,#/components/schemas/DashboardPlace/properties/name,#/components/schemas/DashboardPlace/properties/name
+Response,name,#/components/schemas/DataQualityFactor/properties/name/anyOf/0,#/components/schemas/DataQualityFactor/properties/name/anyOf/0
+Response,name,#/components/schemas/EolProduct/properties/name,#/components/schemas/EolProduct/properties/name
+Response,name,#/components/schemas/EolProductMatch/properties/name,#/components/schemas/EolProductMatch/properties/name
+Response,name,#/components/schemas/EolUpstreamMatch/properties/name,#/components/schemas/EolUpstreamMatch/properties/name
+Response,name,#/components/schemas/LdvCreationViewpoint/properties/name,#/components/schemas/LdvCreationViewpoint/properties/name
+Response,name,#/components/schemas/LifecycleMaintainedRef/properties/name,#/components/schemas/LifecycleMaintainedRef/properties/name
+Response,name,#/components/schemas/PmlProviderChoice/properties/name,#/components/schemas/PmlProviderChoice/properties/name
+Response,name,#/components/schemas/PpmPublicGroup/properties/name,#/components/schemas/PpmPublicGroup/properties/name
+Response,name,#/components/schemas/PpmPublicItem/properties/name,#/components/schemas/PpmPublicItem/properties/name
+Response,name,#/components/schemas/RecalcCalculationReport/properties/name,#/components/schemas/RecalcCalculationReport/properties/name
+Response,name,#/components/schemas/RecalcCardRef/properties/name,#/components/schemas/RecalcCardRef/properties/name
+Response,name,#/components/schemas/TemplateOut/properties/name,#/components/schemas/TemplateOut/properties/name
+Response,native_data_type,#/components/schemas/SourceFieldRow/properties/native_data_type/anyOf/0,#/components/schemas/SourceFieldRow/properties/native_data_type/anyOf/0
+Response,native_type,#/components/schemas/FieldMappingTypeBlock/properties/native_type,#/components/schemas/FieldMappingTypeBlock/properties/native_type
+Response,next_steps,#/components/schemas/PpmPortfolioReportOut/properties/next_steps/anyOf/0,#/components/schemas/PpmPortfolioReportOut/properties/next_steps/anyOf/0
+Response,next_steps,#/components/schemas/PpmPublicReport/properties/next_steps/anyOf/0,#/components/schemas/PpmPublicReport/properties/next_steps/anyOf/0
+Response,next_steps,#/components/schemas/PpmStatusReportOut/properties/next_steps/anyOf/0,#/components/schemas/PpmStatusReportOut/properties/next_steps/anyOf/0
+Response,observation,#/components/schemas/StructuredInsight/properties/observation,#/components/schemas/StructuredInsight/properties/observation
+Response,operation_id,#/components/schemas/SyncOperation/properties/operation_id,#/components/schemas/SyncOperation/properties/operation_id
+Response,operation_id,#/components/schemas/SyncOperationResult/properties/operation_id,#/components/schemas/SyncOperationResult/properties/operation_id
+Response,opex,#/components/schemas/PpmFinancialComparisonSide/properties/opex,#/components/schemas/PpmFinancialComparisonSide/properties/opex
+Response,org_tokens,#/components/schemas/BpmPublicProcess/properties/org_tokens/items,#/components/schemas/BpmPublicProcess/properties/org_tokens/items
+Response,other_type_key,#/components/schemas/DataQualityFactor/properties/other_type_key/anyOf/0,#/components/schemas/DataQualityFactor/properties/other_type_key/anyOf/0
+Response,owner_at_completion,#/components/schemas/MitigationTaskOccurrenceOut/properties/owner_at_completion/anyOf/0,#/components/schemas/MitigationTaskOccurrenceOut/properties/owner_at_completion/anyOf/0
+Response,owner_at_completion_name,#/components/schemas/MitigationTaskOccurrenceOut/properties/owner_at_completion_name/anyOf/0,#/components/schemas/MitigationTaskOccurrenceOut/properties/owner_at_completion_name/anyOf/0
+Response,owner_name,#/components/schemas/MitigationTaskOut/properties/owner_name/anyOf/0,#/components/schemas/MitigationTaskOut/properties/owner_name/anyOf/0
+Response,owner_name,#/components/schemas/PpmRiskOut/properties/owner_name/anyOf/0,#/components/schemas/PpmRiskOut/properties/owner_name/anyOf/0
+Response,owner_name,#/components/schemas/RiskOut/properties/owner_name/anyOf/0,#/components/schemas/RiskOut/properties/owner_name/anyOf/0
+Response,pair_keys,#/components/schemas/YearLicensesDetailOut/properties/pair_keys/items,#/components/schemas/YearLicensesDetailOut/properties/pair_keys/items
+Response,pair_keys,#/components/schemas/YearLicensesOut/properties/pair_keys/items,#/components/schemas/YearLicensesOut/properties/pair_keys/items
+Response,parent_id,#/components/schemas/PpmPublicItem/properties/parent_id/anyOf/0,#/components/schemas/PpmPublicItem/properties/parent_id/anyOf/0
+Response,parsed_at,#/components/schemas/MigrationOut/properties/parsed_at/anyOf/0,#/components/schemas/MigrationOut/properties/parsed_at/anyOf/0
+Response,path,#/components/schemas/CardRefCandidate/properties/path,#/components/schemas/CardRefCandidate/properties/path
+Response,path,#/components/schemas/DashboardBranch/properties/path,#/components/schemas/DashboardBranch/properties/path
+Response,path,#/components/schemas/ProblemOut/properties/path,#/components/schemas/ProblemOut/properties/path
+Response,phases,#/components/schemas/LifecycleMaintainedRef/properties/phases/items,#/components/schemas/LifecycleMaintainedRef/properties/phases/items
+Response,planned,#/components/schemas/PpmFinancialCostOut/properties/planned/anyOf/0,#/components/schemas/PpmFinancialCostOut/properties/planned/anyOf/0
+Response,priority,#/components/schemas/PpmTaskOut/properties/priority,#/components/schemas/PpmTaskOut/properties/priority
+Response,provider_id,#/components/schemas/CostLineOut/properties/provider_id/anyOf/0,#/components/schemas/CostLineOut/properties/provider_id/anyOf/0
+Response,reason,#/components/schemas/CostImportIssueOut/properties/reason,#/components/schemas/CostImportIssueOut/properties/reason
+Response,reason,#/components/schemas/ImportIssueOut/properties/reason,#/components/schemas/ImportIssueOut/properties/reason
+Response,reason,#/components/schemas/ResourceSkipped/properties/reason,#/components/schemas/ResourceSkipped/properties/reason
+Response,reasoning,#/components/schemas/VendorAnalysisOut/properties/reasoning,#/components/schemas/VendorAnalysisOut/properties/reasoning
+Response,recommendation,#/components/schemas/DuplicateClusterOut/properties/recommendation,#/components/schemas/DuplicateClusterOut/properties/recommendation
+Response,recommendation,#/components/schemas/ModernizationOut/properties/recommendation,#/components/schemas/ModernizationOut/properties/recommendation
+Response,recommendation,#/components/schemas/StructuredInsight/properties/recommendation,#/components/schemas/StructuredInsight/properties/recommendation
+Response,reference,#/components/schemas/RiskImportResult/properties/reference/anyOf/0,#/components/schemas/RiskImportResult/properties/reference/anyOf/0
+Response,reference_number,#/components/schemas/ADRImportResult/properties/reference_number/anyOf/0,#/components/schemas/ADRImportResult/properties/reference_number/anyOf/0
+Response,reference_number,#/components/schemas/PrincipleImportResult/properties/reference_number/anyOf/0,#/components/schemas/PrincipleImportResult/properties/reference_number/anyOf/0
+Response,refresh_token,#/components/schemas/McpSessionTokens/properties/refresh_token,#/components/schemas/McpSessionTokens/properties/refresh_token
+Response,regulation,#/components/schemas/ComplianceBundleOut/properties/regulation,#/components/schemas/ComplianceBundleOut/properties/regulation
+Response,relation_label,#/components/schemas/ArchiveImpactRelatedCard/properties/relation_label,#/components/schemas/ArchiveImpactRelatedCard/properties/relation_label
+Response,relation_type_key,#/components/schemas/ArchiveImpactRelatedCard/properties/relation_type_key,#/components/schemas/ArchiveImpactRelatedCard/properties/relation_type_key
+Response,relation_type_key,#/components/schemas/CardRelationSummaryEntry/properties/relation_type_key,#/components/schemas/CardRelationSummaryEntry/properties/relation_type_key
+Response,relation_type_key,#/components/schemas/DescendantRelationSummaryEntry/properties/relation_type_key,#/components/schemas/DescendantRelationSummaryEntry/properties/relation_type_key
+Response,relation_type_key,#/components/schemas/SyncRelationCandidate/properties/relation_type_key,#/components/schemas/SyncRelationCandidate/properties/relation_type_key
+Response,relationship_type,#/components/schemas/SyncRelationshipMeaning/properties/relationship_type,#/components/schemas/SyncRelationshipMeaning/properties/relationship_type
+Response,releaseDate,#/components/schemas/EolCycle/properties/releaseDate/anyOf/0,#/components/schemas/EolCycle/properties/releaseDate/anyOf/0
+Response,release_policy_note,#/components/schemas/EolCustomProductOut/properties/release_policy_note/anyOf/0,#/components/schemas/EolCustomProductOut/properties/release_policy_note/anyOf/0
+Response,remaining_budget,#/components/schemas/PpmFinancialBudgetOut/properties/remaining_budget/anyOf/0,#/components/schemas/PpmFinancialBudgetOut/properties/remaining_budget/anyOf/0
+Response,remaining_budget,#/components/schemas/PpmFinancialSubtotalOut/properties/remaining_budget/anyOf/0,#/components/schemas/PpmFinancialSubtotalOut/properties/remaining_budget/anyOf/0
+Response,remaining_budget,#/components/schemas/PpmFinancialTotalsOut/properties/remaining_budget/anyOf/0,#/components/schemas/PpmFinancialTotalsOut/properties/remaining_budget/anyOf/0
+Response,remaining_to_invoice,#/components/schemas/PpmFinancialBudgetOut/properties/remaining_to_invoice/anyOf/0,#/components/schemas/PpmFinancialBudgetOut/properties/remaining_to_invoice/anyOf/0
+Response,remaining_to_invoice,#/components/schemas/PpmFinancialCostOut/properties/remaining_to_invoice/anyOf/0,#/components/schemas/PpmFinancialCostOut/properties/remaining_to_invoice/anyOf/0
+Response,remaining_to_invoice,#/components/schemas/PpmFinancialSubtotalOut/properties/remaining_to_invoice/anyOf/0,#/components/schemas/PpmFinancialSubtotalOut/properties/remaining_to_invoice/anyOf/0
+Response,remaining_to_invoice,#/components/schemas/PpmFinancialTotalsOut/properties/remaining_to_invoice/anyOf/0,#/components/schemas/PpmFinancialTotalsOut/properties/remaining_to_invoice/anyOf/0
+Response,remediation,#/components/schemas/ComplianceFindingOut/properties/remediation/anyOf/0,#/components/schemas/ComplianceFindingOut/properties/remediation/anyOf/0
+Response,requirement,#/components/schemas/ComplianceFindingOut/properties/requirement,#/components/schemas/ComplianceFindingOut/properties/requirement
+Response,reverse_label,#/components/schemas/DependencyEdge/properties/reverse_label/anyOf/0,#/components/schemas/DependencyEdge/properties/reverse_label/anyOf/0
+Response,review_fingerprint,#/components/schemas/ArchimateSyncPreviewResponse/properties/review_fingerprint,#/components/schemas/ArchimateSyncPreviewResponse/properties/review_fingerprint
+Response,review_note,#/components/schemas/ComplianceFindingOut/properties/review_note/anyOf/0,#/components/schemas/ComplianceFindingOut/properties/review_note/anyOf/0
+Response,reviewer_name,#/components/schemas/ComplianceFindingOut/properties/reviewer_name/anyOf/0,#/components/schemas/ComplianceFindingOut/properties/reviewer_name/anyOf/0
+Response,role_key,#/components/schemas/PpmGanttStakeholder/properties/role_key,#/components/schemas/PpmGanttStakeholder/properties/role_key
+Response,role_key,#/components/schemas/PpmPublicPerson/properties/role_key/anyOf/0,#/components/schemas/PpmPublicPerson/properties/role_key/anyOf/0
+Response,role_label,#/components/schemas/StakeholderReplaceResponse/properties/role_label,#/components/schemas/StakeholderReplaceResponse/properties/role_label
+Response,roles,#/components/schemas/LeaderboardResponse/properties/roles/items,#/components/schemas/LeaderboardResponse/properties/roles/items
+Response,row_order,#/components/schemas/BpmPublicProcessMap/properties/row_order/items,#/components/schemas/BpmPublicProcessMap/properties/row_order/items
+Response,rule_id,#/components/schemas/JobOut/properties/rule_id,#/components/schemas/JobOut/properties/rule_id
+Response,rule_id,#/components/schemas/JobStarted/properties/rule_id,#/components/schemas/JobStarted/properties/rule_id
+Response,run_id,#/components/schemas/SecurityScanRunOut/properties/run_id/anyOf/0,#/components/schemas/SecurityScanRunOut/properties/run_id/anyOf/0
+Response,samples,#/components/schemas/UnplacedCards/properties/samples/items,#/components/schemas/UnplacedCards/properties/samples/items
+Response,schedule_health,#/components/schemas/PmlInitiativeScheduleOut/properties/schedule_health/anyOf/0,#/components/schemas/PmlInitiativeScheduleOut/properties/schedule_health/anyOf/0
+Response,schedule_health,#/components/schemas/PpmPortfolioReportOut/properties/schedule_health,#/components/schemas/PpmPortfolioReportOut/properties/schedule_health
+Response,schedule_health,#/components/schemas/PpmPublicReport/properties/schedule_health,#/components/schemas/PpmPublicReport/properties/schedule_health
+Response,schedule_health,#/components/schemas/PpmStatusReportOut/properties/schedule_health,#/components/schemas/PpmStatusReportOut/properties/schedule_health
+Response,scope,#/components/schemas/McpSessionTokens/properties/scope,#/components/schemas/McpSessionTokens/properties/scope
+Response,scope_health,#/components/schemas/PmlInitiativeScheduleOut/properties/scope_health/anyOf/0,#/components/schemas/PmlInitiativeScheduleOut/properties/scope_health/anyOf/0
+Response,scope_health,#/components/schemas/PpmPortfolioReportOut/properties/scope_health,#/components/schemas/PpmPortfolioReportOut/properties/scope_health
+Response,scope_health,#/components/schemas/PpmPublicReport/properties/scope_health,#/components/schemas/PpmPublicReport/properties/scope_health
+Response,scope_health,#/components/schemas/PpmStatusReportOut/properties/scope_health,#/components/schemas/PpmStatusReportOut/properties/scope_health
+Response,search_provider,#/components/schemas/AiSuggestResponse/properties/search_provider/anyOf/0,#/components/schemas/AiSuggestResponse/properties/search_provider/anyOf/0
+Response,section,#/components/schemas/ApprovalMissingField/properties/section/anyOf/0,#/components/schemas/ApprovalMissingField/properties/section/anyOf/0
+Response,section,#/components/schemas/DataQualityFactor/properties/section/anyOf/0,#/components/schemas/DataQualityFactor/properties/section/anyOf/0
+Response,section,#/components/schemas/TargetFieldOption/properties/section/anyOf/0,#/components/schemas/TargetFieldOption/properties/section/anyOf/0
+Response,skipped,#/components/schemas/ComplianceFindingBulkResult/properties/skipped/items/additionalProperties,#/components/schemas/ComplianceFindingBulkResult/properties/skipped/items/additionalProperties
+Response,source,#/components/schemas/AiFieldSuggestion/properties/source/anyOf/0,#/components/schemas/AiFieldSuggestion/properties/source/anyOf/0
+Response,source,#/components/schemas/DependencyEdge/properties/source,#/components/schemas/DependencyEdge/properties/source
+Response,source,#/components/schemas/DependencyRelationRecord/properties/source,#/components/schemas/DependencyRelationRecord/properties/source
+Response,source,#/components/schemas/EolCardStatus/properties/source,#/components/schemas/EolCardStatus/properties/source
+Response,source,#/components/schemas/SyncRelationshipMeaning/properties/source,#/components/schemas/SyncRelationshipMeaning/properties/source
+Response,source_column,#/components/schemas/AutoMappedColumn/properties/source_column,#/components/schemas/AutoMappedColumn/properties/source_column
+Response,source_field_key,#/components/schemas/SourceFieldRow/properties/source_field_key,#/components/schemas/SourceFieldRow/properties/source_field_key
+Response,source_id,#/components/schemas/app__api__v1__migration__StagedRecordOut/properties/source_id,#/components/schemas/app__api__v1__migration__StagedRecordOut/properties/source_id
+Response,source_name,#/components/schemas/SyncRelationCandidate/properties/source_name,#/components/schemas/SyncRelationCandidate/properties/source_name
+Response,source_url,#/components/schemas/WorkspaceTransferOut/properties/source_url/anyOf/0,#/components/schemas/WorkspaceTransferOut/properties/source_url/anyOf/0
+Response,stakeholder_roles,#/components/schemas/CardPermissionsResponse/properties/stakeholder_roles/items,#/components/schemas/CardPermissionsResponse/properties/stakeholder_roles/items
+Response,start_date,#/components/schemas/PpmGanttItem/properties/start_date/anyOf/0,#/components/schemas/PpmGanttItem/properties/start_date/anyOf/0
+Response,start_date,#/components/schemas/PpmPublicItem/properties/start_date/anyOf/0,#/components/schemas/PpmPublicItem/properties/start_date/anyOf/0
+Response,start_date,#/components/schemas/PpmPublicRollup/properties/start_date/anyOf/0,#/components/schemas/PpmPublicRollup/properties/start_date/anyOf/0
+Response,start_date,#/components/schemas/PpmRollup/properties/start_date/anyOf/0,#/components/schemas/PpmRollup/properties/start_date/anyOf/0
+Response,start_date,#/components/schemas/PpmRollupOut/properties/start_date/anyOf/0,#/components/schemas/PpmRollupOut/properties/start_date/anyOf/0
+Response,start_label,#/components/schemas/PmlInitiativeScheduleOut/properties/start_label/anyOf/0,#/components/schemas/PmlInitiativeScheduleOut/properties/start_label/anyOf/0
+Response,state,#/components/schemas/JobOut/properties/state,#/components/schemas/JobOut/properties/state
+Response,state,#/components/schemas/JobStarted/properties/state,#/components/schemas/JobStarted/properties/state
+Response,status,#/components/schemas/EolCardStatus/properties/status,#/components/schemas/EolCardStatus/properties/status
+Response,status,#/components/schemas/LicenseTypeResultOut/properties/status,#/components/schemas/LicenseTypeResultOut/properties/status
+Response,status,#/components/schemas/MetricResultOut/properties/status,#/components/schemas/MetricResultOut/properties/status
+Response,status,#/components/schemas/PpmGanttItem/properties/status/anyOf/0,#/components/schemas/PpmGanttItem/properties/status/anyOf/0
+Response,status,#/components/schemas/PpmRiskOut/properties/status,#/components/schemas/PpmRiskOut/properties/status
+Response,status,#/components/schemas/PpmTaskOut/properties/status,#/components/schemas/PpmTaskOut/properties/status
+Response,status,#/components/schemas/ReportMetric/properties/status,#/components/schemas/ReportMetric/properties/status
+Response,status,#/components/schemas/ReportRow/properties/status/anyOf/0,#/components/schemas/ReportRow/properties/status/anyOf/0
+Response,status,#/components/schemas/YearLicensesDetailOut/properties/status/anyOf/0,#/components/schemas/YearLicensesDetailOut/properties/status/anyOf/0
+Response,status,#/components/schemas/YearLicensesOut/properties/status/anyOf/0,#/components/schemas/YearLicensesOut/properties/status/anyOf/0
+Response,subject_id,#/components/schemas/SyncOperation/properties/subject_id,#/components/schemas/SyncOperation/properties/subject_id
+Response,subject_id,#/components/schemas/SyncOperationResult/properties/subject_id,#/components/schemas/SyncOperationResult/properties/subject_id
+Response,subject_ids,#/components/schemas/SyncIssue/properties/subject_ids/items,#/components/schemas/SyncIssue/properties/subject_ids/items
+Response,subject_type,#/components/schemas/TemplateOut/properties/subject_type,#/components/schemas/TemplateOut/properties/subject_type
+Response,subtype,#/components/schemas/BoNode/properties/subtype/anyOf/0,#/components/schemas/BoNode/properties/subtype/anyOf/0
+Response,subtype,#/components/schemas/PpmPublicItem/properties/subtype/anyOf/0,#/components/schemas/PpmPublicItem/properties/subtype/anyOf/0
+Response,summary,#/components/schemas/PpmPortfolioReportOut/properties/summary/anyOf/0,#/components/schemas/PpmPortfolioReportOut/properties/summary/anyOf/0
+Response,summary,#/components/schemas/PpmPublicReport/properties/summary/anyOf/0,#/components/schemas/PpmPublicReport/properties/summary/anyOf/0
+Response,summary,#/components/schemas/PpmStatusReportOut/properties/summary/anyOf/0,#/components/schemas/PpmStatusReportOut/properties/summary/anyOf/0
+Response,support,#/components/schemas/EolCustomCycleOut/properties/support/anyOf/0,#/components/schemas/EolCustomCycleOut/properties/support/anyOf/0
+Response,support,#/components/schemas/EolCycle/properties/support/anyOf/0,#/components/schemas/EolCycle/properties/support/anyOf/0
+Response,support_date,#/components/schemas/EolCardStatus/properties/support_date/anyOf/0,#/components/schemas/EolCardStatus/properties/support_date/anyOf/0
+Response,svg_thumbnail,#/components/schemas/BpmPublicFlow/properties/svg_thumbnail/anyOf/0,#/components/schemas/BpmPublicFlow/properties/svg_thumbnail/anyOf/0
+Response,tags,#/components/schemas/PpmTaskOut/properties/tags/items,#/components/schemas/PpmTaskOut/properties/tags/items
+Response,target,#/components/schemas/DependencyEdge/properties/target,#/components/schemas/DependencyEdge/properties/target
+Response,target,#/components/schemas/DependencyRelationRecord/properties/target,#/components/schemas/DependencyRelationRecord/properties/target
+Response,target,#/components/schemas/SyncRelationshipMeaning/properties/target,#/components/schemas/SyncRelationshipMeaning/properties/target
+Response,target_field,#/components/schemas/RecalcCalculationReport/properties/target_field,#/components/schemas/RecalcCalculationReport/properties/target_field
+Response,target_name,#/components/schemas/SyncRelationCandidate/properties/target_name,#/components/schemas/SyncRelationCandidate/properties/target_name
+Response,target_tea_type,#/components/schemas/FieldMappingTypeBlock/properties/target_tea_type,#/components/schemas/FieldMappingTypeBlock/properties/target_tea_type
+Response,target_tea_type,#/components/schemas/SourceFieldRow/properties/target_tea_type,#/components/schemas/SourceFieldRow/properties/target_tea_type
+Response,target_type_label,#/components/schemas/FieldMappingTypeBlock/properties/target_type_label,#/components/schemas/FieldMappingTypeBlock/properties/target_type_label
+Response,tea_target,#/components/schemas/AutoMappedColumn/properties/tea_target,#/components/schemas/AutoMappedColumn/properties/tea_target
+Response,tea_type,#/components/schemas/SourceFieldRow/properties/tea_type/anyOf/0,#/components/schemas/SourceFieldRow/properties/tea_type/anyOf/0
+Response,texts,#/components/schemas/TemplateOut/properties/texts/additionalProperties,#/components/schemas/TemplateOut/properties/texts/additionalProperties
+Response,title,#/components/schemas/AiSourceRef/properties/title/anyOf/0,#/components/schemas/AiSourceRef/properties/title/anyOf/0
+Response,title,#/components/schemas/EolCycle/properties/title/anyOf/0,#/components/schemas/EolCycle/properties/title/anyOf/0
+Response,title,#/components/schemas/EolProduct/properties/title/anyOf/0,#/components/schemas/EolProduct/properties/title/anyOf/0
+Response,title,#/components/schemas/EolProductMatch/properties/title/anyOf/0,#/components/schemas/EolProductMatch/properties/title/anyOf/0
+Response,title,#/components/schemas/MassEolCandidate/properties/title/anyOf/0,#/components/schemas/MassEolCandidate/properties/title/anyOf/0
+Response,title,#/components/schemas/PpmRiskOut/properties/title,#/components/schemas/PpmRiskOut/properties/title
+Response,title,#/components/schemas/PpmTaskOut/properties/title,#/components/schemas/PpmTaskOut/properties/title
+Response,title,#/components/schemas/PpmWbsOut/properties/title,#/components/schemas/PpmWbsOut/properties/title
+Response,title,#/components/schemas/StructuredInsight/properties/title,#/components/schemas/StructuredInsight/properties/title
+Response,token,#/components/schemas/BpmPublicInheritedRef/properties/token,#/components/schemas/BpmPublicInheritedRef/properties/token
+Response,token,#/components/schemas/BpmPublicRef/properties/token,#/components/schemas/BpmPublicRef/properties/token
+Response,token_type,#/components/schemas/McpSessionTokens/properties/token_type,#/components/schemas/McpSessionTokens/properties/token_type
+Response,token_type,#/components/schemas/TokenResponse/properties/token_type,#/components/schemas/TokenResponse/properties/token_type
+Response,total,#/components/schemas/PpmFinancialComparisonSide/properties/total,#/components/schemas/PpmFinancialComparisonSide/properties/total
+Response,total_cost_items,#/components/schemas/PpmFinancialBudgetOut/properties/total_cost_items/anyOf/0,#/components/schemas/PpmFinancialBudgetOut/properties/total_cost_items/anyOf/0
+Response,total_cost_items,#/components/schemas/PpmFinancialSubtotalOut/properties/total_cost_items/anyOf/0,#/components/schemas/PpmFinancialSubtotalOut/properties/total_cost_items/anyOf/0
+Response,total_cost_items,#/components/schemas/PpmFinancialTotalsOut/properties/total_cost_items/anyOf/0,#/components/schemas/PpmFinancialTotalsOut/properties/total_cost_items/anyOf/0
+Response,total_invoiced,#/components/schemas/PpmFinancialBudgetOut/properties/total_invoiced/anyOf/0,#/components/schemas/PpmFinancialBudgetOut/properties/total_invoiced/anyOf/0
+Response,total_invoiced,#/components/schemas/PpmFinancialCostOut/properties/total_invoiced/anyOf/0,#/components/schemas/PpmFinancialCostOut/properties/total_invoiced/anyOf/0
+Response,total_invoiced,#/components/schemas/PpmFinancialSubtotalOut/properties/total_invoiced/anyOf/0,#/components/schemas/PpmFinancialSubtotalOut/properties/total_invoiced/anyOf/0
+Response,total_invoiced,#/components/schemas/PpmFinancialTotalsOut/properties/total_invoiced/anyOf/0,#/components/schemas/PpmFinancialTotalsOut/properties/total_invoiced/anyOf/0
+Response,translations,#/components/schemas/CostItemTypeOut/properties/translations/additionalProperties,#/components/schemas/CostItemTypeOut/properties/translations/additionalProperties
+Response,translations,#/components/schemas/LicenseMetricOut/properties/translations/additionalProperties,#/components/schemas/LicenseMetricOut/properties/translations/additionalProperties
+Response,translations,#/components/schemas/LicenseTypeOut/properties/translations/additionalProperties,#/components/schemas/LicenseTypeOut/properties/translations/additionalProperties
+Response,type,#/components/schemas/CostScopeItem/properties/type,#/components/schemas/CostScopeItem/properties/type
+Response,type,#/components/schemas/DependencyEdge/properties/type,#/components/schemas/DependencyEdge/properties/type
+Response,type,#/components/schemas/DependencyRelationRecord/properties/type,#/components/schemas/DependencyRelationRecord/properties/type
+Response,type,#/components/schemas/PmlProviderChoice/properties/type,#/components/schemas/PmlProviderChoice/properties/type
+Response,type,#/components/schemas/RelationCreateResponse/properties/type,#/components/schemas/RelationCreateResponse/properties/type
+Response,type,#/components/schemas/RelationResponse/properties/type,#/components/schemas/RelationResponse/properties/type
+Response,type,#/components/schemas/ReportAggregate/properties/type,#/components/schemas/ReportAggregate/properties/type
+Response,type,#/components/schemas/TargetFieldOption/properties/type,#/components/schemas/TargetFieldOption/properties/type
+Response,type,#/components/schemas/ValidationError/properties/type,#/components/schemas/ValidationError/properties/type
+Response,type_key,#/components/schemas/PpmGroupOption/properties/type_key,#/components/schemas/PpmGroupOption/properties/type_key
+Response,type_key,#/components/schemas/PpmPublicGroupOption/properties/type_key,#/components/schemas/PpmPublicGroupOption/properties/type_key
+Response,type_label,#/components/schemas/PpmGroupOption/properties/type_label,#/components/schemas/PpmGroupOption/properties/type_label
+Response,types_in_year,#/components/schemas/LicenseReportOut/properties/types_in_year/items,#/components/schemas/LicenseReportOut/properties/types_in_year/items
+Response,url,#/components/schemas/AiSourceRef/properties/url/anyOf/0,#/components/schemas/AiSourceRef/properties/url/anyOf/0
+Response,url,#/components/schemas/ResourceOut/properties/url/anyOf/0,#/components/schemas/ResourceOut/properties/url/anyOf/0
+Response,url,#/components/schemas/SnowLinkOut/properties/url,#/components/schemas/SnowLinkOut/properties/url
+Response,value,#/components/schemas/AiFieldSuggestion/properties/value/anyOf/0,#/components/schemas/AiFieldSuggestion/properties/value/anyOf/0
+Response,warnings,#/components/schemas/ADRImportResult/properties/warnings/items,#/components/schemas/ADRImportResult/properties/warnings/items
+Response,warnings,#/components/schemas/CalculationResponse/properties/warnings/items,#/components/schemas/CalculationResponse/properties/warnings/items
+Response,warnings,#/components/schemas/PrincipleImportResult/properties/warnings/items,#/components/schemas/PrincipleImportResult/properties/warnings/items
+Response,warnings,#/components/schemas/RiskImportResult/properties/warnings/items,#/components/schemas/RiskImportResult/properties/warnings/items
+Structured values,access_mode,#/components/schemas/DiagramPublishRequest/properties/access_mode,#/components/schemas/DiagramPublishRequest/properties/access_mode
+Structured values,active_filters,#/components/schemas/PortfolioInsightsRequest/properties/active_filters/items,#/components/schemas/PortfolioInsightsRequest/properties/active_filters/items
+Structured values,actual_end_key,#/components/schemas/PmlTimelineUpdate/properties/actual_end_key/anyOf/0,#/components/schemas/PmlTimelineUpdate/properties/actual_end_key/anyOf/0
+Structured values,actual_start_key,#/components/schemas/PmlTimelineUpdate/properties/actual_start_key/anyOf/0,#/components/schemas/PmlTimelineUpdate/properties/actual_start_key/anyOf/0
+Structured values,amount,#/components/schemas/PpmInvoiceCreate/properties/amount/anyOf/1,#/components/schemas/PpmInvoiceCreate/properties/amount/anyOf/1
+Structured values,amount,#/components/schemas/PpmInvoiceUpdate/properties/amount/anyOf/1,#/components/schemas/PpmInvoiceUpdate/properties/amount/anyOf/1
+Structured values,archimate_access,#/components/schemas/MetamodelRelationCreateRequest/properties/archimate_access/anyOf/0,#/components/schemas/MetamodelRelationCreateRequest/properties/archimate_access/anyOf/0
+Structured values,archimate_access,#/components/schemas/MetamodelRelationPatchRequest/properties/archimate_access/anyOf/0,#/components/schemas/MetamodelRelationPatchRequest/properties/archimate_access/anyOf/0
+Structured values,archimate_access,#/components/schemas/NativeRelation/properties/archimate_access/anyOf/0,#/components/schemas/NativeRelation/properties/archimate_access/anyOf/0
+Structured values,archimate_access_mode,#/components/schemas/DrawioRelation/properties/archimate_access_mode/anyOf/0,#/components/schemas/DrawioRelation/properties/archimate_access_mode/anyOf/0
+Structured values,archimate_element,#/components/schemas/DrawioElement/properties/archimate_element/anyOf/0,#/components/schemas/DrawioElement/properties/archimate_element/anyOf/0
+Structured values,archimate_element,#/components/schemas/MetamodelTypeCreateRequest/properties/archimate_element/anyOf/0,#/components/schemas/MetamodelTypeCreateRequest/properties/archimate_element/anyOf/0
+Structured values,archimate_element,#/components/schemas/MetamodelTypePatchRequest/properties/archimate_element/anyOf/0,#/components/schemas/MetamodelTypePatchRequest/properties/archimate_element/anyOf/0
+Structured values,archimate_element,#/components/schemas/SubtypeEdit/properties/archimate_element/anyOf/0,#/components/schemas/SubtypeEdit/properties/archimate_element/anyOf/0
+Structured values,archimate_relationship,#/components/schemas/DrawioRelation/properties/archimate_relationship/anyOf/0,#/components/schemas/DrawioRelation/properties/archimate_relationship/anyOf/0
+Structured values,archimate_relationship,#/components/schemas/MetamodelRelationCreateRequest/properties/archimate_relationship/anyOf/0,#/components/schemas/MetamodelRelationCreateRequest/properties/archimate_relationship/anyOf/0
+Structured values,archimate_relationship,#/components/schemas/MetamodelRelationPatchRequest/properties/archimate_relationship/anyOf/0,#/components/schemas/MetamodelRelationPatchRequest/properties/archimate_relationship/anyOf/0
+Structured values,archimate_type,#/components/schemas/MetamodelRelationCreateRequest/properties/archimate_type/anyOf/0,#/components/schemas/MetamodelRelationCreateRequest/properties/archimate_type/anyOf/0
+Structured values,archimate_type,#/components/schemas/MetamodelRelationPatchRequest/properties/archimate_type/anyOf/0,#/components/schemas/MetamodelRelationPatchRequest/properties/archimate_type/anyOf/0
+Structured values,archimate_type,#/components/schemas/NativeRelation/properties/archimate_type/anyOf/0,#/components/schemas/NativeRelation/properties/archimate_type/anyOf/0
+Structured values,budget_field_key,#/components/schemas/PmlProviderSource/properties/budget_field_key,#/components/schemas/PmlProviderSource/properties/budget_field_key
+Structured values,category,#/components/schemas/Body_replace_file_attachment_api_v1_file_attachments__attachment_id__content_put/properties/category/anyOf/0,#/components/schemas/Body_replace_file_attachment_api_v1_file_attachments__attachment_id__content_put/properties/category/anyOf/0
+Structured values,category,#/components/schemas/Body_upload_file_attachment_api_v1_cards__card_id__file_attachments_post/properties/category/anyOf/0,#/components/schemas/Body_upload_file_attachment_api_v1_cards__card_id__file_attachments_post/properties/category/anyOf/0
+Structured values,category,#/components/schemas/RiskImportItem/properties/category,#/components/schemas/RiskImportItem/properties/category
+Structured values,color_by,#/components/schemas/PortfolioInsightsRequest/properties/color_by/anyOf/0,#/components/schemas/PortfolioInsightsRequest/properties/color_by/anyOf/0
+Structured values,column,#/components/schemas/CardRefInput/properties/column,#/components/schemas/CardRefInput/properties/column
+Structured values,consolidates,#/components/schemas/ADRReviseRequest/properties/consolidates/items,#/components/schemas/ADRReviseRequest/properties/consolidates/items
+Structured values,currency,#/components/schemas/CurrencyPayload/properties/currency,#/components/schemas/CurrencyPayload/properties/currency
+Structured values,cycle_map,#/components/schemas/EolCustomSwitchRequest/properties/cycle_map/additionalProperties/anyOf/0,#/components/schemas/EolCustomSwitchRequest/properties/cycle_map/additionalProperties/anyOf/0
+Structured values,diagram_libraries,#/components/schemas/UiPreferencesUpdate/properties/diagram_libraries/anyOf/0/items,#/components/schemas/UiPreferencesUpdate/properties/diagram_libraries/anyOf/0/items
+Structured values,element_type,#/components/schemas/SyncChoice/properties/element_type/anyOf/0,#/components/schemas/SyncChoice/properties/element_type/anyOf/0
+Structured values,expected_digest,#/components/schemas/DiagramUpdate/properties/expected_digest/anyOf/0,#/components/schemas/DiagramUpdate/properties/expected_digest/anyOf/0
+Structured values,field_key,#/components/schemas/CostHistoryRow/properties/field_key,#/components/schemas/CostHistoryRow/properties/field_key
+Structured values,field_key,#/components/schemas/PreviewRequest/properties/field_key,#/components/schemas/PreviewRequest/properties/field_key
+Structured values,field_mappings,#/components/schemas/FieldMappingUpdate/properties/field_mappings/additionalProperties/additionalProperties,#/components/schemas/FieldMappingUpdate/properties/field_mappings/additionalProperties/additionalProperties
+Structured values,filter_query,#/components/schemas/MappingCreate/properties/filter_query/anyOf/0,#/components/schemas/MappingCreate/properties/filter_query/anyOf/0
+Structured values,filter_query,#/components/schemas/MappingUpdate/properties/filter_query/anyOf/0,#/components/schemas/MappingUpdate/properties/filter_query/anyOf/0
+Structured values,group_by,#/components/schemas/PortfolioInsightsRequest/properties/group_by/anyOf/0,#/components/schemas/PortfolioInsightsRequest/properties/group_by/anyOf/0
+Structured values,icon_slug,#/components/schemas/Body_upload_card_logo_api_v1_cards__card_id__logo_post/properties/icon_slug/anyOf/0,#/components/schemas/Body_upload_card_logo_api_v1_cards__card_id__logo_post/properties/icon_slug/anyOf/0
+Structured values,initial_impact,#/components/schemas/RiskImportItem/properties/initial_impact,#/components/schemas/RiskImportItem/properties/initial_impact
+Structured values,initial_probability,#/components/schemas/RiskImportItem/properties/initial_probability,#/components/schemas/RiskImportItem/properties/initial_probability
+Structured values,inputs,#/components/schemas/PmlCalculation/properties/inputs/additionalProperties,#/components/schemas/PmlCalculation/properties/inputs/additionalProperties
+Structured values,invoice_id,#/components/schemas/PpmInvoiceCreate/properties/invoice_id,#/components/schemas/PpmInvoiceCreate/properties/invoice_id
+Structured values,invoice_id,#/components/schemas/PpmInvoiceUpdate/properties/invoice_id/anyOf/0,#/components/schemas/PpmInvoiceUpdate/properties/invoice_id/anyOf/0
+Structured values,keys,#/components/schemas/CardTypeCategoryOrder/properties/keys/items,#/components/schemas/CardTypeCategoryOrder/properties/keys/items
+Structured values,keys,#/components/schemas/StakeholderRoleOrder/properties/keys/items,#/components/schemas/StakeholderRoleOrder/properties/keys/items
+Structured values,lifecycle,#/components/schemas/RelationBulkOperation/properties/lifecycle/anyOf/0/additionalProperties/anyOf/0,#/components/schemas/RelationBulkOperation/properties/lifecycle/anyOf/0/additionalProperties/anyOf/0
+Structured values,lifecycle,#/components/schemas/RelationCreate/properties/lifecycle/anyOf/0/additionalProperties/anyOf/0,#/components/schemas/RelationCreate/properties/lifecycle/anyOf/0/additionalProperties/anyOf/0
+Structured values,lifecycle,#/components/schemas/RelationUpdate/properties/lifecycle/anyOf/0/additionalProperties/anyOf/0,#/components/schemas/RelationUpdate/properties/lifecycle/anyOf/0/additionalProperties/anyOf/0
+Structured values,locale,#/components/schemas/ImportRequest/properties/locale/anyOf/0,#/components/schemas/ImportRequest/properties/locale/anyOf/0
+Structured values,locales,#/components/schemas/EnabledLocalesPayload/properties/locales/items,#/components/schemas/EnabledLocalesPayload/properties/locales/items
+Structured values,modernization_type,#/components/schemas/TurboLensModernizeRequest/properties/modernization_type,#/components/schemas/TurboLensModernizeRequest/properties/modernization_type
+Structured values,namespaces,#/components/schemas/TranslateRequest/properties/namespaces/anyOf/0/items,#/components/schemas/TranslateRequest/properties/namespaces/anyOf/0/items
+Structured values,parent_path,#/components/schemas/CardBulkCreateItem/properties/parent_path/anyOf/0/items,#/components/schemas/CardBulkCreateItem/properties/parent_path/anyOf/0/items
+Structured values,parent_path,#/components/schemas/RelationRefInput/properties/parent_path/anyOf/0/items,#/components/schemas/RelationRefInput/properties/parent_path/anyOf/0/items
+Structured values,provider_constants,#/components/schemas/PmlCalculation/properties/provider_constants/additionalProperties,#/components/schemas/PmlCalculation/properties/provider_constants/additionalProperties
+Structured values,ref,#/components/schemas/CardRefInput/properties/ref,#/components/schemas/CardRefInput/properties/ref
+Structured values,reference,#/components/schemas/RiskImportItem/properties/reference/anyOf/0,#/components/schemas/RiskImportItem/properties/reference/anyOf/0
+Structured values,regulations,#/components/schemas/SecurityScanRequest/properties/regulations/anyOf/0/items,#/components/schemas/SecurityScanRequest/properties/regulations/anyOf/0/items
+Structured values,related_decisions,#/components/schemas/ADRCreate/properties/related_decisions/items,#/components/schemas/ADRCreate/properties/related_decisions/items
+Structured values,related_decisions,#/components/schemas/ADRUpdate/properties/related_decisions/anyOf/0/items,#/components/schemas/ADRUpdate/properties/related_decisions/anyOf/0/items
+Structured values,related_references,#/components/schemas/ADRImportItem/properties/related_references/items,#/components/schemas/ADRImportItem/properties/related_references/items
+Structured values,relation_type_key,#/components/schemas/SyncChoice/properties/relation_type_key/anyOf/0,#/components/schemas/SyncChoice/properties/relation_type_key/anyOf/0
+Structured values,residual_impact,#/components/schemas/RiskImportItem/properties/residual_impact/anyOf/0,#/components/schemas/RiskImportItem/properties/residual_impact/anyOf/0
+Structured values,residual_probability,#/components/schemas/RiskImportItem/properties/residual_probability/anyOf/0,#/components/schemas/RiskImportItem/properties/residual_probability/anyOf/0
+Structured values,restrict_to_types,#/components/schemas/TagGroupCreate/properties/restrict_to_types/anyOf/0/items,#/components/schemas/TagGroupCreate/properties/restrict_to_types/anyOf/0/items
+Structured values,restrict_to_types,#/components/schemas/TagGroupUpdate/properties/restrict_to_types/anyOf/0/items,#/components/schemas/TagGroupUpdate/properties/restrict_to_types/anyOf/0/items
+Structured values,row_order,#/components/schemas/BpmRowOrderPayload/properties/row_order/items,#/components/schemas/BpmRowOrderPayload/properties/row_order/items
+Structured values,shared_with,#/components/schemas/SavedReportCreate/properties/shared_with/anyOf/0/items,#/components/schemas/SavedReportCreate/properties/shared_with/anyOf/0/items
+Structured values,shared_with,#/components/schemas/SavedReportUpdate/properties/shared_with/anyOf/0/items,#/components/schemas/SavedReportUpdate/properties/shared_with/anyOf/0/items
+Structured values,source_key,#/components/schemas/Body_upload_snapshot_api_v1_migration_upload_post/properties/source_key,#/components/schemas/Body_upload_snapshot_api_v1_migration_upload_post/properties/source_key
+Structured values,status,#/components/schemas/RiskImportItem/properties/status,#/components/schemas/RiskImportItem/properties/status
+Structured values,target_product,#/components/schemas/EolCustomSwitchRequest/properties/target_product,#/components/schemas/EolCustomSwitchRequest/properties/target_product
+Structured values,target_roles,#/components/schemas/SurveyCreate/properties/target_roles/anyOf/0/items,#/components/schemas/SurveyCreate/properties/target_roles/anyOf/0/items
+Structured values,target_roles,#/components/schemas/SurveyUpdate/properties/target_roles/anyOf/0/items,#/components/schemas/SurveyUpdate/properties/target_roles/anyOf/0/items
+Structured values,target_type_key,#/components/schemas/ValidateRequest/properties/target_type_key,#/components/schemas/ValidateRequest/properties/target_type_key
+Structured values,type,#/components/schemas/CardRefInput/properties/type,#/components/schemas/CardRefInput/properties/type
+Structured values,type,#/components/schemas/RelationBulkOperation/properties/type,#/components/schemas/RelationBulkOperation/properties/type
+Structured values,type,#/components/schemas/RelationCreate/properties/type,#/components/schemas/RelationCreate/properties/type
+Structured values,type,#/components/schemas/RelationRefInput/properties/type/anyOf/0,#/components/schemas/RelationRefInput/properties/type/anyOf/0
+Structured values,verdict,#/components/schemas/ComplianceFindingAiVerdict/properties/verdict,#/components/schemas/ComplianceFindingAiVerdict/properties/verdict
+Structured values,visible_columns,#/components/schemas/FieldSettingsUpdate/properties/visible_columns/items,#/components/schemas/FieldSettingsUpdate/properties/visible_columns/items
+Structured values,visible_columns,#/components/schemas/PmlSectionConfig/properties/visible_columns/items,#/components/schemas/PmlSectionConfig/properties/visible_columns/items
+Text and names,acceptance_rationale,#/components/schemas/RiskUpdate/properties/acceptance_rationale/anyOf/0,#/components/schemas/RiskUpdate/properties/acceptance_rationale/anyOf/0
+Text and names,alternatives_considered,#/components/schemas/ADRCreate/properties/alternatives_considered/anyOf/0,#/components/schemas/ADRCreate/properties/alternatives_considered/anyOf/0
+Text and names,alternatives_considered,#/components/schemas/ADRImportItem/properties/alternatives_considered/anyOf/0,#/components/schemas/ADRImportItem/properties/alternatives_considered/anyOf/0
+Text and names,alternatives_considered,#/components/schemas/ADRUpdate/properties/alternatives_considered/anyOf/0,#/components/schemas/ADRUpdate/properties/alternatives_considered/anyOf/0
+Text and names,card_names,#/components/schemas/ADRImportItem/properties/card_names/items,#/components/schemas/ADRImportItem/properties/card_names/items
+Text and names,card_names,#/components/schemas/RiskImportItem/properties/card_names/items,#/components/schemas/RiskImportItem/properties/card_names/items
+Text and names,consequences,#/components/schemas/ADRCreate/properties/consequences/anyOf/0,#/components/schemas/ADRCreate/properties/consequences/anyOf/0
+Text and names,consequences,#/components/schemas/ADRImportItem/properties/consequences/anyOf/0,#/components/schemas/ADRImportItem/properties/consequences/anyOf/0
+Text and names,consequences,#/components/schemas/ADRUpdate/properties/consequences/anyOf/0,#/components/schemas/ADRUpdate/properties/consequences/anyOf/0
+Text and names,context,#/components/schemas/ADRCreate/properties/context/anyOf/0,#/components/schemas/ADRCreate/properties/context/anyOf/0
+Text and names,context,#/components/schemas/ADRImportItem/properties/context/anyOf/0,#/components/schemas/ADRImportItem/properties/context/anyOf/0
+Text and names,context,#/components/schemas/ADRUpdate/properties/context/anyOf/0,#/components/schemas/ADRUpdate/properties/context/anyOf/0
+Text and names,decision,#/components/schemas/ADRCreate/properties/decision/anyOf/0,#/components/schemas/ADRCreate/properties/decision/anyOf/0
+Text and names,decision,#/components/schemas/ADRImportItem/properties/decision/anyOf/0,#/components/schemas/ADRImportItem/properties/decision/anyOf/0
+Text and names,decision,#/components/schemas/ADRUpdate/properties/decision/anyOf/0,#/components/schemas/ADRUpdate/properties/decision/anyOf/0
+Text and names,description,#/components/schemas/CalculationCreate/properties/description/anyOf/0,#/components/schemas/CalculationCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/CalculationUpdate/properties/description/anyOf/0,#/components/schemas/CalculationUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/CardBulkCreateItem/properties/description/anyOf/0,#/components/schemas/CardBulkCreateItem/properties/description/anyOf/0
+Text and names,description,#/components/schemas/CardBulkFields/properties/description/anyOf/0,#/components/schemas/CardBulkFields/properties/description/anyOf/0
+Text and names,description,#/components/schemas/CardCreate/properties/description/anyOf/0,#/components/schemas/CardCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/CardUpdate/properties/description/anyOf/0,#/components/schemas/CardUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/ComplianceRegulationCreate/properties/description/anyOf/0,#/components/schemas/ComplianceRegulationCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/ComplianceRegulationUpdate/properties/description/anyOf/0,#/components/schemas/ComplianceRegulationUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/DiagramCreate/properties/description/anyOf/0,#/components/schemas/DiagramCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/DiagramUpdate/properties/description/anyOf/0,#/components/schemas/DiagramUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/EnterpriseObjectCreate/properties/description/anyOf/0,#/components/schemas/EnterpriseObjectCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/EnterpriseObjectPatch/properties/description/anyOf/0,#/components/schemas/EnterpriseObjectPatch/properties/description/anyOf/0
+Text and names,description,#/components/schemas/MitigationTaskCreate/properties/description/anyOf/0,#/components/schemas/MitigationTaskCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/MitigationTaskUpdate/properties/description/anyOf/0,#/components/schemas/MitigationTaskUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmBudgetLineCreate/properties/description/anyOf/0,#/components/schemas/PpmBudgetLineCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmBudgetLineUpdate/properties/description/anyOf/0,#/components/schemas/PpmBudgetLineUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmCostLineCreate/properties/description,#/components/schemas/PpmCostLineCreate/properties/description
+Text and names,description,#/components/schemas/PpmCostLineUpdate/properties/description/anyOf/0,#/components/schemas/PpmCostLineUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmRiskCreate/properties/description/anyOf/0,#/components/schemas/PpmRiskCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmRiskUpdate/properties/description/anyOf/0,#/components/schemas/PpmRiskUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmTaskCreate/properties/description/anyOf/0,#/components/schemas/PpmTaskCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmTaskUpdate/properties/description/anyOf/0,#/components/schemas/PpmTaskUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmWbsCreate/properties/description/anyOf/0,#/components/schemas/PpmWbsCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PpmWbsUpdate/properties/description/anyOf/0,#/components/schemas/PpmWbsUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PrincipleCreate/properties/description/anyOf/0,#/components/schemas/PrincipleCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PrincipleImportItem/properties/description/anyOf/0,#/components/schemas/PrincipleImportItem/properties/description/anyOf/0
+Text and names,description,#/components/schemas/PrincipleUpdate/properties/description/anyOf/0,#/components/schemas/PrincipleUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/RelationBulkOperation/properties/description/anyOf/0,#/components/schemas/RelationBulkOperation/properties/description/anyOf/0
+Text and names,description,#/components/schemas/RelationCreate/properties/description/anyOf/0,#/components/schemas/RelationCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/RelationUpdate/properties/description/anyOf/0,#/components/schemas/RelationUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/ResourceTypeCreate/properties/description/anyOf/0,#/components/schemas/ResourceTypeCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/ResourceTypeUpdate/properties/description/anyOf/0,#/components/schemas/ResourceTypeUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/RiskCreate/properties/description,#/components/schemas/RiskCreate/properties/description
+Text and names,description,#/components/schemas/RiskImportItem/properties/description,#/components/schemas/RiskImportItem/properties/description
+Text and names,description,#/components/schemas/RiskPromoteRequest/properties/description/anyOf/0,#/components/schemas/RiskPromoteRequest/properties/description/anyOf/0
+Text and names,description,#/components/schemas/RiskUpdate/properties/description/anyOf/0,#/components/schemas/RiskUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/RoleCreate/properties/description/anyOf/0,#/components/schemas/RoleCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/RoleUpdate/properties/description/anyOf/0,#/components/schemas/RoleUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/SavedReportCreate/properties/description/anyOf/0,#/components/schemas/SavedReportCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/SavedReportUpdate/properties/description/anyOf/0,#/components/schemas/SavedReportUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/StakeholderRoleCreate/properties/description/anyOf/0,#/components/schemas/StakeholderRoleCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/StakeholderRoleUpdate/properties/description/anyOf/0,#/components/schemas/StakeholderRoleUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/SurveyCreate/properties/description,#/components/schemas/SurveyCreate/properties/description
+Text and names,description,#/components/schemas/SurveyUpdate/properties/description/anyOf/0,#/components/schemas/SurveyUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/TagCreate/properties/description/anyOf/0,#/components/schemas/TagCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/TagGroupCreate/properties/description/anyOf/0,#/components/schemas/TagGroupCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/TagGroupUpdate/properties/description/anyOf/0,#/components/schemas/TagGroupUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/TagUpdate/properties/description/anyOf/0,#/components/schemas/TagUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/TodoCreate/properties/description,#/components/schemas/TodoCreate/properties/description
+Text and names,description,#/components/schemas/TodoUpdate/properties/description/anyOf/0,#/components/schemas/TodoUpdate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/ViewpointCreate/properties/description/anyOf/0,#/components/schemas/ViewpointCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/ViewpointPatch/properties/description/anyOf/0,#/components/schemas/ViewpointPatch/properties/description/anyOf/0
+Text and names,description,#/components/schemas/WebPortalCreate/properties/description/anyOf/0,#/components/schemas/WebPortalCreate/properties/description/anyOf/0
+Text and names,description,#/components/schemas/WebPortalUpdate/properties/description/anyOf/0,#/components/schemas/WebPortalUpdate/properties/description/anyOf/0
+Text and names,evidence,#/components/schemas/ComplianceFindingCreate/properties/evidence/anyOf/0,#/components/schemas/ComplianceFindingCreate/properties/evidence/anyOf/0
+Text and names,evidence,#/components/schemas/ComplianceFindingDetailUpdate/properties/evidence/anyOf/0,#/components/schemas/ComplianceFindingDetailUpdate/properties/evidence/anyOf/0
+Text and names,gap_description,#/components/schemas/ComplianceFindingCreate/properties/gap_description,#/components/schemas/ComplianceFindingCreate/properties/gap_description
+Text and names,gap_description,#/components/schemas/ComplianceFindingDetailUpdate/properties/gap_description/anyOf/0,#/components/schemas/ComplianceFindingDetailUpdate/properties/gap_description/anyOf/0
+Text and names,implications,#/components/schemas/PrincipleCreate/properties/implications/anyOf/0,#/components/schemas/PrincipleCreate/properties/implications/anyOf/0
+Text and names,implications,#/components/schemas/PrincipleImportItem/properties/implications/anyOf/0,#/components/schemas/PrincipleImportItem/properties/implications/anyOf/0
+Text and names,implications,#/components/schemas/PrincipleUpdate/properties/implications/anyOf/0,#/components/schemas/PrincipleUpdate/properties/implications/anyOf/0
+Text and names,initiativeName,#/components/schemas/TurboLensCommitRequest/properties/initiativeName,#/components/schemas/TurboLensCommitRequest/properties/initiativeName
+Text and names,message,#/components/schemas/ADRSignatureRequest/properties/message/anyOf/0,#/components/schemas/ADRSignatureRequest/properties/message/anyOf/0
+Text and names,message,#/components/schemas/SignatureRequest/properties/message/anyOf/0,#/components/schemas/SignatureRequest/properties/message/anyOf/0
+Text and names,message,#/components/schemas/SurveyCreate/properties/message,#/components/schemas/SurveyCreate/properties/message
+Text and names,message,#/components/schemas/SurveyUpdate/properties/message/anyOf/0,#/components/schemas/SurveyUpdate/properties/message/anyOf/0
+Text and names,mitigation,#/components/schemas/PpmRiskCreate/properties/mitigation/anyOf/0,#/components/schemas/PpmRiskCreate/properties/mitigation/anyOf/0
+Text and names,mitigation,#/components/schemas/PpmRiskUpdate/properties/mitigation/anyOf/0,#/components/schemas/PpmRiskUpdate/properties/mitigation/anyOf/0
+Text and names,name,#/components/schemas/Body_upload_snapshot_api_v1_migration_upload_post/properties/name,#/components/schemas/Body_upload_snapshot_api_v1_migration_upload_post/properties/name
+Text and names,name,#/components/schemas/RelationRefInput/properties/name/anyOf/0,#/components/schemas/RelationRefInput/properties/name/anyOf/0
+Text and names,notes,#/components/schemas/OccurrenceCompleteRequest/properties/notes/anyOf/0,#/components/schemas/OccurrenceCompleteRequest/properties/notes/anyOf/0
+Text and names,notes,#/components/schemas/ProcessAssessmentCreate/properties/notes/anyOf/0,#/components/schemas/ProcessAssessmentCreate/properties/notes/anyOf/0
+Text and names,notes,#/components/schemas/ProcessAssessmentUpdate/properties/notes/anyOf/0,#/components/schemas/ProcessAssessmentUpdate/properties/notes/anyOf/0
+Text and names,owner_name,#/components/schemas/RiskImportItem/properties/owner_name/anyOf/0,#/components/schemas/RiskImportItem/properties/owner_name/anyOf/0
+Text and names,parent_name,#/components/schemas/CardBulkCreateItem/properties/parent_name/anyOf/0,#/components/schemas/CardBulkCreateItem/properties/parent_name/anyOf/0
+Text and names,phases,#/components/schemas/LifecyclePhaseHelpPayload/properties/phases/additionalProperties/additionalProperties,#/components/schemas/LifecyclePhaseHelpPayload/properties/phases/additionalProperties/additionalProperties
+Text and names,rationale,#/components/schemas/PrincipleCreate/properties/rationale/anyOf/0,#/components/schemas/PrincipleCreate/properties/rationale/anyOf/0
+Text and names,rationale,#/components/schemas/PrincipleImportItem/properties/rationale/anyOf/0,#/components/schemas/PrincipleImportItem/properties/rationale/anyOf/0
+Text and names,rationale,#/components/schemas/PrincipleUpdate/properties/rationale/anyOf/0,#/components/schemas/PrincipleUpdate/properties/rationale/anyOf/0
+Text and names,remediation,#/components/schemas/ComplianceFindingCreate/properties/remediation/anyOf/0,#/components/schemas/ComplianceFindingCreate/properties/remediation/anyOf/0
+Text and names,remediation,#/components/schemas/ComplianceFindingDetailUpdate/properties/remediation/anyOf/0,#/components/schemas/ComplianceFindingDetailUpdate/properties/remediation/anyOf/0
+Text and names,renamedCards,#/components/schemas/TurboLensCommitRequest/properties/renamedCards/additionalProperties,#/components/schemas/TurboLensCommitRequest/properties/renamedCards/additionalProperties
+Text and names,requirement,#/components/schemas/ComplianceFindingCreate/properties/requirement,#/components/schemas/ComplianceFindingCreate/properties/requirement
+Text and names,requirement,#/components/schemas/ComplianceFindingDetailUpdate/properties/requirement/anyOf/0,#/components/schemas/ComplianceFindingDetailUpdate/properties/requirement/anyOf/0
+Text and names,requirement,#/components/schemas/TurboLensArchitectRequest/properties/requirement/anyOf/0,#/components/schemas/TurboLensArchitectRequest/properties/requirement/anyOf/0
+Text and names,requirement,#/components/schemas/TurboLensAssessmentCreate/properties/requirement,#/components/schemas/TurboLensAssessmentCreate/properties/requirement
+Text and names,requirement,#/components/schemas/TurboLensAssessmentUpdate/properties/requirement/anyOf/0,#/components/schemas/TurboLensAssessmentUpdate/properties/requirement/anyOf/0
+Text and names,review_note,#/components/schemas/ComplianceFindingBulkDecisionUpdate/properties/review_note/anyOf/0,#/components/schemas/ComplianceFindingBulkDecisionUpdate/properties/review_note/anyOf/0
+Text and names,review_note,#/components/schemas/ComplianceFindingDecisionUpdate/properties/review_note/anyOf/0,#/components/schemas/ComplianceFindingDecisionUpdate/properties/review_note/anyOf/0
+Text and names,tags,#/components/schemas/PpmTaskCreate/properties/tags/items,#/components/schemas/PpmTaskCreate/properties/tags/items
+Text and names,tags,#/components/schemas/PpmTaskUpdate/properties/tags/anyOf/0/items,#/components/schemas/PpmTaskUpdate/properties/tags/anyOf/0/items
+Text and names,title,#/components/schemas/PpmRiskCreate/properties/title,#/components/schemas/PpmRiskCreate/properties/title
+Text and names,title,#/components/schemas/PpmRiskUpdate/properties/title/anyOf/0,#/components/schemas/PpmRiskUpdate/properties/title/anyOf/0
+Text and names,title,#/components/schemas/PpmTaskCreate/properties/title,#/components/schemas/PpmTaskCreate/properties/title
+Text and names,title,#/components/schemas/PpmTaskUpdate/properties/title/anyOf/0,#/components/schemas/PpmTaskUpdate/properties/title/anyOf/0
+Text and names,title,#/components/schemas/PpmWbsCreate/properties/title,#/components/schemas/PpmWbsCreate/properties/title
+Text and names,title,#/components/schemas/PpmWbsUpdate/properties/title/anyOf/0,#/components/schemas/PpmWbsUpdate/properties/title/anyOf/0
+Text and names,title,#/components/schemas/RiskPromoteRequest/properties/title/anyOf/0,#/components/schemas/RiskPromoteRequest/properties/title/anyOf/0
+Text and names,translations,#/components/schemas/CardTypeCategoryCreate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/CardTypeCategoryCreate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/CardTypeCategoryUpdate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/CardTypeCategoryUpdate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/ComplianceRegulationCreate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/ComplianceRegulationCreate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/ComplianceRegulationUpdate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/ComplianceRegulationUpdate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/CostItemTypeCreate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/CostItemTypeCreate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/CostItemTypeUpdate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/CostItemTypeUpdate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/LicenseMetricCreate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/LicenseMetricCreate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/LicenseMetricUpdate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/LicenseMetricUpdate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/LicenseTypeCreate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/LicenseTypeCreate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/LicenseTypeUpdate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/LicenseTypeUpdate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/ResourceTypeCreate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/ResourceTypeCreate/properties/translations/anyOf/0/additionalProperties
+Text and names,translations,#/components/schemas/ResourceTypeUpdate/properties/translations/anyOf/0/additionalProperties,#/components/schemas/ResourceTypeUpdate/properties/translations/anyOf/0/additionalProperties

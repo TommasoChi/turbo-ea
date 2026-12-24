@@ -8,6 +8,8 @@ effort: medium
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
+For API manual changes, compare examples with the published contract using [OpenAPI checks](../../dev/OPENAPI.md).
+
 Use `ponytail` at level `ultra` within this role. Reopen a settled decision only when new evidence changes it.
 
 You keep the user manual (`docs/`, MkDocs Material) and the screenshot automation

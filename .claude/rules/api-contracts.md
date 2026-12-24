@@ -49,3 +49,4 @@ paths:
   script imports the whole backend app and not every `backend/**` commit should pay that cost; CI fails a
   PR whose spec has drifted, and a push to `main` auto-regenerates it via the `openapi-spec` workflow job,
   so a forgotten regen is recoverable there too.
+- For API changes, follow [OpenAPI checks](../../dev/OPENAPI.md) from specification through testing and review. Keep Spectral exceptions scoped and justified in `.spectral.yaml`.
