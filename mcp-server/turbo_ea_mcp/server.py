@@ -10,7 +10,6 @@ import asyncio
 import base64
 import binascii
 import hashlib
-import html as html_lib
 import json
 import logging
 import os
@@ -22,6 +21,7 @@ from datetime import UTC, date, datetime
 from typing import Literal
 from urllib.parse import quote, urlencode, urlparse
 from xml.parsers import expat
+from xml.sax.saxutils import escape as xml_escape
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -104,6 +104,9 @@ _WRITE_ADDITIVE_ANNOT = ToolAnnotations(
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger("turbo_ea_mcp")
+
+# ``quote(..., safe=_NO_SAFE_CHARS)`` encodes ``/`` too: the value stays one path segment.
+_NO_SAFE_CHARS = ""
 
 # ── MCP Server ──────────────────────────────────────────────────────────────
 
@@ -1615,7 +1618,7 @@ def _plain_comment_html(text: str) -> str:
         lines = block.strip("\n").split("\n")
         if not any(line.strip() for line in lines):
             continue
-        escaped = "<br>".join(html_lib.escape(line, quote=False) for line in lines)
+        escaped = "<br>".join(xml_escape(line) for line in lines)  # & < > only
         paragraphs.append(f"<p>{escaped}</p>")
     return "".join(paragraphs)
 
@@ -3474,7 +3477,7 @@ def _plan_tag_groups(specs: list[dict], existing: list) -> tuple[list[dict], dic
             else:
                 item = {"group_id": str(group.get("id")), "name": group.get("name")}
                 item["status"] = "exists"
-        target = by_group.get(item["group_id"]) if item["group_id"] is not None else None
+        target = by_group.get(item["group_id"])  # a new group's None is never a key
         if target is None:
             target = {**item, "spec": spec, "tags": [], "entries": [idx]}
             plan.append(target)
@@ -3583,7 +3586,7 @@ async def _run_tag_group_plan(client: TurboEAClient, plan: list[dict], *, dry_ru
                 continue
             try:
                 data = await client.post(
-                    f"/tag-groups/{quote(group_id, safe='')}/tags",
+                    f"/tag-groups/{quote(group_id, safe=_NO_SAFE_CHARS)}/tags",
                     json=_tag_body(tag, dry_run=dry_run),
                 )
             except httpx.HTTPStatusError as exc:
@@ -3840,10 +3843,10 @@ def _diagram_xml_problem(xml: str, *, native: bool) -> str | None:
     parser = expat.ParserCreate(namespace_separator="}")
 
     def root(name, _attributes):
-        raise _DiagramXMLRootError(name.rsplit("}", 1)[-1])
+        raise _DiagramXMLRootError(name.split("}")[-1])
 
     def doctype(*_args):
-        raise ValueError("Document types are not supported")
+        raise ValueError  # a DOCTYPE is refused: entities are never expanded
 
     parser.StartElementHandler = root
     parser.StartDoctypeDeclHandler = doctype
@@ -6179,7 +6182,9 @@ def _adr_date_errors(dates: dict[str, str]) -> dict | None:
         if not value:
             continue
         try:
-            parsed[field] = date.fromisoformat(value if _ISO_DATE.match(value) else "")
+            if not _ISO_DATE.match(value):
+                raise ValueError
+            parsed[field] = date.fromisoformat(value)
         except ValueError:
             return {
                 "error": "invalid_date",
@@ -6263,36 +6268,36 @@ def _adr_edit_refusal(exc: httpx.HTTPStatusError) -> dict | None:
     if exc.response.status_code != 403:
         return None
     detail = _detail(exc)
-    text = detail if isinstance(detail, str) else ""
-    if "signed decision" in text:
-        return {
-            "error": "decision_signed",
-            "detail": text,
-            "message": (
-                "A signed decision cannot be edited. Start its next revision "
-                "with revise_adr and edit that draft."
-            ),
-        }
-    if "Reopen it to edit it" in text:
-        return {
-            "error": "decision_closed",
-            "detail": text,
-            "message": (
-                "This decision was rejected or withdrawn and is closed: only "
-                "linked_card_ids and linked_diagram_ids can change. Reopen it in the "
-                "web UI to edit it."
-            ),
-        }
-    if "in review" in text:
-        return {
-            "error": "decision_in_review",
-            "detail": text,
-            "message": (
-                "A decision sent for signature is locked: only linked_card_ids "
-                "and linked_diagram_ids can change. Recall the signature requests in the web UI to "
-                "edit it."
-            ),
-        }
+    if isinstance(detail, str):
+        if "signed decision" in detail:
+            return {
+                "error": "decision_signed",
+                "detail": detail,
+                "message": (
+                    "A signed decision cannot be edited. Start its next revision "
+                    "with revise_adr and edit that draft."
+                ),
+            }
+        if "Reopen it to edit it" in detail:
+            return {
+                "error": "decision_closed",
+                "detail": detail,
+                "message": (
+                    "This decision was rejected or withdrawn and is closed: only "
+                    "linked_card_ids and linked_diagram_ids can change. Reopen it in the "
+                    "web UI to edit it."
+                ),
+            }
+        if "in review" in detail:
+            return {
+                "error": "decision_in_review",
+                "detail": detail,
+                "message": (
+                    "A decision sent for signature is locked: only linked_card_ids "
+                    "and linked_diagram_ids can change. Recall the signature requests in the "
+                    "web UI to edit it."
+                ),
+            }
     return {
         "error": "forbidden",
         "detail": detail,
@@ -9820,7 +9825,7 @@ def _check_extension_arguments(tool: dict, arguments: object) -> dict:
 def _extension_segment(value: object) -> str:
     """A path parameter as ONE encoded segment — dots too, so ``..`` is never
     a dot-segment that aims the call at another route."""
-    return quote(str(value), safe="").replace(".", "%2E")
+    return quote(str(value), safe=_NO_SAFE_CHARS).replace(".", "%2E")
 
 
 def _query_value(value: object) -> object:
@@ -9834,7 +9839,7 @@ def _build_extension_request(extension: str, tool: dict, arguments: dict) -> dic
     """``{method, path, query, body}`` for one call: path parameters encoded
     into the route, ``query_params`` (all arguments on GET / DELETE) in the
     query string, the rest as the JSON body."""
-    method = str(tool.get("method") or "GET").upper()
+    method = str(tool.get("method") or "").upper() or "GET"
     path_params = [str(p) for p in tool.get("path_params") or []]
     route = _EXTENSION_PATH_PARAM.sub(
         lambda m: _extension_segment(arguments[m.group(1)]), str(tool.get("path") or "")
@@ -9848,7 +9853,7 @@ def _build_extension_request(extension: str, tool: dict, arguments: dict) -> dic
         body = {k: v for k, v in rest.items() if k not in query_names}
     return {
         "method": method,
-        "path": f"/ext/{quote(extension, safe='')}{route}",
+        "path": f"/ext/{quote(extension, safe=_NO_SAFE_CHARS)}{route}",
         "query": {k: _query_value(v) for k, v in query.items() if v is not None},
         "body": body,
     }
@@ -10108,7 +10113,7 @@ def _locale_problem(locale: object) -> dict | None:
 
 
 def _locale_path(locale: str, tail: str = "") -> str:
-    return f"/custom-locales/{quote(locale, safe='')}{tail}"
+    return f"/custom-locales/{quote(locale, safe=_NO_SAFE_CHARS)}{tail}"
 
 
 def _translation_instructions(language: str) -> str:
@@ -10953,8 +10958,8 @@ def create_app() -> Starlette:
         Route("/oauth/authorize", oauth.authorize),
         Route("/oauth/authorize/decision", oauth.authorize_decision, methods=_POST_ONLY),
         Route("/oauth/callback", oauth.sso_callback),
-        Route("/oauth/token", oauth.token_endpoint, methods=["POST"]),
-        Route("/oauth/register", oauth.register_client, methods=["POST"]),
+        Route("/oauth/token", oauth.token_endpoint, methods=_POST_ONLY),
+        Route("/oauth/register", oauth.register_client, methods=_POST_ONLY),
     ]
 
     async def health(request):

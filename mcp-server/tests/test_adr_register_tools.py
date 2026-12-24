@@ -676,7 +676,9 @@ class TestUpdateAdrRegisterFields:
         assert calls["post"][-1] == _close({"adr_id": "A-1", "status": "refused", "error": error})
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("detail", ["Not enough permissions", None])
+    @pytest.mark.parametrize(
+        "detail", ["Not enough permissions", None, {"signed decision": "not a sentence"}]
+    )
     async def test_a_missing_permission_is_forbidden(self, fake_token, detail):
         mocks, _calls = _backend(raises=_http_error(403, detail))
         with mocks[0], mocks[1]:
