@@ -1858,12 +1858,13 @@ def test_user_refs_passes_over_a_malformed_rule(definition):
     assert model.user_refs(definition) == []
 
 
-_HOOK = {"kind": "webhook", "url": "https://hooks.example.com/t"}
+def _hook() -> dict:
+    return {"kind": "webhook", "url": "https://hooks.example.com/t"}
 
 
 @pytest.mark.parametrize("key", ["headers", "Url", "method"])
 def test_a_webhook_action_takes_no_other_key(key):
-    action = {**_HOOK, "secret": "ci", key: "Bearer T"}
+    action = {**_hook(), "secret": "ci", key: "Bearer T"}
     expected = [("action_not_object", "actions[0]")]
     assert _codes(model.structure_problems({"actions": [action]})) == expected
     # Switching on judges the stored rule with the validator alone.
@@ -1872,7 +1873,7 @@ def test_a_webhook_action_takes_no_other_key(key):
 
 def test_the_webhook_keys_are_refused_on_a_webhook_only():
     assert model.structure_problems({"actions": [{"kind": "stop", "headers": "x"}]}) == []
-    assert model.structure_problems({"actions": [{**_HOOK, "secret": "ci"}]}) == []
+    assert model.structure_problems({"actions": [{**_hook(), "secret": "ci"}]}) == []
 
 
 @pytest.mark.parametrize("number", [float("nan"), float("inf"), float("-inf")], ids=str)
