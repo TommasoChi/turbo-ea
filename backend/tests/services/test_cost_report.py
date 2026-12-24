@@ -398,13 +398,12 @@ async def test_provider_treemap_items_total_lists_every_share_biggest_first(db):
 
 
 async def test_provider_sankey_on_a_single_item(db):
-    app = await _provider_env(db)
-    await _costs(db, app, lic=_line(10), sup=_line(5))
     from app.services.cost_grouping import GroupBy
     from app.services.cost_report import build_cost_sankey
 
-    await create_role(db, key="admin", permissions={"*": True})
-    user = await create_user(db, email="sankey@test.com", role="admin")
+    user = await _admin(db)
+    app = await _provider_env(db)
+    await _costs(db, app, lic=_line(10), sup=_line(5))
     scope = await CardReadScope.load(db, user)
     sankey = await build_cost_sankey(
         db, scope, ["Application"], "lic", GroupBy("provider", ""), FY, FY, 1, user

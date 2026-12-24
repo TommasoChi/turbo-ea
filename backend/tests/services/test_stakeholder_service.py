@@ -13,7 +13,6 @@ from sqlalchemy import delete, event, select, update
 from app.models.event import Event
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
-from app.models.user import User
 from app.services import stakeholder_service
 from app.services.permission_service import PermissionService
 from app.services.stakeholder_service import remove_user_assignments, role_label_for
@@ -604,6 +603,17 @@ def _refusal(exc_info):
     return exc_info.value.status_code, exc_info.value.detail
 
 
+async def _write_behind_session(db, row, **values):
+    """Update the stored row but not the loaded one, as a concurrent commit would."""
+    model = type(row)
+    await db.execute(
+        update(model)
+        .where(model.id == row.id)
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+
+
 @pytest.fixture
 def instants(monkeypatch):
     """The cutoffs handed to the eligibility rule."""
@@ -635,8 +645,8 @@ async def _events(db, event_type):
     return list(await db.scalars(select(Event).where(Event.event_type == event_type)))
 
 
-@pytest.mark.parametrize("fresh", [None, True])
-async def test_creation_management_asks_for_this_type_and_subtype(db, monkeypatch, fresh):
+@pytest.mark.parametrize("passed, fresh", [({}, False), ({"fresh": True}, True)])
+async def test_creation_management_asks_for_this_type_and_subtype(db, monkeypatch, passed, fresh):
     asked = []
 
     async def deny(*args, **kwargs):
@@ -647,16 +657,13 @@ async def test_creation_management_asks_for_this_type_and_subtype(db, monkeypatc
     body = SimpleNamespace(type="Application", subtype="saas")
     actor = object()
     with pytest.raises(HTTPException) as refused:
-        await stakeholder_service._require_creation_management(
-            db, actor, body, **({} if fresh is None else {"fresh": fresh})
-        )
+        await stakeholder_service._require_creation_management(db, actor, body, **passed)
     assert asked == [
         (
             (db, actor, "stakeholders.manage"),
-            {"card_type_key": "Application", "subtype": "saas", "fresh": fresh or False},
+            {"card_type_key": "Application", "subtype": "saas", "fresh": fresh},
         )
     ]
-    assert asked[0][1]["fresh"] is bool(fresh)
     assert _refusal(refused) == (
         403,
         {
@@ -727,12 +734,7 @@ async def _admin_and_row(db, role="responsible"):
 
 async def test_locked_assignment_returns_the_row_as_it_is_under_the_lock(db):
     admin, _, _, row = await _admin_and_row(db)
-    await db.execute(
-        update(Stakeholder)
-        .where(Stakeholder.id == row.id)
-        .values(role="observer")
-        .execution_options(synchronize_session=False)
-    )
+    await _write_behind_session(db, row, role="observer")
     assert row.role == "responsible"
     assert (await stakeholder_service.locked_assignment(db, row.id, admin)).role == "observer"
 
@@ -869,26 +871,21 @@ async def test_replace_writes_both_events_and_checks_and_rescores_the_card(
 
 
 @pytest.mark.parametrize(
-    "change, detail",
-    [({"label": "Renamed"}, None), ({"is_archived": True}, "unavailable")],
+    "change, refused",
+    [({"label": "Renamed"}, False), ({"is_archived": True}, True)],
 )
-async def test_replace_reads_the_live_role_definition(db, change, detail):
+async def test_replace_reads_the_live_role_definition(db, change, refused):
     admin, _, _, row = await _admin_and_row(db, role="owner")
     await create_card_type(db, key="Application", label="Application")
     definition = await create_stakeholder_role_def(
         db, card_type_key="Application", key="owner", label="Owner"
     )
     successor = await create_user(db, role="member")
-    await db.execute(
-        update(StakeholderRoleDefinition)
-        .where(StakeholderRoleDefinition.id == definition.id)
-        .values(**change)
-        .execution_options(synchronize_session=False)
-    )
-    if detail:
-        with pytest.raises(HTTPException) as refused:
+    await _write_behind_session(db, definition, **change)
+    if refused:
+        with pytest.raises(HTTPException) as error:
             await stakeholder_service.replace_assignment(db, row, successor.id, actor_id=admin.id)
-        assert refused.value.status_code == 422
+        assert error.value.status_code == 422
     else:
         await stakeholder_service.replace_assignment(db, row, successor.id, actor_id=admin.id)
         [written] = await _events(db, "stakeholder.added")
@@ -957,12 +954,7 @@ async def test_removals_of_one_role_on_one_card_are_evented_by_user(db, env, mon
 
 async def test_eligibility_is_read_from_the_live_account(db, instants):
     user = await create_user(db, role="member")
-    await db.execute(
-        update(User)
-        .where(User.id == user.id)
-        .values(access_expires_at=datetime.now(UTC) - timedelta(days=1))
-        .execution_options(synchronize_session=False)
-    )
+    await _write_behind_session(db, user, access_expires_at=datetime.now(UTC) - timedelta(days=1))
     with pytest.raises(stakeholder_service.StakeholderWriteError) as refused:
         await stakeholder_service.require_eligible_stakeholder_user(db, user.id)
     assert (str(refused.value), refused.value.code) == (
@@ -971,12 +963,7 @@ async def test_eligibility_is_read_from_the_live_account(db, instants):
     )
     assert instants[0].utcoffset() == timedelta(0)
     assert user.is_active
-    await db.execute(
-        update(User)
-        .where(User.id == user.id)
-        .values(is_active=False)
-        .execution_options(synchronize_session=False)
-    )
+    await _write_behind_session(db, user, is_active=False)
     with pytest.raises(stakeholder_service.StakeholderWriteError) as refused:
         await stakeholder_service.require_eligible_stakeholder_user(db, user.id)
     assert refused.value.code == "inactive_user"
