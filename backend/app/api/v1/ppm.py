@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_db, path_uuid_or_400, path_uuid_or_404
 from app.api.v1.ppm_field_settings import _protected_fields, load_section, lock_field_settings
 from app.models.card import Card
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
@@ -58,6 +58,7 @@ from app.schemas.ppm import (
     PpmWbsUpdate,
     ReporterOut,
 )
+from app.schemas.uuid_path import UUIDPath
 from app.services import (
     card_watch,
     notification_service,
@@ -86,11 +87,17 @@ from app.services.reauthorization import reauthorize_after_lock
 
 
 def _require_uuid_path_ids(request: Request) -> None:
-    """400 for a path id that is not a UUID: it would reach the database and come
-    back as a 500. ``initiative_id`` is left to ``_canonical_id`` (404)."""
+    """Keep the PPM 400 for child ids. Initiative ids are checked after permissions."""
     for name, value in request.path_params.items():
-        if name != "initiative_id" and parse_uuid(str(value)) is None:
-            raise HTTPException(status_code=400, detail=f"Invalid {name}")
+        if name == "initiative_id":
+            continue
+        if name == "budget_id" and "initiative_id" in request.path_params:
+            # The provider-children endpoint takes a native UUID from FastAPI.
+            if parse_uuid(value) is None:
+                raise HTTPException(status_code=400, detail="Invalid budget_id")
+            continue
+        # Pass canonical strings to the ORM even for URN paths.
+        request.path_params[name] = str(path_uuid_or_400(value, name))
 
 
 router = APIRouter(prefix="/ppm", tags=["ppm"], dependencies=[Depends(_require_uuid_path_ids)])
@@ -139,11 +146,8 @@ async def _get_initiative_or_404(
     return card
 
 
-def _canonical_id(initiative_id: uuid.UUID | str) -> str:
-    try:
-        return str(uuid.UUID(str(initiative_id)))
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Initiative not found") from None
+def _canonical_id(initiative_id: str) -> str:
+    return str(path_uuid_or_404(initiative_id, detail="Initiative not found"))
 
 
 async def _require_ppm_write(db: AsyncSession, user: User) -> None:
@@ -158,7 +162,7 @@ async def _require_manage(
 
     404 for an Initiative the user cannot read, 403 without edit rights on it.
     """
-    card = await _get_initiative_or_404(db, _canonical_id(initiative_id), user, fresh=fresh)
+    card = await _get_initiative_or_404(db, initiative_id, user, fresh=fresh)
     if not await PermissionService.check_permission(
         db, user, "inventory.edit", card.id, "card.edit", fresh=fresh
     ):
@@ -168,7 +172,7 @@ async def _require_manage(
 
 async def _require_cost_write(db: AsyncSession, user: User, initiative_id: str) -> Card:
     """Check cost access after the route has authorised the PPM write."""
-    card = await _get_initiative_or_404(db, _canonical_id(initiative_id), user)
+    card = await _get_initiative_or_404(db, initiative_id, user)
     if not await PermissionService.can_edit_costs(db, user, card.id):
         raise HTTPException(status_code=403, detail="Insufficient permissions")
     return card
@@ -376,15 +380,16 @@ async def _get_reporter(db: AsyncSession, reporter_id: uuid.UUID | None) -> Repo
 
 @router.get("/initiatives/{initiative_id}/reports", response_model=list[PpmStatusReportOut])
 async def list_reports(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
-    await _get_initiative_or_404(db, initiative_id, user)
+    initiative_uuid = path_uuid_or_404(initiative_id, detail="Initiative not found")
+    await _get_initiative_or_404(db, str(initiative_uuid), user)
     result = await db.execute(
         select(PpmStatusReport)
-        .where(PpmStatusReport.initiative_id == initiative_id)
+        .where(PpmStatusReport.initiative_id == initiative_uuid)
         .order_by(
             PpmStatusReport.report_date.desc(),
             PpmStatusReport.created_at.desc(),
@@ -392,7 +397,7 @@ async def list_reports(
         )
     )
     reports = result.scalars().all()
-    can_view_costs = await PermissionService.can_view_costs(db, user, uuid.UUID(initiative_id))
+    can_view_costs = await PermissionService.can_view_costs(db, user, initiative_uuid)
     out = []
     for r in reports:
         reporter = await _get_reporter(db, r.reporter_id)
@@ -402,12 +407,13 @@ async def list_reports(
 
 @router.post("/initiatives/{initiative_id}/reports", response_model=PpmStatusReportOut)
 async def create_report(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmStatusReportCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     card = await _require_manage(db, user, initiative_id)
     can_view_costs = await PermissionService.can_view_costs(db, user, card.id)
     report = PpmStatusReport(
@@ -432,7 +438,7 @@ async def create_report(
 
 @router.patch("/reports/{report_id}", response_model=PpmStatusReportOut)
 async def update_report(
-    report_id: str,
+    report_id: UUIDPath,
     body: PpmStatusReportUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -458,7 +464,7 @@ async def update_report(
 
 @router.delete("/reports/{report_id}", status_code=204)
 async def delete_report(
-    report_id: str,
+    report_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -605,11 +611,12 @@ def _cost_line_out_projected(
     response_model_exclude_unset=True,
 )
 async def list_cost_lines(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     card = await _get_initiative_or_404(db, initiative_id, user)
     result = await db.execute(
         select(PpmCostLine)
@@ -635,12 +642,13 @@ async def list_cost_lines(
 
 @router.post("/initiatives/{initiative_id}/costs", response_model=PpmCostLineOut)
 async def create_cost_line(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmCostLineCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     card = await _require_cost_write(db, user, initiative_id)
     await lock_field_settings(db)
     config = await load_section(db, "cost_item")
@@ -716,7 +724,7 @@ async def _refresh_or_404(db: AsyncSession, row: object, detail: str) -> None:
 
 @router.patch("/costs/{cost_id}", response_model=PpmCostLineOut)
 async def update_cost_line(
-    cost_id: str,
+    cost_id: UUIDPath,
     body: PpmCostLineUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -829,7 +837,7 @@ async def update_cost_line(
 
 @router.delete("/costs/{cost_id}", status_code=204)
 async def delete_cost_line(
-    cost_id: str,
+    cost_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -896,11 +904,12 @@ def _budget_line_out_projected(
     response_model_exclude_unset=True,
 )
 async def list_budget_lines(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     card = await _get_initiative_or_404(db, initiative_id, user)
     withheld = not await PermissionService.can_view_costs(db, user, card.id)
     result = await db.execute(
@@ -935,12 +944,13 @@ async def list_budget_lines(
     response_model=PpmBudgetLineOut,
 )
 async def create_budget_line(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmBudgetLineCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     card = await _require_cost_write(db, user, initiative_id)
     await lock_field_settings(db)
     config = await load_section(db, "budget")
@@ -988,7 +998,7 @@ async def create_budget_line(
 
 @router.patch("/budgets/{budget_id}", response_model=PpmBudgetLineOut)
 async def update_budget_line(
-    budget_id: str,
+    budget_id: UUIDPath,
     body: PpmBudgetLineUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1062,7 +1072,7 @@ async def update_budget_line(
 
 @router.delete("/budgets/{budget_id}", status_code=204)
 async def delete_budget_line(
-    budget_id: str,
+    budget_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1147,11 +1157,12 @@ async def initiative_schedule(
     response_model_exclude_unset=True,
 )
 async def get_financials(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     card = await _get_initiative_or_404(db, initiative_id, user)
     result, source_rows = await ppm_financials.load_financials(db, card, user)
     withheld = not result["invoice_access"]
@@ -1261,12 +1272,13 @@ async def get_financials(
 
 @router.post("/initiatives/{initiative_id}/invoices", response_model=PpmInvoiceOut)
 async def create_invoice(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmInvoiceCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     card = await _require_cost_write(db, user, initiative_id)
     await lock_field_settings(db)
     config = await load_section(db, "invoice")
@@ -1290,7 +1302,7 @@ async def create_invoice(
 
 @router.patch("/invoices/{invoice_id}", response_model=PpmInvoiceOut)
 async def update_invoice(
-    invoice_id: str,
+    invoice_id: UUIDPath,
     body: PpmInvoiceUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1330,7 +1342,7 @@ async def update_invoice(
 
 @router.delete("/invoices/{invoice_id}", status_code=204)
 async def delete_invoice(
-    invoice_id: str,
+    invoice_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1346,11 +1358,12 @@ async def delete_invoice(
 
 @router.get("/initiatives/{initiative_id}/has-costs")
 async def has_costs(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     await _get_initiative_or_404(db, initiative_id, user)
     budget_result = await db.execute(
         select(func.count())
@@ -1377,7 +1390,7 @@ async def has_costs(
     response_model_exclude_unset=True,
 )
 async def initiative_rollup(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1388,6 +1401,7 @@ async def initiative_rollup(
     see count.
     """
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     card = await _get_initiative_or_404(db, initiative_id, user)
     return await build_initiative_rollup(db, card, await CardReadScope.load(db, user), user=user)
 
@@ -1421,11 +1435,12 @@ async def _risk_to_out(db: AsyncSession, risk: PpmRisk) -> PpmRiskOut:
 
 @router.get("/initiatives/{initiative_id}/risks", response_model=list[PpmRiskOut])
 async def list_risks(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     await _get_initiative_or_404(db, initiative_id, user)
     result = await db.execute(
         select(PpmRisk)
@@ -1437,12 +1452,13 @@ async def list_risks(
 
 @router.post("/initiatives/{initiative_id}/risks", response_model=PpmRiskOut)
 async def create_risk(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmRiskCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     await _require_manage(db, user, initiative_id)
     await _require_user(db, body.owner_id, "Risk owner not found")
     risk = PpmRisk(
@@ -1466,7 +1482,7 @@ async def create_risk(
 
 @router.patch("/risks/{risk_id}", response_model=PpmRiskOut)
 async def update_risk(
-    risk_id: str,
+    risk_id: UUIDPath,
     body: PpmRiskUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1492,7 +1508,7 @@ async def update_risk(
 
 @router.delete("/risks/{risk_id}", status_code=204)
 async def delete_risk(
-    risk_id: str,
+    risk_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1590,11 +1606,12 @@ async def _task_to_out(db: AsyncSession, task: PpmTask) -> PpmTaskOut:
 
 @router.get("/initiatives/{initiative_id}/tasks", response_model=list[PpmTaskOut])
 async def list_tasks(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     await _get_initiative_or_404(db, initiative_id, user)
     result = await db.execute(
         select(PpmTask)
@@ -1615,12 +1632,13 @@ async def _require_wbs_in_initiative(
 
 @router.post("/initiatives/{initiative_id}/tasks", response_model=PpmTaskOut)
 async def create_task(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmTaskCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     card = await _require_manage(db, user, initiative_id)
     await _require_wbs_in_initiative(db, body.wbs_id, initiative_id)
     await _require_user(db, body.assignee_id, "Assignee not found")
@@ -1673,7 +1691,7 @@ async def create_task(
 
 @router.patch("/tasks/{task_id}", response_model=PpmTaskOut)
 async def update_task(
-    task_id: str,
+    task_id: UUIDPath,
     body: PpmTaskUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1740,7 +1758,7 @@ async def update_task(
 
 @router.delete("/tasks/{task_id}", status_code=204)
 async def delete_task(
-    task_id: str,
+    task_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1787,7 +1805,7 @@ def _comment_to_out(c: PpmTaskComment) -> PpmTaskCommentOut:
 
 @router.get("/tasks/{task_id}/comments", response_model=list[PpmTaskCommentOut])
 async def list_task_comments(
-    task_id: str,
+    task_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1803,7 +1821,7 @@ async def list_task_comments(
 
 @router.post("/tasks/{task_id}/comments", response_model=PpmTaskCommentOut)
 async def create_task_comment(
-    task_id: str,
+    task_id: UUIDPath,
     body: PpmTaskCommentCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1829,7 +1847,7 @@ async def create_task_comment(
 
 @router.patch("/task-comments/{comment_id}", response_model=PpmTaskCommentOut)
 async def update_task_comment(
-    comment_id: str,
+    comment_id: UUIDPath,
     body: PpmTaskCommentUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1850,7 +1868,7 @@ async def update_task_comment(
 
 @router.delete("/task-comments/{comment_id}", status_code=204)
 async def delete_task_comment(
-    comment_id: str,
+    comment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -2079,11 +2097,12 @@ async def _rollup_wbs_dates_from_tasks(db: AsyncSession, initiative_id: str) -> 
 
 @router.get("/initiatives/{initiative_id}/wbs", response_model=list[PpmWbsOut])
 async def list_wbs(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     await _get_initiative_or_404(db, initiative_id, user)
     result = await db.execute(
         select(PpmWbs)
@@ -2095,12 +2114,13 @@ async def list_wbs(
 
 @router.post("/initiatives/{initiative_id}/wbs", response_model=PpmWbsOut)
 async def create_wbs(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmWbsCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     card = await _require_manage(db, user, initiative_id)
     # ``is not None``, not truthiness: ``""`` must reach the check (400), not
     # ``next_sort_order`` and the UUID column (500). ``null`` is "no parent".
@@ -2135,7 +2155,7 @@ async def create_wbs(
 
 @router.patch("/wbs/{wbs_id}", response_model=PpmWbsOut)
 async def update_wbs(
-    wbs_id: str,
+    wbs_id: UUIDPath,
     body: PpmWbsUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -2184,7 +2204,7 @@ async def update_wbs(
 
 @router.post("/initiatives/{initiative_id}/gantt/move", status_code=204)
 async def move_gantt_row(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmGanttMove,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -2198,6 +2218,7 @@ async def move_gantt_row(
     package left with no tasks keeps the values it had).
     """
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     card = await _require_manage(db, user, initiative_id)
     if await apply_gantt_move(db, card.id, body):
         await db.flush()
@@ -2209,7 +2230,7 @@ async def move_gantt_row(
 
 @router.delete("/wbs/{wbs_id}", status_code=204)
 async def delete_wbs(
-    wbs_id: str,
+    wbs_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -2317,11 +2338,12 @@ async def _would_create_cycle(
     response_model=list[PpmDependencyOut],
 )
 async def list_dependencies(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     await _get_initiative_or_404(db, initiative_id, user)
     result = await db.execute(
         select(PpmDependency)
@@ -2336,12 +2358,13 @@ async def list_dependencies(
     response_model=PpmDependencyOut,
 )
 async def create_dependency(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     body: PpmDependencyCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await _require_ppm_write(db, user)
+    initiative_id = _canonical_id(initiative_id)
     await _require_manage(db, user, initiative_id)
 
     if body.pred_kind == body.succ_kind and body.pred_id == body.succ_id:
@@ -2410,7 +2433,7 @@ async def create_dependency(
 
 @router.delete("/dependencies/{dep_id}", status_code=204)
 async def delete_dependency(
-    dep_id: str,
+    dep_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -2426,12 +2449,13 @@ async def delete_dependency(
 
 @router.get("/initiatives/{initiative_id}/completion")
 async def get_initiative_completion(
-    initiative_id: str,
+    initiative_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Return overall completion % for an initiative (average of root WBS items)."""
     await PermissionService.require_permission(db, user, "ppm.view")
+    initiative_id = _canonical_id(initiative_id)
     card = await _get_initiative_or_404(db, initiative_id, user)
     # Shared with the `ppm.completion` formula variable so the Overview tab and
     # a calculated field can never disagree (#1111).

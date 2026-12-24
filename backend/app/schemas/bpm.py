@@ -1,8 +1,16 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Annotated
 
+from fastapi import Path
 from pydantic import BaseModel, Field
+
+from app.schemas.uuid_path import UUIDString
+
+# ProcessElement and ProcessMessageFlow both store bpmn_element_id in VARCHAR(200).
+BPMN_ELEMENT_ID_MAX_CHARS = 200
+BpmnElementIdPath = Annotated[str, Path(json_schema_extra={"maxLength": BPMN_ELEMENT_ID_MAX_CHARS})]
 
 
 class DiagramSave(BaseModel):
@@ -16,21 +24,21 @@ class DiagramSave(BaseModel):
 class ElementUpdate(BaseModel):
     """Update EA cross-references on an extracted BPMN element."""
 
-    application_id: str | None = None
-    data_object_id: str | None = None
-    it_component_id: str | None = None
+    application_id: UUIDString | None = None
+    data_object_id: UUIDString | None = None
+    it_component_id: UUIDString | None = None
     # The BusinessProcess the step links to. Refused on a data artefact, and
     # never the process itself.
-    business_process_id: str | None = None
+    business_process_id: UUIDString | None = None
     # Full replacement set for the step's M:N Organization links.
-    organization_ids: list[str] | None = None
+    organization_ids: list[UUIDString] | None = None
     custom_fields: dict | None = None
 
 
 class MessageFlowUpdate(BaseModel):
     """Set (or clear, with ``null``) the Interface card a message flow realises."""
 
-    interface_id: str | None = None
+    interface_id: UUIDString | None = None
 
 
 class ProcessAssessmentCreate(BaseModel):
@@ -62,7 +70,7 @@ class ProcessFlowVersionCreate(BaseModel):
 
     bpmn_xml: str
     svg_thumbnail: str | None = None
-    based_on_id: str | None = None  # UUID of version to clone from
+    based_on_id: UUIDString | None = None  # UUID of version to clone from
 
 
 class ProcessFlowVersionUpdate(BaseModel):

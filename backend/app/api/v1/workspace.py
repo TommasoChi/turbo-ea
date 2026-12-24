@@ -18,7 +18,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import BinaryIO, NamedTuple
+from typing import Annotated, BinaryIO, NamedTuple
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -31,6 +31,7 @@ from app.api.deps import get_current_user
 from app.database import async_session, get_db
 from app.models.user import User
 from app.models.workspace_transfer import WorkspaceTransfer
+from app.schemas.string_limits import SerializedUUID, documented_length
 from app.services import audit_log
 from app.services.deferred_authorization import (
     _authorize_job,
@@ -107,11 +108,11 @@ async def _parse_bundle_file(storage_path: str) -> WorkspaceBundle:
 
 
 class WorkspaceTransferOut(BaseModel):
-    id: str
-    filename: str
-    status: str
-    format_version: str | None = None
-    source_app_version: str | None = None
+    id: SerializedUUID
+    filename: Annotated[str, documented_length(500)]
+    status: Annotated[str, documented_length(20)]
+    format_version: Annotated[str, documented_length(16)] | None = None
+    source_app_version: Annotated[str, documented_length(32)] | None = None
     source_url: str | None = None
     diff: dict | None = None
     result: dict | None = None

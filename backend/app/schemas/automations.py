@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.services.automations import settings as automation_settings
 
 
@@ -63,22 +64,22 @@ class RuleIn(_StorableText):
 
 
 class RuleOut(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(200)]
     description: str
-    subject_type: str
+    subject_type: Annotated[str, documented_length(100)]
     enabled: bool
     trigger: dict[str, Any]
     conditions: dict[str, Any]
     actions: list[dict[str, Any]]
     options: dict[str, Any]
-    template_key: str | None = None
-    last_run_at: str | None = None
-    last_outcome: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
-    created_by: str | None = None
-    updated_by: str | None = None
+    template_key: Annotated[str, documented_length(100)] | None = None
+    last_run_at: SerializedTimestamp | None = None
+    last_outcome: Annotated[str, documented_length(20)] | None = None
+    created_at: SerializedTimestamp | None = None
+    updated_at: SerializedTimestamp | None = None
+    created_by: SerializedUUID | None = None
+    updated_by: SerializedUUID | None = None
     problems: list[ProblemOut] = Field(default_factory=list)
     warnings: list[ProblemOut] = Field(default_factory=list)
 
@@ -115,7 +116,7 @@ class CardRunsOut(BaseModel):
     count: int
     last_state: str | None = None
     last_rule_name: str | None = None
-    last_started_at: str | None = None
+    last_started_at: SerializedTimestamp | None = None
 
 
 class DraftIn(RuleIn):
@@ -147,7 +148,7 @@ class OverviewOut(BaseModel):
 
 
 class JobStarted(BaseModel):
-    job_id: str
+    job_id: SerializedUUID
     rule_id: str
     kind: str
     state: str
@@ -157,15 +158,15 @@ class JobOut(JobStarted):
     progress: dict[str, Any]
     result: dict[str, Any] | None = None
     error: str | None = None
-    started_at: str | None = None
-    finished_at: str | None = None
+    started_at: SerializedTimestamp | None = None
+    finished_at: SerializedTimestamp | None = None
 
 
 class JobBusyBody(BaseModel):
     error: Literal["job_busy"] = "job_busy"
     #: The running job's id when the caller started it; null for another person's job or a
     #: scheduled scan, which the caller cannot follow.
-    job_id: str | None
+    job_id: SerializedUUID | None
     job_kind: str
 
 
@@ -186,20 +187,20 @@ class RulePausedDetail(BaseModel):
 
 
 class RunOut(BaseModel):
-    id: str
-    rule_id: str
-    rule_name: str | None = None
-    subject_id: str | None = None
-    subject_type: str | None = None
-    subject_name: str | None = None
-    trigger_kind: str
-    state: str
-    batch_id: str | None = None
-    execution_id: str
+    id: SerializedUUID
+    rule_id: SerializedUUID
+    rule_name: Annotated[str, documented_length(200)] | None = None
+    subject_id: SerializedUUID | None = None
+    subject_type: Annotated[str, documented_length(100)] | None = None
+    subject_name: Annotated[str, documented_length(500)] | None = None
+    trigger_kind: Annotated[str, documented_length(40)]
+    state: Annotated[str, documented_length(20)]
+    batch_id: SerializedUUID | None = None
+    execution_id: SerializedUUID
     summary: dict[str, Any] = Field(default_factory=dict)
     error: str | None = None
-    started_at: str
-    finished_at: str | None = None
+    started_at: SerializedTimestamp
+    finished_at: SerializedTimestamp | None = None
 
 
 class SettingsOut(BaseModel):

@@ -35,15 +35,18 @@ handle for it, and ``?open=`` / ``?zoom=`` deep links into a published house mus
 survive a reload and a concurrent card creation, which a positional token cannot.
 The portal links nowhere, so the id grants no navigation, and the flow route
 re-checks portal scope on every request — the security lives in that check, not
-in the opacity of the id. Note for future work: a real card id on a public
-surface is also usable against any *other* unauthenticated by-id route (today
-only ``GET /cards/{id}/logo``, which is public by design), so a new one must
-account for portals handing these out.
+in the opacity of the id. The card logo route requires an app session, and
+the portal logo route accepts only cards published in a card-list portal.
 """
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from pydantic import BaseModel
+
+from app.schemas.bpm import BPMN_ELEMENT_ID_MAX_CHARS
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 
 # The only ``cards.attributes`` keys a navigator portal publishes: the four
 # colour overlays the Process House draws, plus the sibling ordering it sorts by.
@@ -71,7 +74,7 @@ class BpmPublicRef(BaseModel):
     """
 
     token: str
-    name: str
+    name: Annotated[str, documented_length(500)]
 
 
 class BpmPublicInheritedRef(BpmPublicRef):
@@ -80,7 +83,7 @@ class BpmPublicInheritedRef(BpmPublicRef):
     ``from_name`` is that pool's or lane's name — a label, never an id.
     """
 
-    from_name: str | None = None
+    from_name: Annotated[str, documented_length(500)] | None = None
 
 
 class BpmPublicLane(BaseModel):
@@ -90,9 +93,9 @@ class BpmPublicLane(BaseModel):
     only under ``show_element_links``, as names behind opaque tokens.
     """
 
-    bpmn_element_id: str
-    element_type: str
-    name: str | None = None
+    bpmn_element_id: Annotated[str, documented_length(BPMN_ELEMENT_ID_MAX_CHARS)]
+    element_type: Annotated[str, documented_length(50)]
+    name: Annotated[str, documented_length(500)] | None = None
     organizations: list[BpmPublicRef] = []
 
 
@@ -105,10 +108,10 @@ class BpmPublicProcess(BaseModel):
     navigator already does for a filtered tree.
     """
 
-    id: str
-    name: str
-    subtype: str | None = None
-    parent_id: str | None = None
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
+    subtype: Annotated[str, documented_length(100)] | None = None
+    parent_id: SerializedUUID | None = None
     description: str | None = None
     lifecycle: dict = {}
     attributes: dict = {}
@@ -150,23 +153,23 @@ class BpmPublicStep(BaseModel):
     extra branching.
     """
 
-    bpmn_element_id: str
-    element_type: str
-    name: str | None = None
+    bpmn_element_id: Annotated[str, documented_length(BPMN_ELEMENT_ID_MAX_CHARS)]
+    element_type: Annotated[str, documented_length(50)]
+    name: Annotated[str, documented_length(500)] | None = None
     documentation: str | None = None
-    lane_name: str | None = None
+    lane_name: Annotated[str, documented_length(200)] | None = None
     is_automated: bool = False
     sequence_order: int = 0
     # Event sub-type and the Message / Signal / Error name it refers to —
     # parser-derived, so a portal shows a message start event as one.
-    event_definition_type: str | None = None
-    definition_name: str | None = None
-    application_name: str | None = None
-    data_object_name: str | None = None
+    event_definition_type: Annotated[str, documented_length(50)] | None = None
+    definition_name: Annotated[str, documented_length(500)] | None = None
+    application_name: Annotated[str, documented_length(500)] | None = None
+    data_object_name: Annotated[str, documented_length(500)] | None = None
     # The process a call activity invokes — a name only, like the others; the
     # portal links nowhere by design.
-    called_process_name: str | None = None
-    it_component_name: str | None = None
+    called_process_name: Annotated[str, documented_length(500)] | None = None
+    it_component_name: Annotated[str, documented_length(500)] | None = None
     organizations: list[BpmPublicRef] = []
     # Organizations of the nearest linked pool or lane (``show_element_links``
     # only), each with that container's name.
@@ -184,7 +187,7 @@ class BpmPublicFlow(BaseModel):
     """
 
     revision: int | None = None
-    published_at: str | None = None
+    published_at: SerializedTimestamp | None = None
     bpmn_xml: str | None = None
     svg_thumbnail: str | None = None
     steps: list[BpmPublicStep] = []

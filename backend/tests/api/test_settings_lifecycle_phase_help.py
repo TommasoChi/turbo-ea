@@ -55,7 +55,7 @@ async def test_default_is_the_built_in_explanations(client, db, env):
         assert isinstance(phases[phase]["en"], str) and phases[phase]["en"].strip()
     assert phases == default_phase_help()
 
-    boot = await client.get("/api/v1/settings/bootstrap")
+    boot = await client.get("/api/v1/settings/bootstrap", headers=env["viewer_h"])
     assert boot.json()["lifecycle_phase_help"] == phases
 
 
@@ -66,7 +66,7 @@ async def test_saving_an_empty_map_clears_the_defaults(client, db, env):
 
     got = await client.get(URL, headers=env["viewer_h"])
     assert got.json() == {"phases": {}}
-    boot = await client.get("/api/v1/settings/bootstrap")
+    boot = await client.get("/api/v1/settings/bootstrap", headers=env["viewer_h"])
     assert boot.json()["lifecycle_phase_help"] == {}
 
 
@@ -94,7 +94,7 @@ async def test_admin_patch_round_trips_and_bootstrap_carries_it(client, db, env)
 
     got = await client.get(URL, headers=env["viewer_h"])
     assert got.json() == {"phases": expected}
-    boot = await client.get("/api/v1/settings/bootstrap")
+    boot = await client.get("/api/v1/settings/bootstrap", headers=env["viewer_h"])
     assert boot.json()["lifecycle_phase_help"] == expected
 
 

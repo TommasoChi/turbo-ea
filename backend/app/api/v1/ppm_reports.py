@@ -15,6 +15,8 @@ users or permissions.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,10 +27,11 @@ from app.models.card_type import CardType
 from app.models.user import User
 from app.schemas.cost_report import CostScopeResponse
 from app.schemas.ppm import PpmBuildCostOut, PpmGanttItem, PpmGroupOption
+from app.schemas.string_limits import documented_length
 from app.services import ppm_portfolio_service as portfolio
 from app.services.card_read_scope import CardReadScope
 from app.services.card_scope import MAX_PAGE, scope_page
-from app.services.cost_filters import filter_conditions, parse_card_filters
+from app.services.cost_filters import MAX_FILTER_CHARS, filter_conditions, parse_card_filters
 from app.services.cost_redaction import redact_portfolio_costs
 from app.services.fiscal_year import (
     MAX_FISCAL_YEAR,
@@ -163,7 +166,7 @@ async def build_cost(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
-    card_filters: str | None = Query(None),
+    card_filters: Annotated[str, documented_length(MAX_FILTER_CHARS)] | None = Query(None),
     page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(2000, ge=1, le=10000),
 ):

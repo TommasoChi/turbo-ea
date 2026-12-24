@@ -1,7 +1,114 @@
 extends:
   - "@stoplight/spectral-owasp-ruleset"
+functionsDir: ./scripts/spectral
+functions:
+  - noNumericIds
+  - stringLimit
 rules:
+  # OWASP 2.0.1 checks only the outer type. FastAPI emits nullable parameters
+  # as anyOf without an outer type, so even optional UUIDs fail that check.
+  # Keep the same parameter selector, rule ID and severity. Check numeric
+  # alternatives and array items instead of exempting individual operations.
+  # Regression test: node --test scripts/spectral/noNumericIds.test.cjs
+  "owasp:api1:2023-no-numeric-ids":
+    description: Use opaque string identifiers for API parameters.
+    severity: error
+    given: '$.paths..parameters[*][?(@property === "name" && (@ === "id" || @.match(/(_id|Id|-id)$/)))]^.schema'
+    then:
+      function: noNumericIds
+  # OWASP 2.0.1 models file parts as text. Keep its selector and checks,
+  # also accepting an explicit byte cap on binary data, never on text.
+  # backend/tests/services/test_openapi_request_limits.py ties each cap to
+  # its upload handler. Regression test: scripts/spectral/stringLimit.test.cjs
+  "owasp:api4:2023-string-limit":
+    message: Schema of type string must specify maxLength, enum, or const.
+    severity: error
+    given:
+      - '$..[?(@ && @.type=="string")]'
+      - '$..[?(@ && @.type && @.type.constructor.name === "Array" && @.type.includes("string"))]'
+    then:
+      function: stringLimit
   # Admin and regular operations share Bearer and cookie authentication.
   # Spectral compares those schemes but cannot see server-side role permissions.
   # backend/tests/services/test_admin_rbac_guard.py checks the permission for each admin operation.
   "owasp:api5:2023-admin-security-unique": off
+
+# Lint docs/api/openapi.json in place so file-specific overrides match.
+# Each JSON Pointer selects a single property or operation in the generated spec.
+# ~1 encodes / and %7Bslug%7D encodes {slug}.
+overrides:
+  - files:
+      # Explicit contract exceptions only. Do not publish password policy or
+      # link-token sizes. These omissions do not establish a runtime size cap.
+      - "docs/api/openapi.json#/components/schemas/LoginRequest/properties/password"
+      - "docs/api/openapi.json#/components/schemas/RegisterRequest/properties/password"
+      - "docs/api/openapi.json#/components/schemas/SetPasswordRequest/properties/password"
+      - "docs/api/openapi.json#/components/schemas/ResetPasswordRequest/properties/password"
+      - "docs/api/openapi.json#/components/schemas/PasswordLinkRequest/properties/token"
+      - "docs/api/openapi.json#/components/schemas/SetPasswordRequest/properties/token"
+      - "docs/api/openapi.json#/components/schemas/ResetPasswordRequest/properties/token"
+      # SSO authorization codes and callback URIs depend on the identity
+      # provider and deployment. Keep their size policy out of this contract.
+      - "docs/api/openapi.json#/components/schemas/SsoCallbackRequest/properties/code"
+      - "docs/api/openapi.json#/components/schemas/DiagramSsoCallbackRequest/properties/code"
+      - "docs/api/openapi.json#/components/schemas/PortalSsoCallbackRequest/properties/code"
+      - "docs/api/openapi.json#/components/schemas/SsoCallbackRequest/properties/redirect_uri"
+      - "docs/api/openapi.json#/components/schemas/DiagramSsoCallbackRequest/properties/redirect_uri"
+      - "docs/api/openapi.json#/components/schemas/PortalSsoCallbackRequest/properties/redirect_uri"
+    rules:
+      "owasp:api4:2023-string-limit": off
+  - files:
+      # Keep pre-login POST operations aligned with PUBLIC in
+      # backend/tests/services/test_route_auth_guard.py.
+      # Login exchanges credentials for a session. Registration creates an account when allowed.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1login/post"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1register/post"
+      # The trusted proxy provides the identity when proxy authentication is enabled.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1proxy~1session/post"
+      # SSO callbacks exchange the identity provider's code for an app or publication session.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1sso~1callback/post"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1diagrams~1public~1%7Bslug%7D~1sso~1callback/post"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1web-portals~1public~1%7Bslug%7D~1sso~1callback/post"
+      # Someone who cannot sign in must be able to request a reset email.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1forgot-password/post"
+      # An invitee validates the emailed token and uses it to set a first password.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1validate-setup-token/post"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1set-password/post"
+      # Password recovery validates and redeems the emailed reset token before sign-in.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1validate-reset-token/post"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1reset-password/post"
+    rules:
+      "owasp:api2:2023-write-restricted": off
+  - files:
+      # Docker, Kubernetes, load balancers and CI probe availability without a session.
+      # Only status and version are returned. The frontend uses the version to detect updates.
+      - "docs/api/openapi.json#/paths/~1api~1health/get"
+      # Before a session exists, the login page needs the provider and authorization
+      # endpoint to start SSO and the flags that determine which sign-in options to show.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1auth~1sso~1config/get"
+      # The picker renders a single bundled CC0 icon as a PNG. This route serves no uploaded
+      # card logos or instance data. Listing and resolving icons still require inventory access.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1card-logos~1brand-icons~1%7Bslug%7D.png/get"
+      # The embed page needs the access mode and SSO sign-in settings before authentication.
+      # For SSO diagrams only the session-checked content endpoint returns the name.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1diagrams~1public~1%7Bslug%7D~1gate/get"
+      # The portal viewer needs the access mode and SSO sign-in settings before authentication.
+      # For SSO portals only the session-checked content endpoint returns the name.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1web-portals~1public~1%7Bslug%7D~1gate/get"
+      # The login page and browser tab display the application title before sign-in.
+      # This read returns only app_title, falling back to the default brand name.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1settings~1app-title/get"
+      # Public portals use the configured date format for card updates without an application session.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1settings~1date-format/get"
+      # The browser loads the site icon from the initial HTML before sign-in.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1settings~1favicon/get"
+      # The sign-in page needs its text, help link and password recovery availability. No mail credentials are returned.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1settings~1login-branding/get"
+      # The sign-in page and public portals display the application logo before authentication.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1settings~1logo/get"
+      # Public endpoint for pre-authentication MCP availability checks. Returns only the MCP and SSO
+      # configuration flags. Retained for compatibility with existing and external clients.
+      # No credentials or sensitive configuration are exposed.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1settings~1mcp~1status/get"
+    rules:
+      "owasp:api2:2023-read-restricted": off

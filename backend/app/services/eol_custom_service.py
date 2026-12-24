@@ -23,7 +23,6 @@ owns the transaction.
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
@@ -45,6 +44,7 @@ from app.schemas.eol_custom import (
     EolCustomProductUpdate,
     product_key_from_title,
 )
+from app.schemas.uuid_path import parse_path_uuid
 from app.services import audit_log
 from app.services.card_flags import EOL_CYCLE_KEY, EOL_PRODUCT_KEY
 from app.services.card_read_scope import CardReadScope
@@ -422,7 +422,7 @@ async def create_cycle(
 
 async def _get_cycle(db: AsyncSession, key: str, cycle_id: str) -> EolCustomCycle:
     try:
-        cycle = await db.get(EolCustomCycle, uuid.UUID(cycle_id))
+        cycle = await db.get(EolCustomCycle, parse_path_uuid(cycle_id))
     except ValueError:
         cycle = None
     if cycle is None or cycle.product_key != key:

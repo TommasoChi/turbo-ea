@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import hashlib
-import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.core.narrow import not_none
 from app.database import get_db
 from app.models.app_settings import AppSettings
@@ -16,6 +16,8 @@ from app.models.card import Card
 from app.models.card_logo import CardLogo
 from app.models.card_type import CardType
 from app.models.user import User
+from app.schemas.uuid_path import UUIDPath
+from app.services import card_logo_access
 from app.services.brand_icons import icon_count, resolve_brand_icon, search_brand_icons
 from app.services.card_read_scope import require_inventory_browse
 from app.services.event_bus import event_bus
@@ -23,6 +25,7 @@ from app.services.permission_service import PermissionService
 
 router = APIRouter(tags=["card-logos"])
 
+_BRAND_REF_CHARS = len("simpleicons:") + 64
 MAX_CARD_LOGO_SIZE = 1 * 1024 * 1024  # 1 MB — a logo, not an attachment
 
 # Deliberately excludes SVG. There is no SVG sanitiser anywhere in this
@@ -56,54 +59,15 @@ def sniff_image_mime(head: bytes) -> str | None:
     return None
 
 
-def _parse_uuid(value: str) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(value)
-    except (ValueError, AttributeError):
-        return None
-
-
-@router.get("/cards/{card_id}/logo")
-async def get_card_logo(card_id: str, db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns a card's logo image bytes, or 404.
-
-    Unauthenticated on purpose. An ``<img>`` tag cannot carry the bearer token
-    (it lives in sessionStorage), and published web portals are viewed with no
-    account at all, so a gated route would mean either blob-fetching through
-    the API client on every surface or a second portal-scoped copy of this
-    endpoint. What is returned is the artefact and nothing else — no card name,
-    type, or any other field — keyed by an unguessable UUID, the same posture
-    ``GET /diagrams/public/{slug}`` and ``/ext-assets`` take.
-
-    A missing card, a card with no logo, and a malformed id all answer 404
-    identically, so this cannot be used to probe which card ids exist. The
-    per-type ``allow_card_logo`` switch deliberately does not gate this: it
-    governs upload and display, and enforcing it here would 404 images that
-    are still on screen in a portal the moment an admin flips it off.
-    """
-    card_uuid = _parse_uuid(card_id)
-    if card_uuid is None:
-        raise HTTPException(404, "Not found")
-
-    # `data` is deferred on the model; select the columns directly so this stays
-    # the only read that transfers the bytes.
-    row = (
-        await db.execute(
-            select(CardLogo.data, CardLogo.mime_type).where(CardLogo.card_id == card_uuid)
-        )
-    ).one_or_none()
-
-    if not row or not row.data:
-        raise HTTPException(404, "Not found")
-
-    return Response(
-        content=row.data,
-        media_type=row.mime_type or "image/png",
-        headers={
-            "Cache-Control": "public, max-age=300",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+@router.get("/cards/{card_id}/logo", response_class=Response)
+async def get_card_logo(
+    card_id: UUIDPath,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    """Serve the logo of a card visible in the signed-in app or its reports."""
+    card_uuid = path_uuid_or_404(card_id)
+    return await card_logo_access.user_logo(db, user, card_uuid)
 
 
 @router.get("/card-logos/brand-icons")
@@ -159,7 +123,9 @@ async def resolve_brand_icons(
 
 
 @router.get("/card-logos/brand-icons/{slug}.png")
-async def get_brand_icon(slug: str):
+async def get_brand_icon(
+    slug: Annotated[str, Path(json_schema_extra={"maxLength": _BRAND_REF_CHARS})],
+):
     """Public endpoint — one brand icon's PNG, for the picker to render.
 
     Unauthenticated, on the same reasoning as ``GET /settings/logo`` beside it:
@@ -174,7 +140,8 @@ async def get_brand_icon(slug: str):
     Takes no database session on purpose — the pack is read from disk, so this
     route never needs a connection out of the pool.
     """
-    resolved = resolve_brand_icon(slug)
+    slug = slug.strip().lower()
+    resolved = resolve_brand_icon(slug) if len(slug) <= _BRAND_REF_CHARS else None
     if resolved is None:
         raise HTTPException(404, "Not found")
     data, mime, _entry = resolved
@@ -193,9 +160,7 @@ async def get_brand_icon(slug: str):
 
 async def _load_card_for_write(db: AsyncSession, card_id: str, user: User) -> Card:
     """Resolve the card and authorise a logo write on it."""
-    card_uuid = _parse_uuid(card_id)
-    if card_uuid is None:
-        raise HTTPException(404, "Card not found")
+    card_uuid = path_uuid_or_404(card_id, detail="Card not found")
 
     card = (await db.execute(select(Card).where(Card.id == card_uuid))).scalar_one_or_none()
     if not card:
@@ -213,7 +178,7 @@ async def _load_card_for_write(db: AsyncSession, card_id: str, user: User) -> Ca
 
 @router.post("/cards/{card_id}/logo")
 async def upload_card_logo(
-    card_id: str,
+    card_id: UUIDPath,
     file: UploadFile | None = File(None),
     icon_slug: str | None = Form(None),
     db: AsyncSession = Depends(get_db),
@@ -343,7 +308,7 @@ async def upload_card_logo(
 
 @router.delete("/cards/{card_id}/logo", status_code=204)
 async def delete_card_logo(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

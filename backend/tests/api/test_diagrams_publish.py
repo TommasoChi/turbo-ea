@@ -18,6 +18,7 @@ import base64
 import json
 import uuid
 import zlib
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select
@@ -351,6 +352,15 @@ class TestPublicAccess:
         assert resp.status_code == 200, resp.text
         return resp.json()["public_slug"]
 
+    async def test_public_gate_includes_name(self, client, publish_env):
+        admin = publish_env["admin"]
+        did = await _make_diagram(client, admin)
+        slug = await self._publish(client, admin, did)
+
+        gate = await client.get(f"/api/v1/diagrams/public/{slug}/gate")
+        assert gate.status_code == 200
+        assert gate.json() == {"access_mode": "public", "name": "Landscape"}
+
     async def test_public_diagram_readable_without_a_session(self, client, db, publish_env):
         admin = publish_env["admin"]
         did = await _make_diagram(client, admin)
@@ -535,15 +545,21 @@ class TestSsoGate:
         # Machine-readable so the embed page can show the sign-in gate.
         assert resp.json()["detail"] == "portal_locked"
 
-    async def test_gate_reveals_only_the_mode_and_name(self, client, db, publish_env):
+    @pytest.mark.parametrize("config", [None, {"provider": "oidc", "client_id": "embed"}])
+    async def test_sso_gate_omits_name(self, client, publish_env, monkeypatch, config):
         admin = publish_env["admin"]
         did = await _make_diagram(client, admin)
         slug = (await self._publish_sso(client, admin, did))["public_slug"]
+        monkeypatch.setattr(
+            "app.api.v1.diagrams.build_sso_gate_config", AsyncMock(return_value=config)
+        )
 
-        body = (await client.get(f"/api/v1/diagrams/public/{slug}/gate")).json()
-        assert body["access_mode"] == "sso"
-        assert body["name"] == "Landscape"
-        assert "xml" not in body
+        gate = await client.get(f"/api/v1/diagrams/public/{slug}/gate")
+        assert gate.status_code == 200
+        expected = {"access_mode": "sso"}
+        if config is not None:
+            expected["sso"] = config
+        assert gate.json() == expected
 
     async def test_a_valid_cookie_unlocks_it(self, client, db, publish_env):
         admin = publish_env["admin"]
@@ -553,8 +569,12 @@ class TestSsoGate:
         token = create_portal_token(uuid.UUID(did), slug, "someone@corp.com", resource="diagram")
         client.cookies.set(PUBLIC_ACCESS_COOKIE, token)
         try:
+            gate = await client.get(f"/api/v1/diagrams/public/{slug}/gate")
+            assert gate.status_code == 200
+            assert "name" not in gate.json()
             resp = await client.get(f"/api/v1/diagrams/public/{slug}")
             assert resp.status_code == 200
+            assert resp.json()["name"] == "Landscape"
         finally:
             client.cookies.clear()
 

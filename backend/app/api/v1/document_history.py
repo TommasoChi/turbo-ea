@@ -24,6 +24,7 @@ from app.database import get_db
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.soaw import SoAW
 from app.models.user import User
+from app.schemas.uuid_path import UUIDPath
 from app.services import document_collab as collab
 from app.services import document_discussion_service as discussion
 from app.services import document_history_service as history
@@ -75,7 +76,7 @@ async def _version(db: AsyncSession, doc_kind: str, doc_id: str, entry_id: str, 
 
 @router.get("/adr/{adr_id}/history")
 async def list_adr_history(
-    adr_id: str,
+    adr_id: UUIDPath,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
@@ -88,8 +89,8 @@ async def list_adr_history(
 
 @router.get("/adr/{adr_id}/history/{entry_id}")
 async def get_adr_version(
-    adr_id: str,
-    entry_id: str,
+    adr_id: UUIDPath,
+    entry_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -99,8 +100,8 @@ async def get_adr_version(
 
 @router.post("/adr/{adr_id}/history/{entry_id}/restore")
 async def restore_adr_version(
-    adr_id: str,
-    entry_id: str,
+    adr_id: UUIDPath,
+    entry_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -116,7 +117,7 @@ async def restore_adr_version(
 
 @router.get("/soaw/{soaw_id}/history")
 async def list_soaw_history(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
@@ -129,8 +130,8 @@ async def list_soaw_history(
 
 @router.get("/soaw/{soaw_id}/history/{entry_id}")
 async def get_soaw_version(
-    soaw_id: str,
-    entry_id: str,
+    soaw_id: UUIDPath,
+    entry_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -140,8 +141,8 @@ async def get_soaw_version(
 
 @router.post("/soaw/{soaw_id}/history/{entry_id}/restore")
 async def restore_soaw_version(
-    soaw_id: str,
-    entry_id: str,
+    soaw_id: UUIDPath,
+    entry_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

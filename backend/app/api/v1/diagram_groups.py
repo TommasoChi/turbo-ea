@@ -1,31 +1,34 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.diagram import Diagram
 from app.models.diagram_group import DiagramGroup, diagram_group_members
 from app.models.user import User
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDPath
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/diagram-groups", tags=["diagrams"])
 
 
 class GroupCreate(BaseModel):
-    name: str
-    color: str | None = None
+    name: Annotated[str, documented_length(200)]
+    color: Annotated[str, documented_length(20)] | None = None
     sort_order: int | None = None
 
 
 class GroupUpdate(BaseModel):
-    name: str | None = None
-    color: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
+    color: Annotated[str, documented_length(20)] | None = None
     sort_order: int | None = None
 
 
@@ -113,13 +116,15 @@ async def create_group(
 
 @router.patch("/{group_id}")
 async def update_group(
-    group_id: str,
+    group_id: UUIDPath,
     body: GroupUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "diagrams.manage")
-    result = await db.execute(select(DiagramGroup).where(DiagramGroup.id == uuid.UUID(group_id)))
+    result = await db.execute(
+        select(DiagramGroup).where(DiagramGroup.id == path_uuid_or_404(group_id))
+    )
     s = result.scalar_one_or_none()
     if not s:
         raise HTTPException(404, "Group not found")
@@ -140,12 +145,14 @@ async def update_group(
 
 @router.delete("/{group_id}", status_code=204)
 async def delete_group(
-    group_id: str,
+    group_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "diagrams.manage")
-    result = await db.execute(select(DiagramGroup).where(DiagramGroup.id == uuid.UUID(group_id)))
+    result = await db.execute(
+        select(DiagramGroup).where(DiagramGroup.id == path_uuid_or_404(group_id))
+    )
     s = result.scalar_one_or_none()
     if not s:
         raise HTTPException(404, "Group not found")

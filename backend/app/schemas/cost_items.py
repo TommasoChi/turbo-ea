@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from typing import Annotated
 
 from pydantic import BaseModel, Field
+
+from app.schemas.string_limits import SerializedUUID, documented_length
 
 KEY_PATTERN = r"^[A-Za-z][A-Za-z0-9_]{0,63}$"
 INT32_MAX = 2147483647  # a ``sort_order`` column's max; ``max + 1`` must not overflow it
@@ -23,9 +26,9 @@ class CostItemTypeUpdate(BaseModel):
 
 
 class CostItemTypeOut(BaseModel):
-    id: str
-    key: str
-    label: str
+    id: SerializedUUID
+    key: Annotated[str, documented_length(64)]
+    label: Annotated[str, documented_length(100)]
     sort_order: int
     archived: bool
     translations: dict[str, str] = {}
@@ -37,12 +40,12 @@ class CostLineOut(BaseModel):
     renewal_date: date | None = None
     archived: bool = False
     provider_id: str | None = None
-    provider_name: str | None = None
+    provider_name: Annotated[str, documented_length(500)] | None = None
 
 
 class ProviderCandidateOut(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
 
 
 class YearCostsOut(BaseModel):

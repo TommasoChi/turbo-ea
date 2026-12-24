@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -11,7 +12,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.api.v1.card_costs import COST_ERROR_STATUS, costs_payload
 from app.api.v1.card_licenses import LICENSE_ERROR_STATUS, licenses_payload
 from app.core.rate_limit import limiter
@@ -24,7 +25,9 @@ from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
 from app.schemas.cost_items import CardCostsOut
 from app.schemas.licenses import CardLicensesOut
+from app.schemas.string_limits import documented_length
 from app.schemas.survey_yearly_items import CostOpsBody, LicenseOpsBody
+from app.schemas.uuid_path import UUIDPath, UUIDString
 from app.services import (
     audit_labels,
     audit_log,
@@ -50,20 +53,20 @@ router = APIRouter(prefix="/surveys", tags=["surveys"])
 
 
 class SurveyCreate(BaseModel):
-    name: str
+    name: Annotated[str, documented_length(500)]
     description: str = ""
     message: str = ""
-    target_type_key: str
+    target_type_key: Annotated[str, documented_length(100)]
     target_filters: dict | None = None
     target_roles: list[str] | None = None
     fields: list[dict] | None = None
 
 
 class SurveyUpdate(BaseModel):
-    name: str | None = None
+    name: Annotated[str, documented_length(500)] | None = None
     description: str | None = None
     message: str | None = None
-    target_type_key: str | None = None
+    target_type_key: Annotated[str, documented_length(100)] | None = None
     target_filters: dict | None = None
     target_roles: list[str] | None = None
     fields: list[dict] | None = None
@@ -74,7 +77,7 @@ class SubmitResponse(BaseModel):
 
 
 class ApplyBody(BaseModel):
-    response_ids: list[str]
+    response_ids: list[UUIDString]
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -346,7 +349,7 @@ async def my_surveys(
 
 @router.get("/{survey_id}")
 async def get_survey(
-    survey_id: str,
+    survey_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -355,7 +358,7 @@ async def get_survey(
 
     result = await db.execute(
         select(Survey)
-        .where(Survey.id == uuid.UUID(survey_id))
+        .where(Survey.id == path_uuid_or_404(survey_id))
         .options(selectinload(Survey.creator))
     )
     survey = result.scalar_one_or_none()
@@ -368,7 +371,7 @@ async def get_survey(
 
 @router.patch("/{survey_id}")
 async def update_survey(
-    survey_id: str,
+    survey_id: UUIDPath,
     body: SurveyUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -378,7 +381,7 @@ async def update_survey(
 
     result = await db.execute(
         select(Survey)
-        .where(Survey.id == uuid.UUID(survey_id))
+        .where(Survey.id == path_uuid_or_404(survey_id))
         .options(selectinload(Survey.creator))
     )
     survey = result.scalar_one_or_none()
@@ -417,13 +420,13 @@ async def update_survey(
 
 @router.get("/{survey_id}/delete-impact")
 async def survey_delete_impact(
-    survey_id: str,
+    survey_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """What deleting a survey takes with it, for the confirmation dialog."""
     await PermissionService.require_permission(db, user, "surveys.manage")
-    survey = await db.get(Survey, uuid.UUID(survey_id))
+    survey = await db.get(Survey, path_uuid_or_404(survey_id))
     if not survey:
         raise HTTPException(404, "Survey not found")
     return {"status": survey.status, **await survey_service.delete_impact(db, survey.id)}
@@ -431,7 +434,7 @@ async def survey_delete_impact(
 
 @router.delete("/{survey_id}", status_code=204)
 async def delete_survey(
-    survey_id: str,
+    survey_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -444,7 +447,7 @@ async def delete_survey(
     """
     await PermissionService.require_permission(db, user, "surveys.manage")
 
-    result = await db.execute(select(Survey).where(Survey.id == uuid.UUID(survey_id)))
+    result = await db.execute(select(Survey).where(Survey.id == path_uuid_or_404(survey_id)))
     survey = result.scalar_one_or_none()
     if not survey:
         raise HTTPException(404, "Survey not found")
@@ -470,14 +473,14 @@ async def delete_survey(
 
 @router.post("/{survey_id}/preview")
 async def preview_survey(
-    survey_id: str,
+    survey_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Preview resolved targets before sending (admin only)."""
     await PermissionService.require_permission(db, user, "surveys.manage")
 
-    result = await db.execute(select(Survey).where(Survey.id == uuid.UUID(survey_id)))
+    result = await db.execute(select(Survey).where(Survey.id == path_uuid_or_404(survey_id)))
     survey = result.scalar_one_or_none()
     if not survey:
         raise HTTPException(404, "Survey not found")
@@ -515,7 +518,7 @@ async def _audit_role_labels(
 
 @router.post("/{survey_id}/send")
 async def send_survey(
-    survey_id: str,
+    survey_id: UUIDPath,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -523,7 +526,7 @@ async def send_survey(
     """Activate survey: resolve targets, create responses, notify."""
     await PermissionService.require_permission(db, user, "surveys.manage")
 
-    result = await db.execute(select(Survey).where(Survey.id == uuid.UUID(survey_id)))
+    result = await db.execute(select(Survey).where(Survey.id == path_uuid_or_404(survey_id)))
     survey = result.scalar_one_or_none()
     if not survey:
         raise HTTPException(404, "Survey not found")
@@ -586,7 +589,7 @@ async def send_survey(
 
 @router.post("/{survey_id}/close")
 async def close_survey(
-    survey_id: str,
+    survey_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -595,7 +598,7 @@ async def close_survey(
 
     result = await db.execute(
         select(Survey)
-        .where(Survey.id == uuid.UUID(survey_id))
+        .where(Survey.id == path_uuid_or_404(survey_id))
         .options(selectinload(Survey.creator))
     )
     survey = result.scalar_one_or_none()
@@ -626,7 +629,7 @@ async def close_survey(
 
 @router.get("/{survey_id}/responses")
 async def list_responses(
-    survey_id: str,
+    survey_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     status: str | None = None,
@@ -636,7 +639,7 @@ async def list_responses(
 
     q = (
         select(SurveyResponse)
-        .where(SurveyResponse.survey_id == uuid.UUID(survey_id))
+        .where(SurveyResponse.survey_id == path_uuid_or_404(survey_id))
         .options(
             selectinload(SurveyResponse.card),
             selectinload(SurveyResponse.user),
@@ -649,7 +652,7 @@ async def list_responses(
 
     result = await db.execute(q)
     survey = (
-        await db.execute(select(Survey).where(Survey.id == uuid.UUID(survey_id)))
+        await db.execute(select(Survey).where(Survey.id == path_uuid_or_404(survey_id)))
     ).scalar_one_or_none()
     type_schema = None
     if survey:
@@ -712,7 +715,7 @@ def _apply_error_text(exc: BaseException) -> str:
 
 @router.post("/{survey_id}/apply")
 async def apply_responses(
-    survey_id: str,
+    survey_id: UUIDPath,
     body: ApplyBody,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
@@ -721,7 +724,7 @@ async def apply_responses(
     """Apply selected survey responses to cards (admin only)."""
     await PermissionService.require_permission(db, user, "surveys.manage")
 
-    result = await db.execute(select(Survey).where(Survey.id == uuid.UUID(survey_id)))
+    result = await db.execute(select(Survey).where(Survey.id == path_uuid_or_404(survey_id)))
     survey = result.scalar_one_or_none()
     if not survey:
         raise HTTPException(404, "Survey not found")
@@ -895,8 +898,8 @@ async def apply_responses(
 
 @router.get("/{survey_id}/respond/{card_id}")
 async def get_response_form(
-    survey_id: str,
-    card_id: str,
+    survey_id: UUIDPath,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -904,8 +907,8 @@ async def get_response_form(
     await PermissionService.require_permission(db, user, "surveys.respond")
     resp_result = await db.execute(
         select(SurveyResponse).where(
-            SurveyResponse.survey_id == uuid.UUID(survey_id),
-            SurveyResponse.card_id == uuid.UUID(card_id),
+            SurveyResponse.survey_id == path_uuid_or_404(survey_id),
+            SurveyResponse.card_id == path_uuid_or_404(card_id),
             SurveyResponse.user_id == user.id,
         )
     )
@@ -914,7 +917,7 @@ async def get_response_form(
         raise HTTPException(404, "Survey response not found for this user")
 
     # Load survey
-    survey_result = await db.execute(select(Survey).where(Survey.id == uuid.UUID(survey_id)))
+    survey_result = await db.execute(select(Survey).where(Survey.id == path_uuid_or_404(survey_id)))
     survey = survey_result.scalar_one_or_none()
     if not survey:
         raise HTTPException(404, "Survey not found")
@@ -923,7 +926,7 @@ async def get_response_form(
         raise HTTPException(400, "This survey is no longer active")
 
     # Load card
-    card_result = await db.execute(select(Card).where(Card.id == uuid.UUID(card_id)))
+    card_result = await db.execute(select(Card).where(Card.id == path_uuid_or_404(card_id)))
     card = card_result.scalar_one_or_none()
     if not card:
         raise HTTPException(404, "Card not found")
@@ -1095,8 +1098,8 @@ async def _proposal_to_store(
 @limiter.limit("60/minute")
 async def submit_response(
     request: Request,
-    survey_id: str,
-    card_id: str,
+    survey_id: UUIDPath,
+    card_id: UUIDPath,
     body: SubmitResponse,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1105,8 +1108,8 @@ async def submit_response(
     await PermissionService.require_permission(db, user, "surveys.respond")
     resp_result = await db.execute(
         select(SurveyResponse).where(
-            SurveyResponse.survey_id == uuid.UUID(survey_id),
-            SurveyResponse.card_id == uuid.UUID(card_id),
+            SurveyResponse.survey_id == path_uuid_or_404(survey_id),
+            SurveyResponse.card_id == path_uuid_or_404(card_id),
             SurveyResponse.user_id == user.id,
         )
     )
@@ -1115,13 +1118,13 @@ async def submit_response(
         raise HTTPException(404, "Survey response not found for this user")
 
     # Check survey is active
-    survey_result = await db.execute(select(Survey).where(Survey.id == uuid.UUID(survey_id)))
+    survey_result = await db.execute(select(Survey).where(Survey.id == path_uuid_or_404(survey_id)))
     survey = survey_result.scalar_one_or_none()
     if not survey or survey.status != "active":
         raise HTTPException(400, "This survey is no longer active")
 
     # Load card for current values
-    card_result = await db.execute(select(Card).where(Card.id == uuid.UUID(card_id)))
+    card_result = await db.execute(select(Card).where(Card.id == path_uuid_or_404(card_id)))
     card = card_result.scalar_one_or_none()
     if not card:
         raise HTTPException(404, "Card not found")
@@ -1174,7 +1177,7 @@ async def _card_to_preview(
     """The respondent's card for a draft preview: they answer this survey, it asks for
     ``field_key``, is active, and the card is readable. Viewing rights are the caller's job."""
     await PermissionService.require_permission(db, user, "surveys.respond")
-    survey_uuid, card_uuid = parse_uuid(survey_id), parse_uuid(card_id)
+    survey_uuid, card_uuid = path_uuid_or_404(survey_id), path_uuid_or_404(card_id)
     resp = (
         await db.execute(
             select(SurveyResponse.id).where(
@@ -1199,8 +1202,8 @@ async def _card_to_preview(
 @limiter.limit("60/minute")
 async def preview_cost_proposal(
     request: Request,
-    survey_id: str,
-    card_id: str,
+    survey_id: UUIDPath,
+    card_id: UUIDPath,
     body: CostOpsBody,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1222,8 +1225,8 @@ async def preview_cost_proposal(
 @limiter.limit("60/minute")
 async def preview_license_proposal(
     request: Request,
-    survey_id: str,
-    card_id: str,
+    survey_id: UUIDPath,
+    card_id: UUIDPath,
     body: LicenseOpsBody,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

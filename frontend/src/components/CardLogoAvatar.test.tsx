@@ -84,6 +84,27 @@ describe("CardLogoAvatar", () => {
     expect(document.querySelector("img")).not.toBeNull();
   });
 
+  it("encodes the portal slug and retries a failed image for a different portal", () => {
+    const props = { ...BASE, logoUpdatedAt: "2026-08-28T10:00:00Z" };
+    const { rerender } = render(<CardLogoAvatar {...props} portalSlug="alpha/beta" />);
+    const logo = document.querySelector("img")!;
+    expect(logo).toHaveAttribute(
+      "src",
+      `/api/v1/web-portals/public/alpha%2Fbeta/cards/${BASE.cardId}/logo?v=2026-08-28T10%3A00%3A00Z`,
+    );
+    fireEvent.error(logo);
+    expect(document.querySelector("img")).toBeNull();
+
+    rerender(<CardLogoAvatar {...props} portalSlug="other" />);
+    expect(document.querySelector("img")).toHaveAttribute(
+      "src",
+      `/api/v1/web-portals/public/other/cards/${BASE.cardId}/logo?v=2026-08-28T10%3A00%3A00Z`,
+    );
+
+    rerender(<CardLogoAvatar {...props} portalSlug="alpha/beta" />);
+    expect(document.querySelector("img")).toHaveAttribute("src", logo.getAttribute("src"));
+  });
+
   it("busts the cache on the logo timestamp", () => {
     const first = cardLogoUrl(BASE.cardId, "2026-08-28T10:00:00Z");
     const second = cardLogoUrl(BASE.cardId, "2026-08-28T11:00:00Z");

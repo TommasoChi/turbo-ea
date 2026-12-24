@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.process_diagram import ProcessDiagram
@@ -17,7 +17,8 @@ from app.models.process_element import ProcessElement, ProcessElementOrganizatio
 from app.models.process_message_flow import ProcessMessageFlow
 from app.models.user import User
 from app.schemas.bpm import DiagramSave, ElementUpdate, MessageFlowUpdate
-from app.services.bpmn_parser import ARTEFACT_TYPES, is_lane_type, parse_bpmn, parse_bpmn_xml
+from app.schemas.uuid_path import UUIDPath
+from app.services.bpmn_parser import ARTEFACT_TYPES, ParsedBpmn, is_lane_type, parse_bpmn
 from app.services.card_read_scope import CardReadScope, is_card_readable
 from app.services.element_relation_sync import element_link_ids, sync_element_relations
 from app.services.event_bus import event_bus
@@ -26,6 +27,7 @@ from app.services.process_element_sync import (
     message_flow_to_dict,
     sync_process_elements,
     sync_process_message_flows,
+    validate_bpmn_element_ids,
     validate_process_link,
 )
 from app.services.process_lane_orgs import inherited_organizations
@@ -102,12 +104,12 @@ async def _get_process_or_404(db: AsyncSession, process_id: uuid.UUID, user: Use
 
 @router.get("/processes/{process_id}/diagram")
 async def get_diagram(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "bpm.view")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     result = await db.execute(
         select(ProcessDiagram)
@@ -131,14 +133,23 @@ async def get_diagram(
 
 @router.put("/processes/{process_id}/diagram")
 async def save_diagram(
-    process_id: str,
+    process_id: UUIDPath,
     body: DiagramSave,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, current_user, "bpm.edit")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     process = await _get_process_or_404(db, pid, current_user)
+
+    return await _save_diagram(db, process, current_user, body, parse_bpmn(body.bpmn_xml))
+
+
+async def _save_diagram(
+    db: AsyncSession, process: Card, current_user: User, body: DiagramSave, parsed: ParsedBpmn
+):
+    validate_bpmn_element_ids(parsed)
+    pid = process.id
 
     # Dry-run isolation — see the matching comment in `cards.py` bulk-create.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
@@ -162,8 +173,7 @@ async def save_diagram(
     )
     db.add(diagram)
 
-    # Parse XML and upsert the derived rows (EA links on surviving rows are kept)
-    parsed = parse_bpmn(body.bpmn_xml)
+    # Upsert the derived rows (EA links on surviving rows are kept).
     extracted = parsed.elements
     rows = await sync_process_elements(db, pid, parsed)
     await sync_process_message_flows(db, pid, parsed)
@@ -220,14 +230,14 @@ async def save_diagram(
 
 @router.delete("/processes/{process_id}/diagram")
 async def delete_diagram(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Delete all diagram versions and extracted elements for a process."""
     await PermissionService.require_permission(db, current_user, "bpm.edit")
 
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     process = await _get_process_or_404(db, pid, current_user)
 
     # Delete all extracted elements and message flows
@@ -255,12 +265,12 @@ async def delete_diagram(
 
 @router.get("/processes/{process_id}/diagram/versions")
 async def list_diagram_versions(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "bpm.view")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     result = await db.execute(
         select(ProcessDiagram)
@@ -280,12 +290,12 @@ async def list_diagram_versions(
 
 @router.get("/processes/{process_id}/diagram/export/bpmn")
 async def export_bpmn(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "bpm.view")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     result = await db.execute(
         select(ProcessDiagram)
@@ -307,12 +317,12 @@ async def export_bpmn(
 
 @router.get("/processes/{process_id}/diagram/export/svg")
 async def export_svg(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "bpm.view")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     result = await db.execute(
         select(ProcessDiagram)
@@ -334,24 +344,22 @@ async def export_svg(
 
 @router.post("/processes/{process_id}/diagram/import")
 async def import_bpmn(
-    process_id: str,
+    process_id: UUIDPath,
     file: UploadFile,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, current_user, "bpm.edit")
-    pid = uuid.UUID(process_id)
-    await _get_process_or_404(db, pid, current_user)
+    pid = path_uuid_or_404(process_id)
+    process = await _get_process_or_404(db, pid, current_user)
     content = await file.read()
     # Validate it's UTF-8 and parseable BPMN
     try:
         bpmn_xml = content.decode("utf-8")
-        parse_bpmn_xml(bpmn_xml)
+        parsed = parse_bpmn(bpmn_xml)
     except Exception as exc:
         raise HTTPException(400, "Invalid BPMN 2.0 XML file") from exc
-    # Save via the same logic as PUT
-    body = DiagramSave(bpmn_xml=bpmn_xml)
-    return await save_diagram(process_id, body, db, current_user)
+    return await _save_diagram(db, process, current_user, DiagramSave(bpmn_xml=bpmn_xml), parsed)
 
 
 # ── Element endpoints ────────────────────────────────────────────────────
@@ -359,12 +367,12 @@ async def import_bpmn(
 
 @router.get("/processes/{process_id}/elements")
 async def list_elements(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "bpm.view")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     result = await db.execute(
         select(ProcessElement)
@@ -473,7 +481,7 @@ async def list_elements(
 
 @router.get("/organizations/{organization_id}/processes")
 async def list_processes_by_organization(
-    organization_id: str,
+    organization_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -484,7 +492,7 @@ async def list_processes_by_organization(
     — added for turbo-ea-ext-organization's per-step impact aggregation.
     """
     await PermissionService.require_permission(db, user, "bpm.view")
-    org_id = uuid.UUID(organization_id)
+    org_id = path_uuid_or_404(organization_id)
 
     read_scope = await CardReadScope.load(db, user)
     org_result = await db.execute(
@@ -549,18 +557,18 @@ async def list_processes_by_organization(
 
 @router.put("/processes/{process_id}/elements/{element_id}")
 async def update_element(
-    process_id: str,
-    element_id: str,
+    process_id: UUIDPath,
+    element_id: UUIDPath,
     body: ElementUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, current_user, "bpm.edit")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, current_user)
     result = await db.execute(
         select(ProcessElement).where(
-            ProcessElement.id == uuid.UUID(element_id),
+            ProcessElement.id == path_uuid_or_404(element_id),
             ProcessElement.process_id == pid,
         )
     )
@@ -678,13 +686,13 @@ async def update_element(
 
 @router.get("/processes/{process_id}/message-flows")
 async def list_message_flows(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """The messages exchanged between the pools of the process's diagram."""
     await PermissionService.require_permission(db, user, "bpm.view")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     result = await db.execute(
         select(ProcessMessageFlow)
@@ -712,8 +720,8 @@ async def list_message_flows(
 
 @router.patch("/processes/{process_id}/message-flows/{flow_id}")
 async def update_message_flow(
-    process_id: str,
-    flow_id: str,
+    process_id: UUIDPath,
+    flow_id: UUIDPath,
     body: MessageFlowUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -724,13 +732,13 @@ async def update_message_flow(
     relation is derived from it.
     """
     await PermissionService.require_permission(db, current_user, "bpm.edit")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, current_user)
     result = await db.execute(
         select(ProcessMessageFlow)
         .options(selectinload(ProcessMessageFlow.interface))
         .where(
-            ProcessMessageFlow.id == uuid.UUID(flow_id),
+            ProcessMessageFlow.id == path_uuid_or_404(flow_id),
             ProcessMessageFlow.process_id == pid,
         )
     )

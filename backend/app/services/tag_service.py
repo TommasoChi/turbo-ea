@@ -35,6 +35,7 @@ from app.schemas.common import (
     CardTagBulkResult,
     CardTagOperation,
 )
+from app.schemas.uuid_path import parse_path_uuid
 from app.services.card_read_scope import CardReadScope
 from app.services.data_quality import rescore_cards
 from app.services.event_bus import event_bus
@@ -191,7 +192,7 @@ async def can_tag_card(db: AsyncSession, user: User, card_id: uuid.UUID) -> bool
 
 def _parse_uuid(raw: str) -> uuid.UUID | None:
     try:
-        return uuid.UUID(raw)
+        return parse_path_uuid(raw)
     except ValueError:
         return None
 

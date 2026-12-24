@@ -6,7 +6,11 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.string_limits import SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDString
 from app.services.ppm_external_ref import (
+    MAX_EXTERNAL_REF_LENGTH,
+    MAX_EXTERNAL_URL_LENGTH,
     check_reference_pair,
     normalise_external_ref,
     normalise_external_url,
@@ -38,14 +42,14 @@ class PpmStatusReportUpdate(BaseModel):
 
 
 class ReporterOut(BaseModel):
-    id: str
-    display_name: str
+    id: SerializedUUID
+    display_name: Annotated[str, documented_length(320)]
 
 
 class PpmStatusReportOut(BaseModel):
-    id: str
-    initiative_id: str
-    reporter_id: str | None = None
+    id: SerializedUUID
+    initiative_id: SerializedUUID
+    reporter_id: SerializedUUID | None = None
     reporter: ReporterOut | None = None
     report_date: date_type
     schedule_health: str
@@ -59,9 +63,9 @@ class PpmStatusReportOut(BaseModel):
 
 
 class PpmPortfolioReportOut(BaseModel):
-    id: str
-    initiative_id: str
-    reporter_id: str | None = None
+    id: SerializedUUID
+    initiative_id: SerializedUUID
+    reporter_id: SerializedUUID | None = None
     reporter: ReporterOut | None = None
     report_date: date_type
     schedule_health: str
@@ -75,7 +79,7 @@ class PpmPortfolioReportOut(BaseModel):
 
 
 class PmlInitiativeScheduleOut(BaseModel):
-    initiative_id: str
+    initiative_id: SerializedUUID
     start_date: date_type | None = None
     end_date: date_type | None = None
     actual_start_date: date_type | None = None
@@ -151,8 +155,8 @@ class PpmCostLineOut(BaseModel):
     field_values: dict[str, Any] = Field(default_factory=dict)
     calculated_values: dict[str, Any] = Field(default_factory=dict)
     budget_line_id: uuid.UUID | None = None
-    id: str
-    initiative_id: str
+    id: SerializedUUID
+    initiative_id: SerializedUUID
     description: str
     category: str
     # Amounts are omitted (not zeroed) for a reader without cost access.
@@ -220,8 +224,8 @@ class PpmBudgetLineOut(BaseModel):
     reference_display: dict[str, Any] = Field(default_factory=dict)
     field_values: dict[str, Any] = Field(default_factory=dict)
     calculated_values: dict[str, Any] = Field(default_factory=dict)
-    id: str
-    initiative_id: str
+    id: SerializedUUID
+    initiative_id: SerializedUUID
     fiscal_year: int
     category: str
     description: str | None = None
@@ -288,8 +292,8 @@ class PpmFinancialCostOut(BaseModel):
     reference_display: dict[str, Any] = Field(default_factory=dict)
     field_values: dict[str, Any] = Field(default_factory=dict)
     calculated_values: dict[str, Any] = Field(default_factory=dict)
-    id: str
-    budget_line_id: str | None
+    id: SerializedUUID
+    budget_line_id: SerializedUUID | None
     description: str
     category: str
     planned: str | None = None
@@ -306,7 +310,7 @@ class PpmFinancialBudgetOut(BaseModel):
     reference_display: dict[str, Any] = Field(default_factory=dict)
     field_values: dict[str, Any] = Field(default_factory=dict)
     calculated_values: dict[str, Any] = Field(default_factory=dict)
-    id: str
+    id: SerializedUUID
     fiscal_year: int
     category: str
     description: str | None
@@ -345,7 +349,7 @@ class PpmFinancialComparison(BaseModel):
 
 class PpmFinancialsOut(BaseModel):
     field_definitions: dict[str, Any] = Field(default_factory=dict)
-    initiative_id: str
+    initiative_id: SerializedUUID
     budget_lines: list[PpmFinancialBudgetOut]
     budget_subtotals: list[PpmFinancialSubtotalOut]
     budget_totals: PpmFinancialTotalsOut | None = None
@@ -365,7 +369,7 @@ class PpmRiskCreate(BaseModel):
     probability: int = Field(3, ge=1, le=5)
     impact: int = Field(3, ge=1, le=5)
     mitigation: str | None = None
-    owner_id: str | None = None
+    owner_id: UUIDString | None = None
     status: Literal["open", "mitigating", "mitigated", "closed", "accepted"] = "open"
 
 
@@ -375,20 +379,20 @@ class PpmRiskUpdate(BaseModel):
     probability: int | None = Field(None, ge=1, le=5)
     impact: int | None = Field(None, ge=1, le=5)
     mitigation: str | None = None
-    owner_id: str | None = None
+    owner_id: UUIDString | None = None
     status: Literal["open", "mitigating", "mitigated", "closed", "accepted"] | None = None
 
 
 class PpmRiskOut(BaseModel):
-    id: str
-    initiative_id: str
+    id: SerializedUUID
+    initiative_id: SerializedUUID
     title: str
     description: str | None
     probability: int
     impact: int
     risk_score: int
     mitigation: str | None
-    owner_id: str | None
+    owner_id: SerializedUUID | None
     owner_name: str | None = None
     status: str
     created_at: datetime
@@ -406,8 +410,8 @@ class _ExternalReferenceFields(BaseModel):
     route, against the row's resulting state.
     """
 
-    external_url: str | None = None
-    external_ref: str | None = None
+    external_url: Annotated[str, documented_length(MAX_EXTERNAL_URL_LENGTH)] | None = None
+    external_ref: Annotated[str, documented_length(MAX_EXTERNAL_REF_LENGTH)] | None = None
 
     @field_validator("external_url")
     @classmethod
@@ -435,12 +439,12 @@ class PpmTaskCreate(_ExternalReferenceCreate):
     description: str | None = None
     status: Literal["todo", "in_progress", "done", "blocked"] = "todo"
     priority: Literal["critical", "high", "medium", "low"] = "medium"
-    assignee_id: str | None = None
+    assignee_id: UUIDString | None = None
     start_date: date_type | None = None
     due_date: date_type | None = None
     sort_order: int = Field(0, ge=-(2**31), le=2**31 - 1)
     tags: list[str] = []
-    wbs_id: str | None = None
+    wbs_id: UUIDString | None = None
 
 
 class PpmTaskUpdate(_ExternalReferenceFields):
@@ -448,31 +452,31 @@ class PpmTaskUpdate(_ExternalReferenceFields):
     description: str | None = None
     status: Literal["todo", "in_progress", "done", "blocked"] | None = None
     priority: Literal["critical", "high", "medium", "low"] | None = None
-    assignee_id: str | None = None
+    assignee_id: UUIDString | None = None
     start_date: date_type | None = None
     due_date: date_type | None = None
     sort_order: int | None = Field(None, ge=-(2**31), le=2**31 - 1)
     tags: list[str] | None = None
-    wbs_id: str | None = None
+    wbs_id: UUIDString | None = None
 
 
 class PpmTaskOut(BaseModel):
-    id: str
-    initiative_id: str
+    id: SerializedUUID
+    initiative_id: SerializedUUID
     title: str
     description: str | None
     status: str
     priority: str
-    assignee_id: str | None
+    assignee_id: SerializedUUID | None
     assignee_name: str | None = None
     start_date: date_type | None = None
     due_date: date_type | None
     sort_order: int
     tags: list[str]
-    wbs_id: str | None = None
+    wbs_id: SerializedUUID | None = None
     comment_count: int = 0
-    external_url: str | None = None
-    external_ref: str | None = None
+    external_url: Annotated[str, documented_length(MAX_EXTERNAL_URL_LENGTH)] | None = None
+    external_ref: Annotated[str, documented_length(MAX_EXTERNAL_REF_LENGTH)] | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -489,10 +493,10 @@ class PpmTaskCommentUpdate(BaseModel):
 
 
 class PpmTaskCommentOut(BaseModel):
-    id: str
-    task_id: str
-    user_id: str
-    user_display_name: str
+    id: SerializedUUID
+    task_id: SerializedUUID
+    user_id: SerializedUUID
+    user_display_name: Annotated[str, documented_length(200)]
     content: str
     created_at: datetime
     updated_at: datetime
@@ -504,31 +508,31 @@ class PpmTaskCommentOut(BaseModel):
 class PpmWbsCreate(_ExternalReferenceCreate):
     title: str
     description: str | None = None
-    parent_id: str | None = None
+    parent_id: UUIDString | None = None
     start_date: date_type | None = None
     end_date: date_type | None = None
     sort_order: int = Field(0, ge=-(2**31), le=2**31 - 1)
     is_milestone: bool = False
     completion: float = Field(0, ge=0, le=100)
-    assignee_id: str | None = None
+    assignee_id: UUIDString | None = None
 
 
 class PpmWbsUpdate(_ExternalReferenceFields):
     title: str | None = None
     description: str | None = None
-    parent_id: str | None = None
+    parent_id: UUIDString | None = None
     start_date: date_type | None = None
     end_date: date_type | None = None
     sort_order: int | None = Field(None, ge=-(2**31), le=2**31 - 1)
     is_milestone: bool | None = None
     completion: float | None = Field(None, ge=0, le=100)
-    assignee_id: str | None = None
+    assignee_id: UUIDString | None = None
 
 
 class PpmWbsOut(BaseModel):
-    id: str
-    initiative_id: str
-    parent_id: str | None
+    id: SerializedUUID
+    initiative_id: SerializedUUID
+    parent_id: SerializedUUID | None
     title: str
     description: str | None
     start_date: date_type | None
@@ -536,12 +540,12 @@ class PpmWbsOut(BaseModel):
     sort_order: int
     is_milestone: bool = False
     completion: float = 0
-    assignee_id: str | None = None
+    assignee_id: SerializedUUID | None = None
     assignee_name: str | None = None
     progress: float = 0
     task_count: int = 0
-    external_url: str | None = None
-    external_ref: str | None = None
+    external_url: Annotated[str, documented_length(MAX_EXTERNAL_URL_LENGTH)] | None = None
+    external_ref: Annotated[str, documented_length(MAX_EXTERNAL_REF_LENGTH)] | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -568,19 +572,19 @@ class PpmGanttMove(BaseModel):
 
 class PpmDependencyCreate(BaseModel):
     pred_kind: Literal["task", "wbs"]
-    pred_id: str
+    pred_id: UUIDString
     succ_kind: Literal["task", "wbs"]
-    succ_id: str
+    succ_id: UUIDString
     kind: Literal["FS"] = "FS"
 
 
 class PpmDependencyOut(BaseModel):
-    id: str
-    initiative_id: str
+    id: SerializedUUID
+    initiative_id: SerializedUUID
     pred_kind: Literal["task", "wbs"]
-    pred_id: str
+    pred_id: SerializedUUID
     succ_kind: Literal["task", "wbs"]
-    succ_id: str
+    succ_id: SerializedUUID
     kind: str
     created_at: datetime
 
@@ -589,8 +593,8 @@ class PpmDependencyOut(BaseModel):
 
 
 class PpmGanttStakeholder(BaseModel):
-    user_id: str
-    display_name: str
+    user_id: SerializedUUID
+    display_name: Annotated[str, documented_length(320)]
     role_key: str
 
 
@@ -673,16 +677,16 @@ class PpmRollupOut(BaseModel):
 class PpmGroupRef(BaseModel):
     """A group a board row belongs to: the related card that names it."""
 
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
 
 
 class PpmGanttItem(BaseModel):
-    id: str
-    name: str
-    subtype: str | None
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
+    subtype: Annotated[str, documented_length(100)] | None
     status: str | None
-    parent_id: str | None
+    parent_id: SerializedUUID | None
     start_date: str | None = None
     end_date: str | None = None
     cost_budget: float | None
@@ -696,15 +700,15 @@ class PpmGanttItem(BaseModel):
     # initiative related to two Applications is listed under both. ``group_id`` /
     # ``group_name`` repeat the first entry for clients that read one group.
     groups: list[PpmGroupRef] = []
-    group_id: str | None = None
-    group_name: str | None = None
+    group_id: SerializedUUID | None = None
+    group_name: Annotated[str, documented_length(500)] | None = None
     # Under a ``subtype:<key>`` grouping, True on the initiative that names its
     # group (the board shows it as the group header, never as a row).
     group_anchor: bool = False
     actual_start_date: date_type | None = None
     actual_end_date: date_type | None = None
     latest_report: PpmPortfolioReportOut | None = None
-    latest_report_id: str | None = None
+    latest_report_id: SerializedUUID | None = None
     stakeholders: list[PpmGanttStakeholder] = []
     rollup: PpmRollup | None = None
 
@@ -726,17 +730,17 @@ BuildCostKind = Literal["budget", "cost", "erp"]
 
 
 class PpmBuildCostRow(BaseModel):
-    id: str
+    id: Annotated[str, documented_length(40)]
     kind: BuildCostKind
-    initiative_id: str
+    initiative_id: SerializedUUID
     category: str
     amount: float
     fiscal_year: int | None = None
     date: date_type | None = None
-    parent_provider_id: str | None = None
-    parent_provider_name: str | None = None
-    provider_id: str | None = None
-    provider_name: str | None = None
+    parent_provider_id: SerializedUUID | None = None
+    parent_provider_name: Annotated[str, documented_length(500)] | None = None
+    provider_id: SerializedUUID | None = None
+    provider_name: Annotated[str, documented_length(500)] | None = None
     fields: dict[str, str | None] = {}
 
 
@@ -759,16 +763,16 @@ class PpmRadarCatalogue(BaseModel):
 
 
 class PpmBuildCostInitiative(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
     lifetime_budget: float
     lifetime_cost: float
     undated_cost: float
     undated_erp: float
     completion: float | None = None
     fields: dict[str, str | None] = {}
-    organization_id: str | None = None
-    organization_name: str | None = None
+    organization_id: SerializedUUID | None = None
+    organization_name: Annotated[str, documented_length(500)] | None = None
 
 
 class PpmBuildCostOut(BaseModel):

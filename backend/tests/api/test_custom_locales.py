@@ -586,7 +586,9 @@ class TestMetamodelNamespace:
         ).scalar_one()
         assert row.strings == {"lifecycle.plan": "Gepland"}
         assert row.meta["lifecycle.plan"]["o"] == "manual"
-        boot = (await client.get("/api/v1/settings/bootstrap")).json()
+        boot = (
+            await client.get("/api/v1/settings/bootstrap", headers=auth_headers(env["viewer"]))
+        ).json()
         assert boot["lifecycle_phase_help"]["plan"]["nl"] == "Gepland"
         assert "nl" not in boot["lifecycle_phase_help"]["active"]
 
@@ -926,7 +928,9 @@ class TestUsersAndBootstrap:
         await _add(db, enabled=True)
         await _add(db, "th", enabled=False, name="ไทย", english="Thai")
         await _add(db, "he", enabled=True, rtl=True, name="עברית", english="Hebrew")
-        boot = (await client.get("/api/v1/settings/bootstrap")).json()
+        boot = (
+            await client.get("/api/v1/settings/bootstrap", headers=auth_headers(env["viewer"]))
+        ).json()
         entries = boot["custom_locales"]
         assert [(e["code"], e["name"], e["rtl"]) for e in entries] == [
             ("he", "עברית", True),

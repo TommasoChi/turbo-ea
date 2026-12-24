@@ -8,12 +8,13 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_cost_history import CardCostHistory
 from app.models.card_type import CardType
 from app.models.user import User
+from app.schemas.uuid_path import UUIDPath
 from app.services.card_costs import COST_EVENT, COST_ITEM_TYPES
 from app.services.card_read_scope import require_card_readable
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
@@ -74,7 +75,7 @@ async def _load_card_for_costs(
 ) -> Card:
     """Reading takes the right to see the card's costs, writing the right to edit them
     (`costs.edit` or a `card.edit_costs` stakeholder), never `card.edit` or `inventory.edit`."""
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await require_card_readable(db, user, card_uuid, mode="module")
     card = (await db.execute(select(Card).where(Card.id == card_uuid))).scalar_one_or_none()
     if not card:
@@ -103,7 +104,7 @@ def _reject_cost_item_type(card: Card) -> None:
 
 @router.get("/cards/{card_id}/cost-history", response_model=CostHistoryList)
 async def list_cost_history(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -123,7 +124,7 @@ async def list_cost_history(
 
 @router.put("/cards/{card_id}/cost-history", response_model=CostHistoryRow)
 async def upsert_cost_history(
-    card_id: str,
+    card_id: UUIDPath,
     body: CostHistoryRow,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -181,7 +182,7 @@ async def upsert_cost_history(
 
 @router.delete("/cards/{card_id}/cost-history/{fiscal_year}/{field_key}", status_code=204)
 async def delete_cost_history(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = Path(ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
     field_key: str = Path(),
     db: AsyncSession = Depends(get_db),

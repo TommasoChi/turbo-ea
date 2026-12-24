@@ -1,19 +1,18 @@
 from __future__ import annotations
 
-import uuid
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import UUID, ColumnElement, case, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.notification import Notification
 from app.models.survey import Survey, SurveyResponse
 from app.models.todo import Todo
 from app.models.user import User
+from app.schemas.uuid_path import UUIDPath
 from app.services import notification_service
 from app.services.card_read_scope import CANONICAL_UUID, CardReadScope
 from app.services.permission_service import PermissionService
@@ -161,12 +160,12 @@ async def badge_counts(
 
 @router.patch("/{notification_id}/read")
 async def mark_read(
-    notification_id: str,
+    notification_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "notifications.manage")
-    ok = await notification_service.mark_as_read(db, uuid.UUID(notification_id), user.id)
+    ok = await notification_service.mark_as_read(db, path_uuid_or_404(notification_id), user.id)
     if not ok:
         raise HTTPException(404, "Notification not found")
     await db.commit()

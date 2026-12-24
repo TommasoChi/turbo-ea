@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.architecture_decision_diagram import ArchitectureDecisionDiagram
 from app.models.diagram import Diagram
 from app.models.user import User
+from app.schemas.uuid_path import parse_path_uuid
 from app.services.permission_service import PermissionService
 
 #: A stored thumbnail longer than this (characters of its SVG / data URI) is
@@ -90,9 +91,9 @@ async def diagrams_for_reader(
     return await diagrams_payload(db, decision_id)
 
 
-def _parse(value: str) -> uuid.UUID:
+def _parse(value: str, *, from_path: bool = False) -> uuid.UUID:
     try:
-        return uuid.UUID(str(value))
+        return parse_path_uuid(value) if from_path else uuid.UUID(str(value))
     except ValueError:
         raise HTTPException(404, NOT_FOUND) from None
 
@@ -124,12 +125,14 @@ async def resolve_diagram_ids(
     return parsed
 
 
-async def resolve_one(db: AsyncSession, user: User, value: str) -> uuid.UUID:
+async def resolve_one(
+    db: AsyncSession, user: User, value: str, *, from_path: bool = False
+) -> uuid.UUID:
     """One diagram id a route names: 404 unless the caller holds
     ``diagrams.view`` and the id names an existing diagram."""
     if not await can_view_diagrams(db, user):
         raise HTTPException(404, NOT_FOUND)
-    diagram_id = _parse(value)
+    diagram_id = _parse(value, from_path=from_path)
     found = (
         await db.execute(select(Diagram.id).where(Diagram.id == diagram_id))
     ).scalar_one_or_none()

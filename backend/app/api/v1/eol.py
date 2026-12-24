@@ -34,6 +34,7 @@ from app.schemas.eol_custom import (
     EolCustomSwitchResult,
     EolUpstreamMatch,
 )
+from app.schemas.uuid_path import UUIDPath
 from app.services import eol_custom_service as custom
 from app.services.card_flags import eol_type_keys
 from app.services.card_read_scope import CardReadScope
@@ -745,7 +746,7 @@ async def create_custom_cycle(
 @router.patch("/custom-products/{key}/cycles/{cycle_id}", response_model=EolCustomCycleOut)
 async def update_custom_cycle(
     key: str,
-    cycle_id: str,
+    cycle_id: UUIDPath,
     body: EolCustomCycleUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -760,7 +761,7 @@ async def update_custom_cycle(
 @router.delete("/custom-products/{key}/cycles/{cycle_id}")
 async def delete_custom_cycle(
     key: str,
-    cycle_id: str,
+    cycle_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

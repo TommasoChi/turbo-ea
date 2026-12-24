@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.risk_mitigation_task import MAX_LEAD_TIME_DAYS, RecurrenceUnitLiteral
+from app.schemas.string_limits import SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.card_query import valid_lifecycle_stages
+
+CatalogueId = Annotated[str, Field(max_length=100)]
 
 
 class StakeholderCreate(BaseModel):
-    user_id: str
-    role: str  # responsible/accountable/observer
+    user_id: UUIDString
+    role: Annotated[str, documented_length(50)]  # responsible/accountable/observer
 
 
 class StakeholderReplaceRequest(BaseModel):
@@ -20,10 +24,10 @@ class StakeholderReplaceRequest(BaseModel):
 
 
 class StakeholderReplaceResponse(BaseModel):
-    id: str
-    user_id: str
-    user_display_name: str | None
-    role: str
+    id: SerializedUUID
+    user_id: SerializedUUID
+    user_display_name: Annotated[str, documented_length(200)] | None
+    role: Annotated[str, documented_length(50)]
     role_label: str
 
 
@@ -37,11 +41,11 @@ class StakeholderBulkOperation(BaseModel):
 
     row_index: int | None = None
     action: Literal["add", "remove"] = "add"
-    card_id: str | None = None
-    stakeholder_id: str | None = None
-    user_id: str | None = None
+    card_id: UUIDBulkItem | None = None
+    stakeholder_id: UUIDBulkItem | None = None
+    user_id: UUIDBulkItem | None = None
     user_email: str | None = None
-    role: str | None = None
+    role: Annotated[str, documented_length(50)] | None = None
 
     @model_validator(mode="after")
     def _require_user_ref(self) -> StakeholderBulkOperation:
@@ -67,7 +71,7 @@ class StakeholderBulkResult(BaseModel):
     error: str | None = None
     error_code: str | None = None
     http_status: int | None = None
-    stakeholder_id: str | None = None
+    stakeholder_id: SerializedUUID | None = None
 
 
 class StakeholderBulkResponse(BaseModel):
@@ -80,7 +84,7 @@ class StakeholderBulkResponse(BaseModel):
 
 class CommentCreate(BaseModel):
     content: str = Field(..., min_length=1, max_length=10000)
-    parent_id: str | None = None
+    parent_id: UUIDString | None = None
 
 
 class CommentUpdate(BaseModel):
@@ -107,7 +111,7 @@ class CommentResponse(BaseModel):
 
 class TodoCreate(BaseModel):
     description: str
-    assigned_to: str | None = None
+    assigned_to: UUIDString | None = None
     due_date: str | None = None
     # Optional in-app deep link rendered on the todo (e.g. an ADR page).
     # Relative paths only ("/…") — validated in the route so a todo can
@@ -124,8 +128,8 @@ class TodoCreate(BaseModel):
 
 class TodoUpdate(BaseModel):
     description: str | None = None
-    status: str | None = None
-    assigned_to: str | None = None
+    status: Annotated[str, documented_length(20)] | None = None
+    assigned_to: UUIDString | None = None
     due_date: str | None = None
     recurrence_unit: RecurrenceUnitLiteral | None = None
     recurrence_interval: int | None = Field(default=None, ge=1, le=365)
@@ -178,9 +182,9 @@ def _normalise_document_url(v: str | None) -> str | None:
 
 
 class DocumentCreate(BaseModel):
-    name: str
+    name: Annotated[str, documented_length(500)]
     url: str | None = None
-    type: str = "link"
+    type: Annotated[str, documented_length(50)] = "link"
 
     @field_validator("url")
     @classmethod
@@ -195,9 +199,9 @@ class DocumentUpdate(BaseModel):
     ``type`` cannot be blanked.
     """
 
-    name: str | None = None
+    name: Annotated[str, documented_length(500)] | None = None
     url: str | None = None
-    type: str | None = None
+    type: Annotated[str, documented_length(50)] | None = None
 
     @field_validator("url")
     @classmethod
@@ -223,8 +227,8 @@ class FileAttachmentUpdate(BaseModel):
     checks that against the row. ``category`` set to ``""`` or ``null`` clears.
     """
 
-    name: str | None = None
-    category: str | None = None
+    name: Annotated[str, documented_length(500)] | None = None
+    category: Annotated[str, documented_length(50)] | None = None
 
     @field_validator("name")
     @classmethod
@@ -278,7 +282,7 @@ class TagCreate(BaseModel):
 
 
 class TagGroupUpdate(BaseModel):
-    name: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
     description: str | None = None
     mode: TagGroupMode | None = None
     mandatory: bool | None = None
@@ -286,9 +290,9 @@ class TagGroupUpdate(BaseModel):
 
 
 class TagUpdate(BaseModel):
-    name: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
     description: str | None = None
-    color: str | None = None
+    color: Annotated[str, documented_length(20)] | None = None
 
 
 # The cap matches the bulk card create's: the MCP wrapper sends far fewer
@@ -300,8 +304,8 @@ MAX_TAGS_PER_OPERATION = 200
 class CardTagOperation(BaseModel):
     """Add, remove or replace tags on one card."""
 
-    card_id: str
-    tag_ids: list[str] = Field(default_factory=list, max_length=MAX_TAGS_PER_OPERATION)
+    card_id: UUIDBulkItem
+    tag_ids: list[UUIDBulkItem] = Field(default_factory=list, max_length=MAX_TAGS_PER_OPERATION)
     mode: Literal["add", "remove", "replace"]
 
 
@@ -322,9 +326,9 @@ class CardTagBulkResult(BaseModel):
     index: int
     card_id: str
     status: Literal["updated", "unchanged", "not_found", "failed"]
-    added: list[str] = []
-    removed: list[str] = []
-    tag_ids: list[str] = []
+    added: list[SerializedUUID] = []
+    removed: list[SerializedUUID] = []
+    tag_ids: list[SerializedUUID] = []
     error: str | None = None
 
 
@@ -357,7 +361,7 @@ class TagResponse(BaseModel):
 
 
 class BookmarkShareEntry(BaseModel):
-    user_id: str
+    user_id: UUIDString
     can_edit: bool = False
 
 
@@ -377,14 +381,14 @@ class BookmarkFilters(BaseModel):
 
 
 class BookmarkCreate(BookmarkFilters):
-    name: str
-    card_type: str | None = None
+    name: Annotated[str, documented_length(200)]
+    card_type: Annotated[str, documented_length(100)] | None = None
     columns: list | None = None
     column_state: list | None = None
     column_filter_model: dict | None = None
     sort: dict | None = None
     is_default: bool = False
-    visibility: str = "private"
+    visibility: Annotated[str, documented_length(20)] = "private"
     odata_enabled: bool = False
     shared_with: list[BookmarkShareEntry] | None = None
     # A multi-hop card query or an ``all_of`` / ``any_of`` stack of them
@@ -395,14 +399,14 @@ class BookmarkCreate(BookmarkFilters):
 
 
 class BookmarkUpdate(BookmarkFilters):
-    name: str | None = None
-    card_type: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
+    card_type: Annotated[str, documented_length(100)] | None = None
     columns: list | None = None
     column_state: list | None = None
     column_filter_model: dict | None = None
     sort: dict | None = None
     is_default: bool | None = None
-    visibility: str | None = None
+    visibility: Annotated[str, documented_length(20)] | None = None
     odata_enabled: bool | None = None
     shared_with: list[BookmarkShareEntry] | None = None
     # ``null`` clears the view's query; absent leaves it as it is.
@@ -450,49 +454,53 @@ class EventResponse(BaseModel):
 
 
 class WebPortalCreate(BaseModel):
-    name: str
-    slug: str
+    name: Annotated[str, documented_length(200)]
+    slug: Annotated[str, documented_length(200)]
     description: str | None = None
-    card_type: str
+    card_type: Annotated[str, documented_length(100)]
     filters: dict | None = None
     display_fields: list | None = None
     card_config: dict | None = None
     is_published: bool = False
-    view: str | None = None  # "cards" | "ppm_portfolio"; None → "cards"
-    access_mode: str | None = None  # "public" | "sso"; None → "public"
+    view: Annotated[str, documented_length(32)] | None = (
+        None  # "cards" | "ppm_portfolio"; None → "cards"
+    )
+    access_mode: Annotated[str, documented_length(20)] | None = (
+        None  # "public" | "sso"; None → "public"
+    )
     allowed_email_domains: list[str] | None = None
 
 
 class WebPortalUpdate(BaseModel):
-    name: str | None = None
-    slug: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
+    slug: Annotated[str, documented_length(200)] | None = None
     description: str | None = None
-    card_type: str | None = None
+    card_type: Annotated[str, documented_length(100)] | None = None
     filters: dict | None = None
     display_fields: list | None = None
     card_config: dict | None = None
     is_published: bool | None = None
-    view: str | None = None
-    access_mode: str | None = None
+    view: Annotated[str, documented_length(32)] | None = None
+    access_mode: Annotated[str, documented_length(20)] | None = None
     allowed_email_domains: list[str] | None = None
 
 
 class SavedReportCreate(BaseModel):
-    name: str
+    name: Annotated[str, documented_length(200)]
     description: str | None = None
-    report_type: str
+    report_type: Annotated[str, documented_length(50)]
     config: dict
     thumbnail: str | None = None
-    visibility: str = "private"
+    visibility: Annotated[str, documented_length(20)] = "private"
     shared_with: list[str] | None = None
 
 
 class SavedReportUpdate(BaseModel):
-    name: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
     description: str | None = None
     config: dict | None = None
     thumbnail: str | None = None
-    visibility: str | None = None
+    visibility: Annotated[str, documented_length(20)] | None = None
     shared_with: list[str] | None = None
 
 

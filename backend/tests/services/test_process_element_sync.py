@@ -27,6 +27,7 @@ from app.services.process_element_sync import (
     stored_link_ids,
     sync_process_elements,
     sync_process_message_flows,
+    validate_bpmn_element_ids,
 )
 from tests.conftest import create_card, create_card_type, create_user
 
@@ -57,6 +58,23 @@ def _flow(bpmn_id: str, **overrides) -> ExtractedMessageFlow:
     )
     base.update(overrides)
     return ExtractedMessageFlow(**base)
+
+
+def test_element_id_limit_ignores_names_and_checks_every_link_key():
+    from fastapi import HTTPException
+
+    parsed = ParsedBpmn(
+        elements=[_element("Task", name="A" * 201)],
+        lanes=[ExtractedLane("Pool", "participant", "B" * 201, None)],
+        message_flows=[_flow("Message", name="C" * 201)],
+    )
+    # A non-BMP character takes two UTF-16 code units but one database character.
+    longest = "\U00010400" * 200
+    validate_bpmn_element_ids(parsed, link_ids=[longest])
+    with pytest.raises(HTTPException) as error:
+        validate_bpmn_element_ids(parsed, link_ids=[longest, longest + "x"])
+    assert error.value.status_code == 400
+    assert error.value.detail == "BPMN element IDs must not exceed 200 characters"
 
 
 @pytest.fixture

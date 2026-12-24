@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -20,6 +20,7 @@ from app.schemas.common import (
     TagGroupUpdate,
     TagUpdate,
 )
+from app.schemas.uuid_path import UUIDPath, UUIDString
 from app.services import audit_labels, audit_log, tag_service
 from app.services.card_read_scope import require_card_readable
 from app.services.data_quality import rescore_cards
@@ -64,14 +65,6 @@ async def _check_restrict_types(
     unknown = [k for k in to_check if k not in existing]
     if unknown:
         raise HTTPException(422, "Unknown card type(s) in restrict_to_types: " + ", ".join(unknown))
-
-
-def _parse_group_id(group_id: str) -> uuid.UUID:
-    """The path's group id, or 404 — a malformed id names no group."""
-    try:
-        return uuid.UUID(group_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail="Tag group not found") from exc
 
 
 router = APIRouter(tags=["tags"])
@@ -153,13 +146,13 @@ async def create_tag_group(
 
 @router.patch("/tag-groups/{group_id}")
 async def update_tag_group(
-    group_id: str,
+    group_id: UUIDPath,
     body: TagGroupUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "tags.manage")
-    group = await db.get(TagGroup, uuid.UUID(group_id))
+    group = await db.get(TagGroup, path_uuid_or_404(group_id))
     if group is None:
         raise HTTPException(status_code=404, detail="Tag group not found")
     updates = body.model_dump(exclude_unset=True)
@@ -199,12 +192,12 @@ async def update_tag_group(
 
 @router.delete("/tag-groups/{group_id}", status_code=204)
 async def delete_tag_group(
-    group_id: str,
+    group_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "tags.manage")
-    group = await db.get(TagGroup, uuid.UUID(group_id))
+    group = await db.get(TagGroup, path_uuid_or_404(group_id))
     if group is None:
         raise HTTPException(status_code=404, detail="Tag group not found")
     await _require_organization_tag_delete(db, user, group_id=group.id)
@@ -221,13 +214,13 @@ async def delete_tag_group(
 
 @router.post("/tag-groups/{group_id}/tags", status_code=201)
 async def create_tag(
-    group_id: str,
+    group_id: UUIDPath,
     body: TagCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "tags.manage")
-    group = await db.get(TagGroup, _parse_group_id(group_id))
+    group = await db.get(TagGroup, path_uuid_or_404(group_id, detail="Tag group not found"))
     if group is None:
         raise HTTPException(status_code=404, detail="Tag group not found")
     if body.dry_run:
@@ -270,8 +263,8 @@ async def create_tag(
 
 @router.patch("/tag-groups/{group_id}/tags/{tag_id}")
 async def update_tag(
-    group_id: str,
-    tag_id: str,
+    group_id: UUIDPath,
+    tag_id: UUIDPath,
     body: TagUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -279,8 +272,8 @@ async def update_tag(
     await PermissionService.require_permission(db, user, "tags.manage")
     result = await db.execute(
         select(Tag).where(
-            Tag.id == uuid.UUID(tag_id),
-            Tag.tag_group_id == uuid.UUID(group_id),
+            Tag.id == path_uuid_or_404(tag_id),
+            Tag.tag_group_id == path_uuid_or_404(group_id),
         )
     )
     tag = result.scalar_one_or_none()
@@ -312,16 +305,16 @@ async def update_tag(
 
 @router.delete("/tag-groups/{group_id}/tags/{tag_id}", status_code=204)
 async def delete_tag(
-    group_id: str,
-    tag_id: str,
+    group_id: UUIDPath,
+    tag_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "tags.manage")
     result = await db.execute(
         select(Tag).where(
-            Tag.id == uuid.UUID(tag_id),
-            Tag.tag_group_id == uuid.UUID(group_id),
+            Tag.id == path_uuid_or_404(tag_id),
+            Tag.tag_group_id == path_uuid_or_404(group_id),
         )
     )
     tag = result.scalar_one_or_none()
@@ -389,12 +382,12 @@ async def _require_can_tag_card(db: AsyncSession, user: User, card_uuid: uuid.UU
 
 @router.post("/cards/{card_id}/tags", status_code=201)
 async def assign_tags(
-    card_id: str,
-    tag_ids: list[str],
+    card_id: UUIDPath,
+    tag_ids: list[UUIDString],
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = uuid.UUID(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await _require_can_tag_card(db, user, card_uuid)
     added: list[uuid.UUID] = []
     for tid in tag_ids:
@@ -423,22 +416,24 @@ async def assign_tags(
 
 @router.delete("/cards/{card_id}/tags/{tag_id}", status_code=204)
 async def remove_tag(
-    card_id: str,
-    tag_id: str,
+    card_id: UUIDPath,
+    tag_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await _require_can_tag_card(db, user, uuid.UUID(card_id))
+    await _require_can_tag_card(db, user, path_uuid_or_404(card_id))
     result = await db.execute(
         select(CardTag).where(
-            CardTag.card_id == uuid.UUID(card_id),
-            CardTag.tag_id == uuid.UUID(tag_id),
+            CardTag.card_id == path_uuid_or_404(card_id),
+            CardTag.tag_id == path_uuid_or_404(tag_id),
         )
     )
     fst = result.scalar_one_or_none()
     if fst:
         await db.delete(fst)
         await db.flush()
-        await rescore_cards(db, [uuid.UUID(card_id)])
-        await _publish_tag_event(db, "tag.removed", uuid.UUID(card_id), uuid.UUID(tag_id), user.id)
+        await rescore_cards(db, [path_uuid_or_404(card_id)])
+        await _publish_tag_event(
+            db, "tag.removed", path_uuid_or_404(card_id), path_uuid_or_404(tag_id), user.id
+        )
         await db.commit()

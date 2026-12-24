@@ -1,12 +1,14 @@
 """Diagram creation and save contracts shared by native and DrawIO clients."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.schemas.archimate_version import VersionInput
+from app.schemas.archimate_version import ProfileVersion, VersionInput
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDString
 
 _DATA_DESCRIPTION = (
     "Canvas and view settings. Draw.io accepts optional data.notation 'standard' "
@@ -19,34 +21,34 @@ def _native_version_schema(schema: dict) -> None:
 
 
 class DiagramCreate(VersionInput):
-    archimate_version: str = Field(
+    archimate_version: ProfileVersion = Field(
         default="3.2",
         description="Native ArchiMate creation only. Omit for all other diagram kinds. "
         "Omission on native creation uses the compatible 3.2 profile.",
         json_schema_extra=_native_version_schema,
     )
-    name: str
+    name: Annotated[str, documented_length(500)]
     description: str | None = None
     data: dict | None = Field(default=None, description=_DATA_DESCRIPTION)
-    card_ids: list[str] | None = None
-    kind: str = "drawio"
-    viewpoint_key: str | None = None
+    card_ids: list[UUIDString] | None = None
+    kind: Annotated[str, documented_length(20)] = "drawio"
+    viewpoint_key: Annotated[str, documented_length(64)] | None = None
     dry_run: bool = False
 
 
 class DiagramUpdate(VersionInput):
-    name: str | None = None
+    name: Annotated[str, documented_length(500)] | None = None
     description: str | None = None
     data: dict | None = Field(default=None, description=_DATA_DESCRIPTION)
-    card_ids: list[str] | None = None
-    kind: str | None = None
+    card_ids: list[UUIDString] | None = None
+    kind: Annotated[str, documented_length(20)] | None = None
     dry_run: bool = False
     expected_digest: str | None = None
 
 
 class DiagramVersionAuthor(BaseModel):
     id: UUID
-    display_name: str | None
+    display_name: Annotated[str, documented_length(200)] | None
 
 
 class DiagramVersionSummary(BaseModel):
@@ -56,7 +58,7 @@ class DiagramVersionSummary(BaseModel):
     restored_from: int | None
     created_at: datetime
     saved_by: DiagramVersionAuthor | None
-    saved_via: str | None
+    saved_via: Annotated[str, documented_length(20)] | None
     page_count: int
     xml_chars: int
     notation: Literal["standard", "archimate"] = Field(
@@ -71,8 +73,8 @@ class DiagramVersionDetail(DiagramVersionSummary):
 
 class DiagramRestoreResult(BaseModel):
     id: UUID
-    name: str
+    name: Annotated[str, documented_length(500)]
     card_ids: list[UUID]
-    created_via: str | None
-    updated_via: str | None
+    created_via: Annotated[str, documented_length(20)] | None
+    updated_via: Annotated[str, documented_length(20)] | None
     version_no: int

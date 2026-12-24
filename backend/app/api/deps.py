@@ -12,7 +12,52 @@ from app.config import settings
 from app.core.security import decode_access_token
 from app.database import get_db
 from app.models.user import User
+from app.schemas.uuid_path import MAX_UUID_CSV_CHARS, parse_path_uuid
 from app.services.card_read_scope import require_card_readable
+
+
+def path_uuid_or_400(value: str, name: str) -> uuid.UUID:
+    """Parse a URL id for routes that report malformed UUIDs as bad requests."""
+    try:
+        return parse_path_uuid(value)
+    except ValueError:
+        raise HTTPException(400, f"Invalid {name}") from None
+
+
+def path_uuid_or_404(value: str, *, detail: str = "Not found") -> uuid.UUID:
+    """Apply the UUID length limit without preempting the route's access checks."""
+    try:
+        return parse_path_uuid(value)
+    except (ValueError, AttributeError, TypeError):
+        raise HTTPException(status_code=404, detail=detail) from None
+
+
+def query_uuid_or_422(value: str, name: str) -> uuid.UUID:
+    """Parse a single UUID filter after authorization, preserving the field-specific error."""
+    try:
+        return parse_path_uuid(value)
+    except ValueError as exc:
+        raise HTTPException(422, f"{name} must be a UUID") from exc
+
+
+def query_uuid_csv(value: str, name: str, *, max_ids: int | None = None) -> list[uuid.UUID]:
+    """Count nonempty entries before skipping malformed ones, as GET /relations requires."""
+    raw_ids = [part.strip() for part in value.split(",") if part.strip()]
+    if max_ids is not None and len(raw_ids) > max_ids:
+        raise HTTPException(
+            400,
+            f"{name} accepts at most {max_ids} ids per request "
+            f"(got {len(raw_ids)}). Split the set into smaller batches.",
+        )
+    if len(value) > MAX_UUID_CSV_CHARS:
+        raise HTTPException(422, f"{name} accepts at most {MAX_UUID_CSV_CHARS} characters")
+    ids = []
+    for raw in raw_ids:
+        try:
+            ids.append(parse_path_uuid(raw))
+        except ValueError:
+            continue
+    return ids
 
 
 def parse_uuid(value: str, *, detail: str = "Not found") -> uuid.UUID:

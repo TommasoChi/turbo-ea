@@ -9,12 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.process_assessment import ProcessAssessment
 from app.models.user import User
 from app.schemas.bpm import ProcessAssessmentCreate, ProcessAssessmentUpdate
+from app.schemas.uuid_path import UUIDPath
 from app.services.card_read_scope import is_card_readable
 from app.services.permission_service import PermissionService
 
@@ -44,12 +45,12 @@ def _clamp_score(v: int) -> int:
 
 @router.get("/processes/{process_id}/assessments")
 async def list_assessments(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "bpm.assessments")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     result = await db.execute(
         select(ProcessAssessment)
@@ -79,13 +80,13 @@ async def list_assessments(
 
 @router.post("/processes/{process_id}/assessments", status_code=201)
 async def create_assessment(
-    process_id: str,
+    process_id: UUIDPath,
     body: ProcessAssessmentCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, current_user, "bpm.assessments")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, current_user)
 
     assessment = ProcessAssessment(
@@ -113,18 +114,18 @@ async def create_assessment(
 
 @router.put("/processes/{process_id}/assessments/{assessment_id}")
 async def update_assessment(
-    process_id: str,
-    assessment_id: str,
+    process_id: UUIDPath,
+    assessment_id: UUIDPath,
     body: ProcessAssessmentUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, current_user, "bpm.assessments")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, current_user)
     result = await db.execute(
         select(ProcessAssessment).where(
-            ProcessAssessment.id == uuid.UUID(assessment_id),
+            ProcessAssessment.id == path_uuid_or_404(assessment_id),
             ProcessAssessment.process_id == pid,
         )
     )
@@ -153,17 +154,17 @@ async def update_assessment(
 
 @router.delete("/processes/{process_id}/assessments/{assessment_id}", status_code=204)
 async def delete_assessment(
-    process_id: str,
-    assessment_id: str,
+    process_id: UUIDPath,
+    assessment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, current_user, "bpm.assessments")
-    pid = uuid.UUID(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, current_user)
     result = await db.execute(
         select(ProcessAssessment).where(
-            ProcessAssessment.id == uuid.UUID(assessment_id),
+            ProcessAssessment.id == path_uuid_or_404(assessment_id),
             ProcessAssessment.process_id == pid,
         )
     )

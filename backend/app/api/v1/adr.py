@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.api.deps import get_current_user, parse_uuid, uuid_or_400
+from app.api.deps import get_current_user, path_uuid_or_400, path_uuid_or_404, uuid_or_400
 from app.database import get_db
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.architecture_decision_card import ArchitectureDecisionCard
@@ -30,6 +30,7 @@ from app.schemas.adr import (
     ADRSignRequest,
     ADRUpdate,
 )
+from app.schemas.uuid_path import UUIDPath, UUIDQuery, parse_path_uuid, uuid_too_long
 from app.services import (
     adr_diagram_service,
     adr_file_service,
@@ -91,7 +92,7 @@ async def _publish_adr_card_event(
 
 
 async def _get_adr(db: AsyncSession, adr_id: str) -> ArchitectureDecision:
-    decision_id = parse_uuid(adr_id, detail="Architecture decision not found")
+    decision_id = path_uuid_or_404(adr_id, detail="Architecture decision not found")
     result = await db.execute(
         select(ArchitectureDecision).where(ArchitectureDecision.id == decision_id)
     )
@@ -339,10 +340,10 @@ async def _summaries(
 
 @router.get("")
 async def list_adrs(
-    initiative_id: str | None = Query(None),
+    initiative_id: UUIDQuery | None = Query(None),
     status: str | None = Query(None),
     search: str | None = Query(None),
-    card_id: str | None = Query(None),
+    card_id: UUIDQuery | None = Query(None),
     card_type: str | None = Query(None),
     date_from: str | None = Query(None),
     date_to: str | None = Query(None),
@@ -391,8 +392,13 @@ async def list_adrs(
         stmt = stmt.join(
             ArchitectureDecisionCard,
             ArchitectureDecisionCard.architecture_decision_id == ArchitectureDecision.id,
-        ).where(ArchitectureDecisionCard.card_id == uuid_or_400(initiative_id, "initiative id"))
+        ).where(
+            ArchitectureDecisionCard.card_id == path_uuid_or_400(initiative_id, "initiative id")
+        )
         joined_junction = True
+        # The initiative takes precedence, but both inputs have a length limit.
+        if uuid_too_long(card_id):
+            raise HTTPException(400, "Invalid card id")
     if status:
         stmt = stmt.where(ArchitectureDecision.status == status)
     if search:
@@ -413,7 +419,7 @@ async def list_adrs(
                 ArchitectureDecisionCard.architecture_decision_id == ArchitectureDecision.id,
             )
             joined_junction = True
-        stmt = stmt.where(ArchitectureDecisionCard.card_id == uuid_or_400(card_id, "card id"))
+        stmt = stmt.where(ArchitectureDecisionCard.card_id == path_uuid_or_400(card_id, "card id"))
     if card_type:
         if not joined_junction:
             stmt = stmt.join(
@@ -586,7 +592,7 @@ async def bulk_import_adrs(
 
 @router.get("/{adr_id}")
 async def get_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -597,7 +603,7 @@ async def get_adr(
 
 @router.patch("/{adr_id}")
 async def update_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -710,7 +716,7 @@ async def update_adr(
 
 @router.delete("/{adr_id}", status_code=204)
 async def delete_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -741,7 +747,7 @@ async def delete_adr(
 
 @router.post("/{adr_id}/duplicate", status_code=201)
 async def duplicate_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -761,7 +767,7 @@ async def duplicate_adr(
 
 @router.post("/{adr_id}/request-signatures")
 async def request_signatures(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRSignatureRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -850,7 +856,7 @@ async def request_signatures(
 
 @router.post("/{adr_id}/sign")
 async def sign_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRSignRequest | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -963,7 +969,7 @@ async def sign_adr(
 
 @router.post("/{adr_id}/recall-signatures")
 async def recall_adr_signatures(
-    adr_id: str,
+    adr_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1109,7 +1115,7 @@ def _event_payload(adr: ArchitectureDecision, user: User) -> dict:
 
 @router.post("/{adr_id}/request-changes")
 async def request_adr_changes(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRRejectRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1125,7 +1131,7 @@ async def request_adr_changes(
 
 @router.post("/{adr_id}/reject")
 async def reject_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRRejectRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1142,7 +1148,7 @@ async def reject_adr(
 
 @router.post("/{adr_id}/withdraw")
 async def withdraw_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRRejectRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1193,7 +1199,7 @@ async def withdraw_adr(
 
 @router.post("/{adr_id}/reopen")
 async def reopen_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1241,7 +1247,7 @@ async def _audit_recorded(
 
 @router.post("/{adr_id}/record")
 async def record_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRRecordRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1318,7 +1324,7 @@ async def record_adr(
 
 @router.post("/{adr_id}/revise")
 async def revise_adr(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRReviseRequest | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1354,7 +1360,7 @@ async def revise_adr(
 
 @router.get("/{adr_id}/revisions")
 async def list_revisions(
-    adr_id: str,
+    adr_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1393,14 +1399,14 @@ async def _get_adr_for_files(db: AsyncSession, adr_id: str) -> ArchitectureDecis
 
 def _file_id(attachment_id: str) -> uuid.UUID:
     try:
-        return uuid.UUID(attachment_id)
+        return parse_path_uuid(attachment_id)
     except ValueError as exc:
         raise HTTPException(404, "File not found") from exc
 
 
 @router.get("/{adr_id}/files")
 async def list_adr_files(
-    adr_id: str,
+    adr_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1412,7 +1418,7 @@ async def list_adr_files(
 
 @router.post("/{adr_id}/files", status_code=201)
 async def upload_adr_file(
-    adr_id: str,
+    adr_id: UUIDPath,
     file: UploadFile,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1436,8 +1442,8 @@ async def upload_adr_file(
 
 @router.get("/{adr_id}/files/{attachment_id}/download")
 async def download_adr_file(
-    adr_id: str,
-    attachment_id: str,
+    adr_id: UUIDPath,
+    attachment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1456,8 +1462,8 @@ async def download_adr_file(
 
 @router.delete("/{adr_id}/files/{attachment_id}", status_code=204)
 async def delete_adr_file(
-    adr_id: str,
-    attachment_id: str,
+    adr_id: UUIDPath,
+    attachment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1480,7 +1486,7 @@ async def delete_adr_file(
 
 @router.post("/{adr_id}/cards", status_code=201)
 async def link_card(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRCardLink,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1515,8 +1521,8 @@ async def link_card(
 
 @router.delete("/{adr_id}/cards/{card_id}", status_code=204)
 async def unlink_card(
-    adr_id: str,
-    card_id: str,
+    adr_id: UUIDPath,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1526,7 +1532,7 @@ async def unlink_card(
     # event, published before the commit like every decision event.
     adr = await _get_adr(db, adr_id)
     # A link to a card hidden from the caller does not exist for them.
-    card_uuid = uuid_or_400(card_id, "card id")
+    card_uuid = path_uuid_or_400(card_id, "card id")
     await require_card_readable(db, user, card_uuid, mode="module")
     result = await db.execute(
         select(ArchitectureDecisionCard).where(
@@ -1557,7 +1563,7 @@ async def _get_adr_for_diagrams(db: AsyncSession, adr_id: str) -> ArchitectureDe
 
 @router.post("/{adr_id}/diagrams", status_code=201)
 async def link_diagram(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: ADRDiagramLink,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1577,8 +1583,8 @@ async def link_diagram(
 
 @router.delete("/{adr_id}/diagrams/{diagram_id}", status_code=204)
 async def unlink_diagram(
-    adr_id: str,
-    diagram_id: str,
+    adr_id: UUIDPath,
+    diagram_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1588,7 +1594,7 @@ async def unlink_diagram(
     """
     await PermissionService.require_permission(db, user, "adr.manage")
     adr = await _get_adr_for_diagrams(db, adr_id)
-    resolved = await adr_diagram_service.resolve_one(db, user, diagram_id)
+    resolved = await adr_diagram_service.resolve_one(db, user, diagram_id, from_path=True)
     await adr_diagram_service.remove_link(db, adr.id, resolved)
     await db.commit()
 
@@ -1600,7 +1606,7 @@ async def unlink_diagram(
 
 @router.get("/by-card/{card_id}")
 async def list_adrs_for_card(
-    card_id: str,
+    card_id: UUIDPath,
     include_earlier: bool = Query(
         True, description="Also list earlier revisions superseded inside their own chain"
     ),
@@ -1623,7 +1629,7 @@ async def list_adrs_for_card(
     standings = adr_service.parse_standing_filter(standing)
     outcomes = review_outcome.parse_outcome_filter(outcome)
     try:
-        cid = uuid.UUID(card_id)
+        cid = parse_path_uuid(card_id)
     except ValueError as exc:
         raise HTTPException(400, "Invalid card id") from exc
     await require_card_readable(db, user, cid, mode="module")

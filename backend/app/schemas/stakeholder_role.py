@@ -1,10 +1,12 @@
 """Request contracts for stakeholder role definitions."""
 
 import re
+from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.permissions import ALL_CARD_PERMISSION_KEYS, strip_legacy_card_permissions
+from app.schemas.string_limits import documented_length
 
 # Stakeholder role keys follow the same camelCase grammar as every other
 # metamodel key (card types, fields, options, relation types, subtypes) — see
@@ -29,7 +31,7 @@ class StakeholderRoleCreate(BaseModel):
     key: str = Field(..., min_length=3, max_length=50)
     label: str = Field(..., min_length=1, max_length=200)
     description: str | None = None
-    color: str = "#757575"
+    color: Annotated[str, documented_length(20)] = "#757575"
     permissions: dict[str, bool] = {}
     # Whether holding this role fills the card's data-quality stakeholders
     # slot. Passive roles (observer and friends) should be created with
@@ -62,9 +64,9 @@ class StakeholderRoleCreate(BaseModel):
 class StakeholderRoleUpdate(BaseModel):
     # A key may be changed only while the role is unused — see ``_role_usage``.
     key: str | None = Field(None, min_length=3, max_length=50)
-    label: str | None = None
+    label: Annotated[str, documented_length(200)] | None = None
     description: str | None = None
-    color: str | None = None
+    color: Annotated[str, documented_length(20)] | None = None
     permissions: dict[str, bool] | None = None
     sort_order: int | None = None
     counts_for_quality: bool | None = None

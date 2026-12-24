@@ -1,7 +1,7 @@
 """Explicit selection and review contracts for native diagram synchronization."""
 
 import json
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -116,7 +116,9 @@ class ArchimateSyncPreviewResponse(BaseModel):
 
 class ArchimateSyncApplyRequest(ArchimateSyncPreviewRequest):
     review_fingerprint: str = Field(min_length=64, max_length=64, pattern="^[0-9a-f]{64}$")
-    selected_operation_ids: list[str] = Field(min_length=1, max_length=10000)
+    selected_operation_ids: list[Annotated[str, Field(max_length=64)]] = Field(
+        min_length=1, max_length=10000
+    )
     submission_uuid: UUID
 
     @model_validator(mode="after")

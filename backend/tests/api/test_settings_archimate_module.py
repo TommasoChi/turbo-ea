@@ -50,14 +50,16 @@ async def test_non_admin_cannot_switch_it(client, db, module_env):
 
 
 async def test_bootstrap_carries_the_flag(client, db, module_env):
-    boot = (await client.get("/api/v1/settings/bootstrap")).json()
+    viewer_headers = auth_headers(module_env["viewer"])
+    boot = (await client.get("/api/v1/settings/bootstrap", headers=viewer_headers)).json()
     assert boot["archimate_enabled"] is False
     await client.patch(
         "/api/v1/settings/archimate-enabled",
         json={"enabled": True},
         headers=auth_headers(module_env["admin"]),
     )
-    assert (await client.get("/api/v1/settings/bootstrap")).json()["archimate_enabled"] is True
+    updated = await client.get("/api/v1/settings/bootstrap", headers=viewer_headers)
+    assert updated.json()["archimate_enabled"] is True
 
 
 async def test_flag_does_not_disturb_the_other_module_flags(client, db, module_env):

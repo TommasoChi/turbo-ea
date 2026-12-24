@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
-from app.schemas.archimate_version import VersionInput
+from app.schemas.archimate_version import ProfileVersion, VersionInput
 
 
 class LdvCandidate(BaseModel):
@@ -138,7 +138,7 @@ class LdvCreationRelation(LdvStrictModel):
 
 
 class LdvDiagramCreate(VersionInput, LdvStrictModel):
-    archimate_version: str = "3.2"
+    archimate_version: ProfileVersion = "3.2"
     name: str = Field(min_length=1, max_length=200)
     viewpoint_key: str = Field(min_length=1, max_length=64)
     submission_uuid: UUID

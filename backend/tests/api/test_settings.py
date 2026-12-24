@@ -47,8 +47,9 @@ async def settings_env(db):
 
 class TestCurrencySettings:
     async def test_get_default_currency(self, client, db, settings_env):
-        """Currency endpoint is public (no auth required)."""
-        resp = await client.get("/api/v1/settings/currency")
+        resp = await client.get(
+            "/api/v1/settings/currency", headers=auth_headers(settings_env["viewer"])
+        )
         assert resp.status_code == 200
         assert resp.json()["currency"] == "USD"
 
@@ -63,7 +64,7 @@ class TestCurrencySettings:
         assert resp.json()["ok"] is True
 
         # Verify the change persisted
-        get_resp = await client.get("/api/v1/settings/currency")
+        get_resp = await client.get("/api/v1/settings/currency", headers=auth_headers(admin))
         assert get_resp.json()["currency"] == "EUR"
 
     async def test_member_cannot_set_currency(self, client, db, settings_env):
@@ -145,8 +146,9 @@ class TestDateFormatSettings:
 
 class TestBpmEnabledSettings:
     async def test_get_default_bpm_enabled(self, client, db, settings_env):
-        """BPM enabled endpoint is public."""
-        resp = await client.get("/api/v1/settings/bpm-enabled")
+        resp = await client.get(
+            "/api/v1/settings/bpm-enabled", headers=auth_headers(settings_env["viewer"])
+        )
         assert resp.status_code == 200
         # Default is True
         assert resp.json()["enabled"] is True
@@ -163,7 +165,7 @@ class TestBpmEnabledSettings:
         assert resp.status_code == 200
         assert resp.json()["ok"] is True
 
-        get_resp = await client.get("/api/v1/settings/bpm-enabled")
+        get_resp = await client.get("/api/v1/settings/bpm-enabled", headers=auth_headers(admin))
         assert get_resp.json()["enabled"] is False
 
         # Re-enable BPM
@@ -174,7 +176,7 @@ class TestBpmEnabledSettings:
         )
         assert resp2.status_code == 200
 
-        get_resp2 = await client.get("/api/v1/settings/bpm-enabled")
+        get_resp2 = await client.get("/api/v1/settings/bpm-enabled", headers=auth_headers(admin))
         assert get_resp2.json()["enabled"] is True
 
     async def test_member_cannot_toggle_bpm(self, client, db, settings_env):
@@ -194,8 +196,9 @@ class TestBpmEnabledSettings:
 
 class TestGrcEnabledSettings:
     async def test_get_default_grc_enabled(self, client, db, settings_env):
-        """GRC enabled endpoint is public and defaults to True."""
-        resp = await client.get("/api/v1/settings/grc-enabled")
+        resp = await client.get(
+            "/api/v1/settings/grc-enabled", headers=auth_headers(settings_env["viewer"])
+        )
         assert resp.status_code == 200
         assert resp.json()["enabled"] is True
 
@@ -210,7 +213,7 @@ class TestGrcEnabledSettings:
         assert resp.status_code == 200
         assert resp.json()["ok"] is True
 
-        get_resp = await client.get("/api/v1/settings/grc-enabled")
+        get_resp = await client.get("/api/v1/settings/grc-enabled", headers=auth_headers(admin))
         assert get_resp.json()["enabled"] is False
 
         resp2 = await client.patch(
@@ -220,7 +223,7 @@ class TestGrcEnabledSettings:
         )
         assert resp2.status_code == 200
 
-        get_resp2 = await client.get("/api/v1/settings/grc-enabled")
+        get_resp2 = await client.get("/api/v1/settings/grc-enabled", headers=auth_headers(admin))
         assert get_resp2.json()["enabled"] is True
 
     async def test_member_cannot_toggle_grc(self, client, db, settings_env):
@@ -250,7 +253,10 @@ class TestSponsorButtonRemoved:
         assert patch_resp.status_code in (404, 405)
 
     async def test_bootstrap_has_no_sponsor_key(self, client, db, settings_env):
-        resp = await client.get("/api/v1/settings/bootstrap")
+        resp = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(settings_env["viewer"])
+        )
+        assert resp.status_code == 200
         assert "sponsor_button_enabled" not in resp.json()
 
 
@@ -261,7 +267,9 @@ class TestSponsorButtonRemoved:
 
 class TestGamificationEnabledSettings:
     async def test_gamification_defaults_to_disabled_in_bootstrap(self, client, db, settings_env):
-        resp = await client.get("/api/v1/settings/bootstrap")
+        resp = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(settings_env["viewer"])
+        )
         assert resp.status_code == 200
         assert resp.json()["gamification_enabled"] is False
 
@@ -292,7 +300,7 @@ class TestGamificationEnabledSettings:
             "/api/v1/settings/gamification-enabled", headers=auth_headers(admin)
         )
         assert get_resp.json()["enabled"] is True
-        boot = await client.get("/api/v1/settings/bootstrap")
+        boot = await client.get("/api/v1/settings/bootstrap", headers=auth_headers(admin))
         assert boot.json()["gamification_enabled"] is True
 
         resp2 = await client.patch(
@@ -306,7 +314,7 @@ class TestGamificationEnabledSettings:
             "/api/v1/settings/gamification-enabled", headers=auth_headers(admin)
         )
         assert get_resp2.json()["enabled"] is False
-        boot2 = await client.get("/api/v1/settings/bootstrap")
+        boot2 = await client.get("/api/v1/settings/bootstrap", headers=auth_headers(admin))
         assert boot2.json()["gamification_enabled"] is False
 
     async def test_member_cannot_toggle_gamification(self, client, db, settings_env):
@@ -740,8 +748,9 @@ class TestReleaseNotesSettings:
 
 class TestFileUploadsEnabledSettings:
     async def test_get_default_file_uploads_enabled(self, client, db, settings_env):
-        """File uploads endpoint is public and defaults to True."""
-        resp = await client.get("/api/v1/settings/file-uploads-enabled")
+        resp = await client.get(
+            "/api/v1/settings/file-uploads-enabled", headers=auth_headers(settings_env["viewer"])
+        )
         assert resp.status_code == 200
         assert resp.json()["enabled"] is True
 
@@ -756,11 +765,13 @@ class TestFileUploadsEnabledSettings:
         assert resp.status_code == 200
         assert resp.json()["ok"] is True
 
-        get_resp = await client.get("/api/v1/settings/file-uploads-enabled")
+        get_resp = await client.get(
+            "/api/v1/settings/file-uploads-enabled", headers=auth_headers(admin)
+        )
         assert get_resp.json()["enabled"] is False
 
         # Bootstrap mirrors the change.
-        boot = await client.get("/api/v1/settings/bootstrap")
+        boot = await client.get("/api/v1/settings/bootstrap", headers=auth_headers(admin))
         assert boot.json()["file_uploads_enabled"] is False
 
         resp2 = await client.patch(
@@ -770,7 +781,9 @@ class TestFileUploadsEnabledSettings:
         )
         assert resp2.status_code == 200
 
-        get_resp2 = await client.get("/api/v1/settings/file-uploads-enabled")
+        get_resp2 = await client.get(
+            "/api/v1/settings/file-uploads-enabled", headers=auth_headers(admin)
+        )
         assert get_resp2.json()["enabled"] is True
 
     async def test_member_cannot_toggle_file_uploads(self, client, db, settings_env):
@@ -790,8 +803,9 @@ class TestFileUploadsEnabledSettings:
 
 class TestRegistrationSettings:
     async def test_get_default_registration(self, client, db, settings_env):
-        """Registration endpoint is public."""
-        resp = await client.get("/api/v1/settings/registration")
+        resp = await client.get(
+            "/api/v1/settings/registration", headers=auth_headers(settings_env["viewer"])
+        )
         assert resp.status_code == 200
         assert resp.json()["enabled"] is True
 
@@ -805,7 +819,7 @@ class TestRegistrationSettings:
         assert resp.status_code == 200
         assert resp.json()["ok"] is True
 
-        get_resp = await client.get("/api/v1/settings/registration")
+        get_resp = await client.get("/api/v1/settings/registration", headers=auth_headers(admin))
         assert get_resp.json()["enabled"] is False
 
     async def test_member_cannot_change_registration(self, client, db, settings_env):
@@ -879,7 +893,9 @@ class TestBootstrapSettings:
     """One round-trip equivalent of the small per-setting GETs."""
 
     async def test_bootstrap_returns_defaults_on_fresh_db(self, client, db, settings_env):
-        resp = await client.get("/api/v1/settings/bootstrap")
+        resp = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(settings_env["viewer"])
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["currency"] == "USD"
@@ -919,7 +935,7 @@ class TestBootstrapSettings:
             headers=auth_headers(admin),
         )
 
-        resp = await client.get("/api/v1/settings/bootstrap")
+        resp = await client.get("/api/v1/settings/bootstrap", headers=auth_headers(admin))
         assert resp.status_code == 200
         data = resp.json()
         assert data["currency"] == "EUR"
@@ -927,10 +943,69 @@ class TestBootstrapSettings:
         # Untouched fields keep their defaults
         assert data["bpm_enabled"] is True
 
-    async def test_bootstrap_is_public(self, client, db, settings_env):
-        """Used during boot, before the user has a token — must not require auth."""
-        resp = await client.get("/api/v1/settings/bootstrap")
-        assert resp.status_code == 200
+    async def test_bootstrap_rejects_invalid_token(self, client):
+        resp = await client.get(
+            "/api/v1/settings/bootstrap", headers={"Authorization": "Bearer invalid"}
+        )
+        assert resp.status_code == 401
+
+
+AUTHENTICATED_SETTINGS = (
+    "archimate-enabled",
+    "archive-retention-days",
+    "bootstrap",
+    "bpm-enabled",
+    "bpm-row-order",
+    "bpm-separate-approver",
+    "currency",
+    "enabled-locales",
+    "file-uploads-enabled",
+    "fiscal-year-start",
+    "grc-enabled",
+    "navbar-style",
+    "ppm-enabled",
+    "principles-display",
+    "registration",
+    "sso/status",
+    "turbolens-enabled",
+    "value-chain-enabled",
+)
+
+
+@pytest.mark.parametrize("setting", AUTHENTICATED_SETTINGS)
+async def test_settings_require_sign_in_but_allow_viewers(client, settings_env, setting):
+    url = f"/api/v1/settings/{setting}"
+    assert (await client.get(url)).status_code == 401
+    resp = await client.get(url, headers=auth_headers(settings_env["viewer"]))
+    assert resp.status_code == 200
+
+
+def test_openapi_settings_access():
+    from app.main import app
+
+    schema = app.openapi()
+    paths = schema["paths"]
+    required = [{"BearerAuth": []}, {"SessionCookie": []}]
+    for setting in AUTHENTICATED_SETTINGS:
+        assert paths[f"/api/v1/settings/{setting}"]["get"]["security"] == required
+    for setting in ("app-title", "date-format", "favicon", "logo", "mcp/status", "login-branding"):
+        assert not paths[f"/api/v1/settings/{setting}"]["get"].get("security")
+
+    branding = paths["/api/v1/settings/login-branding"]
+    assert branding["patch"]["security"] == required
+    response = branding["get"]["responses"]["200"]["content"]["application/json"]
+    model = response["schema"]["$ref"].split("/")[-1]
+    properties = schema["components"]["schemas"][model]["properties"]
+    assert properties["login_tagline"]["maxLength"] == 200
+    assert properties["login_help_text"]["maxLength"] == 500
+    assert properties["login_help_link"]["maxLength"] == 300
+    assert set(properties) == {
+        "login_tagline",
+        "login_tagline_hidden",
+        "login_help_text",
+        "login_help_link",
+        "smtp_configured",
+    }
 
 
 # -------------------------------------------------------------------
@@ -940,8 +1015,9 @@ class TestBootstrapSettings:
 
 class TestNavbarStyleSettings:
     async def test_get_default_navbar_style(self, client, db, settings_env):
-        """Navbar style endpoint is public (no auth required)."""
-        resp = await client.get("/api/v1/settings/navbar-style")
+        resp = await client.get(
+            "/api/v1/settings/navbar-style", headers=auth_headers(settings_env["viewer"])
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["navbar_bg"] == "#1a1a2e"
@@ -961,9 +1037,9 @@ class TestNavbarStyleSettings:
         assert data["navbar_fg"] == "#ffffff"
 
         # Persisted and visible via GET + bootstrap
-        get_resp = await client.get("/api/v1/settings/navbar-style")
+        get_resp = await client.get("/api/v1/settings/navbar-style", headers=auth_headers(admin))
         assert get_resp.json()["navbar_bg"] == "#1b5e20"
-        boot_resp = await client.get("/api/v1/settings/bootstrap")
+        boot_resp = await client.get("/api/v1/settings/bootstrap", headers=auth_headers(admin))
         assert boot_resp.json()["navbar_bg"] == "#1b5e20"
         assert boot_resp.json()["navbar_fg"] == "#ffffff"
 
@@ -1005,29 +1081,38 @@ class TestNavbarStyleSettings:
 
 
 class TestLoginBrandingSettings:
-    async def test_get_requires_admin(self, client, db, settings_env):
-        resp = await client.get(
-            "/api/v1/settings/login-branding",
-            headers=auth_headers(settings_env["member"]),
-        )
-        assert resp.status_code == 403
+    @pytest.mark.parametrize("role", [None, "member", "admin"])
+    async def test_get_defaults(self, client, settings_env, role, monkeypatch):
+        from app.config import settings
 
-    async def test_get_defaults(self, client, db, settings_env):
-        resp = await client.get(
-            "/api/v1/settings/login-branding",
-            headers=auth_headers(settings_env["admin"]),
-        )
+        monkeypatch.setattr(settings, "EMAIL_METHOD", "smtp_basic")
+        monkeypatch.setattr(settings, "SMTP_HOST", "")
+        headers = auth_headers(settings_env[role]) if role else {}
+        resp = await client.get("/api/v1/settings/login-branding", headers=headers)
         assert resp.status_code == 200
-        data = resp.json()
-        assert data == {
+        assert resp.json() == {
             "login_tagline": "",
             "login_tagline_hidden": False,
             "login_help_text": "",
             "login_help_link": "",
+            "smtp_configured": False,
         }
 
-    async def test_patch_updates_and_bootstrap_reflects(self, client, db, settings_env):
-        admin = settings_env["admin"]
+    async def test_patch_updates_public_branding_and_bootstrap(
+        self, client, db, settings_env, monkeypatch
+    ):
+        from app.config import settings
+        from app.models.app_settings import AppSettings
+
+        monkeypatch.setattr(settings, "SMTP_HOST", "")
+        db.add(
+            AppSettings(
+                id="default",
+                email_settings={"method": "smtp_basic", "smtp_host": "smtp.example.com"},
+                general_settings={"currency": "EUR"},
+            )
+        )
+        await db.commit()
         resp = await client.patch(
             "/api/v1/settings/login-branding",
             json={
@@ -1036,24 +1121,74 @@ class TestLoginBrandingSettings:
                 "login_help_text": "Need help? Contact IT.",
                 "login_help_link": "support@example.com",
             },
-            headers=auth_headers(admin),
+            headers=auth_headers(settings_env["admin"]),
         )
         assert resp.status_code == 200
-        data = resp.json()
-        # Whitespace trimmed.
-        assert data["login_tagline"] == "Our EA Platform"
-        assert data["login_help_text"] == "Need help? Contact IT."
-        assert data["login_help_link"] == "support@example.com"
-        assert data["login_tagline_hidden"] is False
+        expected = {
+            "login_tagline": "Our EA Platform",
+            "login_tagline_hidden": False,
+            "login_help_text": "Need help? Contact IT.",
+            "login_help_link": "support@example.com",
+        }
+        assert resp.json() == expected
 
-        # Bootstrap echoes the values.
-        boot = await client.get("/api/v1/settings/bootstrap")
+        public = await client.get("/api/v1/settings/login-branding")
+        assert public.status_code == 200
+        assert public.json() == {**expected, "smtp_configured": True}
+
+        boot = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(settings_env["viewer"])
+        )
         assert boot.status_code == 200
-        b = boot.json()
-        assert b["login_tagline"] == "Our EA Platform"
-        assert b["login_help_text"] == "Need help? Contact IT."
-        assert b["login_help_link"] == "support@example.com"
-        assert b["login_tagline_hidden"] is False
+        body = boot.json()
+        assert {key: body[key] for key in public.json()} == public.json()
+        assert body["email_configured"] is True
+        assert body["currency"] == "EUR"
+
+    @pytest.mark.parametrize("overlong", ["login_tagline", "login_help_text", "login_help_link"])
+    async def test_only_public_branding_blanks_the_overlong_field(
+        self, client, db, settings_env, overlong
+    ):
+        from app.models.app_settings import AppSettings
+
+        # The other strings sit exactly at their limits and must survive unchanged.
+        original = {
+            "login_tagline": "t" * 200,
+            "login_help_text": "h" * 500,
+            "login_help_link": "https://example.com/".ljust(300, "a"),
+        }
+        original[overlong] += "x"
+        db.add(
+            AppSettings(
+                id="default",
+                general_settings={
+                    "loginTagline": original["login_tagline"],
+                    "loginTaglineHidden": True,
+                    "loginHelpText": original["login_help_text"],
+                    "loginHelpLink": original["login_help_link"],
+                },
+                email_settings={"method": "smtp_basic", "smtp_host": "smtp.example.com"},
+            )
+        )
+        await db.commit()
+
+        public = await client.get("/api/v1/settings/login-branding")
+        assert public.status_code == 200
+        assert public.json() == {
+            **original,
+            overlong: "",
+            "login_tagline_hidden": True,
+            "smtp_configured": True,
+        }
+
+        boot = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(settings_env["viewer"])
+        )
+        assert boot.status_code == 200
+        body = boot.json()
+        assert {key: body[key] for key in original} == original
+        assert body["login_tagline_hidden"] is True
+        assert body["smtp_configured"] is True
 
     async def test_patch_hide_tagline(self, client, db, settings_env):
         admin = settings_env["admin"]
@@ -1069,6 +1204,20 @@ class TestLoginBrandingSettings:
         )
         assert resp.status_code == 200
         assert resp.json()["login_tagline_hidden"] is True
+        public = await client.get("/api/v1/settings/login-branding")
+        assert public.json()["login_tagline_hidden"] is True
+
+    async def test_anonymous_patch_is_rejected(self, client):
+        resp = await client.patch("/api/v1/settings/login-branding", json={"login_tagline": "x"})
+        assert resp.status_code == 401
+
+    async def test_overlong_tagline_is_rejected(self, client, settings_env):
+        resp = await client.patch(
+            "/api/v1/settings/login-branding",
+            json={"login_tagline": "x" * 201},
+            headers=auth_headers(settings_env["admin"]),
+        )
+        assert resp.status_code == 422
 
     async def test_patch_requires_admin(self, client, db, settings_env):
         resp = await client.patch(
@@ -1699,6 +1848,8 @@ class TestNoDiagramNotationSetting:
         assert patched.status_code == 404
 
     async def test_bootstrap_carries_no_notation(self, client, db, settings_env):
-        boot = await client.get("/api/v1/settings/bootstrap")
+        boot = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(settings_env["viewer"])
+        )
         assert boot.status_code == 200
         assert "diagram_notation" not in boot.json()

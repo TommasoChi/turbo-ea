@@ -573,7 +573,10 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
     if (portal && (portal.view || "cards") === "cards") void loadCards();
   }, [portal, loadCards]);
 
-  const handleSearchChange = (value: string) => {
+  const handleSearchChange = (input: HTMLInputElement | HTMLTextAreaElement) => {
+    // Match the API's Unicode code points. HTML maxLength counts UTF-16 units.
+    const value = [...input.value].slice(0, 200).join("");
+    input.value = value;
     if (searchTimer.current) clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => {
       setSearch(value);
@@ -650,7 +653,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
           <Icon name="lock" size={32} color={TOOLBAR.fg} />
         </Box>
         <Typography variant="h5" fontWeight={700}>
-          {gate.name}
+          {t("auth:login.proxyButton")}
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 420 }}>
           {t("portal.signInHint")}
@@ -841,7 +844,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
               size="small"
               placeholder={t("portal.searchPlaceholder", { label: portal.type_info ? typeLabel(portal.type_info) : t("portal.items") })}
               defaultValue={search}
-              onChange={(e) => handleSearchChange(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target)}
               sx={{ flex: 1, minWidth: 200 }}
               InputProps={{
                 startAdornment: (
@@ -1041,6 +1044,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
                       {card.logo_updated_at ? (
                         <CardLogoAvatar
                           cardId={card.id}
+                          portalSlug={slug}
                           logoUpdatedAt={card.logo_updated_at}
                           typeIcon={portal.type_info?.icon || "description"}
                           typeColor={typeColor}
@@ -1372,6 +1376,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
                   <Box sx={{ mt: 0.5 }}>
                     <CardLogoAvatar
                       cardId={selectedFs.id}
+                      portalSlug={slug}
                       logoUpdatedAt={selectedFs.logo_updated_at}
                       typeIcon={portal.type_info?.icon || "description"}
                       typeColor={typeColor}

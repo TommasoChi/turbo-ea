@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.comment import Comment
@@ -16,6 +16,7 @@ from app.models.event import Event
 from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.common import CommentCreate, CommentUpdate
+from app.schemas.uuid_path import UUIDPath
 from app.services import notification_service
 from app.services.card_read_scope import require_card_readable
 from app.services.event_bus import event_bus
@@ -26,11 +27,11 @@ router = APIRouter(tags=["comments"])
 
 @router.get("/cards/{card_id}/comments")
 async def list_comments(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = _parse_card_id(card_id)
+    card_uuid = path_uuid_or_404(card_id, detail="Card not found")
     await PermissionService.require_permission(db, user, "comments.view")
     await require_card_readable(db, user, card_uuid, mode="module")
     children = _children_by_parent(await _card_comments(db, card_uuid))
@@ -70,14 +71,6 @@ def _children_by_parent(rows: list[Comment]) -> dict[uuid.UUID | None, list[Comm
     for siblings in children.values():
         siblings.sort(key=_posted_order)
     return children
-
-
-def _parse_card_id(card_id: str) -> uuid.UUID:
-    """A malformed id names no card: 404, like an unknown one."""
-    try:
-        return uuid.UUID(card_id)
-    except ValueError as exc:
-        raise HTTPException(404, "Card not found") from exc
 
 
 async def _reply_parent_id(
@@ -135,12 +128,12 @@ def _comment_to_dict(
 
 @router.post("/cards/{card_id}/comments", status_code=201)
 async def create_comment(
-    card_id: str,
+    card_id: UUIDPath,
     body: CommentCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = _parse_card_id(card_id)
+    card_uuid = path_uuid_or_404(card_id, detail="Card not found")
     # Readability first: a hidden card is 404 (a View deny also takes away
     # ``comments.create``, which would otherwise answer 403 and confirm it).
     await require_card_readable(db, user, card_uuid, mode="module")
@@ -185,14 +178,6 @@ async def create_comment(
     return _comment_to_dict(comment, user, True, {})  # a new comment has no replies
 
 
-def _parse_comment_id(comment_id: str) -> uuid.UUID:
-    """A malformed id names no comment: 404, like an unknown one."""
-    try:
-        return uuid.UUID(comment_id)
-    except ValueError as exc:
-        raise HTTPException(404, "Comment not found") from exc
-
-
 async def _load_comment_for_write(db: AsyncSession, user: User, comment_id: str) -> Comment:
     """The comment ``user`` may edit or delete, else 404 / 403.
 
@@ -200,7 +185,7 @@ async def _load_comment_for_write(db: AsyncSession, user: User, comment_id: str)
     would confirm the comment exists); 403 when the card is readable but the
     caller is neither the author nor allowed to manage comments on it.
     """
-    comment = await db.get(Comment, _parse_comment_id(comment_id))
+    comment = await db.get(Comment, path_uuid_or_404(comment_id, detail="Comment not found"))
     if comment is None:
         raise HTTPException(404, "Comment not found")
     try:
@@ -269,7 +254,7 @@ async def _erase_comment_copies(
 
 @router.patch("/comments/{comment_id}")
 async def update_comment(
-    comment_id: str,
+    comment_id: UUIDPath,
     body: CommentUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -284,7 +269,7 @@ async def update_comment(
 
 @router.delete("/comments/{comment_id}", status_code=204)
 async def delete_comment(
-    comment_id: str,
+    comment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

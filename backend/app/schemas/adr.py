@@ -5,6 +5,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDString
+
 
 class ADRLinkIn(BaseModel):
     """One typed link from the decision being saved to another decision."""
@@ -21,7 +24,7 @@ class ADRLinkIn(BaseModel):
 class ADRPersonIn(BaseModel):
     """A decision maker or participant: a user of this instance, or a name."""
 
-    user_id: str | None = None
+    user_id: UUIDString | None = None
     name: str | None = Field(None, max_length=255)
 
     model_config = {"extra": "forbid"}
@@ -41,9 +44,9 @@ class ADRCreate(BaseModel):
     alternatives_considered: str | None = None
     # Decision ids or reference numbers, saved as ``relates`` links.
     related_decisions: list[str] = []
-    linked_card_ids: list[str] | None = None
+    linked_card_ids: list[UUIDString] | None = None
     # Free-draw diagrams to link (live links); needs ``diagrams.view``.
-    linked_diagram_ids: list[str] | None = Field(None, max_length=500)
+    linked_diagram_ids: list[UUIDString] | None = Field(None, max_length=500)
     links: list[ADRLinkIn] | None = Field(None, max_length=500)
     decision_makers: list[ADRPersonIn] | None = Field(None, max_length=500)
     participants: list[ADRPersonIn] | None = Field(None, max_length=500)
@@ -65,16 +68,16 @@ class ADRUpdate(BaseModel):
     alternatives_considered: str | None = None
     # Replaces the ``relates`` links only; hard links are left untouched.
     related_decisions: list[str] | None = None
-    status: str | None = None
+    status: Annotated[str, documented_length(50)] | None = None
     # Extension attributes bag — top-level keys must be namespaced ``ext.*``.
     # Merged shallowly into the stored attributes; a key set to null is removed.
     attributes: dict | None = None
     # Replace-set semantics: the full desired link list. None = leave links
     # unchanged; [] = remove all links.
-    linked_card_ids: list[str] | None = None
+    linked_card_ids: list[UUIDString] | None = None
     # Replace-set semantics: the full desired set of linked diagrams; None =
     # unchanged. Needs ``diagrams.view`` unless empty (then a no-op).
-    linked_diagram_ids: list[str] | None = Field(None, max_length=500)
+    linked_diagram_ids: list[UUIDString] | None = Field(None, max_length=500)
     # Replace-set semantics for each of these; omitted = unchanged. ``links``
     # is the full typed set and cannot be sent with ``related_decisions``.
     links: list[ADRLinkIn] | None = Field(None, max_length=500)
@@ -90,7 +93,7 @@ class ADRUpdate(BaseModel):
 
 
 class ADRSignatureRequest(BaseModel):
-    user_ids: list[str] = Field(..., min_length=1, max_length=100)
+    user_ids: list[UUIDString] = Field(..., min_length=1, max_length=100)
     message: str | None = None
 
 
@@ -154,13 +157,13 @@ class ReviewOutcomeOut(BaseModel):
 
 
 class ADRCardLink(BaseModel):
-    card_id: str
+    card_id: UUIDString
 
 
 class ADRDiagramLink(BaseModel):
     """Body of ``POST /adr/{id}/diagrams``."""
 
-    diagram_id: str
+    diagram_id: UUIDString
 
     model_config = {"extra": "forbid"}
 

@@ -15,6 +15,8 @@ import uuid
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from app.schemas.uuid_path import parse_path_uuid
+
 BAND_KEYS: tuple[str, ...] = ("management", "core", "support", "not_set")
 
 _FAR_LAST = 999  # same "no value sorts last" convention as the original
@@ -382,7 +384,7 @@ def find_visible_category(processes: Iterable[Any], category_id: str) -> uuid.UU
     reader may not see is "not found", never "forbidden".
     """
     try:
-        wanted = uuid.UUID(category_id)
+        wanted = parse_path_uuid(category_id)
     except ValueError:
         return None
     if any(p.id == wanted and p.subtype == "category" for p in processes):

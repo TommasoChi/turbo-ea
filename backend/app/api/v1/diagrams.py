@@ -11,11 +11,11 @@ from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_or_422
 from app.api.v1.auth import _is_secure_request
 from app.core.rate_limit import limiter
 from app.core.security import (
@@ -54,6 +54,7 @@ from app.schemas.diagrams import (
     DiagramVersionDetail,
     DiagramVersionSummary,
 )
+from app.schemas.uuid_path import UUIDPath, UUIDQuery, UUIDString, parse_path_uuid, uuid_too_long
 from app.services import audit_log
 from app.services import diagram_versions as versions
 from app.services.archimate.filtered_view import (
@@ -370,10 +371,15 @@ async def _diagram_for(db: AsyncSession, user: User, diagram_id: str, action: st
     """Load a diagram behind its kind's permission: ``diagrams.<action>`` for
     DrawIO (checked before the lookup, as always), the per-layer
     ``archimatediagrams.<tab>.<action>`` for ArchiMate."""
-    result = await db.execute(
-        select(Diagram).where(Diagram.id == uuid.UUID(diagram_id), Diagram.kind.in_(DIAGRAM_KINDS))
-    )
-    d = result.scalar_one_or_none()
+    try:
+        diagram_uuid = parse_path_uuid(diagram_id)
+    except ValueError:
+        d = None
+    else:
+        result = await db.execute(
+            select(Diagram).where(Diagram.id == diagram_uuid, Diagram.kind.in_(DIAGRAM_KINDS))
+        )
+        d = result.scalar_one_or_none()
     if d is not None and d.kind == "archimate":
         await require_archimate_permission(db, user, d.viewpoint_key, action)
         return d
@@ -456,15 +462,15 @@ async def _require_gallery_read(db: AsyncSession, user: User, kind: str) -> None
 @router.get("", responses={200: NATIVE_DIAGRAM_LIST_RESPONSE, 422: VERSION_ERROR_RESPONSE})
 async def list_diagrams(
     request: Request,
-    card_id: str | None = None,
+    card_id: UUIDQuery | None = None,
     search: str | None = None,
     mine: bool = False,
     favorites: bool = False,
-    group_id: str | None = None,
+    group_id: UUIDQuery | None = None,
     viewpoint_key: str | None = None,
     sort_by: str = "updated_at",
     sort_dir: str = "desc",
-    kind: str = "drawio",
+    kind: Annotated[str, Query(json_schema_extra={"enum": [*DIAGRAM_KINDS, "all"]})] = "drawio",
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -472,14 +478,13 @@ async def list_diagrams(
     if kind != "all" and kind not in DIAGRAM_KINDS:
         raise HTTPException(422, "kind must be 'drawio', 'archimate' or 'all'")
 
-    try:
-        requested_card_id = uuid.UUID(card_id) if card_id else None
-    except ValueError as exc:
-        raise HTTPException(422, "card_id must be a UUID") from exc
+    requested_card_id = query_uuid_or_422(card_id, "card_id") if card_id else None
     read_scope = await CardReadScope.load(db, user, fresh=True)
     if requested_card_id and not await read_scope.readable_card_ids(
         db, {requested_card_id}, mode="module"
     ):
+        if uuid_too_long(group_id):
+            raise HTTPException(422, "group_id must be a UUID")
         return []
 
     stmt = select(Diagram).where(Diagram.kind.in_(DIAGRAM_KINDS))
@@ -499,7 +504,7 @@ async def list_diagrams(
     if group_id:
         stmt = stmt.join(
             diagram_group_members, diagram_group_members.c.diagram_id == Diagram.id
-        ).where(diagram_group_members.c.group_id == uuid.UUID(group_id))
+        ).where(diagram_group_members.c.group_id == query_uuid_or_422(group_id, "group_id"))
 
     favorite_ids = await _get_favorite_ids(db, user.id)
     if favorites:
@@ -653,13 +658,13 @@ async def list_favorite_diagrams(
 
 @router.post("/{diagram_id}/favorite", status_code=201)
 async def add_diagram_favorite(
-    diagram_id: str,
+    diagram_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Add a diagram to favorites. Idempotent."""
     await PermissionService.require_permission(db, user, "diagrams.view")
-    d_id = uuid.UUID(diagram_id)
+    d_id = path_uuid_or_404(diagram_id)
     result = await db.execute(
         select(Diagram).where(Diagram.id == d_id, Diagram.kind.in_(DIAGRAM_KINDS))
     )
@@ -680,7 +685,7 @@ async def add_diagram_favorite(
 
 @router.delete("/{diagram_id}/favorite", status_code=204)
 async def remove_diagram_favorite(
-    diagram_id: str,
+    diagram_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -692,7 +697,7 @@ async def remove_diagram_favorite(
                 select(Diagram.id).where(Diagram.kind.in_(DIAGRAM_KINDS))
             ),
             DiagramFavorite.user_id == user.id,
-            DiagramFavorite.diagram_id == uuid.UUID(diagram_id),
+            DiagramFavorite.diagram_id == path_uuid_or_404(diagram_id),
         )
     )
     if result.rowcount == 0:  # type: ignore[attr-defined]
@@ -827,7 +832,7 @@ async def create_diagram(
 @router.get("/viewpoints-for-tab", responses={422: VERSION_ERROR_RESPONSE})
 async def list_viewpoints_for_tab(
     http_request: Request,
-    tab: str = Query(...),
+    tab: str = Query(..., json_schema_extra={"enum": list(TAB_LAYERS)}),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     versions: tuple[str, ...] = Depends(collect_version_query),
@@ -895,7 +900,7 @@ async def list_viewpoints_for_tab(
 async def suggested_cards_for_viewpoint_tab(
     http_request: Request,
     viewpoint_key: str,
-    tab: str | None = Query(None),
+    tab: Annotated[str, Field(json_schema_extra={"enum": list(TAB_LAYERS)})] | None = Query(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     versions: tuple[str, ...] = Depends(collect_version_query),
@@ -983,7 +988,7 @@ async def suggested_cards_for_viewpoint_tab(
 async def get_viewpoint_tab_example(
     http_request: Request,
     viewpoint_key: str,
-    example_id: str,
+    example_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     versions: tuple[str, ...] = Depends(collect_version_query),
@@ -995,7 +1000,7 @@ async def get_viewpoint_tab_example(
     user actually clicks.
     """
     try:
-        example_uuid = uuid.UUID(example_id)
+        example_uuid = parse_path_uuid(example_id)
     except ValueError:
         raise HTTPException(404, "Example not found") from None
     result = await db.execute(
@@ -1018,13 +1023,18 @@ async def get_viewpoint_tab_example(
 
 @router.get("/public/{slug}/gate")
 async def get_diagram_gate(slug: str, db: AsyncSession = Depends(get_db)):
-    """Always-public gate metadata: the access mode and, for SSO, the config the
-    embed page needs to start the IdP redirect. Returns the name and nothing
-    else — never the XML, and never anything about the cards behind it."""
+    """Return the access mode and the metadata needed to open the diagram.
+
+    Only public diagrams include a name here. For SSO, the gate returns the
+    sign-in configuration when available. The authorised diagram read supplies
+    the name after sign-in.
+    """
     d = await _load_published_diagram(slug, db)
     mode = normalise_access_mode(d.access_mode)
-    out: dict = {"access_mode": mode, "name": d.name}
-    if mode == "sso":
+    out: dict = {"access_mode": mode}
+    if mode == "public":
+        out["name"] = d.name
+    elif mode == "sso":
         sso_out = await build_sso_gate_config(db, context=f"diagram {slug}")
         if sso_out:
             out["sso"] = sso_out
@@ -1111,7 +1121,7 @@ async def get_public_diagram(
 )
 async def get_diagram(
     request: Request,
-    diagram_id: str,
+    diagram_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1198,7 +1208,7 @@ def _check_update_kind(diagram: Diagram, body: DiagramUpdate) -> None:
 )
 async def update_diagram(
     request: Request,
-    diagram_id: str,
+    diagram_id: UUIDPath,
     body: DiagramUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1395,7 +1405,7 @@ async def update_diagram(
 @router.delete("/{diagram_id}", status_code=204)
 async def delete_diagram(
     request: Request,
-    diagram_id: str,
+    diagram_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1408,16 +1418,10 @@ async def delete_diagram(
     await db.commit()
 
 
-def _uuid_or_404(value: str, what: str) -> uuid.UUID:
-    """A path id as a UUID; a malformed one is simply not found."""
-    try:
-        return uuid.UUID(value)
-    except ValueError:
-        raise HTTPException(404, f"{what} not found") from None
-
-
 async def _drawio_or_404(db: AsyncSession, diagram_id: str, *, for_write: bool = False) -> Diagram:
-    d = await versions.get_drawio(db, _uuid_or_404(diagram_id, "Diagram"), for_write=for_write)
+    d = await versions.get_drawio(
+        db, path_uuid_or_404(diagram_id, detail="Diagram not found"), for_write=for_write
+    )
     if d is None:
         raise HTTPException(404, "Diagram not found")
     return d
@@ -1425,7 +1429,7 @@ async def _drawio_or_404(db: AsyncSession, diagram_id: str, *, for_write: bool =
 
 @router.get("/{diagram_id}/versions", response_model=list[DiagramVersionSummary])
 async def list_diagram_versions(
-    diagram_id: str,
+    diagram_id: UUIDPath,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ):
@@ -1438,8 +1442,8 @@ async def list_diagram_versions(
 @router.get("/{diagram_id}/versions/{version_id}", response_model=DiagramVersionDetail)
 async def get_diagram_version(
     request: Request,
-    diagram_id: str,
-    version_id: str,
+    diagram_id: UUIDPath,
+    version_id: UUIDPath,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ):
@@ -1449,8 +1453,8 @@ async def get_diagram_version(
     d, v, user = await accessible_version(
         db,
         user,
-        _uuid_or_404(diagram_id, "Diagram"),
-        _uuid_or_404(version_id, "Version"),
+        path_uuid_or_404(diagram_id, detail="Diagram not found"),
+        path_uuid_or_404(version_id, detail="Version not found"),
         for_write=False,
         release=db.commit,
         reauthenticate=lambda: reauthenticate_native(db, request, user),
@@ -1475,8 +1479,8 @@ async def get_diagram_version(
 @router.post("/{diagram_id}/versions/{version_id}/restore", response_model=DiagramRestoreResult)
 async def restore_diagram_version(
     request: Request,
-    diagram_id: str,
-    version_id: str,
+    diagram_id: UUIDPath,
+    version_id: UUIDPath,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ):
@@ -1487,8 +1491,8 @@ async def restore_diagram_version(
     d, v, user = await accessible_version(
         db,
         user,
-        _uuid_or_404(diagram_id, "Diagram"),
-        _uuid_or_404(version_id, "Version"),
+        path_uuid_or_404(diagram_id, detail="Diagram not found"),
+        path_uuid_or_404(version_id, detail="Version not found"),
         for_write=True,
         release=db.commit,
         reauthenticate=lambda: reauthenticate_native(db, request, user),
@@ -1539,7 +1543,7 @@ def slug_hint(slug: str | None) -> str | None:
 
 @router.post("/{diagram_id}/publish")
 async def publish_diagram(
-    diagram_id: str,
+    diagram_id: UUIDPath,
     body: DiagramPublishRequest,
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -1554,7 +1558,9 @@ async def publish_diagram(
     """
     await PermissionService.require_permission(db, user, "diagrams.publish")
     result = await db.execute(
-        select(Diagram).where(Diagram.id == uuid.UUID(diagram_id), Diagram.kind.in_(DIAGRAM_KINDS))
+        select(Diagram).where(
+            Diagram.id == path_uuid_or_404(diagram_id), Diagram.kind.in_(DIAGRAM_KINDS)
+        )
     )
     d = result.scalar_one_or_none()
     if not d:
@@ -1611,7 +1617,7 @@ async def publish_diagram(
 
 @router.delete("/{diagram_id}/publish")
 async def unpublish_diagram(
-    diagram_id: str,
+    diagram_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1623,7 +1629,9 @@ async def unpublish_diagram(
     """
     await PermissionService.require_permission(db, user, "diagrams.publish")
     result = await db.execute(
-        select(Diagram).where(Diagram.id == uuid.UUID(diagram_id), Diagram.kind.in_(DIAGRAM_KINDS))
+        select(Diagram).where(
+            Diagram.id == path_uuid_or_404(diagram_id), Diagram.kind.in_(DIAGRAM_KINDS)
+        )
     )
     d = result.scalar_one_or_none()
     if not d:
@@ -1658,7 +1666,7 @@ def _refuse_archimate_links(d: Diagram) -> None:
 
 @router.post("/{diagram_id}/cards", status_code=201)
 async def link_card_to_diagram(
-    diagram_id: str,
+    diagram_id: UUIDPath,
     body: dict,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1690,15 +1698,15 @@ async def link_card_to_diagram(
 
 @router.delete("/{diagram_id}/cards/{card_id}", status_code=204)
 async def unlink_card_from_diagram(
-    diagram_id: str,
-    card_id: str,
+    diagram_id: UUIDPath,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Unlink a card from a diagram."""
     d = await _diagram_for(db, user, diagram_id, "manage")
     _refuse_archimate_links(d)
-    c_id = uuid.UUID(card_id)
+    c_id = path_uuid_or_404(card_id)
     await require_card_readable(db, user, c_id, mode="module")
 
     result = await db.execute(
@@ -1716,20 +1724,20 @@ async def unlink_card_from_diagram(
 
 
 class DiagramGroupsUpdate(BaseModel):
-    group_ids: list[str]
+    group_ids: list[UUIDString]
 
 
 @router.put("/{diagram_id}/groups")
 async def set_diagram_groups(
     request: Request,
-    diagram_id: str,
+    diagram_id: UUIDPath,
     body: DiagramGroupsUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Replace a diagram's group memberships (multi-group)."""
     await PermissionService.require_permission(db, user, "diagrams.manage")
-    d_id = uuid.UUID(diagram_id)
+    d_id = path_uuid_or_404(diagram_id)
     result = await db.execute(
         select(Diagram).where(Diagram.id == d_id, Diagram.kind.in_(DIAGRAM_KINDS))
     )

@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, union
@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from starlette.types import Send
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, query_uuid_or_422
 from app.core.security import decode_access_token
 from app.database import async_session, get_db
 from app.models.card import Card
@@ -24,6 +24,7 @@ from app.models.event import Event
 from app.models.stakeholder import Stakeholder
 from app.models.user import User
 from app.models.user_favorite import UserFavorite
+from app.schemas.uuid_path import UUIDQuery
 from app.services import card_watch, mcp_session_service
 from app.services.bo_relationship import bo_detail_readable_ids
 from app.services.card_read_scope import (
@@ -45,6 +46,9 @@ router = APIRouter(prefix="/events", tags=["events"])
 #: How long the event stream waits for one frame to be accepted before it gives
 #: up on the client. Read at call time, so tests can patch it.
 STREAM_SEND_TIMEOUT_SECONDS = 60
+
+# card_watch.open_stream uses secrets.token_urlsafe(32).
+_MAX_STREAM_ID_CHARS = 43
 
 #: How often an open stream re-checks that its caller may still hold it.
 STREAM_RECHECK_SECONDS = 60
@@ -370,7 +374,7 @@ class StreamWatchResponse(BaseModel):
 
 @router.put("/stream/{stream_id}/watch", response_model=StreamWatchResponse)
 async def watch_stream_cards(
-    stream_id: str,
+    stream_id: Annotated[str, Path(json_schema_extra={"maxLength": _MAX_STREAM_ID_CHARS})],
     body: StreamWatchRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -386,7 +390,7 @@ async def watch_stream_cards(
     ``{"event": "event.stream.card_changed", "card_id", "timestamp"}`` — see
     ``app/services/card_watch.py``. 404 for a stream that is not the caller's.
     """
-    if not card_watch.owns_stream(stream_id, user.id):
+    if len(stream_id) > _MAX_STREAM_ID_CHARS or not card_watch.owns_stream(stream_id, user.id):
         raise HTTPException(404, "Stream not found")
     wanted = list(dict.fromkeys(body.card_ids))
     readable = await _watchable_ids(db, user, wanted)
@@ -468,16 +472,14 @@ async def list_my_card_events(
 async def list_events(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    card_id: str | None = Query(None),
+    card_id: UUIDQuery | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
 ):
     await PermissionService.require_permission(db, user, "admin.events")
     q = select(Event).options(selectinload(Event.user)).order_by(Event.created_at.desc())
     if card_id:
-        import uuid as _uuid
-
-        q = q.where(Event.card_id == _uuid.UUID(card_id))
+        q = q.where(Event.card_id == query_uuid_or_422(card_id, "card_id"))
     q = q.offset((page - 1) * page_size).limit(page_size)
     rows = list((await db.execute(q)).scalars().all())
     payloads = await redact_cost_events(db, user, rows, [e.data for e in rows])

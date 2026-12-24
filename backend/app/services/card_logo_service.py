@@ -11,7 +11,7 @@ cards render exactly as they did before" true on every surface at once,
 without the rule being restated — and differently — in four places.
 
 The bytes are never touched: ``CardLogo.data`` is deferred on the model and
-only ``GET /cards/{id}/logo`` selects it.
+only the dedicated image routes select it when rendering cards.
 """
 
 from __future__ import annotations

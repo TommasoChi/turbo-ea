@@ -17,7 +17,7 @@ from pydantic import (
 
 from app.schemas.archimate_catalogue import CatalogueCommand
 from app.schemas.archimate_ldv import LdvScope
-from app.schemas.archimate_version import VersionInput
+from app.schemas.archimate_version import ProfileVersion, VersionInput
 from app.services.approval_gate import ApprovalPolicyError, validate_policy
 
 ScopeKey = Annotated[str, Field(strict=True, min_length=1, max_length=100)]
@@ -31,7 +31,7 @@ def _omit_default(schema: dict) -> None:
 class ArchimateShapeChoice(VersionInput):
     model_config = ConfigDict(extra="forbid")
 
-    archimate_version: str = Field(default="3.2", json_schema_extra=_omit_default)
+    archimate_version: ProfileVersion = Field(default="3.2", json_schema_extra=_omit_default)
 
     subtype_key: ScopeKey | None
     element_key: ScopeKey | None

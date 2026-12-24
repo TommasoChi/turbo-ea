@@ -12,13 +12,14 @@
  * off, a 404, a wiped volume — every one of them lands on exactly the tile this
  * app rendered before logos existed, never a broken-image glyph.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Box from "@mui/material/Box";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useReadableColor } from "@/hooks/useReadableColor";
 
 interface Props {
   cardId: string;
+  portalSlug?: string;
   /**
    * When the logo was last written, or null/undefined when the card has none.
    * The backend already withholds it for types with logos switched off, so
@@ -34,25 +35,29 @@ interface Props {
   badge?: boolean;
 }
 
-export function cardLogoUrl(cardId: string, logoUpdatedAt: string): string {
-  // Same-origin and unauthenticated, so a plain <img> renders it — including
-  // for anonymous portal visitors, who have no token to send.
-  return `/api/v1/cards/${cardId}/logo?v=${encodeURIComponent(logoUpdatedAt)}`;
+export function cardLogoUrl(cardId: string, logoUpdatedAt: string, portalSlug?: string): string {
+  // A same-origin image sends the cookie scoped to the app or the portal.
+  const scope =
+    portalSlug === undefined ? "" : `/web-portals/public/${encodeURIComponent(portalSlug)}`;
+  return `/api/v1${scope}/cards/${cardId}/logo?v=${encodeURIComponent(logoUpdatedAt)}`;
 }
 
-export default function CardLogoAvatar({
-  cardId,
-  logoUpdatedAt,
+export default function CardLogoAvatar({ cardId, logoUpdatedAt, portalSlug, ...props }: Props) {
+  const src = logoUpdatedAt ? cardLogoUrl(cardId, logoUpdatedAt, portalSlug) : undefined;
+  // A failure belongs only to this URL. A different portal or logo gets a fresh attempt.
+  return <LogoTile key={src} src={src} {...props} />;
+}
+
+function LogoTile({
+  src,
   typeIcon,
   typeColor,
   size = 40,
   radius = 2,
   badge = true,
-}: Props) {
+}: Omit<Props, "cardId" | "logoUpdatedAt" | "portalSlug"> & { src?: string }) {
   const [failed, setFailed] = useState(false);
   const readable = useReadableColor();
-  // A replaced logo is a new URL, so a past failure must not suppress it.
-  useEffect(() => setFailed(false), [logoUpdatedAt, cardId]);
 
   const common = {
     width: size,
@@ -61,7 +66,7 @@ export default function CardLogoAvatar({
     flexShrink: 0,
   } as const;
 
-  if (!logoUpdatedAt || failed) {
+  if (!src || failed) {
     return (
       <Box
         aria-hidden
@@ -91,7 +96,7 @@ export default function CardLogoAvatar({
     <Box sx={{ ...common, position: "relative" }}>
       <Box
         component="img"
-        src={cardLogoUrl(cardId, logoUpdatedAt)}
+        src={src}
         // The card name is always rendered beside this, so alt text would make
         // a screen reader announce it twice.
         alt=""

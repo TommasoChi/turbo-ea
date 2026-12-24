@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 
 const publicGet = vi.fn();
 const publicPost = vi.fn();
@@ -31,7 +31,6 @@ import { relationEdgeStyle } from "./drawio-shapes";
 const SLUG = "abc123";
 const GATE = {
   access_mode: "sso",
-  name: "Landscape",
   sso: {
     provider: "microsoft",
     provider_name: "Microsoft",
@@ -106,13 +105,46 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("PublicDiagramPage — diagram names", () => {
+  it.each([true, false])("ignores a legacy SSO gate name when framed=%s", async (inFrame) => {
+    framed.value = inFrame;
+    sessionStorage.setItem(`portal_silent_diagram_${SLUG}`, "failed");
+    publicGet.mockResolvedValueOnce({ ...GATE, name: "Private roadmap" }).mockRejectedValueOnce(locked());
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: /sign in with microsoft/i })).toBeVisible();
+    expect(screen.queryByText("Private roadmap")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Diagram Viewer" })).toBeVisible();
+  });
+
+  it("drops the previous diagram while the next slug is being checked", async () => {
+    publicGet
+      .mockResolvedValueOnce(GATE)
+      .mockResolvedValueOnce(DIAGRAM)
+      .mockReturnValueOnce(new Promise(() => {}));
+    render(
+      <MemoryRouter initialEntries={[`/embed/diagram/${SLUG}`]}>
+        <Link to="/embed/diagram/other">Next diagram</Link>
+        <Routes>
+          <Route path="/embed/diagram/:slug" element={<PublicDiagramPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTitle("Landscape")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Next diagram" }));
+    expect(publicGet).toHaveBeenCalledWith("/diagrams/public/other/gate");
+    expect(screen.queryByTitle("Landscape")).not.toBeInTheDocument();
+  });
+});
+
 describe("PublicDiagramPage — framed, SSO-gated", () => {
   it("shows the sign-in gate at once and never navigates the frame to the IdP", async () => {
     mockLockedThen();
     renderPage();
 
     expect(await screen.findByRole("button", { name: /sign in with microsoft/i })).toBeVisible();
-    expect(screen.getByText("Landscape")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Diagram Viewer" })).toBeVisible();
     expect(window.open).not.toHaveBeenCalled();
     // No silent attempt was started, so nothing was flagged.
     expect(sessionStorage.getItem(`portal_silent_diagram_${SLUG}`)).toBeNull();
@@ -326,6 +358,7 @@ describe("PublicDiagramPage — top-level, SSO-gated", () => {
     renderPage();
 
     expect(await screen.findByRole("button", { name: /sign in with microsoft/i })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Diagram Viewer" })).toBeVisible();
     expect(window.location.href).toBe("");
   });
 

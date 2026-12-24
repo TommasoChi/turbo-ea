@@ -5219,10 +5219,8 @@ async def get_card_logo(card_id: str, include_image: bool = False) -> str:
         return "Error: Not authenticated. Please reconnect."
     client = TurboEAClient(token)
 
-    # Read the card first, through the authenticated route. The raw image
-    # endpoint is unauthenticated by design — an <img> cannot carry a bearer
-    # token — so going straight to it would make this the one tool in the
-    # server that bypasses RBAC. The card read also supplies updated_at.
+    # Both routes require authentication. Read the card first for logo_updated_at,
+    # which is null when the card has no logo or its type disables logos.
     card = await client.get(f"/cards/{card_id}")
     updated_at = card.get("logo_updated_at") if isinstance(card, dict) else None
     if not updated_at:

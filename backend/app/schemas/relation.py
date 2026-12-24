@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.string_limits import SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.lifecycle import normalize_relation_lifecycle
 
 
@@ -31,8 +33,8 @@ class _RelationLifecycleInput(BaseModel):
 
 class RelationCreate(_RelationLifecycleInput):
     type: str
-    source_id: str
-    target_id: str
+    source_id: UUIDString
+    target_id: UUIDString
     attributes: dict | None = None
     description: str | None = None
 
@@ -43,19 +45,19 @@ class RelationUpdate(_RelationLifecycleInput):
 
 
 class CardRef(BaseModel):
-    id: str
-    type: str
-    name: str
-    subtype: str | None = None
+    id: SerializedUUID
+    type: Annotated[str, documented_length(100)]
+    name: Annotated[str, documented_length(500)]
+    subtype: Annotated[str, documented_length(100)] | None = None
 
     model_config = {"from_attributes": True}
 
 
 class RelationResponse(BaseModel):
-    id: str
+    id: SerializedUUID
     type: str
-    source_id: str
-    target_id: str
+    source_id: SerializedUUID
+    target_id: SerializedUUID
     source: CardRef | None = None
     target: CardRef | None = None
     attributes: dict | None = None
@@ -82,7 +84,7 @@ class RelationRefInput(BaseModel):
     """Either a resolved UUID or a name+path tuple. Exactly one of `id` or
     (`type` + `name`) must be supplied."""
 
-    id: str | None = None
+    id: UUIDBulkItem | None = None
     type: str | None = None
     parent_path: list[str] | None = None
     name: str | None = None
@@ -111,7 +113,7 @@ class RelationBulkRequest(BaseModel):
 class RelationBulkResult(BaseModel):
     row_index: int
     status: Literal["upserted", "deleted", "noop", "failed"]
-    relation_id: str | None = None
+    relation_id: SerializedUUID | None = None
     error: str | None = None
 
 

@@ -1,20 +1,22 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.user import User
 from app.schemas.calculation import FillOutcome, TestResult
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDPath
 from app.services import audit_labels, audit_log
 from app.services.calculation_engine import (
     MAX_FORMULA_LENGTH,
@@ -119,11 +121,11 @@ class CalculationUpdate(BaseModel):
 
 
 class CalculationResponse(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(300)]
     description: str | None = None
-    target_type_key: str
-    target_field_key: str
+    target_type_key: Annotated[str, documented_length(100)]
+    target_field_key: Annotated[str, documented_length(200)]
     formula: str
     is_active: bool
     execution_order: int
@@ -138,10 +140,10 @@ class CalculationResponse(BaseModel):
     # enough for the list endpoint.
     warnings: list[str] = Field(default_factory=list)
     last_error: str | None = None
-    last_run_at: str | None = None
-    created_by: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
+    last_run_at: SerializedTimestamp | None = None
+    created_by: SerializedUUID | None = None
+    created_at: SerializedTimestamp | None = None
+    updated_at: SerializedTimestamp | None = None
 
 
 class RecalcCardRef(BaseModel):
@@ -224,7 +226,7 @@ def _to_response(calc: Calculation) -> CalculationResponse:
 
 
 async def _get_calculation(db: AsyncSession, calc_id: str) -> Calculation:
-    calc_uuid = parse_uuid(calc_id, detail="Calculation not found")
+    calc_uuid = path_uuid_or_404(calc_id, detail="Calculation not found")
     result = await db.execute(select(Calculation).where(Calculation.id == calc_uuid))
     calc = result.scalar_one_or_none()
     if not calc:
@@ -279,7 +281,7 @@ async def get_calculated_fields(
 
 @router.get("/{calc_id}", response_model=CalculationResponse)
 async def get_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -354,7 +356,7 @@ async def create_calculation(
 
 @router.patch("/{calc_id}", response_model=CalculationResponse)
 async def update_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     body: CalculationUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -435,7 +437,7 @@ async def update_calculation(
 
 @router.delete("/{calc_id}", status_code=204)
 async def delete_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -461,7 +463,7 @@ async def delete_calculation(
 
 @router.post("/{calc_id}/activate", response_model=CalculationResponse)
 async def activate_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -494,7 +496,7 @@ async def activate_calculation(
 
 @router.post("/{calc_id}/deactivate", response_model=CalculationResponse)
 async def deactivate_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -515,7 +517,7 @@ async def deactivate_calculation(
 
 @router.post("/{calc_id}/test", response_model=TestResult, response_model_exclude_unset=True)
 async def test_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     body: TestRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

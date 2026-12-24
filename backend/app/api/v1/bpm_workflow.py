@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.app_settings import AppSettings
 from app.models.card import Card
@@ -21,10 +21,12 @@ from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
 from app.models.user import User
 from app.schemas.bpm import (
+    BpmnElementIdPath,
     ProcessFlowVersionCreate,
     ProcessFlowVersionUpdate,
     ProcessFlowVersionWithdraw,
 )
+from app.schemas.uuid_path import UUIDPath
 from app.services import notification_service
 from app.services.bpmn_parser import (
     ARTEFACT_TYPES,
@@ -46,6 +48,7 @@ from app.services.process_element_sync import (
     stored_link_ids,
     sync_process_elements,
     sync_process_message_flows,
+    validate_bpmn_element_ids,
     validate_link_cards,
     validate_process_link,
 )
@@ -236,6 +239,15 @@ async def _links_from_live_elements(db: AsyncSession, process_id: uuid.UUID) -> 
     return links or None
 
 
+def _validate_draft_ids(bpmn_xml: str, links: dict | None = None) -> None:
+    # An unfinished draft may not yet be parseable. Copied links still have IDs.
+    try:
+        parsed = parse_bpmn(bpmn_xml)
+    except BPMN_PARSE_ERRORS:
+        parsed = None
+    validate_bpmn_element_ids(parsed, link_ids=links or ())
+
+
 async def _next_revision(db: AsyncSession, process_id: uuid.UUID) -> int:
     """Next revision number for a process — monotonic across every status."""
     result = await db.execute(
@@ -293,13 +305,13 @@ def _apply_draft_link(elem: ProcessElement, link: dict, valid_card_ids: set[str]
 
 @router.get("/processes/{process_id}/flow/published")
 async def get_published_flow(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Get the currently published process flow (visible to all authenticated users)."""
     await PermissionService.require_permission(db, user, "bpm.view")
-    pid = parse_uuid(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     result = await db.execute(
         select(ProcessFlowVersion)
@@ -327,12 +339,12 @@ async def get_published_flow(
 
 @router.get("/processes/{process_id}/flow/drafts")
 async def list_drafts(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """List draft (and pending) flow versions for a process."""
-    pid = parse_uuid(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     if not await _can_view_drafts(db, user, pid):
         raise HTTPException(403, "Insufficient permissions to view drafts")
@@ -377,13 +389,13 @@ async def list_drafts(
 
 @router.post("/processes/{process_id}/flow/drafts", status_code=201)
 async def create_draft(
-    process_id: str,
+    process_id: UUIDPath,
     body: ProcessFlowVersionCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Create a new draft process flow, optionally cloned from an existing version."""
-    pid = parse_uuid(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     if not await _can_edit_draft(db, user, pid):
         raise HTTPException(403, "Insufficient permissions to create drafts")
@@ -416,6 +428,7 @@ async def create_draft(
         if not draft_links_clone:
             draft_links_clone = await _links_from_live_elements(db, pid)
 
+    _validate_draft_ids(bpmn_xml, draft_links_clone)
     next_rev = await _next_revision(db, pid)
 
     version = ProcessFlowVersion(
@@ -446,14 +459,14 @@ async def create_draft(
 
 @router.get("/processes/{process_id}/flow/versions/{version_id}")
 async def get_version(
-    process_id: str,
-    version_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Get a specific process flow version by ID."""
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     await _get_process_or_404(db, pid, user)
 
     result = await db.execute(
@@ -483,15 +496,15 @@ async def get_version(
 
 @router.patch("/processes/{process_id}/flow/versions/{version_id}")
 async def update_draft(
-    process_id: str,
-    version_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
     body: ProcessFlowVersionUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Update a draft process flow. Only drafts can be edited."""
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     await _get_process_or_404(db, pid, user)
     if not await _can_edit_draft(db, user, pid):
         raise HTTPException(403, "Insufficient permissions")
@@ -509,6 +522,7 @@ async def update_draft(
         raise HTTPException(400, "Only draft versions can be edited")
 
     if body.bpmn_xml is not None:
+        _validate_draft_ids(body.bpmn_xml)
         version.bpmn_xml = body.bpmn_xml
     if body.svg_thumbnail is not None:
         version.svg_thumbnail = body.svg_thumbnail
@@ -530,14 +544,14 @@ async def update_draft(
 
 @router.delete("/processes/{process_id}/flow/versions/{version_id}", status_code=204)
 async def delete_draft(
-    process_id: str,
-    version_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Delete a draft process flow. Only drafts can be deleted."""
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     await _get_process_or_404(db, pid, user)
     if not await _can_edit_draft(db, user, pid):
         raise HTTPException(403, "Insufficient permissions")
@@ -563,14 +577,14 @@ async def delete_draft(
 
 @router.post("/processes/{process_id}/flow/versions/{version_id}/submit")
 async def submit_for_approval(
-    process_id: str,
-    version_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Submit a draft for approval by the business process owner."""
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     process = await _get_process_or_404(db, pid, user)
     if not await _can_edit_draft(db, user, pid):
         raise HTTPException(403, "Insufficient permissions")
@@ -656,15 +670,15 @@ async def submit_for_approval(
 
 @router.post("/processes/{process_id}/flow/versions/{version_id}/approve")
 async def approve_version(
-    process_id: str,
-    version_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Approve a pending process flow. The approved version becomes published;
     the previous published version becomes archived."""
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     process = await _get_process_or_404(db, pid, user)
     if not await _can_approve_flow(db, user, pid):
         raise HTTPException(403, "Only process owners, admins, or BPM admins can approve")
@@ -690,6 +704,9 @@ async def approve_version(
             "this instance requires a separate approver",
         )
 
+    parsed = parse_bpmn(version.bpmn_xml) if version.bpmn_xml else None
+    draft_links = version.draft_element_links or {}
+    validate_bpmn_element_ids(parsed, link_ids=draft_links)
     version_id_for_reload = version.id
 
     now = datetime.now(UTC)
@@ -711,10 +728,7 @@ async def approve_version(
     version.approved_at = now
 
     # Extract process elements from BPMN XML for the elements table
-    if version.bpmn_xml:
-        parsed = parse_bpmn(version.bpmn_xml)
-        draft_links = version.draft_element_links or {}
-
+    if parsed is not None:
         # Validate draft-linked cards still exist
         linked_card_ids: set[str] = set()
         for link_data in draft_links.values():
@@ -837,14 +851,14 @@ async def approve_version(
 
 @router.post("/processes/{process_id}/flow/versions/{version_id}/reject")
 async def reject_version(
-    process_id: str,
-    version_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Reject a pending process flow, returning it to draft status."""
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     process = await _get_process_or_404(db, pid, user)
     if not await _can_approve_flow(db, user, pid):
         raise HTTPException(403, "Only process owners, admins, or BPM admins can reject")
@@ -923,8 +937,8 @@ async def reject_version(
 
 @router.post("/processes/{process_id}/flow/versions/{version_id}/withdraw")
 async def withdraw_version(
-    process_id: str,
-    version_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
     body: ProcessFlowVersionWithdraw,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -961,8 +975,8 @@ async def withdraw_version(
     care about — recording who withdrew what, when and why — happens
     unconditionally below.
     """
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     process = await _get_process_or_404(db, pid, user)
 
     if not await _can_withdraw_flow(db, user, pid):
@@ -1073,7 +1087,7 @@ async def withdraw_version(
 
 @router.get("/processes/{process_id}/flow/archived")
 async def list_archived(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1082,7 +1096,7 @@ async def list_archived(
     Withdrawn versions live here too — they are history, and hiding them would
     defeat the point of recording the withdrawal.
     """
-    pid = parse_uuid(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     if not await _can_view_drafts(db, user, pid):
         raise HTTPException(403, "Insufficient permissions to view archives")
@@ -1112,15 +1126,15 @@ _SINGLE_LINK_KEYS = ("application_id", "data_object_id", "it_component_id", "bus
 
 @router.get("/processes/{process_id}/flow/versions/{version_id}/draft-elements")
 async def get_draft_elements(
-    process_id: str,
-    version_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Parse BPMN XML from a draft/pending version and return extracted elements
     merged with any saved draft_element_links (pre-linked EA references)."""
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     await _get_process_or_404(db, pid, user)
     if not await _can_view_drafts(db, user, pid):
         raise HTTPException(403, "Insufficient permissions")
@@ -1287,16 +1301,16 @@ def _saved_element_type(bpmn_xml: str | None, bpmn_element_id: str) -> str | Non
 
 @router.put("/processes/{process_id}/flow/versions/{version_id}/draft-elements/{bpmn_element_id}")
 async def update_draft_element_link(
-    process_id: str,
-    version_id: str,
-    bpmn_element_id: str,
+    process_id: UUIDPath,
+    version_id: UUIDPath,
+    bpmn_element_id: BpmnElementIdPath,
     body: dict = Body(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Update a single draft element link (pre-link EA references before publishing)."""
-    pid = parse_uuid(process_id)
-    vid = parse_uuid(version_id)
+    pid = path_uuid_or_404(process_id)
+    vid = path_uuid_or_404(version_id)
     await _get_process_or_404(db, pid, user)
     if not await _can_edit_draft(db, user, pid):
         raise HTTPException(403, "Insufficient permissions")
@@ -1313,6 +1327,7 @@ async def update_draft_element_link(
     if version.status not in ("draft", "pending"):
         raise HTTPException(400, "Element links can only be edited on draft or pending versions")
 
+    validate_bpmn_element_ids(link_ids=(bpmn_element_id,))
     links = dict(version.draft_element_links or {})
     existing = links.get(bpmn_element_id, {})
 
@@ -1431,12 +1446,12 @@ async def update_draft_element_link(
 
 @router.get("/processes/{process_id}/flow/permissions")
 async def get_flow_permissions(
-    process_id: str,
+    process_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Return the current user's permissions on the process flow."""
-    pid = parse_uuid(process_id)
+    pid = path_uuid_or_404(process_id)
     await _get_process_or_404(db, pid, user)
     return {
         "can_view_drafts": await _can_view_drafts(db, user, pid),

@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-import uuid
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, require_row_card_readable
+from app.api.deps import get_current_user, path_uuid_or_404, require_row_card_readable
 from app.database import get_db
 from app.models.document import Document
 from app.models.user import User
 from app.schemas.common import DocumentCreate, DocumentUpdate
+from app.schemas.uuid_path import UUIDPath
 from app.services.card_read_scope import require_card_readable
 from app.services.entity_resources import is_extension_owned
 from app.services.event_bus import event_bus
@@ -37,25 +36,25 @@ def _doc_row(d: Document) -> dict:
 
 @router.get("/cards/{card_id}/documents")
 async def list_documents(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "documents.view")
-    await require_card_readable(db, user, uuid.UUID(card_id), mode="module")
-    result = await db.execute(select(Document).where(Document.card_id == uuid.UUID(card_id)))
+    await require_card_readable(db, user, path_uuid_or_404(card_id), mode="module")
+    result = await db.execute(select(Document).where(Document.card_id == path_uuid_or_404(card_id)))
     docs = result.scalars().all()
     return [_doc_row(d) for d in docs]
 
 
 @router.post("/cards/{card_id}/documents", status_code=201)
 async def create_document(
-    card_id: str,
+    card_id: UUIDPath,
     body: DocumentCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = uuid.UUID(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await require_card_readable(db, user, card_uuid, mode="module")
     if not await PermissionService.check_permission(
         db, user, "documents.manage", card_uuid, "card.manage_documents"
@@ -90,7 +89,7 @@ async def create_document(
 
 @router.patch("/documents/{doc_id}")
 async def update_document(
-    doc_id: str,
+    doc_id: UUIDPath,
     body: DocumentUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -104,7 +103,7 @@ async def update_document(
     A PATCH that changes nothing writes nothing and emits nothing, so a
     re-saved dialog never moves the card's Modified date (#1166).
     """
-    result = await db.execute(select(Document).where(Document.id == uuid.UUID(doc_id)))
+    result = await db.execute(select(Document).where(Document.id == path_uuid_or_404(doc_id)))
     doc = result.scalar_one_or_none()
     if not doc or is_extension_owned(doc.entity_type):
         raise HTTPException(404, "Document not found")
@@ -147,11 +146,11 @@ async def update_document(
 
 @router.delete("/documents/{doc_id}", status_code=204)
 async def delete_document(
-    doc_id: str,
+    doc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Document).where(Document.id == uuid.UUID(doc_id)))
+    result = await db.execute(select(Document).where(Document.id == path_uuid_or_404(doc_id)))
     doc = result.scalar_one_or_none()
     if not doc or is_extension_owned(doc.entity_type):
         raise HTTPException(404, "Document not found")

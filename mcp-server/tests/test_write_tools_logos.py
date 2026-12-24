@@ -34,6 +34,27 @@ def fake_token(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def preview_gets():
+    """Answer preview lookups locally unless a test supplies its own GET router."""
+    replies = {
+        "/cards": {"items": [{"id": i, "type": "Application"} for i in ("c1", "c2")]},
+        "/metamodel/types": [{"key": "Application", "allow_card_logo": True}],
+        "/card-logos/brand-icons/resolve": {"known": {"sap": "logos:sap"}, "unknown": []},
+    }
+
+    async def router(path, params=None):
+        if path not in replies:
+            pytest.fail(f"unexpected GET {path}")
+        reply = replies[path]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=router)):
+        yield replies
+
+
+@pytest.fixture(autouse=True)
 def _batch_posts():
     """Answer the preview's mutation-batch open / close and refuse any other
     POST. A test that routes POSTs itself patches over this one."""
@@ -111,7 +132,8 @@ class TestGuardrails:
 
 class TestDryRunValidation:
     @pytest.mark.asyncio
-    async def test_previews_without_uploading_anything(self, fake_token):
+    async def test_previews_without_uploading_anything(self, fake_token, preview_gets):
+        preview_gets["/metamodel/types"] = RuntimeError("503 metamodel unavailable")
         post, post_file, uploads = _routers()
         with (
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
@@ -125,6 +147,10 @@ class TestDryRunValidation:
         assert uploads == [], "a dry-run must not upload"
         # The preview says what it cannot check, so the agent does not promise
         # the user more certainty than it has.
+        assert data["type_check"] == {
+            "status": "unavailable",
+            "reason": "503 metamodel unavailable",
+        }
         assert "switch" in data["note"]
 
     @pytest.mark.asyncio
@@ -408,6 +434,7 @@ class TestDryRunTypeCheck:
         assert data["would_set"] == 1
         assert data["type_check"]["status"] == "ok"
         assert "permission" in data["note"]
+        assert "switch" not in data["note"]
 
     @pytest.mark.asyncio
     async def test_the_check_degrades_rather_than_failing(self, fake_token):
@@ -509,8 +536,7 @@ class TestGetCardLogo:
 
     @pytest.mark.asyncio
     async def test_reads_the_card_first_so_rbac_applies(self, fake_token):
-        """The raw image route is unauthenticated by design, so this tool must
-        not be the one that reaches it without a permission check."""
+        """Read the card for logo_updated_at before requesting the image."""
         seen: list[str] = []
 
         async def get_router(path, params=None):

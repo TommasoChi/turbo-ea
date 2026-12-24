@@ -8,11 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_or_422
 from app.database import get_db
 from app.models.todo import Todo
 from app.models.user import User
 from app.schemas.common import TodoCreate, TodoUpdate
+from app.schemas.uuid_path import UUIDPath, UUIDQuery
 from app.services import todo_service
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.permission_service import PermissionService
@@ -74,7 +75,7 @@ async def list_all_todos(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     status: str | None = Query(None),
-    assigned_to: str | None = Query(None),
+    assigned_to: UUIDQuery | None = Query(None),
     mine: bool = Query(True),
     assigned_only: bool = Query(False),
     created_only: bool = Query(False),
@@ -83,7 +84,7 @@ async def list_all_todos(
     if status:
         q = q.where(Todo.status == status)
     if assigned_to:
-        target_id = uuid.UUID(assigned_to)
+        target_id = query_uuid_or_422(assigned_to, "assigned_to")
         # Only allow querying another user's todos if the caller is an admin
         if target_id != user.id:
             if not await PermissionService.has_app_permission(db, user, "admin.todos"):
@@ -110,11 +111,11 @@ async def list_all_todos(
 
 @router.get("/cards/{card_id}/todos")
 async def list_card_todos(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await require_card_readable(db, user, card_uuid, mode="module")
     q = (
         select(Todo)
@@ -166,12 +167,12 @@ async def _create_todo(
 
 @router.post("/cards/{card_id}/todos", status_code=201)
 async def create_todo(
-    card_id: str,
+    card_id: UUIDPath,
     body: TodoCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await require_card_readable(db, user, card_uuid, mode="module")
     return await _create_todo(db, user, body, card_uuid)
 
@@ -190,12 +191,12 @@ async def create_standalone_todo(
 
 @router.patch("/todos/{todo_id}")
 async def update_todo(
-    todo_id: str,
+    todo_id: UUIDPath,
     body: TodoUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Todo).where(Todo.id == uuid.UUID(todo_id)))
+    result = await db.execute(select(Todo).where(Todo.id == path_uuid_or_404(todo_id)))
     todo = result.scalar_one_or_none()
     if not todo:
         raise HTTPException(404, "Todo not found")
@@ -228,7 +229,7 @@ async def update_todo(
 
 @router.post("/todos/{todo_id}/promote")
 async def promote_todo(
-    todo_id: str,
+    todo_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -237,7 +238,7 @@ async def promote_todo(
     Short-circuits the wait for the daily promotion loop. Idempotent on
     todos that are already open.
     """
-    result = await db.execute(select(Todo).where(Todo.id == uuid.UUID(todo_id)))
+    result = await db.execute(select(Todo).where(Todo.id == path_uuid_or_404(todo_id)))
     todo = result.scalar_one_or_none()
     if not todo:
         raise HTTPException(404, "Todo not found")
@@ -269,11 +270,11 @@ async def promote_todo(
 
 @router.delete("/todos/{todo_id}", status_code=204)
 async def delete_todo(
-    todo_id: str,
+    todo_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Todo).where(Todo.id == uuid.UUID(todo_id)))
+    result = await db.execute(select(Todo).where(Todo.id == path_uuid_or_404(todo_id)))
     todo = result.scalar_one_or_none()
     if not todo:
         raise HTTPException(404, "Todo not found")

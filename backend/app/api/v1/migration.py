@@ -43,6 +43,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import (
     APIRouter,
@@ -66,6 +67,7 @@ from app.database import async_session, get_db
 from app.models.card_type import CardType
 from app.models.migration import Migration, StagedRecord
 from app.models.user import User
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.services import audit_log
 from app.services.deferred_authorization import (
     _authorize_job,
@@ -114,34 +116,34 @@ class SourceOut(BaseModel):
 
 
 class MigrationOut(BaseModel):
-    id: str
-    name: str
-    source_type: str
-    status: str
-    file_hash: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(255)]
+    source_type: Annotated[str, documented_length(20)]
+    status: Annotated[str, documented_length(20)]
+    file_hash: Annotated[str, documented_length(64)]
     file_size: int | None
-    snapshot_version: str | None
+    snapshot_version: Annotated[str, documented_length(32)] | None
     stats: dict | None
     metamodel_diff: dict | None
     field_mappings: dict | None
     error_message: str | None
     parsed_at: str | None
     applied_at: str | None
-    created_at: str | None
-    updated_at: str | None
+    created_at: SerializedTimestamp | None
+    updated_at: SerializedTimestamp | None
 
 
 class StagedRecordOut(BaseModel):
-    id: str
-    entity_kind: str
+    id: SerializedUUID
+    entity_kind: Annotated[str, documented_length(30)]
     source_id: str
-    source_type: str
+    source_type: Annotated[str, documented_length(20)]
     card_type_key: str | None
-    action: str
-    status: str
+    action: Annotated[str, documented_length(20)]
+    status: Annotated[str, documented_length(20)]
     diff: dict | None
     error_message: str | None
-    target_id: str | None
+    target_id: SerializedUUID | None
     # Human-readable label for the row — card name for ``card``, field
     # label for ``metamodel_field``, user display-name for ``user``,
     # etc. Computed server-side from ``source_data`` so the response

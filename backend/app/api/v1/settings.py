@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.api.deps import get_current_user
 from app.config import settings as app_config
@@ -32,6 +33,8 @@ from app.schemas.organization_cone_settings import (
     OrganizationConeSettingsResponse,
     OrganizationConeSettingsUpdate,
 )
+from app.schemas.settings import LoginBrandingPayload, LoginBrandingResponse
+from app.schemas.string_limits import documented_length
 from app.services import (
     audit_changes,
     audit_labels,
@@ -172,7 +175,7 @@ async def update_organization_visibility_cones(
 
 class EmailSettingsPayload(BaseModel):
     # Transport method: smtp_basic (default) | smtp_oauth | graph_api
-    method: str = "smtp_basic"
+    method: str = Field("smtp_basic", json_schema_extra={"enum": list(ALLOWED_EMAIL_METHODS)})
     # SMTP basic (also reused for the SMTP XOAUTH2 connection)
     smtp_host: str = ""
     smtp_port: int = 587
@@ -208,9 +211,14 @@ class SsoRoleMapRow(BaseModel):
     role: str
 
 
+_VALID_SSO_PROVIDERS = {"microsoft", "google", "okta", "oidc"}
+
+
 class SsoSettingsPayload(BaseModel):
     enabled: bool = False
-    provider: str = "microsoft"  # microsoft | google | okta | oidc
+    provider: str = Field(
+        "microsoft", json_schema_extra={"enum": ["", *sorted(_VALID_SSO_PROVIDERS)]}
+    )
     client_id: str = ""
     client_secret: str = ""
     tenant_id: str = "organizations"  # Microsoft: "organizations" or specific tenant ID
@@ -255,7 +263,9 @@ ALLOWED_DATE_FORMATS = {
 
 
 class DateFormatPayload(BaseModel):
-    date_format: str = DEFAULT_DATE_FORMAT
+    date_format: str = Field(
+        DEFAULT_DATE_FORMAT, json_schema_extra={"enum": sorted(ALLOWED_DATE_FORMATS)}
+    )
 
 
 HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
@@ -449,15 +459,13 @@ async def _audit_image(
 
 
 @router.get("/bootstrap")
-async def get_bootstrap(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns all small boot-time settings in one round-trip.
+async def get_bootstrap(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Return settings for the signed-in shell in one round-trip.
 
-    The frontend calls this once on app boot to prime its module-level caches
-    so each individual settings hook (currency, date format, BPM/PPM/TurboLens
-    toggles, locales, etc.) doesn't have to fire its own GET. Replaces what
-    used to be ~8 sequential round-trips with one query against the singleton
-    AppSettings row. Per-endpoint reads remain available for selective
-    refresh after admin edits.
+    Individual endpoints allow selective refresh after admin edits.
     """
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
@@ -524,8 +532,7 @@ async def get_bootstrap(db: AsyncSession = Depends(get_db)):
         db, lifecycle_phase_help.read_phase_help(general)
     )
 
-    email_settings = (row.email_settings if row else None) or {}
-    email_configured = _email_configured(email_settings)
+    branding = _login_page_settings(row)
 
     return {
         "currency": general.get("currency", DEFAULT_CURRENCY),
@@ -563,14 +570,9 @@ async def get_bootstrap(db: AsyncSession = Depends(get_db)):
         "card_type_categories": [
             card_type_categories.serialize(c) for c in card_type_category_rows
         ],
-        "login_tagline": (general.get("loginTagline") or "").strip(),
-        "login_tagline_hidden": bool(general.get("loginTaglineHidden", False)),
-        "login_help_text": (general.get("loginHelpText") or "").strip(),
-        "login_help_link": (general.get("loginHelpLink") or "").strip(),
-        # email_configured is method-aware; smtp_configured kept as an alias for
-        # frontend backward compatibility.
-        "email_configured": email_configured,
-        "smtp_configured": email_configured,
+        **branding,
+        # Both names represent the configured delivery method, including non-SMTP providers.
+        "email_configured": branding["smtp_configured"],
     }
 
 
@@ -696,8 +698,11 @@ async def test_email_settings(
 
 
 @router.get("/currency")
-async def get_currency(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns the configured display currency."""
+async def get_currency(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns the configured display currency."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -811,12 +816,11 @@ async def update_app_title(
 
 
 @router.get("/navbar-style")
-async def get_navbar_style(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns the configured navbar colors.
-
-    Public because every authenticated user's shell needs the colors at boot
-    and they are not sensitive. Falls back to the built-in navy defaults.
-    """
+async def get_navbar_style(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Return the configured navbar colors or the built-in navy defaults."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -859,13 +863,6 @@ async def update_navbar_style(
 # ---------------------------------------------------------------------------
 
 
-class LoginBrandingPayload(BaseModel):
-    login_tagline: str = Field(default="", max_length=200)
-    login_tagline_hidden: bool = False
-    login_help_text: str = Field(default="", max_length=500)
-    login_help_link: str = Field(default="", max_length=300)
-
-
 def _read_login_branding(general: dict) -> dict:
     return {
         "login_tagline": (general.get("loginTagline") or "").strip(),
@@ -875,22 +872,22 @@ def _read_login_branding(general: dict) -> dict:
     }
 
 
-@router.get("/login-branding")
-async def get_login_branding(
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    """Admin endpoint — read the customizable login-page strings.
+def _login_page_settings(row: AppSettings | None) -> dict:
+    return {
+        **_read_login_branding((row.general_settings if row else None) or {}),
+        "smtp_configured": _email_configured((row.email_settings if row else None) or {}),
+    }
 
-    Public consumers (the login page itself) read these via
-    ``GET /settings/bootstrap`` instead, where they're returned alongside
-    other public boot-time settings.
-    """
-    await PermissionService.require_permission(db, user, "admin.settings")
-    result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
-    row = result.scalar_one_or_none()
-    general = (row.general_settings if row else None) or {}
-    return _read_login_branding(general)
+
+@router.get("/login-branding", response_model=LoginBrandingResponse)
+async def get_login_branding(db: AsyncSession = Depends(get_db)) -> LoginBrandingResponse:
+    """Return sign-in text and password recovery availability before authentication."""
+    row = await db.scalar(
+        select(AppSettings)
+        .options(load_only(AppSettings.general_settings, AppSettings.email_settings))
+        .where(AppSettings.id == "default")
+    )
+    return LoginBrandingResponse(**_login_page_settings(row))
 
 
 @router.patch("/login-branding")
@@ -930,8 +927,11 @@ class BpmEnabledPayload(BaseModel):
 
 
 @router.get("/bpm-enabled")
-async def get_bpm_enabled(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns whether the BPM module is enabled."""
+async def get_bpm_enabled(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns whether the BPM module is enabled."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -988,8 +988,11 @@ class ValueChainEnabledPayload(BaseModel):
 
 
 @router.get("/value-chain-enabled")
-async def get_value_chain_enabled(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns the raw Value Chain module flag.
+async def get_value_chain_enabled(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns the raw Value Chain module flag.
 
     Deliberately NOT combined with ``bpmEnabled``: the Settings page must show
     the switch's own position even while BPM is off. The conjunction is a
@@ -1026,8 +1029,11 @@ class ArchimateEnabledPayload(BaseModel):
 
 
 @router.get("/archimate-enabled")
-async def get_archimate_enabled(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — the ArchiMate module flag (off unless an admin enables it)."""
+async def get_archimate_enabled(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """The ArchiMate module flag (off unless an admin enables it)."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -1059,8 +1065,11 @@ class PpmEnabledPayload(BaseModel):
 
 
 @router.get("/ppm-enabled")
-async def get_ppm_enabled(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns whether the PPM module is enabled."""
+async def get_ppm_enabled(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns whether the PPM module is enabled."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -1092,8 +1101,11 @@ class FileUploadsEnabledPayload(BaseModel):
 
 
 @router.get("/file-uploads-enabled")
-async def get_file_uploads_enabled(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns whether card file uploads are enabled."""
+async def get_file_uploads_enabled(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns whether card file uploads are enabled."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -1125,8 +1137,11 @@ class GrcEnabledPayload(BaseModel):
 
 
 @router.get("/grc-enabled")
-async def get_grc_enabled(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns whether the GRC module is enabled."""
+async def get_grc_enabled(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns whether the GRC module is enabled."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -1323,10 +1338,14 @@ async def get_whats_new(
     return await read_whats_new(db)
 
 
+# release_notes.VERSION_RE accepts four five-digit groups, three dots and a final newline.
+_ReleaseVersion = Annotated[str, documented_length(24)]
+
+
 @router.get("/release-notes")
 async def get_release_notes(
-    version: str | None = None,
-    from_version: str | None = None,
+    version: _ReleaseVersion | None = None,
+    from_version: _ReleaseVersion | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1463,8 +1482,11 @@ class SeparateApproverPayload(BaseModel):
 
 
 @router.get("/bpm-separate-approver")
-async def get_bpm_separate_approver(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — whether a process flow needs a second person to approve it.
+async def get_bpm_separate_approver(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Whether a process flow needs a second person to approve it.
 
     Off by default so upgrading changes nothing for a team where one person both
     submits and approves; regulated instances turn it on deliberately.
@@ -1502,8 +1524,11 @@ class TurboLensEnabledPayload(BaseModel):
 
 
 @router.get("/turbolens-enabled")
-async def get_turbolens_enabled(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns whether the TurboLens module is enabled.
+async def get_turbolens_enabled(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns whether the TurboLens module is enabled.
 
     Defaults to True so existing installations keep their previous behaviour;
     administrators can opt out via the admin UI.
@@ -1535,8 +1560,11 @@ async def update_turbolens_enabled(
 
 
 @router.get("/bpm-row-order")
-async def get_bpm_row_order(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns the configured BPM process type row order."""
+async def get_bpm_row_order(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns the configured BPM process type row order."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -1573,8 +1601,11 @@ class FiscalYearStartPayload(BaseModel):
 
 
 @router.get("/fiscal-year-start")
-async def get_fiscal_year_start(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns the fiscal year start month (1-12)."""
+async def get_fiscal_year_start(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns the fiscal year start month (1-12)."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -1671,8 +1702,11 @@ class ArchiveRetentionPayload(BaseModel):
 
 
 @router.get("/archive-retention-days")
-async def get_archive_retention_days(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — days an archived card is kept before auto-purge.
+async def get_archive_retention_days(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Days an archived card is kept before auto-purge.
 
     ``0`` means archived cards are kept indefinitely (auto-purge disabled).
     """
@@ -2086,9 +2120,8 @@ async def update_sso_settings(
     payload = body.model_dump(exclude=set(SSO_ROLE_MAPPING_FIELDS))
 
     # Validate provider
-    valid_providers = {"microsoft", "google", "okta", "oidc"}
-    if payload.get("provider") and payload["provider"] not in valid_providers:
-        opts = ", ".join(valid_providers)
+    if payload.get("provider") and payload["provider"] not in _VALID_SSO_PROVIDERS:
+        opts = ", ".join(_VALID_SSO_PROVIDERS)
         raise HTTPException(400, f"Invalid SSO provider: {opts}")
 
     # Only overwrite client_secret if the caller sends a real value
@@ -2115,8 +2148,11 @@ async def update_sso_settings(
 
 
 @router.get("/sso/status")
-async def get_sso_status(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns whether SSO is enabled (no secrets exposed)."""
+async def get_sso_status(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns whether SSO is enabled (no secrets exposed)."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -2134,8 +2170,11 @@ class RegistrationPayload(BaseModel):
 
 
 @router.get("/registration")
-async def get_registration_settings(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns whether self-registration is enabled."""
+async def get_registration_settings(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns whether self-registration is enabled."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -2177,7 +2216,7 @@ _VALID_PROVIDER_TYPES = {"ollama", "openai", "azure_openai", "anthropic", "bedro
 
 class AiSettingsPayload(BaseModel):
     enabled: bool = False
-    provider_type: str = "ollama"
+    provider_type: str = Field("ollama", json_schema_extra={"enum": sorted(_VALID_PROVIDER_TYPES)})
     provider_url: str = ""
     api_key: str = ""
     model: str = ""
@@ -2386,8 +2425,11 @@ class EnabledLocalesPayload(BaseModel):
 
 
 @router.get("/enabled-locales")
-async def get_enabled_locales(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — returns which locales are enabled (defaults to all)."""
+async def get_enabled_locales(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Returns which locales are enabled (defaults to all)."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
@@ -2486,8 +2528,11 @@ async def update_mcp_settings(
 
 
 @router.get("/principles-display")
-async def get_principles_display(db: AsyncSession = Depends(get_db)):
-    """Public endpoint — whether the EA Principles tab is shown on EA Delivery."""
+async def get_principles_display(
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Whether the EA Principles tab is shown on EA Delivery."""
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}

@@ -759,6 +759,34 @@ class TestRegisterAndPasswords:
         assert row.subject_email == "sso-reset@test.com"
         assert row.details == {"context": {"account_matched": True, "email_sent": False}}
 
+    async def test_password_recovery_hides_accounts_above_the_address_byte_limit(self, client, db):
+        domain = ".".join(("b" * 62, "c" * 62, "d" * 60, "com"))
+        address = "\u00e9" + "a" * 61 + "@" + domain
+        assert len(address.encode()) == 254
+        await create_user(db, email=address, role="member")
+        await create_user(db, email="x" + address, role="member")
+        send = AsyncMock(return_value=True)
+        with (
+            patch("app.api.v1.auth.email_service._is_configured", return_value=True),
+            patch(
+                "app.api.v1.auth.email_service.resolve_app_base_url", return_value="https://ea.test"
+            ),
+            patch("app.api.v1.auth.email_service.send_email", new=send),
+        ):
+            for email in (address, "x" + address, ""):
+                response = await client.post("/api/v1/auth/forgot-password", json={"email": email})
+                assert response.status_code == 200
+                assert response.json() == {"ok": True}
+
+        assert [call.args[0] for call in send.await_args_list] == [address]
+        rows = await _committed(db)
+        assert len(rows) == 3
+        generic = [row for row in rows if row.subject_email is None]
+        assert len(generic) == 2
+        for row in generic:
+            assert row.action == "auth.password.reset_requested"
+            assert row.details == {"context": {"account_matched": False, "email_sent": False}}
+
     async def test_reset_requested_without_email_records_no_subject(self, client, db):
         resp = await client.post("/api/v1/auth/forgot-password", json={"email": "   "})
         assert resp.status_code == 200

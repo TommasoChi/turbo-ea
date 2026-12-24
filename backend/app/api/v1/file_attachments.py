@@ -8,11 +8,12 @@ from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, require_row_card_readable
+from app.api.deps import get_current_user, path_uuid_or_404, require_row_card_readable
 from app.database import get_db
 from app.models.file_attachment import FileAttachment
 from app.models.user import User
 from app.schemas.common import FileAttachmentUpdate
+from app.schemas.uuid_path import UUIDPath
 from app.services.attachment_upload import (
     content_disposition,
     read_validated_upload,
@@ -48,9 +49,8 @@ def _attachment_row(a: FileAttachment, creator_name: str | None = None) -> dict:
 
 async def _load_for_manage(db: AsyncSession, user: User, attachment_id: str) -> FileAttachment:
     """404 when missing or hidden; 403 when readable but not manageable."""
-    result = await db.execute(
-        select(FileAttachment).where(FileAttachment.id == uuid.UUID(attachment_id))
-    )
+    attachment_uuid = path_uuid_or_404(attachment_id, detail="File attachment not found")
+    result = await db.execute(select(FileAttachment).where(FileAttachment.id == attachment_uuid))
     attachment = result.scalar_one_or_none()
     if not attachment or is_extension_owned(attachment.entity_type):
         raise HTTPException(404, "File attachment not found")
@@ -68,15 +68,15 @@ async def _load_for_manage(db: AsyncSession, user: User, attachment_id: str) -> 
 
 @router.get("/cards/{card_id}/file-attachments")
 async def list_file_attachments(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "documents.view")
-    await require_card_readable(db, user, uuid.UUID(card_id), mode="module")
+    await require_card_readable(db, user, path_uuid_or_404(card_id), mode="module")
     result = await db.execute(
         select(FileAttachment)
-        .where(FileAttachment.card_id == uuid.UUID(card_id))
+        .where(FileAttachment.card_id == path_uuid_or_404(card_id))
         .order_by(FileAttachment.created_at.desc())
     )
     files = result.scalars().all()
@@ -96,13 +96,13 @@ async def list_file_attachments(
 
 @router.post("/cards/{card_id}/file-attachments", status_code=201)
 async def upload_file_attachment(
-    card_id: str,
+    card_id: UUIDPath,
     file: UploadFile,
     category: str | None = Form(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = uuid.UUID(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await require_card_readable(db, user, card_uuid, mode="module")
     if not await PermissionService.check_permission(
         db, user, "documents.manage", card_uuid, "card.manage_documents"
@@ -143,7 +143,7 @@ async def upload_file_attachment(
 
 @router.put("/file-attachments/{attachment_id}/content")
 async def replace_file_attachment(
-    attachment_id: str,
+    attachment_id: UUIDPath,
     file: UploadFile,
     category: str | None = Form(None),
     db: AsyncSession = Depends(get_db),
@@ -202,7 +202,7 @@ async def replace_file_attachment(
 
 @router.patch("/file-attachments/{attachment_id}")
 async def update_file_attachment(
-    attachment_id: str,
+    attachment_id: UUIDPath,
     body: FileAttachmentUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -261,13 +261,13 @@ async def update_file_attachment(
 
 @router.get("/file-attachments/{attachment_id}/download")
 async def download_file_attachment(
-    attachment_id: str,
+    attachment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "documents.view")
     result = await db.execute(
-        select(FileAttachment).where(FileAttachment.id == uuid.UUID(attachment_id))
+        select(FileAttachment).where(FileAttachment.id == path_uuid_or_404(attachment_id))
     )
     attachment = result.scalar_one_or_none()
     if not attachment or is_extension_owned(attachment.entity_type):
@@ -288,7 +288,7 @@ async def download_file_attachment(
 
 @router.delete("/file-attachments/{attachment_id}", status_code=204)
 async def delete_file_attachment(
-    attachment_id: str,
+    attachment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

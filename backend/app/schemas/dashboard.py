@@ -8,10 +8,11 @@ mutmut, the rules are not).
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.string_limits import SerializedUUID, documented_length
 from app.services.dashboard_service import (
     MAX_WIDGETS,
     duplicate_widget_id,
@@ -77,7 +78,9 @@ class DashboardCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(None, max_length=2000)
     icon: str | None = Field(None, max_length=80, pattern=_ICON_PATTERN)
-    allowed_roles: list[str] = Field(default_factory=list, max_length=50)
+    allowed_roles: list[Annotated[str, documented_length(50)]] = Field(
+        default_factory=list, max_length=50
+    )
     widgets: list[DashboardWidgetIn] = Field(default_factory=list, max_length=MAX_WIDGETS)
 
     @field_validator("name")
@@ -105,7 +108,7 @@ class DashboardUpdate(BaseModel):
     icon: str | None = Field(None, max_length=80, pattern=_ICON_PATTERN)
     is_hidden: bool | None = None
     sort_order: int | None = Field(None, ge=0, le=10_000)
-    allowed_roles: list[str] | None = Field(None, max_length=50)
+    allowed_roles: list[Annotated[str, documented_length(50)]] | None = Field(None, max_length=50)
     widgets: list[DashboardWidgetIn] | None = Field(None, max_length=MAX_WIDGETS)
 
     @field_validator("name")
@@ -152,8 +155,8 @@ class LeaderboardParams(BaseModel):
 class LeaderboardUser(BaseModel):
     """A person on the board — the least-privilege user payload, never more."""
 
-    id: str
-    display_name: str
+    id: SerializedUUID
+    display_name: Annotated[str, documented_length(200)]
 
 
 class LeaderboardRow(BaseModel):
@@ -172,7 +175,7 @@ class LeaderboardResponse(LeaderboardParams):
 
 
 class DashboardPoint(BaseModel):
-    card: str
+    card: SerializedUUID
     x: int | float
     y: int | float
     size: int | float | None
@@ -187,7 +190,7 @@ class FoldedPoints(BaseModel):
 class DashboardPointsResponse(BaseModel):
     dimension_2: str | None
     points: list[DashboardPoint]
-    labels: dict[str, str]
+    labels: dict[str, Annotated[str, documented_length(500)]]
     total: int
     folded: FoldedPoints | None = None
     fiscal_year: int | None = None
@@ -195,7 +198,7 @@ class DashboardPointsResponse(BaseModel):
 
 
 class DashboardCalendarRow(BaseModel):
-    key: str
+    key: Annotated[str, documented_length(10)]
     value: int
 
 
@@ -208,12 +211,12 @@ class DashboardCalendarResponse(BaseModel):
 
 
 class PlaceCard(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
 
 
 class DashboardBranch(PlaceCard):
-    type: str
+    type: Annotated[str, documented_length(100)]
     path: str
 
 

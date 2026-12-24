@@ -2743,12 +2743,11 @@ export interface WebPortal {
   updated_at?: string;
 }
 
-// Always-public gate metadata returned by GET /web-portals/public/{slug}/gate.
-// Carries only the access mode + (for SSO) the config needed to start the IdP
-// redirect — never the portal's data.
+// Only public portals include their name in the gate. Read the displayed name
+// from the portal content after access has been granted.
 export interface PortalGate {
   access_mode: PortalAccessMode;
-  name: string;
+  name?: string;
   sso?: {
     provider?: string;
     provider_name?: string;
@@ -2920,9 +2919,8 @@ export interface PortalCard {
     display_name: string;
   }[];
   updated_at?: string;
-  /** Present only when the portal's card type allows logos — the image itself
-   *  comes from the unauthenticated /cards/{id}/logo route, so an anonymous
-   *  visitor renders it with no token. */
+  /** When the card type allows logos, use this timestamp to version the image
+   *  served by /web-portals/public/{slug}/cards/{id}/logo under the portal's access rules. */
   logo_updated_at?: string | null;
 }
 

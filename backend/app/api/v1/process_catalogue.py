@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_permission
 from app.database import get_db
 from app.models.user import User
+from app.schemas.common import CatalogueId
 from app.services import process_catalogue_service as svc
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ router = APIRouter(prefix="/process-catalogue", tags=["process-catalogue"])
 
 
 class ImportRequest(BaseModel):
-    catalogue_ids: list[str] = Field(..., min_length=1, max_length=2000)
+    catalogue_ids: list[CatalogueId] = Field(..., min_length=1, max_length=2000)
     locale: str | None = None
 
 

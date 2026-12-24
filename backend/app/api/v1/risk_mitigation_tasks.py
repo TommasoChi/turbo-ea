@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_400, uuid_or_400
 from app.database import get_db
 from app.models.risk import Risk
 from app.models.risk_mitigation_task import (
@@ -40,6 +40,7 @@ from app.schemas.risk_mitigation_task import (
     MitigationTaskUpdate,
     OccurrenceCompleteRequest,
 )
+from app.schemas.uuid_path import UUIDPath, UUIDQuery
 from app.services.permission_service import PermissionService
 from app.services.risk_mitigation_task_service import (
     RECURRENCE_UNITS,
@@ -71,22 +72,15 @@ tasks_router = APIRouter(prefix="/mitigation-tasks", tags=["Risks"])
 # ---------------------------------------------------------------------------
 
 
-def _parse_uuid(value: str, label: str) -> uuid.UUID:
-    try:
-        return uuid.UUID(value)
-    except ValueError as exc:
-        raise HTTPException(400, f"Invalid {label}") from exc
-
-
 async def _load_risk(db: AsyncSession, risk_id: str) -> Risk:
-    risk = await db.get(Risk, _parse_uuid(risk_id, "risk id"))
+    risk = await db.get(Risk, path_uuid_or_400(risk_id, "risk id"))
     if risk is None:
         raise HTTPException(404, "Risk not found")
     return risk
 
 
 async def _load_task(db: AsyncSession, task_id: str) -> RiskMitigationTask:
-    task = await db.get(RiskMitigationTask, _parse_uuid(task_id, "task id"))
+    task = await db.get(RiskMitigationTask, path_uuid_or_400(task_id, "task id"))
     if task is None:
         raise HTTPException(404, "Mitigation task not found")
     return task
@@ -95,7 +89,9 @@ async def _load_task(db: AsyncSession, task_id: str) -> RiskMitigationTask:
 async def _load_occurrence(
     db: AsyncSession, task: RiskMitigationTask, occurrence_id: str
 ) -> RiskMitigationTaskOccurrence:
-    occ = await db.get(RiskMitigationTaskOccurrence, _parse_uuid(occurrence_id, "occurrence id"))
+    occ = await db.get(
+        RiskMitigationTaskOccurrence, path_uuid_or_400(occurrence_id, "occurrence id")
+    )
     if occ is None or occ.task_id != task.id:
         raise HTTPException(404, "Occurrence not found")
     return occ
@@ -104,7 +100,7 @@ async def _load_occurrence(
 def _parse_optional_owner(value: str | None) -> uuid.UUID | None:
     if value is None or value == "":
         return None
-    return _parse_uuid(value, "owner_id")
+    return uuid_or_400(value, "owner_id")
 
 
 # ---------------------------------------------------------------------------
@@ -119,8 +115,8 @@ async def export_mitigation_tasks(
     status: list[str] | None = Query(None),
     category: list[str] | None = Query(None),
     level: list[str] | None = Query(None),
-    owner_id: str | None = None,
-    card_id: list[str] | None = Query(None),
+    owner_id: UUIDQuery | None = None,
+    card_id: list[UUIDQuery] | None = Query(None),
     card_type: list[str] | None = Query(None),
     source_type: list[str] | None = Query(None),
     search: str | None = None,
@@ -167,19 +163,19 @@ async def export_mitigation_tasks(
 
 @risks_router.get("/{risk_id}/mitigation-tasks", response_model=list[MitigationTaskOut])
 async def list_mitigation_tasks(
-    risk_id: str,
+    risk_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[MitigationTaskOut]:
     await PermissionService.require_permission(db, user, "risks.view")
-    await _load_risk(db, risk_id)
-    tasks = await tasks_for_risk(db, _parse_uuid(risk_id, "risk id"))
+    risk = await _load_risk(db, risk_id)
+    tasks = await tasks_for_risk(db, risk.id)
     return [MitigationTaskOut.model_validate(await task_to_dict(db, t)) for t in tasks]
 
 
 @risks_router.post("/{risk_id}/mitigation-tasks", response_model=MitigationTaskOut)
 async def create_mitigation_task(
-    risk_id: str,
+    risk_id: UUIDPath,
     body: MitigationTaskCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -216,7 +212,7 @@ async def create_mitigation_task(
 
 @tasks_router.patch("/{task_id}", response_model=MitigationTaskOut)
 async def update_mitigation_task(
-    task_id: str,
+    task_id: UUIDPath,
     body: MitigationTaskUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -307,7 +303,7 @@ async def update_mitigation_task(
 
 @tasks_router.delete("/{task_id}")
 async def delete_mitigation_task(
-    task_id: str,
+    task_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict[str, bool]:
@@ -334,7 +330,7 @@ async def delete_mitigation_task(
 
 @tasks_router.get("/{task_id}/occurrences", response_model=list[MitigationTaskOccurrenceOut])
 async def list_task_occurrences(
-    task_id: str,
+    task_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[MitigationTaskOccurrenceOut]:
@@ -386,8 +382,8 @@ async def _ensure_can_terminate(
     response_model=MitigationTaskOut,
 )
 async def complete_task_occurrence(
-    task_id: str,
-    occurrence_id: str,
+    task_id: UUIDPath,
+    occurrence_id: UUIDPath,
     body: OccurrenceCompleteRequest | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -429,8 +425,8 @@ async def complete_task_occurrence(
     response_model=MitigationTaskOut,
 )
 async def promote_task_occurrence(
-    task_id: str,
-    occurrence_id: str,
+    task_id: UUIDPath,
+    occurrence_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> MitigationTaskOut:
@@ -473,8 +469,8 @@ async def promote_task_occurrence(
     response_model=MitigationTaskOut,
 )
 async def skip_task_occurrence(
-    task_id: str,
-    occurrence_id: str,
+    task_id: UUIDPath,
+    occurrence_id: UUIDPath,
     body: OccurrenceCompleteRequest | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

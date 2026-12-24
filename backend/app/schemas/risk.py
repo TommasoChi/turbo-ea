@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.string_limits import SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.risk_service import (
     IMPACT_VALUES,
     LEVEL_VALUES,
@@ -53,9 +55,9 @@ class RiskCreate(BaseModel):
     category: CategoryLiteral = "operational"
     initial_probability: ProbabilityLiteral = "medium"
     initial_impact: ImpactLiteral = "medium"
-    owner_id: str | None = None
+    owner_id: UUIDString | None = None
     target_resolution_date: date | None = None
-    card_ids: list[str] = Field(default_factory=list)
+    card_ids: list[UUIDBulkItem] = Field(default_factory=list)
 
 
 class RiskUpdate(BaseModel):
@@ -73,7 +75,7 @@ class RiskUpdate(BaseModel):
     residual_probability: ProbabilityLiteral | None = None
     residual_impact: ImpactLiteral | None = None
 
-    owner_id: str | None = None
+    owner_id: UUIDString | None = None
     target_resolution_date: date | None = None
     status: StatusLiteral | None = None
     acceptance_rationale: str | None = None
@@ -87,12 +89,12 @@ class RiskPromoteRequest(BaseModel):
     category: CategoryLiteral | None = None
     initial_probability: ProbabilityLiteral | None = None
     initial_impact: ImpactLiteral | None = None
-    owner_id: str | None = None
+    owner_id: UUIDString | None = None
     target_resolution_date: date | None = None
 
 
 class RiskCardLinkRequest(BaseModel):
-    card_ids: list[str]
+    card_ids: list[UUIDBulkItem]
     role: RoleLiteral = "affected"
 
 
@@ -137,7 +139,7 @@ class RiskImportRequest(BaseModel):
 class RiskImportResult(BaseModel):
     row_index: int
     status: Literal["created", "skipped", "failed"]
-    id: str | None = None
+    id: SerializedUUID | None = None
     reference: str | None = None
     error: str | None = None
     warnings: list[str] = Field(default_factory=list)
@@ -157,20 +159,20 @@ class RiskImportResponse(BaseModel):
 
 
 class RiskCardLinkOut(BaseModel):
-    card_id: str
-    card_name: str
-    card_type: str
+    card_id: SerializedUUID
+    card_name: Annotated[str, documented_length(500)]
+    card_type: Annotated[str, documented_length(100)]
     role: RoleLiteral
 
 
 class RiskOut(BaseModel):
-    id: str
-    reference: str
-    title: str
+    id: SerializedUUID
+    reference: Annotated[str, documented_length(16)]
+    title: Annotated[str, documented_length(500)]
     description: str
     category: CategoryLiteral
     source_type: SourceLiteral
-    source_ref: str | None
+    source_ref: Annotated[str, documented_length(64)] | None
 
     initial_probability: ProbabilityLiteral
     initial_impact: ImpactLiteral
@@ -180,20 +182,20 @@ class RiskOut(BaseModel):
     residual_impact: ImpactLiteral | None = None
     residual_level: LevelLiteral | None = None
 
-    owner_id: str | None = None
+    owner_id: SerializedUUID | None = None
     owner_name: str | None = None
     target_resolution_date: date | None = None
 
     status: StatusLiteral
     acceptance_rationale: str | None = None
-    accepted_by: str | None = None
+    accepted_by: SerializedUUID | None = None
     accepted_at: datetime | None = None
 
-    created_by: str | None = None
+    created_by: SerializedUUID | None = None
     # The channel behind the create / the last change (``web``, ``mcp``,
     # ``api``, ``ext``, ``system``); None for risks made before migration 170.
-    created_via: str | None = None
-    updated_via: str | None = None
+    created_via: Annotated[str, documented_length(20)] | None = None
+    updated_via: Annotated[str, documented_length(20)] | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

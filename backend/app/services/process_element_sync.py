@@ -37,7 +37,8 @@ The rules the helper encodes:
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from itertools import chain
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -46,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.card import Card
 from app.models.process_element import ProcessElement
 from app.models.process_message_flow import ProcessMessageFlow
+from app.schemas.bpm import BPMN_ELEMENT_ID_MAX_CHARS
 from app.services.bpmn_parser import (
     ARTEFACT_TYPES,
     ExtractedElement,
@@ -55,6 +57,24 @@ from app.services.bpmn_parser import (
 )
 
 DraftLinkApplier = Callable[[ProcessElement, dict], None]
+
+
+def validate_bpmn_element_ids(
+    parsed: ParsedBpmn | None = None, *, link_ids: Iterable[str] = ()
+) -> None:
+    """Check only the IDs persisted as element rows, message flows or draft link keys."""
+    ids = link_ids
+    if parsed is not None:
+        ids = chain(
+            link_ids,
+            (element.bpmn_element_id for element in parsed.elements),
+            (lane.bpmn_element_id for lane in parsed.lanes),
+            (flow.bpmn_element_id for flow in parsed.message_flows),
+        )
+    if any(len(value) > BPMN_ELEMENT_ID_MAX_CHARS for value in ids):
+        raise HTTPException(
+            400, f"BPMN element IDs must not exceed {BPMN_ELEMENT_ID_MAX_CHARS} characters"
+        )
 
 
 def as_card_uuid(value: str | None) -> uuid.UUID | None:

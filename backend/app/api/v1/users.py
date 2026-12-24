@@ -3,14 +3,14 @@ from __future__ import annotations
 import copy
 import uuid
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.core.password_links import generate_setup_token, token_digest
 from app.core.security import hash_password
 from app.core.user_eligibility import eligible_stakeholder_user
@@ -23,7 +23,9 @@ from app.models.user import (
     NOTIFICATION_TYPE_SPECS,
     User,
 )
-from app.schemas.auth import StakeholderCandidateResponse
+from app.schemas.auth import AccountEmail, StakeholderCandidateResponse
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDPath, UUIDString, parse_path_uuid
 from app.services import (
     admin_guard,
     audit_changes,
@@ -58,12 +60,12 @@ SUPPORTED_LOCALES = {"en", "de", "fr", "es", "it", "pt", "zh", "ru", "da", "ar"}
 
 
 class UserCreate(BaseModel):
-    email: EmailStr
-    display_name: str
+    email: AccountEmail
+    display_name: Annotated[str, documented_length(200)]
     password: str | None = None
     # Omitted (or null) means "the default role" — the one flagged in
     # Admin → Users & Roles → Roles, resolved in ``create_user`` (#1388).
-    role: str | None = None
+    role: Annotated[str, documented_length(50)] | None = None
     send_email: bool = False
     # Optional — when set, forces the auth provider on the new user.
     # When None, falls back to the legacy heuristic (local iff a password is
@@ -74,12 +76,12 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    display_name: str | None = None
-    email: EmailStr | None = None
-    role: str | None = None
+    display_name: Annotated[str, documented_length(200)] | None = None
+    email: AccountEmail | None = None
+    role: Annotated[str, documented_length(50)] | None = None
     is_active: bool | None = None
     password: str | None = None
-    locale: str | None = None
+    locale: Annotated[str, documented_length(10)] | None = None
     auth_provider: str | None = None  # admin only: "local" or "sso"
 
 
@@ -117,17 +119,17 @@ class InvitationCreate(BaseModel):
 
 
 class UserBulkUpdateFields(BaseModel):
-    role: str | None = None
+    role: Annotated[str, documented_length(50)] | None = None
     is_active: bool | None = None
 
 
 class UserBulkUpdate(BaseModel):
-    ids: list[str]
+    ids: list[UUIDString]
     updates: UserBulkUpdateFields
 
 
 class UserBulkDelete(BaseModel):
-    ids: list[str]
+    ids: list[UUIDString]
 
 
 def _user_response(u: User, *, role_managed: bool) -> dict:
@@ -344,7 +346,7 @@ _INVITE_URL_ERROR = "Set a valid application base URL in email settings before s
 
 @router.post("/invitations/{invitation_id}/resend")
 async def resend_invitation_by_invitation(
-    invitation_id: str,
+    invitation_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -358,7 +360,7 @@ async def resend_invitation_by_invitation(
     await PermissionService.require_permission(db, current_user, "admin.users")
 
     inv_result = await db.execute(
-        select(SsoInvitation).where(SsoInvitation.id == uuid.UUID(invitation_id))
+        select(SsoInvitation).where(SsoInvitation.id == path_uuid_or_404(invitation_id))
     )
     inv = inv_result.scalar_one_or_none()
     if not inv:
@@ -426,7 +428,7 @@ async def resend_invitation_by_invitation(
 
 @router.delete("/invitations/{invitation_id}", status_code=204)
 async def delete_invitation(
-    invitation_id: str,
+    invitation_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -434,7 +436,7 @@ async def delete_invitation(
     await PermissionService.require_permission(db, current_user, "admin.users")
 
     result = await db.execute(
-        select(SsoInvitation).where(SsoInvitation.id == uuid.UUID(invitation_id))
+        select(SsoInvitation).where(SsoInvitation.id == path_uuid_or_404(invitation_id))
     )
     inv = result.scalar_one_or_none()
     if not inv:
@@ -790,11 +792,11 @@ async def bulk_delete_users(
 
 @router.get("/{user_id}")
 async def get_user(
-    user_id: str,
+    user_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
+    result = await db.execute(select(User).where(User.id == path_uuid_or_404(user_id)))
     u = result.scalar_one_or_none()
     if not u:
         raise HTTPException(404, "User not found")
@@ -1069,7 +1071,7 @@ def _build_invite_email(
 
 @router.patch("/{user_id}")
 async def update_user(
-    user_id: str,
+    user_id: UUIDPath,
     body: UserUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -1079,7 +1081,7 @@ async def update_user(
     if not is_admin and not is_self:
         raise HTTPException(403, "Admin only or own profile")
 
-    target = select(User).where(User.id == uuid.UUID(user_id))
+    target = select(User).where(User.id == path_uuid_or_404(user_id))
     if is_admin and {"role", "is_active"} & body.model_fields_set:
         await _lock_account_changes(db, current_user)
         target = target.with_for_update(key_share=True).execution_options(populate_existing=True)
@@ -1231,7 +1233,7 @@ async def update_user(
 
 @router.post("/{user_id}/unlock")
 async def unlock_user(
-    user_id: str,
+    user_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1245,7 +1247,7 @@ async def unlock_user(
     await PermissionService.require_permission(db, current_user, "admin.users")
 
     try:
-        uid = uuid.UUID(user_id)
+        uid = parse_path_uuid(user_id)
     except ValueError as exc:
         raise HTTPException(404, "User not found") from exc
     result = await db.execute(select(User).where(User.id == uid))
@@ -1281,7 +1283,7 @@ async def unlock_user(
 
 @router.delete("/{user_id}", status_code=204)
 async def delete_user(
-    user_id: str,
+    user_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1293,7 +1295,7 @@ async def delete_user(
     await _lock_account_changes(db, current_user)
     result = await db.execute(
         select(User)
-        .where(User.id == uuid.UUID(user_id))
+        .where(User.id == path_uuid_or_404(user_id))
         .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     )

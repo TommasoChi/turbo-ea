@@ -7,6 +7,7 @@ import re
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -27,6 +28,8 @@ from app.models.servicenow import (
     SnowSyncRun,
 )
 from app.models.user import User
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDString
 from app.services import audit_labels, audit_log
 from app.services.permission_service import PermissionService, effective_role_key
 from app.services.servicenow_service import (
@@ -58,9 +61,9 @@ class ConnectionCreate(BaseModel):
 
 
 class ConnectionUpdate(BaseModel):
-    name: str | None = None
-    instance_url: str | None = None
-    auth_type: str | None = None
+    name: Annotated[str, documented_length(255)] | None = None
+    instance_url: Annotated[str, documented_length(500)] | None = None
+    auth_type: Annotated[str, documented_length(20)] | None = None
     username: str | None = None
     password: str | None = None
     client_id: str | None = None
@@ -69,24 +72,24 @@ class ConnectionUpdate(BaseModel):
 
 
 class ConnectionOut(BaseModel):
-    id: str
-    name: str
-    instance_url: str
-    auth_type: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(255)]
+    instance_url: Annotated[str, documented_length(500)]
+    auth_type: Annotated[str, documented_length(20)]
     is_active: bool
-    last_tested_at: str | None = None
-    test_status: str | None = None
+    last_tested_at: SerializedTimestamp | None = None
+    test_status: Annotated[str, documented_length(20)] | None = None
     mapping_count: int = 0
-    created_at: str | None = None
-    updated_at: str | None = None
+    created_at: SerializedTimestamp | None = None
+    updated_at: SerializedTimestamp | None = None
 
 
 class FieldMappingIn(BaseModel):
-    turbo_field: str
+    turbo_field: Annotated[str, documented_length(200)]
     # Empty for a hardcoded constant row (default_value only, no ServiceNow source).
-    snow_field: str = ""
+    snow_field: Annotated[str, documented_length(200)] = ""
     direction: str = Field("snow_leads", pattern=r"^(snow_leads|turbo_leads)$")
-    transform_type: str | None = None
+    transform_type: Annotated[str, documented_length(50)] | None = None
     transform_config: dict | None = None
     # Default / constant written to turbo_field on inbound sync. Sent as a string
     # from the UI and coerced to the target field's type (list for multiple_select).
@@ -95,9 +98,9 @@ class FieldMappingIn(BaseModel):
 
 
 class MappingCreate(BaseModel):
-    connection_id: str
-    card_type_key: str
-    snow_table: str
+    connection_id: UUIDString
+    card_type_key: Annotated[str, documented_length(100)]
+    snow_table: Annotated[str, documented_length(200)]
     sync_direction: str = Field(
         "snow_to_turbo", pattern=r"^(snow_to_turbo|turbo_to_snow|bidirectional)$"
     )
@@ -109,10 +112,10 @@ class MappingCreate(BaseModel):
 
 
 class MappingUpdate(BaseModel):
-    card_type_key: str | None = None
-    snow_table: str | None = None
-    sync_direction: str | None = None
-    sync_mode: str | None = None
+    card_type_key: Annotated[str, documented_length(100)] | None = None
+    snow_table: Annotated[str, documented_length(200)] | None = None
+    sync_direction: Annotated[str, documented_length(20)] | None = None
+    sync_mode: Annotated[str, documented_length(20)] | None = None
     max_deletion_ratio: float | None = None
     filter_query: str | None = None
     skip_staging: bool | None = None
@@ -121,63 +124,63 @@ class MappingUpdate(BaseModel):
 
 
 class FieldMappingOut(BaseModel):
-    id: str
-    turbo_field: str
-    snow_field: str
-    direction: str
-    transform_type: str | None = None
+    id: SerializedUUID
+    turbo_field: Annotated[str, documented_length(200)]
+    snow_field: Annotated[str, documented_length(200)]
+    direction: Annotated[str, documented_length(20)]
+    transform_type: Annotated[str, documented_length(50)] | None = None
     transform_config: dict | None = None
     default_value: object | None = None
     is_identity: bool
 
 
 class MappingOut(BaseModel):
-    id: str
-    connection_id: str
-    card_type_key: str
-    snow_table: str
-    sync_direction: str
-    sync_mode: str
+    id: SerializedUUID
+    connection_id: SerializedUUID
+    card_type_key: Annotated[str, documented_length(100)]
+    snow_table: Annotated[str, documented_length(200)]
+    sync_direction: Annotated[str, documented_length(20)]
+    sync_mode: Annotated[str, documented_length(20)]
     max_deletion_ratio: float
     filter_query: str | None = None
     skip_staging: bool = False
     is_active: bool
     field_mappings: list[FieldMappingOut] = []
-    created_at: str | None = None
-    updated_at: str | None = None
+    created_at: SerializedTimestamp | None = None
+    updated_at: SerializedTimestamp | None = None
 
 
 class SyncRunOut(BaseModel):
-    id: str
-    connection_id: str
-    mapping_id: str | None = None
-    status: str
-    direction: str
-    started_at: str | None = None
-    completed_at: str | None = None
+    id: SerializedUUID
+    connection_id: SerializedUUID
+    mapping_id: SerializedUUID | None = None
+    status: Annotated[str, documented_length(20)]
+    direction: Annotated[str, documented_length(20)]
+    started_at: SerializedTimestamp | None = None
+    completed_at: SerializedTimestamp | None = None
     stats: dict | None = None
     error_message: str | None = None
-    created_by: str | None = None
+    created_by: SerializedUUID | None = None
 
 
 class StagedRecordOut(BaseModel):
-    id: str
-    snow_sys_id: str
+    id: SerializedUUID
+    snow_sys_id: Annotated[str, documented_length(32)]
     snow_data: dict | None = None
-    card_id: str | None = None
-    action: str
+    card_id: SerializedUUID | None = None
+    action: Annotated[str, documented_length(20)]
     diff: dict | None = None
-    status: str
+    status: Annotated[str, documented_length(20)]
     error_message: str | None = None
-    created_at: str | None = None
+    created_at: SerializedTimestamp | None = None
 
 
 class SnowLinkOut(BaseModel):
     """A resolved deep link from a card to its ServiceNow record."""
 
-    connection_name: str
-    table: str
-    sys_id: str
+    connection_name: Annotated[str, documented_length(255)]
+    table: Annotated[str, documented_length(200)]
+    sys_id: Annotated[str, documented_length(32)]
     url: str
     last_synced_at: str | None = None
 

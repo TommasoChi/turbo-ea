@@ -6,9 +6,8 @@ import { looksLikeEmail } from "@/lib/linkText";
  * Singleton hook for the four login-page branding fields plus the SMTP-configured
  * flag (drives whether to show the "Forgot password?" link).
  *
- * Values are primed from `/settings/bootstrap` by `primeBootstrap()` immediately
- * after auth — but the login page is unauthenticated, so we also fall back to
- * fetching the same public bootstrap endpoint directly on cache miss.
+ * A cold login can read only public branding. After sign-in, the authenticated
+ * bootstrap primes the same five fields for the next logout.
  *
  * Follows the inflight-promise pattern from `useAppTitle` so concurrent mounts
  * in the same tick share a single network request.
@@ -34,7 +33,7 @@ let _cache: LoginBranding | null = null;
 let _inflight: Promise<void> | null = null;
 const _listeners = new Set<(b: LoginBranding) => void>();
 
-interface BootstrapShape {
+interface LoginBrandingResponse {
   login_tagline?: string;
   login_tagline_hidden?: boolean;
   login_help_text?: string;
@@ -42,7 +41,7 @@ interface BootstrapShape {
   smtp_configured?: boolean;
 }
 
-function fromBootstrap(r: BootstrapShape): LoginBranding {
+function fromResponse(r: LoginBrandingResponse): LoginBranding {
   return {
     tagline: (r.login_tagline || "").trim(),
     taglineHidden: Boolean(r.login_tagline_hidden),
@@ -61,9 +60,9 @@ function loadOnce() {
   if (_cache !== null) return;
   if (_inflight) return;
   _inflight = api
-    .get<BootstrapShape>("/settings/bootstrap")
+    .get<LoginBrandingResponse>("/settings/login-branding")
     .then((r) => {
-      notify(fromBootstrap(r));
+      notify(fromResponse(r));
     })
     .catch(() => {
       // Best-effort — leave defaults in place.

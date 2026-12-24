@@ -5,13 +5,14 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass, field
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.api.v1.auth import _is_secure_request
 from app.core.rate_limit import limiter
 from app.core.security import create_portal_token, decode_portal_token, portal_token_matches
@@ -29,10 +30,13 @@ from app.models.web_portal import WebPortal
 from app.schemas.bpm_public import BpmPublicFlow, BpmPublicProcessMap
 from app.schemas.common import WebPortalCreate, WebPortalUpdate
 from app.schemas.ppm_public import PpmPublicPortfolio
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDPath
 from app.services import (
     audit_changes,
     audit_labels,
     audit_log,
+    card_logo_access,
     portal_card_filters,
     portal_stakeholders,
     portal_visibility,
@@ -40,6 +44,7 @@ from app.services import (
 )
 from app.services import ppm_portfolio_service as ppm_portfolio
 from app.services import process_map_service as process_map
+from app.services.attachment_validation import RASTER_IMAGE_MIME_TYPES
 from app.services.card_search import card_search_filter, card_search_rank
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
 from app.services.lifecycle import lifecycle_in_effect_sql
@@ -684,12 +689,12 @@ async def get_portal_filter_options(
 
 @router.get("/{portal_id}")
 async def get_portal(
-    portal_id: str,
+    portal_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "web_portals.manage")
-    result = await db.execute(select(WebPortal).where(WebPortal.id == uuid.UUID(portal_id)))
+    result = await db.execute(select(WebPortal).where(WebPortal.id == path_uuid_or_404(portal_id)))
     portal = result.scalar_one_or_none()
     if not portal:
         raise HTTPException(404, "Portal not found")
@@ -698,13 +703,13 @@ async def get_portal(
 
 @router.patch("/{portal_id}")
 async def update_portal(
-    portal_id: str,
+    portal_id: UUIDPath,
     body: WebPortalUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "web_portals.manage")
-    result = await db.execute(select(WebPortal).where(WebPortal.id == uuid.UUID(portal_id)))
+    result = await db.execute(select(WebPortal).where(WebPortal.id == path_uuid_or_404(portal_id)))
     portal = result.scalar_one_or_none()
     if not portal:
         raise HTTPException(404, "Portal not found")
@@ -833,12 +838,12 @@ async def update_portal(
 
 @router.delete("/{portal_id}", status_code=204)
 async def delete_portal(
-    portal_id: str,
+    portal_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "web_portals.manage")
-    result = await db.execute(select(WebPortal).where(WebPortal.id == uuid.UUID(portal_id)))
+    result = await db.execute(select(WebPortal).where(WebPortal.id == path_uuid_or_404(portal_id)))
     portal = result.scalar_one_or_none()
     if not portal:
         raise HTTPException(404, "Portal not found")
@@ -862,9 +867,9 @@ async def delete_portal(
 #
 # A published portal is either `public` (world-readable, historical behaviour)
 # or `sso` (visitor must authenticate against the org IdP for an account-less
-# session). The `/gate` endpoint is always public and leaks only name + mode +
-# SSO-initiation config; every data endpoint sits behind `require_portal_access`
-# so nothing else serves data pre-auth.
+# session). Only public portals include their name in the always-public gate.
+# Every data endpoint uses `require_portal_access`, including the portal read
+# that supplies the title after SSO sign-in.
 
 
 async def _load_published_portal(slug: str, db: AsyncSession) -> WebPortal:
@@ -904,13 +909,18 @@ async def get_portal_gate(
     slug: str,
     db: AsyncSession = Depends(get_db),
 ):
-    """Always-public gate metadata: which access mode a portal uses, and — for
-    SSO — the config the viewer needs to start the IdP redirect. Returns only
-    name + mode + SSO-initiation fields; never description, filters, or cards."""
-    portal = await _load_published_portal(slug, db)
-    out: dict = {"access_mode": portal.access_mode or "public", "name": portal.name}
+    """Return the access mode and the metadata needed to open the portal.
 
-    if (portal.access_mode or "public") == "sso":
+    Only public portals include a name here. For SSO, the gate returns the
+    sign-in configuration when available. The authorised portal read supplies
+    the name after sign-in.
+    """
+    portal = await _load_published_portal(slug, db)
+    mode = portal.access_mode or "public"
+    out: dict = {"access_mode": mode}
+    if mode == "public":
+        out["name"] = portal.name
+    elif mode == "sso":
         sso_out = await build_sso_gate_config(db, context=f"portal {slug}")
         if sso_out:
             out["sso"] = sso_out
@@ -1091,10 +1101,34 @@ async def get_public_portal(
     }
 
 
+# Document limits separately from parsing. A locked portal must answer 401 before
+# a parameter error, and a disabled board must still answer 404.
+_TYPE_KEY_CHARS = 100
+_UUID_CHARS = 45  # Includes the urn:uuid: prefix.
+_SEARCH_CHARS = 200
+_GROUP_BY_CHARS = len(ppm_portfolio.SUBTYPE_GROUP_PREFIX) + _TYPE_KEY_CHARS
+_MAX_TAG_IDS = 200
+_SORT_COLUMNS = (
+    "name",
+    "type",
+    "status",
+    "approval_status",
+    "data_quality",
+    "created_at",
+    "updated_at",
+    "subtype",
+)
+
+
+def _check_query_length(name: str, value: str | None, limit: int) -> None:
+    if value is not None and len(value) > limit:
+        raise HTTPException(422, f"{name} is longer than {limit} characters")
+
+
 @router.get("/public/{slug}/relation-options")
 async def get_public_portal_relation_options(
     slug: str,
-    type_key: str = Query(...),
+    type_key: str = Query(..., json_schema_extra={"maxLength": _TYPE_KEY_CHARS}),
     portal: WebPortal = Depends(require_portal_access),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1106,6 +1140,7 @@ async def get_public_portal_relation_options(
     filter for those alone, and any other answer would publish the names of
     cards the portal hides.
     """
+    _check_query_length("type_key", type_key, _TYPE_KEY_CHARS)
     visibility = await portal_visibility.load_portal_visibility(
         db, portal.card_type, portal.card_config
     )
@@ -1147,13 +1182,59 @@ async def get_public_portal_relation_options(
     return [{"id": str(row.id), "name": row.name} for row in card_result.all()]
 
 
+@router.get(
+    "/public/{slug}/cards/{card_id}/logo",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "Logo of a card published in this portal",
+            "content": {mime: {} for mime in sorted(RASTER_IMAGE_MIME_TYPES)},
+        },
+        401: {
+            "description": "This portal requires a valid SSO session",
+            "content": {"application/json": {"example": {"detail": "portal_locked"}}},
+        },
+        404: {"description": "Portal, published card or logo unavailable"},
+    },
+)
+async def get_public_portal_card_logo(
+    card_id: Annotated[str, Path(json_schema_extra={"format": "uuid", "maxLength": _UUID_CHARS})],
+    portal: WebPortal = Depends(require_portal_access),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Serve a logo only within the published card list of this public or SSO portal."""
+    card_uuid = _uuid_or_none(card_id) if len(card_id) <= _UUID_CHARS else None
+    if card_uuid is None:
+        raise HTTPException(404, "Not found")
+    return await card_logo_access.portal_logo(db, portal, card_uuid)
+
+
+_VisitorFilter = Annotated[str, documented_length(portal_card_filters.VISITOR_FILTERS_MAX_CHARS)]
+_TypeKey = Annotated[str, documented_length(_TYPE_KEY_CHARS)]
+_TagIds = Annotated[
+    str,
+    Field(
+        json_schema_extra={
+            "maxLength": portal_card_filters.VISITOR_FILTERS_MAX_CHARS,
+            "x-maxItems": _MAX_TAG_IDS,
+        }
+    ),
+]
+
+
+def _check_tag_ids(tag_ids: str | None) -> None:
+    _check_query_length("tag_ids", tag_ids, portal_card_filters.VISITOR_FILTERS_MAX_CHARS)
+    if tag_ids and tag_ids.count(",") >= _MAX_TAG_IDS:
+        raise HTTPException(422, f"tag_ids must contain at most {_MAX_TAG_IDS} values")
+
+
 @router.get("/public/{slug}/cards")
 @limiter.limit("240/minute")
 async def get_public_portal_cards(
     slug: str,
     request: Request,
-    search: str | None = Query(None),
-    filters: str | None = Query(
+    search: Annotated[str, documented_length(_SEARCH_CHARS)] | None = Query(None),
+    filters: _VisitorFilter | None = Query(
         None,
         description=(
             "The visitor's filters as a JSON object: subtypeFilters, attrFilters, "
@@ -1163,16 +1244,18 @@ async def get_public_portal_cards(
             "A value (or legacy JSON parameter) over 8192 characters is refused with 422."
         ),
     ),
-    subtype: str | None = Query(None),
-    tag_ids: str | None = Query(None),
-    related_type: str | None = Query(None),
-    related_id: str | None = Query(None),
-    relation_filters: str | None = Query(None),
-    attr_filters: str | None = Query(None),
+    subtype: _TypeKey | None = Query(None),
+    tag_ids: _TagIds | None = Query(
+        None, description=f"Comma-separated tag IDs, at most {_MAX_TAG_IDS} values."
+    ),
+    related_type: _TypeKey | None = Query(None),
+    related_id: Annotated[str, documented_length(_UUID_CHARS)] | None = Query(None),
+    relation_filters: _VisitorFilter | None = Query(None),
+    attr_filters: _VisitorFilter | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(24, ge=1, le=100),
-    sort_by: str = Query("name"),
-    sort_dir: str = Query("asc"),
+    sort_by: str = Query("name", json_schema_extra={"enum": list(_SORT_COLUMNS)}),
+    sort_dir: str = Query("asc", json_schema_extra={"enum": ["asc", "desc"]}),
     portal: WebPortal = Depends(require_portal_access),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1186,24 +1269,20 @@ async def get_public_portal_cards(
     both are cut to the portal's ``visitor_filters.allowed`` and, when both
     are sent, both apply.
     """
+    _check_query_length("search", search, _SEARCH_CHARS)
+    _check_query_length("subtype", subtype, _TYPE_KEY_CHARS)
+    _check_query_length("related_type", related_type, _TYPE_KEY_CHARS)
+    _check_query_length("related_id", related_id, _UUID_CHARS)
+    _check_tag_ids(tag_ids)
+
     visibility = await portal_visibility.load_portal_visibility(
         db, portal.card_type, portal.card_config
     )
-    q = select(Card).where(
-        Card.type == portal.card_type,
-        Card.status == "ACTIVE",
+    scope = await portal_card_filters.published_card_conditions(
+        db, portal.card_type, portal.filters
     )
-    count_q = select(func.count(Card.id)).where(
-        Card.type == portal.card_type,
-        Card.status == "ACTIVE",
-    )
-
-    # Apply the portal's preset: what the admin narrowed the page to, which no
-    # visitor filter below can widen.
-    preset = await portal_card_filters.preset_conditions(db, portal.card_type, portal.filters)
-    if preset:
-        q = q.where(*preset)
-        count_q = count_q.where(*preset)
+    q = select(Card).where(*scope)
+    count_q = select(func.count(Card.id)).where(*scope)
 
     # Apply user-supplied search
     if search:
@@ -1238,17 +1317,7 @@ async def get_public_portal_cards(
         count_q = count_q.where(*visitor)
 
     # Sorting — H9: whitelist sort columns
-    _allowed_sorts = {
-        "name",
-        "type",
-        "status",
-        "approval_status",
-        "data_quality",
-        "created_at",
-        "updated_at",
-        "subtype",
-    }
-    if sort_by not in _allowed_sorts:
+    if sort_by not in _SORT_COLUMNS:
         sort_by = "name"
     # The order of a hidden property would reveal its values.
     if sort_by in portal_visibility.BUILT_IN_TOGGLES and not visibility.shows_built_in(sort_by):
@@ -1383,9 +1452,6 @@ async def get_public_portal_cards(
                 }
             )
 
-    # Custom logos, when this portal's card type has them switched on. The
-    # image itself is served by the unauthenticated /cards/{id}/logo route, so
-    # an anonymous visitor renders it with no further plumbing.
     allow_card_logo = (
         await db.execute(select(CardType.allow_card_logo).where(CardType.key == portal.card_type))
     ).scalar_one_or_none()
@@ -1442,7 +1508,7 @@ async def get_public_portal_cards(
 async def get_public_portal_ppm_portfolio(
     slug: str,
     request: Request,
-    group_by: str | None = Query(
+    group_by: Annotated[str, documented_length(_GROUP_BY_CHARS)] | None = Query(
         None,
         description=(
             "Card type key to group by, or subtype:<key> to group every initiative "
@@ -1479,6 +1545,7 @@ async def get_public_portal_ppm_portfolio(
     if not await _ppm_enabled(db):
         raise HTTPException(404, "Portal not found")
 
+    _check_query_length("group_by", group_by, _GROUP_BY_CHARS)
     scope = ppm_portfolio.PortfolioScope.from_portal_filters(portal.filters)
     initiatives = await ppm_portfolio.load_initiatives(db, scope)
     init_ids = [c.id for c in initiatives]
@@ -1560,7 +1627,7 @@ async def get_public_portal_process_map(
 @limiter.limit("120/minute")
 async def get_public_portal_process_flow(
     slug: str,
-    process_id: str,
+    process_id: Annotated[str, Path(json_schema_extra={"maxLength": _UUID_CHARS})],
     request: Request,
     portal: WebPortal = Depends(require_portal_access),
     db: AsyncSession = Depends(get_db),
@@ -1585,6 +1652,8 @@ async def get_public_portal_process_flow(
     """
     await _require_navigator_portal(portal, db)
 
+    if len(process_id) > _UUID_CHARS:
+        raise HTTPException(404, "Process not found")
     try:
         pid = uuid.UUID(process_id)
     except (ValueError, AttributeError, TypeError):

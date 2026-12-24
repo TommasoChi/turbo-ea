@@ -8,11 +8,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.saved_report import SavedReport, saved_report_shares
 from app.models.user import User
 from app.schemas.common import SavedReportCreate, SavedReportUpdate
+from app.schemas.uuid_path import UUIDPath
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/saved-reports", tags=["saved-reports"])
@@ -188,11 +189,11 @@ async def create_saved_report(
 
 @router.get("/{report_id}")
 async def get_saved_report(
-    report_id: str,
+    report_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = uuid.UUID(report_id)
+    rid = path_uuid_or_404(report_id)
     report = await _load_report(db, rid)
     if not report:
         raise HTTPException(404, "Saved report not found")
@@ -209,12 +210,12 @@ async def get_saved_report(
 
 @router.patch("/{report_id}")
 async def update_saved_report(
-    report_id: str,
+    report_id: UUIDPath,
     body: SavedReportUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = uuid.UUID(report_id)
+    rid = path_uuid_or_404(report_id)
     result = await db.execute(
         select(SavedReport)
         .options(selectinload(SavedReport.shared_with_users))
@@ -262,11 +263,11 @@ async def update_saved_report(
 
 @router.delete("/{report_id}", status_code=204)
 async def delete_saved_report(
-    report_id: str,
+    report_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = uuid.UUID(report_id)
+    rid = path_uuid_or_404(report_id)
     result = await db.execute(select(SavedReport).where(SavedReport.id == rid))
     report = result.scalar_one_or_none()
     if not report:

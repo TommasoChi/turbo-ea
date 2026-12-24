@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import cast, func, select
+from sqlalchemy import ColumnElement, cast, func, select
 from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,6 +60,18 @@ async def _platform_card_ids(
     return {r.target_id if r.source_id == platform_id else r.source_id for r in live}
 
 
+def has_license_cells() -> ColumnElement[bool]:
+    """Zero counts are still a recorded license cell."""
+    return (
+        select(CardLicense.id)
+        .where(
+            CardLicense.card_id == Card.id,
+            func.jsonb_path_exists(CardLicense.items, cast("$.*.*", JSONPATH)),
+        )
+        .exists()
+    )
+
+
 async def candidate_cards(
     db: AsyncSession,
     read_scope: CardReadScope,
@@ -71,18 +83,10 @@ async def candidate_cards(
     start_month: int,
 ) -> list[Card]:
     """ACTIVE, readable cards with at least one stored license cell in any fiscal year."""
-    has_licenses = (
-        select(CardLicense.id)
-        .where(
-            CardLicense.card_id == Card.id,
-            func.jsonb_path_exists(CardLicense.items, cast("$.*.*", JSONPATH)),
-        )
-        .exists()
-    )
     stmt = select(Card).where(
         Card.status == "ACTIVE",
         Card.type.in_(LICENSE_TYPES),
-        has_licenses,
+        has_license_cells(),
         *read_scope.where(Card, mode="module"),
     )
     if card_id is not None:

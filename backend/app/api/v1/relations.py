@@ -7,7 +7,7 @@ from sqlalchemy import case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_csv, query_uuid_or_422
 from app.core.narrow import not_none
 from app.database import get_db
 from app.models.card import Card
@@ -26,6 +26,7 @@ from app.schemas.relation import (
     RelationResponse,
     RelationUpdate,
 )
+from app.schemas.uuid_path import UUIDCSV, UUIDPath, UUIDQuery, parse_path_uuid
 from app.services import card_write_service
 from app.services.bo_relationship_constants import APPLICATION_RELATION, ER_RELATION
 from app.services.calculation_engine import (
@@ -115,7 +116,7 @@ async def _relation_readable(db: AsyncSession, user: User, rel: Relation) -> boo
 async def list_relations(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    card_id: str | None = Query(None),
+    card_id: UUIDQuery | None = Query(None),
     type: str | None = Query(None),
     card_type: str | None = Query(
         None,
@@ -132,7 +133,7 @@ async def list_relations(
             "stays for backwards compatibility."
         ),
     ),
-    card_ids: str | None = Query(
+    card_ids: UUIDCSV | None = Query(
         None,
         description=(
             "Comma-separated card UUIDs. Keeps relations whose source **or** "
@@ -185,13 +186,18 @@ async def list_relations(
         .where(*read_scope.where(src, mode="module"), *read_scope.where(tgt, mode="module"))
     )
 
-    if card_id:
-        uid = uuid.UUID(card_id)
+    uid = query_uuid_or_422(card_id, "card_id") if card_id else None
+    if uid is not None:
         q = q.where((Relation.source_id == uid) | (Relation.target_id == uid))
     if type:
         q = q.where(Relation.type == type)
     if card_type:
         q = q.where(or_(src.type == card_type, tgt.type == card_type))
+    if card_ids is not None:
+        id_list = query_uuid_csv(card_ids, "card_ids", max_ids=MAX_CARD_IDS_PER_QUERY)
+        if not id_list:
+            return []
+        q = q.where(or_(Relation.source_id.in_(id_list), Relation.target_id.in_(id_list)))
     if types is not None:
         type_list = [t.strip() for t in types.split(",") if t.strip()]
         if not type_list:
@@ -200,27 +206,6 @@ async def list_relations(
             q = q.where(Relation.type == type_list[0])
         else:
             q = q.where(Relation.type.in_(type_list))
-    if card_ids is not None:
-        raw_ids = [c.strip() for c in card_ids.split(",") if c.strip()]
-        if len(raw_ids) > MAX_CARD_IDS_PER_QUERY:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"card_ids accepts at most {MAX_CARD_IDS_PER_QUERY} ids per request "
-                    f"(got {len(raw_ids)}). Split the set into smaller batches."
-                ),
-            )
-        # Skip silently-malformed UUIDs so a single bad id doesn't 500 a batch,
-        # matching `GET /cards?ids=`.
-        id_list: list[uuid.UUID] = []
-        for raw in raw_ids:
-            try:
-                id_list.append(uuid.UUID(raw))
-            except ValueError:
-                continue
-        if not id_list:
-            return []
-        q = q.where(or_(Relation.source_id.in_(id_list), Relation.target_id.in_(id_list)))
 
     # Deterministic order (#918). The card-detail case (`card_id=`) is ordered
     # by the *other* end's name so the payload already arrives in display order
@@ -231,8 +216,8 @@ async def list_relations(
     #
     # The client sort in `RelationsSection` stays authoritative: PostgreSQL's
     # collation and JS `Intl.Collator` disagree on accents, case and CJK.
-    if card_id:
-        other_name = case((Relation.source_id == uuid.UUID(card_id), tgt.name), else_=src.name)
+    if uid is not None:
+        other_name = case((Relation.source_id == uid, tgt.name), else_=src.name)
         q = q.order_by(Relation.type.asc(), other_name.asc(), Relation.id.asc())
     else:
         q = q.order_by(Relation.id.asc())
@@ -324,13 +309,13 @@ async def create_relation(
 
 @router.patch("/{rel_id}", response_model=RelationResponse)
 async def update_relation(
-    rel_id: str,
+    rel_id: UUIDPath,
     body: RelationUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "relations.manage")
-    result = await db.execute(select(Relation).where(Relation.id == uuid.UUID(rel_id)))
+    result = await db.execute(select(Relation).where(Relation.id == path_uuid_or_404(rel_id)))
     rel = result.scalar_one_or_none()
     if not rel or not await _relation_readable(db, user, rel):
         raise HTTPException(404, "Relation not found")
@@ -402,12 +387,12 @@ async def update_relation(
 
 @router.delete("/{rel_id}", status_code=204)
 async def delete_relation(
-    rel_id: str,
+    rel_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "relations.manage")
-    result = await db.execute(select(Relation).where(Relation.id == uuid.UUID(rel_id)))
+    result = await db.execute(select(Relation).where(Relation.id == path_uuid_or_404(rel_id)))
     rel = result.scalar_one_or_none()
     if not rel or not await _relation_readable(db, user, rel):
         raise HTTPException(404, "Relation not found")
@@ -434,7 +419,7 @@ def _resolve_ref_input(
     the relation type definition."""
     if ref_input.id:
         try:
-            return uuid.UUID(ref_input.id)
+            return parse_path_uuid(ref_input.id)
         except ValueError as exc:
             raise HTTPException(422, f"Invalid {endpoint} UUID: {ref_input.id}") from exc
 

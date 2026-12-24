@@ -6,6 +6,7 @@ import re
 import uuid
 from collections.abc import Iterator
 from dataclasses import asdict
+from typing import Annotated
 from xml.etree.ElementTree import ParseError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -16,7 +17,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.core.logging_config import log_field
 from app.core.permissions import (
     APP_PERMISSIONS,
@@ -78,6 +79,8 @@ from app.schemas.principle import (
     PrincipleImportResponse,
     PrincipleImportResult,
 )
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDPath, parse_path_uuid
 from app.services import (
     audit_changes,
     audit_labels,
@@ -2582,7 +2585,7 @@ class PrincipleCreate(BaseModel):
 
 
 class PrincipleUpdate(BaseModel):
-    title: str | None = None
+    title: Annotated[str, documented_length(300)] | None = None
     description: str | None = None
     rationale: str | None = None
     implications: str | None = None
@@ -2708,14 +2711,16 @@ async def bulk_import_principles(
 
 @router.patch("/principles/{principle_id}")
 async def update_principle(
-    principle_id: str,
+    principle_id: UUIDPath,
     body: PrincipleUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Update an EA principle (admin only)."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(EAPrinciple).where(EAPrinciple.id == uuid.UUID(principle_id)))
+    result = await db.execute(
+        select(EAPrinciple).where(EAPrinciple.id == path_uuid_or_404(principle_id))
+    )
     p = result.scalar_one_or_none()
     if not p:
         raise HTTPException(404, "Principle not found")
@@ -2739,13 +2744,13 @@ async def update_principle(
 
 @router.delete("/principles/{principle_id}", status_code=204)
 async def delete_principle(
-    principle_id: str,
+    principle_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Delete an EA principle (admin only)."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    pid = uuid.UUID(principle_id)
+    pid = path_uuid_or_404(principle_id)
     title = (
         await db.execute(select(EAPrinciple.title).where(EAPrinciple.id == pid))
     ).scalar_one_or_none()
@@ -2858,7 +2863,7 @@ async def create_compliance_regulation(
 
 @router.patch("/compliance-regulations/{regulation_id}")
 async def update_compliance_regulation(
-    regulation_id: str,
+    regulation_id: UUIDPath,
     body: ComplianceRegulationUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -2870,7 +2875,9 @@ async def update_compliance_regulation(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ComplianceRegulation).where(ComplianceRegulation.id == uuid.UUID(regulation_id))
+        select(ComplianceRegulation).where(
+            ComplianceRegulation.id == path_uuid_or_404(regulation_id)
+        )
     )
     r = result.scalar_one_or_none()
     if not r:
@@ -2901,7 +2908,7 @@ async def update_compliance_regulation(
 
 @router.delete("/compliance-regulations/{regulation_id}", status_code=204)
 async def delete_compliance_regulation(
-    regulation_id: str,
+    regulation_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -2912,7 +2919,9 @@ async def delete_compliance_regulation(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ComplianceRegulation).where(ComplianceRegulation.id == uuid.UUID(regulation_id))
+        select(ComplianceRegulation).where(
+            ComplianceRegulation.id == path_uuid_or_404(regulation_id)
+        )
     )
     r = result.scalar_one_or_none()
     if not r:
@@ -3044,7 +3053,7 @@ async def create_resource_type(
 
 @router.patch("/resource-types/{resource_type_id}")
 async def update_resource_type(
-    resource_type_id: str,
+    resource_type_id: UUIDPath,
     body: ResourceTypeUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -3056,7 +3065,7 @@ async def update_resource_type(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ResourceType).where(ResourceType.id == uuid.UUID(resource_type_id))
+        select(ResourceType).where(ResourceType.id == path_uuid_or_404(resource_type_id))
     )
     r = result.scalar_one_or_none()
     if not r:
@@ -3087,7 +3096,7 @@ async def update_resource_type(
 
 @router.delete("/resource-types/{resource_type_id}", status_code=204)
 async def delete_resource_type(
-    resource_type_id: str,
+    resource_type_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -3097,7 +3106,7 @@ async def delete_resource_type(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ResourceType).where(ResourceType.id == uuid.UUID(resource_type_id))
+        select(ResourceType).where(ResourceType.id == path_uuid_or_404(resource_type_id))
     )
     r = result.scalar_one_or_none()
     if not r:
@@ -3403,7 +3412,7 @@ async def add_card_mapping(
 async def remove_card_mapping(
     http_request: Request,
     key: str,
-    mapping_id: str,
+    mapping_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     versions: tuple[str, ...] = Depends(collect_version_query),
@@ -3416,7 +3425,7 @@ async def remove_card_mapping(
         .execution_options(populate_existing=True)
         .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
         .where(
-            EnterpriseObjectCardMapping.id == uuid.UUID(mapping_id),
+            EnterpriseObjectCardMapping.id == path_uuid_or_404(mapping_id),
             EnterpriseObjectCardMapping.enterprise_object_key == key,
         )
     )
@@ -3916,14 +3925,14 @@ async def upload_viewpoint_example(
 async def delete_viewpoint_example(
     http_request: Request,
     key: str,
-    example_id: str,
+    example_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     try:
-        example_uuid = uuid.UUID(example_id)
+        example_uuid = parse_path_uuid(example_id)
     except ValueError:
         raise HTTPException(404, "Example not found") from None
     result = await db.execute(
@@ -3985,13 +3994,13 @@ async def get_card_type_archimate_mapping(
 
 class CardTypeCategoryCreate(BaseModel):
     label: str = Field(..., max_length=300)
-    color: str | None = None
+    color: Annotated[str, documented_length(20)] | None = None
     translations: dict[str, str] | None = None
 
 
 class CardTypeCategoryUpdate(BaseModel):
     label: str | None = Field(None, max_length=300)
-    color: str | None = None
+    color: Annotated[str, documented_length(20)] | None = None
     translations: dict[str, str] | None = None
 
 

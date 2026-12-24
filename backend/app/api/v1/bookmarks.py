@@ -7,13 +7,14 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.bookmark import Bookmark, bookmark_shares
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.user import User
 from app.schemas.common import BookmarkCreate, BookmarkUpdate
+from app.schemas.uuid_path import UUIDPath
 from app.services.card_query import (
     CardQueryError,
     CardQuerySet,
@@ -347,7 +348,7 @@ async def create_bookmark(
 
 @router.patch("/{bm_id}")
 async def update_bookmark(
-    bm_id: str,
+    bm_id: UUIDPath,
     body: BookmarkUpdate,
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -355,7 +356,7 @@ async def update_bookmark(
 ):
     await PermissionService.require_permission(db, user, "bookmarks.manage")
 
-    bid = uuid.UUID(bm_id)
+    bid = path_uuid_or_404(bm_id)
     result = await db.execute(
         select(Bookmark).options(selectinload(Bookmark.shared_with_users)).where(Bookmark.id == bid)
     )
@@ -436,12 +437,12 @@ async def update_bookmark(
 
 @router.delete("/{bm_id}", status_code=204)
 async def delete_bookmark(
-    bm_id: str,
+    bm_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "bookmarks.manage")
-    result = await db.execute(select(Bookmark).where(Bookmark.id == uuid.UUID(bm_id)))
+    result = await db.execute(select(Bookmark).where(Bookmark.id == path_uuid_or_404(bm_id)))
     bm = result.scalar_one_or_none()
     if not bm:
         raise HTTPException(404, "Bookmark not found")
@@ -454,7 +455,7 @@ async def delete_bookmark(
 
 @router.get("/{bm_id}/odata")
 async def bookmark_odata_feed(
-    bm_id: str,
+    bm_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     page: int = Query(1, ge=1),
@@ -469,7 +470,7 @@ async def bookmark_odata_feed(
     # refresh would bury every deliberate export under connector noise.
     read_scope = await require_inventory_browse(db, user)
 
-    bid = uuid.UUID(bm_id)
+    bid = path_uuid_or_404(bm_id)
     result = await db.execute(
         select(Bookmark).options(selectinload(Bookmark.shared_with_users)).where(Bookmark.id == bid)
     )

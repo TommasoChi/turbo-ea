@@ -8,11 +8,12 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import Field
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_or_422
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -36,6 +37,8 @@ from app.schemas.cost_report import (
     CostTreemapResponse,
 )
 from app.schemas.licenses import LicenseReportOut
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDPath, UUIDQuery
 from app.services.archimate.reauthorization import reauthenticate_native
 from app.services.bo_relationship_constants import APPLICATION_RELATION, OWNERSHIP_KEY
 from app.services.card_costs import COST_EVENT, COST_ITEM_TYPES, DERIVED_KEY
@@ -60,11 +63,11 @@ from app.services.card_read_scope import (
     scrub_event_payloads,
 )
 from app.services.card_scope import MAX_PAGE, scope_page
-from app.services.cost_attribution import SPLIT, parse_attribution, split_share
+from app.services.cost_attribution import ATTRIBUTIONS, SPLIT, parse_attribution, split_share
 from app.services.cost_components import cost_components
 from app.services.cost_event_redaction import redact_cost_events
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
-from app.services.cost_filters import filter_conditions, parse_card_filters
+from app.services.cost_filters import MAX_FILTER_CHARS, filter_conditions, parse_card_filters
 from app.services.cost_grouping import assign_groups, parse_group_by
 from app.services.cost_redaction import (
     card_cost_redaction_map,
@@ -1049,6 +1052,8 @@ def _valid_field_keys(fields_schema: list[dict] | None) -> set[str]:
 
 # M-3: Regex for safe attribute key format (alphanumeric + underscore/camelCase)
 _SAFE_KEY_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
+# Python's $ also matches before a single trailing newline.
+_SAFE_KEY_SCHEMA: dict[str, Any] = {"maxLength": 65}
 
 
 @router.get("/portfolio")
@@ -1056,10 +1061,10 @@ async def portfolio(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     type: str = Query("Application"),
-    x_axis: str = Query("functionalFit"),
-    y_axis: str = Query("technicalFit"),
-    size_field: str = Query("costTotalAnnual"),
-    color_field: str = Query("businessCriticality"),
+    x_axis: str = Query("functionalFit", json_schema_extra=_SAFE_KEY_SCHEMA),
+    y_axis: str = Query("technicalFit", json_schema_extra=_SAFE_KEY_SCHEMA),
+    size_field: str = Query("costTotalAnnual", json_schema_extra=_SAFE_KEY_SCHEMA),
+    color_field: str = Query("businessCriticality", json_schema_extra=_SAFE_KEY_SCHEMA),
 ):
     """Portfolio scatter/bubble chart data."""
     await PermissionService.require_permission(db, user, "reports.portfolio")
@@ -1598,7 +1603,7 @@ async def _card_filter_conditions(
 
 @router.get("/cost-filter-options", response_model=CostFilterOptionsOut)
 async def cost_filter_options(
-    type: str = Query(...),
+    type: str = Query(..., json_schema_extra={"enum": sorted(COST_ITEM_TYPES)}),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1621,10 +1626,10 @@ async def cost_treemap(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     type: str = Query("Application"),
-    cost_field: str = Query("costTotalAnnual"),
+    cost_field: str = Query("costTotalAnnual", json_schema_extra=_SAFE_KEY_SCHEMA),
     group_by: str | None = Query(None),
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
-    card_filters: str | None = Query(None),
+    card_filters: Annotated[str, documented_length(MAX_FILTER_CHARS)] | None = Query(None),
 ):
     """Cost treemap over one or several card types, optionally grouped.
 
@@ -1732,10 +1737,10 @@ async def cost_sankey(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     type: str = Query("Application"),
-    cost_field: str = Query("costTotalAnnual"),
+    cost_field: str = Query("costTotalAnnual", json_schema_extra=_SAFE_KEY_SCHEMA),
     group_by: str | None = Query(None),
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
-    card_filters: str | None = Query(None),
+    card_filters: Annotated[str, documented_length(MAX_FILTER_CHARS)] | None = Query(None),
 ):
     """Cost flow: cost items -> cards, with groups in the middle when ``group_by`` is set.
 
@@ -1782,7 +1787,7 @@ async def licensing_report(
     license_type: str | None = Query(None),
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
     group_by: str | None = Query(None),
-    card_id: str | None = Query(None),
+    card_id: UUIDQuery | None = Query(None),
 ):
     """One row per card across the license metrics for ``fiscal_year`` (default the current
     one; the next Forecast year shows licensed counts only). ``metric`` / ``license_type``
@@ -1801,7 +1806,7 @@ async def licensing_report(
     read_scope = await CardReadScope.load(db, user)
     picked = None
     if card_id is not None:
-        picked = parse_uuid(card_id)
+        picked = path_uuid_or_404(card_id)
         picked_type = await require_card_readable(db, user, picked, mode="module")
         if picked_type not in LICENSE_TYPES | {PLATFORM_TYPE}:
             raise HTTPException(400, f"Card type {picked_type!r} holds no licenses")
@@ -1847,12 +1852,15 @@ async def licensing_report(
         raise HTTPException(400, str(exc)) from exc
 
 
+_HEATMAP_METRICS = ("app_count", "total_cost", "risk_count")
+
+
 @router.get("/capability-heatmap")
 async def capability_heatmap(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    metric: str = Query("app_count"),
-    attribution: str = Query("full"),
+    metric: str = Query("app_count", json_schema_extra={"enum": list(_HEATMAP_METRICS)}),
+    attribution: str = Query("full", json_schema_extra={"enum": sorted(ATTRIBUTIONS)}),
 ):
     """Business capability heatmap data with hierarchy.
 
@@ -1865,7 +1873,7 @@ async def capability_heatmap(
     """
     await PermissionService.require_permission(db, user, "reports.ea_dashboard")
     # M-3: Whitelist valid metric values
-    if metric not in {"app_count", "total_cost", "risk_count"}:
+    if metric not in _HEATMAP_METRICS:
         raise HTTPException(400, f"Invalid metric: {metric!r}")
     try:
         attribution = parse_attribution(attribution)
@@ -2223,7 +2231,7 @@ async def dependencies(
     include_relation_records: bool = Query(False),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    center_id: str | None = Query(None),
+    center_id: UUIDQuery | None = Query(None),
     depth: int = Query(2, ge=1, le=3),
     type: str | None = Query(None),
     in_effect_only: bool = Query(
@@ -2244,6 +2252,8 @@ async def dependencies(
     analysis asks about — and the BFS never walks a planned or ended relation.
     """
     await PermissionService.require_permission(db, user, "reports.ea_dashboard")
+    if center_id:
+        center_id = str(query_uuid_or_422(center_id, "center_id"))
     # Always load ALL active cards for ancestor path resolution — every card the
     # reader may see. Filtering this one load removes hidden cards from the
     # nodes, from every edge (both ends must be visible) and from ancestor
@@ -2566,11 +2576,17 @@ async def data_quality(db: AsyncSession = Depends(get_db), user: User = Depends(
     }
 
 
+_EOL_SCOPES = {f"eol_{bucket}": bucket for bucket in EOL_BUCKETS}
+_DQ_SCOPES = ["orphaned", "stale", *_EOL_SCOPES]
+
+
 @router.get("/data-quality/cards")
 async def data_quality_cards(
     type: str | None = Query(default=None, description="Card type key"),
-    band: str | None = Query(default=None, description="complete | partial | minimal"),
-    scope: str | None = Query(
+    band: Annotated[str, Field(json_schema_extra={"enum": list(DQ_BAND_BOUNDS)})] | None = Query(
+        default=None, description="complete | partial | minimal"
+    ),
+    scope: Annotated[str, Field(json_schema_extra={"enum": _DQ_SCOPES})] | None = Query(
         default=None,
         description=(
             "orphaned | stale | eol_linked | eol_manual | eol_missing. The three "
@@ -2592,8 +2608,7 @@ async def data_quality_cards(
 
     if band is not None and band not in DQ_BAND_BOUNDS:
         raise HTTPException(status_code=400, detail=f"Unknown band: {band}")
-    eol_scopes = {f"eol_{bucket}": bucket for bucket in EOL_BUCKETS}
-    if scope is not None and scope not in ("orphaned", "stale", *eol_scopes):
+    if scope is not None and scope not in _DQ_SCOPES:
         raise HTTPException(status_code=400, detail=f"Unknown scope: {scope}")
 
     read_scope = await CardReadScope.load(db, user)
@@ -2606,9 +2621,9 @@ async def data_quality_cards(
         conditions.append(stale_condition())
     elif scope == "orphaned":
         conditions.append(orphaned_condition())
-    elif scope in eol_scopes:
+    elif scope in _EOL_SCOPES:
         conditions.append(
-            eol_bucket_condition(eol_scopes[scope], eol_types=await eol_type_keys(db))
+            eol_bucket_condition(_EOL_SCOPES[scope], eol_types=await eol_type_keys(db))
         )
 
     total_result = await db.execute(select(func.count()).select_from(Card).where(*conditions))
@@ -2971,10 +2986,10 @@ async def value_chain(
 
 @router.get("/value-chain/{category_id}")
 async def value_stream(
-    category_id: str,
+    category_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    related: str = Query("none"),
+    related: str = Query("none", json_schema_extra={"enum": list(STREAM_RELATED_MODES)}),
 ):
     """Four-band Value Stream map of one process category (the drill-down).
 

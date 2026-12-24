@@ -871,6 +871,192 @@ _COLLABORATION_BPMN = (
 ).read_text()
 
 
+_TASK_ID = "T" + "\u00e9" * 199
+_FLOW_ID = "M" * 200
+_LANE_ID = "L" * 200
+_BOUNDARY_BPMN = (
+    _COLLABORATION_BPMN.replace("Task_HandleRequest", _TASK_ID)
+    .replace("MessageFlow_Request", _FLOW_ID)
+    .replace("Lane_Service", _LANE_ID)
+    # Diagram interchange and sequence flow IDs do not become element rows.
+    .replace("Flow_C1", "S" * 201)
+)
+
+
+def _assert_long_id_rejected(response):
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == "BPMN element IDs must not exceed 200 characters"
+
+
+class TestElementIdLimits:
+    async def test_diagram_import_and_dry_run_keep_the_last_valid_version(self, client, wf_env):
+        headers = auth_headers(wf_env["admin"])
+        base = f"/api/v1/bpm/processes/{wf_env['process'].id}"
+        url = f"{base}/diagram"
+
+        async def upload(xml):
+            return await client.post(
+                f"{url}/import",
+                files={"file": ("flow.bpmn", xml.encode(), "application/xml")},
+                headers=headers,
+            )
+
+        preview = await client.put(
+            url, json={"bpmn_xml": _BOUNDARY_BPMN, "dry_run": True}, headers=headers
+        )
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["dry_run"] is True
+        assert (await client.get(url, headers=headers)).json() is None
+        saved = await upload(_BOUNDARY_BPMN)
+        assert saved.status_code == 200, saved.text
+        for element_id in (_TASK_ID, _LANE_ID, _FLOW_ID):
+            xml = _BOUNDARY_BPMN.replace(element_id, element_id + "x")
+            for dry_run in (True, False):
+                response = await client.put(
+                    url, json={"bpmn_xml": xml, "dry_run": dry_run}, headers=headers
+                )
+                _assert_long_id_rejected(response)
+            _assert_long_id_rejected(await upload(xml))
+
+        current = (await client.get(url, headers=headers)).json()
+        assert current["id"] == saved.json()["diagram_id"]
+        assert current["bpmn_xml"] == _BOUNDARY_BPMN
+        elements = (await client.get(f"{base}/elements", headers=headers)).json()
+        assert {_TASK_ID, _LANE_ID} <= {row["bpmn_element_id"] for row in elements}
+        flows = (await client.get(f"{base}/message-flows", headers=headers)).json()
+        assert _FLOW_ID in {row["bpmn_element_id"] for row in flows}
+
+    async def test_rejected_draft_edits_preserve_xml_and_links(self, client, wf_env):
+        process_id = wf_env["process"].id
+        admin = wf_env["admin"]
+        headers = auth_headers(admin)
+        too_long = _TASK_ID + "x"
+        invalid_xml = _BOUNDARY_BPMN.replace(_TASK_ID, too_long)
+        _assert_long_id_rejected(await _create_draft(client, process_id, admin, invalid_xml))
+        draft = await _create_draft(client, process_id, admin, _BOUNDARY_BPMN)
+        assert draft.status_code == 201, draft.text
+        assert draft.json()["revision"] == 1
+        url = f"/api/v1/bpm/processes/{process_id}/flow/versions/{draft.json()['id']}"
+        link = {"custom_fields": {"code": "original"}}
+        accepted = await client.put(f"{url}/draft-elements/{_TASK_ID}", json=link, headers=headers)
+        assert accepted.status_code == 200, accepted.text
+        assert accepted.json()["bpmn_element_id"] == _TASK_ID
+
+        rejected = await client.put(
+            f"{url}/draft-elements/{too_long}",
+            json={"custom_fields": {"code": "changed"}},
+            headers=headers,
+        )
+        _assert_long_id_rejected(rejected)
+        rejected = await client.patch(
+            url, json={"bpmn_xml": invalid_xml, "svg_thumbnail": SAMPLE_SVG}, headers=headers
+        )
+        _assert_long_id_rejected(rejected)
+        current = (await client.get(url, headers=headers)).json()
+        assert current["bpmn_xml"] == _BOUNDARY_BPMN
+        assert current["svg_thumbnail"] is None
+        assert current["draft_element_links"] == {_TASK_ID: link}
+        updated_xml = _BOUNDARY_BPMN.replace("Handle request", "Review request")
+        updated = await client.patch(url, json={"bpmn_xml": updated_xml}, headers=headers)
+        assert updated.status_code == 200
+        assert updated.json()["bpmn_xml"] == updated_xml
+
+    async def test_draft_link_checks_access_and_version_before_length(self, client, wf_env):
+        process_id = wf_env["process"].id
+        admin = wf_env["admin"]
+        headers = auth_headers(admin)
+        draft = await _create_draft(client, process_id, admin)
+        versions = f"/api/v1/bpm/processes/{process_id}/flow/versions"
+        url = f"{versions}/{draft.json()['id']}"
+        suffix = f"/draft-elements/{_TASK_ID}x"
+        denied = await client.put(url + suffix, json={}, headers=auth_headers(wf_env["viewer"]))
+        assert denied.status_code == 403
+        missing = await client.put(
+            f"{versions}/{uuid.UUID(int=1)}{suffix}", json={}, headers=headers
+        )
+        assert missing.status_code == 404
+        assert missing.json()["detail"] == "Version not found"
+        assert (await client.post(f"{url}/submit", headers=headers)).status_code == 200
+        _assert_long_id_rejected(await client.put(url + suffix, json={}, headers=headers))
+        assert (await client.post(f"{url}/approve", headers=headers)).status_code == 200
+        published = await client.put(url + suffix, json={}, headers=headers)
+        assert published.status_code == 400
+        assert published.json()["detail"] == (
+            "Element links can only be edited on draft or pending versions"
+        )
+
+    async def test_legacy_xml_and_link_keys_cannot_be_cloned_or_published(self, client, db, wf_env):
+        from app.models.process_flow_version import ProcessFlowVersion
+
+        process_id = wf_env["process"].id
+        admin = wf_env["admin"]
+        headers = auth_headers(admin)
+        flow = f"/api/v1/bpm/processes/{process_id}/flow"
+
+        async def submit(xml):
+            draft = await _create_draft(client, process_id, admin, xml)
+            assert draft.status_code == 201, draft.text
+            vid = draft.json()["id"]
+            submitted = await client.post(f"{flow}/versions/{vid}/submit", headers=headers)
+            assert submitted.status_code == 200
+            return vid
+
+        original = await submit(_BOUNDARY_BPMN)
+        approved = await client.post(f"{flow}/versions/{original}/approve", headers=headers)
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["bpmn_xml"] == _BOUNDARY_BPMN
+        vid = await submit(SAMPLE_BPMN)
+        version = await db.get(ProcessFlowVersion, uuid.UUID(vid))
+        # Simulate records written before draft IDs were checked.
+        for xml, links in (
+            (_BOUNDARY_BPMN.replace(_FLOW_ID, _FLOW_ID + "x"), None),
+            (SAMPLE_BPMN, {_TASK_ID + "x": {"organization_ids": []}}),
+        ):
+            version.bpmn_xml = xml
+            version.draft_element_links = links
+            await db.flush()
+            clone = await _create_draft(client, process_id, admin, "", based_on_id=vid)
+            _assert_long_id_rejected(clone)
+            rejected = await client.post(f"{flow}/versions/{vid}/approve", headers=headers)
+            _assert_long_id_rejected(rejected)
+            current = (await client.get(f"{flow}/published", headers=headers)).json()
+            assert current["id"] == original
+            assert current["archived_at"] is None
+            await db.refresh(version)
+            assert version.status == "pending"
+            assert version.approved_by is None
+            assert version.bpmn_xml == xml
+            assert version.draft_element_links == links
+
+        unfinished = "<definitions><process>"
+        draft = await _create_draft(client, process_id, admin, unfinished)
+        assert draft.status_code == 201
+        clone = await _create_draft(client, process_id, admin, unfinished, based_on_id=vid)
+        _assert_long_id_rejected(clone)
+
+    async def test_withdrawal_stays_available_for_a_legacy_published_flow(self, client, db, wf_env):
+        from app.models.process_flow_version import ProcessFlowVersion
+
+        admin = wf_env["admin"]
+        headers = auth_headers(admin)
+        process_id = wf_env["process"].id
+        draft = await _create_draft(client, process_id, admin)
+        vid = draft.json()["id"]
+        url = f"/api/v1/bpm/processes/{process_id}/flow/versions/{vid}"
+        assert (await client.post(f"{url}/submit", headers=headers)).status_code == 200
+        assert (await client.post(f"{url}/approve", headers=headers)).status_code == 200
+        published = await db.get(ProcessFlowVersion, uuid.UUID(vid))
+        legacy = _BOUNDARY_BPMN.replace(_TASK_ID, _TASK_ID + "x")
+        published.bpmn_xml = legacy
+        await db.flush()
+        result = await client.post(
+            f"{url}/withdraw", json={"reason": "Correct the invalid identifier"}, headers=headers
+        )
+        assert result.status_code == 200, result.text
+        assert result.json()["status"] == "withdrawn"
+        assert result.json()["bpmn_xml"] == legacy
+
+
 class TestEventDefinitionsOnPublish:
     """`approve` is the second writer of the derived rows — the event sub-type
     columns and the message-flow table have to be written on this path too."""

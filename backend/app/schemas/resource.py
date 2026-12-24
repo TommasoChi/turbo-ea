@@ -12,10 +12,12 @@ repository-wide view of the same data at ``GET /resources``.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.schemas.string_limits import documented_length
 
 ResourceKind = Literal["file", "link"]
 
@@ -32,16 +34,16 @@ class ResourceOut(BaseModel):
     id: UUID
     kind: ResourceKind
     card_id: UUID
-    card_name: str
-    card_type: str
+    card_name: Annotated[str, documented_length(500)]
+    card_type: Annotated[str, documented_length(100)]
     card_archived: bool
-    name: str
-    category: str | None = None
-    mime_type: str | None = None
+    name: Annotated[str, documented_length(500)]
+    category: Annotated[str, documented_length(50)] | None = None
+    mime_type: Annotated[str, documented_length(200)] | None = None
     size: int | None = None
     url: str | None = None
     created_by: UUID | None = None
-    creator_name: str | None = None
+    creator_name: Annotated[str, documented_length(200)] | None = None
     created_at: datetime | None = None
 
 
@@ -78,10 +80,10 @@ class ResourceCardTypeBucket(BaseModel):
 
 class ResourceLargestFile(BaseModel):
     id: UUID
-    name: str
+    name: Annotated[str, documented_length(500)]
     size: int
     card_id: UUID
-    card_name: str
+    card_name: Annotated[str, documented_length(500)]
 
 
 class ResourceStats(BaseModel):

@@ -234,6 +234,22 @@ class TestWatchRoute:
         assert resp.status_code == 404
         assert not card_watch.watchers_exist(env["app"].id)
 
+    async def test_stream_length_is_checked_before_ownership(self, client, env, monkeypatch):
+        viewer = env["viewer"]
+        sid = _stream_for(viewer)
+        assert len(sid) == 43
+        accepted = await _watch(client, viewer, sid, [env["app"].id])
+        assert accepted.status_code == 200
+
+        def unexpected_lookup(*args):
+            pytest.fail("An overlong stream id must not reach the registry")
+
+        monkeypatch.setattr(card_watch, "owns_stream", unexpected_lookup)
+        rejected = await _watch(client, viewer, sid + "x", [])
+        assert rejected.status_code == 404
+        assert rejected.json()["detail"] == "Stream not found"
+        assert card_watch.watched_ids(sid) == [env["app"].id]
+
     async def test_unknown_stream_is_404(self, client, env):
         resp = await _watch(client, env["viewer"], "not-a-stream", [env["app"].id])
         assert resp.status_code == 404

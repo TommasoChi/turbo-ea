@@ -18,7 +18,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_400
 from app.database import get_db
 from app.models.card import Card
 from app.models.risk import Risk, RiskCard
@@ -36,6 +36,7 @@ from app.schemas.risk import (
     RiskPromoteRequest,
     RiskUpdate,
 )
+from app.schemas.uuid_path import UUIDPath, UUIDQuery, parse_path_uuid
 from app.services import notification_service
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.permission_service import PermissionService
@@ -78,10 +79,7 @@ cards_risks_router = APIRouter(prefix="/cards", tags=["Risks"])
 
 
 async def _load_risk(db: AsyncSession, risk_id: str) -> Risk:
-    try:
-        uid = uuid.UUID(risk_id)
-    except ValueError as exc:
-        raise HTTPException(400, "Invalid risk id") from exc
+    uid = path_uuid_or_400(risk_id, "risk id")
     risk = await db.get(Risk, uid)
     if risk is None:
         raise HTTPException(404, "Risk not found")
@@ -92,7 +90,7 @@ def _parse_card_ids(raw: list[str]) -> list[uuid.UUID]:
     out: list[uuid.UUID] = []
     for cid in raw:
         try:
-            out.append(uuid.UUID(cid))
+            out.append(parse_path_uuid(cid))
         except ValueError:
             # Silently skip — the UI can send stale ids after a refresh.
             continue
@@ -148,10 +146,7 @@ async def load_filtered_risks(
             )
         )
     if owner_id:
-        try:
-            stmt = stmt.where(Risk.owner_id == uuid.UUID(owner_id))
-        except ValueError as exc:
-            raise HTTPException(400, "Invalid owner_id") from exc
+        stmt = stmt.where(Risk.owner_id == path_uuid_or_400(owner_id, "owner_id"))
     if source_type:
         stmt = stmt.where(Risk.source_type.in_(source_type))
     if search:
@@ -163,10 +158,7 @@ async def load_filtered_risks(
             )
         )
     if card_ids:
-        try:
-            cids = [uuid.UUID(c) for c in card_ids]
-        except ValueError as exc:
-            raise HTTPException(400, "Invalid card_id") from exc
+        cids = [path_uuid_or_400(cid, "card_id") for cid in card_ids]
         stmt = stmt.where(Risk.id.in_(select(RiskCard.risk_id).where(RiskCard.card_id.in_(cids))))
     if card_types:
         # "Every risk touching at least one card of these types." Unknown
@@ -207,8 +199,8 @@ async def list_risks(
     status: list[str] | None = Query(None),
     category: list[str] | None = Query(None),
     level: list[str] | None = Query(None),
-    owner_id: str | None = None,
-    card_id: list[str] | None = Query(None),
+    owner_id: UUIDQuery | None = None,
+    card_id: list[UUIDQuery] | None = Query(None),
     card_type: list[str] | None = Query(None),
     source_type: list[str] | None = Query(None),
     search: str | None = None,
@@ -273,8 +265,8 @@ async def risk_metrics(
     status: list[str] | None = Query(None),
     category: list[str] | None = Query(None),
     level: list[str] | None = Query(None),
-    owner_id: str | None = None,
-    card_id: list[str] | None = Query(None),
+    owner_id: UUIDQuery | None = None,
+    card_id: list[UUIDQuery] | None = Query(None),
     card_type: list[str] | None = Query(None),
     source_type: list[str] | None = Query(None),
     search: str | None = None,
@@ -309,7 +301,7 @@ async def risk_metrics(
 
 @router.get("/{risk_id}", response_model=RiskOut)
 async def get_risk(
-    risk_id: str,
+    risk_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> RiskOut:
@@ -575,7 +567,7 @@ async def bulk_import_risks(
 
 @router.patch("/{risk_id}", response_model=RiskOut)
 async def update_risk(
-    risk_id: str,
+    risk_id: UUIDPath,
     body: RiskUpdate,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
@@ -724,7 +716,7 @@ async def _notify_status_change(
 
 @router.delete("/{risk_id}")
 async def delete_risk(
-    risk_id: str,
+    risk_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict[str, bool]:
@@ -756,7 +748,7 @@ async def delete_risk(
 
 @router.post("/{risk_id}/cards", response_model=RiskOut)
 async def link_risk_cards(
-    risk_id: str,
+    risk_id: UUIDPath,
     body: RiskCardLinkRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -784,8 +776,8 @@ async def link_risk_cards(
 
 @router.delete("/{risk_id}/cards/{card_id}", response_model=RiskOut)
 async def unlink_risk_card(
-    risk_id: str,
-    card_id: str,
+    risk_id: UUIDPath,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> RiskOut:
@@ -797,7 +789,7 @@ async def unlink_risk_card(
             "Risk is closed and read-only. Reopen it first to unlink cards.",
         )
     try:
-        cid = uuid.UUID(card_id)
+        cid = parse_path_uuid(card_id)
     except ValueError as exc:
         raise HTTPException(400, "Invalid card_id") from exc
     # Look up the junction row first so we can emit the history event only
@@ -833,7 +825,7 @@ def _overrides_from_promote(body: RiskPromoteRequest | None) -> dict | None:
 
 @router.post("/promote/compliance/{finding_id}", response_model=RiskOut)
 async def promote_compliance(
-    finding_id: str,
+    finding_id: UUIDPath,
     body: RiskPromoteRequest | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -841,7 +833,7 @@ async def promote_compliance(
     await PermissionService.require_permission(db, user, "risks.manage")
     await PermissionService.require_permission(db, user, "compliance.view")
     try:
-        fid = uuid.UUID(finding_id)
+        fid = parse_path_uuid(finding_id)
     except ValueError as exc:
         raise HTTPException(400, "Invalid finding id") from exc
     try:
@@ -867,14 +859,14 @@ async def promote_compliance(
 
 @cards_risks_router.get("/{card_id}/risks", response_model=list[RiskOut])
 async def risks_for_card(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[RiskOut]:
     """All risks linked to a given card (used by the CardDetail → Risks tab)."""
     await PermissionService.require_permission(db, user, "risks.view")
     try:
-        cid = uuid.UUID(card_id)
+        cid = parse_path_uuid(card_id)
     except ValueError as exc:
         raise HTTPException(400, "Invalid card id") from exc
     # A card hidden from the reader has no risks as far as they can tell.

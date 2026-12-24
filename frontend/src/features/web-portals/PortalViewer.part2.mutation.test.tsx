@@ -335,7 +335,10 @@ describe("PortalViewer tile icon", () => {
     serveCards([card({ logo_updated_at: "2026-09-01T10:00:00" })]);
     await renderLoaded();
     const tile = tileEl();
-    expect(tile.querySelector("img[src^='/api/v1/cards/c1/logo']")).not.toBeNull();
+    expect(tile.querySelector("img")).toHaveAttribute(
+      "src",
+      `/api/v1/web-portals/public/${SLUG}/cards/c1/logo?v=2026-09-01T10%3A00%3A00`,
+    );
     expect(within(tile).getByText("apps")).toBeInTheDocument();
     expect(within(tile).queryByText("description")).toBeNull();
   });
@@ -627,6 +630,10 @@ describe("PortalViewer detail dialog chrome", () => {
     serveCards([card({ logo_updated_at: "2026-09-01T10:00:00" })]);
     const user = await renderLoaded();
     const dialog = await openDetail(user);
+    expect(screen.getByRole("dialog").querySelector("img")).toHaveAttribute(
+      "src",
+      `/api/v1/web-portals/public/${SLUG}/cards/c1/logo?v=2026-09-01T10%3A00%3A00`,
+    );
     expect(dialog.getByText("apps")).toBeInTheDocument();
     expect(dialog.queryByText("description")).toBeNull();
   });

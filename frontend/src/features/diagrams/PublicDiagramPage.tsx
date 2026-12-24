@@ -79,12 +79,16 @@ interface PublicDiagram {
 
 interface DiagramGate {
   access_mode: "public" | "sso";
-  name: string;
   sso?: PublicSsoConfig;
 }
 
 export default function PublicDiagramPage() {
   const { slug = "" } = useParams();
+  // Changing slugs must drop the previous diagram and its sign-in state immediately.
+  return <PublicDiagramForSlug key={slug} slug={slug} />;
+}
+
+function PublicDiagramForSlug({ slug }: { slug: string }) {
   const { t } = useTranslation(["diagrams", "common"]);
   const [diagram, setDiagram] = useState<PublicDiagram | null>(null);
   const [gate, setGate] = useState<DiagramGate | null>(null);
@@ -322,7 +326,7 @@ export default function PublicDiagramPage() {
     return (
       <CenteredMessage
         icon="lock"
-        title={gate.name}
+        title={t("viewer.title")}
         body={framed ? t("public.locked.bodyFramed") : t("public.locked.body")}
       >
         {denied && (

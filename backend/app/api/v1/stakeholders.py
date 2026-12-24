@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.core.narrow import not_none
 from app.database import get_db
 from app.models.card import Card
@@ -22,6 +22,7 @@ from app.schemas.common import (
     StakeholderReplaceRequest,
     StakeholderReplaceResponse,
 )
+from app.schemas.uuid_path import UUIDPath, parse_path_uuid
 from app.services import stakeholder_service
 from app.services.card_read_scope import require_card_readable
 from app.services.data_quality import rescore_cards
@@ -92,16 +93,16 @@ async def list_roles(
 
 @router.get("/cards/{card_id}/stakeholders")
 async def list_stakeholders(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "stakeholders.view")
-    card_result = await db.execute(select(Card.type).where(Card.id == uuid.UUID(card_id)))
+    card_result = await db.execute(select(Card.type).where(Card.id == path_uuid_or_404(card_id)))
     card_type_key = card_result.scalar_one_or_none()
     if card_type_key is not None:
         await require_card_readable(
-            db, user, uuid.UUID(card_id), mode="module", type_key=card_type_key
+            db, user, path_uuid_or_404(card_id), mode="module", type_key=card_type_key
         )
     roles = await _roles_for_type(db, card_type_key) if card_type_key else _DEFAULT_ROLES
     labels = _role_labels(roles)
@@ -109,7 +110,7 @@ async def list_stakeholders(
     result = await db.execute(
         select(Stakeholder)
         .options(selectinload(Stakeholder.user))
-        .where(Stakeholder.card_id == uuid.UUID(card_id))
+        .where(Stakeholder.card_id == path_uuid_or_404(card_id))
     )
     stakeholder_list = result.scalars().all()
     return [
@@ -128,12 +129,12 @@ async def list_stakeholders(
 
 @router.post("/cards/{card_id}/stakeholders", status_code=201)
 async def create_stakeholder(
-    card_id: str,
+    card_id: UUIDPath,
     body: StakeholderCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = uuid.UUID(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await stakeholder_service.authorize_stakeholder_card(db, user, card_uuid)
     await stakeholder_service.lock_stakeholder_users(db, [uuid.UUID(body.user_id)])
     await stakeholder_service.lock_stakeholder_cards(db, [card_uuid])
@@ -155,7 +156,7 @@ async def create_stakeholder(
     # Prevent duplicate role for same user on same card
     existing = await db.execute(
         select(Stakeholder).where(
-            Stakeholder.card_id == uuid.UUID(card_id),
+            Stakeholder.card_id == path_uuid_or_404(card_id),
             Stakeholder.user_id == uuid.UUID(body.user_id),
             Stakeholder.role == body.role,
         )
@@ -164,7 +165,7 @@ async def create_stakeholder(
         raise HTTPException(409, "User already has this role on this card")
 
     stakeholder = Stakeholder(
-        card_id=uuid.UUID(card_id),
+        card_id=path_uuid_or_404(card_id),
         user_id=uuid.UUID(body.user_id),
         role=body.role,
     )
@@ -194,10 +195,10 @@ async def create_stakeholder(
             ),
         },
         db=db,
-        card_id=uuid.UUID(card_id),
+        card_id=path_uuid_or_404(card_id),
         user_id=user.id,
     )
-    await rescore_cards(db, [uuid.UUID(card_id)])
+    await rescore_cards(db, [path_uuid_or_404(card_id)])
     await db.commit()
 
     return {
@@ -211,12 +212,14 @@ async def create_stakeholder(
 
 @router.patch("/stakeholders/{stakeholder_id}")
 async def update_stakeholder(
-    stakeholder_id: str,
+    stakeholder_id: UUIDPath,
     body: StakeholderCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    stakeholder = await stakeholder_service.locked_assignment(db, uuid.UUID(stakeholder_id), user)
+    stakeholder = await stakeholder_service.locked_assignment(
+        db, path_uuid_or_404(stakeholder_id), user
+    )
     card_type_key = await require_card_readable(db, user, stakeholder.card_id, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -347,18 +350,18 @@ async def bulk_stakeholders(
     for i, op in enumerate(operations):
         if op.stakeholder_id is not None:
             try:
-                assignment_ids[i] = uuid.UUID(op.stakeholder_id)
+                assignment_ids[i] = parse_path_uuid(op.stakeholder_id)
             except ValueError:
                 parse_errors[i] = "Invalid stakeholder_id"
             continue
         try:
-            card_ids.add(uuid.UUID(not_none(op.card_id)))
+            card_ids.add(parse_path_uuid(not_none(op.card_id)))
         except ValueError:
             parse_errors[i] = f"Invalid card_id: {op.card_id}"
             continue
         if op.user_id:
             try:
-                user_ids.add(uuid.UUID(op.user_id))
+                user_ids.add(parse_path_uuid(op.user_id))
             except ValueError:
                 parse_errors[i] = f"Invalid user_id: {op.user_id}"
         elif op.user_email:
@@ -715,7 +718,7 @@ async def bulk_stakeholders(
 
 @router.get("/cards/{card_id}/me/observe")
 async def get_my_observe_status(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -723,7 +726,7 @@ async def get_my_observe_status(
     Observer role is available for the card type. Used by the one-click
     "Observe this card" toggle on the card detail page.
     """
-    card_uuid = uuid.UUID(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -750,7 +753,7 @@ async def get_my_observe_status(
 
 @router.post("/cards/{card_id}/me/observe", status_code=201)
 async def add_me_as_observer(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -764,7 +767,7 @@ async def add_me_as_observer(
 
     Idempotent: a second call returns the existing row.
     """
-    card_uuid = uuid.UUID(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await stakeholder_service.authorize_stakeholder_card(db, user, card_uuid, manage=False)
     await stakeholder_service.lock_stakeholder_users(db, [user.id])
     await stakeholder_service.lock_stakeholder_cards(db, [card_uuid])
@@ -848,7 +851,7 @@ async def add_me_as_observer(
 
 @router.delete("/cards/{card_id}/me/observe", status_code=204)
 async def remove_me_as_observer(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -858,7 +861,7 @@ async def remove_me_as_observer(
     Observer role to still be active on the card type — stale subscriptions
     must always be removable.
     """
-    card_uuid = uuid.UUID(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await stakeholder_service.authorize_stakeholder_card(db, user, card_uuid, manage=False)
     await stakeholder_service.lock_stakeholder_cards(db, [card_uuid])
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
@@ -913,11 +916,13 @@ async def remove_me_as_observer(
 
 @router.delete("/stakeholders/{stakeholder_id}", status_code=204)
 async def delete_stakeholder(
-    stakeholder_id: str,
+    stakeholder_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    stakeholder = await stakeholder_service.locked_assignment(db, uuid.UUID(stakeholder_id), user)
+    stakeholder = await stakeholder_service.locked_assignment(
+        db, path_uuid_or_404(stakeholder_id), user
+    )
     card_type_key = await require_card_readable(db, user, stakeholder.card_id, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(

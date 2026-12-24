@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_permission
 from app.database import get_db
 from app.models.user import User
+from app.schemas.common import CatalogueId
 from app.services import audit_log
 from app.services import principles_catalogue_service as svc
 
@@ -27,7 +28,7 @@ router = APIRouter(prefix="/principles-catalogue", tags=["principles-catalogue"]
 
 
 class ImportPrinciplesRequest(BaseModel):
-    catalogue_ids: list[str] = Field(..., min_length=1, max_length=200)
+    catalogue_ids: list[CatalogueId] = Field(..., min_length=1, max_length=200)
 
 
 @router.get("")

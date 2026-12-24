@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_permission
 from app.database import get_db
 from app.models.user import User
+from app.schemas.common import CatalogueId
 from app.services import capability_catalogue_service as svc
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ router = APIRouter(prefix="/capability-catalogue", tags=["capability-catalogue"]
 
 
 class ImportRequest(BaseModel):
-    catalogue_ids: list[str] = Field(..., min_length=1, max_length=2000)
+    catalogue_ids: list[CatalogueId] = Field(..., min_length=1, max_length=2000)
     # Locale the user was browsing the catalogue in when they triggered the
     # import. Cards land with `name`, `description`, and `aliases` in this
     # language so a French catalogue produces French cards. Identity stays

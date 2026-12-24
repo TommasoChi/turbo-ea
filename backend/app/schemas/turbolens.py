@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.string_limits import SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDString
 
 # ---------------------------------------------------------------------------
 # Requests
@@ -28,16 +32,16 @@ class TurboLensArchitectRequest(BaseModel):
     selected_option: dict | None = Field(None, alias="selectedOption")
     selected_recommendations: list[dict] | None = Field(None, alias="selectedRecommendations")
     selected_products: list[dict] | None = Field(None, alias="selectedProducts")
-    objective_ids: list[str] | None = Field(None, alias="objectiveIds")
+    objective_ids: list[UUIDString] | None = Field(None, alias="objectiveIds")
     selected_capabilities: list[dict] | None = Field(None, alias="selectedCapabilities")
 
 
 class TurboLensDuplicateStatusUpdate(BaseModel):
-    status: str  # pending | confirmed | investigating | dismissed
+    status: Annotated[str, documented_length(50)]  # pending | confirmed | investigating | dismissed
 
 
 class TurboLensModernizeRequest(BaseModel):
-    target_type: str = "Application"
+    target_type: Annotated[str, documented_length(100)] = "Application"
     modernization_type: str = "general"
 
 
@@ -46,7 +50,7 @@ class TurboLensAssessmentCreate(BaseModel):
 
     model_config = {"populate_by_name": True}
 
-    title: str
+    title: Annotated[str, documented_length(500)]
     requirement: str
     session_data: dict = Field(..., alias="sessionData")
 
@@ -56,7 +60,7 @@ class TurboLensAssessmentUpdate(BaseModel):
 
     model_config = {"populate_by_name": True}
 
-    title: str | None = None
+    title: Annotated[str, documented_length(500)] | None = None
     requirement: str | None = None
     session_data: dict | None = Field(default=None, alias="sessionData")
 
@@ -66,13 +70,16 @@ class TurboLensCommitRequest(BaseModel):
 
     model_config = {"populate_by_name": True}
 
-    assessment_id: str = Field(..., alias="assessmentId")
+    assessment_id: UUIDString = Field(..., alias="assessmentId")
     initiative_name: str = Field(..., alias="initiativeName")
     start_date: str = Field(..., alias="startDate")
     end_date: str = Field(..., alias="endDate")
-    selected_card_ids: list[str] = Field(..., alias="selectedCardIds")
+    # Newly proposed cards use provisional keys such as new_app_1.
+    selected_card_ids: list[Annotated[str, Field(max_length=500)]] = Field(
+        ..., alias="selectedCardIds"
+    )
     selected_relation_indices: list[int] = Field(..., alias="selectedRelationIndices")
-    objective_ids: list[str] = Field(default_factory=list, alias="objectiveIds")
+    objective_ids: list[UUIDString] = Field(default_factory=list, alias="objectiveIds")
     renamed_cards: dict[str, str] = Field(
         default_factory=dict,
         alias="renamedCards",
@@ -106,10 +113,10 @@ class TurboLensOverviewOut(BaseModel):
 
 
 class VendorAnalysisOut(BaseModel):
-    id: str
-    vendor_name: str
-    category: str
-    sub_category: str = ""
+    id: SerializedUUID
+    vendor_name: Annotated[str, documented_length(500)]
+    category: Annotated[str, documented_length(200)]
+    sub_category: Annotated[str, documented_length(200)] = ""
     reasoning: str = ""
     app_count: int = 0
     total_cost: float = 0
@@ -125,13 +132,13 @@ class VendorAnalysisOut(BaseModel):
 
 
 class VendorHierarchyOut(BaseModel):
-    id: str
-    canonical_name: str
-    vendor_type: str = "vendor"
-    parent_id: str | None = None
+    id: SerializedUUID
+    canonical_name: Annotated[str, documented_length(500)]
+    vendor_type: Annotated[str, documented_length(50)] = "vendor"
+    parent_id: SerializedUUID | None = None
     aliases: list[str] | None = None
-    category: str | None = None
-    sub_category: str | None = None
+    category: Annotated[str, documented_length(200)] | None = None
+    sub_category: Annotated[str, documented_length(200)] | None = None
     app_count: int = 0
     itc_count: int = 0
     total_cost: float = 0
@@ -147,15 +154,15 @@ class VendorHierarchyOut(BaseModel):
 
 
 class DuplicateClusterOut(BaseModel):
-    id: str
-    cluster_name: str
-    card_type: str
-    functional_domain: str | None = None
+    id: SerializedUUID
+    cluster_name: Annotated[str, documented_length(500)]
+    card_type: Annotated[str, documented_length(100)]
+    functional_domain: Annotated[str, documented_length(500)] | None = None
     card_ids: list[str] | None = None
     card_names: list[str] | None = None
     evidence: str = ""
     recommendation: str = ""
-    status: str = "pending"
+    status: Annotated[str, documented_length(50)] = "pending"
     analysed_at: datetime | None = None
 
     model_config = {"from_attributes": True}
@@ -167,17 +174,17 @@ class DuplicateClusterOut(BaseModel):
 
 
 class ModernizationOut(BaseModel):
-    id: str
-    target_type: str
-    cluster_id: str | None = None
-    card_id: str | None = None
-    card_name: str | None = None
+    id: SerializedUUID
+    target_type: Annotated[str, documented_length(100)]
+    cluster_id: SerializedUUID | None = None
+    card_id: SerializedUUID | None = None
+    card_name: Annotated[str, documented_length(500)] | None = None
     current_tech: str = ""
-    modernization_type: str = ""
+    modernization_type: Annotated[str, documented_length(200)] = ""
     recommendation: str = ""
-    effort: str = "medium"
-    priority: str = "medium"
-    status: str = "pending"
+    effort: Annotated[str, documented_length(50)] = "medium"
+    priority: Annotated[str, documented_length(50)] = "medium"
+    status: Annotated[str, documented_length(50)] = "pending"
     analysed_at: datetime | None = None
 
     model_config = {"from_attributes": True}
@@ -189,9 +196,9 @@ class ModernizationOut(BaseModel):
 
 
 class TurboLensAnalysisRunOut(BaseModel):
-    id: str
-    analysis_type: str
-    status: str
+    id: SerializedUUID
+    analysis_type: Annotated[str, documented_length(50)]
+    status: Annotated[str, documented_length(20)]
     started_at: datetime | None = None
     completed_at: datetime | None = None
     results: dict | None = None
@@ -239,32 +246,32 @@ class SecurityScanRequest(BaseModel):
 
 
 class ComplianceFindingOut(BaseModel):
-    id: str
-    run_id: str
-    regulation: str
-    regulation_article: str | None = None
-    card_id: str | None = None
-    card_name: str | None = None
-    card_type: str | None = None
+    id: SerializedUUID
+    run_id: SerializedUUID
+    regulation: Annotated[str, documented_length(32)]
+    regulation_article: Annotated[str, documented_length(128)] | None = None
+    card_id: SerializedUUID | None = None
+    card_name: Annotated[str, documented_length(500)] | None = None
+    card_type: Annotated[str, documented_length(100)] | None = None
     card_has_ai_features: bool | None = None
-    scope_type: str = "landscape"
-    category: str = ""
+    scope_type: Annotated[str, documented_length(16)] = "landscape"
+    category: Annotated[str, documented_length(64)] = ""
     requirement: str = ""
-    status: str = "review_needed"
-    severity: str = "info"
+    status: Annotated[str, documented_length(24)] = "review_needed"
+    severity: Annotated[str, documented_length(16)] = "info"
     gap_description: str = ""
     evidence: str | None = None
     remediation: str | None = None
     ai_detected: bool = False
-    risk_id: str | None = None
-    risk_reference: str | None = None
-    decision: str = "new"
-    reviewed_by: str | None = None
+    risk_id: SerializedUUID | None = None
+    risk_reference: Annotated[str, documented_length(16)] | None = None
+    decision: Annotated[str, documented_length(24)] = "new"
+    reviewed_by: SerializedUUID | None = None
     reviewer_name: str | None = None
     reviewed_at: datetime | None = None
     review_note: str | None = None
     auto_resolved: bool = False
-    last_seen_run_id: str | None = None
+    last_seen_run_id: SerializedUUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -294,13 +301,13 @@ class ComplianceFindingCreate(BaseModel):
     as scanner-emitted findings.
     """
 
-    regulation: str
-    regulation_article: str | None = None
-    card_id: str | None = None
-    category: str = ""
+    regulation: Annotated[str, documented_length(32)]
+    regulation_article: Annotated[str, documented_length(128)] | None = None
+    card_id: UUIDString | None = None
+    category: Annotated[str, documented_length(64)] = ""
     requirement: str
-    status: str
-    severity: str
+    status: Annotated[str, documented_length(24)]
+    severity: Annotated[str, documented_length(16)]
     gap_description: str = ""
     evidence: str | None = None
     remediation: str | None = None
@@ -319,7 +326,7 @@ class ComplianceFindingDecisionUpdate(BaseModel):
     Neither is user-settable.
     """
 
-    decision: str
+    decision: Annotated[str, documented_length(24)]
     review_note: str | None = None
 
 
@@ -333,13 +340,13 @@ class ComplianceFindingDetailUpdate(BaseModel):
     optional so callers can send a partial update.
     """
 
-    regulation: str | None = None
-    regulation_article: str | None = None
-    card_id: str | None = None
-    category: str | None = None
+    regulation: Annotated[str, documented_length(32)] | None = None
+    regulation_article: Annotated[str, documented_length(128)] | None = None
+    card_id: UUIDString | None = None
+    category: Annotated[str, documented_length(64)] | None = None
     requirement: str | None = None
-    status: str | None = None
-    severity: str | None = None
+    status: Annotated[str, documented_length(24)] | None = None
+    severity: Annotated[str, documented_length(16)] | None = None
     gap_description: str | None = None
     evidence: str | None = None
     remediation: str | None = None
@@ -352,7 +359,7 @@ class ComplianceFindingBulkDelete(BaseModel):
     don't exist) are reported in the response's ``skipped`` list.
     """
 
-    ids: list[str]
+    ids: list[UUIDString]
 
 
 class ComplianceFindingBulkDecisionUpdate(BaseModel):
@@ -364,8 +371,8 @@ class ComplianceFindingBulkDecisionUpdate(BaseModel):
     in the response's ``skipped`` list with a reason — the rest succeed.
     """
 
-    ids: list[str]
-    decision: str
+    ids: list[UUIDString]
+    decision: Annotated[str, documented_length(24)]
     review_note: str | None = None
 
 
@@ -395,7 +402,7 @@ class SecurityScanRunOut(BaseModel):
     """Summary of the latest compliance scan run."""
 
     run_id: str | None = None
-    status: str | None = None
+    status: Annotated[str, documented_length(20)] | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
     error: str | None = None

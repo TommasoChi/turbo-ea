@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.schemas.string_limits import documented_length
 
 
 class MutationBatchOpen(BaseModel):
@@ -31,10 +33,10 @@ class MutationBatchCommit(BaseModel):
 
 class MutationBatchOut(BaseModel):
     id: UUID
-    tool_name: str
+    tool_name: Annotated[str, documented_length(100)]
     actor_user_id: UUID | None
     actor_display_name: str | None = None
-    origin: str
+    origin: Annotated[str, documented_length(20)]
     dry_run: bool
     confirm_token: str | None = None
     summary: dict[str, Any] | None = None
@@ -46,13 +48,13 @@ class MutationBatchOut(BaseModel):
 
 class MutationBatchEvent(BaseModel):
     id: UUID
-    event_type: str
+    event_type: Annotated[str, documented_length(100)]
     data: dict[str, Any] | None
     card_id: UUID | None
-    entity_type: str | None = None
+    entity_type: Annotated[str, documented_length(100)] | None = None
     entity_id: UUID | None = None
     user_id: UUID | None
-    user_display_name: str | None = None
+    user_display_name: Annotated[str, documented_length(200)] | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

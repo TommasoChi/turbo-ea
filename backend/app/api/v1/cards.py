@@ -12,7 +12,13 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user, parse_uuid, uuid_or_400
+from app.api.deps import (
+    get_current_user,
+    path_uuid_or_404,
+    query_uuid_csv,
+    query_uuid_or_422,
+    uuid_or_400,
+)
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -77,6 +83,8 @@ from app.schemas.card import (
     TagRef,
 )
 from app.schemas.common import CardTagBulkRequest, CardTagBulkResponse
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDCSV, UUIDPath, UUIDQuery, parse_path_uuid, uuid_too_long
 from app.services import (
     approval_gate,
     audit_labels,
@@ -97,6 +105,7 @@ from app.services.card_flags import orphaned_condition, stale_condition
 from app.services.card_licenses import LICENSE_EVENT
 from app.services.card_logo_service import logo_updated_map
 from app.services.card_query import (
+    MAX_QUERY_CHARS,
     CardQueryError,
     lifecycle_stage_condition,
     parse_card_query,
@@ -321,7 +330,7 @@ async def list_cards(
     type: str | None = Query(None),
     status: str | None = Query(None, alias="status"),
     search: str | None = Query(None, max_length=200),
-    parent_id: str | None = Query(None),
+    parent_id: UUIDQuery | None = Query(None),
     approval_status: str | None = Query(None),
     lifecycle_stage: str | None = Query(
         None, max_length=2559, description="Comma-separated current stages, or __empty__."
@@ -335,7 +344,7 @@ async def list_cards(
             "one stakeholder role."
         ),
     ),
-    ids: str | None = Query(
+    ids: UUIDCSV | None = Query(
         None,
         description=(
             "Comma-separated UUIDs to fetch in one round trip. Used by the "
@@ -366,7 +375,7 @@ async def list_cards(
             "`automation` (an automation rule)."
         ),
     ),
-    query: str | None = Query(
+    query: Annotated[str, documented_length(MAX_QUERY_CHARS)] | None = Query(
         None,
         description=(
             "A multi-hop card query as JSON (metamodel keys, plus tag ids): "
@@ -421,17 +430,10 @@ async def list_cards(
     withheld_ids: list[str] = []
 
     if ids:
-        # Skip silently-malformed UUIDs so a single bad id doesn't 500 a batch.
-        id_list: list[uuid.UUID] = []
-        for raw in ids.split(","):
-            raw = raw.strip()
-            if not raw:
-                continue
-            try:
-                id_list.append(uuid.UUID(raw))
-            except ValueError:
-                continue
+        id_list = query_uuid_csv(ids, "ids")
         if not id_list:
+            if uuid_too_long(parent_id):
+                raise HTTPException(422, "parent_id must be a UUID")
             return CardListResponse(items=[], total=0, page=page, page_size=page_size)
         q = q.where(Card.id.in_(id_list))
         count_q = count_q.where(Card.id.in_(id_list))
@@ -465,10 +467,7 @@ async def list_cards(
         q = q.where(match)
         count_q = count_q.where(match)
     if parent_id:
-        try:
-            parent_uuid = uuid.UUID(parent_id)
-        except ValueError as exc:
-            raise HTTPException(422, "parent_id must be a UUID") from exc
+        parent_uuid = query_uuid_or_422(parent_id, "parent_id")
         q = q.where(Card.parent_id == parent_uuid)
         count_q = count_q.where(Card.parent_id == parent_uuid)
     if approval_status:
@@ -1085,7 +1084,7 @@ async def bulk_create_cards(
             resolved_parent: uuid.UUID | None = None
             if r.parent_id:
                 try:
-                    resolved_parent = uuid.UUID(r.parent_id)
+                    resolved_parent = parse_path_uuid(r.parent_id)
                 except ValueError as exc:
                     raise HTTPException(422, f"Invalid parent_id UUID: {r.parent_id}") from exc
                 if not await db.scalar(
@@ -1355,12 +1354,12 @@ async def cards_counts(
 
 @router.get("/{card_id}", response_model=CardResponse)
 async def get_card(
-    card_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    card_id: UUIDPath, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ):
-    await _require_card_read(db, user, parse_uuid(card_id))
+    await _require_card_read(db, user, path_uuid_or_404(card_id))
     result = await db.execute(
         select(Card)
-        .where(Card.id == parse_uuid(card_id))
+        .where(Card.id == path_uuid_or_404(card_id))
         .options(
             selectinload(Card.tags).selectinload(Tag.group),
             selectinload(Card.stakeholders).selectinload(Stakeholder.user),
@@ -1431,13 +1430,13 @@ def _schema_attribute_keys(fields_schema: list[dict] | None) -> set[str]:
 
 @router.get("/{card_id}/display-attributes")
 async def get_display_attributes(
-    card_id: str,
+    card_id: UUIDPath,
     fields: list[str] = Query(default=[]),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Return only the selected, schema-declared display values for one Card."""
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, card_uuid)
     card = await db.get(Card, card_uuid)
     if card is None:
@@ -1460,7 +1459,7 @@ async def get_display_attributes(
 
 @router.get("/{card_id}/hierarchy")
 async def get_hierarchy(
-    card_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    card_id: UUIDPath, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ):
     """Return ancestors (root→parent), children, and computed level.
 
@@ -1473,7 +1472,7 @@ async def get_hierarchy(
       hung off the last ancestor node, whose ``parent_label`` would be that
       ancestor's link to *its* parent one level further up.
     """
-    uid = parse_uuid(card_id)
+    uid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, uid)
     read_scope = await CardReadScope.load(db, user)
     result = await db.execute(select(Card).where(Card.id == uid))
@@ -1614,7 +1613,7 @@ async def get_data_quality_breakdown(
 
 @router.get("/{card_id}/relation-summary", response_model=CardRelationSummaryResponse)
 async def relation_summary(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1628,7 +1627,7 @@ async def relation_summary(
     "incoming" rows: card is the relation target — i.e. its `reverse_label`
     relations.
     """
-    uid = parse_uuid(card_id)
+    uid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, uid)
     card = await db.get(Card, uid)
     if not card:
@@ -1890,7 +1889,7 @@ async def _descendant_relation_map(
 
 @router.get("/{card_id}/descendant-relations/summary")
 async def descendant_relation_summary(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[DescendantRelationSummaryEntry]:
@@ -1899,7 +1898,7 @@ async def descendant_relation_summary(
     Powers the "+N in sub-items" chip on the Relations section. Returns an
     empty list for leaf cards and for non-hierarchical types.
     """
-    uid = parse_uuid(card_id)
+    uid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, uid)
     card = await db.get(Card, uid)
     if not card:
@@ -1921,7 +1920,7 @@ async def descendant_relation_summary(
 
 @router.get("/{card_id}/descendant-relations", response_model=DescendantRelationsResponse)
 async def descendant_relations(
-    card_id: str,
+    card_id: UUIDPath,
     relation_type: str = Query(..., description="Relation type key to roll up"),
     direction: RelationDirection | None = Query(
         None,
@@ -1941,7 +1940,7 @@ async def descendant_relations(
     card reachable through two sub-capabilities appears once with two `via`
     entries. Read-only by design — there is no matching write route.
     """
-    uid = parse_uuid(card_id)
+    uid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, uid)
     card = await db.get(Card, uid)
     if not card:
@@ -2873,13 +2872,13 @@ async def bulk_restore_cards(
 
 @router.patch("/{card_id}", response_model=CardResponse)
 async def update_card(
-    card_id: str,
+    card_id: UUIDPath,
     body: CardUpdate,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -2981,7 +2980,7 @@ async def update_card(
 
 @router.get("/{card_id}/archive-impact", response_model=ArchiveImpactResponse)
 async def get_archive_impact(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -2991,7 +2990,7 @@ async def get_archive_impact(
     linked via a `relations` row. Hidden card-types are filtered out, mirroring
     the relations list endpoint at `/api/v1/relations`.
     """
-    uid = parse_uuid(card_id)
+    uid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, uid)
     res = await db.execute(select(Card).where(Card.id == uid))
     primary = res.scalar_one_or_none()
@@ -3147,7 +3146,7 @@ async def _ensure_permission_on_each(
 
 @router.post("/{card_id}/archive", response_model=CardArchiveResponse)
 async def archive_card(
-    card_id: str,
+    card_id: UUIDPath,
     background_tasks: BackgroundTasks,
     body: CardArchiveRequest = Body(default_factory=CardArchiveRequest),
     db: AsyncSession = Depends(get_db),
@@ -3167,7 +3166,7 @@ async def archive_card(
 
     Permission check runs against every affected card; first denial aborts.
     """
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -3240,7 +3239,7 @@ async def archive_card(
 
 @router.get("/{card_id}/restore-impact", response_model=RestoreImpactResponse)
 async def get_restore_impact(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -3250,7 +3249,7 @@ async def get_restore_impact(
     Cards whose `affected_*_ids` come back from that event but were already
     individually restored are filtered out.
     """
-    uid = parse_uuid(card_id)
+    uid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, uid)
     res = await db.execute(select(Card).where(Card.id == uid))
     primary = res.scalar_one_or_none()
@@ -3275,7 +3274,7 @@ async def get_restore_impact(
 
 @router.post("/{card_id}/restore", response_model=CardRestoreResponse)
 async def restore_card(
-    card_id: str,
+    card_id: UUIDPath,
     body: CardRestoreRequest = Body(default_factory=CardRestoreRequest),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -3288,7 +3287,7 @@ async def restore_card(
     resolve to non-archived cards are skipped silently. Only one
     `card.restored` event is emitted per card actually flipped.
     """
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -3348,7 +3347,7 @@ async def restore_card(
 
 @router.delete("/{card_id}", response_model=CardDeleteResponse)
 async def delete_card(
-    card_id: str,
+    card_id: UUIDPath,
     background_tasks: BackgroundTasks,
     body: CardDeleteRequest = Body(default_factory=CardDeleteRequest),
     db: AsyncSession = Depends(get_db),
@@ -3363,7 +3362,7 @@ async def delete_card(
     Returns 409 if the primary has active direct children and `child_strategy` is
     None. Archived children need no decision: they are detached, not deleted.
     """
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -3536,13 +3535,13 @@ async def fix_hierarchy_names(
 
 @router.get("/{card_id}/history")
 async def get_history(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
 ):
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, card_uuid)
     # A relation event names its peer; drop the ones whose peer is hidden from
     # the caller, so History does not list a card the Relations section omits.
@@ -3588,7 +3587,7 @@ async def get_history(
 
 @router.post("/{card_id}/approval-status")
 async def update_approval_status(
-    card_id: str,
+    card_id: UUIDPath,
     request: Request,
     background_tasks: BackgroundTasks,
     action: str = Query(..., pattern="^(approve|reject|reset)$"),
@@ -3600,7 +3599,7 @@ async def update_approval_status(
     A denied action returns 403. Approve also returns 400 with the readiness
     blockers when requirements are unmet. Reject and reset skip this check.
     """
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await _require_card_read(db, user, card_uuid, fresh=True)
     result = await db.execute(
         select(Card)
@@ -3668,14 +3667,16 @@ async def update_approval_status(
     response_model_exclude_none=True,
 )
 async def my_permissions(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Return the current user's effective permissions on a specific card."""
-    await require_card_readable(db, user, parse_uuid(card_id), mode="module")
+    await require_card_readable(db, user, path_uuid_or_404(card_id), mode="module")
 
-    return await PermissionService.get_effective_card_permissions(db, user, parse_uuid(card_id))
+    return await PermissionService.get_effective_card_permissions(
+        db, user, path_uuid_or_404(card_id)
+    )
 
 
 # A type key the caller sent that matches no card type is recorded as itself,

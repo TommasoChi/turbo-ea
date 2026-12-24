@@ -7,6 +7,8 @@ from typing import Annotated, Any, Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
+from app.schemas.string_limits import SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.card_query_matches import MAX_IDS, MAX_KEY_CHARS, MAX_NODES
 
 # M-1: Limits for JSONB dict fields to prevent memory exhaustion
@@ -70,18 +72,18 @@ class CardStakeholderInput(BaseModel):
 class CardCreate(BaseModel):
     position_responsible_user_id: uuid.UUID | None = None
     stakeholders: list[CardStakeholderInput] = Field(default_factory=list, max_length=2000)
-    type: str
-    subtype: str | None = None
-    name: str
+    type: Annotated[str, documented_length(100)]
+    subtype: Annotated[str, documented_length(100)] | None = None
+    name: Annotated[str, documented_length(500)]
     description: str | None = None
-    parent_id: str | None = None
+    parent_id: UUIDString | None = None
     # Label for this card's link to its parent, from the type's
     # ``hierarchy_labels`` vocabulary (#1100). Refused when no parent is set.
-    parent_label: str | None = None
+    parent_label: Annotated[str, documented_length(100)] | None = None
     lifecycle: dict | None = None
     attributes: dict | None = None
-    external_id: str | None = None
-    alias: str | None = None
+    external_id: Annotated[str, documented_length(500)] | None = None
+    alias: Annotated[str, documented_length(500)] | None = None
     # When ``True``, the card-create handler validates ``attributes`` keys
     # against the card type's ``fields_schema`` and rejects unknown keys
     # with a 422 listing the valid keys for that type. Defaults to
@@ -107,18 +109,18 @@ class CardCreate(BaseModel):
 
 
 class CardUpdateFields(BaseModel):
-    name: str | None = None
-    subtype: str | None = None
+    name: Annotated[str, documented_length(500)] | None = None
+    subtype: Annotated[str, documented_length(100)] | None = None
     description: str | None = None
-    parent_id: str | None = None
+    parent_id: UUIDString | None = None
     # Omitted leaves the stored label alone (``exclude_unset``); an explicit
     # ``null`` clears it. Clearing ``parent_id`` clears it either way.
-    parent_label: str | None = None
+    parent_label: Annotated[str, documented_length(100)] | None = None
     lifecycle: dict | None = None
     attributes: dict | None = None
-    status: str | None = None
-    external_id: str | None = None
-    alias: str | None = None
+    status: Annotated[str, documented_length(20)] | None = None
+    external_id: Annotated[str, documented_length(500)] | None = None
+    alias: Annotated[str, documented_length(500)] | None = None
     # Same semantics as ``CardCreate.strict_attributes``.
     strict_attributes: bool = False
 
@@ -154,7 +156,7 @@ class CardBulkFields(CardUpdateFields):
 
 
 class CardBulkUpdate(BaseModel):
-    ids: list[str]
+    ids: list[UUIDString]
     updates: CardBulkFields
     # Mirror the dry-run support already on `CardBulkCreateRequest`. When
     # true, the handler runs every validator and rolls the transaction
@@ -164,22 +166,22 @@ class CardBulkUpdate(BaseModel):
 
 
 class TagRef(BaseModel):
-    id: str
-    name: str
-    color: str | None = None
-    group_name: str | None = None
+    id: SerializedUUID
+    name: Annotated[str, documented_length(200)]
+    color: Annotated[str, documented_length(20)] | None = None
+    group_name: Annotated[str, documented_length(200)] | None = None
     # Group names are not unique, so a caller replacing a group's tag needs the id.
-    tag_group_id: str | None = None
+    tag_group_id: SerializedUUID | None = None
 
     model_config = {"from_attributes": True}
 
 
 class StakeholderRef(BaseModel):
-    id: str
-    user_id: str
-    user_display_name: str | None = None
-    user_email: str | None = None
-    role: str
+    id: SerializedUUID
+    user_id: SerializedUUID
+    user_display_name: Annotated[str, documented_length(200)] | None = None
+    user_email: Annotated[str, documented_length(320)] | None = None
+    role: Annotated[str, documented_length(50)]
 
     model_config = {"from_attributes": True}
 
@@ -195,34 +197,34 @@ class LifecycleMaintainedRef(BaseModel):
 
 
 class CardResponse(BaseModel):
-    id: str
-    type: str
-    subtype: str | None = None
-    name: str
+    id: SerializedUUID
+    type: Annotated[str, documented_length(100)]
+    subtype: Annotated[str, documented_length(100)] | None = None
+    name: Annotated[str, documented_length(500)]
     description: str | None = None
-    parent_id: str | None = None
-    parent_label: str | None = None
+    parent_id: SerializedUUID | None = None
+    parent_label: Annotated[str, documented_length(100)] | None = None
     lifecycle: dict | None = None
-    lifecycle_stage: str | None = None
+    lifecycle_stage: Annotated[str, documented_length(50)] | None = None
     attributes: dict | None = None
-    status: str
-    approval_status: str
+    status: Annotated[str, documented_length(20)]
+    approval_status: Annotated[str, documented_length(20)]
     approval_actions: list[str] = Field(default_factory=list)
     data_quality: float
-    external_id: str | None = None
-    reference: str | None = None
-    alias: str | None = None
+    external_id: Annotated[str, documented_length(500)] | None = None
+    reference: Annotated[str, documented_length(64)] | None = None
+    alias: Annotated[str, documented_length(500)] | None = None
     archived_at: datetime | None = None
-    created_by: str | None = None
-    updated_by: str | None = None
+    created_by: SerializedUUID | None = None
+    updated_by: SerializedUUID | None = None
     # The channel behind the create / the last change (``web``, ``mcp``,
     # ``api``, ``ext``, ``system``); None for cards made before migration 170.
-    created_via: str | None = None
-    updated_via: str | None = None
+    created_via: Annotated[str, documented_length(20)] | None = None
+    updated_via: Annotated[str, documented_length(20)] | None = None
     # Display names of ``created_by`` / ``updated_by``. Filled only by
     # ``GET /cards/{id}``; list rows resolve names through the client's user map.
-    created_by_name: str | None = None
-    updated_by_name: str | None = None
+    created_by_name: Annotated[str, documented_length(200)] | None = None
+    updated_by_name: Annotated[str, documented_length(200)] | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     # When the card's custom logo was last written, or None when it has none —
@@ -248,7 +250,7 @@ class CardListResponse(BaseModel):
     # caller by a card-type View deny. Lets a caller that already holds the id
     # (a diagram cell) tell "hidden from me" from "deleted" — without it the
     # diagram editor would offer to remove every hidden card from the canvas.
-    withheld_ids: list[str] = []
+    withheld_ids: list[SerializedUUID] = []
 
 
 class CardRelationSummaryEntry(BaseModel):
@@ -259,7 +261,7 @@ class CardRelationSummaryEntry(BaseModel):
     relation_type_key: str
     label: str
     direction: str  # "outgoing" or "incoming"
-    peer_type_key: str | None = None
+    peer_type_key: Annotated[str, documented_length(100)] | None = None
     count: int
 
 
@@ -269,11 +271,11 @@ class CardRelationSummaryHierarchy(BaseModel):
     a second fetch."""
 
     children_count: int
-    parent_id: str | None = None
-    parent_name: str | None = None
-    parent_type: str | None = None
+    parent_id: SerializedUUID | None = None
+    parent_name: Annotated[str, documented_length(500)] | None = None
+    parent_type: Annotated[str, documented_length(100)] | None = None
     # This card's own label for its link to that parent (#1100).
-    parent_label: str | None = None
+    parent_label: Annotated[str, documented_length(100)] | None = None
 
 
 class CardRelationSummaryResponse(BaseModel):
@@ -301,18 +303,18 @@ class DescendantRelationSummaryEntry(BaseModel):
 class DescendantRelationVia(BaseModel):
     """The descendant that actually owns the relation — the provenance chip."""
 
-    id: str
-    name: str
-    type: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
+    type: Annotated[str, documented_length(100)]
 
 
 class DescendantRelationRow(BaseModel):
     """One rolled-up peer card, deduped across every descendant that links it."""
 
-    id: str
-    name: str
-    type: str
-    subtype: str | None = None
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
+    type: Annotated[str, documented_length(100)]
+    subtype: Annotated[str, documented_length(100)] | None = None
     lifecycle: dict[str, str] = Field(default_factory=dict)
     via: list[DescendantRelationVia]
 
@@ -380,12 +382,12 @@ class ApprovalMissingRelation(BaseModel):
     key: str
     label: str
     side: Literal["source", "target"]
-    other_type_key: str
+    other_type_key: Annotated[str, documented_length(100)]
 
 
 class ApprovalMissingTagGroup(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(200)]
 
 
 class ApprovalMissingField(BaseModel):
@@ -434,7 +436,7 @@ class ApprovalReadiness(BaseModel):
 
 
 class CardTypeCount(BaseModel):
-    type: str
+    type: Annotated[str, documented_length(100)]
     count: int
 
 
@@ -448,7 +450,7 @@ ChildStrategy = Literal["cascade", "disconnect", "reparent"]
 
 class CardArchiveRequest(BaseModel):
     child_strategy: ChildStrategy | None = None
-    related_card_ids: list[str] = Field(default_factory=list, max_length=200)
+    related_card_ids: list[UUIDString] = Field(default_factory=list, max_length=200)
     cascade_all_related: bool = False
 
 
@@ -457,19 +459,19 @@ class CardDeleteRequest(CardArchiveRequest):
 
 
 class ArchiveImpactCardRef(BaseModel):
-    id: str
-    name: str
-    type: str
-    subtype: str | None = None
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
+    type: Annotated[str, documented_length(100)]
+    subtype: Annotated[str, documented_length(100)] | None = None
 
 
 class ArchiveImpactChild(ArchiveImpactCardRef):
     descendants_count: int = 0
-    approval_status: str = "DRAFT"
+    approval_status: Annotated[str, documented_length(20)] = "DRAFT"
 
 
 class ArchiveImpactRelatedCard(ArchiveImpactCardRef):
-    relation_id: str
+    relation_id: SerializedUUID
     relation_type_key: str
     relation_label: str
     direction: Literal["outgoing", "incoming"]
@@ -486,18 +488,18 @@ class ArchiveImpactResponse(BaseModel):
 
 class CardArchiveResponse(BaseModel):
     primary: CardResponse
-    affected_children_ids: list[str]
-    affected_related_card_ids: list[str]
+    affected_children_ids: list[SerializedUUID]
+    affected_related_card_ids: list[SerializedUUID]
 
 
 class CardDeleteResponse(BaseModel):
-    deleted_card_ids: list[str]
-    affected_children_ids: list[str]
-    affected_related_card_ids: list[str]
+    deleted_card_ids: list[SerializedUUID]
+    affected_children_ids: list[SerializedUUID]
+    affected_related_card_ids: list[SerializedUUID]
 
 
 class CardBulkArchiveRequest(BaseModel):
-    card_ids: list[str] = Field(..., min_length=1, max_length=10000)
+    card_ids: list[UUIDString] = Field(..., min_length=1, max_length=10000)
     child_strategy: ChildStrategy | None = None
     cascade_all_related: bool = False
     # Free-text audit note recorded on each card.archived event (used by the
@@ -509,14 +511,14 @@ CardBulkSkipReason = Literal["already_archived", "not_found"]
 
 
 class CardBulkSkippedEntry(BaseModel):
-    card_id: str
+    card_id: SerializedUUID
     reason: CardBulkSkipReason
 
 
 class CardBulkArchiveResponse(BaseModel):
     requested: int
-    archived_card_ids: list[str]
-    cascaded_card_ids: list[str]
+    archived_card_ids: list[SerializedUUID]
+    cascaded_card_ids: list[SerializedUUID]
     skipped: list[CardBulkSkippedEntry]
 
 
@@ -524,20 +526,20 @@ CardBulkDeleteSkipReason = Literal["not_found"]
 
 
 class CardBulkDeleteSkippedEntry(BaseModel):
-    card_id: str
+    card_id: SerializedUUID
     reason: CardBulkDeleteSkipReason
 
 
 class CardBulkDeleteRequest(BaseModel):
-    card_ids: list[str] = Field(..., min_length=1, max_length=10000)
+    card_ids: list[UUIDString] = Field(..., min_length=1, max_length=10000)
     child_strategy: ChildStrategy | None = None
     cascade_all_related: bool = False
 
 
 class CardBulkDeleteResponse(BaseModel):
     requested: int
-    deleted_card_ids: list[str]
-    cascaded_card_ids: list[str]
+    deleted_card_ids: list[SerializedUUID]
+    cascaded_card_ids: list[SerializedUUID]
     skipped: list[CardBulkDeleteSkippedEntry]
 
 
@@ -545,17 +547,17 @@ CardBulkRestoreSkipReason = Literal["already_active", "not_found"]
 
 
 class CardBulkRestoreSkippedEntry(BaseModel):
-    card_id: str
+    card_id: SerializedUUID
     reason: CardBulkRestoreSkipReason
 
 
 class CardBulkRestoreRequest(BaseModel):
-    card_ids: list[str] = Field(..., min_length=1, max_length=10000)
+    card_ids: list[UUIDString] = Field(..., min_length=1, max_length=10000)
 
 
 class CardBulkRestoreResponse(BaseModel):
     requested: int
-    restored_card_ids: list[str]
+    restored_card_ids: list[SerializedUUID]
     skipped: list[CardBulkRestoreSkippedEntry]
 
 
@@ -568,12 +570,12 @@ class RestoreImpactResponse(BaseModel):
 
 
 class CardRestoreRequest(BaseModel):
-    also_restore_card_ids: list[str] = Field(default_factory=list, max_length=200)
+    also_restore_card_ids: list[UUIDString] = Field(default_factory=list, max_length=200)
 
 
 class CardRestoreResponse(BaseModel):
     primary: CardResponse
-    restored_passenger_ids: list[str]
+    restored_passenger_ids: list[SerializedUUID]
 
 
 # ----------------------------------------------------------------------------
@@ -602,18 +604,18 @@ class CardBulkCreateItem(BaseModel):
     """
 
     row_index: int
-    type: str
-    subtype: str | None = None
-    name: str
+    type: Annotated[str, documented_length(100)]
+    subtype: Annotated[str, documented_length(100)] | None = None
+    name: Annotated[str, documented_length(500)]
     description: str | None = None
-    parent_id: str | None = None
+    parent_id: UUIDBulkItem | None = None
     parent_path: list[str] | None = None
     parent_name: str | None = None
-    parent_label: str | None = None
+    parent_label: Annotated[str, documented_length(100)] | None = None
     lifecycle: dict | None = None
     attributes: dict | None = None
-    external_id: str | None = None
-    alias: str | None = None
+    external_id: Annotated[str, documented_length(500)] | None = None
+    alias: Annotated[str, documented_length(500)] | None = None
     # Any non-draft status needs approval rights for the type and subtype.
     # APPROVED must also pass the approval gate; otherwise the card is created
     # as DRAFT and its result says why (`approval_blocked`).
@@ -666,9 +668,9 @@ class CardBulkCreateResult(BaseModel):
 
     row_index: int
     status: Literal["created", "failed"]
-    id: str | None = None
+    id: SerializedUUID | None = None
     error: str | None = None
-    approval_status: str | None = None
+    approval_status: Annotated[str, documented_length(20)] | None = None
     approval_blocked: CardBulkApprovalBlocked | None = None
 
 
@@ -700,7 +702,7 @@ class CardRefInput(BaseModel):
 
 
 class CardRefCandidate(BaseModel):
-    id: str
+    id: SerializedUUID
     path: str  # human-readable `parent_path / name` for the disambig hint
 
 
@@ -708,7 +710,7 @@ class CardRefResolveResult(BaseModel):
     row: int
     column: str
     status: Literal["resolved", "ambiguous", "missing"]
-    id: str | None = None
+    id: SerializedUUID | None = None
     candidates: list[CardRefCandidate] | None = None
 
 
@@ -751,8 +753,8 @@ class CardQueryMatchesRequest(BaseModel):
 
 
 class CardQueryMatchCard(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
 
 
 class CardQueryMatchCell(BaseModel):
@@ -794,16 +796,16 @@ class EffectiveCardPermissions(BaseModel):
 
 class InheritedPermissionHolder(BaseModel):
     id: uuid.UUID
-    display_name: str
+    display_name: Annotated[str, documented_length(200)]
 
 
 class InheritedPermissionPosition(BaseModel):
     id: uuid.UUID
-    name: str
+    name: Annotated[str, documented_length(500)]
 
 
 class InheritedStakeholderRole(BaseModel):
-    role_key: str
+    role_key: Annotated[str, documented_length(50)]
     source_kind: Literal["visible", "generic"]
     holder: InheritedPermissionHolder | None = None
     path: list[InheritedPermissionPosition] | None = None

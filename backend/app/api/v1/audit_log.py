@@ -32,7 +32,7 @@ import io
 import json
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
@@ -44,6 +44,7 @@ from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.audit_log import AuditLogEntry
 from app.models.user import User
+from app.schemas.string_limits import documented_length
 from app.services import audit_log
 from app.services.permission_service import PermissionService
 
@@ -78,20 +79,20 @@ _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 class AuditLogEntryOut(BaseModel):
     id: uuid.UUID
     created_at: datetime | None
-    category: str
-    action: str
-    outcome: str
+    category: Annotated[str, documented_length(16)]
+    action: Annotated[str, documented_length(100)]
+    outcome: Annotated[str, documented_length(16)]
     actor_user_id: uuid.UUID | None = None
-    actor_email: str | None = None
-    subject_email: str | None = None
-    target_type: str | None = None
-    target_id: str | None = None
-    target_label: str | None = None
-    ip: str | None = None
-    user_agent: str | None = None
-    origin: str | None = None
+    actor_email: Annotated[str, documented_length(255)] | None = None
+    subject_email: Annotated[str, documented_length(255)] | None = None
+    target_type: Annotated[str, documented_length(50)] | None = None
+    target_id: Annotated[str, documented_length(100)] | None = None
+    target_label: Annotated[str, documented_length(255)] | None = None
+    ip: Annotated[str, documented_length(45)] | None = None
+    user_agent: Annotated[str, documented_length(255)] | None = None
+    origin: Annotated[str, documented_length(20)] | None = None
     impersonator_user_id: uuid.UUID | None = None
-    impersonated_role: str | None = None
+    impersonated_role: Annotated[str, documented_length(100)] | None = None
     details: dict[str, Any] | None = None
 
     model_config = {"from_attributes": True}

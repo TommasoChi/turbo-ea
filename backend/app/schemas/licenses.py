@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from app.schemas.cost_items import INT32_MAX, KEY_PATTERN
+from app.schemas.string_limits import SerializedUUID, documented_length
 
 # Stripped before the length check: "   " is no label.
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -44,19 +45,19 @@ class LicenseTypeUpdate(BaseModel):
 
 
 class LicenseTypeOut(BaseModel):
-    id: str
-    metric_key: str
-    key: str
-    label: str
+    id: SerializedUUID
+    metric_key: Annotated[str, documented_length(64)]
+    key: Annotated[str, documented_length(64)]
+    label: Annotated[str, documented_length(100)]
     sort_order: int
     archived: bool
     translations: dict[str, str] = {}
 
 
 class LicenseMetricOut(BaseModel):
-    id: str
-    key: str
-    label: str
+    id: SerializedUUID
+    key: Annotated[str, documented_length(64)]
+    label: Annotated[str, documented_length(100)]
     sort_order: int
     archived: bool
     translations: dict[str, str] = {}
@@ -118,10 +119,10 @@ class ReportMetric(BaseModel):
 
 
 class ReportRow(BaseModel):
-    id: str
-    name: str
-    type: str
-    alias: str | None
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
+    type: Annotated[str, documented_length(100)]
+    alias: Annotated[str, documented_length(500)] | None
     logo_updated_at: datetime | None = None
     attributes: dict
     group: str | None = None
@@ -133,8 +134,8 @@ class ReportRow(BaseModel):
 
 
 class ReportAggregate(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
     type: str
 
 

@@ -110,3 +110,11 @@ condition = "AND"
 paths = ['''^docs/superpowers/plans/2026-12-09-archimate-dependency-view\.md$''']
 regexTarget = "secret"
 regexes = ['''^reason/acknowledgement$''']
+
+# Spectral's public OWASP rule name is the same in the ruleset and its regression test.
+[[allowlists]]
+description = "Public OWASP numeric ID rule suffix in the Spectral ruleset and its test"
+condition = "AND"
+paths = ['''^\.spectral\.yaml$''', '''^scripts/spectral/noNumericIds\.test\.cjs$''']
+regexTarget = "secret"
+regexes = ['''^2023-no-numeric-ids$''']

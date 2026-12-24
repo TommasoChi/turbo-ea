@@ -10,11 +10,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.api.deps import get_current_user, parse_uuid, require_row_card_readable, uuid_or_400
+from app.api.deps import (
+    get_current_user,
+    path_uuid_or_400,
+    path_uuid_or_404,
+    require_row_card_readable,
+    uuid_or_400,
+)
 from app.database import get_db
 from app.models.soaw import SoAW
 from app.models.todo import Todo
 from app.models.user import User
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDPath, UUIDQuery, UUIDString
 from app.services import document_collab, notification_service, review_outcome, soaw_service
 from app.services import document_discussion_service as discussion
 from app.services import document_history_service as history
@@ -30,9 +38,9 @@ router = APIRouter(prefix="/soaw", tags=["soaw"])
 
 
 class SoAWCreate(BaseModel):
-    name: str
-    initiative_id: str | None = None
-    status: str = "draft"
+    name: Annotated[str, documented_length(500)]
+    initiative_id: UUIDString | None = None
+    status: Annotated[str, documented_length(50)] = "draft"
     document_info: dict | None = None
     version_history: list | None = None
     sections: dict | None = None
@@ -43,9 +51,9 @@ class SoAWCreate(BaseModel):
 
 
 class SoAWUpdate(BaseModel):
-    name: str | None = None
-    initiative_id: str | None = None
-    status: str | None = None
+    name: Annotated[str, documented_length(500)] | None = None
+    initiative_id: UUIDString | None = None
+    status: Annotated[str, documented_length(50)] | None = None
     document_info: dict | None = None
     version_history: list | None = None
     sections: dict | None = None
@@ -54,7 +62,7 @@ class SoAWUpdate(BaseModel):
 
 
 class SignatureRequest(BaseModel):
-    user_ids: list[str] = Field(max_length=100)
+    user_ids: list[UUIDString] = Field(max_length=100)
     message: str | None = None
 
 
@@ -142,7 +150,7 @@ def _refuse(refusal: tuple[int, object] | None) -> None:
 
 
 async def _get_soaw(db: AsyncSession, soaw_id: str) -> SoAW:
-    document_id = parse_uuid(soaw_id, detail="Statement of Architecture Work not found")
+    document_id = path_uuid_or_404(soaw_id, detail="Statement of Architecture Work not found")
     result = await db.execute(select(SoAW).where(SoAW.id == document_id))
     s = result.scalar_one_or_none()
     if not s:
@@ -191,7 +199,7 @@ def _event_payload(s: SoAW, user: User) -> dict:
 
 @router.get("")
 async def list_soaws(
-    initiative_id: str | None = Query(None),
+    initiative_id: UUIDQuery | None = Query(None),
     include_earlier: bool = Query(True),
     include_closed: bool = Query(
         True, description="Also list closed documents (rejected or withdrawn)"
@@ -202,7 +210,7 @@ async def list_soaws(
     await PermissionService.require_permission(db, user, "soaw.view")
     stmt = select(SoAW).order_by(SoAW.updated_at.desc())
     if initiative_id:
-        stmt = stmt.where(SoAW.initiative_id == uuid_or_400(initiative_id, "initiative id"))
+        stmt = stmt.where(SoAW.initiative_id == path_uuid_or_400(initiative_id, "initiative id"))
     result = await db.execute(stmt)
     rows = result.scalars().all()
     chains = await soaw_service.load_chains(db)
@@ -256,7 +264,7 @@ async def create_soaw(
 
 @router.get("/{soaw_id}")
 async def get_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -267,7 +275,7 @@ async def get_soaw(
 
 @router.patch("/{soaw_id}")
 async def update_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     body: SoAWUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -319,7 +327,7 @@ async def update_soaw(
 
 @router.delete("/{soaw_id}", status_code=204)
 async def delete_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -337,7 +345,7 @@ async def delete_soaw(
 
 @router.post("/{soaw_id}/request-signatures")
 async def request_signatures(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     body: SignatureRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -424,7 +432,7 @@ async def request_signatures(
 
 @router.post("/{soaw_id}/sign")
 async def sign_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     body: SignRequest | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -542,7 +550,7 @@ async def sign_soaw(
 
 @router.post("/{soaw_id}/recall-signatures")
 async def recall_signatures(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -671,7 +679,7 @@ async def _review_verdict(
 
 @router.post("/{soaw_id}/request-changes")
 async def request_soaw_changes(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     body: RejectRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -687,7 +695,7 @@ async def request_soaw_changes(
 
 @router.post("/{soaw_id}/reject")
 async def reject_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     body: RejectRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -704,7 +712,7 @@ async def reject_soaw(
 
 @router.post("/{soaw_id}/withdraw")
 async def withdraw_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     body: RejectRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -758,7 +766,7 @@ async def withdraw_soaw(
 
 @router.post("/{soaw_id}/reopen")
 async def reopen_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -783,7 +791,7 @@ async def reopen_soaw(
 
 @router.post("/{soaw_id}/revise")
 async def revise_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -806,7 +814,7 @@ async def revise_soaw(
 
 @router.post("/{soaw_id}/duplicate", status_code=201)
 async def duplicate_soaw(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ):
@@ -834,7 +842,7 @@ async def duplicate_soaw(
 
 @router.get("/{soaw_id}/revisions")
 async def list_revisions(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

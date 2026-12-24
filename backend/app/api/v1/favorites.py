@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-import uuid
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
 from app.models.user_favorite import UserFavorite
+from app.schemas.uuid_path import UUIDPath
 from app.services.card_read_scope import CardReadScope, require_card_readable
 
 router = APIRouter(prefix="/favorites", tags=["favorites"])
@@ -52,12 +51,12 @@ async def list_favorites(
 
 @router.post("/{card_id}", status_code=201)
 async def add_favorite(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Add a card to favorites. Idempotent — returns 200 if already favorited."""
-    cid = uuid.UUID(card_id)
+    cid = path_uuid_or_404(card_id)
 
     # Verify the card exists and is visible to the caller
     await require_card_readable(db, user, cid, mode="module")
@@ -85,12 +84,12 @@ async def add_favorite(
 
 @router.delete("/{card_id}", status_code=204)
 async def remove_favorite(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Remove a card from favorites."""
-    cid = uuid.UUID(card_id)
+    cid = path_uuid_or_404(card_id)
     result = await db.execute(
         select(UserFavorite).where(
             UserFavorite.user_id == user.id,

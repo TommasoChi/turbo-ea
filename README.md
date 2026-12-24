@@ -381,7 +381,7 @@ The [OpenAPI Spec job](.github/workflows/ci.yml) runs when CI selects backend ch
 
 This job checks for drift. A separate [backend test](backend/tests/services/test_openapi_security.py) compares the authentication documented for each operation with its FastAPI dependencies and known exceptions. It distinguishes a Bearer token or session cookie from optional sign-in, public access and service credentials. [Route checks](backend/tests/services/test_route_auth_guard.py) and [API integration tests](backend/tests/api/) cover authentication and permissions in the application.
 
-For local OpenAPI linting, [Spectral](.spectral.yaml) uses the OWASP ruleset (CLI 6.17.1, ruleset 2.0.1). Only `admin-security-unique` is disabled. Admin and regular operations share Bearer and cookie authentication. Spectral compares those schemes and cannot see the role permissions enforced by the backend. The [admin RBAC test](backend/tests/services/test_admin_rbac_guard.py) checks the required server-side permission for each operation whose path contains `/admin`. Spectral runs separately from CI.
+For local OpenAPI linting, Spectral uses the OWASP ruleset (CLI 6.17.1, ruleset 2.0.1). Spectral runs separately from CI. See [`.spectral.yaml`](.spectral.yaml) for the documented exclusions and their rationale.
 
 #### Dependency checks and Dependabot
 

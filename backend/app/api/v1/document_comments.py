@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
+from app.schemas.uuid_path import UUIDPath, UUIDString
 from app.services import document_collab as collab
 from app.services import document_discussion_service as discussion
 
@@ -41,7 +42,7 @@ _RAW_BODY_MAX = 100_000
 class CommentCreate(BaseModel):
     body: str = Field(max_length=_RAW_BODY_MAX)
     section: str | None = Field(default=None, max_length=64)
-    parent_id: str | None = None
+    parent_id: UUIDString | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -134,7 +135,7 @@ async def _resolve(
 
 @router.get("/adr/{adr_id}/comments")
 async def list_adr_comments(
-    adr_id: str,
+    adr_id: UUIDPath,
     scope: Scope = Query("document"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -146,7 +147,7 @@ async def list_adr_comments(
 
 @router.post("/adr/{adr_id}/comments", status_code=201)
 async def create_adr_comment(
-    adr_id: str,
+    adr_id: UUIDPath,
     body: CommentCreate,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
@@ -159,8 +160,8 @@ async def create_adr_comment(
 
 @router.patch("/adr/{adr_id}/comments/{comment_id}")
 async def update_adr_comment(
-    adr_id: str,
-    comment_id: str,
+    adr_id: UUIDPath,
+    comment_id: UUIDPath,
     body: CommentUpdate,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
@@ -172,8 +173,8 @@ async def update_adr_comment(
 
 @router.delete("/adr/{adr_id}/comments/{comment_id}", status_code=204)
 async def delete_adr_comment(
-    adr_id: str,
-    comment_id: str,
+    adr_id: UUIDPath,
+    comment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -184,8 +185,8 @@ async def delete_adr_comment(
 
 @router.post("/adr/{adr_id}/comments/{comment_id}/resolve")
 async def resolve_adr_thread(
-    adr_id: str,
-    comment_id: str,
+    adr_id: UUIDPath,
+    comment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -195,8 +196,8 @@ async def resolve_adr_thread(
 
 @router.post("/adr/{adr_id}/comments/{comment_id}/reopen")
 async def reopen_adr_thread(
-    adr_id: str,
-    comment_id: str,
+    adr_id: UUIDPath,
+    comment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -209,7 +210,7 @@ async def reopen_adr_thread(
 
 @router.get("/soaw/{soaw_id}/comments")
 async def list_soaw_comments(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     scope: Scope = Query("document"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -221,7 +222,7 @@ async def list_soaw_comments(
 
 @router.post("/soaw/{soaw_id}/comments", status_code=201)
 async def create_soaw_comment(
-    soaw_id: str,
+    soaw_id: UUIDPath,
     body: CommentCreate,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
@@ -234,8 +235,8 @@ async def create_soaw_comment(
 
 @router.patch("/soaw/{soaw_id}/comments/{comment_id}")
 async def update_soaw_comment(
-    soaw_id: str,
-    comment_id: str,
+    soaw_id: UUIDPath,
+    comment_id: UUIDPath,
     body: CommentUpdate,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
@@ -247,8 +248,8 @@ async def update_soaw_comment(
 
 @router.delete("/soaw/{soaw_id}/comments/{comment_id}", status_code=204)
 async def delete_soaw_comment(
-    soaw_id: str,
-    comment_id: str,
+    soaw_id: UUIDPath,
+    comment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -259,8 +260,8 @@ async def delete_soaw_comment(
 
 @router.post("/soaw/{soaw_id}/comments/{comment_id}/resolve")
 async def resolve_soaw_thread(
-    soaw_id: str,
-    comment_id: str,
+    soaw_id: UUIDPath,
+    comment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -270,8 +271,8 @@ async def resolve_soaw_thread(
 
 @router.post("/soaw/{soaw_id}/comments/{comment_id}/reopen")
 async def reopen_soaw_thread(
-    soaw_id: str,
-    comment_id: str,
+    soaw_id: UUIDPath,
+    comment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

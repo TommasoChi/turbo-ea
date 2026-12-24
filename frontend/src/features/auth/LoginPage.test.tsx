@@ -15,7 +15,19 @@ vi.mock("@/api/client", () => ({
     ssoConfig: vi.fn(),
   },
   api: {
-    get: vi.fn().mockResolvedValue({ app_title: "Turbo EA" }),
+    get: vi.fn(async (path: string) => {
+      if (path === "/settings/app-title") return { app_title: "Turbo EA" };
+      if (path === "/settings/login-branding") {
+        return {
+          login_tagline: "",
+          login_tagline_hidden: false,
+          login_help_text: "",
+          login_help_link: "",
+          smtp_configured: false,
+        };
+      }
+      throw new Error(`Unexpected GET ${path}`);
+    }),
   },
 }));
 

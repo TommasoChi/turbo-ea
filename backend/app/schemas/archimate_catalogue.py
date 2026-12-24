@@ -1,12 +1,13 @@
 """Commands for the existing 3.2 catalogue, with deferred carrier validation."""
 
-from typing import Self
+from typing import Annotated, Self
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import ModelWrapValidatorHandler, PrivateAttr, ValidationError, model_validator
 
 from app.schemas.archimate_version import VersionInput
+from app.schemas.string_limits import documented_length
 
 
 async def has_body_version(request: Request) -> bool:
@@ -45,46 +46,46 @@ class CatalogueCommand(VersionInput):
 
 
 class EnterpriseObjectPatch(CatalogueCommand):
-    name: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
     description: str | None = None
-    icon: str | None = None
-    color: str | None = None
-    layer: str | None = None
+    icon: Annotated[str, documented_length(100)] | None = None
+    color: Annotated[str, documented_length(20)] | None = None
+    layer: Annotated[str, documented_length(32)] | None = None
     aspect: object = None
     is_hidden: bool | None = None
     sort_order: int | None = None
 
 
 class EnterpriseObjectCreate(EnterpriseObjectPatch):
-    key: str
-    name: str
+    key: Annotated[str, documented_length(64)]
+    name: Annotated[str, documented_length(200)]
 
 
 class CardMappingCreate(CatalogueCommand):
-    card_type_key: str | None = None
+    card_type_key: Annotated[str, documented_length(100)] | None = None
     card_subtype_key: object = None
 
 
 class ViewpointPatch(CatalogueCommand):
-    name: str | None = None
-    icon: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
+    icon: Annotated[str, documented_length(100)] | None = None
     description: str | None = None
-    layer: str | None = None
+    layer: Annotated[str, documented_length(32)] | None = None
     is_hidden: bool | None = None
     sort_order: int | None = None
     domains: object = None
 
 
 class ViewpointCreate(ViewpointPatch):
-    key: str
-    name: str
-    layer: str
+    key: Annotated[str, documented_length(64)]
+    name: Annotated[str, documented_length(200)]
+    layer: Annotated[str, documented_length(32)]
 
 
 class ViewpointObjectCreate(CatalogueCommand):
-    enterprise_object_key: str | None = None
+    enterprise_object_key: Annotated[str, documented_length(64)] | None = None
 
 
 class ViewpointExampleCreate(CatalogueCommand):
-    name: str | None = None
+    name: Annotated[str, documented_length(200)] | None = None
     xml: object = None

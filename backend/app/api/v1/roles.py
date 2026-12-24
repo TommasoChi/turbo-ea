@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -21,6 +22,7 @@ from app.database import get_db
 from app.models.card_type import CardType
 from app.models.role import Role
 from app.models.user import User
+from app.schemas.string_limits import documented_length
 from app.services import audit_changes, audit_log
 from app.services.permission_service import PermissionService, automatic_role_key
 
@@ -38,7 +40,7 @@ class RoleCreate(BaseModel):
     key: str = Field(..., min_length=3, max_length=50)
     label: str = Field(..., min_length=1, max_length=200)
     description: str | None = None
-    color: str = "#757575"
+    color: Annotated[str, documented_length(20)] = "#757575"
     permissions: dict[str, bool] = {}
     is_default: bool = False
 
@@ -68,9 +70,9 @@ class RoleCreate(BaseModel):
 
 
 class RoleUpdate(BaseModel):
-    label: str | None = None
+    label: Annotated[str, documented_length(200)] | None = None
     description: str | None = None
-    color: str | None = None
+    color: Annotated[str, documented_length(20)] | None = None
     permissions: dict[str, bool] | None = None
     is_default: bool | None = None
     sort_order: int | None = None

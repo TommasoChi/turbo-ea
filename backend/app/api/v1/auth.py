@@ -25,6 +25,7 @@ from app.models.role import Role
 from app.models.sso_invitation import SsoInvitation
 from app.models.user import User
 from app.schemas.auth import (
+    ForgotPasswordRequest,
     ImpersonateRequest,
     LoginRequest,
     PasswordLinkRequest,
@@ -1336,10 +1337,6 @@ async def logout(
 # ---------------------------------------------------------------------------
 
 
-class ForgotPasswordRequest(BaseModel):
-    email: str
-
-
 class ResetPasswordRequest(BaseModel):
     token: str
     password: str
@@ -1463,7 +1460,7 @@ async def forgot_password(
 
     SSO-only accounts (no password, marked `auth_provider="sso"`) get nothing.
     """
-    raw_email = (body.email or "").strip().lower()
+    raw_email = body.email
     user: User | None = None
     if raw_email:
         # A missing email is treated like an unknown one — anti-enumeration.
