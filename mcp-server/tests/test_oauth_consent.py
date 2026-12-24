@@ -743,7 +743,9 @@ class TestTheBrowserCookie:
             assert re.fullmatch(r"[A-Za-z0-9_-]{43}", value)
 
     def test_each_browser_gets_its_own(self, new_browser):
-        assert cookie_of(start(new_browser()))[1] != cookie_of(start(new_browser()))[1]
+        first = cookie_of(start(new_browser()))[1]
+        second = cookie_of(start(new_browser()))[1]
+        assert first != second
 
 
 # ── The page ────────────────────────────────────────────────────────────────
