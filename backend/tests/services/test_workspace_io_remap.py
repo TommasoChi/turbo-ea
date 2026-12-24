@@ -2116,3 +2116,34 @@ def test_a_rule_definition_moves_its_known_ids_and_counts_the_unknown():
     assert actions[4:] == original["actions"][4:]  # no id to translate
     assert tally.counts == {rm.REMAPPED: 5, rm.UNRESOLVED: 3}
     assert definition == original
+
+
+# The deep walk maps every known id but counts nothing: only a named place reports a lost one.
+@pytest.mark.parametrize(
+    "node",
+    [
+        {"kind": "set_tags", "tag_ids": [SH_UNKNOWN_USER]},
+        {"field": "parent_id", "op": "is", "value": SH_UNKNOWN_USER},
+        {"field": "change.parent_id", "op": "changed_to", "value": SH_UNKNOWN_USER},
+        {"field": "tags", "op": "has_any", "value": [SH_UNKNOWN_USER]},
+        {"field": "change.tags", "op": "changed_to", "value": [SH_UNKNOWN_USER]},
+    ],
+    ids=["tag_ids", "parent_id", "change.parent_id", "tags", "change.tags"],
+)
+def test_a_rule_counts_a_lost_id_in_each_named_place(node):
+    kwargs = {"definition": {"members": [node]}}
+
+    tally = rm.rewrite_automation_rule_row(kwargs, _ctx())
+
+    assert kwargs["definition"] == {"members": [node]}
+    assert tally.counts == {rm.UNRESOLVED: 1}
+
+
+def test_a_rule_value_under_another_field_and_operator_is_not_read_as_a_user():
+    node = {"field": "name", "op": "is", "value": SH_UNKNOWN_USER}
+    kwargs = {"definition": {"members": [node]}}
+
+    tally = rm.rewrite_automation_rule_row(kwargs, _ctx())
+
+    assert kwargs["definition"] == {"members": [node]}
+    assert tally.counts == {}
