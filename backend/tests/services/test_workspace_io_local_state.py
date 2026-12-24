@@ -747,9 +747,7 @@ def test_native_xml_rewrites_reserved_links_and_keeps_occurrences(mapped):
     style = SubElement(snapshot.nodes["id-multi-n1"].xml, f"{ns}style")
     SubElement(style, f"{ns}lineColor", r="12", g="34", b="56")
     card, relation, dest_card, dest_relation = (uuid.uuid4() for _ in range(4))
-    replace_properties(
-        snapshot.root, snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card)}
-    )
+    replace_properties(snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card)})
     xml = with_sync_link(snapshot, "id-multi-r1", SyncLink("inventory", relation, "assigns"))
     row = {"kind": "archimate", "data": {"xml": xml, "card_refs": [str(card)]}}
     ids = IdMap(
@@ -824,9 +822,7 @@ async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(
     source = native_bundle(uuid.uuid4())
     snapshot = parse_sync_snapshot(source.assets["native.xml"].decode())
     for key, card in zip(("id-multi-actor", "id-multi-process"), (first, second), strict=True):
-        replace_properties(
-            snapshot.root, snapshot.elements[key].xml, {CARD_ID_DEFINITION: str(card.id)}
-        )
+        replace_properties(snapshot.elements[key].xml, {CARD_ID_DEFINITION: str(card.id)})
     xml = with_sync_link(snapshot, "id-multi-r1", SyncLink("inventory", relation.id, "assigns"))
     diagram = await create_diagram(
         db, user_id=actor.id, data={"xml": xml}, card_ids=(first.id, second.id)
@@ -929,9 +925,7 @@ async def test_native_transfer_does_not_replace_a_restricted_destination(db):
     await provision_native_transfer(db)
     source = native_bundle(uuid.uuid4())
     snapshot = parse_sync_snapshot(source.assets["native.xml"].decode())
-    replace_properties(
-        snapshot.root, snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card.id)}
-    )
+    replace_properties(snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card.id)})
     diagram = await create_diagram(db, user_id=actor.id, data={"xml": snapshot.to_xml()})
     diagram.kind = "archimate"
     diagram.archimate_version = "3.2"

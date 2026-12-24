@@ -1743,7 +1743,7 @@ async def _emit_relation_events(
 
 
 async def find_relation(
-    db: AsyncSession, type_key: str, source_id: uuid.UUID, target_id: uuid.UUID
+    db: AsyncSession, type_key: str | None, source_id: uuid.UUID, target_id: uuid.UUID
 ) -> Relation | None:
     """The ``(type, source, target)`` row every relation write is idempotent on.
 
@@ -1852,7 +1852,7 @@ async def require_relation_organization_admin(
 
 
 def relation_attributes_for_write(
-    type_key: str, attributes: dict | None, previous: dict | None = None
+    type_key: str | None, attributes: dict | None, previous: dict | None = None
 ) -> dict | None:
     """Validate supplied ER labels and preserve ownership on ordinary writes."""
     if type_key == ER_RELATION and attributes is not None:

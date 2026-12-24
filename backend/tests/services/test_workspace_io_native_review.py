@@ -155,7 +155,6 @@ async def test_native_revision_queries_are_batched_across_diagrams(db):
         diagram = await native_destination(db, actor, card_id=card.id)
         snapshot = parse_sync_snapshot(diagram.data["xml"])
         replace_properties(
-            snapshot.root,
             snapshot.elements["id-multi-actor"].xml,
             {CARD_ID_DEFINITION: str(card.id)},
         )
@@ -564,9 +563,7 @@ async def test_native_profile_roundtrip_after_clearing_inventory(db):
     card = await create_card(db)
     diagram = await native_destination(db, actor, card_id=card.id)
     snapshot = parse_sync_snapshot(diagram.data["xml"])
-    replace_properties(
-        snapshot.root, snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card.id)}
-    )
+    replace_properties(snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card.id)})
     diagram.data = {"xml": snapshot.to_xml()}
     diagram_id, old_card_id = diagram.id, card.id
     await db.flush()
@@ -634,7 +631,7 @@ async def test_preflight_classifies_only_the_authorized_destination_snapshot(
     identifier = uuid.uuid4()
     snapshot = parse_sync_snapshot(native_bundle(identifier).assets["native.xml"].decode())
     replace_properties(
-        snapshot.root, snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(hidden.id)}
+        snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(hidden.id)}
     )
     source = WorkspaceBundle(
         manifest={},

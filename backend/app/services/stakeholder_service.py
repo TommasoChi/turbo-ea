@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.narrow import not_none
 from app.core.permissions import default_stakeholder_permissions
 from app.core.user_eligibility import eligible_stakeholder_user
 from app.models.card import Card
@@ -127,7 +128,7 @@ async def require_required_holders(
         (
             await db.execute(
                 select(Stakeholder.role, Stakeholder.user_id)
-                .join(User, User.id == Stakeholder.user_id)
+                .join(User)
                 .where(
                     Stakeholder.card_id == card_id,
                     Stakeholder.role.in_(required),
@@ -213,13 +214,13 @@ async def replace_assignment(
             user_display_name=target.display_name,
             actor_id=actor_id,
         )
-    original_person = await db.get(User, stakeholder.user_id)
+    original_person = not_none(await db.get(User, stakeholder.user_id))
     await publish_stakeholder_event(
         db,
         "stakeholder.removed",
         stakeholder,
         role_label=role_label,
-        user_display_name=original_person.display_name if original_person else None,
+        user_display_name=original_person.display_name,
         actor_id=actor_id,
     )
     card_id = stakeholder.card_id
@@ -424,7 +425,6 @@ async def ensure_role_definitions(
                 ),
                 sort_order=idx,
                 counts_for_quality=key not in _NON_COUNTING_ROLES,
-                translations={},
             )
         )
         existing.add(key)
@@ -693,19 +693,19 @@ async def remove_stakeholder(
     row = await find_assignment(db, card_id, user_id, role)
     if row is None:
         return False
-    if card is not None:
-        await db.refresh(card)
-        check_card_type(card.type)
+    card = not_none(card)  # the row's foreign key
+    await db.refresh(card)
+    check_card_type(card.type)
     await require_required_holders(db, card_id, [(role, user_id)])
-    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    roles = await roles_for_type(db, card.type) if card else []
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one()
+    roles = await roles_for_type(db, card.type)
     labels = role_labels(roles)
     await publish_stakeholder_event(
         db,
         "stakeholder.removed",
         row,
         role_label=labels.get(role, role),
-        user_display_name=user.display_name if user else None,
+        user_display_name=user.display_name,
         actor_id=actor_id,
         extra=event_extra,
     )

@@ -599,7 +599,7 @@ async def _resolve_endpoint_card_id(
     return None
 
 
-def import_relation_attributes(type_key: str, attributes: dict[str, Any]) -> dict[str, Any]:
+def import_relation_attributes(type_key: str | None, attributes: dict[str, Any]) -> dict[str, Any]:
     """Import ordinary relation attributes. Master is assigned in BO Relationship."""
     if type_key == APPLICATION_RELATION:
         return {key: value for key, value in attributes.items() if key != OWNERSHIP_KEY}

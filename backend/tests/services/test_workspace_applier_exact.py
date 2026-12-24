@@ -2084,6 +2084,11 @@ async def test_general_settings_only_does_not_fetch_branding_bytes(db, monkeypat
             id="byte-offsets-and-crlf",
         ),
         pytest.param(
+            "data['Actual' 'End'] + data.ActualEnd\n",
+            "data['actualEnd'] + data.actualEnd\n",
+            id="replacements-that-change-length",
+        ),
+        pytest.param(
             'other.ActualEnd + data.Other + other["ActualEnd"] + data["Other"]\n'
             'data[x] + other["Other"] + x.data.Other + "data.ActualEnd"\n',
             None,
