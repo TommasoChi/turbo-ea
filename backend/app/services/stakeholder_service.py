@@ -13,7 +13,6 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.narrow import not_none
 from app.core.permissions import default_stakeholder_permissions
 from app.core.user_eligibility import eligible_stakeholder_user
 from app.models.card import Card
@@ -214,13 +213,13 @@ async def replace_assignment(
             user_display_name=target.display_name,
             actor_id=actor_id,
         )
-    original_person = not_none(await db.get(User, stakeholder.user_id))
+    original_person = await db.get(User, stakeholder.user_id)
     await publish_stakeholder_event(
         db,
         "stakeholder.removed",
         stakeholder,
         role_label=role_label,
-        user_display_name=original_person.display_name,
+        user_display_name=original_person.display_name if original_person else None,
         actor_id=actor_id,
     )
     card_id = stakeholder.card_id
@@ -693,19 +692,19 @@ async def remove_stakeholder(
     row = await find_assignment(db, card_id, user_id, role)
     if row is None:
         return False
-    card = not_none(card)  # the row's foreign key
-    await db.refresh(card)
-    check_card_type(card.type)
+    if card is not None:
+        await db.refresh(card)
+        check_card_type(card.type)
     await require_required_holders(db, card_id, [(role, user_id)])
-    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one()
-    roles = await roles_for_type(db, card.type)
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    roles = await roles_for_type(db, card.type) if card else []
     labels = role_labels(roles)
     await publish_stakeholder_event(
         db,
         "stakeholder.removed",
         row,
         role_label=labels.get(role, role),
-        user_display_name=user.display_name,
+        user_display_name=user.display_name if user else None,
         actor_id=actor_id,
         extra=event_extra,
     )
