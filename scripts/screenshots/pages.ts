@@ -3822,6 +3822,28 @@ export const DOC_PAGES: PageDef[] = [
       ru: "129_admin_avtomatizacii_opros",
     },
   },
+  {
+    id: "130_admin_automations_settings",
+    route: "/admin/automations/settings",
+    waitFor: i18nLabels("automations:settings.hosts.label")
+      .map((label) => `main label:text-is("${hasTextArg(label)}")`)
+      .join(", "),
+    // The 1280x800 viewport starts at the hosts field, so the signing secrets below it are in frame too.
+    actions: [
+      { type: "scroll", target: i18nLabels("automations:settings.hosts.label").map((label) => `main label:text-is("${hasTextArg(label)}")`).join(", "), align: "start" },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "130_admin_automations_settings",
+      de: "130_admin_automatisierungen_einstellungen",
+      fr: "130_admin_automatisations_parametres",
+      es: "130_admin_automatizaciones_ajustes",
+      it: "130_admin_automazioni_impostazioni",
+      pt: "130_admin_automatizacoes_definicoes",
+      zh: "130_admin_zidonghua_shezhi",
+      ru: "130_admin_avtomatizacii_nastroiki",
+    },
+  },
 
 ];
 

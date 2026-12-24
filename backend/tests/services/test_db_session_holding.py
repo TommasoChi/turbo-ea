@@ -152,6 +152,8 @@ class TestCallAiTakesNoSession:
         ("app/services/automations/notices.py", "_deliver_one", "gateway.send_notices("),
         ("app/services/automations/notices.py", "_tell_about_surveys", "gateway.send_notices("),
         ("app/services/automations/survey_reminders.py", "_remind", "gateway.send_notices("),
+        # A call to another system may take ten seconds.
+        ("app/services/automations/actions.py", "act_webhook", "webhook.send("),
     ],
 )
 def test_parse_happens_outside_any_session_block(module: str, func: str, slow_call: str):

@@ -907,3 +907,17 @@ async def test_survey_rows_are_shown_only_when_asked_for_and_to_an_unrestricted_
         assert len(await repo.list_runs(db, **kwargs)) == 2
         assert (await repo.get_run(db, about_one, **kwargs))["subject_name"] == "Q4"
         assert await repo.run_counts(db, **kwargs) == {"executions": 2, "failed": 1}
+
+
+async def test_a_webhook_delivery_row_counts_only_when_it_failed(db):
+    rule = await repo.insert_rule(db, data=_data(), user_id=None)
+    for state in ("done", "failed"):
+        await repo.record_delivery_run(
+            db,
+            rule_id=rule["id"],
+            execution_id=uuid.uuid4(),
+            trigger_kind="webhook",
+            state=state,
+            summary={},
+        )
+    assert await repo.run_counts(db) == {"executions": 1, "failed": 1}

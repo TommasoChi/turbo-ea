@@ -222,7 +222,7 @@ test("a rule about surveys is scheduled, only reminds or notifies, and reminds n
       await page.keyboard.press("Escape");
       await nameContains(page, t("automations:field.name"), stamp);
       await page.getByRole("button", { name: t("automations:actions.add"), exact: true }).click();
-      const offered = ["remind_survey", "notify", "stop"];
+      const offered = ["remind_survey", "notify", "stop", "webhook"];
       await expect(page.getByRole("menuitem")).toHaveCount(offered.length);
       for (const kind of offered) {
         await expect(page.getByRole("menuitem", { name: t(`automations:act.${kind}`) })).toBeVisible();

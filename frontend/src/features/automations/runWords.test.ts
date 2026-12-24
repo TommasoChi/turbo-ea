@@ -75,3 +75,21 @@ describe("delivery rows", () => {
     expect(runSummary(t, fixtureLabels(), String, failed)).toBe("The reminders could not be sent: something unexpected went wrong");
   });
 });
+
+describe("the row of a scan stopped by a paused host", () => {
+  it("is started by the webhook and says which host does not answer", () => {
+    const row = runFixture({
+      trigger_kind: "webhook",
+      state: "failed",
+      subject_id: null,
+      subject_name: null,
+      error: "webhook_host_paused",
+      summary: { code: "webhook_host_paused", host: "hooks.example.com" },
+    });
+    expect(triggerWord(t, "webhook")).toBe("Webhook");
+    expect(unrecordedFailure(row)).toBeNull();
+    expect(runSummary(t, fixtureLabels(), String, row)).toBe(
+      "hooks.example.com does not answer. The remaining cards wait for the next run.",
+    );
+  });
+});

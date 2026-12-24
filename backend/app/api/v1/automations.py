@@ -38,6 +38,8 @@ from app.schemas.automations import (
     SettingsOut,
     TemplateOut,
     UseTemplateIn,
+    WebhookSecretIn,
+    WebhookSecretsOut,
 )
 from app.services import audit_changes as changes_of
 from app.services import audit_labels, audit_log
@@ -50,6 +52,7 @@ from app.services.automations import (
     scan_jobs,
     subjects,
     templates,
+    webhook_secrets,
 )
 from app.services.automations import settings as automation_settings
 from app.services.card_read_scope import CardReadScope, require_card_readable
@@ -70,6 +73,13 @@ BUSY: dict[int | str, dict[str, Any]] = {
 
 def _refused(problems: list[model.Problem]) -> HTTPException:
     return HTTPException(422, detail={"problems": [p.as_dict() for p in problems]})
+
+
+def _require_full_read(scope: CardReadScope) -> None:
+    try:
+        rule_service.require_full_read_scope(scope)
+    except rule_service.RuleInvalid as e:
+        raise _refused(e.problems) from None
 
 
 async def _can_grant_roles(db: AsyncSession, user: User) -> bool:
@@ -98,8 +108,15 @@ def _not_found() -> HTTPException:
     return HTTPException(404, "Rule not found")
 
 
-async def _rule_answer(db: AsyncSession, scope: CardReadScope, row: dict) -> dict:
-    (answer,) = await rule_service.present(db, scope, [row])
+async def _sees_addresses(db: AsyncSession, user: User) -> bool:
+    return await PermissionService.check_permission(db, user, "automations.manage")
+
+
+async def _rule_answer(
+    db: AsyncSession, scope: CardReadScope, row: dict, *, full_urls: bool = True
+) -> dict:
+    """A write's answer is a manager's: the whole address."""
+    (answer,) = await rule_service.present(db, scope, [row], full_urls=full_urls)
     return answer
 
 
@@ -196,7 +213,10 @@ async def list_rules(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    return await rule_service.present(db, scope, await repository.list_rules(db))
+    full_urls = await _sees_addresses(db, user)
+    return await rule_service.present(
+        db, scope, await repository.list_rules(db), full_urls=full_urls
+    )
 
 
 @router.get("/rules/{rule_id}", response_model=RuleOut)
@@ -206,7 +226,8 @@ async def get_rule(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    return await _rule_answer(db, scope, await _stored(db, rule_id))
+    row = await _stored(db, rule_id)
+    return await _rule_answer(db, scope, row, full_urls=await _sees_addresses(db, user))
 
 
 # ── Rules: write ─────────────────────────────────────────────────────────────
@@ -370,7 +391,7 @@ async def list_templates(
                 "definition": {k: rule[k] for k in rule_service.DEFINITION_KEYS},
                 "subject_type": rule["subject_type"],
                 "texts": templates.slots(t),
-                "usable": not problems,
+                "usable": all(p.code in model.TEMPLATE_SETUP_CODES for p in problems),
                 "problems": [p.as_dict() for p in problems],
             }
         )
@@ -399,8 +420,8 @@ async def use_template(
     except templates.UnknownSlotError as e:
         raise _refused([model.unknown_text_slot(e.slot)]) from None
     # ``save`` alone would keep a rule with problems as a paused one.
-    problems, _ = await rule_service.check(rule, can_grant_roles=await _can_grant_roles(db, user))
-    if problems:
+    found, _ = await rule_service.check(rule, can_grant_roles=await _can_grant_roles(db, user))
+    if problems := [p for p in found if p.code not in model.TEMPLATE_SETUP_CODES]:
         raise _refused(problems)
     payload = RuleIn(**rule, enabled=False).model_dump()
     saved, _ = await _save(db, user, scope, payload, None, template_key)
@@ -647,6 +668,7 @@ def _settings_out(current: automation_settings.AutomationSettings) -> dict[str, 
         "fallback_user_id": current.fallback_user_id,
         "max_cards_per_scan": current.max_cards_per_scan,
         "notify_window_minutes": current.notify_window_minutes,
+        "webhook_allow_hosts": list(current.webhook_allow_hosts),
     }
 
 
@@ -670,18 +692,24 @@ async def put_settings(
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    try:
-        rule_service.require_full_read_scope(scope)
-    except rule_service.RuleInvalid as e:
-        raise _refused(e.problems) from None
+    _require_full_read(scope)
     before = await automation_settings.load(db)
     wanted = str(body.fallback_user_id) if body.fallback_user_id else None
     if wanted != before.fallback_user_id and not await _can_grant_roles(db, user):
         raise _refused([model.fallback_grant_problem()])
     try:
-        values = {"fallback_user_id": wanted, "max_cards_per_scan": body.max_cards_per_scan}
+        values: dict[str, Any] = {
+            "fallback_user_id": wanted,
+            "max_cards_per_scan": body.max_cards_per_scan,
+        }
         if body.notify_window_minutes is not None:
             values["notify_window_minutes"] = body.notify_window_minutes
+        if body.webhook_allow_hosts is not None:
+            # Before ``save``, whose ``ValueError`` here means the fallback person alone.
+            hosts, problems = automation_settings.clean_hosts(body.webhook_allow_hosts)
+            if problems:
+                raise _refused(problems)
+            values["webhook_allow_hosts"] = hosts
         after = await automation_settings.save(values, db=db)
     except ValueError:
         raise _refused([model.fallback_user_problem()]) from None
@@ -692,10 +720,10 @@ async def put_settings(
             "old": names.get(before.fallback_user_id),
             "new": names.get(after.fallback_user_id),
         }
-    for name in ("max_cards_per_scan", "notify_window_minutes"):
-        old, new = getattr(before, name), getattr(after, name)
-        if old != new:
-            changes[name] = {"old": old, "new": new}
+    old, new = _settings_out(before), _settings_out(after)
+    for name in ("max_cards_per_scan", "notify_window_minutes", "webhook_allow_hosts"):
+        if old[name] != new[name]:
+            changes[name] = {"old": old[name], "new": new[name]}
     if changes:
         await audit_log.record(
             db,
@@ -714,3 +742,71 @@ async def _user_names(db: AsyncSession, *ids: str | None) -> dict[str | None, st
         return {}
     rows = await db.execute(select(User.id, User.display_name).where(User.id.in_(wanted)))
     return {str(i): name for i, name in rows.all()}
+
+
+# ── Webhook signing secrets: written, never read back ───────────────────────
+
+
+async def _record_secret(db: AsyncSession, user: User, action: str, name: str) -> None:
+    await audit_log.record(
+        db,
+        action=action,
+        category="admin",
+        actor=user,
+        target=("automation_webhook_secret", name, name),
+    )
+
+
+@router.get("/webhook-secrets", response_model=WebhookSecretsOut)
+async def list_webhook_secrets(
+    user: User = Depends(require_permission("automations.manage")),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, list[str]]:
+    return {"names": await webhook_secrets.names(db)}
+
+
+@router.put(
+    "/webhook-secrets/{name}",
+    response_model=WebhookSecretsOut,
+    responses={422: {"model": ProblemsDetail, "description": "The secret has a problem"}},
+)
+@limiter.limit("30/minute")
+async def put_webhook_secret(
+    request: Request,
+    name: str,
+    body: WebhookSecretIn,
+    user: User = Depends(require_permission("automations.manage")),
+    scope: CardReadScope = Depends(get_card_read_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, list[str]]:
+    _require_full_read(scope)
+    try:
+        added = await webhook_secrets.put(db, name, body.value.get_secret_value())
+    except webhook_secrets.SecretRefusedError as e:
+        raise _refused([e.problem]) from None
+    action = (
+        "admin.automation.webhook_secret_added"
+        if added
+        else "admin.automation.webhook_secret_replaced"
+    )
+    await _record_secret(db, user, action, name)
+    names = await webhook_secrets.names(db)
+    await db.commit()
+    return {"names": names}
+
+
+@router.delete("/webhook-secrets/{name}", status_code=204)
+@limiter.limit("30/minute")
+async def delete_webhook_secret(
+    request: Request,
+    name: str,
+    user: User = Depends(require_permission("automations.manage")),
+    scope: CardReadScope = Depends(get_card_read_scope),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    _require_full_read(scope)
+    if not await webhook_secrets.delete(db, name):
+        raise HTTPException(404, "Secret not found")
+    await _record_secret(db, user, "admin.automation.webhook_secret_deleted", name)
+    await db.commit()
+    return Response(status_code=204)

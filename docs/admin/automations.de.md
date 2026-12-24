@@ -49,6 +49,8 @@ Eine Regel läuft weiter, wenn ihre Verfasserin oder ihr Verfasser die Berechtig
 
 Eine Regel kann eine bestimmte Karte nennen, zum Beispiel die übergeordnete Karte, unter die eine Karte verschoben werden soll. Wenn Sie eine Regel öffnen, die eine Karte nennt, die Sie nicht lesen dürfen, zeigt der Editor an ihrer Stelle **Eine Karte, die Sie nicht sehen können**, ohne den Namen der Karte. Sie können es so belassen oder durch eine Karte ersetzen, die Sie lesen dürfen.
 
+Eine Regel, die eine Karte oder eine Person nennt, die inzwischen gelöscht wurde, weist darauf in der Liste der Dinge zur Korrektur hin und lässt sich erst einschalten, wenn Sie sie ersetzen. Eine archivierte Karte und eine deaktivierte Person zählen weiterhin als vorhanden.
+
 Das Anlegen, Bearbeiten, Ein- und Ausschalten sowie das Löschen einer Regel wird im [Sicherheits- & Admin-Protokoll](audit-log.md) festgehalten. Der Eintrag einer Änderung nennt, wer welche Regel und welchen Teil davon geändert hat: den Auslöser, eine Bedingung, eine Aktion, die Reihenfolge der Aktionen oder eine Option. Er listet die alten und neuen Werte nicht auf.
 
 ## Eine Regel anlegen
@@ -117,6 +119,7 @@ Aktionen laufen in der angezeigten Reihenfolge; mit den Pfeilen ordnen Sie sie n
 | **Personen benachrichtigen** | Sendet eine Benachrichtigung an die Personen Ihrer Wahl (siehe [Personen benachrichtigen](#personen-benachrichtigen)) |
 | **Umfrage senden** | Bittet die Inhaber von Stakeholder-Rollen, Felder der passenden Karten zu prüfen (siehe [Eine Umfrage senden](#eine-umfrage-senden)). Nur für eine Regel, die nach Zeitplan läuft |
 | **Personen erinnern** | Erinnert die Personen, die eine Umfrage noch nicht beantwortet haben (siehe [Regeln zu Umfragen](#regeln-zu-umfragen)). Nur für eine Regel über Umfragen |
+| **Ein anderes System aufrufen (Webhook)** | Sendet die Karte an eine Adresse eines anderen Systems über HTTPS (siehe [Ein anderes System aufrufen](#ein-anderes-system-aufrufen)) |
 | **Beenden** | Beendet die Regel hier für diese Karte |
 
 Texte wie der Titel einer Aufgabe können Platzhalter wie `{{card.name}}` enthalten, die beim Ausführen der Regel mit den Werten der Karte gefüllt werden. Ein Platzhalter für ein Kostenfeld bleibt leer, weil der Text von Personen gelesen werden kann, die die Kosten nicht sehen dürfen.
@@ -163,6 +166,68 @@ Die Umfrage ist eine normale Umfrage ohne Verfasser: Sie verfolgen die Antworten
 
 **Zurücknehmen** des Laufs im [Audit-Protokoll](audit-log.md) schließt die Umfrage und zieht die Anfragen zurück, die noch niemand beantwortet hat. Bereits gegebene Antworten bleiben erhalten. Bereits gesendete Benachrichtigungen werden nicht zurückgeholt.
 
+### Ein anderes System aufrufen
+
+**Ein anderes System aufrufen (Webhook)** sendet die Karte als HTTPS-`POST` mit einem JSON-Body an eine Adresse eines anderen Systems, zum Beispiel an ein Einkaufstool oder einen Chat-Kanal. Es ist ausgeschaltet, bis ein Administrator die **erlaubten Hosts** unter [Einstellungen](#einstellungen) einträgt.
+
+![Automatisierungen: die Einstellungsseite mit den erlaubten Hosts und den Signiergeheimnissen](../assets/img/de/130_admin_automatisierungen_einstellungen.png)
+
+Sie tragen die **Adresse** ein und, falls gewünscht, ein **Signiergeheimnis**.
+
+**Wohin ein Aufruf gehen darf.**
+
+- Nur an eine `https://`-Adresse, deren Host zu den erlaubten Hosts gehört. Die Liste enthält Hostnamen ohne Port: Wer einen Host erlaubt, erlaubt alle seine Ports.
+- Nur an öffentliche Adressen. Ein Host, der auf eine private, Loopback- oder anderweitig interne Adresse auflöst, wird abgewiesen, damit eine Regel die Systeme neben Turbo EA nicht erreichen kann.
+- Nur an einen Server, dessen Zertifikat von einer öffentlichen Zertifizierungsstelle ausgestellt wurde.
+- Eine Weiterleitung wird nicht verfolgt, und das andere System hat 10 Sekunden für die Antwort. Jede Antwort mit einem 2xx-Status gilt als zugestellt; gelesen wird nur der Statuscode.
+- Der Aufruf verlässt den Server direkt und ignoriert `HTTPS_PROXY`. Webhooks funktionieren daher nicht auf einem Server, der das Internet nur über einen Proxy erreichen kann.
+
+**Was gesendet wird.**
+
+```json
+{
+  "rule": {"id": "…", "name": "New provider, tell another system"},
+  "trigger": "card.created",
+  "card": {
+    "id": "…", "type": "Provider", "subtype": null, "name": "Example Supplier",
+    "description": "…", "status": "ACTIVE", "approval_status": "DRAFT",
+    "lifecycle": {}, "attributes": {}, "data_quality": 40,
+    "created_at": "…", "updated_at": "…"
+  },
+  "changes": null,
+  "fire_key": "…",
+  "timestamp": "2026-01-15T09:30:00+00:00"
+}
+```
+
+- `card` enthält außerdem die Referenz und den Alias. Es werden nie Kosten- oder Lizenzwerte, Personen, die übergeordnete Karte oder andere Karten mitgesendet. Eine Regel zu Umfragen sendet stattdessen `survey`, mit den Werten, die ihre Bedingungen lesen können.
+- `changes` listet die geänderten Felder mit altem und neuem Wert, wenn die Regel bei einer Aktualisierung startete, ohne Kosten- und Lizenzwerte; sonst ist es `null`.
+- `trigger` ist, was die Regel gestartet hat; ein Zeitplanlauf, die nächtliche Prüfung und **Jetzt ausführen** senden `schedule`.
+- `fire_key` benennt die Regel, die Karte und den Zeitpunkt des Treffers, sodass zwei Aufrufe denselben tragen können. Das andere System kann ihn nutzen, um einen bereits erhaltenen Aufruf zu erkennen.
+- Ein Body über 200.000 Bytes enthält nur die ID und den Namen der Karte, ohne Änderungen.
+
+**Signieren.** Mit einem Signiergeheimnis trägt der Aufruf den Header `X-Signature-256`: `sha256=` gefolgt vom HMAC-SHA256 des rohen Bodys, mit dem Geheimnis als Schlüssel. Das andere System prüft ihn so:
+
+```python
+import hashlib, hmac
+
+def is_from_turbo_ea(secret: str, raw_body: bytes, header: str) -> bool:
+    digest = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest("sha256=" + digest, header)
+```
+
+Eine Regel, deren Geheimnis gelöscht wurde, schlägt fehl, statt einen unsignierten Aufruf zu senden.
+
+!!! warning "Ein fehlgeschlagener Aufruf wird nicht wiederholt"
+    Schlägt der Aufruf fehl, zählt die Karte trotzdem als bearbeitet, die Aktivität nennt den Grund, und die Aktionen danach laufen nicht: Stellen Sie den Webhook **ans Ende**. Um ihn erneut zu senden, verwenden Sie **Erneut handeln lassen** oder **Jetzt ausführen** mit **Karten einschließen, auf die bereits reagiert wurde**.
+
+**Wenn das andere System nicht antwortet.** Nach drei Aufrufen in Folge ohne Antwort wird der Host unabhängig vom Port fünf Minuten lang in Ruhe gelassen. Eine Änderung in dieser Zeit zählt als fehlgeschlagener Aufruf. Ein Lauf über viele Karten (ein Zeitplan, die nächtliche Prüfung, **Jetzt ausführen**) stoppt stattdessen, und die Karten, die er nicht erreicht hat, warten auf den nächsten Lauf; nach **Jetzt ausführen** mit **Karten einschließen, auf die bereits reagiert wurde** starten Sie ihn erneut. Ein Host, der zwar antwortet, aber langsam, wird nicht in Ruhe gelassen: Jede Karte kann bis zu 10 Sekunden dauern. Währenddessen warten die Regeln, die durch eine Änderung ausgelöst werden, ebenso wie die anderen geplanten Regeln.
+
+**Ein Aufruf pro Karte.** Eine Regel, die auf Änderungen reagiert, macht für jede Karte einen Aufruf: Pausieren Sie sie vor einem großen Import.
+
+!!! warning "Kein Passwort in die Adresse schreiben"
+    Personen, die Regeln verwalten dürfen, sehen die ganze Adresse, und eine [Arbeitsbereichsübertragung](workspace-transfer.md) trägt sie in der Datei mit. Wer Regeln nur ansehen darf, sieht nur den Host. Um zu belegen, woher ein Aufruf stammt, verwenden Sie ein Signiergeheimnis. Die Aktivität zeigt bei einem fehlgeschlagenen Aufruf den Host und den Statuscode, nie den Text der Antwort.
+
 ### Weitere Optionen
 
 - **Einmal pro Karte handeln** — Die Regel handelt einmal auf einer Karte und lässt sie danach in Ruhe, bis die Karte nicht mehr den Bedingungen entspricht. Passt sie später wieder, handelt die Regel erneut. Diese Option ist standardmäßig aktiv und verhindert, dass eine Regel bei jeder Bearbeitung einer Karte dieselbe Aufgabe erneut anlegt.
@@ -179,7 +244,7 @@ Eine Regel über Umfragen unterscheidet sich von einer Kartenregel in diesen Pun
 
 - Sie läuft nur **Nach Zeitplan**.
 - Ihre Bedingungen lesen die Umfrage: den Zielkartentyp, die Tage seit dem Versand, die gesendeten Anfragen, die erhaltenen und fehlenden Antworten, die Abschlussquote in Prozent und die Zahl der befragten Personen.
-- Ihre Aktionen sind **Personen erinnern**, **Personen benachrichtigen** und **Beenden**. **Personen erinnern** kann sie nur einmal enthalten.
+- Seine Aktionen sind **Personen erinnern**, **Personen benachrichtigen**, **Ein anderes System aufrufen (Webhook)** und **Beenden**. Sie kann **Personen erinnern** nur einmal haben.
 - **Einmal pro Karte handeln** und **Jede Nacht erneut prüfen** gelten nicht.
 - **Personen benachrichtigen** nimmt nur benannte Benutzer und erreicht nur jene, die Umfragen verwalten können. Passen mehrere Umfragen, erhält jede Person eine Zusammenfassung.
 
@@ -206,6 +271,10 @@ Zwei Vorlagen unter Datenqualität betreffen Umfragen:
 
 - **Quartalsweise Datenaktualisierung**: Am ersten Tag jedes Quartals wird eine Umfrage zu den Anwendungen gesendet, die nicht vollständig dokumentiert sind. Dies wiederholt sich jedes Quartal, solange diese Anwendungen so bleiben. Die Verwendung erfordert `surveys.manage`.
 - **Wöchentliche Umfrage-Erinnerung**: Jeden Montag werden die Personen erinnert, die noch eine Antwort auf eine vor mindestens einer Woche gesendete Umfrage schulden, höchstens dreimal pro Umfrage. Die Verwendung erfordert `surveys.manage`.
+
+Eine Vorlage ruft ein anderes System auf:
+
+- **Neuer Anbieter, anderes System benachrichtigen**: Wenn ein Anbieter angelegt wird, wird seine Karte an ein anderes System gesendet, etwa ein Einkaufstool. Die Adresse ist ein Platzhalter: Tragen Sie Ihre eigene ein, auf einem erlaubten Host, bevor Sie die Regel einschalten.
 
 ![Automatisierungen: die Seite Vorlagen](../assets/img/de/127_admin_automatisierungen_vorlagen.png)
 
@@ -278,6 +347,7 @@ Eine Änderung durch eine Regel ist eine normale Änderung an der Karte:
 - **Eine Entscheidung unterzeichnen, ersetzen oder widerrufen.** Eine Regel erstellt nur Entwürfe.
 - **Eine Umfrage schließen oder ihre Antworten übernehmen.** Eine Regel sendet nur Umfragen und Erinnerungen.
 - **Eine Benachrichtigung zurückholen.** Das Zurücksetzen eines Laufs nimmt bereits versandte Benachrichtigungen nicht zurück.
+- **Einen Aufruf an ein anderes System zurückholen.** Das Rückgängigmachen eines Laufs informiert das andere System nicht; was es mit dem Aufruf gemacht hat, bleibt bestehen.
 
 ## Einstellungen
 
@@ -288,8 +358,11 @@ Der Reiter **Einstellungen** (benötigt `automations.manage`):
 | **Ersatzperson** | Wer eine Aufgabe, eine Benachrichtigung, eine Rolle oder die Verantwortung für ein Risiko erhält, wenn die Regel auf niemanden zeigt. Da diese Person Rollen erhalten kann, braucht eine Änderung auch `automations.grant_roles` | Keine |
 | **Karten pro geplanter Prüfung** | Ein geplanter Lauf liest höchstens so viele Karten eines Typs, bevor er anhält (100 bis 20.000) | 2.000 |
 | **Benachrichtigungen bündeln für (Minuten)** | Minuten, in denen spätere Benachrichtigungen derselben Regel an dieselbe Person zurückgehalten und als eine Zusammenfassung gesendet werden (0 bis 1.440). Bei 0 wird jede sofort gesendet | 15 |
+| **Erlaubte Hosts** | Die Hosts, die ein Webhook aufrufen kann, auf jedem Port, bis zu 50. Schreiben Sie jeden Namen ohne Schema, Port oder Pfad. Eine leere Liste hält Webhooks ausgeschaltet | Leer |
 
-Die Einstellungen gehören zu dieser Instanz: Eine [Arbeitsbereichsübertragung](workspace-transfer.md) überträgt sie nicht.
+Darunter stehen die **Signiergeheimnisse**: bis zu 20 benannte Geheimnisse, mit denen eine Regel ihre Webhook-Aufrufe signieren kann. Ein Name besteht aus Kleinbuchstaben, Ziffern, Bindestrichen und Unterstrichen; ein Geheimnis hat 16 bis 500 Zeichen und wird nach dem Speichern nie wieder angezeigt. Ein Geheimnis unter einem vorhandenen Namen zu speichern, ersetzt es. Wird ein Geheimnis gelöscht, schlagen die Regeln fehl, die damit signieren. Das Hinzufügen, Ersetzen und Löschen eines Geheimnisses wird im [Sicherheits- & Admin-Protokoll](audit-log.md) ohne seinen Wert erfasst.
+
+Die Einstellungen, die erlaubten Hosts und die Signiergeheimnisse gehören zu dieser Instanz: Eine [Arbeitsbereichsübertragung](workspace-transfer.md) übernimmt sie nicht. Sie übernimmt aber die Regeln, die pausiert ankommen.
 
 ## Gut zu wissen
 

@@ -25,7 +25,7 @@ from tests.api.automations_support import (  # noqa: F401 - fixtures
     rule_body,
     stakeholder_actions,
 )
-from tests.conftest import create_card
+from tests.conftest import create_card, create_user
 
 URL = "/api/v1/automations"
 SET_NOTES = [{"kind": "set_field", "field": "notes", "value": "seen"}]
@@ -768,3 +768,29 @@ async def test_two_people_can_test_the_same_rule(client, world, held_test_runs):
     ]
     assert [s.status_code for s in started] == [202, 202]
     await _release(release, *started)
+
+
+async def test_a_running_rule_with_a_deleted_person_fails_as_before_and_shows_why(
+    client, world, db
+):
+    await create_card(db, card_type="Application", name="One")
+    user = await create_user(db, role="admin")
+    todo = {
+        "kind": "create_todo",
+        "description_template": "look",
+        "assignee": {"kind": "user", "user_id": str(user.id)},
+    }
+    rule = await make_rule(client, world, actions=[todo], enabled=True)
+    await db.delete(user)
+    await db.flush()
+    headers = world.headers["admin"]
+    started = await client.post(f"{URL}/rules/{rule['id']}/run", json={}, headers=headers)
+    assert started.status_code == 202, started.text
+    await finished(client, headers, started)
+    (run,) = (await client.get(f"{URL}/runs", headers=headers)).json()
+    assert run["state"] == "failed"
+    assert [a["code"] for a in run["summary"]["actions"]] == ["not_found"]
+    shown = (await client.get(f"{URL}/rules/{rule['id']}", headers=headers)).json()
+    assert [(p["code"], p["path"]) for p in shown["problems"]] == [
+        ("person_ref_unknown", "actions[0].assignee")
+    ]

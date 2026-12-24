@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from contextlib import asynccontextmanager
@@ -20,8 +21,17 @@ from app.models.risk import Risk
 from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
 from app.services import rollback_service
-from app.services.automations import actions, batching, engine, gateway, subjects
+from app.services.automations import (
+    actions,
+    batching,
+    engine,
+    gateway,
+    subjects,
+    webhook,
+    webhook_secrets,
+)
 from app.services.automations import repository as repo
+from app.services.automations import settings as automation_settings
 from app.services.automations.settings import AutomationSettings
 from app.services.card_read_scope import CardReadScope
 from tests.conftest import create_card, create_card_type, create_relation
@@ -237,7 +247,7 @@ async def test_run_rule_stops_at_a_stop_action(db, world):
 
 
 async def test_an_action_kind_that_is_not_released_fails_the_run(db, world):
-    rule = await _rule(db, actions_=[{"kind": "webhook"}])
+    rule = await _rule(db, actions_=[{"kind": "inherit_lifecycle"}])
     card = await create_card(db)
     out = await engine.run_rule(
         rule, await _subject(card), trigger_kind="card.created", execution_id=str(uuid.uuid4())
@@ -1436,3 +1446,235 @@ async def test_a_survey_rule_notifies_once_about_all_its_surveys(db, world, bell
         "__surveys__",
         {"code": "survey_summary_sent", "people": 1, "surveys": 2},
     )
+
+
+# --- webhooks ----------------------------------------------------------------------------
+
+HOOK_HOST = "hooks.example.com"
+HOOK = {"kind": "webhook", "url": f"https://{HOOK_HOST}/tok-123"}
+RENAME = {"kind": "set_name", "template": "x ", "mode": "prefix"}
+
+
+@pytest.fixture
+async def hooked(db, world, monkeypatch):
+    """The real ``webhook.send`` over a fake network: ``calls`` are the bodies that left,
+    ``answer`` is the status, or ``None`` for a host that does not answer."""
+    await automation_settings.save({"webhook_allow_hosts": [HOOK_HOST]}, db=db)
+    state = SimpleNamespace(calls=[], answer=200)
+    real = webhook.send
+
+    async def resolve(host):
+        return ["93.184.216.34"]
+
+    async def exchange(address, request):
+        state.calls.append(json.loads(request.content))
+        if state.answer is None:
+            raise OSError("no route")
+        return state.answer
+
+    async def send(url, body, **kwargs):
+        return await real(url, body, resolve=resolve, exchange=exchange, **kwargs)
+
+    monkeypatch.setattr(webhook, "send", send)
+    webhook._unanswered.clear()
+    webhook._paused_until.clear()
+    yield state
+    webhook._unanswered.clear()
+    webhook._paused_until.clear()
+
+
+def _pause():
+    webhook._paused_until[HOOK_HOST] = webhook._now() + 300
+
+
+async def test_a_failed_webhook_keeps_the_card_handled(db, world, hooked):
+    hooked.answer = 500
+    rule = await _rule(db, actions_=[HOOK])
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card))
+    (run,) = await _runs(db)
+    assert (run.state, run.error) == ("failed", "webhook_rejected")
+    assert await repo.get_hold(db, rule["id"], card.id) is not None
+    await engine.handle_event(_message("card.created", card))
+    await engine.scan(rule, trigger_kind="schedule")
+    assert len(hooked.calls) == 1
+    assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "failed"
+
+
+async def test_a_paused_host_on_an_event_is_a_failed_run_and_a_hold(db, world, hooked):
+    _pause()
+    rule = await _rule(db, actions_=[HOOK])
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card))
+    (run,) = await _runs(db)
+    assert (run.state, run.error) == ("failed", "webhook_host_paused")
+    assert await repo.get_hold(db, rule["id"], card.id) is not None
+    assert hooked.calls == []
+
+
+async def test_actions_after_a_failed_webhook_do_not_run(db, world, hooked):
+    hooked.answer = 500
+    await _rule(db, actions_=[HOOK, SET_NOTES])
+    card = await create_card(db)
+    await engine.handle_event(_message("card.created", card))
+    await db.refresh(card)
+    assert card.attributes == {}
+    (run,) = await _runs(db)
+    assert [a["kind"] for a in run.summary["actions"]] == ["webhook"]
+
+
+async def test_a_webhook_only_rule_opens_no_batch(db, world, hooked):
+    rule = await _rule(db, trigger="schedule", actions_=[HOOK])
+    await _cards(db, 2)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.fired, result.failed, result.batch_ids) == (2, 0, [])
+    assert result.counters == {"webhooks": 2}
+    assert await _count(db, MutationBatch) == 0
+
+
+async def test_a_survey_rule_calls_once_per_survey(db, world, hooked):
+    from app.models.survey import Survey
+
+    for name in ("One", "Two"):
+        db.add(
+            Survey(
+                name=name,
+                target_type_key="Application",
+                status="active",
+                sent_at=datetime.now(UTC) - timedelta(days=3),
+            )
+        )
+    await db.flush()
+    rule = await _rule(
+        db,
+        trigger="schedule",
+        extra_trigger={"cron": "0 3 * * *"},
+        subject_type="__surveys__",
+        actions_=[HOOK],
+        once=False,
+    )
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.fired, result.failed) == (2, 0)
+    assert sorted(c["survey"]["name"] for c in hooked.calls) == ["One", "Two"]
+    assert all("card" not in c and c["trigger"] == "schedule" for c in hooked.calls)
+
+
+async def test_a_scan_stops_at_a_paused_host(db, world, hooked):
+    hooked.answer = None
+    rule = await _rule(db, trigger="schedule", actions_=[RENAME, HOOK])
+    cards = await _cards(db, 6)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    for card in cards:
+        await db.refresh(card)
+    assert [c.name.startswith("x ") for c in cards] == [True] * 3 + [False] * 3
+    held = await repo.held_subject_ids(db, rule["id"])
+    assert held == {str(c.id) for c in cards[:3]}
+    assert (result.note, result.fired, result.failed) == ("webhook_paused", 3, 4)
+    delivery = {
+        "kind": "webhook",
+        "state": "failed",
+        "code": "webhook_host_paused",
+        "params": {"host": HOOK_HOST},
+    }
+    assert result.deliveries == [delivery]
+    rows = [r for r in await _runs(db) if r.trigger_kind == "webhook"]
+    assert [(r.state, r.error, r.subject_id, r.summary) for r in rows] == [
+        (
+            "failed",
+            "webhook_host_paused",
+            None,
+            {"code": "webhook_host_paused", "host": HOOK_HOST},
+        )
+    ]
+    assert {r.state for r in await _runs(db)} == {"failed"}
+
+    webhook._unanswered.clear()
+    webhook._paused_until.clear()
+    hooked.calls.clear()
+    hooked.answer = 200
+    again = await engine.scan(rule, trigger_kind="schedule")
+    assert (again.fired, again.failed, again.note) == (3, 0, None)
+    assert sorted(c["card"]["id"] for c in hooked.calls) == sorted(str(c.id) for c in cards[3:])
+
+
+async def test_a_pause_that_ends_before_the_record_still_leaves_a_trace(
+    db, world, hooked, monkeypatch
+):
+    async def pause_ends(*args, **kwargs):
+        webhook._paused_until.clear()
+
+    _pause()
+    monkeypatch.setattr(engine, "_send_reminders", pause_ends)
+    rule = await _rule(db, trigger="schedule", actions_=[HOOK])
+    await _cards(db, 1)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.failed, result.note) == (1, "webhook_paused")
+    assert [(r.trigger_kind, r.error) for r in await _runs(db)] == [
+        ("webhook", "webhook_host_paused")
+    ]
+    assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "failed"
+
+
+async def test_a_scan_that_starts_paused_marks_the_rule_failed(db, world, hooked):
+    _pause()
+    rule = await _rule(db, trigger="schedule", actions_=[HOOK])
+    await _cards(db, 2)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.fired, result.failed, result.note) == (0, 1, "webhook_paused")
+    assert [r.trigger_kind for r in await _runs(db)] == ["webhook"]
+    assert await repo.held_subject_ids(db, rule["id"]) == set()
+    assert (await repo.get_rule(db, rule["id"]))["last_outcome"] == "failed"
+
+
+async def test_a_webhook_after_a_stop_does_not_stop_a_scan(db, world, hooked):
+    _pause()
+    rule = await _rule(db, trigger="schedule", actions_=[SET_NOTES, {"kind": "stop"}, HOOK])
+    await _cards(db, 2)
+    result = await engine.scan(rule, trigger_kind="schedule")
+    assert (result.fired, result.failed, result.note) == (2, 0, None)
+
+
+async def test_a_test_run_ignores_the_pause(db, world, hooked):
+    _pause()
+    rule = await _rule(db, trigger="schedule", actions_=[HOOK])
+    await _cards(db, 2)
+    result = await engine.scan(rule, trigger_kind="schedule", dry_run=True)
+    assert (result.fired, result.failed, result.note) == (2, 0, None)
+    assert hooked.calls == [] and await _runs(db) == []
+
+
+@pytest.mark.parametrize("via", ["event", "scan"])
+async def test_no_session_is_open_during_the_call(db, world, hooked, monkeypatch, via):
+    open_now = 0
+    seen: list[int] = []
+
+    @asynccontextmanager
+    async def counted():
+        nonlocal open_now
+        open_now += 1
+        try:
+            yield db
+        finally:
+            open_now -= 1
+
+    for module in (automation_settings, webhook_secrets, gateway, engine):
+        monkeypatch.setattr(module, "async_session", counted)
+    inner = webhook.send
+
+    async def send(url, body, **kwargs):
+        seen.append(open_now)
+        return await inner(url, body, **kwargs)
+
+    monkeypatch.setattr(webhook, "send", send)
+    await webhook_secrets.put(db, "ci", "s" * 20)
+    rule = await _rule(
+        db,
+        trigger="schedule" if via == "scan" else "card.created",
+        actions_=[RENAME, {**HOOK, "secret": "ci"}],
+    )
+    card = await create_card(db)
+    if via == "scan":
+        await engine.scan(rule, trigger_kind="schedule")
+    else:
+        await engine.handle_event(_message("card.created", card))
+    assert seen == [0]

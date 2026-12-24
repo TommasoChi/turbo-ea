@@ -97,6 +97,7 @@
 | **Portão de valor** | Um card de Objetivo do subtipo *Marco de valor*: um ponto de controle que um fluxo de valor precisa atravessar. Os portões de valor são desenhados como pílulas na faixa superior do mapa do fluxo de valor |
 | **Fluxo de valor** | Um card de Contexto de negócio do subtipo *Cadeia de valor*: uma sequência de etapas de ponta a ponta que entrega valor a um cliente. As etapas são seus fluxos de valor filhos, ordenados pela relação *sucede a*. O mapa do fluxo de valor desenha um fluxo com os portões, processos e capacidades por trás dele |
 | **Ponto de vista (Viewpoint)** | No ArchiMate, uma seleção predefinida de tipos de elemento e de relacionamento adequada a um público ou a uma preocupação (por exemplo Application Cooperation). O editor não oferece filtragem por ponto de vista nesta versão |
+| **Webhook** | Uma chamada que uma [regra de automação](../admin/automations.md#chamar-outro-sistema) faz a outro sistema: um `POST` HTTPS com o card em JSON, para um host permitido por um administrador, assinado se o desejar |
 | **Portal Web** | Uma visualização pública e somente leitura de cards selecionados, acessível sem autenticação por meio de uma URL única |
 | **Estrutura Analítica do Projeto (EAP / WBS)** | Uma decomposição hierárquica do escopo do projeto em pacotes de trabalho |
 | **Pacote de trabalho** | Um agrupamento lógico de tarefas dentro de um cronograma Gantt com suas próprias datas de início/fim e porcentagem de conclusão |

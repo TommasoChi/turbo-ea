@@ -129,3 +129,30 @@ describe("surveys and reminders", () => {
     expect(deliveryText(t, { kind, state, code, params }, mode)).toBe(text);
   });
 });
+
+describe("webhook results", () => {
+  const call = (status: string, code: string, params: Record<string, unknown>) =>
+    outcome({ kind: "webhook", status, code, params });
+  const host = "hooks.example.com";
+
+  it("words a call made or planned, and counts them", () => {
+    expect(actionPlainText(t, labelsFixture, fmt, call("done", "webhook_sent", { host, status: 200 }))).toBe(
+      "Call hooks.example.com",
+    );
+    expect(countsSentence(t, resultFixture({ counters: { webhooks: 2 } }), "test")).toBe("It would make 2 webhook calls.");
+    expect(countsSentence(t, resultFixture({ counters: { webhooks: 1 } }), "run")).toBe("It made 1 webhook call.");
+  });
+
+  it.each([
+    ["webhook_rejected", { host, status: 500 }, "hooks.example.com answered with status 500"],
+    ["webhook_timeout", { host }, "hooks.example.com did not answer within 10 seconds"],
+    ["webhook_secret_missing", { name: "billing" }, "there is no usable signing secret named billing"],
+  ])("says why %s failed", (code, params, reason) => {
+    expect(failureText(t, labelsFixture, call("failed", code, params))).toBe(`Could not do it: ${reason}`);
+  });
+
+  it("says in the row of a stopped scan which host does not answer", () => {
+    const row = { kind: "webhook", state: "failed" as const, code: "webhook_host_paused", params: { host } };
+    expect(deliveryText(t, row, "run")).toBe("hooks.example.com does not answer. The remaining cards wait for the next run.");
+  });
+});

@@ -1556,7 +1556,11 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
         },
     )
     # A rejected full layout or map query may contain a now-private branch.
-    if "dashboards" in getattr(_request.scope.get("route"), "tags", ()):
+    # A webhook secret is write-only: not even a refused one is echoed.
+    route = _request.scope.get("route")
+    if "dashboards" in getattr(route, "tags", ()) or getattr(route, "path", "").endswith(
+        "/webhook-secrets/{name}"
+    ):
         for error in errors:
             error.pop("input", None)
     return JSONResponse(status_code=422, content={"detail": errors})

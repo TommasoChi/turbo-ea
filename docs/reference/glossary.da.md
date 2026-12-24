@@ -97,6 +97,7 @@
 | **Værdigate** | Et Mål-kort af undertypen *Værdiport*: et kontrolpunkt, som en værdistrøm skal passere. Værdigates tegnes som piller i det øverste bånd af værdistrømskortet |
 | **Værdistrøm** | Et Forretningskontekst-kort af undertypen *Værdistrøm*: en gennemgående række af etaper, der leverer værdi til en kunde. Etaperne er dens underordnede værdistrømme, ordnet af relationen *efterfølger*. Værdistrømskortet tegner én værdistrøm med de værdigates, processer og kompetencer, der ligger bag |
 | **Synsvinkel (Viewpoint)** | I ArchiMate et foruddefineret udvalg af element- og relationstyper, der passer til én målgruppe eller ét hensyn (for eksempel Application Cooperation). Editoren tilbyder ikke filtrering efter synsvinkel i denne version |
+| **Webhook** | Et kald, en [automatiseringsregel](../admin/automations.md#kald-et-andet-system) foretager til et andet system: en HTTPS-`POST` med kortet som JSON til en vært, som en administrator har tilladt, eventuelt signeret |
 | **Webportal** | En offentlig, skrivebeskyttet visning af udvalgte kort tilgængelig uden godkendelse via en unik URL |
 | **Work Breakdown Structure (WBS)** | En hierarkisk nedbrydning af projektomfang i arbejdspakker, hver med start-/slutdatoer og fuldførelsessporing. Bruges i PML Gantt-diagrammet |
 | **Arbejdspakke** | En logisk gruppering af opgaver inden for en Gantt-tidslinje, der har sin egen startdato, slutdato og fuldførelsesprocent |

@@ -534,12 +534,13 @@ def test_automations_tables_are_instance_local():
         "automations_notify_queue",
         "automations_notify_state",
         "automations_survey_reminders",
-        # rules gain their own section in a later release
-        "automations_rules",
     }
     assert local <= set(Base.metadata.tables)
     assert not local & {s.model.__tablename__ for s in ENTITY_SECTIONS}
     assert not local & {s.model.__tablename__ for s in CONFIG_SECTIONS}
+    assert [s.sheet for s in ENTITY_SECTIONS if s.model.__tablename__ == "automations_rules"] == [
+        "AutomationRules"
+    ]
 
 
 async def test_incoming_sync_authority_is_ignored_and_existing_flag_stays_local(db):

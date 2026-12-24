@@ -17,7 +17,8 @@ const USERS = [
 beforeEach(() => {
   invalidateUserOptions();
   mockApi.reset();
-  mockApi.on("get", PATH, { fallback_user_id: "u1", max_cards_per_scan: 2000, notify_window_minutes: 15 });
+  mockApi.on("get", PATH, { fallback_user_id: "u1", max_cards_per_scan: 2000, notify_window_minutes: 15, webhook_allow_hosts: ["old.example.com"] });
+  mockApi.on("get", "/automations/webhook-secrets", { names: [] });
   mockApi.on("get", "/users", USERS);
   mockApi.on("put", PATH, (_p, body) => body);
 });
@@ -51,7 +52,11 @@ describe("SettingsPage", () => {
     await user.type(field, "5000");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
-    expect(mockApi.callsOf("put")[0].body).toEqual({ fallback_user_id: "u1", max_cards_per_scan: 5000, notify_window_minutes: 15 });
+    expect(mockApi.callsOf("put")[0].body).toEqual({
+      fallback_user_id: "u1",
+      max_cards_per_scan: 5000,
+      notify_window_minutes: 15,
+    });
   });
 
   it.each([
@@ -176,5 +181,57 @@ describe("SettingsPage, grouping", () => {
     await user.type(field, "1441");
     expect(field).toHaveAccessibleDescription("Enter a whole number from 0 to 1,440.");
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+});
+
+describe("SettingsPage, webhooks", () => {
+  const hosts = () => screen.findByRole("textbox", { name: "Allowed hosts" });
+
+  it("sends the hosts one per line, trimmed, beside the other settings", async () => {
+    const { user } = renderWithProviders(<SettingsPage />);
+    const field = await hosts();
+    expect(field).toHaveValue("old.example.com");
+    await user.clear(field);
+    await user.type(field, "  a.example.com {Enter}{Enter}b.example.com{Enter}");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Settings saved.");
+    expect(mockApi.callsOf("put")[0].body).toMatchObject({
+      max_cards_per_scan: 2000,
+      webhook_allow_hosts: ["a.example.com", "b.example.com"],
+    });
+  });
+
+  it("names the refused host beside the field, until the list is edited", async () => {
+    mockApi.fail("put", PATH, 422, {
+      problems: [{ code: "webhook_host_invalid", path: "webhook_allow_hosts[1]", params: {} }],
+    });
+    const { user } = renderWithProviders(<SettingsPage />);
+    const field = await hosts();
+    await user.clear(field);
+    await user.type(field, "a.example.com{Enter}{Enter}b.example.com:8443");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const words = "b.example.com:8443: Write a host name only, without a scheme, port or path.";
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("list")).toBeNull();
+    await user.type(field, "x");
+    expect(screen.queryByText(words)).toBeNull();
+  });
+
+  it("says too many hosts at the field", async () => {
+    mockApi.fail("put", PATH, 422, {
+      problems: [{ code: "webhook_too_many_hosts", path: "webhook_allow_hosts", params: { max: 50 } }],
+    });
+    const { user } = renderWithProviders(<SettingsPage />);
+    const field = await hosts();
+    await user.type(field, "{Enter}new.example.com");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("List at most 50 hosts.")).toBeInTheDocument();
+    expect(field).toHaveAccessibleDescription("List at most 50 hosts.");
+  });
+
+  it("offers the signing secrets on the same page", async () => {
+    renderWithProviders(<SettingsPage />);
+    expect(await screen.findByRole("heading", { name: "Signing secrets" })).toBeInTheDocument();
   });
 });

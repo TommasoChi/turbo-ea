@@ -21,6 +21,7 @@ KEYS = {
     "component-end-of-life": "lifecycle",
     "quarterly-data-refresh": "data_quality",
     "survey-reminder": "data_quality",
+    "new-provider-webhook": "governance",
 }
 
 
@@ -132,3 +133,18 @@ def test_a_template_rule_holds_and_reconciles_unless_told_otherwise():
     off = {"once_per_subject": False, "reconcile": False}
     told = templates._rule("Application", {"kind": "card.updated"}, [], [], off)
     assert told["options"] == off
+
+
+def test_the_provider_template_does_not_call_for_existing_providers():
+    t = templates.BY_KEY["new-provider-webhook"]
+    rule = _built(t)
+    assert (t.name, rule["subject_type"], rule["trigger"]) == (
+        "New provider, tell another system",
+        "Provider",
+        {"kind": "card.created"},
+    )
+    assert rule["options"] == {"once_per_subject": True, "reconcile": False}
+    assert rule["conditions"]["members"] == []
+    assert rule["actions"] == [
+        {"kind": "webhook", "url": "https://hooks.example.invalid/new-provider"}
+    ]

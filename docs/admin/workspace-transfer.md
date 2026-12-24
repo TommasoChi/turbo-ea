@@ -31,6 +31,7 @@ The ZIP bundle contains one Excel workbook with a sheet per domain and an `asset
 - **Inventory** — every card (with its hierarchy, lifecycle, and attributes), card tags, and relations.
 - **Card context** — stakeholders, document links, comments, todos, and file attachments.
 - **Module data** — BPM (process diagrams, elements, flow versions, assessments), PML (status reports, planned budgets, cost items, invoice records, risks, tasks, WBS, dependencies), the GRC risk register (risks, mitigation tasks and occurrences, card links), GRC compliance findings (with the analysis runs they reference), architecture decisions (with their links to free-draw diagrams) and Statements of Architecture Work (with the pictures in their text), free-draw diagrams, web portals, and surveys.
+- **Automation rules** — the [rules](automations.md) of **Admin > Automations**, with the cards, people, roles and tags they name pointed at their copies on the destination. Every rule arrives **paused**, whatever it was on the source. A rule that is already on the destination is left as it is. A rule that names something the destination does not have, or calls a host the destination does not allow, lists it among the things to fix and cannot be turned on until you fix it. The full address of a webhook travels in the file: treat the bundle accordingly.
 - **Public and shared reports and inventory views** — the bundle carries their content and owner reference. New copies are private. Existing copies keep the access settings on the destination.
 - **Assets** — binary file attachments, pictures in decision and SoAW text, diagram and BPMN XML, and the logo/favicon travel as separate files inside the bundle's `assets/` folder.
 
@@ -47,6 +48,7 @@ Each instance keeps the following data. Imports ignore these items even when an 
 - **Personal choices** — favorite cards and diagrams, private saved reports and private inventory views.
 - **Report and view access** — visibility, recipients, edit permissions, default view choices and OData publication stay on each instance. New views start with OData disabled.
 - **Access and connections** — single sign-on and directory role mappings, self-registration, the MCP switch, the AI provider connection, all email settings including the public URL in outgoing messages, and ServiceNow connections and mappings.
+- **Automations state** — the Automations settings, the allowed webhook hosts, the signing secrets, the Activity log and which cards each rule already acted on.
 - **Credentials and operational state** — passwords, API keys, extension secrets, scheduled job markers, and update and extension notices.
 - **TurboLens analysis results** (vendor analysis, duplicate clusters, modernization assessments, saved architecture assessments) and the dashboard's KPI history are instance-local — re-run the analyses on the target. Compliance findings are the exception and do transfer.
 - **Browser-local state** never transfers: the inventory grid's ad-hoc column ordering lives in your browser's local storage, not in the database. A column layout saved in a public or shared view travels with that view.

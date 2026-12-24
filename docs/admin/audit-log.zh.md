@@ -159,6 +159,7 @@ AI 工具通过 MCP 服务器发出的每一次调用在这里都是一个批次
 | **集成** | `admin.servicenow.connection.*`, `admin.servicenow.mapping.*`, `admin.servicenow.sync.pulled`, `.pushed`, `.applied` | ServiceNow 连接（凭据已遮蔽）和映射；每一次拉取、推送以及暂存记录的应用 |
 | **公开暴露** | `admin.web_portal.created`, `.updated`, `.deleted`; `admin.diagram.published`, `.unpublished` | [Web 门户](web-portals.md)和已发布的图表——所有让数据无需账户即可访问的内容 |
 | **主页仪表盘** | `admin.dashboard.created`, `.updated`, `.deleted`, `.duplicated`, `.reset` | [仪表盘](../guide/dashboard.md#customizing-dashboards)的创建、编辑、删除、复制或重置为默认，并记录更改的名称、描述、图标、可见性、顺序和访问角色；每个添加或移除的小部件都按名称列出（移动或调整小部件大小不会被记录） |
+| **自动化** | `admin.automation.created`, `.updated`, `.enabled`, `.disabled`, `.deleted`, `.run_started`, `.holds_cleared`; `admin.automation.settings_changed`; `admin.automation.webhook_secret_added`, `.webhook_secret_replaced`, `.webhook_secret_deleted` | 创建、编辑、启用或停用、删除、立即运行或重新允许执行的[自动化规则](automations.md)；自动化设置的变更，包括允许的 webhook 主机；添加、替换或删除的 webhook 签名密钥，记录名称，从不记录其值 |
 | **调查** | `admin.survey.sent`, `admin.survey.closed` | 发送给收件人或已关闭的调查 |
 | **架构决策** | `admin.adr.recorded` | 在 Turbo EA 之外做出、未经签名即[登记为已决定](../guide/grc.md#recording-a-past-decision)的决策，附带其决定日期、生效日期和决策者 |
 | **运维访问** | `admin.ops.rescue_access.granted`, `.revoked` | 通过[运维 API](ops-api.md) 授予或撤销的救援访问，与现有的 `ops.*` 事件一同记录 |
