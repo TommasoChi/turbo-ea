@@ -325,7 +325,7 @@ async def test_require_item_grouping_refuses_other_types_and_plain_fields(db):
     await require_item_grouping(db, ["Application"], "costTotalAnnual")
     await require_item_grouping(db, ["Application"], "lic")
     for types, field in ((["Initiative"], "costTotalAnnual"), (["Application"], "plainField")):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=f"cannot group {types[0]!r} / {field!r}"):
             await require_item_grouping(db, types, field)
 
 
@@ -395,3 +395,71 @@ async def test_provider_treemap_items_total_lists_every_share_biggest_first(db):
     items, names = await _treemap_items(db, app, "costTotalAnnual")
     assert [(i["group"], i["cost"]) for i in items] == [(OTHER_GROUP, 5.0), (str(p.id), 2.0)]
     assert names == {str(p.id): "P"}
+
+
+async def test_provider_sankey_on_a_single_item(db):
+    from app.services.cost_grouping import GroupBy
+    from app.services.cost_report import build_cost_sankey
+
+    user = await _admin(db)
+    app = await _provider_env(db)
+    await _costs(db, app, lic=_line(10), sup=_line(5))
+    scope = await CardReadScope.load(db, user)
+    sankey = await build_cost_sankey(
+        db, scope, ["Application"], "lic", GroupBy("provider", ""), FY, FY, 1, user
+    )
+    assert sankey["total"] == 10
+
+
+async def test_item_based_costs_leave_out_a_hidden_type(db):
+    await create_role(db, key="viewer", permissions={"inventory.view": True}, is_system=False)
+    viewer = await create_user(db, email="viewer@test.com", role="viewer")
+    app = await _provider_env(db)
+    await _costs(db, app, lic=_line(10))
+    ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+    ct.role_permissions = {"viewer": {"inventory.view": False}}
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+    scope = await CardReadScope.load(db, viewer)
+
+    everything = CardReadScope.everything()
+    assert await cards_with_cost(db, everything, "Application", FIELD, FY, FY, 1)
+    assert await cards_with_cost(db, scope, "Application", FIELD, FY, FY, 1) == []
+
+
+async def test_past_year_sankey_splits_each_total_into_its_recorded_components(db):
+    from app.models.calculation import Calculation
+    from app.services.cost_report import build_cost_sankey
+
+    admin = await _admin(db)
+    workload = (await db.execute(select(CardType).where(CardType.key == "Workload"))).scalar_one()
+    workload.fields_schema = [
+        {"section": "c", "fields": [{"key": k, "type": "cost"} for k in "ab"]}
+    ]
+    db.add(
+        Calculation(
+            name="total",
+            target_type_key="Workload",
+            target_field_key=FIELD,
+            formula="data.a + data.b",
+            is_active=True,
+        )
+    )
+    # total, a, b per card: remainders of exactly 1 and of 2, an item worth 1, a zero item
+    for name, total, a, b in (("Small", 3, 1, 0), ("Big", 10, 9, None)):
+        card = await _app(db, name)
+        await _hist(db, card, FY - 1, total)
+        await _hist(db, card, FY - 1, a, field="a")
+        if b is not None:
+            await _hist(db, card, FY - 1, b, field="b")
+    gone = await _app(db, "Gone", status="ARCHIVED")
+    await _hist(db, gone, FY - 1, 7, field="a")
+    scope = await CardReadScope.load(db, admin)
+
+    sankey = await build_cost_sankey(db, scope, ["Workload"], FIELD, None, FY - 1, FY, 1, admin)
+
+    cards = [(n["name"], n["costs"]) for n in sankey["nodes"] if n["type"] == "Workload"]
+    assert cards == [
+        ("Big", {"a": 9, "__other__": 1}),
+        ("Small", {"a": 1, "__other__": 2}),
+    ]

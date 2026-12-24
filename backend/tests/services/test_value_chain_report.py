@@ -6,8 +6,11 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 
+import pytest
+
 from app.services.value_chain_report import (
     BAND_KEYS,
+    _by_name,
     assign_process_level_rows,
     band_key_for,
     collect_descendants_by_subtype,
@@ -858,3 +861,44 @@ def test_level_rows_missing_level_order_key_counts_as_unleveled():
     )
     assert rows == {a: 0, b: 1}
     assert count == 2
+
+
+def test_same_name_cards_are_ordered_by_id():
+    first, second = sorted((C("Same"), C("Same")), key=lambda c: str(c.id))
+    assert _by_name([second, first]) == [first, second]
+
+
+def test_a_non_numeric_level_gets_the_row_after_the_numeric_ones():
+    ids = [uuid.uuid4(), uuid.uuid4()]
+    rows, count = assign_process_level_rows(
+        [{"process_id": ids[0], "level_order": "later"}, {"process_id": ids[1], "level_order": 1}]
+    )
+    assert (rows[ids[1]], rows[ids[0]], count) == (0, 1, 2)
+
+
+@pytest.mark.parametrize(
+    "walk",
+    [
+        pytest.param(
+            lambda cards, root: [c.id for c in collect_descendants_by_subtype(cards, root, "leaf")],
+            id="descendants",
+        ),
+        pytest.param(collect_leaf_ids, id="leaf-ids"),
+    ],
+)
+def test_a_cycle_back_to_the_root_does_not_cut_the_other_branches(walk):
+    root, branch, back, leaf = (C(n) for n in ("root", "branch", "back", "leaf"))
+    leaf.subtype = "leaf"
+    root.parent_id = back.id
+    back.parent_id = root.id
+    branch.parent_id = root.id
+    leaf.parent_id = branch.id
+    # `back` is listed after `branch`, so it is walked first and reaches the root again.
+    assert walk([root, branch, back, leaf], root.id) == [leaf.id]
+
+
+def test_a_relation_leaving_the_set_does_not_hide_the_ones_after_it():
+    first = C("first", attributes={"sortOrder": 2})
+    second = C("second", attributes={"sortOrder": 1})
+    rels = [R(source_id=second.id, target_id=uuid.uuid4()), R(second.id, first.id)]
+    assert names(order_leaves([second, first], rels)) == ["first", "second"]

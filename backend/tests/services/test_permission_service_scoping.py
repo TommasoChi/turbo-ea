@@ -500,3 +500,92 @@ async def test_require_permission_admits_a_stakeholder_on_that_card(db, world):
     with pytest.raises(HTTPException) as refused:
         await PermissionService.require_permission(db, me, "inventory.edit", c1.id, "card.edit")
     assert (refused.value.status_code, refused.value.detail) == (403, "Insufficient permissions")
+
+
+# ── is_stakeholder_of ───────────────────────────────────────────────────────
+
+
+async def test_is_stakeholder_of_is_about_this_user_on_this_card(db, world):
+    me, other, (c0, c1, _) = world["me"], world["other"], world["cards"]
+    await hold(db, c1, me, "owner")
+    await hold(db, c0, other, "owner")
+    assert await PermissionService.is_stakeholder_of(db, me, c0.id) is False
+
+
+async def test_is_stakeholder_of_with_two_roles_on_the_card(db, world):
+    me, (c0, *_) = world["me"], world["cards"]
+    await hold(db, c0, me, "owner")
+    await hold(db, c0, me, "watcher")
+    assert await PermissionService.is_stakeholder_of(db, me, c0.id) is True
+
+
+# ── role locks: provisioning holds the role until the account commits ───────
+
+
+async def test_the_default_role_lookup_share_locks_only_its_candidates(
+    db, world, statements, monkeypatch
+):
+    await create_role(db, key="viewer", permissions={})
+    await create_role(db, key="starter", permissions={}, is_default=True)
+    retired = await create_role(db, key="retired", permissions={}, is_default=True)
+    retired.is_archived = True
+    await db.flush()
+    locked: list[str] = []
+    real = ps.automatic_role_key
+
+    def spy(roles):
+        roles = list(roles)
+        locked.extend(role.key for role in roles)
+        return real(roles)
+
+    monkeypatch.setattr(ps, "automatic_role_key", spy)
+    statements.clear()
+    assert await ps.active_default_role_key(db) == "starter"
+    assert sorted(locked) == ["starter", "viewer"]
+    assert statements[-1].endswith("FOR SHARE")
+
+
+async def test_the_named_role_lookup_takes_a_share_lock(db, world, statements):
+    assert await ps.active_role_key(db, "plain") == "plain"
+    assert statements[-1].endswith("FOR SHARE")
+
+
+# ── role_can_approve: never decided from a cached role ──────────────────────
+
+
+async def _approver(db, **type_cells):
+    role = await create_role(
+        db,
+        key="approver",
+        permissions={"inventory.view": True, "inventory.approval_status": True},
+    )
+    user = await create_user(db, email="approver@test.com", role="approver")
+    if type_cells:
+        (await app_type(db)).role_permissions = {"approver": type_cells}
+        await db.flush()
+    assert await PermissionService.load_role(db, "approver")  # now cached
+    return role, user
+
+
+async def test_role_approval_reads_the_current_view_grant(db, world):
+    role, user = await _approver(db)
+    role.permissions = {"inventory.approval_status": True}
+    await db.flush()
+    assert await ps.role_can_approve(db, user, "Application", None) is False
+
+
+async def test_role_approval_ignores_the_cache_of_a_deleted_role(db, world):
+    # The type cell keeps the type readable, so only the second role read can refuse.
+    role, user = await _approver(db, **{"inventory.view": True})
+    await db.delete(role)
+    await db.flush()
+    assert await ps.role_can_approve(db, user, "Application", None) is False
+
+
+async def test_role_approval_reads_no_stakeholder_rows(db, world, statements):
+    role, user = await _approver(db, **{"inventory.view": True})
+    role.permissions = {"inventory.approval_status": True}
+    await db.flush()
+    statements.clear()
+    assert await ps.role_can_approve(db, user, "Application", None) is True
+    assert not [s for s in statements if "stakeholders" in s]

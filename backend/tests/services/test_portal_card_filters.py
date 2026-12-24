@@ -1506,3 +1506,8 @@ class TestStakeholderVisitor:
             )
         )
         assert set(rows.scalars().all()) == {"Gamma"}
+
+
+def test_a_relation_field_key_may_itself_contain_the_separator():
+    clause = pcf.relation_subtype_condition("rel::a::b", ["x"], relation_type_keys=["rel"])
+    assert "a::b" in clause.compile().params.values()

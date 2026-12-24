@@ -1,5 +1,6 @@
 """Preflight must reject chart writes before any migration pass changes data."""
 
+import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -154,29 +155,37 @@ async def test_chart_tag_preflight_distinguishes_writes_from_existing_links(
     await assert_preflight(db, env, denied=not existing or tag_source == "pending")
 
 
+@pytest.mark.parametrize("action", ["skip", "create"])
 @pytest.mark.parametrize("kind", ["card", "tag", "relation", "user"])
-async def test_unresolved_chart_tag_does_not_use_another_staged_entity_kind(db, chart_import, kind):
+async def test_unresolved_chart_tag_does_not_use_another_staged_entity_kind(
+    db, chart_import, kind, action
+):
     env = chart_import
-    await stage(db, env, kind, "unresolved-tag", action="skip", target_id=env.tag.id)
+    await stage(db, env, kind, "unresolved-tag", action=action, target_id=env.tag.id)
     await stage(db, env, "card_tag", "link", data={"entity_id": "org", "tag_id": "unresolved-tag"})
     await assert_preflight(db, env, denied=kind == "tag")
 
 
-async def test_unresolved_chart_tag_does_not_use_a_different_migration(db, chart_import):
+@pytest.mark.parametrize("action", ["skip", "create"])
+async def test_unresolved_chart_tag_does_not_use_a_different_migration(db, chart_import, action):
     env = chart_import
     other = SimpleNamespace(m=await make_migration(db, user=env.member))
-    await stage(db, other, "tag", "foreign-tag", action="skip", target_id=env.tag.id)
+    await stage(db, other, "tag", "foreign-tag", action=action, target_id=env.tag.id)
     await stage(db, env, "card_tag", "link", data={"entity_id": "org", "tag_id": "foreign-tag"})
     await assert_preflight(db, env, denied=False)
 
 
-@pytest.mark.parametrize("reference", [None, "missing", "wrong-kind", "other-migration"])
+@pytest.mark.parametrize(
+    "reference", [None, "missing", "wrong-kind", "other-migration", "other-source"]
+)
 async def test_subscription_card_fallback_is_scoped_to_its_own_card_rows(
     db, chart_import, reference
 ):
     env = chart_import
     if reference == "wrong-kind":
         await stage(db, env, "tag", reference, action="skip", target_id=env.org.id)
+    elif reference == "other-source":
+        await stage(db, env, "card", "another", action="skip", target_id=env.org.id)
     elif reference == "other-migration":
         other = SimpleNamespace(m=await make_migration(db, user=env.member))
         await stage(db, other, "card", reference, action="skip", target_id=env.org.id)
@@ -332,3 +341,178 @@ async def test_effective_admin_can_apply_chart_rows_before_the_passes(db, chart_
         data={"payload": {"type": "Organization", "name": "Position"}},
     )
     await assert_applied(db, env, env.admin)
+
+
+async def test_an_effective_admin_skips_the_preflight_altogether(db, chart_import, monkeypatch):
+    env = chart_import
+    await stage(db, env, "card_tag", "link", data={"entity_id": "org", "tag_id": "tag"})
+    lookup = AsyncMock(side_effect=AssertionError("preflight ran"))
+    monkeypatch.setattr(ap, "_identity_lookup", lookup)
+    await assert_applied(db, env, env.admin)
+
+
+async def test_preflight_ignores_the_rows_of_another_migration(db, chart_import):
+    env = chart_import
+    other = SimpleNamespace(m=await make_migration(db, user=env.member))
+    await stage(db, other, "card", "foreign", card_type_key="Organization")
+    await assert_preflight(db, env, denied=False)
+
+
+@pytest.mark.parametrize("target", ["application", "missing"])
+async def test_preflight_of_a_card_update_outside_the_chart_needs_no_chart_right(
+    db, chart_import, monkeypatch, target
+):
+    env = chart_import
+    readable = AsyncMock(side_effect=AssertionError("not an Organization card"))
+    monkeypatch.setattr("app.services.card_read_scope.require_card_readable", readable)
+    await stage(
+        db,
+        env,
+        "card",
+        "changed",
+        action="update",
+        target_id=env.app.id if target == "application" else uuid.uuid4(),
+        card_type_key="Application",
+    )
+    await assert_preflight(db, env, denied=False)
+
+
+async def test_a_row_that_is_not_a_card_grants_no_card_write_by_its_target(db, chart_import):
+    env = chart_import
+    await stage(db, env, "document", "doc", action="update", target_id=env.org.id)
+    await assert_preflight(db, env, denied=False)
+
+
+@pytest.mark.parametrize(
+    "tag_source, action", [("other", "skip"), ("other", "create"), ("nope", "skip")]
+)
+async def test_an_unresolved_chart_tag_is_pending_only_for_its_own_create_row(
+    db, chart_import, tag_source, action
+):
+    env = chart_import
+    target = env.tag.id if action == "skip" and tag_source == "other" else None
+    await stage(db, env, "tag", tag_source, action=action, target_id=target)
+    await stage(db, env, "card_tag", "link", data={"entity_id": "org", "tag_id": "nope"})
+    await assert_preflight(db, env, denied=False)
+
+
+async def test_a_create_row_with_a_cached_target_is_not_read_as_an_update(db, chart_import):
+    env = chart_import
+    relation = await create_relation(
+        db, type_key="org_app", source_id=env.org.id, target_id=env.app.id
+    )
+    await stage(
+        db,
+        env,
+        "relation",
+        "edge",
+        target_id=relation.id,
+        data={"tea_type": "org_app", "attributes": {"note": "new"}},
+    )
+    await assert_preflight(db, env, denied=False)
+
+
+@pytest.mark.parametrize(
+    "decoy",
+    [None, "other-migration", "other-source", "not-a-card", "other-id", "skip", "update"],
+)
+async def test_a_half_resolved_relation_needs_a_card_this_migration_will_create(
+    db, chart_import, decoy
+):
+    env = chart_import
+    if decoy is not None:
+        owner = env
+        if decoy == "other-migration":
+            owner = SimpleNamespace(m=await make_migration(db, user=env.member))
+        row = await stage(
+            db,
+            owner,
+            "tag" if decoy == "not-a-card" else "card",
+            "another" if decoy == "other-id" else "pending",
+            action=decoy if decoy in ("skip", "update") else "create",
+        )
+        if decoy == "other-source":
+            row.source_type = "leanix"
+            await db.flush()
+    await stage(
+        db,
+        env,
+        "relation",
+        "edge",
+        data={"tea_type": "org_app", "from_entity_id": "org", "to_entity_id": "pending"},
+    )
+    await assert_preflight(db, env, denied=False)
+
+
+async def test_an_update_row_does_not_wait_for_a_pending_card(db, chart_import):
+    env = chart_import
+    await stage(db, env, "card", "pending")
+    await stage(
+        db,
+        env,
+        "relation",
+        "edge",
+        action="update",
+        data={"tea_type": "org_app", "from_entity_id": "org", "to_entity_id": "pending"},
+    )
+    await assert_preflight(db, env, denied=False)
+
+
+async def test_preflight_orients_only_the_relations_the_import_creates(
+    db, chart_import, monkeypatch
+):
+    env = chart_import
+    orient = AsyncMock(wraps=ap.orient_endpoints)
+    monkeypatch.setattr(ap, "orient_endpoints", orient)
+    await create_relation(db, type_key="org_app", source_id=env.org.id, target_id=env.app.id)
+    swapped = {"tea_type": "org_app", "from_entity_id": "app", "to_entity_id": "org"}
+    await stage(db, env, "relation", "new", data=swapped)
+    # The stored row runs the other way: only orienting the create finds it, so it asks nothing.
+    await assert_preflight(db, env, denied=False)
+    orient.assert_awaited_once_with(db, "org_app", env.app.id, env.org.id)
+
+
+async def test_preflight_leaves_the_direction_of_an_update_alone(db, chart_import, monkeypatch):
+    env = chart_import
+    orient = AsyncMock(wraps=ap.orient_endpoints)
+    monkeypatch.setattr(ap, "orient_endpoints", orient)
+    data = {"tea_type": "org_app", "from_entity_id": "app", "to_entity_id": "app"}
+    await stage(db, env, "relation", "old", action="update", data=data)
+    await assert_preflight(db, env, denied=False)
+    orient.assert_not_awaited()
+
+
+@pytest.mark.parametrize("first", ["unknown-card", "unknown-person"])
+async def test_an_unplaceable_subscription_does_not_end_the_preflight(db, chart_import, first):
+    env = chart_import
+    await stage(
+        db,
+        env,
+        "subscription",
+        "first",
+        data={
+            "entity_id": "nowhere" if first == "unknown-card" else "org",
+            "user_email": "ghost@example.com",
+        },
+    )
+    await stage(
+        db,
+        env,
+        "subscription",
+        "second",
+        data={"entity_id": "org", "user_email": "person@example.com"},
+    )
+    await assert_preflight(db, env, denied=True)
+
+
+async def test_a_pending_person_must_be_the_one_the_subscription_names(db, chart_import):
+    env = chart_import
+    await stage(db, env, "user", "someone-else@example.com")
+    await stage(
+        db,
+        env,
+        "subscription",
+        "assignment",
+        data={"entity_id": "org", "user_email": "ghost@example.com"},
+    )
+    await assert_preflight(db, env, denied=False)

@@ -420,6 +420,11 @@ class TestBuildRequest:
         )
         assert server._build_extension_request(KEY, {"path": "/x"}, {})["method"] == "GET"
 
+    @pytest.mark.parametrize("method", [None, ""])
+    def test_a_blank_method_is_get(self, method):
+        tool = {"method": method, "path": "/x"}
+        assert server._build_extension_request(KEY, tool, {})["method"] == "GET"
+
     def test_request_url(self):
         assert server._request_url({"path": "/ext/a", "query": {}}) == "/ext/a"
         assert (

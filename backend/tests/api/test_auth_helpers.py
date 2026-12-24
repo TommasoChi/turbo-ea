@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import event, select
 from starlette.requests import Request
 
 from app.api.v1 import auth
@@ -25,7 +25,7 @@ from app.models.role import Role
 from app.models.sso_invitation import SsoInvitation
 from app.models.user import User
 from app.services import proxy_auth_service
-from tests.conftest import create_role, create_user
+from tests.conftest import create_role, create_user, write_behind_session
 
 
 def request(scheme: str = "http", host: str = "ea.example", **headers: str) -> Request:
@@ -449,6 +449,14 @@ async def test_no_map_or_no_claim_changes_nothing(db, roles, role_map, monkeypat
     assert await auth._resolve_proxy_role(db, identity("ea-admins")) is None
 
 
+async def test_an_identity_without_a_claim_is_not_reported_as_untrusted(
+    db, roles, role_map, caplog
+):
+    with caplog.at_level("WARNING", logger=auth.logger.name):
+        assert await auth._resolve_proxy_role(db, identity(verified=False)) is None
+    assert not [r for r in caplog.records if r.name == auth.logger.name]
+
+
 async def test_an_untrusted_identity_is_granted_nothing(db, roles, role_map, caplog):
     with caplog.at_level("WARNING", logger=auth.logger.name):
         assert await auth._resolve_proxy_role(db, identity("ea-admins", verified=False)) is None
@@ -536,6 +544,21 @@ async def test_mapped_role_falls_back_from_an_archived_target(db, roles):
     with pytest.raises(HTTPException) as exc:
         await auth._resolve_mapped_role(db, ("ea-readers",), SSO_MAP, source="M")
     assert exc.value.status_code == 503
+    assert exc.value.detail == (
+        "No active default role or Viewer is available. Contact an administrator."
+    )
+
+
+async def test_mapped_role_share_locks_and_rereads_the_target(db, roles, statements):
+    cached = await db.scalar(select(Role).where(Role.key == "member"))
+    # Archived behind the session's back, as by a concurrent commit.
+    await write_behind_session(db, cached, is_archived=True)
+    statements.clear()
+    role_map = [("staff", "member")]
+    assert await auth._resolve_mapped_role(db, ("staff",), role_map, source="M") == "viewer"
+    assert cached.is_archived is True
+    # The first read of roles is the mapped target; the default role lookup follows.
+    assert next(s for s in statements if "FROM roles" in s).endswith("FOR SHARE")
 
 
 # ── _apply_directory_role ───────────────────────────────────────────────────
@@ -610,8 +633,6 @@ async def test_an_admin_is_demoted_while_another_admin_is_active(db, roles):
 @pytest.fixture
 def user_selects(db):
     """Account reads and transaction locks in execution order."""
-    from sqlalchemy import event as sa_event
-
     statements: list[str] = []
     bind = db.sync_session.get_bind()
 
@@ -622,9 +643,9 @@ def user_selects(db):
         ):
             statements.append(text_)
 
-    sa_event.listen(bind, "before_cursor_execute", _record)
+    event.listen(bind, "before_cursor_execute", _record)
     yield statements
-    sa_event.remove(bind, "before_cursor_execute", _record)
+    event.remove(bind, "before_cursor_execute", _record)
 
 
 async def test_directory_demotion_serializes_before_reading_other_admins(db, roles, user_selects):
@@ -635,6 +656,57 @@ async def test_directory_demotion_serializes_before_reading_other_admins(db, rol
     assert "PG_ADVISORY_XACT_LOCK" in user_selects[0]
     assert any("ACCESS_EXPIRES_AT IS NULL" in stmt for stmt in user_selects[1:])
     assert person.role == "viewer"
+
+
+async def test_directory_demotion_rereads_only_the_access_columns_under_a_row_lock(
+    db, roles, user_selects
+):
+    person = await create_user(db, email="one@example.com", role="admin")
+    await create_user(db, email="two@example.com", role="admin")
+    user_selects.clear()
+    await auth._apply_directory_role(db, person, "viewer")
+    (reread,) = [s for s in user_selects if s.endswith("UPDATE")]
+    columns, rest = reread.removeprefix("SELECT ").split(" FROM ", 1)
+    assert set(columns.split(", ")) == {
+        "USERS.ROLE",
+        "USERS.IS_ACTIVE",
+        "USERS.ACCESS_EXPIRES_AT",
+    }
+    assert rest.endswith("FOR NO KEY UPDATE")
+
+
+async def test_the_last_admin_is_kept_even_when_their_access_expires(db, roles):
+    person = await create_user(db, email="only@example.com", role="admin")
+    person.access_expires_at = datetime.now(UTC) + timedelta(days=1)
+    await db.flush()
+    changes, context = await auth._apply_directory_role(db, person, "viewer")
+    assert (changes, context) == (None, {"last_admin_kept": True})
+    assert person.role == "admin"
+
+
+@pytest.mark.parametrize("mapped, locks", [(None, 0), ("admin", 0), ("member", 1)])
+async def test_provisioning_locks_admin_changes_only_for_a_possible_demotion(
+    db, roles, user_selects, mapped, locks
+):
+    user_selects.clear()
+    await provision(db, mapped_role=mapped)
+    assert len([s for s in user_selects if "PG_ADVISORY_XACT_LOCK" in s]) == locks
+
+
+async def test_a_blocked_federated_user_is_returned_unlinked_and_not_as_new(db, roles):
+    existing = await create_user(db, email="fed@example.com")
+    existing.auth_provider = "sso"
+    existing.is_active = False
+    await db.flush()
+    found, created = await auth._provision_federated_user(
+        db,
+        email="fed@example.com",
+        subject_id="sub-new",
+        display_name="Fed",
+        allow_create=True,
+        honour_invitation=True,
+    )
+    assert (found.id, found.sso_subject_id, created) == (existing.id, None, False)
 
 
 async def test_a_promotion_takes_no_lock(db, roles, user_selects):

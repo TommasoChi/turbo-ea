@@ -659,6 +659,11 @@ async def test_relation_field_peers_outgoing_lists_active_targets_by_name(db):
 
 async def test_relation_field_peers_incoming_lists_sources(db):
     app, _alpha, _beta, upstream = await _relation_env(db)
+    gone = await create_card(db, name="Archived source", status="ARCHIVED")
+    other = await create_card(db, name="Other type source")
+    db.add(Relation(type="relAppToApp", source_id=gone.id, target_id=app.id))
+    db.add(Relation(type="relAppToITCOwns", source_id=other.id, target_id=app.id))
+    await db.flush()
     field = {"relation_type_key": "relAppToApp", "direction": "incoming"}
     assert await sa.relation_field_peers(db, app.id, field) == [
         {"id": str(upstream.id), "name": "Upstream"}
@@ -675,6 +680,8 @@ async def test_relation_field_peers_incoming_lists_sources(db):
         {"relation_type_key": "", "direction": "outgoing"},
         {"relation_type_key": "relAppToITC", "direction": "sideways"},
         {"relation_type_key": None, "direction": "incoming"},
+        # App is the target of this type, so an unchecked direction would list its source.
+        {"relation_type_key": "relAppToApp", "direction": "sideways"},
     ],
 )
 async def test_relation_field_peers_is_empty_for_a_malformed_field(db, field):

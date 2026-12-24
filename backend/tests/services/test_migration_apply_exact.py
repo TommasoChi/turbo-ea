@@ -38,6 +38,7 @@ from tests.conftest import (
     create_role,
     create_stakeholder_role_def,
     create_user,
+    write_behind_session,
 )
 from tests.migration_helpers import make_migration
 
@@ -128,12 +129,25 @@ async def test_the_passes_run_in_dependency_order_and_their_counts_add_up(db, en
         async def fake(db_, migration, user, i=i, *, holders=None, deferred_messages=None):
             calls.append((i, db_, migration, user))
             out = {"created": i, "skipped": 1}
+            if holders is not None:
+                calls.append(holders)
             if i == 3:
                 out["novel"] = 7
             return out
 
         monkeypatch.setattr(ap, attr, fake)
+
+    held = {"holder@test.com": env.admin.id}
+
+    async def lock(db_, migration):
+        calls.append("lock")
+        return held
+
+    monkeypatch.setattr(ap, "_lock_import_targets", lock)
     result = await ap.apply_migration(db, env.m, env.admin)
+    # Identities are frozen once, right before the card pass, and handed to subscriptions.
+    assert calls.pop(4) == "lock"
+    assert calls.pop(10) is held
     assert [c[0] for c in calls] == list(range(1, 13))
     assert all(c[1:] == (db, env.m, env.admin) for c in calls)
     per_pass = result.pop("per_pass")
@@ -3253,7 +3267,8 @@ async def test_import_only_links_users_with_a_resolved_role(db, env, configured)
         )
     else:
         assert counts == zero(errors=1)
-        assert row.status == "error" and "role" in row.error_message
+        assert row.status == "error"
+        assert row.error_message == "No active default role or Viewer is available"
         assert created is None and row.target_id is None and not await identities(db, "user")
 
 
@@ -3343,3 +3358,144 @@ async def test_rolled_back_subscription_has_no_history_or_score_change(db, env, 
     assert await db.scalar(select(Stakeholder.id)) is None
     assert await db.scalar(select(Event.id).where(Event.event_type == "stakeholder.added")) is None
     assert await db.scalar(select(Card.data_quality).where(Card.id == card_id)) == 42.0
+
+
+async def test_terminal_user_rows_need_no_default_role(db, env, monkeypatch):
+    async def never(_db):
+        raise AssertionError("no user is created, so no role is needed")
+
+    monkeypatch.setattr(ap, "active_default_role_key", never)
+    await stage(db, env, "user", "known@x.com", action="skip")
+    await stage(db, env, "user", "bad", action="conflict")
+    assert await ap._apply_user_pass(db, env.m, env.admin) == zero(skipped=1, conflicts=1)
+
+
+# ── what the import locks before writing ────────────────────────────────────
+
+
+async def test_only_types_this_migration_creates_cards_of_are_share_locked(db, env, monkeypatch):
+    locked = []
+
+    async def lock(_db, keys, *, shared=False):
+        locked.append((sorted(keys), shared))
+
+    monkeypatch.setattr(ap, "lock_scoring_configuration", lock)
+    other = SimpleNamespace(m=await make_migration(db, user=env.admin))
+    await stage(db, env, "card", "new", card_type_key="Application")
+    await stage(db, env, "card", "old", action="update", card_type_key="Updated")
+    await stage(db, env, "card", "clash", action="conflict", card_type_key="Conflicting")
+    await stage(db, env, "metamodel_field", "field", card_type_key="NotACard")
+    await stage(db, other, "card", "foreign", card_type_key="Foreign")
+    await ap._lock_import_targets(db, env.m)
+    assert locked == [(["Application"], True)]
+
+
+async def test_only_user_identities_named_by_writable_subscriptions_are_holders(
+    db, env, statements
+):
+    people = {
+        name: await create_user(db, email=f"{name}@test.com")
+        for name in ("alice", "skipped", "elsewhere", "tagged")
+    }
+    await identity(db, "alice@test.com", people["alice"].id, kind="user")
+    await identity(db, "skipped@test.com", people["skipped"].id, kind="user")
+    await identity(
+        db, "elsewhere@test.com", people["elsewhere"].id, kind="user", source_type="leanix"
+    )
+    await identity(db, "tagged@test.com", people["tagged"].id, kind="tag")
+    for name in people:
+        await stage(
+            db,
+            env,
+            "subscription",
+            name,
+            action="skip" if name == "skipped" else "create",
+            data={"user_email": f"{name}@test.com"},
+        )
+    statements.clear()
+    holders = await ap._lock_import_targets(db, env.m)
+    assert holders == {"alice@test.com": people["alice"].id}
+    # Accounts only, in id order, so concurrent imports cannot deadlock.
+    assert any(s.endswith("ORDER BY users.id FOR SHARE OF users") for s in statements)
+
+
+# ── subscription pass edges ─────────────────────────────────────────────────
+
+
+async def test_a_skipped_subscription_is_applied_and_the_next_row_still_runs(db, env, ends):
+    alice = await create_user(db, email="alice@test.com")
+    await identity(db, alice.email, alice.id, kind="user")
+    data = {"entity_id": "app", "user_email": alice.email}
+    skipped = await stage(db, env, "subscription", "S1", action="skip", data=data)
+    created = await stage(db, env, "subscription", "S2", data=data)
+    assert await ap._apply_subscription_pass(db, env.m, env.admin) == zero(created=1, skipped=1)
+    assert (skipped.status, created.status) == ("applied", "applied")
+
+
+async def test_a_subscription_without_an_email_is_given_to_nobody(db, env, ends):
+    row = await stage(db, env, "subscription", "S1", data={"entity_id": "app"})
+    holders = {"XXXX": env.admin.id, None: env.admin.id}
+    assert await ap._apply_subscription_pass(db, env.m, env.admin, holders=holders) == zero(
+        skipped=1
+    )
+    assert row.error_message == "Endpoint (card or user) not resolved"
+
+
+async def test_a_failed_assignment_restores_the_request_batch(db, env, ends, monkeypatch):
+    alice = await create_user(db, email="alice@test.com")
+    await identity(db, alice.email, alice.id, kind="user")
+    await stage(db, env, "subscription", "S1", data={"entity_id": "app", "user_email": alice.email})
+
+    async def publish(*_args, **_kw):
+        ap.request_batch_id.set(uuid.uuid4())
+        raise RuntimeError("event bus down")
+
+    monkeypatch.setattr(ap, "publish_stakeholder_event", publish)
+    before = uuid.uuid4()
+    token = ap.request_batch_id.set(before)
+    try:
+        assert await ap._apply_subscription_pass(db, env.m, env.admin) == zero(errors=1)
+        assert ap.request_batch_id.get() == before
+    finally:
+        ap.request_batch_id.reset(token)
+
+
+# ── relation pass locking ───────────────────────────────────────────────────
+
+
+async def test_a_relation_update_locks_both_stored_endpoints(db, env, ends, monkeypatch):
+    relation = await create_relation(
+        db, type_key="app_to_itc", source_id=ends.app.id, target_id=ends.server.id
+    )
+    data = {"tea_type": "app_to_itc", "from_entity_id": "app", "to_entity_id": "server"}
+    await stage(db, env, "relation", "R1", action="update", target_id=relation.id, data=data)
+    locked = []
+
+    async def lock(_db, card_ids):
+        locked.append(set(card_ids))
+        return set(card_ids)
+
+    monkeypatch.setattr(ap, "lock_relation_endpoints", lock)
+    assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(updated=1)
+    assert locked == [{ends.app.id, ends.server.id}]
+
+
+async def test_a_relation_moved_after_the_snapshot_is_refused_even_when_read_fresh(
+    db, env, ends, monkeypatch
+):
+    relation = await create_relation(
+        db, type_key="app_to_itc", source_id=ends.app.id, target_id=ends.server.id
+    )
+    data = {"tea_type": "app_to_itc", "from_entity_id": "app", "to_entity_id": "server"}
+    row = await stage(db, env, "relation", "R1", action="update", target_id=relation.id, data=data)
+    # Not cached, so the pass loads the moved row and only the snapshot can tell.
+    db.expunge(relation)
+    lock = ap.lock_bo_relation_writes
+
+    async def move_after_snapshot(session, relations):
+        await lock(session, relations)
+        await write_behind_session(session, relation, source_id=ends.other.id)
+
+    monkeypatch.setattr(ap, "lock_bo_relation_writes", move_after_snapshot)
+    assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(errors=1)
+    assert row.error_message == "Relation endpoints changed during import"

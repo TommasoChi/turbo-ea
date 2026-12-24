@@ -3,20 +3,26 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.models.event import Event
 from app.models.stakeholder import Stakeholder
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services import stakeholder_service
+from app.services.permission_service import PermissionService
 from app.services.stakeholder_service import remove_user_assignments, role_label_for
 from tests.conftest import (
     create_card,
     create_card_type,
+    create_role,
     create_stakeholder_role_def,
     create_user,
+    write_behind_session,
 )
 
 
@@ -589,3 +595,360 @@ async def test_no_users_and_no_assignments_touch_nothing(db, env):
         == set()
     )
     assert await _removed(db) == []
+
+
+# ── exact refusals and the edges of each write ──────────────────────────
+
+
+def _refusal(exc_info):
+    return exc_info.value.status_code, exc_info.value.detail
+
+
+@pytest.fixture
+def instants(monkeypatch):
+    """The cutoffs handed to the eligibility rule."""
+    seen: list[datetime] = []
+    real = stakeholder_service.eligible_stakeholder_user
+
+    def spy(now):
+        seen.append(now)
+        return real(now)
+
+    monkeypatch.setattr(stakeholder_service, "eligible_stakeholder_user", spy)
+    return seen
+
+
+@pytest.fixture
+def rescored(monkeypatch):
+    seen: list[tuple] = []
+    real = stakeholder_service.rescore_cards
+
+    async def spy(db, ids, **kwargs):
+        seen.append((ids, kwargs))
+        return await real(db, ids, **kwargs)
+
+    monkeypatch.setattr(stakeholder_service, "rescore_cards", spy)
+    return seen
+
+
+async def _events(db, event_type):
+    return list(await db.scalars(select(Event).where(Event.event_type == event_type)))
+
+
+@pytest.mark.parametrize("passed, fresh", [({}, False), ({"fresh": True}, True)])
+async def test_creation_management_asks_for_this_type_and_subtype(db, monkeypatch, passed, fresh):
+    asked = []
+
+    async def deny(*args, **kwargs):
+        asked.append((args, kwargs))
+        return False
+
+    monkeypatch.setattr(PermissionService, "has_app_permission", deny)
+    body = SimpleNamespace(type="Application", subtype="saas")
+    actor = object()
+    with pytest.raises(HTTPException) as refused:
+        await stakeholder_service._require_creation_management(db, actor, body, **passed)
+    assert asked == [
+        (
+            (db, actor, "stakeholders.manage"),
+            {"card_type_key": "Application", "subtype": "saas", "fresh": fresh},
+        )
+    ]
+    assert _refusal(refused) == (
+        403,
+        {
+            "code": "stakeholder_assignment_permission_required",
+            "message": "Managing stakeholders is required for optional or additional holders",
+        },
+    )
+
+
+async def test_assign_names_the_missing_card_and_the_valid_roles(db):
+    card = await create_card(db, name="A")
+    await create_card_type(db, key="Application", label="Application")
+    await create_stakeholder_role_def(db, card_type_key="Application", key="zed")
+    await create_stakeholder_role_def(db, card_type_key="Application", key="alpha")
+    user = await create_user(db, role="member")
+    missing = uuid.uuid4()
+    kwargs = {"user_id": user.id, "role": "ceo", "actor_id": None, "check_card_type": str}
+
+    with pytest.raises(stakeholder_service.StakeholderWriteError) as refused:
+        await stakeholder_service.assign_stakeholder(db, card_id=missing, **kwargs)
+    assert str(refused.value) == f"Card {missing} not found"
+    with pytest.raises(stakeholder_service.StakeholderWriteError) as refused:
+        await stakeholder_service.assign_stakeholder(db, card_id=card.id, **kwargs)
+    assert str(refused.value) == "Invalid role 'ceo' for Application (one of: alpha, zed)"
+
+
+async def test_definitions_added_for_a_built_in_type(db):
+    await create_card_type(db, key="Custom", built_in=False)
+    await create_card_type(db, key="Application", built_in=True)
+    long_key, long_label = "k" * 50, "L" * 201
+    roles = [
+        {"key": ""},
+        {"key": 5},
+        {"key": "technicalApplicationOwner"},
+        {"key": long_key, "label": long_label},
+    ]
+    added = await stakeholder_service.ensure_role_definitions(db, "Application", roles)
+
+    assert added == ["technicalApplicationOwner", long_key]
+    rows = {
+        row.key: row
+        for row in await db.scalars(
+            select(StakeholderRoleDefinition).filter_by(card_type_key="Application")
+        )
+    }
+    assert set(rows) == set(added)
+    assert rows["technicalApplicationOwner"].permissions["card.approval_status"] is True
+    assert rows["technicalApplicationOwner"].translations == {}
+    assert rows[long_key].label == "L" * 200
+
+
+async def test_locked_assignment_answers_404_for_an_unknown_id(db):
+    with pytest.raises(HTTPException) as refused:
+        await stakeholder_service.locked_assignment(db, uuid.uuid4(), object())
+    assert _refusal(refused) == (404, "Stakeholder not found")
+
+
+async def _admin_and_row(db, role="responsible"):
+    await create_role(db, key="admin", permissions={"*": True})
+    admin = await create_user(db, role="admin")
+    card = await create_card(db, name="A")
+    holder = await create_user(db, role="member", display_name="Uma")
+    row = Stakeholder(card_id=card.id, user_id=holder.id, role=role)
+    db.add(row)
+    await db.flush()
+    return admin, card, holder, row
+
+
+async def test_locked_assignment_returns_the_row_as_it_is_under_the_lock(db):
+    admin, _, _, row = await _admin_and_row(db)
+    await write_behind_session(db, row, role="observer")
+    assert row.role == "responsible"
+    assert (await stakeholder_service.locked_assignment(db, row.id, admin)).role == "observer"
+
+
+async def test_locked_assignment_answers_404_when_the_row_went_before_the_lock(db, monkeypatch):
+    admin, _, _, row = await _admin_and_row(db)
+
+    async def remove_meanwhile(session, _card_ids):
+        await session.execute(
+            delete(Stakeholder)
+            .where(Stakeholder.id == row.id)
+            .execution_options(synchronize_session=False)
+        )
+
+    monkeypatch.setattr(stakeholder_service, "lock_stakeholder_cards", remove_meanwhile)
+    with pytest.raises(HTTPException) as refused:
+        await stakeholder_service.locked_assignment(db, row.id, admin)
+    assert _refusal(refused) == (404, "Stakeholder not found")
+
+
+async def _required_env(db):
+    await create_card_type(db, key="Application", label="Application")
+    await create_card_type(db, key="Other", label="Other")
+    await create_stakeholder_role_def(
+        db, card_type_key="Application", key="owner", is_required=True
+    )
+    await create_stakeholder_role_def(db, card_type_key="Application", key="observer")
+    await create_stakeholder_role_def(db, card_type_key="Other", key="observer", is_required=True)
+    card = await create_card(db, name="A")
+    holder = await create_user(db, role="member")
+    for role in ("owner", "observer"):
+        db.add(Stakeholder(card_id=card.id, user_id=holder.id, role=role))
+    await db.flush()
+    return card, holder
+
+
+async def test_a_role_required_only_elsewhere_can_be_emptied_without_reading_holders(
+    db, statements
+):
+    card, holder = await _required_env(db)
+    # Without it the join on the card type would have nothing to match.
+    await create_card(db, card_type="Other", name="B")
+    statements.clear()
+    await stakeholder_service.require_required_holders(db, card.id, [("observer", holder.id)])
+    assert statements
+    assert not [s for s in statements if "FROM stakeholders" in s]
+
+
+async def test_a_holder_on_another_card_does_not_keep_the_role_filled(db, instants):
+    card, holder = await _required_env(db)
+    other_card = await create_card(db, name="B")
+    colleague = await create_user(db, role="member")
+    db.add(Stakeholder(card_id=other_card.id, user_id=colleague.id, role="owner"))
+    await db.flush()
+    with pytest.raises(HTTPException) as refused:
+        await stakeholder_service.require_required_holders(db, card.id, [("owner", holder.id)])
+    assert _refusal(refused) == (
+        409,
+        {
+            "code": "required_stakeholder_last_holder",
+            "message": "Replace the last eligible holder of a required stakeholder role.",
+        },
+    )
+    assert [now.utcoffset() for now in instants] == [timedelta(0)]
+
+
+async def test_replacing_one_role_leaves_the_optional_ones_out_of_the_check(db):
+    card, holder = await _required_env(db)
+    successor = await create_user(db, role="member")
+    await stakeholder_service.require_required_holders(
+        db,
+        card.id,
+        [("owner", holder.id), ("observer", holder.id)],
+        added=[("owner", successor.id)],
+    )
+
+
+async def test_an_ineligible_successor_does_not_fill_a_required_role(db):
+    card, holder = await _required_env(db)
+    successor = await create_user(db, role="member")
+    successor.access_expires_at = datetime.now(UTC) - timedelta(days=1)
+    await db.flush()
+    with pytest.raises(HTTPException) as refused:
+        await stakeholder_service.require_required_holders(
+            db, card.id, [("owner", holder.id)], added=[("owner", successor.id)]
+        )
+    assert refused.value.status_code == 409
+
+
+async def test_replace_refuses_an_ineligible_user_and_a_missing_card(db):
+    _, _, holder, row = await _admin_and_row(db)
+    successor = await create_user(db, role="member")
+    with pytest.raises(HTTPException) as refused:
+        await stakeholder_service.replace_assignment(db, row, uuid.uuid4(), actor_id=holder.id)
+    assert _refusal(refused) == (422, "Stakeholder user is not eligible")
+    orphan = Stakeholder(card_id=uuid.uuid4(), user_id=holder.id, role="responsible")
+    with pytest.raises(HTTPException) as refused:
+        await stakeholder_service.replace_assignment(db, orphan, successor.id, actor_id=holder.id)
+    assert _refusal(refused) == (404, "Card not found")
+
+
+async def test_replace_writes_both_events_and_checks_and_rescores_the_card(
+    db, instants, rescored, monkeypatch
+):
+    admin, card, _, row = await _admin_and_row(db, role="owner")
+    await create_card_type(db, key="Application", label="Application")
+    await create_stakeholder_role_def(db, card_type_key="Application", key="owner", label="Owner")
+    successor = await create_user(db, role="member", display_name="Sol")
+    checks: list[tuple] = []
+    real = stakeholder_service.require_required_holders
+
+    async def spy(*args, **kwargs):
+        checks.append((args[1], kwargs["now"]))
+        await real(*args, **kwargs)
+
+    monkeypatch.setattr(stakeholder_service, "require_required_holders", spy)
+    await stakeholder_service.replace_assignment(db, row, successor.id, actor_id=admin.id)
+
+    now = instants[0]
+    assert now.utcoffset() == timedelta(0)
+    assert checks == [(card.id, now)]
+    assert [ids for ids, _ in rescored] == [[card.id]]
+    assert rescored[0][1]["now"] == now
+    for event_type, name in (("stakeholder.added", "Sol"), ("stakeholder.removed", "Uma")):
+        [written] = await _events(db, event_type)
+        assert (written.card_id, written.user_id) == (card.id, admin.id)
+        assert written.data["role_label"] == "Owner"
+        assert written.data["user_display_name"] == name
+
+
+@pytest.mark.parametrize(
+    "change, refused",
+    [({"label": "Renamed"}, False), ({"is_archived": True}, True)],
+)
+async def test_replace_reads_the_live_role_definition(db, change, refused):
+    admin, _, _, row = await _admin_and_row(db, role="owner")
+    await create_card_type(db, key="Application", label="Application")
+    definition = await create_stakeholder_role_def(
+        db, card_type_key="Application", key="owner", label="Owner"
+    )
+    successor = await create_user(db, role="member")
+    await write_behind_session(db, definition, **change)
+    if refused:
+        with pytest.raises(HTTPException) as error:
+            await stakeholder_service.replace_assignment(db, row, successor.id, actor_id=admin.id)
+        assert error.value.status_code == 422
+    else:
+        await stakeholder_service.replace_assignment(db, row, successor.id, actor_id=admin.id)
+        [written] = await _events(db, "stakeholder.added")
+        assert written.data["role_label"] == "Renamed"
+
+
+async def test_replace_does_not_borrow_another_roles_definition(db):
+    admin, _, _, row = await _admin_and_row(db, role="ghost")
+    await create_card_type(db, key="Application", label="Application")
+    await create_stakeholder_role_def(db, card_type_key="Application", key="owner")
+    successor = await create_user(db, role="member")
+    with pytest.raises(HTTPException) as refused:
+        await stakeholder_service.replace_assignment(db, row, successor.id, actor_id=admin.id)
+    assert refused.value.status_code == 422
+
+
+async def test_replace_takes_a_legacy_role_from_the_cards_own_type(db):
+    admin, _, _, row = await _admin_and_row(db, role="custom")
+    await create_card_type(
+        db,
+        key="Application",
+        label="Application",
+        stakeholder_roles=[{"key": "custom", "label": "Legacy"}],
+    )
+    successor = await create_user(db, role="member")
+    await stakeholder_service.replace_assignment(db, row, successor.id, actor_id=admin.id)
+    [written] = await _events(db, "stakeholder.added")
+    assert written.data["role_label"] == "Legacy"
+
+
+@pytest.mark.parametrize("role, label", [("owner", "Owner"), ("ghost", "ghost")])
+async def test_remove_names_the_role_and_the_person_and_rescores(db, rescored, role, label):
+    _, card, holder, _ = await _admin_and_row(db, role=role)
+    await create_card_type(db, key="Application", label="Application")
+    await create_stakeholder_role_def(db, card_type_key="Application", key="owner", label="Owner")
+    assert await stakeholder_service.remove_stakeholder(
+        db,
+        card_id=card.id,
+        user_id=holder.id,
+        role=role,
+        actor_id=None,
+        check_card_type=str,
+    )
+    [written] = await _events(db, "stakeholder.removed")
+    assert written.data["role_label"] == label
+    assert written.data["user_display_name"] == "Uma"
+    assert [ids for ids, _ in rescored] == [[card.id]]
+
+
+async def test_removals_of_one_role_on_one_card_are_evented_by_user(db, env, monkeypatch):
+    actor, leaver = env
+    second = await create_user(db, email="second@test.com")
+    low, high = sorted([leaver, second], key=lambda user: user.id)
+    card = await create_card(db, card_type="Application", name="App")
+    await _hold(db, high, card, "owner")
+    await _hold(db, low, card, "owner")
+    order: list[uuid.UUID] = []
+
+    async def capture(_db, _type, row, **_kwargs):
+        order.append(row.user_id)
+
+    monkeypatch.setattr(stakeholder_service, "publish_stakeholder_event", capture)
+    await remove_user_assignments(db, [high, low], actor_id=actor.id, deferred_messages=[])
+    assert order == [low.id, high.id]
+
+
+async def test_eligibility_is_read_from_the_live_account(db, instants):
+    user = await create_user(db, role="member")
+    await write_behind_session(db, user, access_expires_at=datetime.now(UTC) - timedelta(days=1))
+    with pytest.raises(stakeholder_service.StakeholderWriteError) as refused:
+        await stakeholder_service.require_eligible_stakeholder_user(db, user.id)
+    assert (str(refused.value), refused.value.code) == (
+        f"User {user.id} has expired",
+        "expired_user",
+    )
+    assert instants[0].utcoffset() == timedelta(0)
+    assert user.is_active
+    await write_behind_session(db, user, is_active=False)
+    with pytest.raises(stakeholder_service.StakeholderWriteError) as refused:
+        await stakeholder_service.require_eligible_stakeholder_user(db, user.id)
+    assert refused.value.code == "inactive_user"
