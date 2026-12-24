@@ -7,6 +7,8 @@ import pytest
 from app.services.stakeholder_service import validate_role_order
 
 CURRENT = ["responsible", "observer", "steward"]
+TWICE = "The order lists a stakeholder role more than once"
+INCOMPLETE = "The order must list every stakeholder role of the type once"
 
 
 def test_a_permutation_comes_back_in_the_requested_order():
@@ -22,12 +24,13 @@ def test_a_permutation_comes_back_in_the_requested_order():
 @pytest.mark.parametrize(
     "requested, message",
     [
-        (["responsible", "observer", "steward", "observer"], "more than once"),
-        (["responsible", "observer"], "every stakeholder role"),
-        (["responsible", "observer", "steward", "ghost"], "every stakeholder role"),
-        (["responsible", "observer", "ghost"], "every stakeholder role"),
+        (["responsible", "observer", "steward", "observer"], TWICE),
+        (["responsible", "observer"], INCOMPLETE),
+        (["responsible", "observer", "steward", "ghost"], INCOMPLETE),
+        (["responsible", "observer", "ghost"], INCOMPLETE),
     ],
 )
 def test_a_dropped_doubled_or_unknown_key_is_refused(requested, message):
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError) as refused:
         validate_role_order(CURRENT, requested)
+    assert str(refused.value) == message

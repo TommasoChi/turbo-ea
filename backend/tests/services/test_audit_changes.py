@@ -1837,3 +1837,273 @@ def test_swapping_two_actions_of_one_kind_is_only_a_reorder():
     assert _rule_items(_rule(actions=[one, two]), _rule(actions=[two, one])) == [
         {"kind": "automation.actions_reordered"}
     ]
+
+
+# ── edges: defaults, several entries, unusual values ──────────────────────
+
+
+def _translated(prefix, old, new, locale="de"):
+    return {
+        "kind": "translation.changed",
+        "property": prefix,
+        "locale": locale,
+        "old": old,
+        "new": new,
+    }
+
+
+def test_keyed_list_skips_unusable_entries_and_keeps_reading():
+    a, b = {"key": "a", "label": "A"}, {"key": "b", "label": "B"}
+    items = keyed_list_items([], ["junk", {"label": "no key"}, a, a, b], noun="subtype")
+    assert items == [
+        {"kind": "subtype.added", "label": "A"},
+        {"kind": "subtype.added", "label": "B"},
+    ]
+
+
+def test_keyed_list_custom_key_and_label_name_every_entry():
+    named = {"code": "n", "name": "Named"}
+    bare = {"code": "b"}
+    kw = {"noun": "subtype", "key": "code", "label": "name"}
+    assert keyed_list_items([], [named, bare], **kw) == [
+        {"kind": "subtype.added", "label": "Named"},
+        {"kind": "subtype.added", "label": "b"},
+    ]
+    assert keyed_list_items([named, bare], [], **kw) == [
+        {"kind": "subtype.removed", "label": "Named"},
+        {"kind": "subtype.removed", "label": "b"},
+    ]
+    assert keyed_list_items([bare], [{"code": "b", "name": "B"}], **kw) == [
+        {"kind": "subtype.renamed", "old": "b", "new": "B"}
+    ]
+    assert keyed_list_items([named], [{"code": "n"}], **kw) == [
+        {"kind": "subtype.renamed", "old": "Named", "new": "n"}
+    ]
+
+
+def test_keyed_list_compares_content_not_key_order_and_takes_any_value():
+    day = datetime.date(2026, 1, 1)
+    same = {"key": "a", "label": "A", "cfg": {"x": 1, "y": day}}
+    reordered = {"key": "a", "label": "A", "cfg": {"y": day, "x": 1}}
+    for old, new in ((same, reordered), (reordered, same)):
+        assert keyed_list_items([old], [new], noun="subtype", props=("cfg",)) == []
+
+    later = {"key": "a", "label": "A", "cfg": [{"on": datetime.date(2026, 2, 1)}]}
+    earlier = {"key": "a", "label": "A", "cfg": [{"on": day}]}
+    assert keyed_list_items([earlier], [later], noun="subtype", props=("cfg",)) == [
+        {
+            "kind": "subtype.changed",
+            "label": "A",
+            "property": "cfg",
+            "old": '[{"on":"2026-01-01"}]',
+            "new": '[{"on":"2026-02-01"}]',
+        }
+    ]
+
+
+def test_keyed_list_translations_of_every_entry():
+    def entry(key, text):
+        return {"key": key, "label": key, "translations": {"de": text}}
+
+    items = keyed_list_items(
+        [entry("a", "1"), entry("b", "2")], [entry("a", "x"), entry("b", "y")], noun="subtype"
+    )
+    assert items == [_translated("subtype:a", "1", "x"), _translated("subtype:b", "2", "y")]
+
+
+def test_options_without_a_label_are_named_by_key_and_every_change_is_kept():
+    def opt(key, color, de, label=None):
+        out = {"key": key, "color": color, "translations": {"de": de}}
+        return {**out, "label": label} if label else out
+
+    old = [_field("f", "F", options=[opt("a", "red", "1"), opt("b", "red", "2", "B")])]
+    new = [
+        _field(
+            "f",
+            "F",
+            options=[{"key": "n"}, opt("a", "blue", "x"), opt("b", "blue", "y", "Bee")],
+        )
+    ]
+    assert attributes_schema_items(old, new) == [
+        {"kind": "option.added", "field": "F", "option": "n"},
+        {"kind": "option.renamed", "field": "F", "old": "B", "new": "Bee"},
+        *(
+            {
+                "kind": "option.changed",
+                "field": "F",
+                "option": name,
+                "property": "color",
+                "old": "red",
+                "new": "blue",
+            }
+            for name in ("a", "Bee")
+        ),
+        _translated("option:a", "1", "x"),
+        _translated("option:Bee", "2", "y"),
+    ]
+
+
+def test_every_attribute_keeps_its_changes_options_and_translations():
+    def attr(key, weight, option, suffix):
+        return _field(
+            key,
+            key,
+            weight=weight,
+            options=[{"key": option}],
+            translations={"de": f"t{suffix}"},
+            helpTranslations={"de": f"h{suffix}"},
+            badgeTranslations={"de": f"b{suffix}"},
+        )
+
+    items = attributes_schema_items(
+        [attr("a", 1, "x", "1"), attr("b", 1, "x", "1")],
+        [attr("a", 2, "y", "2"), attr("b", 2, "y", "2")],
+    )
+    assert [i for i in items if i["kind"] == "attribute.changed"] == [
+        {
+            "kind": "attribute.changed",
+            "attribute": key,
+            "property": "weight",
+            "old": 1,
+            "new": 2,
+        }
+        for key in ("a", "b")
+    ]
+    assert [i["field"] for i in items if i["kind"] == "option.added"] == ["a", "b"]
+    assert [i for i in items if i["kind"] == "translation.changed"] == [
+        _translated(f"{prefix}:{key}", f"{letter}1", f"{letter}2")
+        for key in ("a", "b")
+        for prefix, letter in (("field", "t"), ("field_help", "h"), ("field_badge", "b"))
+    ]
+
+
+def test_fields_schema_keeps_every_section_and_field_change():
+    def section(name, columns, de, field_de, field_weight=1):
+        return _section(
+            name,
+            _field(name.lower(), name.lower(), weight=field_weight, translations={"de": field_de}),
+            columns=columns,
+            translations={"de": de},
+        )
+
+    old = [section("A", 1, "a1", "f1"), section("B", 1, "b1", "g1")]
+    new = [_section("New"), section("A", 2, "a2", "f2"), section("B", 2, "b2", "g2")]
+    items = fields_schema_items(old, new)
+    assert [i["section"] for i in items if i["kind"] == "section.changed"] == ["A", "B"]
+    assert [i for i in items if i["kind"] == "translation.changed"] == [
+        _translated("section:A", "a1", "a2"),
+        _translated("section:B", "b1", "b2"),
+        _translated("field:a", "f1", "f2"),
+        _translated("field:b", "g1", "g2"),
+    ]
+
+
+def test_fields_schema_second_rename_looks_past_a_paired_candidate():
+    old = [_section("A", _field("x")), _section("B", _field("y"))]
+    new = [_section("C", _field("x")), _section("D", _field("y"))]
+    assert fields_schema_items(old, new) == [
+        {"kind": "section.renamed", "old": "A", "new": "C"},
+        {"kind": "section.renamed", "old": "B", "new": "D"},
+    ]
+
+
+def test_fields_schema_a_new_field_in_front_does_not_hide_a_rename():
+    old = [_section("S", _field("a", "Old"))]
+    new = [_section("S", _field("n", "N"), _field("a", "New"))]
+    assert fields_schema_items(old, new) == [
+        {"kind": "field.added", "section": "S", "field": "N", "type": "text"},
+        {"kind": "field.renamed", "section": "S", "old": "Old", "new": "New"},
+    ]
+
+
+def test_a_flat_config_is_still_written_as_json():
+    old = [_field("a", "A", config=["x"])]
+    new = [_field("a", "A", config="y")]
+    assert attributes_schema_items(old, new) == [
+        {
+            "kind": "attribute.changed",
+            "attribute": "A",
+            "property": "config",
+            "old": '["x"]',
+            "new": '"y"',
+        }
+    ]
+
+
+def test_relations_section_reads_an_absent_default_expanded_as_collapsed():
+    before = {"relations": {"defaultExpanded": False}}
+    assert section_config_items(before, {"relations": {}}, []) == []
+
+
+def _cond(field, **extra):
+    return {"field": field, "op": "eq", "value": "1", **extra}
+
+
+def test_conditions_on_different_fields_are_not_paired():
+    items = _rule_items(_rule(members=[_cond("name")]), _rule(members=[_cond("description")]))
+    assert items == [
+        {"kind": "automation.condition_added", "field_code": "description"},
+        {"kind": "automation.condition_removed", "field_code": "name"},
+    ]
+
+
+def test_an_omitted_mode_reads_as_all():
+    nested = {"members": [_cond("name")]}
+    before = _rule(members=[nested])
+    del before["conditions"]["mode"]
+    assert _rule_items(before, _rule(members=[{"mode": "all", **nested}])) == []
+
+
+def test_a_nested_mode_change_is_a_condition_change():
+    before = _rule(members=["junk", {"mode": "all", "members": [_cond("name")]}])
+    after = _rule(members=["junk", {"mode": "any", "members": [_cond("name")]}])
+    assert _rule_items(before, after) == [
+        {"kind": "automation.condition_changed", "field_code": "name"}
+    ]
+
+
+def test_swapping_two_nested_groups_is_seen_past_the_first():
+    a, b, c = ({"members": [_cond(f)]} for f in ("name", "description", "attributes.notes"))
+    items = _rule_items(_rule(members=[a, b, c]), _rule(members=[a, c, b]))
+    assert sorted(i["kind"] for i in items) == ["automation.condition_changed"] * 2
+
+
+def test_an_authored_group_key_never_counts():
+    before = _rule(members=[_cond("name", group="mine")])
+    assert _rule_items(before, _rule(members=[_cond("name")])) == []
+
+
+def test_a_condition_without_a_field_takes_no_label():
+    items = _rule_items(_rule(), _rule(members=[{"op": "eq"}]), labels={"XXXX": "Nope"})
+    assert items == [{"kind": "automation.condition_added"}]
+
+
+def test_an_option_switched_off_before_counts():
+    before = _rule(options={"reconcile": False})
+    assert _rule_items(before, _rule(options={"once_per_subject": True})) == [
+        {"kind": "automation.option_changed", "option": "reconcile", "old": False, "new": True}
+    ]
+
+
+def test_an_unchanged_action_may_reorder_its_keys_and_hold_any_value():
+    day = datetime.date(2026, 1, 1)
+    trigger = {"kind": "schedule", "at": day}
+    one = {"kind": "set_field", "value": day}
+    same_one = {"value": day, "kind": "set_field"}
+    assert (
+        _rule_items(
+            _rule(trigger=trigger, actions=[one]), _rule(trigger=dict(trigger), actions=[same_one])
+        )
+        == []
+    )
+
+
+def test_two_edited_actions_swapped_are_a_reorder():
+    before = [{"kind": "set_field", "v": 1}, {"kind": "link_relation", "v": 1}]
+    after = [{"kind": "link_relation", "v": 2}, {"kind": "set_field", "v": 2}]
+    items = _rule_items(_rule(actions=before), _rule(actions=after))
+    assert [i["kind"] for i in items] == [
+        "automation.action_changed",
+        "automation.action_changed",
+        "automation.actions_reordered",
+    ]

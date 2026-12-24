@@ -14,7 +14,7 @@ from datetime import UTC
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.models.event import Event
 from app.models.notification import Notification
@@ -770,3 +770,98 @@ async def test_bulk_approval_reuses_rules_but_scores_each_new_card(db, env):
     reason = await svc.BulkCardApprovals().apply(db, env["user"], ready, "APPROVED")
     assert reason["code"] == "approval_blocked_mandatory_missing"
     assert ready.approval_status == "DRAFT"
+
+
+async def test_bulk_approval_of_a_type_without_a_row_scores_zero_and_still_resolves(db, env):
+    from app.models.card import Card
+    from tests.conftest import create_role
+
+    await create_role(db, key="admin", permissions={"*": True})
+    admin = await create_user(db, role="admin")
+    card = Card(type="NoSuchType", attributes={})
+    assert await svc.BulkCardApprovals().apply(db, admin, card, "APPROVED") is None
+    assert (card.approval_status, card.data_quality) == ("APPROVED", 0.0)
+
+
+async def test_bulk_approval_honours_the_relations_a_subtype_exempts(db, env):
+    from app.models.card import Card
+    from app.models.card_type import CardType
+    from tests.conftest import create_role
+
+    await create_role(db)
+    relation = await create_relation_type(
+        db, key="required", source_type_key="Application", target_type_key="ITComponent"
+    )
+    relation.source_mandatory = True
+    kind = await db.scalar(select(CardType).filter_by(key="Application"))
+    kind.subtypes = [{"key": "light", "optional_relations": ["required"]}]
+    await db.flush()
+    card = Card(type="Application", subtype="light", attributes={})
+    assert await svc.BulkCardApprovals().apply(db, env["user"], card, "APPROVED") is None
+    assert card.approval_status == "APPROVED"
+
+
+async def test_bulk_approval_asks_for_permission_and_rules_only_when_needed(db, env, monkeypatch):
+    from app.models.card import Card
+    from app.services import approval_gate, card_completeness, permission_service
+
+    calls = []
+
+    def spy(module, name, result=None):
+        real = getattr(module, name)
+
+        async def wrapper(*args, **kwargs):
+            calls.append(name)
+            return await real(*args, **kwargs) if result is None else result
+
+        monkeypatch.setattr(module, name, wrapper)
+
+    spy(permission_service, "role_can_approve", result=True)
+    spy(approval_gate, "load_policy")
+    spy(card_completeness, "load_mandatory_config")
+    bulk = svc.BulkCardApprovals()
+    card = Card(type="Application", attributes={})
+    for requested in (None, "DRAFT"):
+        await bulk.apply(db, env["user"], card, requested)
+    assert calls == []
+    for requested in ("APPROVED", "APPROVED", None):
+        await bulk.apply(db, env["user"], card, requested)
+    # The scoring context already holds the mandatory config, so it is not read again.
+    assert calls == ["role_can_approve", "load_policy"]
+
+
+async def test_bulk_approval_without_the_right_loads_no_policy(db, env, monkeypatch):
+    from app.models.card import Card
+    from app.services import approval_gate, permission_service
+
+    async def refuse(*args):
+        return False
+
+    async def never(*args):
+        raise AssertionError("policy loaded for a refused approval")
+
+    monkeypatch.setattr(permission_service, "role_can_approve", refuse)
+    monkeypatch.setattr(approval_gate, "load_policy", never)
+    card = Card(type="Application", attributes={})
+    reason = await svc.BulkCardApprovals().apply(db, env["user"], card, "APPROVED")
+    assert reason["code"] == "approval_permission_missing"
+
+
+async def test_locking_a_plain_relation_re_reads_a_loaded_row(db, env):
+    """The BO pairs refresh rows while locking them; every other type relies on this read."""
+    source = await create_card(db, card_type="Application")
+    target = await create_card(db, card_type="ITComponent")
+    relation = Relation(
+        type="relAppToITC", source_id=source.id, target_id=target.id, description="Loaded"
+    )
+    db.add(relation)
+    await db.flush()
+    await db.execute(
+        update(Relation)
+        .where(Relation.id == relation.id)
+        .values(description="Committed by another writer")
+        .execution_options(synchronize_session=False)
+    )
+    assert relation.description == "Loaded"
+    found = await svc.lock_relation_for_write(db, relation)
+    assert found.description == "Committed by another writer"

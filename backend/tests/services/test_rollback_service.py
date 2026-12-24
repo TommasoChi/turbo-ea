@@ -2142,3 +2142,23 @@ async def test_ownership_relation_rollback_reports_unsupported_and_keeps_indepen
     assert await db.get(Relation, relation_id) is None
     await db.refresh(independent)
     assert independent.status == "ARCHIVED"
+
+
+async def test_a_later_stage_op_is_validated_even_after_a_plain_one(db, actor):
+    from tests.conftest import create_card_type
+
+    card_type = await create_card_type(db, key="Application")
+    card_type.lifecycle_stages = []
+    card = await create_card(db, name="Second op")
+    batch = await _open_batch(db, actor)
+    operations = [
+        {"op": "restore_card_fields", "card_id": str(card.id), "fields": {"name": "Old"}},
+        {
+            "op": "restore_card_fields",
+            "card_id": str(card.id),
+            "fields": {"lifecycle_stage": "removed"},
+        },
+    ]
+    with pytest.raises(HTTPException) as exc:
+        await execute_rollback(db, batch, actor.id, events=[], operations=operations, force=True)
+    assert exc.value.detail["message"] == "Lifecycle stage is no longer available"

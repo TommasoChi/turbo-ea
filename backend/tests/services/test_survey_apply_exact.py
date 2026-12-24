@@ -9,14 +9,20 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.models.calculation import Calculation
 from app.models.event import Event
 from app.models.relation import Relation
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
-from app.services import calculation_engine, stakeholder_service
+from app.models.user import User
+from app.services import (
+    calculation_engine,
+    card_read_scope,
+    card_write_service,
+    stakeholder_service,
+)
 from app.services import survey_apply as sa
 from app.services.bo_relationship_constants import BO_TYPE, ER_RELATION
 from tests.conftest import (
@@ -710,3 +716,298 @@ async def test_stakeholder_users_are_locked_up_front_unless_the_caller_did(
         assert not any(person.id in ids for ids in locked)
     else:
         assert {person.id} in locked
+
+
+# ── exact arguments, defaults and sequencing ────────────────────────────────
+
+
+async def test_an_incoming_answer_leaves_other_relation_types_alone(db, calc_calls):
+    app, keep, drop, add, actor = await _env(db)
+    await create_relation_type(
+        db, key="relOther", source_type_key="Application", target_type_key="ITComponent"
+    )
+    other = await create_relation(db, type_key="relOther", source_id=app.id, target_id=keep.id)
+    field = {"relation_type_key": "relAppToITC", "direction": "incoming"}
+    await sa.apply_relation_change(db, keep, field, [], actor.id)
+    assert [
+        r.id for r in await db.scalars(select(Relation).where(Relation.target_id == keep.id))
+    ] == [other.id]
+
+
+async def test_an_unknown_actor_writes_as_a_nameless_one(db, monkeypatch):
+    app, *_ = await _env(db)
+    seen = []
+
+    class StopError(Exception):
+        pass
+
+    async def check(session, write_actor, card_ids):
+        seen.append(write_actor)
+        raise StopError
+
+    monkeypatch.setattr(card_write_service, "require_relation_organization_admin", check)
+    actor_id = uuid.uuid4()
+    with pytest.raises(StopError):
+        await sa.apply_relation_change(db, app, FIELD, [], actor_id)
+    assert seen == [card_write_service.WriteActor(user_id=actor_id, display_name="")]
+
+
+@pytest.fixture
+def read_checks(monkeypatch):
+    seen: list[tuple[uuid.UUID, str]] = []
+    real = card_read_scope.require_card_readable
+
+    async def spy(db, user, card_id, *, mode, **kwargs):
+        seen.append((card_id, mode))
+        return await real(db, user, card_id, mode=mode, **kwargs)
+
+    monkeypatch.setattr(card_read_scope, "require_card_readable", spy)
+    monkeypatch.setattr(sa, "require_card_readable", spy)
+    return seen
+
+
+async def test_relation_endpoints_are_read_checked_in_module_mode(db, calc_calls, read_checks):
+    app, keep, drop, add, actor = await _env(db)
+    await sa.apply_relation_change(
+        db, app, FIELD, [str(keep.id), str(drop.id), str(add.id)], actor.id, actor=actor
+    )
+    assert sorted(read_checks) == sorted([(app.id, "module"), (add.id, "module")])
+
+
+async def test_a_stakeholder_answer_is_read_checked_in_module_mode(db, read_checks):
+    admin = await _admin(db)
+    _actor, _one, two, card = await _holders_env(db)
+    resp = _response_ns(admin, {"who": {"new_value": [_ref(two)], "current_value": []}})
+    await sa.apply_response(db, _survey_ns([STAKE_FIELD]), resp, card, admin, can_edit_costs=True)
+    assert set(read_checks) == {(card.id, "module")}
+
+
+async def test_a_relation_answer_is_applied_as_the_applying_user(db, monkeypatch):
+    admin = await _admin(db)
+    await create_card_type(db, key="Application")
+    card = await create_card(db)
+    seen = []
+
+    async def apply(*args, actor=None):
+        seen.append(actor)
+        return False
+
+    monkeypatch.setattr(sa, "apply_relation_change", apply)
+    survey = _survey_ns([{"key": "peers", "kind": "relation", **FIELD}])
+    resp = _response_ns(admin, {"peers": {"new_value": []}})
+    await sa.apply_response(db, survey, resp, card, admin, can_edit_costs=True)
+    assert seen == [admin]
+
+
+async def test_the_stakeholder_refusal_is_worded_for_the_applier(db):
+    admin = await _admin(db)
+    _actor, _one, two, card = await _holders_env(db)
+    resp = _response_ns(admin, {"who": {"new_value": [_ref(two)]}})
+    with pytest.raises(sa.SurveyFieldError) as error:
+        await sa.apply_response(
+            db,
+            _survey_ns([STAKE_FIELD]),
+            resp,
+            card,
+            admin,
+            can_edit_costs=True,
+            can_manage_stakeholders=False,
+        )
+    assert str(error.value) == (
+        "Applying a stakeholder answer requires stakeholders.manage on the card"
+    )
+
+
+async def test_even_a_dropped_answer_on_an_organization_needs_an_admin(db):
+    await create_role(db, key="member", permissions={"surveys.manage": True})
+    actor = await create_user(db, role="member")
+    await create_card_type(db, key="Organization", label="Organization")
+    card = await create_card(db, card_type="Organization")
+    resp = _response_ns(actor, {"costs:items": {"new_value": []}})
+    with pytest.raises(HTTPException) as error:
+        await sa.apply_response(db, _survey_ns([]), resp, card, actor, can_edit_costs=True)
+    assert error.value.status_code == 403
+
+
+async def test_a_junk_answer_does_not_stop_the_ones_after_it(db):
+    admin = await _admin(db)
+    await create_card_type(db, key="Application", fields_schema=SCHEMA)
+    card = await create_card(db, attributes={})
+    resp = _response_ns(admin, {"other": "junk", "note": {"new_value": "n"}})
+    await sa.apply_response(db, _survey_ns([]), resp, card, admin, can_edit_costs=True)
+    assert card.attributes == {"note": "n"}
+
+
+async def test_clearing_a_phase_the_card_never_had_is_accepted(db):
+    admin = await _admin(db)
+    await create_card_type(db, key="Application")
+    card = await create_card(db, lifecycle={"plan": "2024-01-01"})
+    survey = _survey_ns([{"key": "lc", "kind": "lifecycle", "phase": "endOfLife"}])
+    resp = _response_ns(admin, {"lc": {"new_value": ""}})
+    await sa.apply_response(db, survey, resp, card, admin, can_edit_costs=True)
+    assert card.lifecycle == {"plan": "2024-01-01"}
+
+
+async def test_a_license_proposal_is_skipped_unless_the_right_is_given(db):
+    admin = await _admin(db)
+    await create_card_type(db, key="Application")
+    card = await create_card(db)
+    survey = _survey_ns([{"key": "licenses:items", "kind": "licenses"}])
+    ops = {"ops": [{"op": "confirm", "year": 2026, "license_id": str(uuid.uuid4())}]}
+    resp = _response_ns(admin, {"licenses:items": {"new_value": ops}})
+    skipped: list[str] = []
+    await sa.apply_response(
+        db, survey, resp, card, admin, can_edit_costs=True, skipped_fields=skipped
+    )
+    assert skipped == ["licenses:items"]
+
+
+async def test_a_direct_apply_locks_the_stakeholder_users_by_default(db, monkeypatch):
+    admin = await _admin(db)
+    _actor, _one, two, card = await _holders_env(db)
+    locked: list[set] = []
+
+    async def lock(session, ids, **kwargs):
+        locked.append(set(ids))
+
+    monkeypatch.setattr(stakeholder_service, "lock_stakeholder_users", lock)
+    resp = _response_ns(admin, {"who": {"new_value": [_ref(two)], "current_value": []}})
+    await sa.apply_response(db, _survey_ns([STAKE_FIELD]), resp, card, admin, can_edit_costs=True)
+    assert locked == [{two.id}]
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        pytest.param({"note": {"new_value": "same"}}, id="attribute"),
+        pytest.param({"who": {"new_value": [], "current_value": []}}, id="stakeholder"),
+        pytest.param({"costs:items": {"new_value": {"ops": []}}}, id="proposal"),
+    ],
+)
+async def test_a_later_unchanged_answer_keeps_the_earlier_change(db, calc_calls, later):
+    admin = await _admin(db)
+    app, keep, drop, add, _actor = await _env(db)
+    app.attributes = {"note": "same"}
+    await create_stakeholder_role_def(
+        db, card_type_key="Application", key="observer", label="Observer"
+    )
+    survey = _survey_ns(
+        [
+            {"key": "peers", "kind": "relation", **FIELD},
+            {"key": "note"},
+            STAKE_FIELD,
+            {"key": "costs:items", "kind": "cost_items"},
+        ]
+    )
+    resp = _response_ns(admin, {"peers": {"new_value": []}, **later})
+    assert await sa.apply_response(db, survey, resp, app, admin, can_edit_costs=True) is True
+
+
+@pytest.mark.parametrize(
+    ("ops", "allowed"),
+    [
+        pytest.param([], True, id="empty"),
+        pytest.param(
+            [{"op": "confirm", "year": 2026, "license_id": str(uuid.uuid4())}],
+            False,
+            id="not-allowed",
+        ),
+    ],
+)
+async def test_a_proposal_that_writes_nothing_is_not_a_change(db, ops, allowed):
+    changed = await sa._apply_proposal(
+        db,
+        None,
+        uuid.uuid4(),
+        "licenses:items",
+        {"ops": ops},
+        allowed=allowed,
+        messages=[],
+        skipped_fields=None,
+        event_extra={},
+    )
+    assert changed is False
+
+
+async def test_a_proposal_without_a_message_sink_says_so(db):
+    ops = [{"op": "confirm", "year": 2026, "license_id": str(uuid.uuid4())}]
+    with pytest.raises(ValueError) as error:
+        await sa._apply_proposal(
+            db,
+            None,
+            uuid.uuid4(),
+            "licenses:items",
+            {"ops": ops},
+            allowed=True,
+            messages=None,
+            skipped_fields=None,
+            event_extra={},
+        )
+    assert str(error.value) == "deferred_messages is required to write a cost or license proposal"
+
+
+async def test_a_custom_role_of_the_card_type_is_known(db):
+    actor, _one, two, card = await _holders_env(db)
+    await create_stakeholder_role_def(
+        db, card_type_key="Application", key="tech_lead", label="Tech lead"
+    )
+    assert await sa.apply_stakeholder_change(db, card, "tech_lead", [_ref(two)], actor.id)
+
+
+async def test_a_person_deactivated_behind_the_session_is_not_added(db):
+    actor, one, two, card = await _holders_env(db)
+    await db.execute(
+        update(User)
+        .where(User.id == two.id)
+        .values(is_active=False)
+        .execution_options(synchronize_session=False)
+    )
+    assert two.is_active is True  # the session still holds the stale row
+    changed = await sa.apply_stakeholder_change(
+        db,
+        card,
+        "observer",
+        [_ref(one), _ref(two)],
+        actor.id,
+        users_locked=True,
+    )
+    assert changed is False
+
+
+async def test_the_same_role_on_another_card_is_left_alone(db, rescored):
+    actor, one, two, card = await _holders_env(db)
+    other = await create_card(db, name="Other")
+    db.add(Stakeholder(card_id=other.id, user_id=two.id, role="observer"))
+    await db.flush()
+    await sa.apply_stakeholder_change(db, card, "observer", [_ref(one)], actor.id)
+    rows = await db.scalars(select(Stakeholder).where(Stakeholder.card_id == other.id))
+    assert [r.user_id for r in rows] == [two.id]
+
+
+async def test_a_refused_card_does_not_stop_the_ones_after_it(db, monkeypatch):
+    calls, actor = await _locking_env(db, monkeypatch)
+    survey = await _survey(db, [STAKE_FIELD], actor)
+    cards = [await create_card(db, name=f"C{i}") for i in range(2)]
+    first, second = sorted(cards, key=lambda c: c.id)
+    calls.refused = {first.id}
+    rows = [
+        await _response(db, survey, card, actor, {"who": {"new_value": [str(actor.id)]}})
+        for card in cards
+    ]
+    await sa.lock_survey_stakeholder_cards(db, survey, [str(r.id) for r in rows], actor)
+    assert calls.cards == [[second.id]]
+
+
+async def test_the_pre_lock_takes_the_response_rows_in_id_order(db, monkeypatch):
+    calls, actor = await _locking_env(db, monkeypatch)
+    survey = await _survey(db, [STAKE_FIELD], actor)
+    seen: list[str] = []
+    real = db.scalars
+
+    async def spy(stmt, *args, **kwargs):
+        seen.append(str(stmt))
+        return await real(stmt, *args, **kwargs)
+
+    monkeypatch.setattr(db, "scalars", spy)
+    await sa.lock_survey_stakeholder_cards(db, survey, [str(uuid.uuid4())], actor)
+    assert "ORDER BY survey_responses.id" in seen[0]

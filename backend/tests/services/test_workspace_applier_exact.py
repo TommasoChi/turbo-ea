@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.app_settings import AppSettings
@@ -2065,3 +2065,105 @@ async def test_general_settings_only_does_not_fetch_branding_bytes(db, monkeypat
     await applier._apply_settings(db, source, sr, False)
     assert counts(sr) == (0, 1, 0, 0, 0)
     assert branding_reads == []
+
+
+# ── legacy formula rename ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "formula, expected",
+    [
+        pytest.param(
+            "if data.ActualEnd:\n    data[\"ActualEnd\"] or data['ActualEnd']\ndata.ActualEnd\n",
+            "if data.ActualEnd:\n    data[\"actualEnd\"] or data['actualEnd']\ndata.actualEnd\n",
+            id="unparsable-line-kept-then-indented-and-plain",
+        ),
+        pytest.param(
+            '    "é" + data.ActualEnd + data.ActualEnd\r\n',
+            '    "é" + data.actualEnd + data.actualEnd\r\n',
+            id="byte-offsets-and-crlf",
+        ),
+        pytest.param(
+            "data['Actual' 'End'] + data.ActualEnd\n",
+            "data['actualEnd'] + data.actualEnd\n",
+            id="replacements-that-change-length",
+        ),
+        pytest.param(
+            'other.ActualEnd + data.Other + other["ActualEnd"] + data["Other"]\n'
+            'data[x] + other["Other"] + x.data.Other + "data.ActualEnd"\n',
+            None,
+            id="everything-else-is-left-alone",
+        ),
+    ],
+)
+def test_the_legacy_date_rename_touches_only_the_initiative_references(formula, expected):
+    assert applier._rename_legacy_date_formula(formula) == (expected or formula)
+
+
+# ── relation mapping cells ──────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "body, edit",
+    [
+        ({"archimate_inverse": ""}, None),
+        (
+            {"archimate_relationship": "", "archimate_access_mode": ""},
+            {
+                "archimate_relationship": None,
+                "archimate_access_mode": None,
+                "archimate_inverse": False,
+            },
+        ),
+    ],
+)
+def test_blank_mapping_cells_clear_the_mapping_or_say_nothing(monkeypatch, body, edit):
+    applied = []
+    previous = dict.fromkeys(
+        ("archimate_relationship", "archimate_access_mode", "archimate_inverse"), "stored"
+    )
+    monkeypatch.setattr(applier.mapping_profiles, "relation_values", lambda _current: previous)
+    monkeypatch.setattr(
+        applier.mapping_profiles,
+        "apply_relation",
+        lambda _db, _relation, changes, _current: applied.append(changes),
+    )
+    result = applier.SectionResult(sheet="RelationTypes")
+    relation = SimpleNamespace(id=uuid.uuid4(), key="r")
+
+    applier._apply_relation_mapping(None, relation, dict(body), {}, result)
+
+    assert result.errors == []
+    assert applied == ([] if edit is None else [edit])
+
+
+# ── stakeholder account locks ───────────────────────────────────────────
+
+
+async def test_import_share_locks_the_named_accounts_in_ordered_batches(db, monkeypatch):
+    ids = [uuid.UUID(int=i) for i in range(1, 502)]
+    emails = {f"u{i.int}@test.com": i for i in ids}
+
+    async def email_map(_db):
+        return emails
+
+    monkeypatch.setattr(applier, "_load_user_email_map", email_map)
+    rows = [{"user_id__email": email.upper()} for email in reversed(list(emails))]
+    queries: list[tuple[str, tuple]] = []
+    bind = db.sync_session.get_bind()
+
+    def capture(_conn, _cursor, statement, parameters, *_args):
+        if "FROM users" in statement:
+            queries.append((" ".join(statement.split()), tuple(parameters)))
+
+    event.listen(bind, "before_cursor_execute", capture)
+    try:
+        await applier._lock_stakeholder_import_users(db, SimpleNamespace(rows=lambda _s: rows))
+    finally:
+        event.remove(bind, "before_cursor_execute", capture)
+
+    assert [[uuid.UUID(str(v)) for v in values] for _, values in queries] == [
+        ids[:500],
+        ids[500:],
+    ]
+    assert all(sql.endswith("ORDER BY users.id FOR SHARE") for sql, _ in queries)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -15,6 +15,7 @@ from app.services.mutation_batch_service import (
     CONFIRMATION_EXEMPT_TOOLS,
     CONFIRMED_BATCH_KEY,
     SCOPE_KEY,
+    batch_to_dict,
     close_summary,
     commit_batch,
     create_batch,
@@ -38,7 +39,7 @@ def test_issue_confirm_token_is_random_and_long_enough():
     a = issue_confirm_token()
     b = issue_confirm_token()
     assert a != b
-    assert len(a) >= 16
+    assert len(a) == 32  # 24 random bytes, URL-safe base64
 
 
 def test_verify_rejects_missing_token():
@@ -419,3 +420,13 @@ async def test_get_batch_defaults_to_an_unlocked_read():
     await get_batch(db, uuid.uuid4(), for_update=True)
     statement = db.execute.await_args.args[0]
     assert "FOR UPDATE" in str(statement.compile(dialect=postgresql.dialect()))
+
+
+@pytest.mark.parametrize(
+    "committed_at, expected",
+    [(None, "tok"), (datetime(2026, 1, 1, tzinfo=UTC), None)],
+    ids=["preview", "committed"],
+)
+def test_the_token_is_surfaced_only_before_commit(committed_at, expected):
+    batch = MagicMock(confirm_token="tok", committed_at=committed_at)
+    assert batch_to_dict(batch)["confirm_token"] == expected

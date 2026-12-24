@@ -96,6 +96,18 @@ class TestVendorPublicKey:
         # The local key is live in its own tier all along — it is only absent here.
         assert local_public_keys() == {"local-1": local}
 
+    @pytest.mark.parametrize(
+        "baked, expected",
+        [
+            ({"other": "a", extension_signing.DEFAULT_VENDOR_KEY_ID: "b"}, "b"),
+            ({"other": "a", "later": "b"}, "a"),
+        ],
+        ids=["the-default-id-wins", "else-the-first"],
+    )
+    def test_which_key_the_single_accessor_returns(self, monkeypatch, baked, expected):
+        monkeypatch.setattr(extension_signing, "DEFAULT_VENDOR_PUBLIC_KEYS", baked)
+        assert vendor_public_key() == expected
+
     def test_empty_baked_map_trusts_nothing(self, monkeypatch):
         monkeypatch.setattr(extension_signing, "DEFAULT_VENDOR_PUBLIC_KEYS", {})
         assert trusted_public_keys() == {}

@@ -749,3 +749,66 @@ def test_find_visible_category_is_none_for_anything_else():
     assert find_visible_category(processes, str(uuid.uuid4())) is None  # not visible
     assert find_visible_category(processes, "not-a-uuid") is None
     assert find_visible_category([], str(category.id)) is None
+
+
+def test_an_unusable_objective_link_does_not_hide_the_ones_after_it():
+    category, root = cat(), vs("Root")
+    gate = C("Gate", subtype="valueGate")
+    out = build(
+        category,
+        processes=[category],
+        contexts=[root],
+        objectives=[gate],
+        process_to_ctx_rels=[link(category, root)],
+        objective_rels=[R(uuid.uuid4(), root.id), link(gate, root)],
+    )
+    assert [g["name"] for g in out["roots"][0]["gates"]] == ["Gate"]
+
+
+def test_a_step_claimed_elsewhere_does_not_hide_the_steps_after_it():
+    category = cat()
+    source = proc("Source")
+    free, claimed = proc("Free", source), proc("Claimed", source)
+    root = vs("Root")
+    leaf, other = vs("A leaf", root), vs("B leaf", root)
+    out = build(
+        category,
+        # Children are read in list order: the claimed step is met before the free one.
+        processes=[source, claimed, free],
+        contexts=[root, leaf, other],
+        process_to_ctx_rels=[link(category, root), link(source, leaf), link(claimed, other)],
+    )
+    assert {p["name"] for p in out["roots"][0]["processes"].values()} == {
+        "Source",
+        "Free",
+        "Claimed",
+    }
+    assert s(free) in out["roots"][0]["processes"]
+
+
+def test_the_parent_maps_are_built_once_however_many_roots(monkeypatch):
+    from app.services import value_chain_report
+
+    real = value_chain_report._children_by_parent
+    calls = []
+
+    def spy(cards):
+        calls.append(1)
+        return real(cards)
+
+    monkeypatch.setattr(value_chain_report, "_children_by_parent", spy)
+    category = cat()
+    first, second = vs("One"), vs("Two")
+    process = proc("P")
+    build(
+        category,
+        processes=[process],
+        contexts=[first, second],
+        process_to_ctx_rels=[
+            link(category, first),
+            link(category, second),
+            link(process, first),
+            link(process, second),
+        ],
+    )
+    assert len(calls) == 2  # one for the contexts, one for the processes
