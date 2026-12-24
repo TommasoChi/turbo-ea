@@ -363,6 +363,11 @@ class TestTranslatePeople:
         )
 
 
+class TestTargetKey:
+    def test_a_reference_is_upper_cased_and_trimmed_as_the_backend_does(self):
+        assert server._adr_target_key(" adr-012 ") == "ADR-012"
+
+
 class TestDates:
     def test_valid_dates_and_equal_bounds(self):
         dates = {"decided_on": "2026-01-02", "effective_from": "2026-03-01"}
@@ -671,13 +676,14 @@ class TestUpdateAdrRegisterFields:
         assert calls["post"][-1] == _close({"adr_id": "A-1", "status": "refused", "error": error})
 
     @pytest.mark.asyncio
-    async def test_a_missing_permission_is_forbidden(self, fake_token):
-        mocks, _calls = _backend(raises=_http_error(403, "Not enough permissions"))
+    @pytest.mark.parametrize("detail", ["Not enough permissions", None])
+    async def test_a_missing_permission_is_forbidden(self, fake_token, detail):
+        mocks, _calls = _backend(raises=_http_error(403, detail))
         with mocks[0], mocks[1]:
             out = await server.update_adr(adr_id="A-1", title="new", dry_run=False)
         assert _parse(out) == {
             "error": "forbidden",
-            "detail": "Not enough permissions",
+            "detail": detail,
             "message": "Editing a decision needs the adr.manage permission.",
             "adr_id": "A-1",
             "batch_id": "B-1",
@@ -730,6 +736,25 @@ class TestRevisePreview:
     def test_numbering_uses_the_detail_when_revisions_are_missing(self):
         adr = _signed(revision_number=4, revisions=None)
         assert server._adr_revise_preview(adr, ADR_ID)["would_create"]["revision_number"] == 5
+
+    def test_numbering_follows_the_revisions_when_the_detail_has_no_number(self):
+        adr = _signed(
+            revision_number=None,
+            revisions=[{"id": ADR_ID, "revision_number": 4, "status": "signed"}],
+        )
+        assert server._adr_revise_preview(adr, ADR_ID)["would_create"]["revision_number"] == 5
+
+    def test_numbering_starts_at_one_when_nothing_is_numbered(self):
+        adr = _signed(revision_number=None, revisions=None)
+        assert server._adr_revise_preview(adr, ADR_ID)["would_create"]["revision_number"] == 1
+
+    def test_its_own_row_is_never_the_open_revision(self):
+        adr = _signed(revisions=[{"id": ADR_ID, "revision_number": 1, "status": "draft"}])
+        assert "would_create" in server._adr_revise_preview(adr, ADR_ID)
+
+    def test_an_earlier_revision_reading_superseded_is_not_a_replacement(self):
+        adr = _signed(standing="superseded", is_earlier_revision=True)
+        assert "would_create" in server._adr_revise_preview(adr, ADR_ID)
 
     def test_expired_and_amended_stay_revisable(self):
         for standing in ("expired", "amended"):
@@ -869,14 +894,14 @@ class TestReviseRefusal:
     def test_a_consolidates_entry_named_twice(self):
         detail = {
             "error": "duplicate_target",
-            "problems": ["duplicate_target"],
+            "problems": ["duplicate_target", "same_chain"],
             "target_id": REV3_ID,
             "message": "A decision can be linked only once",
         }
         refusal = server._adr_revise_refusal(400, detail)
         assert (refusal["error"], refusal["problems"], refusal["target_id"]) == (
             "duplicate_target",
-            ["duplicate_target"],
+            ["duplicate_target", "same_chain"],
             REV3_ID,
         )
         assert refusal["message"] == f"{REV3_ID} is named more than once in consolidates."
