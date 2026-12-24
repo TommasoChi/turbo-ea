@@ -1510,4 +1510,4 @@ class TestStakeholderVisitor:
 
 def test_a_relation_field_key_may_itself_contain_the_separator():
     clause = pcf.relation_subtype_condition("rel::a::b", ["x"], relation_type_keys=["rel"])
-    assert clause is not None
+    assert "a::b" in clause.compile().params.values()

@@ -10,6 +10,7 @@ import pytest
 
 from app.services.value_chain_report import (
     BAND_KEYS,
+    _by_name,
     assign_process_level_rows,
     band_key_for,
     collect_descendants_by_subtype,
@@ -863,8 +864,6 @@ def test_level_rows_missing_level_order_key_counts_as_unleveled():
 
 
 def test_same_name_cards_are_ordered_by_id():
-    from app.services.value_chain_report import _by_name
-
     first, second = sorted((C("Same"), C("Same")), key=lambda c: str(c.id))
     assert _by_name([second, first]) == [first, second]
 

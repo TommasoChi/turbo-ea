@@ -16,6 +16,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select, update
 
+from app.models.card import Card
 from app.models.event import Event
 from app.models.notification import Notification
 from app.models.relation import Relation
@@ -26,7 +27,9 @@ from tests.conftest import (
     create_card,
     create_card_type,
     create_relation_type,
+    create_role,
     create_user,
+    write_behind_session,
 )
 
 USER_ACTOR_EMAIL = "writer@test.com"
@@ -741,9 +744,7 @@ class TestChangeIsBuiltBeforeTheServiceWritesLevels:
 
 
 async def test_bulk_approval_reuses_rules_but_scores_each_new_card(db, env):
-    from app.models.card import Card
     from app.models.card_type import CardType
-    from tests.conftest import create_role
 
     await create_role(db)
     kind = await db.scalar(select(CardType).filter_by(key="Application"))
@@ -773,9 +774,6 @@ async def test_bulk_approval_reuses_rules_but_scores_each_new_card(db, env):
 
 
 async def test_bulk_approval_of_a_type_without_a_row_scores_zero_and_still_resolves(db, env):
-    from app.models.card import Card
-    from tests.conftest import create_role
-
     await create_role(db, key="admin", permissions={"*": True})
     admin = await create_user(db, role="admin")
     card = Card(type="NoSuchType", attributes={})
@@ -784,9 +782,7 @@ async def test_bulk_approval_of_a_type_without_a_row_scores_zero_and_still_resol
 
 
 async def test_bulk_approval_honours_the_relations_a_subtype_exempts(db, env):
-    from app.models.card import Card
     from app.models.card_type import CardType
-    from tests.conftest import create_role
 
     await create_role(db)
     relation = await create_relation_type(
@@ -802,7 +798,6 @@ async def test_bulk_approval_honours_the_relations_a_subtype_exempts(db, env):
 
 
 async def test_bulk_approval_asks_for_permission_and_rules_only_when_needed(db, env, monkeypatch):
-    from app.models.card import Card
     from app.services import approval_gate, card_completeness, permission_service
 
     calls = []
@@ -831,7 +826,6 @@ async def test_bulk_approval_asks_for_permission_and_rules_only_when_needed(db, 
 
 
 async def test_bulk_approval_without_the_right_loads_no_policy(db, env, monkeypatch):
-    from app.models.card import Card
     from app.services import approval_gate, permission_service
 
     async def refuse(*args):
@@ -856,12 +850,7 @@ async def test_locking_a_plain_relation_re_reads_a_loaded_row(db, env):
     )
     db.add(relation)
     await db.flush()
-    await db.execute(
-        update(Relation)
-        .where(Relation.id == relation.id)
-        .values(description="Committed by another writer")
-        .execution_options(synchronize_session=False)
-    )
+    await write_behind_session(db, relation, description="Committed by another writer")
     assert relation.description == "Loaded"
     found = await svc.lock_relation_for_write(db, relation)
     assert found.description == "Committed by another writer"

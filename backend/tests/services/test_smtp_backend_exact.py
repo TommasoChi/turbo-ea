@@ -21,7 +21,6 @@ def test_message_has_headers_and_a_plain_then_html_alternative():
     assert msg["Content-Type"].startswith("multipart/alternative;")
     parts = msg.get_payload()
     assert [p["Content-Type"].split(";")[0] for p in parts] == ["text/plain", "text/html"]
-    assert [p.get_content_type() for p in parts] == ["text/plain", "text/html"]
     assert parts[0].get_payload(decode=True) == b"hi"
     assert parts[1].get_payload(decode=True) == b"<b>hi</b>"
 

@@ -155,15 +155,6 @@ class TestExpandFields:
             await survey_service.expand_fields(db, "Application", [item])
         assert str(error.value) == "Each survey field needs a key"
 
-    async def test_the_action_refusal_lists_the_choices(self, db, env):
-        with pytest.raises(ValueError) as error:
-            await survey_service.expand_fields(
-                db, "Application", [{"key": "riskLevel", "action": "delete"}]
-            )
-        assert str(error.value) == (
-            "Field 'riskLevel': action must be one of " + ", ".join(survey_service.FIELD_ACTIONS)
-        )
-
     async def test_refuses_unknown_duplicate_and_bad_action(self, db, env):
         with pytest.raises(ValueError, match="does not exist"):
             await survey_service.expand_fields(db, "Application", [{"key": "nope"}])
@@ -171,10 +162,13 @@ class TestExpandFields:
             await survey_service.expand_fields(
                 db, "Application", [{"key": "riskLevel"}, {"key": "riskLevel"}]
             )
-        with pytest.raises(ValueError, match="action"):
+        with pytest.raises(ValueError) as error:
             await survey_service.expand_fields(
                 db, "Application", [{"key": "riskLevel", "action": "delete"}]
             )
+        assert str(error.value) == (
+            "Field 'riskLevel': action must be one of " + ", ".join(survey_service.FIELD_ACTIONS)
+        )
         with pytest.raises(ValueError, match="Unknown card type"):
             await survey_service.expand_fields(db, "Ghost", [{"key": "riskLevel"}])
 

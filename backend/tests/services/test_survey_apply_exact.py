@@ -16,7 +16,6 @@ from app.models.event import Event
 from app.models.relation import Relation
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
-from app.models.user import User
 from app.services import (
     calculation_engine,
     card_read_scope,
@@ -33,6 +32,7 @@ from tests.conftest import (
     create_role,
     create_stakeholder_role_def,
     create_user,
+    write_behind_session,
 )
 from tests.lifecycle_lock_helpers import load_maintainer
 
@@ -720,6 +720,8 @@ async def test_stakeholder_users_are_locked_up_front_unless_the_caller_did(
 
 # ── exact arguments, defaults and sequencing ────────────────────────────────
 
+CONFIRM_LICENSE = [{"op": "confirm", "year": 2026, "license_id": str(uuid.uuid4())}]
+
 
 async def test_an_incoming_answer_leaves_other_relation_types_alone(db, calc_calls):
     app, keep, drop, add, actor = await _env(db)
@@ -853,8 +855,7 @@ async def test_a_license_proposal_is_skipped_unless_the_right_is_given(db):
     await create_card_type(db, key="Application")
     card = await create_card(db)
     survey = _survey_ns([{"key": "licenses:items", "kind": "licenses"}])
-    ops = {"ops": [{"op": "confirm", "year": 2026, "license_id": str(uuid.uuid4())}]}
-    resp = _response_ns(admin, {"licenses:items": {"new_value": ops}})
+    resp = _response_ns(admin, {"licenses:items": {"new_value": {"ops": CONFIRM_LICENSE}}})
     skipped: list[str] = []
     await sa.apply_response(
         db, survey, resp, card, admin, can_edit_costs=True, skipped_fields=skipped
@@ -907,11 +908,7 @@ async def test_a_later_unchanged_answer_keeps_the_earlier_change(db, calc_calls,
     ("ops", "allowed"),
     [
         pytest.param([], True, id="empty"),
-        pytest.param(
-            [{"op": "confirm", "year": 2026, "license_id": str(uuid.uuid4())}],
-            False,
-            id="not-allowed",
-        ),
+        pytest.param(CONFIRM_LICENSE, False, id="not-allowed"),
     ],
 )
 async def test_a_proposal_that_writes_nothing_is_not_a_change(db, ops, allowed):
@@ -930,14 +927,13 @@ async def test_a_proposal_that_writes_nothing_is_not_a_change(db, ops, allowed):
 
 
 async def test_a_proposal_without_a_message_sink_says_so(db):
-    ops = [{"op": "confirm", "year": 2026, "license_id": str(uuid.uuid4())}]
     with pytest.raises(ValueError) as error:
         await sa._apply_proposal(
             db,
             None,
             uuid.uuid4(),
             "licenses:items",
-            {"ops": ops},
+            {"ops": CONFIRM_LICENSE},
             allowed=True,
             messages=None,
             skipped_fields=None,
@@ -956,12 +952,7 @@ async def test_a_custom_role_of_the_card_type_is_known(db):
 
 async def test_a_person_deactivated_behind_the_session_is_not_added(db):
     actor, one, two, card = await _holders_env(db)
-    await db.execute(
-        update(User)
-        .where(User.id == two.id)
-        .values(is_active=False)
-        .execution_options(synchronize_session=False)
-    )
+    await write_behind_session(db, two, is_active=False)
     assert two.is_active is True  # the session still holds the stale row
     changed = await sa.apply_stakeholder_change(
         db,
@@ -1010,4 +1001,4 @@ async def test_the_pre_lock_takes_the_response_rows_in_id_order(db, monkeypatch)
 
     monkeypatch.setattr(db, "scalars", spy)
     await sa.lock_survey_stakeholder_cards(db, survey, [str(uuid.uuid4())], actor)
-    assert "ORDER BY survey_responses.id" in seen[0]
+    assert " ".join(seen[0].split()).endswith("ORDER BY survey_responses.id FOR UPDATE")

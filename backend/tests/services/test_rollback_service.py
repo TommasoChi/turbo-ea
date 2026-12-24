@@ -2145,8 +2145,6 @@ async def test_ownership_relation_rollback_reports_unsupported_and_keeps_indepen
 
 
 async def test_a_later_stage_op_is_validated_even_after_a_plain_one(db, actor):
-    from tests.conftest import create_card_type
-
     card_type = await create_card_type(db, key="Application")
     card_type.lifecycle_stages = []
     card = await create_card(db, name="Second op")

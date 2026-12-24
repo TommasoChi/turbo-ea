@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException, Response
-from sqlalchemy import event, select, update
+from sqlalchemy import event, select
 from starlette.requests import Request
 
 from app.api.v1 import auth
@@ -25,7 +25,7 @@ from app.models.role import Role
 from app.models.sso_invitation import SsoInvitation
 from app.models.user import User
 from app.services import proxy_auth_service
-from tests.conftest import create_role, create_user
+from tests.conftest import create_role, create_user, write_behind_session
 
 
 def request(scheme: str = "http", host: str = "ea.example", **headers: str) -> Request:
@@ -549,27 +549,13 @@ async def test_mapped_role_falls_back_from_an_archived_target(db, roles):
     )
 
 
-async def test_mapped_role_share_locks_and_rereads_the_target(db, roles):
+async def test_mapped_role_share_locks_and_rereads_the_target(db, roles, statements):
     cached = await db.scalar(select(Role).where(Role.key == "member"))
     # Archived behind the session's back, as by a concurrent commit.
-    await db.execute(
-        update(Role)
-        .where(Role.key == "member")
-        .values(is_archived=True)
-        .execution_options(synchronize_session=False)
-    )
-    statements: list[str] = []
-    bind = db.sync_session.get_bind()
-
-    def record(_conn, _cursor, statement, *_args):
-        statements.append(" ".join(statement.split()))
-
-    event.listen(bind, "before_cursor_execute", record)
-    try:
-        role_map = [("staff", "member")]
-        assert await auth._resolve_mapped_role(db, ("staff",), role_map, source="M") == "viewer"
-    finally:
-        event.remove(bind, "before_cursor_execute", record)
+    await write_behind_session(db, cached, is_archived=True)
+    statements.clear()
+    role_map = [("staff", "member")]
+    assert await auth._resolve_mapped_role(db, ("staff",), role_map, source="M") == "viewer"
     assert cached.is_archived is True
     # The first read of roles is the mapped target; the default role lookup follows.
     assert next(s for s in statements if "FROM roles" in s).endswith("FOR SHARE")
