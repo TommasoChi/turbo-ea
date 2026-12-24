@@ -1062,6 +1062,14 @@ class TestChecksAgainstTheStoredRows:
         assert data["dry_run"] is False
         assert [(s["index"], s["action"]) for s in data["saved"]] == [(0, "update")]
 
+    @pytest.mark.asyncio
+    async def test_a_task_re_sending_an_unlisted_package_is_accepted(self, fake_token):
+        gone = "00000000-0000-4000-8000-00000000a0aa"
+        tasks = [_TASKS[0], {**_TASKS[1], "wbs_id": gone}]
+        backend = _Backend(reads=_reads(**{f"{BASE}/tasks": tasks}))
+        await backend.run(_tasks([{"id": T2, "wbs_id": gone, "title": "Code 2"}], dry_run=False))
+        assert backend.ppm_writes() == [("patch", f"/ppm/tasks/{T2}", {"title": "Code 2"})]
+
 
 class TestExternalReference:
     """Discussion 1525: a work package's or task's link to another tool."""
