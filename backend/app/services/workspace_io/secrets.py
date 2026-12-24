@@ -42,6 +42,7 @@ from app.services.upgrade_announce import ANNOUNCED_FROM_KEY, LAST_ANNOUNCED_KEY
 GENERAL_SECRET_PATHS: tuple[tuple[str, ...], ...] = (
     ("sso", "client_secret"),
     ("ai", "apiKey"),
+    ("automations.webhook_secrets",),
 )
 EMAIL_SECRET_PATHS: tuple[tuple[str, ...], ...] = (
     ("smtp_password",),
@@ -78,6 +79,8 @@ INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
         "automations.fallback_user_id",
         "automations.max_cards_per_scan",
         "automations.notify_window_minutes",
+        "automations.webhook_allow_hosts",
+        "automations.webhook_secrets",
     }
 )
 

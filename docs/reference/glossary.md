@@ -97,6 +97,7 @@
 | **Value Gate** | An Objective card of the *Value gate* subtype: a checkpoint a value stream must pass. Value gates are drawn as pills in the top band of the Value Stream Map |
 | **Value Stream** | A Business Context card of the *Value stream* subtype: an end-to-end sequence of stages that delivers value to a customer. Stages are its child value streams, ordered by the *succeeds* relation. The Value Stream Map draws one value stream with the gates, processes and capabilities behind it |
 | **Viewpoint** | In ArchiMate, a predefined selection of element and relationship types that suits one audience or concern (for example Application Cooperation). The editor does not offer viewpoint filtering in this release |
+| **Webhook** | A call an [automation rule](../admin/automations.md#call-another-system) makes to another system: an HTTPS `POST` with the card as JSON, to a host an administrator allowed, signed if you want |
 | **Web Portal** | A public, read-only view of selected cards accessible without authentication via a unique URL |
 | **Work Breakdown Structure (WBS)** | A hierarchical decomposition of project scope into work packages, each with start/end dates and completion tracking. Used in the PML Gantt chart |
 | **Work Package** | A logical grouping of tasks within a Gantt timeline that has its own start date, end date, and completion percentage |

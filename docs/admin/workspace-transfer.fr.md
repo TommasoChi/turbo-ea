@@ -31,6 +31,7 @@ Le bundle ZIP contient un classeur Excel avec une feuille par domaine et un doss
 - **Inventaire** — chaque fiche (avec sa hiérarchie, son cycle de vie et ses attributs), les tags de fiches et les relations.
 - **Contexte de fiche** — parties prenantes, liens vers documents, commentaires, tâches et pièces jointes.
 - **Données des modules** — BPM (diagrammes de processus, éléments, versions de flux et évaluations), PML (rapports d’état, budgets prévus, postes de coûts, factures, risques, tâches, WBS et dépendances), registre des risques GRC (risques, tâches et occurrences d’atténuation et liens vers les fiches), constats de conformité GRC (et analyses associées), décisions architecturales (liens vers les diagrammes libres), Statements of Architecture Work (avec leurs images), diagrammes libres, portails web et enquêtes.
+- **Règles d'automatisation** — les [règles](automations.md) de **Admin > Automatisations**, les fiches, personnes, rôles et tags qu'elles désignent étant pointés vers leurs copies sur la destination. Chaque règle arrive **en pause**, quel qu'ait été son état à la source. Une règle déjà présente sur la destination est laissée telle quelle. Une règle qui nomme un élément absent de la destination, ou qui appelle un hôte que la destination n'autorise pas, figure dans la liste des points à corriger et ne peut pas être activée tant que vous ne l'avez pas corrigée. L'adresse complète d'un webhook voyage dans le fichier : traitez le bundle en conséquence.
 - **Rapports et vues de l’inventaire publics ou partagés** — le bundle contient leur contenu et la référence au propriétaire. Les nouvelles copies sont privées. Les copies existantes conservent leurs paramètres d’accès sur la destination.
 - **Assets** — les pièces jointes binaires, les images du texte des décisions et des SoAW, le XML des diagrammes et BPMN, ainsi que le logo/favicon voyagent sous forme de fichiers séparés dans le dossier `assets/` du bundle.
 
@@ -47,6 +48,7 @@ Chaque instance conserve les données suivantes, y compris lors de l’import d�
 - **Choix personnels** — fiches et diagrammes favoris, rapports privés et vues privées de l’inventaire.
 - **Accès aux rapports et aux vues** — visibilité, destinataires, droits de modification, choix de vue par défaut et publication OData restent sur chaque instance. OData est désactivé pour les nouvelles vues.
 - **Accès et connexions** — SSO, rôles d’annuaire, inscription autonome, MCP, fournisseur IA, paramètres de messagerie et URL publique, connexions et correspondances ServiceNow.
+- **État des automatisations** — les paramètres des automatisations, les hôtes de webhook autorisés, les secrets de signature, le journal d'activité et les fiches que chaque règle a déjà traitées.
 - **Identifiants et état opérationnel** — mots de passe, clés API, secrets des extensions, marqueurs des tâches planifiées et avis de mise à jour et d’extension.
 
 

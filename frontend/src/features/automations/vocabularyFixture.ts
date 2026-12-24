@@ -112,6 +112,7 @@ export const vocabularyFixture: AutomationVocabulary = {
       required: ["title_template"],
     },
     { kind: "stop", category: "flow", params: [], required: [] },
+    { kind: "webhook", category: "integration", params: ["url", "secret"], required: ["url"] },
     {
       kind: "send_survey",
       category: "people",
@@ -154,6 +155,7 @@ export const surveyVocabularyFixture: AutomationVocabulary = {
       required: ["recipients", "title_template"],
     },
     { kind: "stop", category: "flow", params: [], required: [] },
+    { kind: "webhook", category: "integration", params: ["url", "secret"], required: ["url"] },
   ],
   person_refs: ["user"],
   card_refs: [],

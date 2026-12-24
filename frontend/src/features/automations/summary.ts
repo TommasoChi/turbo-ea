@@ -239,6 +239,16 @@ function peopleList(l: Ctx, people: string[]): string {
   return rest.length ? l.t("sum.and", { a: fold(l, "sum.list", rest), b: last }) : last;
 }
 
+/** The host alone: the rest of an address often holds a token. */
+function webhookHost(url: unknown, l: Ctx): string {
+  try {
+    const u = new URL(String(url));
+    return u.protocol === "https:" ? u.hostname : missing(l);
+  } catch {
+    return missing(l);
+  }
+}
+
 type ActionRenderer = (a: AutomationAction, l: Ctx) => string;
 const text = (l: Ctx, v: unknown) => (v ? quote(l, v) : missing(l));
 
@@ -289,6 +299,7 @@ const ACTION_RENDERERS: Record<string, ActionRenderer> = {
   archive_card: (_a, l) => l.t("sum.act.archive_card"),
   update_risk: (_a, l) => l.t("sum.act.update_risk"),
   stop: (_a, l) => l.t("sum.act.stop"),
+  webhook: (a, l) => l.t("sum.act.webhook", { host: webhookHost(a.url, l) }),
 };
 
 const actionText = (a: AutomationAction, l: Ctx) =>

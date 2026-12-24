@@ -2258,3 +2258,19 @@ async def test_an_undelivered_request_is_logged_with_its_survey(db, world, monke
     assert [r.getMessage() for r in caplog.records] == [
         f"Survey {sent.survey_id}: requests not notified"
     ]
+
+
+async def test_existing_ids_keeps_what_is_there_archived_and_inactive_included(db):
+    await create_role(db, key="admin", label="Admin")
+    await create_card_type(db, key="Application", label="Application")
+    card = await create_card(db, card_type="Application", name="Old", status="ARCHIVED")
+    user = await create_user(db, role="admin")
+    user.is_active = False
+    await db.flush()
+    cards, users = await gateway.existing_ids(
+        db,
+        cards={str(card.id).upper(), str(uuid.uuid4()), "nonsense"},
+        users={str(user.id), str(uuid.uuid4()), "nonsense"},
+    )
+    assert cards == {str(card.id)} and users == {str(user.id)}
+    assert await gateway.existing_ids(db, cards=(), users=()) == (set(), set())

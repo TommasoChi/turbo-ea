@@ -55,6 +55,7 @@ from . import (
     survey_batch,
     survey_reminders,
     survey_subject,
+    webhook,
 )
 from .subjects import build_subject, fetch_eol, has_change_rows, metamodel, requirements
 
@@ -76,8 +77,11 @@ class RunOutcome:
     fired: bool = False
     #: The subject stopped matching and its episode ended.
     released: bool = False
-    #: Why the rule did not run: ``conditions_not_met``, ``already_fired`` or ``survey_full``.
+    #: Why the rule did not run: ``conditions_not_met``, ``already_fired``, ``survey_full`` or
+    #: ``webhook_paused``.
     skipped_reason: str | None = None
+    #: With ``webhook_paused``: the host, read once so that a pause ending meanwhile loses nothing.
+    paused_host: str | None = None
     run_id: str | None = None
     state: str = "skipped"
     batch_id: str | None = None
@@ -134,6 +138,17 @@ def _once(definition: dict) -> bool:
 
 def _action_of(definition: dict, kind: str) -> dict | None:
     return next((a for a in definition.get("actions") or [] if a.get("kind") == kind), None)
+
+
+def _paused_host(definition: dict) -> str | None:
+    """The host a run would call and that is being left alone now."""
+    for action in definition.get("actions") or []:
+        kind = action.get("kind")
+        if kind == "stop":
+            break
+        if kind == "webhook" and (host := webhook.paused(str(action.get("url")))):
+            return host
+    return None
 
 
 async def _store(fn: Callable[..., Awaitable[Any]], *args: Any, **kwargs: Any) -> Any:
@@ -366,6 +381,11 @@ async def run_rule(
         performed = {**definition, "actions": [survey]}
     if survey is not None and not survey_room:
         outcome.skipped_reason = "survey_full"
+        return outcome
+    # A scan leaves the cards it cannot call for the next run; an event has no next run.
+    if in_scan and not dry_run and (host := _paused_host(performed)):
+        outcome.paused_host = host
+        outcome.skipped_reason = "webhook_paused"
         return outcome
     fingerprint = conditions.fingerprint(group, subject)
     episode = episodes.episode_for(once=once, fingerprint=fingerprint, fire=hold)
@@ -652,6 +672,25 @@ async def _send_reminders(
         )
 
 
+async def _record_paused(
+    rule: dict, definition: dict, host: str | None, result: ScanResult
+) -> None:
+    """For a scan stopped at a paused host, its one failed delivery row, so that it leaves a
+    trace even when no card fired."""
+    if host is None:
+        return
+    delivery = survey_batch.Delivery("webhook", "failed", "webhook_host_paused", {"host": host})
+    result.note = "webhook_paused"
+    result.failed += 1
+    result.deliveries.append(delivery.as_dict())
+    await survey_batch.record(
+        rule["id"],
+        result.execution_id,
+        delivery,
+        subject_type=model.SURVEY_SUBJECT if _about_surveys(definition) else None,
+    )
+
+
 async def scan(
     rule: dict,
     *,
@@ -685,6 +724,7 @@ async def scan(
     survey = _action_of(definition, "send_survey")
     survey_cards: list[str] = []
     reminder_surveys: list[str] = []
+    paused_host: str | None = None
     subjects = (
         _survey_subjects(datetime.now(UTC).date())
         if surveys_rule
@@ -722,8 +762,9 @@ async def scan(
                 if await _store(repository.get_rule, rule["id"]) is None:
                     break  # the rule was deleted mid-scan: nothing is left to run
                 continue
-            if outcome.skipped_reason == "survey_full":
-                result.note = "survey_full"  # this card and the rest wait for the next run
+            if outcome.skipped_reason in ("survey_full", "webhook_paused"):
+                result.note = outcome.skipped_reason  # this card and the rest wait
+                paused_host = outcome.paused_host
                 break
             _tally(result, outcome, held, batches, survey_cards, reminder_surveys)
             if outcome.matched and len(result.reports) < REPORT_LIMIT:
@@ -739,12 +780,13 @@ async def scan(
             result,
             dry_run=dry_run,
         )
+        await _record_paused(rule, definition, paused_host, result)
     finally:
         await batches.close()
         await _flush_notices(collector, rule, result, dry_run=dry_run)
     result.truncated = total > cap and not surveys_rule  # surveys say so in the note
     result.batch_ids = batches.ids
-    if not dry_run and result.fired:
+    if not dry_run and (result.fired or paused_host):
         await _store(
             repository.stamp_rule_outcome, rule["id"], "failed" if result.failed else "done"
         )

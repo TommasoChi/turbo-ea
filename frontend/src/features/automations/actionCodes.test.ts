@@ -42,6 +42,7 @@ describeSourceScan("backend codes and their English sentences", () => {
       [
         ...strings(actions, /ActionError\(\s*"([a-z_]+)"/g),
         ...strings(read("gateway.py"), /Refused\(\s*"([a-z_]+)"/g),
+        ...strings(read("webhook.py"), /WebhookError\(\s*"([a-z_]+)"/g),
         ...strings(read("engine.py"), /failed_action\(\s*\w+,\s*"([a-z_]+)"/g),
       ].filter((c) => !GENERIC_FAILURES.includes(c)),
     );
@@ -56,6 +57,7 @@ describeSourceScan("backend codes and their English sentences", () => {
     expect(SUCCESS.length).toBeGreaterThan(25);
     expect(FAILURE.length).toBeGreaterThan(15);
     expect(PROBLEMS.length).toBeGreaterThan(45);
+    expect(FAILURE).toContain("webhook_redirected");
   });
 
   itSourceScan("holds the survey limits the server holds", () => {

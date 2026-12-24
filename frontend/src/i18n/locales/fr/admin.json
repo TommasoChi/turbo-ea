@@ -3844,5 +3844,10 @@
   "metamodel.archimate.ReadWrite": "{{from}} lit depuis et écrit dans {{to}}.",
   "metamodel.archimate.Access": "{{from}} accède à {{to}}. L’opération n’est pas précisée.",
   "securityLog.fields.notify_window_minutes": "Minutes de regroupement des notifications",
-  "securityLog.fields.template": "Modèle"
+  "securityLog.fields.template": "Modèle",
+  "securityLog.actionLabels.admin_automation_webhook_secret_added": "Secret de signature de webhook ajouté",
+  "securityLog.actionLabels.admin_automation_webhook_secret_replaced": "Secret de signature de webhook remplacé",
+  "securityLog.actionLabels.admin_automation_webhook_secret_deleted": "Secret de signature de webhook supprimé",
+  "securityLog.fields.webhook_allow_hosts": "Hôtes de webhook autorisés",
+  "securityLog.targetTypes.automation_webhook_secret": "Secret de signature de webhook"
 }

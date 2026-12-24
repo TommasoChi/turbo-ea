@@ -49,6 +49,8 @@ Uma regra continua a funcionar quando o seu autor perde a permissão ou sai: a p
 
 Uma regra pode indicar um cartão específico, por exemplo o pai sob o qual mover um cartão. Quando abre uma regra que indica um cartão que não tem permissão para ler, o editor mostra **Um cartão que não consegue ver** no seu lugar, sem o nome do cartão. Pode deixá-lo assim ou substituí-lo por um cartão que possa ler.
 
+Uma regra que menciona um card ou uma pessoa eliminados desde então indica-o na lista de itens a corrigir e não pode ser ativada até os substituir. Um card arquivado e uma pessoa desativada continuam a contar como existentes.
+
 A criação, a edição, a ativação ou desativação e a eliminação de uma regra ficam registadas no [registo de segurança e administração](audit-log.md). A entrada de uma alteração indica quem alterou que regra e que parte dela: o gatilho, uma condição, uma ação, a ordem das ações ou uma opção. Não lista os valores antigos nem os novos.
 
 ## Criar uma regra
@@ -117,6 +119,7 @@ As ações são executadas pela ordem apresentada; use as setas para as reordena
 | **Notificar pessoas** | Envia uma notificação às pessoas que escolher (veja [Notificar pessoas](#notificar-pessoas)) |
 | **Enviar uma pesquisa** | Pede aos titulares das funções de stakeholder que revejam campos dos cartões correspondentes (veja [Enviar uma pesquisa](#enviar-uma-pesquisa)). Apenas para uma regra executada segundo uma programação |
 | **Lembrar as pessoas** | Lembra as pessoas que não responderam a uma pesquisa (veja [Regras sobre pesquisas](#regras-sobre-pesquisas)). Apenas para uma regra sobre pesquisas |
+| **Chamar outro sistema (webhook)** | Envia o card para um endereço de outro sistema por HTTPS (veja [Chamar outro sistema](#chamar-outro-sistema)) |
 | **Parar** | Termina a regra aqui, para este cartão |
 
 Textos como o título de uma tarefa podem conter marcadores como `{{card.name}}`, que são preenchidos com os valores do cartão quando a regra atua. Um marcador para um campo de custo fica vazio, porque o texto pode ser lido por pessoas que não podem ver custos.
@@ -163,6 +166,68 @@ A pesquisa é uma pesquisa normal sem autor: acompanha as respostas, aplica-as e
 
 **Reverter** a execução no [registo de auditoria](audit-log.md) fecha a pesquisa e retira os pedidos a que ninguém ainda respondeu. As respostas já dadas mantêm-se. As notificações já enviadas não são retiradas.
 
+### Chamar outro sistema
+
+**Chamar outro sistema (webhook)** envia o card para um endereço de outro sistema, por exemplo uma ferramenta de compras ou um canal de chat, como `POST` HTTPS com um corpo JSON. Fica desativado até que um administrador indique os **hosts permitidos** em [Definições](#definicoes).
+
+![Automatizações: a página de Definições com os hosts permitidos e os segredos de assinatura](../assets/img/pt/130_admin_automatizacoes_definicoes.png)
+
+Preencha o **Endereço** e, se quiser, um **Segredo de assinatura**.
+
+**Para onde pode ir uma chamada.**
+
+- Apenas para um endereço `https://` cujo host esteja entre os hosts permitidos. A lista contém nomes de host sem porta: permitir um host permite todas as suas portas.
+- Apenas para endereços públicos. Um host que resolve para um endereço privado, de loopback ou interno é recusado, para que uma regra não consiga alcançar os sistemas junto da Turbo EA.
+- Apenas para um servidor cujo certificado é emitido por uma autoridade de certificação pública.
+- Um redirecionamento não é seguido, e o outro sistema tem 10 segundos para responder. Qualquer resposta com estado 2xx conta como entregue; apenas o código de estado é lido.
+- A chamada sai do servidor diretamente e ignora `HTTPS_PROXY`. Os webhooks, por isso, não funcionam num servidor que só alcança a Internet através de um proxy.
+
+**O que é enviado.**
+
+```json
+{
+  "rule": {"id": "…", "name": "New provider, tell another system"},
+  "trigger": "card.created",
+  "card": {
+    "id": "…", "type": "Provider", "subtype": null, "name": "Example Supplier",
+    "description": "…", "status": "ACTIVE", "approval_status": "DRAFT",
+    "lifecycle": {}, "attributes": {}, "data_quality": 40,
+    "created_at": "…", "updated_at": "…"
+  },
+  "changes": null,
+  "fire_key": "…",
+  "timestamp": "2026-01-15T09:30:00+00:00"
+}
+```
+
+- `card` também inclui a referência e o alias. Nunca inclui valores de custo ou de licença, pessoas, o pai nem qualquer outro card. Uma regra sobre pesquisas envia `survey` em vez disso, com os valores que as suas condições conseguem ler.
+- `changes` lista os campos alterados com o valor antigo e o novo quando a regra começou numa atualização, sem valores de custo e de licença; caso contrário é `null`.
+- `trigger` é o que iniciou a regra; uma execução agendada, a verificação noturna e **Executar agora** enviam `schedule`.
+- `fire_key` identifica a regra, o card e o momento em que correspondeu, para que duas chamadas possam levar a mesma. O outro sistema pode usá-la para reconhecer uma chamada que já recebeu.
+- Um corpo com mais de 200 000 bytes leva apenas o id e o nome do card, sem alterações.
+
+**Assinatura.** Com um segredo de assinatura, a chamada tem o cabeçalho `X-Signature-256`: `sha256=` seguido do HMAC-SHA256 do corpo bruto, com o segredo como chave. O outro sistema verifica-a assim:
+
+```python
+import hashlib, hmac
+
+def is_from_turbo_ea(secret: str, raw_body: bytes, header: str) -> bool:
+    digest = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest("sha256=" + digest, header)
+```
+
+Uma regra cujo segredo foi eliminado falha em vez de enviar uma chamada sem assinatura.
+
+!!! warning "Uma chamada que falha não é repetida"
+    Quando a chamada falha, o card continua a contar como tratado, a Atividade indica o motivo e as ações seguintes não são executadas: coloque o webhook **no fim**. Para o enviar novamente, use **Deixar voltar a atuar**, ou **Executar agora** com **Incluir cards em que já atuou**.
+
+**Quando o outro sistema não responde.** Após três chamadas seguidas sem resposta, o host fica sem ser chamado durante cinco minutos, seja qual for a porta. Uma alteração feita nesse intervalo conta como chamada que falhou. Uma execução sobre muitos cards (um agendamento, a verificação noturna, **Executar agora**) para em vez disso, e os cards que não alcançou aguardam a execução seguinte; depois de **Executar agora** com **Incluir cards em que já atuou**, inicie-a de novo. Um host que responde, mas devagar, não fica sem ser chamado: cada card pode demorar até 10 segundos. Entretanto, esperam as regras iniciadas por uma alteração, e também as outras regras agendadas.
+
+**Uma chamada por card.** Uma regra que reage a alterações faz uma chamada por cada card: pause-a antes de uma importação grande.
+
+!!! warning "Não coloque uma palavra-passe no endereço"
+    As pessoas que podem gerir regras veem o endereço completo, e uma [transferência de espaço de trabalho](workspace-transfer.md) leva-o no ficheiro. Quem só pode ver as regras vê apenas o host. Para provar a origem de uma chamada, use um segredo de assinatura. A Atividade mostra o host e o código de estado de uma chamada que falhou, nunca o texto da resposta.
+
 ### Outras opções
 
 - **Atuar uma vez por cartão** — a regra atua sobre um cartão uma vez e depois deixa-o em paz até o cartão deixar de corresponder às condições. Quando voltar a corresponder mais tarde, a regra volta a atuar. Esta opção vem ativada por predefinição e é o que impede uma regra de criar a mesma tarefa sempre que um cartão é editado.
@@ -179,7 +244,7 @@ Uma regra sobre pesquisas distingue-se de uma regra sobre cartões nestes pontos
 
 - Só é executada **De acordo com um agendamento**.
 - As suas condições leem a pesquisa: o tipo de cartão de destino, os dias desde o envio, os pedidos enviados, as respostas recebidas e em falta, a conclusão em percentagem e o número de pessoas inquiridas.
-- As suas ações são **Lembrar as pessoas**, **Notificar pessoas** e **Parar**. Só pode ter **Lembrar as pessoas** uma vez.
+- As suas ações são **Lembrar as pessoas**, **Notificar pessoas**, **Chamar outro sistema (webhook)** e **Parar**. Pode ter **Lembrar as pessoas** apenas uma vez.
 - **Atuar uma vez por cartão** e **Verificar novamente todas as noites** não se aplicam.
 - **Notificar pessoas** aceita apenas utilizadores indicados, e chega apenas a quem pode gerir pesquisas. Quando correspondem várias pesquisas, cada pessoa recebe um resumo.
 
@@ -206,6 +271,10 @@ Dois modelos de qualidade dos dados dizem respeito a pesquisas:
 
 - **Atualização trimestral de dados**: no primeiro dia de cada trimestre, envia uma pesquisa sobre as aplicações que não estão totalmente documentadas. Repete-se todos os trimestres enquanto estiverem nessa situação. Usá-lo exige `surveys.manage`.
 - **Lembrete semanal de pesquisa**: todas as segundas-feiras, lembra as pessoas que ainda devem uma resposta a uma pesquisa enviada há pelo menos uma semana, no máximo três vezes por pesquisa. Usá-lo exige `surveys.manage`.
+
+Um modelo chama outro sistema:
+
+- **Novo fornecedor, avisar outro sistema**: quando um fornecedor é criado, envia o seu card para outro sistema, como uma ferramenta de compras. O endereço é um marcador: defina o seu próprio, num host permitido, antes de ativar a regra.
 
 ![Automatizações: a página Modelos](../assets/img/pt/127_admin_automatizacoes_modelos.png)
 
@@ -278,6 +347,7 @@ Uma alteração feita por uma regra é uma alteração normal ao cartão:
 - **Assinar, substituir ou revogar uma decisão.** Uma regra só redige rascunhos.
 - **Fechar uma pesquisa ou aplicar as suas respostas.** Uma regra só envia pesquisas e lembretes.
 - **Retirar uma notificação.** Desfazer uma execução não retira as notificações já enviadas por causa dela.
+- **Anular uma chamada a outro sistema.** Reverter uma execução não avisa o outro sistema; o que ele fez com a chamada mantém-se.
 
 ## Definições
 
@@ -288,8 +358,11 @@ O separador **Definições** (requer `automations.manage`):
 | **Pessoa de recurso** | Quem recebe uma tarefa, uma notificação, uma função ou a responsabilidade por um risco quando a regra não aponta para ninguém. Como esta pessoa pode receber funções, alterá-la exige também `automations.grant_roles` | Nenhuma |
 | **Cartões por análise agendada** | O número máximo de cartões de um tipo que uma execução programada lê antes de parar (de 100 a 20.000) | 2.000 |
 | **Agrupar notificações durante (minutos)** | Minutos durante os quais as notificações seguintes da mesma regra para a mesma pessoa ficam retidas e são enviadas como um único resumo (de 0 a 1.440). Com 0, cada uma é enviada de imediato | 15 |
+| **Hosts permitidos** | Os hosts que um webhook pode chamar, em qualquer porta, até 50. Escreva cada nome sem esquema, porta ou caminho. Uma lista vazia mantém os webhooks desativados | Vazio |
 
-As definições pertencem a esta instância: uma [transferência de espaço de trabalho](workspace-transfer.md) não as transporta.
+Abaixo, **Segredos de assinatura** contém até 20 segredos com nome, com os quais uma regra pode assinar as suas chamadas de webhook. Um nome aceita letras minúsculas, dígitos, hífenes e sublinhados; um segredo tem entre 16 e 500 caracteres e nunca volta a ser mostrado depois de guardado. Guardar um com um nome existente substitui-o. Eliminar um faz falhar as regras que assinam com ele. Adicionar, substituir e eliminar um segredo fica registado no [registo de segurança e administração](audit-log.md), sem o valor.
+
+As definições, os hosts permitidos e os segredos de assinatura pertencem a esta instância: uma [transferência de espaço de trabalho](workspace-transfer.md) não os inclui. Inclui, sim, as regras, que chegam em pausa.
 
 ## Bom saber
 

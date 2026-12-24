@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
@@ -625,6 +625,20 @@ async def get_user(user_id: str) -> UserData | None:
         if user is None:
             return None
         return UserData(str(user.id), user.display_name, user.email, bool(user.is_active))
+
+
+async def existing_ids(
+    db: AsyncSession, *, cards: Collection[str], users: Collection[str]
+) -> tuple[set[str], set[str]]:
+    """Which of the ids name a card or a user that exists, archived and inactive ones included."""
+
+    async def present(column: Any, ids: Collection[str]) -> set[str]:
+        parsed = [u for u in map(_uuid, ids) if u is not None]
+        if not parsed:
+            return set()
+        return {str(i) for i in await db.scalars(select(column).where(column.in_(parsed)))}
+
+    return await present(Card.id, cards), await present(User.id, users)
 
 
 async def find_todo(fire_key: str) -> TodoData | None:

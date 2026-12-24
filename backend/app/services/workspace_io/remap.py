@@ -42,6 +42,7 @@ import defusedxml.ElementTree as ET  # noqa: N817
 from pydantic import ValidationError
 
 from app.services import mention_markup
+from app.services.automations.model import USER_VALUE_OPS
 from app.services.bo_relationship_constants import (
     APPLICATION_RELATION,
     APPLICATION_TYPE,
@@ -430,6 +431,54 @@ def replace_mapped_ids(value: Any, tables: tuple[dict[str, str], ...], tally: Re
                 tally.bump(REMAPPED)
             return target
     return value
+
+
+# ---------------------------------------------------------------------------
+# Automation rules
+# ---------------------------------------------------------------------------
+
+
+def _rewrite_rule_node(node: Any, ids: IdMap, tally: RewriteTally) -> Any:
+    """A copy of a rule definition with the ids in its known places translated."""
+    if isinstance(node, list):
+        return [_rewrite_rule_node(item, ids, tally) for item in node]
+    if not isinstance(node, dict):
+        return node
+    out = {key: _rewrite_rule_node(value, ids, tally) for key, value in node.items()}
+    if out.get("kind") == "card" and "card_id" in out:
+        out["card_id"] = map_id(out["card_id"], ids.cards, tally)
+    if out.get("kind") == "user" and "user_id" in out:
+        out["user_id"] = map_id(out["user_id"], ids.users, tally)
+    if "tag_ids" in out:
+        out["tag_ids"] = _map_one_or_many(out["tag_ids"], ids.tags, tally)
+    field_path, op = out.get("field"), out.get("op")
+    table = None
+    if field_path in ("parent_id", "change.parent_id"):
+        table = ids.cards
+    elif field_path in ("tags", "change.tags"):
+        table = ids.tags
+    elif isinstance(op, str) and op in USER_VALUE_OPS:
+        table = ids.users
+    if table is not None and "value" in out:
+        out["value"] = _map_one_or_many(out["value"], table, tally)
+    return out
+
+
+def _map_one_or_many(value: Any, table: dict[str, str], tally: RewriteTally) -> Any:
+    if isinstance(value, list):
+        return map_id_list(value, table, tally)
+    return map_id(value, table, tally)
+
+
+def rewrite_automation_rule_row(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTally:
+    """An id with no match is counted and left: the rule then shows the problem and cannot be
+    switched on. The deep walk covers a card or tag id in a place not named above."""
+    tally = RewriteTally()
+    if "definition" in kwargs:
+        definition = _rewrite_rule_node(kwargs["definition"], ctx.ids, tally)
+        tables = (ctx.ids.cards, ctx.ids.tags)
+        kwargs["definition"] = replace_mapped_ids(definition, tables, tally)
+    return tally
 
 
 # ---------------------------------------------------------------------------

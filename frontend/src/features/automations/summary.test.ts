@@ -410,7 +410,7 @@ describe("summarizeAction", () => {
     expect(summarize(draft({ actions: [action] }), labels())).toContain(summarizeAction(action, labels(), "en"));
   });
   it("words a kind it does not know as something done, never by its kind", () => {
-    expect(summarizeAction({ kind: "webhook" }, labels(), "en")).toBe("do something");
+    expect(summarizeAction({ kind: "inherit_lifecycle" }, labels(), "en")).toBe("do something");
   });
 });
 
@@ -446,5 +446,18 @@ describe("summarize: surveys", () => {
     expect(summarize(d, l)).toBe(
       "Every Monday at 8:00 AM UTC, for each active survey, if completion is less than «100», then remind the people who have not answered.",
     );
+  });
+});
+
+describe("summarizeAction: webhook", () => {
+  const say = (url: unknown) => summarizeAction({ kind: "webhook", url }, labels(), "en");
+
+  it("names the host only, never the port, the path or the query", () => {
+    expect(say("https://hooks.example.com:8443/a/token?key=1")).toBe("call hooks.example.com");
+    expect(say("https://hooks.example.com/…")).toBe("call hooks.example.com");
+  });
+
+  it.each(["", "not an address", "http://example.com/x", undefined])("reads %j as the missing text", (url) => {
+    expect(say(url)).toBe(`call ${(en as Table)["sum.missing"]}`);
   });
 });

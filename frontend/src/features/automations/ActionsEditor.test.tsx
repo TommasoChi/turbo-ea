@@ -19,7 +19,7 @@ import { renderWithProviders, userWith } from "@/test/render";
 import type { AutomationAction, AutomationProblem, AutomationVocabulary } from "@/types";
 import ActionsEditor from "./ActionsEditor";
 import { fixtureLabels, TAG_GROUPS } from "./formEnvFixture";
-import { vocabularyFixture } from "./vocabularyFixture";
+import { surveyVocabularyFixture, vocabularyFixture } from "./vocabularyFixture";
 
 const touchedLog = vi.fn();
 
@@ -29,12 +29,14 @@ function Harness({
   problems = [],
   disabled,
   triggerKind = "card.updated",
+  subjectType = "Application",
 }: {
   initial: AutomationAction[];
   vocabulary?: AutomationVocabulary;
   problems?: AutomationProblem[];
   disabled?: boolean;
   triggerKind?: string;
+  subjectType?: string;
 }) {
   const [actions, setActions] = useState(initial);
   return (
@@ -47,7 +49,7 @@ function Harness({
         }}
         vocabulary={vocabulary}
         labels={fixtureLabels()}
-        subjectType="Application"
+        subjectType={subjectType}
         triggerKind={triggerKind}
         tagGroups={TAG_GROUPS}
         problems={problems}
@@ -94,12 +96,12 @@ describe("ActionsEditor", () => {
     expect(screen.getByRole("button", { name: "Add action" })).toBeEnabled();
   });
 
-  it("adds an action from a menu grouped as Card, People, Governance and Flow", async () => {
+  it("adds an action from a menu grouped as Card, People, Governance, Other systems and Flow", async () => {
     const { user } = show(<Harness initial={[]} />, "automations.manage", "automations.grant_roles");
     await user.click(screen.getByRole("button", { name: "Add action" }));
     const menu = screen.getByRole("menu");
     const text = menu.textContent ?? "";
-    const order = ["Card", "People", "Governance", "Flow"].map((h) => text.indexOf(h));
+    const order = ["Card", "People", "Governance", "Other systems", "Flow"].map((h) => text.indexOf(h));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order.every((i) => i >= 0)).toBe(true);
     await user.click(within(menu).getByRole("menuitem", { name: "Raise a risk" }));
@@ -108,10 +110,22 @@ describe("ActionsEditor", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it.each([
+    ["a card type", "Application", vocabularyFixture],
+    ["Surveys", "__surveys__", surveyVocabularyFixture],
+  ])("offers a webhook to %s, under Other systems", async (_label, subjectType, vocabulary) => {
+    const { user } = show(<Harness initial={[]} subjectType={subjectType} vocabulary={vocabulary} triggerKind="schedule" />);
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByText("Other systems")).toBeInTheDocument();
+    await user.click(within(menu).getByRole("menuitem", { name: "Call another system (webhook)" }));
+    expect(kinds()).toEqual(["webhook"]);
+  });
+
   it("offers every released kind to someone who may grant roles", async () => {
     const { user } = show(<Harness initial={[]} />, "automations.manage", "automations.grant_roles");
     await user.click(screen.getByRole("button", { name: "Add action" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(18);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(19);
     expect(screen.getByRole("menuitem", { name: "Assign a person" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Remove a person" })).toBeInTheDocument();
   });
@@ -119,7 +133,7 @@ describe("ActionsEditor", () => {
   it("leaves the two stakeholder actions out of the menu without the permission to grant roles", async () => {
     const { user } = show(<Harness initial={[]} />);
     await user.click(screen.getByRole("button", { name: "Add action" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(16);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(17);
     expect(screen.queryByRole("menuitem", { name: "Assign a person" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Remove a person" })).toBeNull();
   });
@@ -137,7 +151,7 @@ describe("ActionsEditor", () => {
     const { user } = show(<Harness initial={[{ kind: "set_parent", target: { kind: "card", card_id: "" } }]} />);
     expect(within(card(1, "Set the parent")).getByRole("combobox", { name: "Which card" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add action" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(15);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(16);
     expect(screen.queryByRole("menuitem", { name: "Set the parent" })).toBeNull();
   });
 
@@ -226,7 +240,7 @@ describe("ActionsEditor", () => {
   });
 
   it("shows an action of a kind this version does not offer read-only", () => {
-    show(<Harness initial={[{ kind: "webhook", url: "https://example.com" }]} />);
+    show(<Harness initial={[{ kind: "inherit_lifecycle" }]} />);
     const locked = within(card(1, "Other action"));
     expect(locked.getByText(/not available in this version/)).toBeInTheDocument();
     expect(locked.queryByRole("textbox")).toBeNull();

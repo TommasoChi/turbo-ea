@@ -34,12 +34,13 @@ stakeholder roles) is handed in as a plain :class:`Metamodel` snapshot.
 
 from __future__ import annotations
 
+import math
 import uuid
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import cron, templating
+from . import cron, templating, webhook_url
 
 MAX_GROUP_DEPTH = 2
 MAX_MEMBERS = 50
@@ -241,14 +242,15 @@ ACTION_KINDS: dict[str, tuple[str, ...]] = {
     "create_decision": ("title_template",),
     "send_survey": ("name_template", "roles", "fields"),
     "remind_survey": ("title_template",),
+    "webhook": ("url",),
     "stop": (),
 }
 
 #: Actions known to the model but not offered yet.
-UNRELEASED_ACTIONS = ("webhook", "inherit_lifecycle")
+UNRELEASED_ACTIONS = ("inherit_lifecycle",)
 
 #: All that a rule about surveys may do.
-SURVEY_ACTIONS = ("remind_survey", "notify", "stop")
+SURVEY_ACTIONS = ("remind_survey", "notify", "webhook", "stop")
 
 RELEASED_ACTIONS = frozenset(ACTION_KINDS)
 
@@ -271,6 +273,7 @@ _OPTIONAL_PARAMS: dict[str, tuple[str, ...]] = {
     "create_decision": ("context_template",),
     "send_survey": ("message_template", "description_template"),
     "remind_survey": ("message_template", "after_days", "max_reminders"),
+    "webhook": ("secret",),
 }
 
 _ACTION_CATEGORIES = {
@@ -284,6 +287,7 @@ _ACTION_CATEGORIES = {
     "update_risk": "governance",
     "create_decision": "governance",
     "stop": "flow",
+    "webhook": "integration",
 }
 
 MAX_RECIPIENTS = 20
@@ -375,6 +379,7 @@ PROBLEM_CODES = frozenset(
         "card_ref_card_required",
         "card_ref_relation_required",
         "card_ref_unknown",
+        "person_ref_unknown",
         "risk_category_invalid",
         "risk_probability_invalid",
         "risk_impact_invalid",
@@ -389,8 +394,19 @@ PROBLEM_CODES = frozenset(
         "action_not_for_subject",
         "number_out_of_range",
         "survey_permission_required",
+        "webhook_host_invalid",
+        "webhook_too_many_hosts",
+        "webhook_secret_invalid",
+        "webhook_too_many_secrets",
+        "webhook_url_invalid",
+        "webhook_host_not_allowed",
+        "webhook_secret_unknown",
     }
 )
+
+#: Setup problems that do not make a template unusable: the rule it makes is paused and the editor
+#: lists what to fix.
+TEMPLATE_SETUP_CODES = frozenset({"webhook_host_not_allowed"})
 
 
 @dataclass(frozen=True)
@@ -413,6 +429,11 @@ def _p(code: str, path: str, **params: Any) -> Problem:
 def unknown_card_ref(path: str) -> Problem:
     """A hidden-card token that stands for no card the saved rule names."""
     return _p("card_ref_unknown", path)
+
+
+def unknown_person_ref(path: str) -> Problem:
+    """A person named by their id who does not exist."""
+    return _p("person_ref_unknown", path)
 
 
 def unknown_text_slot(slot: str) -> Problem:
@@ -438,6 +459,24 @@ def fallback_user_problem() -> Problem:
 def fallback_grant_problem() -> Problem:
     """Naming or clearing the fallback person needs ``automations.grant_roles``."""
     return _p("fallback_grant_required", "fallback_user_id")
+
+
+def webhook_host_problem(index: int) -> Problem:
+    """An allowed host that is no plain host name."""
+    return _p("webhook_host_invalid", f"webhook_allow_hosts[{index}]")
+
+
+def webhook_too_many_hosts_problem(most: int) -> Problem:
+    return _p("webhook_too_many_hosts", "webhook_allow_hosts", max=most)
+
+
+def webhook_secret_problem(path: str, shortest: int, longest: int) -> Problem:
+    """A signing secret whose ``name`` or ``value`` is refused; the limits are the value's."""
+    return _p("webhook_secret_invalid", path, min=shortest, max=longest)
+
+
+def webhook_too_many_secrets_problem(most: int) -> Problem:
+    return _p("webhook_too_many_secrets", "name", max=most)
 
 
 @dataclass(frozen=True)
@@ -907,7 +946,50 @@ def _check_survey(a: dict, subject_type: str, mm: Metamodel, where: str) -> list
     return problems + _unknown_placeholders(a, texts, SURVEY_TEXT_PLACEHOLDERS, where)
 
 
+def _extra_webhook_keys(a: dict) -> bool:
+    """Only ``url`` is masked for a reader, so any other key would be shown to them in full."""
+    return a.get("kind") == "webhook" and not a.keys() <= {"kind", "url", "secret"}
+
+
+def _check_webhook(a: dict, subject_type: str, mm: Metamodel, where: str) -> list[Problem]:
+    problems: list[Problem] = []
+    if _extra_webhook_keys(a):
+        problems.append(_p("action_not_object", where))
+    url = a["url"]
+    if not isinstance(url, str) or webhook_url.host_of(url) is None:
+        problems.append(_p("webhook_url_invalid", f"{where}.url"))
+    if _not_text(a.get("secret")):
+        problems.append(_p("action_value_invalid", f"{where}.secret", field="secret"))
+    return problems
+
+
+def webhook_actions(rule: dict) -> list[tuple[int, dict]]:
+    """``(index, action)`` of each webhook action; the rule may be malformed."""
+    actions = rule.get("actions")
+    return [
+        (i, a)
+        for i, a in enumerate(actions if isinstance(actions, list) else [])
+        if isinstance(a, dict) and a.get("kind") == "webhook"
+    ]
+
+
+def webhook_setup_problems(
+    rule: dict, hosts: Collection[str], secret_names: Collection[str]
+) -> list[Problem]:
+    """What the instance lacks for the rule's webhooks: a listed host, a stored secret."""
+    problems: list[Problem] = []
+    for i, action in webhook_actions(rule):
+        url, secret = action.get("url"), action.get("secret")
+        host = webhook_url.host_of(url) if isinstance(url, str) else None
+        if host is not None and host not in hosts:
+            problems.append(_p("webhook_host_not_allowed", f"actions[{i}].url", host=host))
+        if isinstance(secret, str) and secret not in secret_names:
+            problems.append(_p("webhook_secret_unknown", f"actions[{i}].secret", name=secret))
+    return problems
+
+
 _ACTION_CHECKS = {
+    "webhook": _check_webhook,
     "send_survey": _check_survey,
     "remind_survey": _check_reminder,
     "set_field": _check_field,
@@ -1245,9 +1327,27 @@ def _trigger_shape(trigger: Any) -> list[Problem]:
     return problems
 
 
+def _not_finite(value: Any) -> bool:
+    """Is there a NaN or an infinity anywhere inside? PostgreSQL JSONB stores neither."""
+    pending = [value]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, float) and not math.isfinite(node):
+            return True
+        if isinstance(node, dict):
+            pending += node.values()
+        elif isinstance(node, list):
+            pending += node
+    return False
+
+
 def _action_shape(i: int, action: dict) -> list[Problem]:
     problems = _deep_problems(action, f"actions[{i}]")
-    if _too_many_keys(action, MAX_ACTION_KEYS):
+    if (
+        _too_many_keys(action, MAX_ACTION_KEYS)
+        or _extra_webhook_keys(action)
+        or _not_finite(action)
+    ):
         problems.append(_p("action_not_object", f"actions[{i}]"))
     if _not_text(action.get("kind")):
         problems.append(_p("action_unknown", f"actions[{i}].kind"))
@@ -1259,12 +1359,20 @@ def _action_shape(i: int, action: dict) -> list[Problem]:
 def structure_problems(rule: Any) -> list[Problem]:
     """The problems of shape and size that make a definition unsafe to store or to walk (a member
     that is no object, a group that is too deep, too many actions, an over-long template, a value
-    nested too deep, a code that is no text). They need no metamodel, and a rule is refused for
+    nested too deep, a code that is no text, a number that is not finite, an unknown key on a
+    webhook). They need no metamodel, and a rule is refused for
     them whether it is on or off."""
     if not isinstance(rule, dict):
         return []
     problems = _trigger_shape(rule.get("trigger"))
     problems += _deep_problems(rule.get("options"), "options")
+    for part, code in (
+        ("trigger", "trigger_invalid"),
+        ("conditions", "condition_not_object"),
+        ("options", "options_not_object"),
+    ):
+        if _not_finite(rule.get(part)):
+            problems.append(_p(code, part))
     if isinstance(rule.get("conditions"), dict):
         problems += _group_shape(rule["conditions"], 1, "conditions")
     actions = rule.get("actions")
@@ -1286,6 +1394,51 @@ def identity_problems(rule: Any) -> list[Problem]:
     if rule.get("subject_type") == "":
         problems.append(_p("card_type_unknown", "subject_type", subject_type=""))
     return problems
+
+
+def _condition_users(group: Any, where: str) -> list[tuple[str, str]]:
+    members = group.get("members") if isinstance(group, dict) else None
+    found: list[tuple[Any, str]] = []
+    for i, member in enumerate(members if isinstance(members, list) else []):
+        here = f"{where}.members[{i}]"
+        if not isinstance(member, dict):
+            continue
+        if "members" in member:
+            found += _condition_users(member, here)
+            continue
+        op, value = member.get("op"), member.get("value")
+        if not isinstance(op, str) or op not in USER_VALUE_OPS:
+            continue
+        if isinstance(value, list):
+            found += [(v, f"{here}.value[{j}]") for j, v in enumerate(value)]
+        else:
+            found.append((value, f"{here}.value"))
+    return [(v, path) for v, path in found if isinstance(v, str) and v]
+
+
+def user_refs(rule: dict) -> list[tuple[str, str]]:
+    """``(user id, path)`` of every person the rule names by id: condition values, then actions."""
+    found = _condition_users(rule.get("conditions"), "conditions")
+    actions = rule.get("actions")
+    for i, action in enumerate(actions if isinstance(actions, list) else []):
+        if not isinstance(action, dict):
+            continue
+        for key, value in action.items():
+            here = f"actions[{i}].{key}"
+            refs = (
+                [(ref, f"{here}[{j}]") for j, ref in enumerate(value)]
+                if isinstance(value, list)
+                else [(value, here)]
+            )
+            found += [
+                (ref["user_id"], path)
+                for ref, path in refs
+                if isinstance(ref, dict)
+                and ref.get("kind") == "user"
+                and isinstance(ref.get("user_id"), str)
+                and ref["user_id"]
+            ]
+    return found
 
 
 def role_permission_problems(rule: Any) -> list[Problem]:

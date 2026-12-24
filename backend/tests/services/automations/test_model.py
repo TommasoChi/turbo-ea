@@ -497,18 +497,13 @@ class TestValidate:
         assert [o["key"] for o in source["options"]] == ["api", "manual", "custom"]
 
     def test_unreleased_action_is_refused(self):
-        hook = {"kind": "webhook"}
+        hook = {"kind": "inherit_lifecycle"}
         (problem,) = model.validate_rule(rule(actions=[hook]), MM, **AV)
         assert (problem.code, problem.path, problem.params) == (
             "not_available",
             "actions[0].kind",
-            {"kind": "webhook"},
+            {"kind": "inherit_lifecycle"},
         )
-        # refused before any deeper check of that action
-        assert one_action({"kind": "inherit_lifecycle"}) == [("not_available", "actions[0].kind")]
-        assert one_action({"kind": "webhook", "url": "http://x"}) == [
-            ("not_available", "actions[0].kind")
-        ]
 
     def test_an_action_outside_the_offered_set_is_refused(self):
         roles = {"kind": "assign_stakeholder", "role": "owner", "assignee": {"kind": "actor"}}
@@ -519,7 +514,8 @@ class TestValidate:
         ]
         # outside the release altogether stays not_available, whatever the caller offers
         assert one_action(
-            {"kind": "webhook"}, available_actions=model.RELEASED_ACTIONS | {"webhook"}
+            {"kind": "inherit_lifecycle"},
+            available_actions=model.RELEASED_ACTIONS | {"inherit_lifecycle"},
         ) == [("not_available", "actions[0].kind")]
 
     def test_maintain_trigger_is_refused_in_this_release(self):
@@ -577,6 +573,7 @@ class TestValidate:
             "update_risk",
             "create_decision",
             "remind_survey",
+            "webhook",
             "stop",
         }
         assert set(model.ACTION_KINDS) == model.RELEASED_ACTIONS
@@ -1645,7 +1642,12 @@ class TestRuleAboutSurveys:
         assert {(f["group"], f["source"]) for f in words["fields"]} == {("survey", "survey")}
         types = next(f for f in words["fields"] if f["path"] == "target_type")
         assert [o["key"] for o in types["options"]] == ["Application", "BusinessCapability"]
-        assert [a["kind"] for a in words["actions"]] == ["notify", "remind_survey", "stop"]
+        assert [a["kind"] for a in words["actions"]] == [
+            "notify",
+            "remind_survey",
+            "webhook",
+            "stop",
+        ]
         assert (words["person_refs"], words["card_refs"]) == (["user"], [])
 
     def test_the_log_knows_the_survey_fields(self):
@@ -1711,3 +1713,189 @@ def test_a_survey_field_of_a_card_type_that_is_gone_is_an_unknown_field():
             {"field": "anything", "subject_type": "Gone"},
         )
     ]
+
+
+class TestWebhook:
+    URL = "https://hooks.example.com/x"
+
+    def hook(self, **changes):
+        return {"kind": "webhook", "url": self.URL, **changes}
+
+    def test_valid_with_and_without_a_secret(self):
+        assert one_action(self.hook()) == []
+        assert one_action(self.hook(secret="ci")) == []
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://hooks.example.com/",
+            "https://user:pw@hooks.example.com/",
+            "https://hooks.example.com:0/",
+            "https://hooks.example.com:70000/",
+            "https://hooks.example.com:abc/",
+            "https://127.0.0.1/",
+            "https://hooks.example.com/{{card.name}}",
+            "https://hooks.example.com/a b",
+            "https://hooks.example.com/" + "a" * 2001,
+            "nonsense",
+            5,
+        ],
+    )
+    def test_a_bad_address(self, url):
+        assert ("webhook_url_invalid", "actions[0].url") in one_action(self.hook(url=url))
+
+    def test_the_address_is_required(self):
+        assert one_action({"kind": "webhook"}) == [("action_param_required", "actions[0].url")]
+
+    def test_a_secret_that_is_no_text(self):
+        assert one_action(self.hook(secret=5)) == [("action_value_invalid", "actions[0].secret")]
+
+    def test_setup_problems(self):
+        saved = rule(actions=[{"kind": "stop"}, self.hook(secret="gone")])
+        found = model.webhook_setup_problems(saved, [], [])
+        assert [p.as_dict() for p in found] == [
+            {
+                "code": "webhook_host_not_allowed",
+                "path": "actions[1].url",
+                "params": {"host": "hooks.example.com"},
+            },
+            {
+                "code": "webhook_secret_unknown",
+                "path": "actions[1].secret",
+                "params": {"name": "gone"},
+            },
+        ]
+        assert model.webhook_setup_problems(saved, ["other.test"], ["gone"])[0].code == (
+            "webhook_host_not_allowed"
+        )
+        assert model.webhook_setup_problems(saved, ["hooks.example.com"], ["gone"]) == []
+
+    def test_setup_problems_leave_a_bad_address_to_the_validator(self):
+        saved = rule(actions=[self.hook(url="nonsense"), "x"])
+        assert model.webhook_setup_problems(saved, [], []) == []
+        assert model.webhook_setup_problems({"actions": 3}, [], []) == []
+
+    def test_offered_for_surveys_and_in_the_vocabulary(self):
+        assert model.SURVEY_ACTIONS == ("remind_survey", "notify", "webhook", "stop")
+        for subject in ("Application", model.SURVEY_SUBJECT):
+            vocab = model.vocabulary(MM, subject, can_grant_roles=False)
+            (hook,) = [a for a in vocab["actions"] if a["kind"] == "webhook"]
+            assert hook == {
+                "kind": "webhook",
+                "category": "integration",
+                "params": ["url", "secret"],
+                "required": ["url"],
+            }
+        survey = rule(
+            subject_type=model.SURVEY_SUBJECT,
+            trigger={"kind": "schedule", "cron": "0 3 * * *"},
+            conditions={"mode": "all", "members": []},
+            actions=[self.hook()],
+        )
+        assert check(survey) == []
+
+    def test_templates_ignore_only_the_host_list(self):
+        assert model.TEMPLATE_SETUP_CODES == {"webhook_host_not_allowed"}
+        assert {"webhook_url_invalid", "webhook_host_not_allowed", "webhook_secret_unknown"} <= (
+            model.PROBLEM_CODES
+        )
+
+
+def test_user_refs_finds_every_person_a_rule_names_by_id():
+    def who(n):
+        return {"kind": "user", "user_id": n}
+
+    definition = {
+        "conditions": {
+            "mode": "all",
+            "members": [
+                {"field": "stakeholders.owner", "op": "has_user", "value": "u1"},
+                {"field": "name", "op": "is", "value": "not-a-person"},
+                {
+                    "mode": "any",
+                    "members": [
+                        {"field": "stakeholders.owner", "op": "not_has_user", "value": "u2"},
+                        {"field": "stakeholders.owner", "op": "has_user", "value": ["u3", "u4"]},
+                    ],
+                },
+            ],
+        },
+        "actions": [
+            {"kind": "create_todo", "assignee": who("u5")},
+            {"kind": "create_risk", "owner": who("u6"), "target": {"kind": "subject"}},
+            {"kind": "notify", "recipients": [{"kind": "actor"}, who("u7")]},
+        ],
+    }
+    assert model.user_refs(definition) == [
+        ("u1", "conditions.members[0].value"),
+        ("u2", "conditions.members[2].members[0].value"),
+        ("u3", "conditions.members[2].members[1].value[0]"),
+        ("u4", "conditions.members[2].members[1].value[1]"),
+        ("u5", "actions[0].assignee"),
+        ("u6", "actions[1].owner"),
+        ("u7", "actions[2].recipients[1]"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        {},
+        {"conditions": "x", "actions": "y"},
+        {"conditions": {"members": ["x", {"op": ["has_user"], "value": "u1"}]}},
+        {"conditions": {"members": [{"op": "has_user", "value": 5}]}},
+        {
+            "actions": [
+                "x",
+                {"assignee": {"kind": "user"}},
+                {"owner": {"kind": "user", "user_id": 5}},
+            ]
+        },
+    ],
+    ids=["empty", "not-containers", "odd-members", "odd-value", "odd-actions"],
+)
+def test_user_refs_passes_over_a_malformed_rule(definition):
+    assert model.user_refs(definition) == []
+
+
+def _hook() -> dict:
+    return {"kind": "webhook", "url": "https://hooks.example.com/t"}
+
+
+@pytest.mark.parametrize("key", ["headers", "Url", "method"])
+def test_a_webhook_action_takes_no_other_key(key):
+    action = {**_hook(), "secret": "ci", key: "Bearer T"}
+    expected = [("action_not_object", "actions[0]")]
+    assert _codes(model.structure_problems({"actions": [action]})) == expected
+    # Switching on judges the stored rule with the validator alone.
+    assert one_action(action) == expected
+
+
+def test_the_webhook_keys_are_refused_on_a_webhook_only():
+    assert model.structure_problems({"actions": [{"kind": "stop", "headers": "x"}]}) == []
+    assert model.structure_problems({"actions": [{**_hook(), "secret": "ci"}]}) == []
+
+
+@pytest.mark.parametrize("number", [float("nan"), float("inf"), float("-inf")], ids=str)
+@pytest.mark.parametrize(
+    ("part", "value", "code", "path"),
+    [
+        ("trigger", lambda n: {"kind": "schedule", "x": n}, "trigger_invalid", "trigger"),
+        ("conditions", lambda n: {"members": [], "x": [n]}, "condition_not_object", "conditions"),
+        (
+            "actions",
+            lambda n: [{"kind": "stop", "x": {"y": n}}],
+            "action_not_object",
+            "actions[0]",
+        ),
+        ("options", lambda n: {"x": n}, "options_not_object", "options"),
+    ],
+    ids=["trigger", "conditions", "actions", "options"],
+)
+def test_a_number_that_is_not_finite_is_a_structure_problem(number, part, value, code, path):
+    assert (code, path) in _codes(model.structure_problems({part: value(number)}))
+
+
+def test_a_finite_number_is_no_structure_problem():
+    action = {"kind": "set_field", "field": "x", "value": 1.5e308}
+    assert model.structure_problems({"actions": [action], "options": {"x": 10**400}}) == []

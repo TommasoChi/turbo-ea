@@ -97,6 +97,7 @@
 | **Puerta de valor** | Una ficha de Objetivo del subtipo *Hito de valor*: un punto de control que un flujo de valor debe superar. Las puertas de valor se dibujan como píldoras en la banda superior del mapa del flujo de valor |
 | **Flujo de valor** | Una ficha de Contexto de negocio del subtipo *Cadena de valor*: una secuencia de etapas de extremo a extremo que aporta valor a un cliente. Las etapas son sus flujos de valor hijos, ordenados por la relación *sucede a*. El mapa del flujo de valor dibuja un flujo con las puertas, procesos y capacidades que hay detrás |
 | **Punto de vista (Viewpoint)** | En ArchiMate, una selección predefinida de tipos de elemento y de relación adecuada para una audiencia o una inquietud (por ejemplo Application Cooperation). El editor no ofrece filtrado por punto de vista en esta versión |
+| **Webhook** | Una llamada que una [regla de automatización](../admin/automations.md#llamar-a-otro-sistema) hace a otro sistema: un `POST` HTTPS con la ficha en JSON, a un host que un administrador ha permitido, firmado si se desea |
 | **Portal Web** | Una vista pública de solo lectura de fichas seleccionadas accesible sin autenticación a través de una URL única |
 | **Estructura de Desglose del Trabajo (WBS)** | Una descomposición jerárquica del alcance del proyecto en paquetes de trabajo |
 | **Paquete de trabajo** | Una agrupación lógica de tareas dentro de un cronograma Gantt que tiene sus propias fechas de inicio/fin y porcentaje de finalización |

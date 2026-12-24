@@ -21,6 +21,8 @@ export function problemText(t: TFunction<"automations">, p: AutomationProblem, f
     min: p.params?.min as number | undefined,
     max: p.params?.max as number | undefined,
     placeholder: p.params?.placeholder as string | undefined,
+    host: p.params?.host as string | undefined,
+    name: p.params?.name as string | undefined,
     field: fieldWord(fieldNames, p.params?.field, t("sum.unknownField")),
     defaultValue: t("problems.unknown"),
   });

@@ -78,10 +78,10 @@ ID_FREE_COLUMNS: dict[tuple[str, str], str] = {
     ("DocumentImages", "data"): BINARY,
     ("Adrs", "attributes"): (
         "an extension's own ext.<key>.* bag, or core's `automation` key (the id of a rule on "
-        "the instance that ran it, inert elsewhere until rules transfer, and a fire key "
-        "meaningful only there)"
+        "the instance that ran it, and a fire key meaningful only there)"
     ),
     ("AdrFileContents", "data"): BINARY,
+    ("AutomationRules", "description"): PROSE,
     ("Soaws", "document_info"): PROSE,
     ("Soaws", "version_history"): PROSE,
     ("SavedReports", "description"): PROSE,
@@ -185,6 +185,7 @@ def test_the_sections_that_hold_ids_are_the_known_ones():
         "WebPortals": ("filters",),
         "Surveys": ("target_filters",),
         "SurveyResponses": ("responses",),
+        "AutomationRules": ("definition",),
     }
 
 

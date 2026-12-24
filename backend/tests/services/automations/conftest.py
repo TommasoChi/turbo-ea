@@ -40,9 +40,11 @@ def rules_env(monkeypatch, db):
         engine,
         gateway,
         notices,
+        rule_service,
         subjects,
         survey_batch,
         survey_reminders,
+        webhook_secrets,
     )
     from app.services.automations import settings as automation_settings
 
@@ -50,7 +52,16 @@ def rules_env(monkeypatch, db):
     async def fake_session():
         yield db
 
-    modules = (gateway, engine, notices, automation_settings, survey_batch, survey_reminders)
+    modules = (
+        gateway,
+        engine,
+        notices,
+        automation_settings,
+        survey_batch,
+        survey_reminders,
+        webhook_secrets,
+        rule_service,
+    )
     for module in modules:
         monkeypatch.setattr(module, "async_session", fake_session)
 

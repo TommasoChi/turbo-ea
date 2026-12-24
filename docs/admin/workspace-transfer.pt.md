@@ -32,6 +32,7 @@ O pacote ZIP contém um livro Excel com uma folha por domínio e uma pasta `asse
 - **Inventário** — cada card (com sua hierarquia, ciclo de vida e atributos), tags de card e relações.
 - **Contexto do card** — partes interessadas, links de documentos, comentários, tarefas e anexos de arquivo.
 - **Dados dos módulos** — BPM (diagramas de processo, elementos, versões de fluxo e avaliações), PML (relatórios de estado, orçamentos previstos, itens de custo, faturas, riscos, tarefas, WBS e dependências), registo de riscos GRC (riscos, tarefas e ocorrências de mitigação e ligações a cards), constatações de conformidade GRC (e análises associadas), decisões de arquitetura (com ligações a diagramas livres), Statements of Architecture Work (com imagens), diagramas livres, portais web e inquéritos.
+- **Regras de automação** — as [regras](automations.md) de **Admin > Automatizações**, com os cards, pessoas, funções e etiquetas que mencionam apontados para as suas cópias no destino. Cada regra chega **em pausa**, seja qual for o seu estado na origem. Uma regra que já existe no destino fica como está. Uma regra que menciona algo que o destino não tem, ou que chama um host que o destino não permite, aparece na lista de itens a corrigir e não pode ser ativada enquanto não for corrigida. O endereço completo de um webhook viaja no ficheiro: trate o pacote em conformidade.
 - **Relatórios e vistas do inventário públicos ou partilhados** — o pacote contém o conteúdo e a referência ao proprietário. As novas cópias são privadas. As cópias existentes mantêm as definições de acesso do destino.
 - **Assets** — anexos de arquivo binários, imagens no texto de decisões e SoAW, XML de diagramas e BPMN, e o logo/favicon viajam como arquivos separados dentro da pasta `assets/` do pacote.
 
@@ -48,6 +49,7 @@ Cada instância conserva os seguintes dados, mesmo ao importar ficheiros antigos
 - **Preferências pessoais** — cartões e diagramas favoritos, relatórios privados e vistas privadas do inventário.
 - **Acesso a relatórios e vistas** — visibilidade, destinatários, permissões de edição, escolhas de vista predefinida e publicação OData permanecem em cada instância. As novas vistas têm OData desativado.
 - **Acesso e ligações** — SSO, funções de diretório, registo autónomo, MCP, fornecedor de IA, email e URL público, ligações e mapeamentos ServiceNow.
+- **Estado das automatizações** — as definições de Automatizações, os hosts de webhook permitidos, os segredos de assinatura, o registo de atividade e os cards que cada regra já tratou.
 - **Credenciais e estado operacional** — palavras-passe, chaves API, segredos de extensões, indicadores de tarefas agendadas e avisos de atualizações e extensões.
 
 

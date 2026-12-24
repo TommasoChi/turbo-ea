@@ -7,6 +7,7 @@ import type {
   AutomationRuleDraft,
   AutomationSettings,
   AutomationVocabulary,
+  AutomationWebhookSecrets,
 } from "@/types";
 
 const BASE = "/automations";
@@ -61,4 +62,8 @@ export const batchPath = (id: string) => `/mutation-batches/${id}`;
 
 export const getVocabulary = (type: string) => api.get<AutomationVocabulary>(vocabularyPath(type));
 export const settingsPath = `${BASE}/settings`;
+export const webhookSecretsPath = `${BASE}/webhook-secrets`;
 export const saveSettings = (s: AutomationSettings) => api.put<AutomationSettings>(settingsPath, s);
+export const putWebhookSecret = (name: string, value: string) =>
+  api.put<AutomationWebhookSecrets>(`${webhookSecretsPath}/${encodeURIComponent(name)}`, { value });
+export const deleteWebhookSecret = (name: string) => api.delete<void>(`${webhookSecretsPath}/${encodeURIComponent(name)}`);

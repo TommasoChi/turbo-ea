@@ -9,7 +9,7 @@ import type { SummaryLabels } from "./summary";
 type T = TFunction<["automations", "common"]>;
 
 /** Trigger kinds a run holds that the rule editor has no word for: a person's own request and the nightly pass. */
-const OWN_WORDS = ["reconcile", "run_now", "test_run", "summary", "survey", "survey_reminder"];
+const OWN_WORDS = ["reconcile", "run_now", "test_run", "summary", "survey", "survey_reminder", "webhook"];
 
 /** A rule's trigger kind in words; a kind nobody knows reads as a neutral phrase. */
 export const triggerName = (t: TFunction<"automations">, kind: string): string =>
