@@ -195,8 +195,8 @@ async def apply_migration(
                 if staged.action == "update":
                     incoming = (
                         relation_attributes_for_write(
-                            payload.get("tea_type"),
-                            import_relation_attributes(payload.get("tea_type"), incoming),
+                            payload.get("tea_type") or "",
+                            import_relation_attributes(payload.get("tea_type") or "", incoming),
                         )
                         or {}
                     )
@@ -231,7 +231,11 @@ async def apply_migration(
                         source_id, target_id = await orient_endpoints(
                             db, type_key, source_id, target_id
                         )
-                    existing_relation = await find_relation(db, type_key, source_id, target_id)
+                    existing_relation = (
+                        await find_relation(db, type_key, source_id, target_id)
+                        if type_key
+                        else None
+                    )
                     incoming = payload.get("attributes") or {}
                     if existing_relation is None or any(
                         (existing_relation.attributes or {}).get(key) != value

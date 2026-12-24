@@ -516,3 +516,13 @@ async def test_a_pending_person_must_be_the_one_the_subscription_names(db, chart
         data={"entity_id": "org", "user_email": "ghost@example.com"},
     )
     await assert_preflight(db, env, denied=False)
+
+
+@pytest.mark.parametrize("tea_type", [False, 0, []])
+async def test_a_relation_with_a_falsy_non_string_type_is_refused_not_queried(
+    db, chart_import, tea_type
+):
+    env = chart_import
+    data = {"tea_type": tea_type, "from_entity_id": "org", "to_entity_id": "app"}
+    await stage(db, env, "relation", "edge", data=data)
+    await assert_preflight(db, env, denied=True)
