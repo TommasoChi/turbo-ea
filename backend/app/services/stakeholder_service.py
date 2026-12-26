@@ -127,7 +127,7 @@ async def require_required_holders(
         (
             await db.execute(
                 select(Stakeholder.role, Stakeholder.user_id)
-                .join(User, User.id == Stakeholder.user_id)
+                .join(User)
                 .where(
                     Stakeholder.card_id == card_id,
                     Stakeholder.role.in_(required),
@@ -424,7 +424,6 @@ async def ensure_role_definitions(
                 ),
                 sort_order=idx,
                 counts_for_quality=key not in _NON_COUNTING_ROLES,
-                translations={},
             )
         )
         existing.add(key)

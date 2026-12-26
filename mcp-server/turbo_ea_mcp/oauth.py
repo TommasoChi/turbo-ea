@@ -876,7 +876,7 @@ def _verify_pkce(code_verifier: str, code_challenge: str) -> bool:
     raising."""
     if not _VERIFIER_ALPHABET.fullmatch(code_verifier):
         return False
-    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+    digest = hashlib.sha256(code_verifier.encode()).digest()
     encoded = base64.urlsafe_b64encode(digest)
     # A SHA-256 digest's last base64url character is never an X (its low two
     # bits are always zero), so a strip set that gained an X strips the same.

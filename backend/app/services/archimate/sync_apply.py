@@ -205,7 +205,7 @@ def _write_link(root, item, relation_id, type_key):
     for ref, name in SYNC_DEFINITIONS.items():
         if values[ref] is not None:
             ensure_definition(root, ref, name)
-    replace_properties(root, item, values)
+    replace_properties(item, values)
 
 
 def _apply_meaning(snapshot, native, meaning):

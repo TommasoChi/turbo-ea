@@ -178,18 +178,16 @@ async def apply_migration(
                             CardTag.tag_id == tag_id,
                         )
                     )
-                pending_tag = False
-                if tag_id is None:
-                    pending_tag = bool(
-                        await db.scalar(
-                            select(StagedRecord.id).where(
-                                StagedRecord.migration_id == migration.id,
-                                StagedRecord.entity_kind == "tag",
-                                StagedRecord.source_id == payload.get("tag_id"),
-                                StagedRecord.action == "create",
-                            )
+                pending_tag = tag_id is None and bool(
+                    await db.scalar(
+                        select(StagedRecord.id).where(
+                            StagedRecord.migration_id == migration.id,
+                            StagedRecord.entity_kind == "tag",
+                            StagedRecord.source_id == payload.get("tag_id"),
+                            StagedRecord.action == "create",
                         )
                     )
+                )
                 if card_id is not None and existing is None and (tag_id is not None or pending_tag):
                     await require_card_write(card_id)
             if staged.entity_kind == "relation":
@@ -277,7 +275,7 @@ async def apply_migration(
     counts = {"created": 0, "updated": 0, "skipped": 0, "errors": 0, "conflicts": 0}
     per_pass: dict[str, dict[str, int]] = {}
 
-    holders: dict[str, uuid.UUID] = {}
+    holders: dict[str, uuid.UUID]
     for kind_name, runner in (
         ("metamodel_type", _apply_metamodel_type_pass),
         ("metamodel_field", _apply_metamodel_field_pass),
@@ -1559,7 +1557,6 @@ async def _apply_user_pass(
                 display_name=payload.get("display_name") or email,
                 is_active=False,  # deactivated until admin activates
                 role=role,
-                auth_provider="local",
             )
             db.add(new_user)
             await db.flush()

@@ -375,8 +375,8 @@ def _rename_legacy_date_formula(formula: str) -> str:
         except SyntaxError:
             output.append(line)
             continue
-        encoded = line.encode("utf-8")
-        prefix = len(line[: len(line) - len(line.lstrip())].encode("utf-8"))
+        encoded = line.encode()
+        prefix = len(line[: len(line) - len(line.lstrip())].encode())
         edits = []
         for node in ast.walk(tree):
             if (
@@ -402,7 +402,7 @@ def _rename_legacy_date_formula(formula: str) -> str:
                 edits.append((start, end, quote + b"actualEnd" + quote))
         for start, end, value in sorted(edits, reverse=True):
             encoded = encoded[:start] + value + encoded[end:]
-        output.append(encoded.decode("utf-8"))
+        output.append(encoded.decode())
     return "".join(output)
 
 

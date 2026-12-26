@@ -9,10 +9,13 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import delete, select
+from sqlalchemy.exc import SAWarning
 
+from app.models.card import Card
 from app.models.event import Event
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+from app.models.user import User
 from app.services import stakeholder_service
 from app.services.permission_service import PermissionService
 from app.services.stakeholder_service import remove_user_assignments, role_label_for
@@ -952,3 +955,74 @@ async def test_eligibility_is_read_from_the_live_account(db, instants):
     with pytest.raises(stakeholder_service.StakeholderWriteError) as refused:
         await stakeholder_service.require_eligible_stakeholder_user(db, user.id)
     assert refused.value.code == "inactive_user"
+
+
+async def test_remove_tolerates_a_card_that_appears_after_the_first_lookup(db, monkeypatch):
+    holder = await create_user(db, role="member", display_name="Uma")
+    card_id = uuid.uuid4()
+
+    async def commit_meanwhile(session, _card_ids):
+        session.add(Card(id=card_id, type="Application", name="Late"))
+        await session.flush()
+        session.add(Stakeholder(card_id=card_id, user_id=holder.id, role="owner"))
+        await session.flush()
+
+    monkeypatch.setattr(stakeholder_service, "lock_stakeholder_cards", commit_meanwhile)
+    checked: list[str] = []
+
+    assert await stakeholder_service.remove_stakeholder(
+        db,
+        card_id=card_id,
+        user_id=holder.id,
+        role="owner",
+        actor_id=None,
+        check_card_type=checked.append,
+    )
+    [written] = await _events(db, "stakeholder.removed")
+    assert written.data["role_label"] == "owner"
+    assert written.data["user_display_name"] == "Uma"
+    assert checked == []
+
+
+def _delete_user_during_the_holder_check(monkeypatch, user):
+    """Delete the account (and, by cascade, its assignment) just before its name is read."""
+    real = stakeholder_service.require_required_holders
+
+    async def check_then_delete(db, *args, **kwargs):
+        await real(db, *args, **kwargs)
+        db.expunge(user)
+        await db.execute(
+            delete(User).where(User.id == user.id).execution_options(synchronize_session=False)
+        )
+
+    monkeypatch.setattr(stakeholder_service, "require_required_holders", check_then_delete)
+
+
+async def test_replace_events_no_name_for_a_holder_deleted_meanwhile(db, monkeypatch):
+    admin, _, holder, row = await _admin_and_row(db)
+    successor = await create_user(db, role="member")
+    _delete_user_during_the_holder_check(monkeypatch, holder)
+
+    with pytest.warns(SAWarning):  # the cascade already took the row
+        await stakeholder_service.replace_assignment(db, row, successor.id, actor_id=admin.id)
+
+    [written] = await _events(db, "stakeholder.removed")
+    assert written.data["user_display_name"] is None
+
+
+async def test_remove_events_no_name_for_a_holder_deleted_meanwhile(db, monkeypatch):
+    _, card, holder, _ = await _admin_and_row(db)
+    _delete_user_during_the_holder_check(monkeypatch, holder)
+
+    with pytest.warns(SAWarning):
+        assert await stakeholder_service.remove_stakeholder(
+            db,
+            card_id=card.id,
+            user_id=holder.id,
+            role="responsible",
+            actor_id=None,
+            check_card_type=str,
+        )
+
+    [written] = await _events(db, "stakeholder.removed")
+    assert written.data["user_display_name"] is None
