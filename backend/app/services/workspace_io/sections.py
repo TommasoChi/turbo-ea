@@ -70,6 +70,7 @@ from app.models.survey import Survey, SurveyResponse
 from app.models.todo import Todo
 from app.models.turbolens import TurboLensAnalysisRun, TurboLensComplianceFinding
 from app.models.web_portal import WebPortal
+from app.schemas.cost_history import MAX_COST_HISTORY_KEY_LENGTH
 from app.services import custom_locale_store
 from app.services.automations import rule_transfer
 from app.services.workspace_io import remap
@@ -79,6 +80,14 @@ from app.services.workspace_io.entities import EntitySection
 SHEET_DIAGRAM_CARDS = "DiagramCards"
 # Sheet name for the bespoke Diagram↔Group association (both PKs preserved).
 SHEET_DIAGRAM_GROUP_MEMBERS = "DiagramGroupMembers"
+
+
+def _cost_history_problem(row: dict[str, object]) -> str | None:
+    key = row.get("field_key")
+    if isinstance(key, str) and len(key) > MAX_COST_HISTORY_KEY_LENGTH:
+        return f"field_key exceeds {MAX_COST_HISTORY_KEY_LENGTH} characters"
+    return None
+
 
 ENTITY_SECTIONS: tuple[EntitySection, ...] = (
     # --- Card context ----------------------------------------------------
@@ -328,6 +337,7 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
         CardCostHistory,
         card_fk_columns=("card_id",),
         natural_key=("card_id", "fiscal_year", "field_key"),
+        refuse=_cost_history_problem,
     ),
     # Licenses change no card attribute, so this sheet is not a card-finalising one.
     EntitySection(

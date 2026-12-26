@@ -22,6 +22,7 @@ from app.database import get_db
 from app.models.card_type import CardType
 from app.models.role import Role
 from app.models.user import User
+from app.schemas.integer_limits import SortOrder
 from app.schemas.string_limits import documented_length
 from app.services import audit_changes, audit_log
 from app.services.permission_service import PermissionService, automatic_role_key
@@ -75,7 +76,7 @@ class RoleUpdate(BaseModel):
     color: Annotated[str, documented_length(20)] | None = None
     permissions: dict[str, bool] | None = None
     is_default: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
 
     @field_validator("permissions")
     @classmethod

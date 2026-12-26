@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import ModelWrapValidatorHandler, PrivateAttr, ValidationError, model_validator
 
 from app.schemas.archimate_version import VersionInput
+from app.schemas.integer_limits import SortOrder
 from app.schemas.string_limits import documented_length
 
 
@@ -53,7 +54,7 @@ class EnterpriseObjectPatch(CatalogueCommand):
     layer: Annotated[str, documented_length(32)] | None = None
     aspect: object = None
     is_hidden: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
 
 
 class EnterpriseObjectCreate(EnterpriseObjectPatch):
@@ -72,7 +73,7 @@ class ViewpointPatch(CatalogueCommand):
     description: str | None = None
     layer: Annotated[str, documented_length(32)] | None = None
     is_hidden: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
     domains: object = None
 
 

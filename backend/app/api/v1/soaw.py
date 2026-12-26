@@ -42,7 +42,7 @@ class SoAWCreate(BaseModel):
     initiative_id: UUIDString | None = None
     status: Annotated[str, documented_length(50)] = "draft"
     document_info: dict | None = None
-    version_history: list | None = None
+    version_history: list | None = Field(default=None, max_length=500)
     sections: dict | None = None
 
     # Unknown keys must fail loudly: silently-ignored extras caused the
@@ -55,7 +55,7 @@ class SoAWUpdate(BaseModel):
     initiative_id: UUIDString | None = None
     status: Annotated[str, documented_length(50)] | None = None
     document_info: dict | None = None
-    version_history: list | None = None
+    version_history: list | None = Field(default=None, max_length=500)
     sections: dict | None = None
 
     model_config = {"extra": "forbid"}

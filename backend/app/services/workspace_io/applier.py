@@ -65,6 +65,7 @@ from app.models.role import Role
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
+from app.schemas.cost_history import MAX_COST_HISTORY_KEY_LENGTH, has_invalid_cost_key
 from app.schemas.licenses import (
     LicenseMetricCreate,
     LicenseMetricUpdate,
@@ -88,6 +89,7 @@ from app.services.bo_relationship_constants import (
     OWNERSHIP_KEY,
 )
 from app.services.calculation_needs import formula_error
+from app.services.card_costs import COST_ITEM_TYPES
 from app.services.card_resolver import CardResolver
 from app.services.card_write_service import lock_bo_relation_writes
 from app.services.licensing_migration import LICENSING_TYPES, MODEL_KEY, without_model_field
@@ -1824,6 +1826,15 @@ async def _prepare_type_mapping(
         return {}
 
 
+def _reject_card_type(
+    key: str, reason: str, sr: SectionResult, timeline_state: dict[str, bool] | None
+) -> None:
+    if key == "Initiative" and timeline_state is not None:
+        timeline_state["type_rejected"] = True
+    sr.failed += 1
+    sr.errors.append(f"card type {key!r}: {reason}")
+
+
 async def _apply_card_types(
     db,
     bundle: WorkspaceBundle,
@@ -1918,10 +1929,7 @@ async def _apply_card_types(
                 if current is not None:
                     await ensure_stages_available(db, str(key), data["lifecycle_stages"])
             except (ValidationError, HTTPException) as exc:
-                if key == "Initiative" and timeline_state is not None:
-                    timeline_state["type_rejected"] = True
-                sr.failed += 1
-                sr.errors.append(f"card type {key!r}: invalid lifecycle stages: {exc}")
+                _reject_card_type(key, f"invalid lifecycle stages: {exc}", sr, timeline_state)
                 continue
         # A type new here is guarded too, against nothing stored: the same
         # stamp rule as for a type this instance has (no forged stamps of an
@@ -1936,6 +1944,12 @@ async def _apply_card_types(
             installed=contribution_guard.installed_contributions(str(key)),
         )
         ao.clamp(schema.SHEET_CARD_TYPES, data, created=current is None)
+        if key not in COST_ITEM_TYPES and has_invalid_cost_key(
+            data.get("fields_schema"), current.fields_schema if current else None
+        ):
+            reason = f"cost field key exceeds {MAX_COST_HISTORY_KEY_LENGTH} characters"
+            _reject_card_type(key, reason, sr, timeline_state)
+            continue
         changes = await _prepare_type_mapping(db, data, current, elements, mapped, sr)
         _preserve_initiative_actual_dates(data, current)
         if scoring_types is not None and key not in original_signatures:

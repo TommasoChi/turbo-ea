@@ -31,6 +31,7 @@ from app.services.card_query import (
     view_patch,
 )
 from app.services.card_read_scope import CardReadScope, require_inventory_browse
+from app.services.card_scope import MAX_PAGE
 from app.services.card_search import card_search_filter
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
 from app.services.permission_service import PermissionService
@@ -458,7 +459,7 @@ async def bookmark_odata_feed(
     bm_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(1000, ge=1, le=10000),
 ):
     """OData-style JSON feed for a bookmark's filtered cards.

@@ -232,7 +232,7 @@
       "dtd_forbidden": "Filen indeholder en DOCTYPE- eller entitetsdeklaration, hvilket ikke er tilladt.",
       "xml_invalid": "Filen er ikke velformet XML.",
       "wrong_root": "Filen er ikke en ArchiMate Exchange-model.",
-      "too_large": "Filen er større end 5 MB.",
+      "too_large": "Filen er større end 10 MiB.",
       "no_view": "Modellen har ingen visning at redigere.",
       "unknown_element_type": "Ukendt elementtype i “{{ref}}”.",
       "unknown_relationship_type": "Ukendt relationstype i “{{ref}}”.",
@@ -247,7 +247,7 @@
     "issueCount_one": "{{count}} problem fundet",
     "issueCount_other": "{{count}} problemer fundet",
     "codes": {
-      "too_large": "Modellen er større end 5 MB.",
+      "too_large": "Modellen er større end 10 MiB.",
       "xml_invalid": "Modellen er ikke velformet XML.",
       "dtd_forbidden": "DOCTYPE- og entitetsdeklarationer er ikke tilladt.",
       "wrong_root": "Rodelementet er ikke en ArchiMate-model.",

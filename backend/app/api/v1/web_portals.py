@@ -45,6 +45,7 @@ from app.services import (
 from app.services import ppm_portfolio_service as ppm_portfolio
 from app.services import process_map_service as process_map
 from app.services.attachment_validation import RASTER_IMAGE_MIME_TYPES
+from app.services.card_scope import MAX_PAGE
 from app.services.card_search import card_search_filter, card_search_rank
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
 from app.services.lifecycle import lifecycle_in_effect_sql
@@ -663,7 +664,7 @@ async def create_portal(
 
 @router.get("/filter-options")
 async def get_portal_filter_options(
-    type: str = Query(...),
+    type: str = Query(..., max_length=100),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1252,7 +1253,7 @@ async def get_public_portal_cards(
     related_id: Annotated[str, documented_length(_UUID_CHARS)] | None = Query(None),
     relation_filters: _VisitorFilter | None = Query(None),
     attr_filters: _VisitorFilter | None = Query(None),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(24, ge=1, le=100),
     sort_by: str = Query("name", json_schema_extra={"enum": list(_SORT_COLUMNS)}),
     sort_dir: str = Query("asc", json_schema_extra={"enum": ["asc", "desc"]}),

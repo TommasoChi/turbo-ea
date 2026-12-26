@@ -69,6 +69,7 @@ from app.services import (
 )
 from app.services.calculation_ppm import root_wbs_completion_map
 from app.services.card_read_scope import CardReadScope, is_card_readable
+from app.services.card_scope import MAX_PAGE
 from app.services.card_write_service import recalculate_and_rescore
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
@@ -1112,7 +1113,7 @@ async def provider_children(
     initiative_id: uuid.UUID,
     budget_id: uuid.UUID,
     search: str = Query("", max_length=200),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(25, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

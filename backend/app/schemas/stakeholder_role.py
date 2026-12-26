@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.permissions import ALL_CARD_PERMISSION_KEYS, strip_legacy_card_permissions
+from app.schemas.integer_limits import SortOrder
 from app.schemas.string_limits import documented_length
 
 # Stakeholder role keys follow the same camelCase grammar as every other
@@ -68,7 +69,7 @@ class StakeholderRoleUpdate(BaseModel):
     description: str | None = None
     color: Annotated[str, documented_length(20)] | None = None
     permissions: dict[str, bool] | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
     counts_for_quality: bool | None = None
     translations: dict | None = None
     is_position_role: bool | None = None
@@ -106,4 +107,4 @@ class StakeholderRoleUpdate(BaseModel):
 
 class StakeholderRoleOrder(BaseModel):
     # Every role key of the type, archived ones included, in the new order.
-    keys: list[str] = Field(..., max_length=500)
+    keys: list[Annotated[str, Field(max_length=50)]] = Field(..., max_length=500)

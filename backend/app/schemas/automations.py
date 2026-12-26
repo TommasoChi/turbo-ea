@@ -6,10 +6,12 @@ import re
 import uuid
 from typing import Annotated, Any, Literal
 
+from fastapi import Path
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
 
 from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.services.automations import settings as automation_settings
+from app.services.automations.model import MAX_ACTIONS
 
 
 class ProblemOut(BaseModel):
@@ -58,7 +60,10 @@ class RuleIn(_StorableText):
     subject_type: str = Field(max_length=100)
     trigger: dict[str, Any]
     conditions: dict[str, Any] | None = None
-    actions: list[dict[str, Any]] = Field(default_factory=list)
+    # The rule service reports too_many_actions for saved rules and test runs.
+    actions: list[dict[str, Any]] = Field(
+        default_factory=list, json_schema_extra={"maxItems": MAX_ACTIONS}
+    )
     options: dict[str, Any] = Field(default_factory=dict)
     enabled: bool = False
 
@@ -207,7 +212,7 @@ class SettingsOut(BaseModel):
     fallback_user_id: uuid.UUID | None = None
     max_cards_per_scan: int
     notify_window_minutes: int
-    webhook_allow_hosts: list[str]
+    webhook_allow_hosts: list[Annotated[str, documented_length(253)]]
 
 
 class SettingsIn(BaseModel):
@@ -227,10 +232,16 @@ class SettingsIn(BaseModel):
     )
 
 
+_SECRET_NAME_MAX_CHARS = 50
+WebhookSecretNamePath = Annotated[
+    str, Path(json_schema_extra={"maxLength": _SECRET_NAME_MAX_CHARS})
+]
+
+
 class WebhookSecretIn(_StorableText):
     # The service words the real limits; this bounds only what would cost the server to read.
     value: SecretStr = Field(max_length=10_000)
 
 
 class WebhookSecretsOut(BaseModel):
-    names: list[str]
+    names: list[Annotated[str, documented_length(_SECRET_NAME_MAX_CHARS)]]

@@ -16,6 +16,7 @@ from app.models.card import Card
 from app.models.card_logo import CardLogo
 from app.models.card_type import CardType
 from app.models.user import User
+from app.schemas.string_limits import documented_length
 from app.schemas.uuid_path import UUIDPath
 from app.services import card_logo_access
 from app.services.brand_icons import icon_count, resolve_brand_icon, search_brand_icons
@@ -180,7 +181,7 @@ async def _load_card_for_write(db: AsyncSession, card_id: str, user: User) -> Ca
 async def upload_card_logo(
     card_id: UUIDPath,
     file: UploadFile | None = File(None),
-    icon_slug: str | None = Form(None),
+    icon_slug: Annotated[str, documented_length(_BRAND_REF_CHARS)] | None = Form(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

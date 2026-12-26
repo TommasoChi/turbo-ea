@@ -8,6 +8,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.date_input import DateText
+from app.schemas.integer_limits import INT32_MAX, INT32_MIN
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDString
 
@@ -22,18 +24,36 @@ class TurboLensAnalyseRequest(BaseModel):
     pass
 
 
+# Use the LDV graph creation limits for architecture selections and commits.
+_MAX_ARCHITECT_CARDS = 1000
+_MAX_ARCHITECT_RELATIONS = 3000
+
+
 class TurboLensArchitectRequest(BaseModel):
     model_config = {"populate_by_name": True}
 
-    phase: int | None = None
+    # The route selects the phase. Older clients also send a numeric hint.
+    phase: int | None = Field(default=None, ge=INT32_MIN, le=INT32_MAX)
     requirement: str | None = None
-    phase1_qa: dict | list | None = Field(None, alias="phase1QA")
-    all_qa: dict | list | None = Field(None, alias="allQA")
+    phase1_qa: dict | Annotated[list, Field(max_length=100)] | None = Field(
+        default=None, alias="phase1QA"
+    )
+    all_qa: dict | Annotated[list, Field(max_length=200)] | None = Field(
+        default=None, alias="allQA"
+    )
     selected_option: dict | None = Field(None, alias="selectedOption")
-    selected_recommendations: list[dict] | None = Field(None, alias="selectedRecommendations")
-    selected_products: list[dict] | None = Field(None, alias="selectedProducts")
-    objective_ids: list[UUIDString] | None = Field(None, alias="objectiveIds")
-    selected_capabilities: list[dict] | None = Field(None, alias="selectedCapabilities")
+    selected_recommendations: list[dict] | None = Field(
+        default=None, alias="selectedRecommendations", max_length=_MAX_ARCHITECT_CARDS
+    )
+    selected_products: list[dict] | None = Field(
+        default=None, alias="selectedProducts", max_length=_MAX_ARCHITECT_CARDS
+    )
+    objective_ids: list[UUIDString] | None = Field(
+        default=None, alias="objectiveIds", max_length=_MAX_ARCHITECT_CARDS
+    )
+    selected_capabilities: list[dict] | None = Field(
+        default=None, alias="selectedCapabilities", max_length=_MAX_ARCHITECT_CARDS
+    )
 
 
 class TurboLensDuplicateStatusUpdate(BaseModel):
@@ -71,16 +91,20 @@ class TurboLensCommitRequest(BaseModel):
     model_config = {"populate_by_name": True}
 
     assessment_id: UUIDString = Field(..., alias="assessmentId")
-    initiative_name: str = Field(..., alias="initiativeName")
-    start_date: str = Field(..., alias="startDate")
-    end_date: str = Field(..., alias="endDate")
+    initiative_name: str = Field(..., alias="initiativeName", max_length=500)
+    start_date: DateText = Field(..., alias="startDate")
+    end_date: DateText = Field(..., alias="endDate")
     # Newly proposed cards use provisional keys such as new_app_1.
     selected_card_ids: list[Annotated[str, Field(max_length=500)]] = Field(
-        ..., alias="selectedCardIds"
+        ..., alias="selectedCardIds", max_length=_MAX_ARCHITECT_CARDS
     )
-    selected_relation_indices: list[int] = Field(..., alias="selectedRelationIndices")
-    objective_ids: list[UUIDString] = Field(default_factory=list, alias="objectiveIds")
-    renamed_cards: dict[str, str] = Field(
+    selected_relation_indices: list[Annotated[int, Field(ge=0, le=INT32_MAX)]] = Field(
+        ..., alias="selectedRelationIndices", max_length=_MAX_ARCHITECT_RELATIONS
+    )
+    objective_ids: list[UUIDString] = Field(
+        default_factory=list, alias="objectiveIds", max_length=_MAX_ARCHITECT_CARDS
+    )
+    renamed_cards: dict[str, Annotated[str, Field(max_length=500)]] = Field(
         default_factory=dict,
         alias="renamedCards",
         description="Map of card ID → new name for cards renamed by the user",
@@ -242,7 +266,9 @@ class TurboLensAssessmentOut(BaseModel):
 class SecurityScanRequest(BaseModel):
     """Options for an on-demand compliance scan."""
 
-    regulations: list[str] | None = None
+    regulations: list[Annotated[str, Field(max_length=100)]] | None = Field(
+        default=None, max_length=500
+    )
 
 
 class ComplianceFindingOut(BaseModel):
@@ -359,7 +385,7 @@ class ComplianceFindingBulkDelete(BaseModel):
     don't exist) are reported in the response's ``skipped`` list.
     """
 
-    ids: list[UUIDString]
+    ids: list[UUIDString] = Field(max_length=10_000)
 
 
 class ComplianceFindingBulkDecisionUpdate(BaseModel):
@@ -371,7 +397,7 @@ class ComplianceFindingBulkDecisionUpdate(BaseModel):
     in the response's ``skipped`` list with a reason — the rest succeed.
     """
 
-    ids: list[UUIDString]
+    ids: list[UUIDString] = Field(max_length=10_000)
     decision: Annotated[str, documented_length(24)]
     review_note: str | None = None
 

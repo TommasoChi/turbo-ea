@@ -611,6 +611,18 @@ Backend only: `MUTATION_BATCH_RETENTION_DAYS` (15, minimum 1) controls mutation 
 | `NGINX_RESOLVER` | empty | Override automatic DNS resolver selection. |
 | `NGINX_TRUSTED_PROXIES` | empty | Trusted proxy addresses or CIDRs for forwarded client IPs. |
 | `TRUST_PROXY_HEADERS` | `true` | Backend trust in forwarded headers behind the edge. Restrict direct backend access. Standalone Python defaults to false. |
+| `RATELIMIT_ENABLED` | `true` | Apply IP-based SlowAPI limits to selected backend routes. Helm uses `backend.rateLimitEnabled`. See the [rate limiting guide](docs/admin/rate-limiting.md) and [setup](SETUP.md#backend-rate-limiting). |
+
+| Scenario | Application rate limiting | External rate limiting |
+|---|---|---|
+| Standalone Docker | Enabled | None |
+| Docker with an API gateway | Can be disabled | API gateway |
+| Kubernetes with a service mesh | Can be disabled | Istio/Envoy |
+| Microservices with both | Can be disabled | API gateway and service mesh |
+
+Clients sharing one IP can share a quota. Per-user limits are currently unavailable.
+Set `RATELIMIT_ENABLED=false` only after verifying that external policies cover all
+protected routes, including direct calls from the MCP server to the backend.
 
 [Edge image](Dockerfile) inputs for custom topologies: `NGINX_BACKEND_UPSTREAM` (`http://backend:8000`), `NGINX_FRONTEND_UPSTREAM` (`http://frontend:8080`), `NGINX_MCP_UPSTREAM` (`http://mcp-server:8001`), `NGINX_HTTP_PORT` (8080), `NGINX_SERVER_NAME` and `NGINX_FORWARDED_PROTO` (derived from the public URL). Compose supplies `NGINX_TLS_HOST_PORT` from `TLS_HOST_PORT`. The entrypoint generates `NGINX_TLS_CERT_PATH`, `NGINX_TLS_KEY_PATH`, `NGINX_EMBED_FRAME_ANCESTORS`, `NGINX_HTTP_SERVER_BLOCK` and `NGINX_HTTPS_SERVER_BLOCK`. Leave these derived settings to the image.
 

@@ -41,11 +41,14 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.api.v1.query_limits import MAX_SEARCH_CHARS
 from app.database import get_db
 from app.models.audit_log import AuditLogEntry
 from app.models.user import User
+from app.schemas.date_input import DateTimeInput
 from app.schemas.string_limits import documented_length
 from app.services import audit_log
+from app.services.card_scope import MAX_PAGE
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/admin/audit-log", tags=["audit-log"])
@@ -212,16 +215,16 @@ def build_csv(entries: list[Any]) -> str:
 async def list_audit_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    category: str | None = Query(None),
-    action: str | None = Query(None),
-    outcome: str | None = Query(None),
+    category: str | None = Query(None, max_length=16),
+    action: str | None = Query(None, max_length=100),
+    outcome: str | None = Query(None, max_length=16),
     actor_user_id: uuid.UUID | None = Query(None),
-    actor_email: str | None = Query(None),
-    q: str | None = Query(None),
-    ip: str | None = Query(None),
-    since: datetime | None = Query(None),
-    until: datetime | None = Query(None),
-    page: int = Query(1, ge=1),
+    actor_email: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
+    q: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
+    ip: str | None = Query(None, max_length=64),
+    since: DateTimeInput | None = Query(None),
+    until: DateTimeInput | None = Query(None),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
 ) -> AuditLogPage:
     """Security & admin audit log rows, newest first, in a
@@ -269,15 +272,15 @@ async def list_audit_log_actions(
 async def export_audit_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    category: str | None = Query(None),
-    action: str | None = Query(None),
-    outcome: str | None = Query(None),
+    category: str | None = Query(None, max_length=16),
+    action: str | None = Query(None, max_length=100),
+    outcome: str | None = Query(None, max_length=16),
     actor_user_id: uuid.UUID | None = Query(None),
-    actor_email: str | None = Query(None),
-    q: str | None = Query(None),
-    ip: str | None = Query(None),
-    since: datetime | None = Query(None),
-    until: datetime | None = Query(None),
+    actor_email: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
+    q: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
+    ip: str | None = Query(None, max_length=64),
+    since: DateTimeInput | None = Query(None),
+    until: DateTimeInput | None = Query(None),
 ) -> Response:
     """The filtered log as CSV (newest first, at most ``AUDIT_EXPORT_MAX_ROWS``).
 

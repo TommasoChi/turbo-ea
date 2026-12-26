@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.date_input import DateInput
+from app.schemas.integer_limits import ImportInteger
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.risk_service import (
@@ -56,8 +58,8 @@ class RiskCreate(BaseModel):
     initial_probability: ProbabilityLiteral = "medium"
     initial_impact: ImpactLiteral = "medium"
     owner_id: UUIDString | None = None
-    target_resolution_date: date | None = None
-    card_ids: list[UUIDBulkItem] = Field(default_factory=list)
+    target_resolution_date: DateInput | None = None
+    card_ids: list[UUIDBulkItem] = Field(default_factory=list, max_length=500)
 
 
 class RiskUpdate(BaseModel):
@@ -76,7 +78,7 @@ class RiskUpdate(BaseModel):
     residual_impact: ImpactLiteral | None = None
 
     owner_id: UUIDString | None = None
-    target_resolution_date: date | None = None
+    target_resolution_date: DateInput | None = None
     status: StatusLiteral | None = None
     acceptance_rationale: str | None = None
 
@@ -84,17 +86,17 @@ class RiskUpdate(BaseModel):
 class RiskPromoteRequest(BaseModel):
     """Overrides for the promote-from-finding endpoints. All optional."""
 
-    title: str | None = None
+    title: str | None = Field(default=None, max_length=500)
     description: str | None = None
     category: CategoryLiteral | None = None
     initial_probability: ProbabilityLiteral | None = None
     initial_impact: ImpactLiteral | None = None
     owner_id: UUIDString | None = None
-    target_resolution_date: date | None = None
+    target_resolution_date: DateInput | None = None
 
 
 class RiskCardLinkRequest(BaseModel):
-    card_ids: list[UUIDBulkItem]
+    card_ids: list[UUIDBulkItem] = Field(max_length=500)
     role: RoleLiteral = "affected"
 
 
@@ -112,7 +114,7 @@ class RiskImportItem(BaseModel):
     ``*_VALUES`` tuples in ``risk_service``.
     """
 
-    row_index: int
+    row_index: ImportInteger
     title: str = Field(..., min_length=1, max_length=500)
     description: str = ""
     category: str = "operational"
@@ -123,7 +125,7 @@ class RiskImportItem(BaseModel):
     status: str = "identified"
     owner_email: str | None = None
     owner_name: str | None = None
-    target_resolution_date: date | None = None
+    target_resolution_date: DateInput | None = None
     card_names: list[str] = Field(default_factory=list)
     # When set and it matches an existing risk's reference, the row is
     # skipped (the importer never updates existing risks). Blank → a new

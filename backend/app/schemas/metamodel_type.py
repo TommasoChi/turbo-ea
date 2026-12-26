@@ -18,6 +18,7 @@ from pydantic import (
 from app.schemas.archimate_catalogue import CatalogueCommand
 from app.schemas.archimate_ldv import LdvScope
 from app.schemas.archimate_version import ProfileVersion, VersionInput
+from app.schemas.string_limits import documented_length
 from app.services.approval_gate import ApprovalPolicyError, validate_policy
 
 ScopeKey = Annotated[str, Field(strict=True, min_length=1, max_length=100)]
@@ -47,18 +48,18 @@ class NativePreference(_Original):
 
 
 class DrawioElement(_Original):
-    archimate_element: str | None
+    archimate_element: Annotated[str, documented_length(64)] | None
 
 
 class NativeRelation(_Original):
-    archimate_type: str | None
-    archimate_access: str | None
+    archimate_type: str | None = Field(max_length=64)
+    archimate_access: str | None = Field(max_length=16)
     archimate_reversed: StrictBool
 
 
 class DrawioRelation(_Original):
-    archimate_relationship: str | None
-    archimate_access_mode: str | None
+    archimate_relationship: Annotated[str, documented_length(64)] | None
+    archimate_access_mode: Annotated[str, documented_length(16)] | None
     archimate_inverse: StrictBool
 
 
@@ -77,7 +78,7 @@ class _MappingFields(BaseModel, extra="allow"):
 
 
 class SubtypeEdit(_MappingFields):
-    archimate_element: str | None = None
+    archimate_element: Annotated[str, documented_length(64)] | None = None
 
 
 class _MetamodelTypeRequest(VersionInput, _MappingFields):
@@ -96,8 +97,8 @@ class _MetamodelTypeRequest(VersionInput, _MappingFields):
                 raise HTTPException(400, str(exc)) from exc
         return data
 
-    archimate_element: str | None = None
-    subtypes: list[SubtypeEdit] | None = None
+    archimate_element: Annotated[str, documented_length(64)] | None = None
+    subtypes: list[SubtypeEdit] | None = Field(default=None, max_length=500)
 
     archimate_shape_choice: ArchimateShapeChoice | None = Field(
         default=None, json_schema_extra=_omit_default
@@ -176,10 +177,10 @@ class MetamodelTypePatchRequest(_MetamodelTypeRequest):
 
 
 class MetamodelRelationCreateRequest(CatalogueCommand, _MappingFields):
-    archimate_type: str | None = None
-    archimate_access: str | None = None
+    archimate_type: Annotated[str, documented_length(64)] | None = None
+    archimate_access: Annotated[str, documented_length(16)] | None = None
     archimate_reversed: StrictBool = False
-    archimate_relationship: str | None = None
+    archimate_relationship: Annotated[str, documented_length(64)] | None = None
     archimate_inverse: StrictBool = False
     archimate_access_mode: Literal["Access", "Read", "Write", "ReadWrite", "crud"] | None = None
 

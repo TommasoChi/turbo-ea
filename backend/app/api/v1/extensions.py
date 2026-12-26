@@ -43,7 +43,7 @@ import zlib
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -56,6 +56,7 @@ from fastapi import (
     Request,
     UploadFile,
 )
+from fastapi import Path as ApiPath
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -66,6 +67,7 @@ from app.core.rate_limit import limiter
 from app.database import async_session, get_db
 from app.models.extension import Extension, ExtensionInstall, ExtensionLicense
 from app.models.user import User
+from app.schemas.string_limits import documented_length
 from app.services import audit_log
 from app.services.extensions import agent_tools as ext_agent_tools
 from app.services.extensions import community_catalog
@@ -827,7 +829,7 @@ class StoreCatalogOut(BaseModel):
 
 
 class StoreInstallIn(BaseModel):
-    key: str
+    key: Annotated[str, documented_length(64)]
 
 
 def _resolve_store_path(
@@ -1773,7 +1775,11 @@ _ASSET_MEDIA_TYPES = {
 
 
 @assets_router.get("/{key}/{version}/{asset_path:path}")
-async def get_extension_asset(key: str, version: str, asset_path: str):
+async def get_extension_asset(
+    key: Annotated[str, ApiPath(json_schema_extra={"maxLength": 64})],
+    version: Annotated[str, ApiPath(json_schema_extra={"maxLength": 64})],
+    asset_path: str,
+):
     """Serve an extension's frontend bundle files.
 
     Deliberately unauthenticated: dynamic ``import()`` cannot carry an

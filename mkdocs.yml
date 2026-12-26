@@ -828,6 +828,7 @@ nav:
       - Resources: admin/resources.md
       - Users & Roles: admin/users.md
       - Audit Log: admin/audit-log.md
+      - Rate limiting: admin/rate-limiting.md
       - Authentication & SSO: admin/sso.md
       - AI Capabilities: admin/ai.md
       - MCP Integration: admin/mcp.md

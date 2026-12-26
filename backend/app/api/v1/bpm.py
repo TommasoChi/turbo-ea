@@ -16,7 +16,14 @@ from app.models.process_diagram import ProcessDiagram
 from app.models.process_element import ProcessElement, ProcessElementOrganization
 from app.models.process_message_flow import ProcessMessageFlow
 from app.models.user import User
-from app.schemas.bpm import DiagramSave, ElementUpdate, MessageFlowUpdate
+from app.schemas.bpm import (
+    BPMN_TOO_LARGE,
+    DiagramSave,
+    ElementUpdate,
+    MessageFlowUpdate,
+    require_bpmn_size,
+)
+from app.schemas.payload_sizes import MAX_XML_BYTES, utf8_size
 from app.schemas.uuid_path import UUIDPath
 from app.services.bpmn_parser import ARTEFACT_TYPES, ParsedBpmn, is_lane_type, parse_bpmn
 from app.services.card_read_scope import CardReadScope, is_card_readable
@@ -131,7 +138,7 @@ async def get_diagram(
     }
 
 
-@router.put("/processes/{process_id}/diagram")
+@router.put("/processes/{process_id}/diagram", responses={413: {"description": BPMN_TOO_LARGE}})
 async def save_diagram(
     process_id: UUIDPath,
     body: DiagramSave,
@@ -142,11 +149,18 @@ async def save_diagram(
     pid = path_uuid_or_404(process_id)
     process = await _get_process_or_404(db, pid, current_user)
 
-    return await _save_diagram(db, process, current_user, body, parse_bpmn(body.bpmn_xml))
+    size = utf8_size(body.bpmn_xml)
+    require_bpmn_size(size)
+    return await _save_diagram(db, process, current_user, body, parse_bpmn(body.bpmn_xml), size)
 
 
 async def _save_diagram(
-    db: AsyncSession, process: Card, current_user: User, body: DiagramSave, parsed: ParsedBpmn
+    db: AsyncSession,
+    process: Card,
+    current_user: User,
+    body: DiagramSave,
+    parsed: ParsedBpmn,
+    bpmn_xml_bytes: int,
 ):
     validate_bpmn_element_ids(parsed)
     pid = process.id
@@ -204,7 +218,6 @@ async def _save_diagram(
     # MCP client direct evidence that the row was created vs. inferring
     # from version/element_count.
     diagram_id = str(diagram.id)
-    bpmn_xml_bytes = len(body.bpmn_xml)
     flow_nodes_extracted = len(extracted)
     if dry_run_savepoint is not None:
         await dry_run_savepoint.rollback()
@@ -342,7 +355,9 @@ async def export_svg(
     )
 
 
-@router.post("/processes/{process_id}/diagram/import")
+@router.post(
+    "/processes/{process_id}/diagram/import", responses={413: {"description": BPMN_TOO_LARGE}}
+)
 async def import_bpmn(
     process_id: UUIDPath,
     file: UploadFile,
@@ -352,14 +367,17 @@ async def import_bpmn(
     await PermissionService.require_permission(db, current_user, "bpm.edit")
     pid = path_uuid_or_404(process_id)
     process = await _get_process_or_404(db, pid, current_user)
-    content = await file.read()
+    content = await file.read(MAX_XML_BYTES + 1)
+    require_bpmn_size(len(content))
     # Validate it's UTF-8 and parseable BPMN
     try:
         bpmn_xml = content.decode("utf-8")
         parsed = parse_bpmn(bpmn_xml)
     except Exception as exc:
         raise HTTPException(400, "Invalid BPMN 2.0 XML file") from exc
-    return await _save_diagram(db, process, current_user, DiagramSave(bpmn_xml=bpmn_xml), parsed)
+    return await _save_diagram(
+        db, process, current_user, DiagramSave(bpmn_xml=bpmn_xml), parsed, len(content)
+    )
 
 
 # ── Element endpoints ────────────────────────────────────────────────────

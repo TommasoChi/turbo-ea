@@ -33,6 +33,7 @@ from app.services.card_read_scope import (
     event_read_filters,
     scrub_event_payloads,
 )
+from app.services.card_scope import MAX_PAGE
 from app.services.cost_event_redaction import reader_drop_keys, redact_cost_events
 from app.services.cost_field_filter import strip_change_keys
 from app.services.document_event_scope import document_event_read_filters
@@ -473,7 +474,7 @@ async def list_events(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     card_id: UUIDQuery | None = Query(None),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
 ):
     await PermissionService.require_permission(db, user, "admin.events")

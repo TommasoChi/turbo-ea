@@ -87,7 +87,7 @@ async def _read_branding_image(file: UploadFile, label: str) -> tuple[bytes, str
 
 @router.get("/organization-visibility-cones", response_model=OrganizationConeReviewResponse)
 async def get_organization_visibility_cones(
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=2**31 - 1),
     limit: int = Query(25, ge=1, le=100),
     include_confirmed: bool = Query(False),
     search: str | None = Query(None, max_length=200),
@@ -177,13 +177,14 @@ class EmailSettingsPayload(BaseModel):
     # Transport method: smtp_basic (default) | smtp_oauth | graph_api
     method: str = Field("smtp_basic", json_schema_extra={"enum": list(ALLOWED_EMAIL_METHODS)})
     # SMTP basic (also reused for the SMTP XOAUTH2 connection)
-    smtp_host: str = ""
-    smtp_port: int = 587
+    smtp_host: str = Field(default="", max_length=512)
+    # Zero keeps the runtime port unchanged in legacy configurations.
+    smtp_port: int = Field(default=587, ge=0, le=65535)
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "noreply@turboea.local"
     smtp_tls: bool = True
-    app_base_url: str = ""
+    app_base_url: str = Field(default="", max_length=8192)
     # OAuth (dedicated email app registration) — used by graph_api & smtp_oauth
     oauth_provider: str = "microsoft"
     oauth_tenant_id: str = ""
@@ -191,7 +192,7 @@ class EmailSettingsPayload(BaseModel):
     oauth_client_secret: str = ""
     graph_sender: str = ""
     oauth_scope: str = ""
-    oauth_token_endpoint: str = ""
+    oauth_token_endpoint: str = Field(default="", max_length=8192)
     service_account_json: str = ""
 
 
@@ -222,19 +223,30 @@ class SsoSettingsPayload(BaseModel):
     client_id: str = ""
     client_secret: str = ""
     tenant_id: str = "organizations"  # Microsoft: "organizations" or specific tenant ID
-    domain: str = ""  # Google: hosted domain filter; Okta: Okta domain (e.g. dev-12345.okta.com)
-    issuer_url: str = ""  # Generic OIDC: issuer URL (e.g. https://auth.example.com/realms/myapp)
+    domain: str = Field(
+        default="", max_length=512
+    )  # Google: hosted domain filter; Okta: Okta domain (e.g. dev-12345.okta.com)
+    issuer_url: str = Field(
+        default="", max_length=8192
+    )  # Generic OIDC: issuer URL (e.g. https://auth.example.com/realms/myapp)
     # Optional manual OIDC endpoints — override auto-discovery when the backend
     # cannot reach the provider's /.well-known/openid-configuration endpoint
     # (e.g. Docker networking issues, self-signed certificates on local network).
-    authorization_endpoint: str = ""
-    token_endpoint: str = ""
-    jwks_uri: str = ""
+    authorization_endpoint: str = Field(default="", max_length=8192)
+    token_endpoint: str = Field(default="", max_length=8192)
+    jwks_uri: str = Field(default="", max_length=8192)
     # Directory role mapping (discussion 1446). ``None`` (omitted) keeps what is
     # stored: only a field the caller sends is applied, so an older client that
     # does not know them cannot wipe the map.
     role_claim: str | None = None
-    role_map: list[SsoRoleMapRow] | None = None
+    # Keep directory_roles.validate_role_map's 400 after authorization.
+    role_map: (
+        Annotated[
+            list[SsoRoleMapRow],
+            Field(json_schema_extra={"maxItems": directory_roles.MAX_ROLE_MAP_ROWS}),
+        ]
+        | None
+    ) = None
     extra_scopes: str | None = None
 
 
@@ -919,7 +931,7 @@ async def update_login_branding(
 
 
 class BpmRowOrderPayload(BaseModel):
-    row_order: list[str]
+    row_order: list[str] = Field(max_length=500)
 
 
 class BpmEnabledPayload(BaseModel):
@@ -1597,7 +1609,7 @@ async def update_bpm_row_order(
 
 
 class FiscalYearStartPayload(BaseModel):
-    month: int  # 1-12 (January = 1)
+    month: int = Field(json_schema_extra={"minimum": 1, "maximum": 12})
 
 
 @router.get("/fiscal-year-start")
@@ -1698,7 +1710,7 @@ async def update_lifecycle_phase_help(
 
 
 class ArchiveRetentionPayload(BaseModel):
-    days: int  # number of days to keep archived cards; 0 = keep indefinitely
+    days: int = Field(json_schema_extra={"minimum": 0, "maximum": MAX_ARCHIVE_RETENTION_DAYS})
 
 
 @router.get("/archive-retention-days")
@@ -1747,7 +1759,7 @@ async def update_archive_retention_days(
 
 
 class AuditLogRetentionPayload(BaseModel):
-    days: int  # days to keep security & admin audit log rows; 0 = keep forever
+    days: int = Field(json_schema_extra={"minimum": 0, "maximum": MAX_AUDIT_LOG_RETENTION_DAYS})
 
 
 @router.get("/audit-log-retention-days")
@@ -2217,13 +2229,13 @@ _VALID_PROVIDER_TYPES = {"ollama", "openai", "azure_openai", "anthropic", "bedro
 class AiSettingsPayload(BaseModel):
     enabled: bool = False
     provider_type: str = Field("ollama", json_schema_extra={"enum": sorted(_VALID_PROVIDER_TYPES)})
-    provider_url: str = ""
+    provider_url: str = Field(default="", max_length=8192)
     api_key: str = ""
     model: str = ""
     api_version: str = DEFAULT_AZURE_API_VERSION
     search_provider: str = "duckduckgo"
     search_url: str = ""
-    enabled_types: list[str] = []
+    enabled_types: list[Annotated[str, Field(max_length=100)]] = Field(default=[], max_length=100)
     portfolio_insights_enabled: bool = False
 
 
@@ -2421,7 +2433,7 @@ SUPPORTED_LOCALES = ["en", "de", "fr", "es", "it", "pt", "zh", "ru", "da", "ar"]
 
 
 class EnabledLocalesPayload(BaseModel):
-    locales: list[str]
+    locales: list[Annotated[str, Field(max_length=64)]] = Field(max_length=50)
 
 
 @router.get("/enabled-locales")

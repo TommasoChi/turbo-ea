@@ -29,6 +29,7 @@ from app.services import document_collab as collab
 from app.services import document_discussion_service as discussion
 from app.services import document_history_service as history
 from app.services.card_read_scope import CardReadScope
+from app.services.card_scope import MAX_PAGE
 from app.services.permission_service import PermissionService
 
 router = APIRouter(tags=["document-collaboration"])
@@ -77,7 +78,7 @@ async def _version(db: AsyncSession, doc_kind: str, doc_id: str, entry_id: str, 
 @router.get("/adr/{adr_id}/history")
 async def list_adr_history(
     adr_id: UUIDPath,
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -118,7 +119,7 @@ async def restore_adr_version(
 @router.get("/soaw/{soaw_id}/history")
 async def list_soaw_history(
     soaw_id: UUIDPath,
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

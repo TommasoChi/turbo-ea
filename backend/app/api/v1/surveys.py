@@ -5,8 +5,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,8 +58,10 @@ class SurveyCreate(BaseModel):
     message: str = ""
     target_type_key: Annotated[str, documented_length(100)]
     target_filters: dict | None = None
-    target_roles: list[str] | None = None
-    fields: list[dict] | None = None
+    target_roles: list[Annotated[str, Field(max_length=50)]] | None = Field(
+        default=None, max_length=500
+    )
+    fields: list[dict] | None = Field(default=None, max_length=100)
 
 
 class SurveyUpdate(BaseModel):
@@ -68,8 +70,10 @@ class SurveyUpdate(BaseModel):
     message: str | None = None
     target_type_key: Annotated[str, documented_length(100)] | None = None
     target_filters: dict | None = None
-    target_roles: list[str] | None = None
-    fields: list[dict] | None = None
+    target_roles: list[Annotated[str, Field(max_length=50)]] | None = Field(
+        default=None, max_length=500
+    )
+    fields: list[dict] | None = Field(default=None, max_length=100)
 
 
 class SubmitResponse(BaseModel):
@@ -77,7 +81,7 @@ class SubmitResponse(BaseModel):
 
 
 class ApplyBody(BaseModel):
-    response_ids: list[UUIDString]
+    response_ids: list[UUIDString] = Field(max_length=10_000)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -246,7 +250,7 @@ async def _validate_fields(db: AsyncSession, target_type_key: str, fields: list 
 async def list_surveys(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    status: str | None = None,
+    status: Annotated[str | None, Query(max_length=20)] = None,
 ):
     """List all surveys (admin only)."""
     await PermissionService.require_permission(db, user, "surveys.manage")
@@ -632,7 +636,7 @@ async def list_responses(
     survey_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    status: str | None = None,
+    status: Annotated[str | None, Query(max_length=20)] = None,
 ):
     """Get all responses for a survey (admin only)."""
     await PermissionService.require_permission(db, user, "surveys.manage")

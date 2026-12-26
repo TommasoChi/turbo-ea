@@ -44,6 +44,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import CardPicker from "@/components/CardPicker";
 import type { CardOption } from "@/components/CardPicker";
 import { api } from "@/api/client";
+import { draftPayload } from "./draftPayload";
 import { fetchCardsByIds } from "@/api/cardsByIds";
 import type { ProcessFlowVersion, BpmnTemplate, ProcessElement } from "@/types";
 import { useMetamodel } from "@/hooks/useMetamodel";
@@ -636,10 +637,7 @@ export default function BpmnModeler({ processId, versionId, initialXml, onSaved,
         return;
       }
       // Save to draft version endpoint
-      await api.patch(`/bpm/processes/${processId}/flow/versions/${vid}`, {
-        bpmn_xml: xml,
-        svg_thumbnail: svgThumbnail,
-      });
+      await api.patch(`/bpm/processes/${processId}/flow/versions/${vid}`, draftPayload(xml, svgThumbnail));
       setDirty(false);
       setSnack({ msg: t("modeler.draftSaved"), severity: "success" });
     } catch {

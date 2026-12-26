@@ -12,14 +12,15 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import Float as SAFloat
 from sqlalchemy import cast, func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_csv
+from app.api.v1.query_limits import MAX_SEARCH_CHARS
 from app.database import get_db
 from app.models.card import Card
 from app.models.compliance_regulation import ComplianceRegulation
@@ -559,7 +560,7 @@ def _ordered_by_relevance(q, search: str | None):
 async def architect_objectives(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    search: str | None = None,
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_CHARS)] = None,
 ):
     """Search Objective cards for architect objective selection."""
     await PermissionService.require_permission(db, user, "turbolens.manage")
@@ -589,7 +590,7 @@ async def architect_objectives(
 async def architect_capabilities(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    search: str | None = None,
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_CHARS)] = None,
 ):
     """Search BusinessCapability cards for architect capability selection."""
     await PermissionService.require_permission(db, user, "turbolens.manage")
@@ -1149,8 +1150,8 @@ async def security_overview(
 
 @compliance_router.get("/compliance")
 async def list_compliance(
-    regulation: str | None = None,
-    status: str | None = None,
+    regulation: Annotated[str | None, Query(max_length=32)] = None,
+    status: Annotated[str | None, Query(max_length=24)] = None,
     include_auto_resolved: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

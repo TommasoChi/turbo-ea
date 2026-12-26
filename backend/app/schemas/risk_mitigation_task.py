@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.date_input import DateInput
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDString
 
@@ -37,7 +38,7 @@ class MitigationTaskCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=500)
     description: str | None = None
     owner_id: UUIDString | None = None
-    due_date: date | None = None
+    due_date: DateInput | None = None
     recurrence_unit: RecurrenceUnitLiteral = "none"
     recurrence_interval: int = Field(default=1, ge=1, le=365)
     lead_time_days: int | None = Field(default=None, ge=0, le=MAX_LEAD_TIME_DAYS)
@@ -62,7 +63,7 @@ class MitigationTaskUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=500)
     description: str | None = None
     owner_id: UUIDString | None = None
-    due_date: date | None = None
+    due_date: DateInput | None = None
     recurrence_unit: RecurrenceUnitLiteral | None = None
     recurrence_interval: int | None = Field(default=None, ge=1, le=365)
     lead_time_days: int | None = Field(default=None, ge=0, le=MAX_LEAD_TIME_DAYS)

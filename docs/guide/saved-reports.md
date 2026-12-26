@@ -19,7 +19,7 @@ From any report page (Portfolio, Capability Map, Lifecycle, Dependencies, Cost, 
 
 For shared reports, you can grant **edit permissions** to specific users, allowing them to update the saved configuration.
 
-5. Click **Save** — a thumbnail is automatically captured from the current visualization
+5. Click **Save**. The editor captures a preview of the current visualization. If the encoded PNG data URL exceeds **2 MiB**, the report configuration is saved without the new preview.
 
 ![Save Report dialog](../assets/img/en/96_save_report_dialog.png)
 

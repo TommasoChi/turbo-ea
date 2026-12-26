@@ -13,6 +13,7 @@ from app.database import get_db
 from app.models.diagram import Diagram
 from app.models.diagram_group import DiagramGroup, diagram_group_members
 from app.models.user import User
+from app.schemas.integer_limits import SortOrder
 from app.schemas.string_limits import documented_length
 from app.schemas.uuid_path import UUIDPath
 from app.services.permission_service import PermissionService
@@ -23,13 +24,13 @@ router = APIRouter(prefix="/diagram-groups", tags=["diagrams"])
 class GroupCreate(BaseModel):
     name: Annotated[str, documented_length(200)]
     color: Annotated[str, documented_length(20)] | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
 
 
 class GroupUpdate(BaseModel):
     name: Annotated[str, documented_length(200)] | None = None
     color: Annotated[str, documented_length(20)] | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
 
 
 def _to_dict(s: DiagramGroup, drawio_count: int, archimate_count: int) -> dict:

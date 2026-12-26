@@ -13,12 +13,15 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from pydantic import Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, path_uuid_or_400
+from app.api.v1.query_limits import MAX_QUERY_VALUES, MAX_SEARCH_CHARS, MAX_SORT_CHARS
 from app.database import get_db
 from app.models.card import Card
 from app.models.risk import Risk, RiskCard
@@ -39,6 +42,7 @@ from app.schemas.risk import (
 from app.schemas.uuid_path import UUIDPath, UUIDQuery, parse_path_uuid
 from app.services import notification_service
 from app.services.card_read_scope import CardReadScope, require_card_readable
+from app.services.card_scope import MAX_PAGE
 from app.services.permission_service import PermissionService
 from app.services.risk_service import (
     _REFERENCE_RE,
@@ -196,19 +200,29 @@ async def _risk_out(db: AsyncSession, user: User, risk: Risk) -> RiskOut:
 
 @router.get("", response_model=RiskListPage)
 async def list_risks(
-    status: list[str] | None = Query(None),
-    category: list[str] | None = Query(None),
-    level: list[str] | None = Query(None),
+    status: list[Annotated[str, Field(max_length=24)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    category: list[Annotated[str, Field(max_length=32)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    level: list[Annotated[str, Field(max_length=16)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
     owner_id: UUIDQuery | None = None,
-    card_id: list[UUIDQuery] | None = Query(None),
-    card_type: list[str] | None = Query(None),
-    source_type: list[str] | None = Query(None),
-    search: str | None = None,
+    card_id: list[UUIDQuery] | None = Query(None, max_length=MAX_QUERY_VALUES),
+    card_type: list[Annotated[str, Field(max_length=100)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    source_type: list[Annotated[str, Field(max_length=32)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_CHARS)] = None,
     overdue: bool = False,
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=1000),
-    sort_by: str | None = None,
-    sort_dir: str | None = None,
+    sort_by: Annotated[str | None, Query(max_length=MAX_SORT_CHARS)] = None,
+    sort_dir: Annotated[str | None, Query(max_length=MAX_SORT_CHARS)] = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> RiskListPage:
@@ -262,14 +276,24 @@ async def list_risks(
 
 @router.get("/metrics", response_model=RiskMetricsOut)
 async def risk_metrics(
-    status: list[str] | None = Query(None),
-    category: list[str] | None = Query(None),
-    level: list[str] | None = Query(None),
+    status: list[Annotated[str, Field(max_length=24)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    category: list[Annotated[str, Field(max_length=32)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    level: list[Annotated[str, Field(max_length=16)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
     owner_id: UUIDQuery | None = None,
-    card_id: list[UUIDQuery] | None = Query(None),
-    card_type: list[str] | None = Query(None),
-    source_type: list[str] | None = Query(None),
-    search: str | None = None,
+    card_id: list[UUIDQuery] | None = Query(None, max_length=MAX_QUERY_VALUES),
+    card_type: list[Annotated[str, Field(max_length=100)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    source_type: list[Annotated[str, Field(max_length=32)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_CHARS)] = None,
     overdue: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

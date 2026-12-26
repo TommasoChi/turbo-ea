@@ -1,12 +1,12 @@
 """Bulk LDV mapping and source-relation contracts."""
 
-from datetime import date
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
 from app.schemas.archimate_version import ProfileVersion, VersionInput
+from app.schemas.date_input import DateInput
 
 
 class LdvCandidate(BaseModel):
@@ -81,8 +81,8 @@ class LdvBounds(LdvPoint):
 
 
 class LdvTimelineSpan(LdvStrictModel):
-    start: date
-    end: date
+    start: DateInput
+    end: DateInput
 
     @model_validator(mode="after")
     def ordered(self):
@@ -93,7 +93,7 @@ class LdvTimelineSpan(LdvStrictModel):
 
 class LdvHostContext(LdvStrictModel):
     host: Literal["report", "card"]
-    effective_date: date
+    effective_date: DateInput
     preview_planned: bool
     persist_retired: bool
     timeline_span: LdvTimelineSpan | None = None

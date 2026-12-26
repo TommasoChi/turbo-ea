@@ -1,14 +1,16 @@
-"""Describe the credentials read directly from Request, invisible to FastAPI's schema."""
+"""Describe request credentials, limits and shared errors not inferred by FastAPI."""
 
 from collections.abc import Callable, Iterator
 from typing import Any, Protocol, TypeGuard
 
 from fastapi import FastAPI, routing
 from fastapi.dependencies.models import Dependant
+from slowapi import Limiter
 
 from app.api.deps import get_current_user, get_optional_user
 from app.api.v1 import diagrams, events, mcp_sessions, web_portals
 from app.core import ops_auth
+from app.schemas.openapi_responses import document_http_responses
 from app.schemas.openapi_strings import document_string_formats
 from app.schemas.request_limits import document_request_limits
 from app.services.public_access import PUBLIC_ACCESS_COOKIE
@@ -79,6 +81,21 @@ def _is_api_route(route: object) -> TypeGuard[_SchemaRoute]:
     return isinstance(getattr(route, "original_route", route), routing.APIRoute)
 
 
+def _is_rate_limited(
+    limiter: Limiter | None, endpoint: Callable[..., Any] | None, method: str
+) -> bool:
+    # SlowAPI indexes both kinds of decorator by module and function name.
+    # Inspect the registrations without evaluating request-dependent providers.
+    if limiter is None or endpoint is None or not hasattr(endpoint, "__name__"):
+        return False
+    key = f"{endpoint.__module__}.{endpoint.__name__}"
+    return key not in limiter._exempt_routes and any(
+        rule.methods is None or method in rule.methods
+        for registry in (limiter._route_limits, limiter._dynamic_route_limits)
+        for rule in registry.get(key, ())
+    )
+
+
 class TurboEA(FastAPI):
     def openapi(self) -> dict[str, Any]:
         previous = self.openapi_schema
@@ -89,11 +106,20 @@ class TurboEA(FastAPI):
         document_string_formats(schema)
         document_request_limits(schema)
         schema.setdefault("components", {}).setdefault("securitySchemes", {}).update(_schemes())
+        limiter = getattr(self.state, "limiter", None)
+        rate_limited: set[tuple[str, str]] = set()
         # New FastAPI versions defer router inclusion. Older ones expose flat APIRoutes.
         for route in getattr(routing, "iter_route_contexts", iter)(self.routes):
             if not _is_api_route(route):
                 continue
-            if route.include_in_schema and (requirements := _requirements(route.dependant)):
-                for method in route.methods:
-                    schema["paths"][route.path_format][method.lower()]["security"] = requirements
+            if not route.include_in_schema:
+                continue
+            requirements = _requirements(route.dependant)
+            for verb in route.methods:
+                method = verb.lower()
+                if requirements:
+                    schema["paths"][route.path_format][method]["security"] = requirements
+                if _is_rate_limited(limiter, route.dependant.call, method):
+                    rate_limited.add((route.path_format, method))
+        document_http_responses(schema, rate_limited)
         return schema

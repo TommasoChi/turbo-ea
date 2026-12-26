@@ -369,6 +369,26 @@ python dev/compose.py down
 The backup goes to this checkout's `backups/` folder. Stopping the stack retains its volumes.
 Keep the protected release, test and documentation stacks separate.
 
+### Backend rate limiting
+
+The backend reads `RATELIMIT_ENABLED` at startup. With the default `true`, routes with
+SlowAPI limits return HTTP 429 when a client exceeds its quota. Before switching it off,
+verify that the gateway or service mesh enforces equivalent limits for every caller.
+The MCP server normally calls the backend directly, bypassing the edge gateway.
+
+| Deployment | Keep backend limits (default) | Delegate to an external layer |
+|---|---|---|
+| Docker Compose, in the checkout's `.env` | `RATELIMIT_ENABLED=true` | `RATELIMIT_ENABLED=false` |
+| Helm, in the values file under `backend` | `rateLimitEnabled: true` | `rateLimitEnabled: false` |
+
+For local development, run `python dev/compose.py up` again to recreate the backend
+with the updated environment. For Helm, apply the changed values on upgrade.
+Use a boolean in Helm and remove any duplicate `RATELIMIT_ENABLED` entry from
+`backend.extraEnv`. Restore `true` to re-enable the built-in limits.
+
+This switch leaves failed-login account lockouts and extension write-batch limits
+in place. It does not configure the gateway or change the published OpenAPI contract.
+
 ### Mailpit for local development (optional)
 
 Use Mailpit to read invitations and password resets sent to synthetic accounts. These steps

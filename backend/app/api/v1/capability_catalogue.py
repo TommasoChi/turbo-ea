@@ -13,8 +13,9 @@ Visibility:
 from __future__ import annotations
 
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,12 +37,12 @@ class ImportRequest(BaseModel):
     # language so a French catalogue produces French cards. Identity stays
     # locale-agnostic via `catalogueId`, so a green tick survives a language
     # switch and there's no risk of duplicate cards across languages.
-    locale: str | None = None
+    locale: str | None = Field(default=None, max_length=64)
 
 
 @router.get("")
 async def get_catalogue(
-    locale: str | None = None,
+    locale: Annotated[str | None, Query(max_length=64)] = None,
     db: AsyncSession = Depends(get_db),
     # The catalogue marks which entries already exist as BusinessCapability cards, so a
     # role denied View on that type may not open it.

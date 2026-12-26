@@ -20,12 +20,15 @@ from __future__ import annotations
 
 import logging
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, path_uuid_or_400, uuid_or_400
+from app.api.v1.query_limits import MAX_QUERY_VALUES, MAX_SEARCH_CHARS
 from app.database import get_db
 from app.models.risk import Risk
 from app.models.risk_mitigation_task import (
@@ -112,14 +115,24 @@ def _parse_optional_owner(value: str | None) -> uuid.UUID | None:
 
 @risks_router.get("/mitigation-tasks/export", response_model=list[MitigationTaskOut])
 async def export_mitigation_tasks(
-    status: list[str] | None = Query(None),
-    category: list[str] | None = Query(None),
-    level: list[str] | None = Query(None),
+    status: list[Annotated[str, Field(max_length=24)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    category: list[Annotated[str, Field(max_length=32)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    level: list[Annotated[str, Field(max_length=16)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
     owner_id: UUIDQuery | None = None,
-    card_id: list[UUIDQuery] | None = Query(None),
-    card_type: list[str] | None = Query(None),
-    source_type: list[str] | None = Query(None),
-    search: str | None = None,
+    card_id: list[UUIDQuery] | None = Query(None, max_length=MAX_QUERY_VALUES),
+    card_type: list[Annotated[str, Field(max_length=100)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    source_type: list[Annotated[str, Field(max_length=32)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_CHARS)] = None,
     overdue: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

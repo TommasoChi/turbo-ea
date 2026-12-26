@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.card import _validate_jsonb_dict
+from app.schemas.payload_sizes import XmlInput
 
 SyncAction = Literal[
     "refresh_name",
@@ -24,7 +25,7 @@ class SyncChoice(BaseModel):
 
     subject_id: str = Field(min_length=1, max_length=500)
     action: SyncAction
-    element_type: str | None = None
+    element_type: str | None = Field(default=None, max_length=64)
     relation_type_key: str | None = None
     attributes: dict | None = None
 
@@ -54,7 +55,7 @@ class ArchimateSyncPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_digest: str = Field(min_length=64, max_length=64, pattern="^[0-9a-f]{64}$")
-    snapshot_xml: str
+    snapshot_xml: XmlInput
     choices: list[SyncChoice] = Field(default_factory=list, max_length=10000)
 
 

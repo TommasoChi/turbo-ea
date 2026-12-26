@@ -26,7 +26,8 @@ def test_serialized_uuid(model: str, key: str) -> None:
 
 def test_serialized_limits_do_not_leak_into_arbitrary_ids_or_dates() -> None:
     models = app.openapi()["components"]["schemas"]
-    assert "maxLength" not in models["RelationCreate"]["properties"]["source_id"]
+    assert models["RelationCreate"]["properties"]["source_id"]["maxLength"] == 45
+    assert models["RelationCreateResponse"]["properties"]["source_id"]["maxLength"] == 36
     assert "maxLength" not in models["PpmPublicGroup"]["properties"]["id"]
     assert models["UserResponse"]["properties"]["email"]["maxLength"] == 320
     assert models["JobOut"]["properties"]["started_at"]["anyOf"][0]["maxLength"] == 32

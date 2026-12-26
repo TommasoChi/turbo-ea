@@ -58,6 +58,18 @@ overrides:
     rules:
       "owasp:api4:2023-string-limit": off
   - files:
+      # LeanIX imports preserve native relation type names. Migration 098 removed
+      # VARCHAR(100) after an import failed. A shorter API limit would prevent
+      # managing existing types. See backend/tests/services/test_migration_long_relation_type_key.py
+      # for the 220-character regression case. Only the key parameter is exempt.
+      - "docs/api/openapi.json#/paths/~1api~1v1~1metamodel~1relation-types~1%7Bkey%7D/get/parameters/0/schema"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1metamodel~1relation-types~1%7Bkey%7D/patch/parameters/0/schema"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1metamodel~1relation-types~1%7Bkey%7D/delete/parameters/0/schema"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1metamodel~1relation-types~1%7Bkey%7D~1instance-count/get/parameters/0/schema"
+      - "docs/api/openapi.json#/paths/~1api~1v1~1metamodel~1relation-types~1%7Bkey%7D~1restore/post/parameters/0/schema"
+    rules:
+      "owasp:api4:2023-string-limit": off
+  - files:
       # Keep pre-login POST operations aligned with PUBLIC in
       # backend/tests/services/test_route_auth_guard.py.
       # Login exchanges credentials for a session. Registration creates an account when allowed.

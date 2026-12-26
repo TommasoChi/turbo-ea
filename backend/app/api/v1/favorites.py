@@ -17,7 +17,7 @@ router = APIRouter(prefix="/favorites", tags=["favorites"])
 
 @router.get("")
 async def list_favorites(
-    type: str | None = Query(None, description="Filter by card type key"),
+    type: str | None = Query(None, max_length=100, description="Filter by card type key"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

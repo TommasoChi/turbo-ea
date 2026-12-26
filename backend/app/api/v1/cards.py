@@ -19,6 +19,7 @@ from app.api.deps import (
     query_uuid_or_422,
     uuid_or_400,
 )
+from app.api.v1.query_limits import MAX_CSV_CHARS, MAX_QUERY_VALUES, MAX_SORT_CHARS
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -121,6 +122,7 @@ from app.services.card_read_scope import (
     scrub_event_payloads,
 )
 from app.services.card_resolver import CardResolver
+from app.services.card_scope import MAX_PAGE
 from app.services.card_search import card_search_filter, card_search_rank
 from app.services.card_uniqueness import check_sibling_name_unique
 from app.services.card_write_service import (
@@ -327,11 +329,11 @@ _ALLOWED_SORT_COLUMNS = {
 async def list_cards(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type: str | None = Query(None),
-    status: str | None = Query(None, alias="status"),
+    type: str | None = Query(None, max_length=MAX_CSV_CHARS),
+    status: str | None = Query(None, max_length=MAX_CSV_CHARS, alias="status"),
     search: str | None = Query(None, max_length=200),
     parent_id: UUIDQuery | None = Query(None),
-    approval_status: str | None = Query(None),
+    approval_status: str | None = Query(None, max_length=MAX_CSV_CHARS),
     lifecycle_stage: str | None = Query(
         None, max_length=2559, description="Comma-separated current stages, or __empty__."
     ),
@@ -403,10 +405,11 @@ async def list_cards(
             "cannot be answered."
         ),
     ),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(10000, ge=1, le=10000),
     sort_by: str | None = Query(
         None,
+        max_length=MAX_SORT_CHARS,
         description=(
             "Sort column. Defaults to `name` ascending. When omitted together "
             "with `sort_dir` and a `search` term is given, results are ordered "
@@ -414,7 +417,9 @@ async def list_cards(
             "starts-a-word, then contains) and alphabetically within each tier."
         ),
     ),
-    sort_dir: str | None = Query(None, description="`asc` (default) or `desc`."),
+    sort_dir: str | None = Query(
+        None, max_length=MAX_SORT_CHARS, description="`asc` (default) or `desc`."
+    ),
 ):
     read_scope = await require_inventory_browse(db, user)
     q = select(Card)
@@ -701,7 +706,7 @@ async def list_my_created_cards(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=2**31 - 1),
 ):
     """Cards the current user originally created (via ``Card.created_by``).
 
@@ -1431,7 +1436,7 @@ def _schema_attribute_keys(fields_schema: list[dict] | None) -> set[str]:
 @router.get("/{card_id}/display-attributes")
 async def get_display_attributes(
     card_id: UUIDPath,
-    fields: list[str] = Query(default=[]),
+    fields: list[str] = Query(default=[], max_length=MAX_QUERY_VALUES),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1929,7 +1934,7 @@ async def descendant_relations(
             "incoming rows. Omit for both, which only differ for a self-referencing type."
         ),
     ),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -3538,7 +3543,7 @@ async def get_history(
     card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
 ):
     card_uuid = path_uuid_or_404(card_id)
@@ -3719,7 +3724,7 @@ async def _audit_cards_export(
 async def export_json(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    types: str = Query(..., description="Comma-separated type keys"),
+    types: str = Query(..., max_length=MAX_CSV_CHARS, description="Comma-separated type keys"),
     include_relations: bool = Query(False),
     include_stakeholders: bool = Query(False),
 ):
@@ -3847,7 +3852,7 @@ async def export_json(
 async def export_csv(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type: str | None = Query(None),
+    type: str | None = Query(None, max_length=100),
 ):
     await PermissionService.require_permission(db, user, "inventory.export")
     read_scope = await CardReadScope.load(db, user)

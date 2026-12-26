@@ -187,7 +187,7 @@ class RecalcReport(BaseModel):
 
 class ValidateRequest(BaseModel):
     formula: str = Field(..., max_length=MAX_FORMULA_LENGTH)
-    target_type_key: str
+    target_type_key: str = Field(max_length=100)
     # The nightly switch as the editor has it, so the warnings returned are
     # the ones saving would show.
     recalculate_daily: bool = False
@@ -241,7 +241,7 @@ async def _get_calculation(db: AsyncSession, calc_id: str) -> Calculation:
 async def list_calculations(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type_key: str | None = Query(None),
+    type_key: str | None = Query(None, max_length=100),
 ):
     # Formulas and their error text are admin-only configuration, and the error
     # text now names real field keys — authenticated is not authorized. The

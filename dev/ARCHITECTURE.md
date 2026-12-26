@@ -12,6 +12,8 @@
 
 [Horizontal scalability and high availability](SCALABILITY.md) — current limits, proposed architecture and two-replica tests.
 
+[Backend rate limiting](../docs/admin/rate-limiting.md) explains IP-based quotas, proxy settings and external enforcement.
+
 ```
 ┌───────────────────────────────────────────────────────────┐
 │  Browser                                                  │

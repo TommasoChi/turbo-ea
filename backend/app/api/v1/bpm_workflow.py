@@ -21,11 +21,14 @@ from app.models.stakeholder import Stakeholder
 from app.models.todo import Todo
 from app.models.user import User
 from app.schemas.bpm import (
+    BPMN_TOO_LARGE,
     BpmnElementIdPath,
     ProcessFlowVersionCreate,
     ProcessFlowVersionUpdate,
     ProcessFlowVersionWithdraw,
+    require_bpmn_size,
 )
+from app.schemas.payload_sizes import utf8_size
 from app.schemas.uuid_path import UUIDPath
 from app.services import notification_service
 from app.services.bpmn_parser import (
@@ -387,7 +390,11 @@ async def list_drafts(
     return summaries
 
 
-@router.post("/processes/{process_id}/flow/drafts", status_code=201)
+@router.post(
+    "/processes/{process_id}/flow/drafts",
+    status_code=201,
+    responses={413: {"description": BPMN_TOO_LARGE}},
+)
 async def create_draft(
     process_id: UUIDPath,
     body: ProcessFlowVersionCreate,
@@ -401,6 +408,7 @@ async def create_draft(
         raise HTTPException(403, "Insufficient permissions to create drafts")
 
     bpmn_xml = body.bpmn_xml
+    require_bpmn_size(utf8_size(bpmn_xml))
     svg_thumbnail = body.svg_thumbnail
     based_on_id = None
     draft_links_clone = None
@@ -494,7 +502,10 @@ async def get_version(
     return _version_response(version)
 
 
-@router.patch("/processes/{process_id}/flow/versions/{version_id}")
+@router.patch(
+    "/processes/{process_id}/flow/versions/{version_id}",
+    responses={413: {"description": BPMN_TOO_LARGE}},
+)
 async def update_draft(
     process_id: UUIDPath,
     version_id: UUIDPath,
@@ -522,9 +533,12 @@ async def update_draft(
         raise HTTPException(400, "Only draft versions can be edited")
 
     if body.bpmn_xml is not None:
+        require_bpmn_size(utf8_size(body.bpmn_xml))
         _validate_draft_ids(body.bpmn_xml)
         version.bpmn_xml = body.bpmn_xml
-    if body.svg_thumbnail is not None:
+    if body.svg_thumbnail is not None or (
+        body.bpmn_xml is not None and "svg_thumbnail" in body.model_fields_set
+    ):
         version.svg_thumbnail = body.svg_thumbnail
 
     await db.commit()

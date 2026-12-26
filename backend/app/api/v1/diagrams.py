@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_or_422
 from app.api.v1.auth import _is_secure_request
+from app.api.v1.query_limits import MAX_SEARCH_CHARS, MAX_SORT_CHARS
 from app.core.rate_limit import limiter
 from app.core.security import (
     create_portal_token,
@@ -47,12 +48,14 @@ from app.schemas.archimate_version import (
     resolve_version_query,
 )
 from app.schemas.archimate_view import NativeFullDetailAccess
+from app.schemas.common import MAX_ALLOWED_EMAIL_DOMAINS
 from app.schemas.diagrams import (
     DiagramCreate,
     DiagramRestoreResult,
     DiagramUpdate,
     DiagramVersionDetail,
     DiagramVersionSummary,
+    drawio_xml_error,
 )
 from app.schemas.uuid_path import UUIDPath, UUIDQuery, UUIDString, parse_path_uuid, uuid_too_long
 from app.services import audit_log
@@ -240,6 +243,8 @@ def check_kind_data(kind: str, data: dict | None) -> None:
             )
     elif is_archimate:
         raise HTTPException(422, "ArchiMate data cannot be stored on a DrawIO diagram")
+    elif data is not None and (error := drawio_xml_error(data)):
+        raise HTTPException(422, error)
 
 
 async def ensure_valid_archimate(kind: str, data: dict | None) -> None:
@@ -463,13 +468,13 @@ async def _require_gallery_read(db: AsyncSession, user: User, kind: str) -> None
 async def list_diagrams(
     request: Request,
     card_id: UUIDQuery | None = None,
-    search: str | None = None,
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_CHARS)] = None,
     mine: bool = False,
     favorites: bool = False,
     group_id: UUIDQuery | None = None,
-    viewpoint_key: str | None = None,
-    sort_by: str = "updated_at",
-    sort_dir: str = "desc",
+    viewpoint_key: Annotated[str | None, Query(max_length=64)] = None,
+    sort_by: Annotated[str, Query(max_length=MAX_SORT_CHARS)] = "updated_at",
+    sort_dir: Annotated[str, Query(max_length=MAX_SORT_CHARS)] = "desc",
     kind: Annotated[str, Query(json_schema_extra={"enum": [*DIAGRAM_KINDS, "all"]})] = "drawio",
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1515,8 +1520,10 @@ async def restore_diagram_version(
 
 
 class DiagramPublishRequest(BaseModel):
-    access_mode: str = "public"
-    allowed_email_domains: list[str] | None = None
+    access_mode: str = Field(default="public", json_schema_extra={"enum": ["public", "sso"]})
+    allowed_email_domains: list[Annotated[str, Field(max_length=512)]] | None = Field(
+        default=None, max_length=MAX_ALLOWED_EMAIL_DOMAINS
+    )
 
 
 def _publish_state(d: Diagram) -> dict:
@@ -1724,7 +1731,7 @@ async def unlink_card_from_diagram(
 
 
 class DiagramGroupsUpdate(BaseModel):
-    group_ids: list[UUIDString]
+    group_ids: list[UUIDString] = Field(max_length=500)
 
 
 @router.put("/{diagram_id}/groups")

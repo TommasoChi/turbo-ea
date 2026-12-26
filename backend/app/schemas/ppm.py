@@ -6,8 +6,11 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.date_input import DateInput
+from app.schemas.integer_limits import INT32_MAX
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDString
+from app.services.fiscal_year import MAX_FISCAL_YEAR, MIN_FISCAL_YEAR
 from app.services.ppm_external_ref import (
     MAX_EXTERNAL_REF_LENGTH,
     MAX_EXTERNAL_URL_LENGTH,
@@ -16,13 +19,16 @@ from app.services.ppm_external_ref import (
     normalise_external_url,
 )
 
+PpmTitle = Annotated[str, Field(max_length=500)]
+PpmTaskTag = Annotated[str, Field(max_length=200)]
+
 # --- Status Reports ---
 
 StatusText = Annotated[str | None, Field(max_length=250)]
 
 
 class PpmStatusReportCreate(BaseModel):
-    report_date: date_type
+    report_date: DateInput
     schedule_health: Literal["onTrack", "atRisk", "offTrack"] = "onTrack"
     cost_health: Literal["onTrack", "atRisk", "offTrack"] = "onTrack"
     scope_health: Literal["onTrack", "atRisk", "offTrack"] = "onTrack"
@@ -32,7 +38,7 @@ class PpmStatusReportCreate(BaseModel):
 
 
 class PpmStatusReportUpdate(BaseModel):
-    report_date: date_type | None = None
+    report_date: DateInput | None = None
     schedule_health: Literal["onTrack", "atRisk", "offTrack"] | None = None
     cost_health: Literal["onTrack", "atRisk", "offTrack"] | None = None
     scope_health: Literal["onTrack", "atRisk", "offTrack"] | None = None
@@ -123,7 +129,7 @@ class PpmCostLineCreate(BaseModel):
     planned: float = 0
     actual: float = 0
     erp: float = 0
-    date: date_type | None = None
+    date: DateInput | None = None
 
 
 class PpmCostLineUpdate(BaseModel):
@@ -137,7 +143,7 @@ class PpmCostLineUpdate(BaseModel):
     planned: float | None = None
     actual: float | None = None
     erp: float | None = None
-    date: date_type | None = None
+    date: DateInput | None = None
 
     @field_validator("description", "category", "planned", "actual", "erp")
     @classmethod
@@ -187,7 +193,7 @@ class PpmBudgetLineCreate(BaseModel):
     model_config = {"extra": "forbid", "allow_inf_nan": False}
 
     field_values: dict[str, Any] = Field(default_factory=dict)
-    fiscal_year: int
+    fiscal_year: int = Field(ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR)
     category: Literal["capex", "opex"]
     description: str | None = None
     amount: float = 0
@@ -202,7 +208,7 @@ class PpmBudgetLineUpdate(BaseModel):
     model_config = {"extra": "forbid", "allow_inf_nan": False}
 
     field_values: dict[str, Any] | None = None
-    fiscal_year: int | None = None
+    fiscal_year: int | None = Field(default=None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR)
     category: Literal["capex", "opex"] | None = None
     description: str | None = None
     amount: float | None = None
@@ -239,7 +245,7 @@ class PpmInvoiceCreate(BaseModel):
     model_config = {"extra": "forbid", "allow_inf_nan": False}
 
     cost_item_id: uuid.UUID
-    invoice_date: date_type
+    invoice_date: DateInput
     invoice_id: str = Field(min_length=1)
     amount: Decimal = Field(ge=0)
 
@@ -257,7 +263,7 @@ class PpmInvoiceUpdate(BaseModel):
     model_config = {"extra": "forbid", "allow_inf_nan": False}
 
     cost_item_id: uuid.UUID | None = None
-    invoice_date: date_type | None = None
+    invoice_date: DateInput | None = None
     invoice_id: str | None = None
     amount: Decimal | None = Field(default=None, ge=0)
 
@@ -364,7 +370,7 @@ class PpmFinancialsOut(BaseModel):
 
 
 class PpmRiskCreate(BaseModel):
-    title: str
+    title: PpmTitle
     description: str | None = None
     probability: int = Field(3, ge=1, le=5)
     impact: int = Field(3, ge=1, le=5)
@@ -374,7 +380,7 @@ class PpmRiskCreate(BaseModel):
 
 
 class PpmRiskUpdate(BaseModel):
-    title: str | None = None
+    title: PpmTitle | None = None
     description: str | None = None
     probability: int | None = Field(None, ge=1, le=5)
     impact: int | None = Field(None, ge=1, le=5)
@@ -435,28 +441,28 @@ class _ExternalReferenceCreate(_ExternalReferenceFields):
 
 
 class PpmTaskCreate(_ExternalReferenceCreate):
-    title: str
+    title: PpmTitle
     description: str | None = None
     status: Literal["todo", "in_progress", "done", "blocked"] = "todo"
     priority: Literal["critical", "high", "medium", "low"] = "medium"
     assignee_id: UUIDString | None = None
-    start_date: date_type | None = None
-    due_date: date_type | None = None
+    start_date: DateInput | None = None
+    due_date: DateInput | None = None
     sort_order: int = Field(0, ge=-(2**31), le=2**31 - 1)
-    tags: list[str] = []
+    tags: list[PpmTaskTag] = Field(default=[], max_length=200)
     wbs_id: UUIDString | None = None
 
 
 class PpmTaskUpdate(_ExternalReferenceFields):
-    title: str | None = None
+    title: PpmTitle | None = None
     description: str | None = None
     status: Literal["todo", "in_progress", "done", "blocked"] | None = None
     priority: Literal["critical", "high", "medium", "low"] | None = None
     assignee_id: UUIDString | None = None
-    start_date: date_type | None = None
-    due_date: date_type | None = None
+    start_date: DateInput | None = None
+    due_date: DateInput | None = None
     sort_order: int | None = Field(None, ge=-(2**31), le=2**31 - 1)
-    tags: list[str] | None = None
+    tags: list[PpmTaskTag] | None = Field(default=None, max_length=200)
     wbs_id: UUIDString | None = None
 
 
@@ -506,11 +512,11 @@ class PpmTaskCommentOut(BaseModel):
 
 
 class PpmWbsCreate(_ExternalReferenceCreate):
-    title: str
+    title: PpmTitle
     description: str | None = None
     parent_id: UUIDString | None = None
-    start_date: date_type | None = None
-    end_date: date_type | None = None
+    start_date: DateInput | None = None
+    end_date: DateInput | None = None
     sort_order: int = Field(0, ge=-(2**31), le=2**31 - 1)
     is_milestone: bool = False
     completion: float = Field(0, ge=0, le=100)
@@ -518,11 +524,11 @@ class PpmWbsCreate(_ExternalReferenceCreate):
 
 
 class PpmWbsUpdate(_ExternalReferenceFields):
-    title: str | None = None
+    title: PpmTitle | None = None
     description: str | None = None
     parent_id: UUIDString | None = None
-    start_date: date_type | None = None
-    end_date: date_type | None = None
+    start_date: DateInput | None = None
+    end_date: DateInput | None = None
     sort_order: int | None = Field(None, ge=-(2**31), le=2**31 - 1)
     is_milestone: bool | None = None
     completion: float | None = Field(None, ge=0, le=100)
@@ -564,7 +570,7 @@ class PpmGanttMove(BaseModel):
     kind: Literal["task", "wbs"]
     id: uuid.UUID
     parent_wbs_id: uuid.UUID | None = None
-    position: int = Field(..., ge=0)
+    position: int = Field(..., ge=0, le=INT32_MAX)
 
 
 # --- Gantt Dependencies (FS only for now) ---

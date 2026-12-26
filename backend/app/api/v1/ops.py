@@ -27,6 +27,7 @@ from app.core.password_links import generate_setup_token, token_digest
 from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
+from app.schemas.date_input import DateTimeInput
 from app.services import audit_log, notification_service
 from app.services.data_quality import rescore_stakeholder_users
 from app.services.event_bus import event_bus
@@ -43,7 +44,7 @@ class RescueAccessRequest(BaseModel):
     operator_email: str = Field(max_length=320)
     operator_name: str = Field(max_length=200)
     reason: str = Field(max_length=2000)
-    expires_at: datetime
+    expires_at: DateTimeInput
     break_glass: bool = False
 
 

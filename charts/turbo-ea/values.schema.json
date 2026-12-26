@@ -84,6 +84,7 @@
       "properties": {
         "image": { "$ref": "#/definitions/componentImage" },
         "trustProxyHeaders": { "type": "boolean" },
+        "rateLimitEnabled": { "type": "boolean" },
         "extraEnv": { "type": "array" },
         "extraEnvFrom": { "type": "array" },
         "extraVolumes": { "type": "array" },

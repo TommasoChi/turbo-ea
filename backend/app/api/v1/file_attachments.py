@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -13,6 +14,7 @@ from app.database import get_db
 from app.models.file_attachment import FileAttachment
 from app.models.user import User
 from app.schemas.common import FileAttachmentUpdate
+from app.schemas.string_limits import documented_length
 from app.schemas.uuid_path import UUIDPath
 from app.services.attachment_upload import (
     content_disposition,
@@ -98,7 +100,7 @@ async def list_file_attachments(
 async def upload_file_attachment(
     card_id: UUIDPath,
     file: UploadFile,
-    category: str | None = Form(None),
+    category: Annotated[str, documented_length(50)] | None = Form(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -145,7 +147,7 @@ async def upload_file_attachment(
 async def replace_file_attachment(
     attachment_id: UUIDPath,
     file: UploadFile,
-    category: str | None = Form(None),
+    category: Annotated[str, documented_length(50)] | None = Form(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

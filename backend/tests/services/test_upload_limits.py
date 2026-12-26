@@ -151,3 +151,23 @@ class TestDeployManifestsAgree:
         if "proxy-body-size" not in text:
             pytest.skip("this manifest does not configure an ingress body size")
         assert f"{MAX_BUNDLE_BYTES // 1024**3}g" in text
+
+
+def test_larger_bodies_are_limited_to_the_bpmn_and_migration_routes(dockerfile):
+    include = "include /etc/nginx/turboea-templates/payload-limits.conf;"
+    api_blocks = dockerfile.split("location /api/ {")[1:]
+    assert len(api_blocks) == 2
+    for block in api_blocks:
+        assert include in block.split("\n    }", 1)[0]
+    assert dockerfile.count("client_max_body_size 21m;") == 2
+
+    config = _read("nginx", "payload-limits.conf")
+    expected = {
+        "= /api/v1/migration/upload": "41m",
+        "~ ^/api/v1/bpm/processes/[^/]+/(diagram|flow/drafts|flow/versions/[^/]+)$": "32m",
+    }
+    assert config.count("client_max_body_size") == len(expected)
+    for route, limit in expected.items():
+        block = config.split(f"location {route} {{", 1)[1].split("}", 1)[0]
+        assert f"client_max_body_size {limit};" in block
+        assert "proxy_pass $backend_upstream$request_uri;" in block

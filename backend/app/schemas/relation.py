@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.date_input import DateText, check_date_length
+from app.schemas.integer_limits import ImportInteger
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.lifecycle import normalize_relation_lifecycle
@@ -15,6 +17,10 @@ def _lifecycle_or_none(value: object) -> dict[str, str] | None:
     alone); anything else is validated and normalised, ``{}`` clearing it."""
     if value is None:
         return None
+    # Normalization discards the time suffix, so check the raw input first.
+    if isinstance(value, dict):
+        for raw in value.values():
+            check_date_length(raw)
     return normalize_relation_lifecycle(value)
 
 
@@ -23,7 +29,7 @@ class _RelationLifecycleInput(BaseModel):
     #: ``phaseOut`` / ``endOfLife`` → ``YYYY-MM-DD``). Omitted or ``null``
     #: leaves a stored lifecycle untouched; a dict REPLACES it, ``{}`` clears
     #: it. Empty means the relation is always in effect.
-    lifecycle: dict[str, str | None] | None = None
+    lifecycle: dict[str, DateText | None] | None = None
 
     @field_validator("lifecycle", mode="before")
     @classmethod
@@ -93,7 +99,7 @@ class RelationRefInput(BaseModel):
 class RelationBulkOperation(_RelationLifecycleInput):
     """One row of a bulk-relation request."""
 
-    row_index: int
+    row_index: ImportInteger
     action: Literal["upsert", "delete"] = "upsert"
     type: str  # relation type key
     source: RelationRefInput

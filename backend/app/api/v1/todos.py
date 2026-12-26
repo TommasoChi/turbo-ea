@@ -74,7 +74,7 @@ async def _todo_read_scope(db: AsyncSession, user: User, todos: Sequence[Todo]) 
 async def list_all_todos(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    status: str | None = Query(None),
+    status: str | None = Query(None, max_length=20),
     assigned_to: UUIDQuery | None = Query(None),
     mine: bool = Query(True),
     assigned_only: bool = Query(False),

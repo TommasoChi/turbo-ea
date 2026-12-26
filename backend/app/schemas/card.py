@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
+from app.schemas.integer_limits import ImportInteger
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.card_query_matches import MAX_IDS, MAX_KEY_CHARS, MAX_NODES
@@ -156,7 +157,7 @@ class CardBulkFields(CardUpdateFields):
 
 
 class CardBulkUpdate(BaseModel):
-    ids: list[UUIDString]
+    ids: list[UUIDString] = Field(max_length=10_000)
     updates: CardBulkFields
     # Mirror the dry-run support already on `CardBulkCreateRequest`. When
     # true, the handler runs every validator and rolls the transaction
@@ -603,7 +604,7 @@ class CardBulkCreateItem(BaseModel):
     `(parent_path, name)` identity).
     """
 
-    row_index: int
+    row_index: ImportInteger
     type: Annotated[str, documented_length(100)]
     subtype: Annotated[str, documented_length(100)] | None = None
     name: Annotated[str, documented_length(500)]
@@ -695,7 +696,7 @@ class CardRefInput(BaseModel):
     refs).
     """
 
-    row: int
+    row: ImportInteger
     column: str
     type: str
     ref: str

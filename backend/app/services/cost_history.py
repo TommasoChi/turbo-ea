@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
 from app.models.card_cost_history import CardCostHistory
 from app.models.card_type import CardType
+from app.schemas.cost_history import MAX_COST_HISTORY_KEY_LENGTH
 from app.services.card_costs import COST_ITEM_TYPES
+from app.services.cost_field_filter import cost_field_keys_for_card_type
 from app.services.cost_value import cost_value
 from app.services.fiscal_year import current_fiscal_year, get_fiscal_year_start
+
+logger = logging.getLogger(__name__)
 
 
 async def sync_current_fy_history(db: AsyncSession, card: Card) -> None:
@@ -21,12 +27,13 @@ async def sync_current_fy_history(db: AsyncSession, card: Card) -> None:
     ).scalar_one_or_none()
     if type_def is None or card.type in COST_ITEM_TYPES:  # their history lives in card_costs
         return
-    cost_keys = [
-        f["key"]
-        for section in type_def.fields_schema or []
-        for f in section.get("fields", [])
-        if f.get("type") == "cost"
-    ]
+    keys = cost_field_keys_for_card_type(type_def)
+    cost_keys = [key for key in keys if len(key) <= MAX_COST_HISTORY_KEY_LENGTH]
+    if len(cost_keys) != len(keys):
+        logger.warning(
+            "Skipping cost history for field keys longer than %d characters",
+            MAX_COST_HISTORY_KEY_LENGTH,
+        )
     if not cost_keys:
         return
     fy = current_fiscal_year(await get_fiscal_year_start(db))

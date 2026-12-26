@@ -15,6 +15,7 @@ from app.models.user import User
 from app.schemas.uuid_path import UUIDPath
 from app.services import notification_service
 from app.services.card_read_scope import CANONICAL_UUID, CardReadScope
+from app.services.card_scope import MAX_PAGE
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -74,7 +75,7 @@ async def list_notifications(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     is_read: bool | None = Query(None),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
 ):
     """List notifications for the current user."""

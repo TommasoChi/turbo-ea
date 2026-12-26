@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/servicenow", tags=["ServiceNow"])
 
 _MASKED_VALUE = "--------"
+_TABLE_NAME_CHARS = SnowMapping.snow_table.type.length
 
 # ---------------------------------------------------------------------------
 # Schemas
@@ -108,7 +109,7 @@ class MappingCreate(BaseModel):
     max_deletion_ratio: float = Field(0.5, ge=0.0, le=1.0)
     filter_query: str | None = None
     skip_staging: bool = False
-    field_mappings: list[FieldMappingIn] = []
+    field_mappings: list[FieldMappingIn] = Field([], max_length=200)
 
 
 class MappingUpdate(BaseModel):
@@ -120,7 +121,7 @@ class MappingUpdate(BaseModel):
     filter_query: str | None = None
     skip_staging: bool | None = None
     is_active: bool | None = None
-    field_mappings: list[FieldMappingIn] | None = None
+    field_mappings: list[FieldMappingIn] | None = Field(default=None, max_length=200)
 
 
 class FieldMappingOut(BaseModel):
@@ -650,12 +651,12 @@ async def list_tables(
 @router.get("/connections/{conn_id}/tables/{table}/fields")
 async def list_table_fields(
     conn_id: uuid.UUID,
-    table: str,
+    table: Annotated[str, Path(json_schema_extra={"maxLength": _TABLE_NAME_CHARS})],
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "servicenow.manage")
-    if not re.match(r"^[a-zA-Z0-9_]+$", table):
+    if len(table) > _TABLE_NAME_CHARS or not re.match(r"^[a-zA-Z0-9_]+$", table):
         raise HTTPException(400, "Invalid table name")
     result = await db.execute(select(SnowConnection).where(SnowConnection.id == conn_id))
     conn = result.scalar_one_or_none()
@@ -1209,8 +1210,8 @@ async def get_sync_run(
 @router.get("/sync/runs/{run_id}/staged", response_model=list[StagedRecordOut])
 async def list_staged_records(
     run_id: uuid.UUID,
-    action: str | None = None,
-    status: str | None = None,
+    action: Annotated[str | None, Query(max_length=20)] = None,
+    status: Annotated[str | None, Query(max_length=20)] = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

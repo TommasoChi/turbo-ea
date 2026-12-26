@@ -4,8 +4,9 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
+from app.schemas.date_input import MAX_DATE_CHARS, check_date_length
 from app.schemas.string_limits import SerializedUUID, documented_length
 
 KEY_PATTERN = r"^[A-Za-z][A-Za-z0-9_]{0,63}$"
@@ -68,10 +69,18 @@ class CardCostsOut(BaseModel):
     catalogue: list[CostItemTypeOut]
 
 
+CostRenewalDateInput = Annotated[
+    date,
+    Field(ge=date(1900, 1, 1), le=date(2200, 12, 31)),
+    BeforeValidator(check_date_length),
+    Field(json_schema_extra={"maxLength": MAX_DATE_CHARS}),
+]
+
+
 class CostItemWrite(BaseModel):
     # le: a finite 1e308 on two cards sums to inf and breaks every cost report.
     amount: float = Field(..., ge=0, le=1e15, allow_inf_nan=False)
-    renewal_date: date | None = Field(None, ge=date(1900, 1, 1), le=date(2200, 12, 31))
+    renewal_date: CostRenewalDateInput | None = None
     # Absent keeps the stored provider; an explicit null clears it.
     provider_id: uuid.UUID | None = None
 

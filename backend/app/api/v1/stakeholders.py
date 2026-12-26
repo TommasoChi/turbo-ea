@@ -42,7 +42,7 @@ _DEFAULT_ROLES = [
 
 @router.get("/stakeholder-roles")
 async def list_roles(
-    type_key: str | None = Query(None, description="Filter roles by card type"),
+    type_key: str | None = Query(None, max_length=100, description="Filter roles by card type"),
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):

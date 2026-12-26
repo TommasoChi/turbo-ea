@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.integer_limits import ImportInteger
+
 
 class PrincipleImportItem(BaseModel):
     """One spreadsheet row.
@@ -18,7 +20,7 @@ class PrincipleImportItem(BaseModel):
     per-row error).
     """
 
-    row_index: int
+    row_index: ImportInteger
     title: str = Field("", max_length=2000)
     reference_number: str | None = Field(None, max_length=50)
     description: str | None = None

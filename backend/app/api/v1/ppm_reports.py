@@ -91,6 +91,7 @@ async def ppm_gantt(
     user: User = Depends(get_current_user),
     group_by: str | None = Query(
         None,
+        max_length=108,
         description=(
             "Card type key to group by, or subtype:<key> to group every initiative "
             "under the top-most initiative of that Initiative subtype above it"

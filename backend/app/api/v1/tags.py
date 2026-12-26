@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -15,6 +15,7 @@ from app.models.card_type import CardType
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
 from app.schemas.common import (
+    MAX_TAGS_PER_OPERATION,
     TagCreate,
     TagGroupCreate,
     TagGroupUpdate,
@@ -383,7 +384,7 @@ async def _require_can_tag_card(db: AsyncSession, user: User, card_uuid: uuid.UU
 @router.post("/cards/{card_id}/tags", status_code=201)
 async def assign_tags(
     card_id: UUIDPath,
-    tag_ids: list[UUIDString],
+    tag_ids: list[UUIDString] = Body(max_length=MAX_TAGS_PER_OPERATION),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

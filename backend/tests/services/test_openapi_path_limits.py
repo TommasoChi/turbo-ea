@@ -1,8 +1,11 @@
 """Path limits describe exact database lookups without changing 404 handling."""
 
 import pytest
+from fastapi.dependencies.utils import request_params_to_args
 
+from app.api.v1 import automations, bpm, calculations
 from app.main import app
+from app.services.automations import templates
 
 
 @pytest.mark.parametrize(
@@ -102,10 +105,49 @@ def test_watch_stream_id_is_an_opaque_token():
     assert schema.get("format") != "uuid"
 
 
-def test_named_template_is_not_a_uuid_path():
-    params = app.openapi()["paths"]["/api/v1/bpm/templates/{template_key}"]["get"]["parameters"]
-    template = next(p["schema"] for p in params if p["name"] == "template_key")
-    assert template.get("format") != "uuid"
+@pytest.mark.parametrize(
+    ("router", "method", "path", "name", "constraint", "value"),
+    (
+        (
+            calculations.router,
+            "post",
+            "/calculations/recalculate/{type_key}",
+            "type_key",
+            {"maxLength": 100},
+            "x" * 101,
+        ),
+        (
+            bpm.router,
+            "get",
+            "/bpm/templates/{template_key}",
+            "template_key",
+            {"enum": sorted(t["key"] for t in bpm.TEMPLATES)},
+            "unknown-template",
+        ),
+        (
+            automations.router,
+            "post",
+            "/automations/templates/{template_key}/use",
+            "template_key",
+            {"enum": sorted(templates.BY_KEY)},
+            "unknown-template",
+        ),
+    ),
+    ids=("calculation-type", "bpm-template", "automation-template"),
+)
+def test_lookup_keys_are_documented_without_early_rejection(
+    router, method, path, name, constraint, value
+):
+    params = app.openapi()["paths"]["/api/v1" + path][method]["parameters"]
+    schema = next(p["schema"] for p in params if p["in"] == "path" and p["name"] == name)
+    assert schema["type"] == "string"
+    assert schema.get("format") != "uuid"
+    assert constraint.items() <= schema.items()
+
+    route = next(r for r in router.routes if r.path == path and method.upper() in r.methods)
+    values, errors = request_params_to_args(route.dependant.path_params, {name: value})
+    assert not errors
+    assert values[name] == value
 
 
 def test_stricter_settings_and_manual_parsing_are_preserved() -> None:

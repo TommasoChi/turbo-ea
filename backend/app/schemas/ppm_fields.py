@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.string_limits import documented_length
 
 PmlRowKind = Literal["budget", "cost_item", "invoice"]
 PmlRowValues = dict[str, Any]
@@ -52,7 +54,7 @@ class PmlFieldDefinition(BaseModel):
 class PmlProviderSource(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    budget_field_key: str
+    budget_field_key: Annotated[str, documented_length(100)]
     allow_child_selection: bool = False
 
 
@@ -60,5 +62,7 @@ class PmlSectionConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     fields: list[PmlFieldDefinition] = Field(default_factory=list, max_length=100)
-    visible_columns: list[str] = Field(default_factory=list, max_length=150)
+    visible_columns: list[Annotated[str, documented_length(100)]] = Field(
+        default_factory=list, max_length=150
+    )
     provider_source: PmlProviderSource | None = None

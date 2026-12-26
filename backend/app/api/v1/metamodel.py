@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, path_uuid_or_404
+from app.api.v1.query_limits import MAX_CSV_CHARS
 from app.core.logging_config import log_field
 from app.core.permissions import (
     APP_PERMISSIONS,
@@ -63,6 +64,8 @@ from app.schemas.archimate_version import (
     collect_version_query,
     resolve_version_query,
 )
+from app.schemas.cost_history import MAX_COST_HISTORY_KEY_LENGTH, has_invalid_cost_key
+from app.schemas.integer_limits import SortOrder, next_sort_order
 from app.schemas.lifecycle_stages import LifecycleStagesResponse, LifecycleStagesUpdate
 from app.schemas.metamodel_type import (
     MetamodelDefaultConflict,
@@ -1344,7 +1347,9 @@ async def generate_references(
 @router.get("/types/{key}/section-usage")
 async def get_section_usage(
     key: str,
-    field_keys: str = Query(..., description="Comma-separated field keys in the section"),
+    field_keys: str = Query(
+        ..., max_length=MAX_CSV_CHARS, description="Comma-separated field keys in the section"
+    ),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1427,7 +1432,9 @@ async def get_option_usage(
 @router.get("/types/{key}/hierarchy-label-usage")
 async def get_hierarchy_label_usage(
     key: str,
-    label_key: str = Query(..., description="The hierarchy link label key to check"),
+    label_key: str = Query(
+        ..., max_length=100, description="The hierarchy link label key to check"
+    ),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1573,6 +1580,7 @@ async def create_type(
         [],
         extension_registry.granted_capabilities(),
     )
+    _guard_cost_fields(body["key"], None, fields_schema)
     subtypes = contribution_guard.preserve_ext_subtypes(body.get("subtypes", []), [], active)
     # Auto-add the readonly hierarchyLevel field for hierarchical types (after
     # gating, which only rewrites ext.* field types — a plain number field is safe).
@@ -1658,9 +1666,13 @@ def _fields_by_key(schema: list | None, field_key: str) -> list[tuple[str | None
     ]
 
 
-def _guard_derived_cost_field(key: str, old: list | None, new: list | None) -> None:
-    """``costTotalAnnual`` on Application / ITComponent is derived from the card costs."""
+def _guard_cost_fields(key: str, old: list | None, new: list | None) -> None:
+    """Cost fields use history keys unless the type derives its total from cost items."""
     if key not in COST_ITEM_TYPES:
+        if has_invalid_cost_key(new, old):
+            raise HTTPException(
+                422, f"Cost field keys must be at most {MAX_COST_HISTORY_KEY_LENGTH} characters"
+            )
         return
     was = _fields_by_key(old, DERIVED_KEY)
     if not was:
@@ -1808,7 +1820,7 @@ async def update_type(
 
     # ── Clean up card attributes when fields or options are removed ──
     if "fields_schema" in body:
-        _guard_derived_cost_field(key, t.fields_schema, body["fields_schema"])
+        _guard_cost_fields(key, t.fields_schema, body["fields_schema"])
         await _cleanup_removed_fields_and_options(
             db,
             key,
@@ -2245,7 +2257,9 @@ async def _ensure_successor_relation_type(db: AsyncSession, card_type_key: str) 
 
 @router.get("/relation-types")
 async def list_relation_types(
-    type_key: str | None = Query(None, description="Filter relations connected to this type"),
+    type_key: str | None = Query(
+        None, max_length=100, description="Filter relations connected to this type"
+    ),
     include_hidden: bool = Query(False),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -2581,7 +2595,7 @@ class PrincipleCreate(BaseModel):
     rationale: str | None = None
     implications: str | None = None
     is_active: bool = True
-    sort_order: int = 0
+    sort_order: SortOrder = 0
 
 
 class PrincipleUpdate(BaseModel):
@@ -2590,7 +2604,7 @@ class PrincipleUpdate(BaseModel):
     rationale: str | None = None
     implications: str | None = None
     is_active: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
 
 
 def _serialize_principle(p: EAPrinciple) -> dict:
@@ -2776,7 +2790,7 @@ class ComplianceRegulationCreate(BaseModel):
     label: str = Field(..., min_length=1, max_length=300)
     description: str | None = None
     is_enabled: bool = True
-    sort_order: int = 0
+    sort_order: SortOrder = 0
     translations: dict[str, str] | None = None
 
 
@@ -2784,7 +2798,7 @@ class ComplianceRegulationUpdate(BaseModel):
     label: str | None = Field(None, min_length=1, max_length=300)
     description: str | None = None
     is_enabled: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
     translations: dict[str, str] | None = None
 
 
@@ -2954,7 +2968,7 @@ class ResourceTypeCreate(BaseModel):
     description: str | None = None
     icon: str | None = Field(None, max_length=100)
     is_enabled: bool = True
-    sort_order: int = 0
+    sort_order: SortOrder = 0
     translations: dict[str, str] | None = None
 
 
@@ -2963,7 +2977,7 @@ class ResourceTypeUpdate(BaseModel):
     description: str | None = None
     icon: str | None = Field(None, max_length=100)
     is_enabled: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
     translations: dict[str, str] | None = None
 
 
@@ -2986,7 +3000,7 @@ def _serialize_resource_type(r: ResourceType) -> dict:
 
 @router.get("/resource-types")
 async def list_resource_types(
-    kind: str | None = None,
+    kind: Annotated[str | None, Query(max_length=20)] = None,
     enabled_only: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -3241,7 +3255,7 @@ async def create_enterprise_object(
             EnterpriseObject.archimate_version == "3.2"
         )
     )
-    next_order = (max_order.scalar() or 0) + 1
+    next_order = next_sort_order(max_order.scalar())
 
     o = EnterpriseObject(
         key=body["key"],
@@ -3635,7 +3649,7 @@ async def create_viewpoint(
             ArchimateViewpoint.archimate_version == "3.2"
         )
     )
-    next_order = (max_order.scalar() or 0) + 1
+    next_order = next_sort_order(max_order.scalar())
 
     v = ArchimateViewpoint(
         key=body["key"],
@@ -4005,7 +4019,7 @@ class CardTypeCategoryUpdate(BaseModel):
 
 
 class CardTypeCategoryOrder(BaseModel):
-    keys: list[str]
+    keys: list[Annotated[str, Field(max_length=100)]] = Field(max_length=500)
 
 
 def _category_http_error(exc: card_type_categories.CategoryError) -> HTTPException:

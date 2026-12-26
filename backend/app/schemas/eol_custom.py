@@ -16,6 +16,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.integer_limits import SortOrder
 from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 
 #: The slug a card's link stores after ``custom:``. Lower-case so two people
@@ -139,7 +140,7 @@ def _check_order(release: str | None, end: Any, label: str) -> None:
 
 class EolCustomCycleCreate(_CycleFields):
     cycle: Annotated[str, documented_length(100)]
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
     #: Required, as on endoflife.date: a date, ``false`` (none announced) or
     #: ``true`` (already ended). ``support`` may stay unknown.
     eol: Annotated[str, documented_length(10)] | bool = Field(
@@ -174,7 +175,7 @@ class EolCustomCycleUpdate(_CycleFields):
     """Partial update; a field left out of the body is left alone."""
 
     cycle: Annotated[str, documented_length(100)] | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
 
     @field_validator("cycle", mode="before")
     @classmethod
@@ -218,7 +219,9 @@ class EolCustomProductCreate(BaseModel):
     #: What the endoflife.date proposal file needs beyond the cycles.
     eol_category: Annotated[str, documented_length(20)] | None = None
     release_policy_note: Annotated[str, documented_length(5000)] | None = None
-    cycles: list[EolCustomCycleCreate] = Field(default_factory=list)
+    cycles: list[EolCustomCycleCreate] = Field(
+        default_factory=list, json_schema_extra={"maxItems": MAX_CYCLES_PER_PRODUCT}
+    )
 
     @field_validator("key", mode="before")
     @classmethod

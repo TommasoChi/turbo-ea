@@ -27,6 +27,10 @@ interface Props {
   onSaved?: (id: string) => void;
 }
 
+function reportThumbnail(thumbnail?: string): string | null {
+  return thumbnail && new TextEncoder().encode(thumbnail).length <= 2 * 1024 * 1024 ? thumbnail : null;
+}
+
 export default function SaveReportDialog({ open, onClose, reportType, config, thumbnail, onSaved }: Props) {
   const { t } = useTranslation(["reports", "common"]);
   const [name, setName] = useState("");
@@ -61,7 +65,7 @@ export default function SaveReportDialog({ open, onClose, reportType, config, th
         description: description.trim() || null,
         report_type: reportType,
         config,
-        thumbnail: thumbnail || null,
+        thumbnail: reportThumbnail(thumbnail),
         visibility,
         shared_with: visibility === "shared" ? sharedWith.map((u) => u.id) : null,
       });

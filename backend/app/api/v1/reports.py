@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_or_422
+from app.api.v1.query_limits import MAX_CSV_CHARS, MAX_QUERY_VALUES
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -143,7 +144,7 @@ log = logging.getLogger(__name__)
 async def cost_scope(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
-    type: str = Query(...),
+    type: str = Query(..., max_length=MAX_CSV_CHARS),
     page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(1000, ge=1, le=10000),
     search: str | None = Query(None, max_length=200),
@@ -941,8 +942,8 @@ async def stakeholder_directory(
 async def landscape(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type: str = Query("Application"),
-    group_by: str = Query("BusinessCapability"),
+    type: str = Query("Application", max_length=100),
+    group_by: str = Query("BusinessCapability", max_length=100),
 ):
     """Landscape report: cards grouped by a related type."""
     await PermissionService.require_permission(db, user, "reports.ea_dashboard")
@@ -1060,7 +1061,7 @@ _SAFE_KEY_SCHEMA: dict[str, Any] = {"maxLength": 65}
 async def portfolio(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type: str = Query("Application"),
+    type: str = Query("Application", max_length=100),
     x_axis: str = Query("functionalFit", json_schema_extra=_SAFE_KEY_SCHEMA),
     y_axis: str = Query("technicalFit", json_schema_extra=_SAFE_KEY_SCHEMA),
     size_field: str = Query("costTotalAnnual", json_schema_extra=_SAFE_KEY_SCHEMA),
@@ -1123,7 +1124,7 @@ async def portfolio(
 
 @router.get("/app-portfolio")
 async def app_portfolio(
-    type: str = Query("Application"),
+    type: str = Query("Application", max_length=100),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1225,13 +1226,16 @@ def _matrix_attr_clause(relation: Any, field_key: str, field_type: str, value: s
 async def matrix(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    row_type: str = Query("Application"),
-    col_type: str = Query("BusinessCapability"),
+    row_type: str = Query("Application", max_length=100),
+    col_type: str = Query("BusinessCapability", max_length=100),
     relation_types: str | None = Query(
-        None, description="Comma-separated relation-type keys to restrict the grid to"
+        None,
+        max_length=MAX_CSV_CHARS,
+        description="Comma-separated relation-type keys to restrict the grid to",
     ),
     attr: list[str] = Query(
         default_factory=list,
+        max_length=MAX_QUERY_VALUES,
         description="Attribute filter, `relationTypeKey.fieldKey:value`. Repeatable.",
     ),
     direction: str = Query("any", pattern="^(any|forward|reverse)$"),
@@ -1443,7 +1447,7 @@ async def matrix(
 async def roadmap(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type: str | None = Query(None),
+    type: str | None = Query(None, max_length=100),
 ):
     """Roadmap: lifecycle timeline data.
 
@@ -1495,7 +1499,7 @@ async def roadmap(
 async def cost_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type: str = Query("Application"),
+    type: str = Query("Application", max_length=100),
 ):
     """Cost aggregation report for the current fiscal year.
 
@@ -1625,7 +1629,7 @@ async def cost_filter_options(
 async def cost_treemap(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type: str = Query("Application"),
+    type: str = Query("Application", max_length=MAX_CSV_CHARS),
     cost_field: str = Query("costTotalAnnual", json_schema_extra=_SAFE_KEY_SCHEMA),
     group_by: str | None = Query(None),
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
@@ -1736,7 +1740,7 @@ async def cost_treemap(
 async def cost_sankey(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type: str = Query("Application"),
+    type: str = Query("Application", max_length=MAX_CSV_CHARS),
     cost_field: str = Query("costTotalAnnual", json_schema_extra=_SAFE_KEY_SCHEMA),
     group_by: str | None = Query(None),
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
@@ -1782,9 +1786,9 @@ async def cost_sankey(
 async def licensing_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    card_types: str = Query("Application,ITComponent"),
-    metric: str | None = Query(None),
-    license_type: str | None = Query(None),
+    card_types: str = Query("Application,ITComponent", max_length=MAX_CSV_CHARS),
+    metric: str | None = Query(None, max_length=64),
+    license_type: str | None = Query(None, max_length=129),
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
     group_by: str | None = Query(None),
     card_id: UUIDQuery | None = Query(None),
@@ -2233,7 +2237,7 @@ async def dependencies(
     user: User = Depends(get_current_user),
     center_id: UUIDQuery | None = Query(None),
     depth: int = Query(2, ge=1, le=3),
-    type: str | None = Query(None),
+    type: str | None = Query(None, max_length=100),
     in_effect_only: bool = Query(
         False,
         description=(
@@ -2582,7 +2586,7 @@ _DQ_SCOPES = ["orphaned", "stale", *_EOL_SCOPES]
 
 @router.get("/data-quality/cards")
 async def data_quality_cards(
-    type: str | None = Query(default=None, description="Card type key"),
+    type: str | None = Query(max_length=100, default=None, description="Card type key"),
     band: Annotated[str, Field(json_schema_extra={"enum": list(DQ_BAND_BOUNDS)})] | None = Query(
         default=None, description="complete | partial | minimal"
     ),

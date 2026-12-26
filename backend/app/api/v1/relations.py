@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
 from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_csv, query_uuid_or_422
+from app.api.v1.query_limits import MAX_CSV_CHARS
 from app.core.narrow import not_none
 from app.database import get_db
 from app.models.card import Card
@@ -120,6 +121,7 @@ async def list_relations(
     type: str | None = Query(None),
     card_type: str | None = Query(
         None,
+        max_length=100,
         description=(
             "Card-type key. Keeps relations whose source **or** target card is "
             "of this type — what the inventory grid needs to populate the "
@@ -128,6 +130,7 @@ async def list_relations(
     ),
     types: str | None = Query(
         None,
+        max_length=MAX_CSV_CHARS,
         description=(
             "Comma-separated relation-type keys. Superset of `type`, which "
             "stays for backwards compatibility."

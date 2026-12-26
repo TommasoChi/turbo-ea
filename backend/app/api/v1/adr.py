@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import Response
@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.api.deps import get_current_user, path_uuid_or_400, path_uuid_or_404, uuid_or_400
+from app.api.v1.query_limits import MAX_CSV_CHARS, MAX_SEARCH_CHARS
 from app.database import get_db
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.architecture_decision_card import ArchitectureDecisionCard
@@ -30,6 +31,7 @@ from app.schemas.adr import (
     ADRSignRequest,
     ADRUpdate,
 )
+from app.schemas.date_input import MAX_DATE_CHARS, DateInput
 from app.schemas.uuid_path import UUIDPath, UUIDQuery, parse_path_uuid, uuid_too_long
 from app.services import (
     adr_diagram_service,
@@ -341,20 +343,20 @@ async def _summaries(
 @router.get("")
 async def list_adrs(
     initiative_id: UUIDQuery | None = Query(None),
-    status: str | None = Query(None),
-    search: str | None = Query(None),
+    status: str | None = Query(None, max_length=50),
+    search: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
     card_id: UUIDQuery | None = Query(None),
-    card_type: str | None = Query(None),
-    date_from: str | None = Query(None),
-    date_to: str | None = Query(None),
-    modified_from: str | None = Query(None),
-    modified_to: str | None = Query(None),
-    signed_from: str | None = Query(None),
-    signed_to: str | None = Query(None),
-    decided_from: date | None = Query(
+    card_type: str | None = Query(None, max_length=100),
+    date_from: str | None = Query(None, max_length=MAX_DATE_CHARS),
+    date_to: str | None = Query(None, max_length=MAX_DATE_CHARS),
+    modified_from: str | None = Query(None, max_length=MAX_DATE_CHARS),
+    modified_to: str | None = Query(None, max_length=MAX_DATE_CHARS),
+    signed_from: str | None = Query(None, max_length=MAX_DATE_CHARS),
+    signed_to: str | None = Query(None, max_length=MAX_DATE_CHARS),
+    decided_from: DateInput | None = Query(
         None, description="Only decisions decided on or after this date (signed or recorded)"
     ),
-    decided_to: date | None = Query(
+    decided_to: DateInput | None = Query(
         None, description="Only decisions decided on or before this date (signed or recorded)"
     ),
     include_content: bool = Query(
@@ -366,10 +368,13 @@ async def list_adrs(
         True, description="Also list earlier revisions superseded inside their own chain"
     ),
     standing: str | None = Query(
-        None, description="Only decisions with this standing (comma-separated allowed)"
+        None,
+        max_length=MAX_CSV_CHARS,
+        description="Only decisions with this standing (comma-separated allowed)",
     ),
     outcome: str | None = Query(
         None,
+        max_length=MAX_CSV_CHARS,
         description="Only decisions with this review outcome (comma-separated allowed): "
         "changes_requested, rejected, withdrawn",
     ),
@@ -1611,10 +1616,13 @@ async def list_adrs_for_card(
         True, description="Also list earlier revisions superseded inside their own chain"
     ),
     standing: str | None = Query(
-        None, description="Only decisions with this standing (comma-separated allowed)"
+        None,
+        max_length=MAX_CSV_CHARS,
+        description="Only decisions with this standing (comma-separated allowed)",
     ),
     outcome: str | None = Query(
         None,
+        max_length=MAX_CSV_CHARS,
         description="Only decisions with this review outcome (comma-separated allowed): "
         "changes_requested, rejected, withdrawn",
     ),

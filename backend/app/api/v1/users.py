@@ -82,7 +82,8 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
     password: str | None = None
     locale: Annotated[str, documented_length(10)] | None = None
-    auth_provider: str | None = None  # admin only: "local" or "sso"
+    # Keep permission checks ahead of the handler's provider validation.
+    auth_provider: Annotated[str, Field(json_schema_extra={"enum": ["local", "sso"]})] | None = None
 
 
 class NotificationPreferencesUpdate(BaseModel):
@@ -109,7 +110,7 @@ class UiPreferencesUpdate(BaseModel):
     # Enabled Draw.io "More Shapes" libraries the user chose to remember, in the
     # order Draw.io reports them (e.g. ["general", "uml", "archimate3"]). Restored
     # as the embedded editor's `libs` URL param so the selection survives sessions.
-    diagram_libraries: list[str] | None = None
+    diagram_libraries: list[str] | None = Field(default=None, max_length=500)
 
 
 class InvitationCreate(BaseModel):
@@ -124,12 +125,12 @@ class UserBulkUpdateFields(BaseModel):
 
 
 class UserBulkUpdate(BaseModel):
-    ids: list[UUIDString]
+    ids: list[UUIDString] = Field(max_length=10_000)
     updates: UserBulkUpdateFields
 
 
 class UserBulkDelete(BaseModel):
-    ids: list[UUIDString]
+    ids: list[UUIDString] = Field(max_length=10_000)
 
 
 def _user_response(u: User, *, role_managed: bool) -> dict:

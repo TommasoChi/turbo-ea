@@ -2,6 +2,7 @@
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import String
 
 from app.main import app
 from app.models.base import Base
@@ -13,7 +14,9 @@ from app.schemas.ppm import PpmTaskUpdate
 def _string_length(model: str, field: str) -> int:
     schema = app.openapi()["components"]["schemas"][model]["properties"][field]
     branch = next(item for item in schema.get("anyOf", [schema]) if item["type"] == "string")
-    return branch["maxLength"]
+    length = branch["maxLength"]
+    assert isinstance(length, int)
+    return length
 
 
 # Only direct projections. Some similarly named fields are synthesized or have
@@ -183,7 +186,9 @@ def test_openapi_documents_column_length(table: str, models: str, fields: str):
     columns = Base.metadata.tables[table].c
     for model in models.split():
         for field in fields.split():
-            assert _string_length(model, field) == columns[field].type.length, (model, field)
+            column_type = columns[field].type
+            assert isinstance(column_type, String), (model, field)
+            assert _string_length(model, field) == column_type.length, (model, field)
 
 
 @pytest.mark.parametrize("model", ["DashboardCreate", "DashboardUpdate"])
@@ -196,16 +201,18 @@ def test_role_list_keeps_item_and_collection_limits(model: str):
 
 def test_storage_metadata_does_not_change_request_parsing():
     name = "x" * 501
-    assert CardCreate(type="Application", name=name).name == name
-    assert CardUpdate(alias=None).model_dump(exclude_unset=True) == {"alias": None}
-    assert CardUpdate().model_dump(exclude_unset=True) == {}
+    assert CardCreate.model_validate({"type": "Application", "name": name}).name == name
+    assert CardUpdate.model_validate({"alias": None}).model_dump(exclude_unset=True) == {
+        "alias": None
+    }
+    assert CardUpdate.model_validate({}).model_dump(exclude_unset=True) == {}
 
 
 def test_normalized_values_keep_their_existing_validation():
     label = "a" * 200
-    assert PpmTaskUpdate(external_ref=f" {label} ").external_ref == label
+    assert PpmTaskUpdate.model_validate({"external_ref": f" {label} "}).external_ref == label
     with pytest.raises(ValidationError, match="Display name must be at most 200"):
-        PpmTaskUpdate(external_ref=label + "x")
+        PpmTaskUpdate.model_validate({"external_ref": label + "x"})
     assert _string_length("EolCustomProductUpdate", "description") == 5000
     with pytest.raises(ValidationError, match="must be at most 5000"):
         EolCustomProductUpdate(description="x" * 5001)
@@ -246,13 +253,13 @@ def test_serialized_row_ids_document_canonical_uuid_length(model: str):
     assert _string_length(model, "id") == 36
 
 
-def test_bulk_archive_documents_output_items_only():
+def test_bulk_archive_documents_input_and_output_uuid_lengths():
     schemas = app.openapi()["components"]["schemas"]
     output = schemas["CardBulkArchiveResponse"]["properties"]["archived_card_ids"]
     assert output["items"]["maxLength"] == 36
     request = schemas["CardBulkArchiveRequest"]["properties"]["card_ids"]
     assert request["maxItems"] == 10_000
-    assert "maxLength" not in request["items"]
+    assert request["items"]["maxLength"] == 45
 
 
 def test_dashboard_serializes_card_keys_labels_and_calendar_days():
@@ -260,4 +267,6 @@ def test_dashboard_serializes_card_keys_labels_and_calendar_days():
     assert _string_length("DashboardCalendarRow", "key") == 10
     schema = app.openapi()["components"]["schemas"]["DashboardPointsResponse"]
     labels = schema["properties"]["labels"]["additionalProperties"]
-    assert labels["maxLength"] == Base.metadata.tables["cards"].c.name.type.length
+    name_type = Base.metadata.tables["cards"].c.name.type
+    assert isinstance(name_type, String)
+    assert labels["maxLength"] == name_type.length

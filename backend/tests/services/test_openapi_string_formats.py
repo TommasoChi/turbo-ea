@@ -49,19 +49,19 @@ def test_version_documented_without_preempting_authorization() -> None:
     assert collect_version_query(request, "4.0") == ("4.0",)
 
 
-def test_only_serialized_temporal_fields_are_bounded() -> None:
+def test_input_and_serialized_temporal_fields_have_distinct_bounds() -> None:
     models = app.openapi()["components"]["schemas"]
     props = models["DiagramVersionSummary"]["properties"]
     assert props["id"]["maxLength"] == 36
     assert props["created_at"]["maxLength"] == 32
-    assert "maxLength" not in models["RescueAccessRequest"]["properties"]["expires_at"]
+    assert models["RescueAccessRequest"]["properties"]["expires_at"]["maxLength"] == 64
     assert models["ArchimateSyncApplyRequest"]["properties"]["submission_uuid"]["maxLength"] == 45
 
 
 def test_shared_models_and_unbounded_patterns() -> None:
     from app.schemas.openapi_strings import document_string_formats
 
-    props = {
+    props: dict[str, dict[str, str | int]] = {
         "uuid": {"type": "string", "format": "uuid"},
         "timestamp": {"type": "string", "format": "date-time"},
         "value": {"type": "string", "pattern": "^(a|b+)$"},

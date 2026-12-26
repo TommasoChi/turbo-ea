@@ -6,6 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.date_input import DateText
+from app.schemas.integer_limits import ImportInteger
+from app.schemas.payload_sizes import MAX_REPORT_THUMBNAIL_BYTES, optional_preview
 from app.schemas.risk_mitigation_task import MAX_LEAD_TIME_DAYS, RecurrenceUnitLiteral
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDBulkItem, UUIDString
@@ -39,7 +42,7 @@ class StakeholderBulkOperation(BaseModel):
     emails, the grid editor already holds ids.
     """
 
-    row_index: int | None = None
+    row_index: ImportInteger | None = None
     action: Literal["add", "remove"] = "add"
     card_id: UUIDBulkItem | None = None
     stakeholder_id: UUIDBulkItem | None = None
@@ -112,7 +115,7 @@ class CommentResponse(BaseModel):
 class TodoCreate(BaseModel):
     description: str
     assigned_to: UUIDString | None = None
-    due_date: str | None = None
+    due_date: DateText | None = None
     # Optional in-app deep link rendered on the todo (e.g. an ADR page).
     # Relative paths only ("/…") — validated in the route so a todo can
     # never carry an external URL.
@@ -130,7 +133,7 @@ class TodoUpdate(BaseModel):
     description: str | None = None
     status: Annotated[str, documented_length(20)] | None = None
     assigned_to: UUIDString | None = None
-    due_date: str | None = None
+    due_date: DateText | None = None
     recurrence_unit: RecurrenceUnitLiteral | None = None
     recurrence_interval: int | None = Field(default=None, ge=1, le=365)
     lead_time_days: int | None = Field(default=None, ge=0, le=MAX_LEAD_TIME_DAYS)
@@ -183,7 +186,7 @@ def _normalise_document_url(v: str | None) -> str | None:
 
 class DocumentCreate(BaseModel):
     name: Annotated[str, documented_length(500)]
-    url: str | None = None
+    url: str | None = Field(default=None, max_length=8192)
     type: Annotated[str, documented_length(50)] = "link"
 
     @field_validator("url")
@@ -200,7 +203,7 @@ class DocumentUpdate(BaseModel):
     """
 
     name: Annotated[str, documented_length(500)] | None = None
-    url: str | None = None
+    url: str | None = Field(default=None, max_length=8192)
     type: Annotated[str, documented_length(50)] | None = None
 
     @field_validator("url")
@@ -268,7 +271,9 @@ class TagGroupCreate(BaseModel):
     description: str | None = None
     mode: TagGroupMode = "multi"
     mandatory: bool = False
-    restrict_to_types: list[str] | None = None
+    restrict_to_types: list[Annotated[str, Field(max_length=100)]] | None = Field(
+        default=None, max_length=100
+    )
     # Validate and roll back: nothing is stored and no audit row is written.
     dry_run: bool = False
 
@@ -286,7 +291,9 @@ class TagGroupUpdate(BaseModel):
     description: str | None = None
     mode: TagGroupMode | None = None
     mandatory: bool | None = None
-    restrict_to_types: list[str] | None = None
+    restrict_to_types: list[Annotated[str, Field(max_length=100)]] | None = Field(
+        default=None, max_length=100
+    )
 
 
 class TagUpdate(BaseModel):
@@ -383,14 +390,14 @@ class BookmarkFilters(BaseModel):
 class BookmarkCreate(BookmarkFilters):
     name: Annotated[str, documented_length(200)]
     card_type: Annotated[str, documented_length(100)] | None = None
-    columns: list | None = None
-    column_state: list | None = None
+    columns: list | None = Field(default=None, max_length=1024)
+    column_state: list | None = Field(default=None, max_length=1024)
     column_filter_model: dict | None = None
     sort: dict | None = None
     is_default: bool = False
     visibility: Annotated[str, documented_length(20)] = "private"
     odata_enabled: bool = False
-    shared_with: list[BookmarkShareEntry] | None = None
+    shared_with: list[BookmarkShareEntry] | None = Field(default=None, max_length=500)
     # A multi-hop card query or an ``all_of`` / ``any_of`` stack of them
     # (``app/services/card_query.py``); the view's ``card_type`` and
     # ``filters.types`` are pinned to its start types (``card_type`` only when
@@ -401,14 +408,14 @@ class BookmarkCreate(BookmarkFilters):
 class BookmarkUpdate(BookmarkFilters):
     name: Annotated[str, documented_length(200)] | None = None
     card_type: Annotated[str, documented_length(100)] | None = None
-    columns: list | None = None
-    column_state: list | None = None
+    columns: list | None = Field(default=None, max_length=1024)
+    column_state: list | None = Field(default=None, max_length=1024)
     column_filter_model: dict | None = None
     sort: dict | None = None
     is_default: bool | None = None
     visibility: Annotated[str, documented_length(20)] | None = None
     odata_enabled: bool | None = None
-    shared_with: list[BookmarkShareEntry] | None = None
+    shared_with: list[BookmarkShareEntry] | None = Field(default=None, max_length=500)
     # ``null`` clears the view's query; absent leaves it as it is.
     query: dict | None = None
 
@@ -453,13 +460,16 @@ class EventResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+MAX_ALLOWED_EMAIL_DOMAINS = 200
+
+
 class WebPortalCreate(BaseModel):
     name: Annotated[str, documented_length(200)]
     slug: Annotated[str, documented_length(200)]
     description: str | None = None
     card_type: Annotated[str, documented_length(100)]
     filters: dict | None = None
-    display_fields: list | None = None
+    display_fields: list | None = Field(default=None, max_length=150)
     card_config: dict | None = None
     is_published: bool = False
     view: Annotated[str, documented_length(32)] | None = (
@@ -468,7 +478,9 @@ class WebPortalCreate(BaseModel):
     access_mode: Annotated[str, documented_length(20)] | None = (
         None  # "public" | "sso"; None → "public"
     )
-    allowed_email_domains: list[str] | None = None
+    allowed_email_domains: list[Annotated[str, Field(max_length=512)]] | None = Field(
+        default=None, max_length=MAX_ALLOWED_EMAIL_DOMAINS
+    )
 
 
 class WebPortalUpdate(BaseModel):
@@ -477,12 +489,26 @@ class WebPortalUpdate(BaseModel):
     description: str | None = None
     card_type: Annotated[str, documented_length(100)] | None = None
     filters: dict | None = None
-    display_fields: list | None = None
+    display_fields: list | None = Field(default=None, max_length=150)
     card_config: dict | None = None
     is_published: bool | None = None
     view: Annotated[str, documented_length(32)] | None = None
     access_mode: Annotated[str, documented_length(20)] | None = None
-    allowed_email_domains: list[str] | None = None
+    allowed_email_domains: list[Annotated[str, Field(max_length=512)]] | None = Field(
+        default=None, max_length=MAX_ALLOWED_EMAIL_DOMAINS
+    )
+
+
+ReportThumbnail = Annotated[
+    str,
+    Field(
+        json_schema_extra={
+            "maxLength": MAX_REPORT_THUMBNAIL_BYTES,
+            "x-maxBytes": MAX_REPORT_THUMBNAIL_BYTES,
+        }
+    ),
+    optional_preview(MAX_REPORT_THUMBNAIL_BYTES),
+]
 
 
 class SavedReportCreate(BaseModel):
@@ -490,18 +516,18 @@ class SavedReportCreate(BaseModel):
     description: str | None = None
     report_type: Annotated[str, documented_length(50)]
     config: dict
-    thumbnail: str | None = None
+    thumbnail: ReportThumbnail | None = None
     visibility: Annotated[str, documented_length(20)] = "private"
-    shared_with: list[str] | None = None
+    shared_with: list[UUIDBulkItem] | None = Field(default=None, max_length=500)
 
 
 class SavedReportUpdate(BaseModel):
     name: Annotated[str, documented_length(200)] | None = None
     description: str | None = None
     config: dict | None = None
-    thumbnail: str | None = None
+    thumbnail: ReportThumbnail | None = None
     visibility: Annotated[str, documented_length(20)] | None = None
-    shared_with: list[str] | None = None
+    shared_with: list[UUIDBulkItem] | None = Field(default=None, max_length=500)
 
 
 # Fix forward refs

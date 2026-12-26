@@ -8,15 +8,17 @@ from datetime import UTC
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.router import api_router
 from app.config import _DEFAULT_SECRET_KEYS, APP_VERSION, settings
-from app.core.logging_config import configure_logging
+from app.core.logging_config import configure_logging, log_field
 from app.core.rate_limit import limiter
 from app.database import engine
 from app.models import Base
@@ -1542,6 +1544,22 @@ async def _cancel_tasks(*tasks: asyncio.Task) -> None:
             logger.exception("Background task %s failed during shutdown", task.get_name())
 
 
+async def http_error_handler(request: Request, exc: Exception) -> Response:
+    """Keep FastAPI's status-specific responses and hide internal errors."""
+    if isinstance(exc, StarletteHTTPException) and exc.status_code != 500:
+        return await http_exception_handler(request, exc)
+
+    # Only the registered template is safe here. A path, query or exception
+    # message can contain a token, a provider response or other private data.
+    route = request.scope.get("route")
+    logger.error(
+        "HTTP 500 on %s (%s)",
+        log_field(getattr(route, "path", "<unmatched>")),
+        log_field(type(exc).__name__),
+    )
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
+
+
 async def validation_error_handler(_request: Request, exc: RequestValidationError):
     """Default 422 body, except what JSON cannot carry back: a non-finite float is echoed as
     its text, an unpaired surrogate as ``?``.
@@ -1592,6 +1610,10 @@ app = TurboEA(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
+# ServerErrorMiddleware handles uncaught exceptions. Raised HTTP errors
+# (including explicit 500s) go through Starlette's inner ExceptionMiddleware.
+app.add_exception_handler(Exception, http_error_handler)
+app.add_exception_handler(StarletteHTTPException, http_error_handler)
 
 # ── C1: CORS — restrict origins instead of wildcard ──
 app.add_middleware(
