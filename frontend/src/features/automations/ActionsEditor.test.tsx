@@ -19,7 +19,7 @@ import { renderWithProviders, userWith } from "@/test/render";
 import type { AutomationAction, AutomationProblem, AutomationVocabulary } from "@/types";
 import ActionsEditor from "./ActionsEditor";
 import { fixtureLabels, TAG_GROUPS } from "./formEnvFixture";
-import { vocabularyFixture } from "./vocabularyFixture";
+import { surveyVocabularyFixture, vocabularyFixture } from "./vocabularyFixture";
 
 const touchedLog = vi.fn();
 
@@ -28,11 +28,15 @@ function Harness({
   vocabulary = vocabularyFixture,
   problems = [],
   disabled,
+  triggerKind = "card.updated",
+  subjectType = "Application",
 }: {
   initial: AutomationAction[];
   vocabulary?: AutomationVocabulary;
   problems?: AutomationProblem[];
   disabled?: boolean;
+  triggerKind?: string;
+  subjectType?: string;
 }) {
   const [actions, setActions] = useState(initial);
   return (
@@ -45,8 +49,8 @@ function Harness({
         }}
         vocabulary={vocabulary}
         labels={fixtureLabels()}
-        subjectType="Application"
-        triggerKind="card.updated"
+        subjectType={subjectType}
+        triggerKind={triggerKind}
         tagGroups={TAG_GROUPS}
         problems={problems}
         disabled={disabled}
@@ -71,18 +75,33 @@ describe("ActionsEditor", () => {
     shape.hierarchy = true;
   });
 
+  it.each([
+    ["without", ["automations.manage"], 0],
+    ["with", ["automations.manage", "surveys.manage"], 1],
+  ])("offers to send a survey %s surveys.manage accordingly", async (_label, permissions, offers) => {
+    const { user } = show(<Harness initial={[]} triggerKind="schedule" />, ...permissions);
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    expect(screen.queryAllByRole("menuitem", { name: "Send a survey" })).toHaveLength(offers);
+  });
+
+  it("keeps a stored survey action editable without surveys.manage", () => {
+    show(<Harness initial={[{ kind: "send_survey", roles: [], fields: [] }]} triggerKind="schedule" />);
+    expect(card(1, "Send a survey")).toBeInTheDocument();
+    expect(within(card(1, "Send a survey")).getAllByRole("textbox").length).toBeGreaterThan(0);
+  });
+
   it("says there is no action yet, and offers to add one", () => {
     show(<Harness initial={[]} />);
     expect(screen.getByText("No action yet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add action" })).toBeEnabled();
   });
 
-  it("adds an action from a menu grouped as Card, People, Governance and Flow", async () => {
+  it("adds an action from a menu grouped as Card, People, Governance, Other systems and Flow", async () => {
     const { user } = show(<Harness initial={[]} />, "automations.manage", "automations.grant_roles");
     await user.click(screen.getByRole("button", { name: "Add action" }));
     const menu = screen.getByRole("menu");
     const text = menu.textContent ?? "";
-    const order = ["Card", "People", "Governance", "Flow"].map((h) => text.indexOf(h));
+    const order = ["Card", "People", "Governance", "Other systems", "Flow"].map((h) => text.indexOf(h));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order.every((i) => i >= 0)).toBe(true);
     await user.click(within(menu).getByRole("menuitem", { name: "Raise a risk" }));
@@ -91,10 +110,22 @@ describe("ActionsEditor", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it.each([
+    ["a card type", "Application", vocabularyFixture],
+    ["Surveys", "__surveys__", surveyVocabularyFixture],
+  ])("offers a webhook to %s, under Other systems", async (_label, subjectType, vocabulary) => {
+    const { user } = show(<Harness initial={[]} subjectType={subjectType} vocabulary={vocabulary} triggerKind="schedule" />);
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByText("Other systems")).toBeInTheDocument();
+    await user.click(within(menu).getByRole("menuitem", { name: "Call another system (webhook)" }));
+    expect(kinds()).toEqual(["webhook"]);
+  });
+
   it("offers every released kind to someone who may grant roles", async () => {
     const { user } = show(<Harness initial={[]} />, "automations.manage", "automations.grant_roles");
     await user.click(screen.getByRole("button", { name: "Add action" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(18);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(19);
     expect(screen.getByRole("menuitem", { name: "Assign a person" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Remove a person" })).toBeInTheDocument();
   });
@@ -102,7 +133,7 @@ describe("ActionsEditor", () => {
   it("leaves the two stakeholder actions out of the menu without the permission to grant roles", async () => {
     const { user } = show(<Harness initial={[]} />);
     await user.click(screen.getByRole("button", { name: "Add action" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(16);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(17);
     expect(screen.queryByRole("menuitem", { name: "Assign a person" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Remove a person" })).toBeNull();
   });
@@ -120,7 +151,7 @@ describe("ActionsEditor", () => {
     const { user } = show(<Harness initial={[{ kind: "set_parent", target: { kind: "card", card_id: "" } }]} />);
     expect(within(card(1, "Set the parent")).getByRole("combobox", { name: "Which card" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add action" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(15);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(16);
     expect(screen.queryByRole("menuitem", { name: "Set the parent" })).toBeNull();
   });
 
@@ -209,7 +240,7 @@ describe("ActionsEditor", () => {
   });
 
   it("shows an action of a kind this version does not offer read-only", () => {
-    show(<Harness initial={[{ kind: "webhook", url: "https://example.com" }]} />);
+    show(<Harness initial={[{ kind: "inherit_lifecycle" }]} />);
     const locked = within(card(1, "Other action"));
     expect(locked.getByText(/not available in this version/)).toBeInTheDocument();
     expect(locked.queryByRole("textbox")).toBeNull();
@@ -221,5 +252,32 @@ describe("ActionsEditor", () => {
     expect(screen.queryByRole("button", { name: /Move action/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Remove action/ })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Subtype" })).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("ActionsEditor: surveys", () => {
+  beforeEach(() => {
+    mockApi.reset();
+    mockApi.on("get", "/users", []);
+  });
+  const menuHas = async (user: ReturnType<typeof show>["user"]) => {
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    return !!screen.queryByRole("menuitem", { name: "Send a survey" });
+  };
+
+  it("offers Send a survey to a schedule", async () => {
+    const { user } = show(<Harness initial={[]} triggerKind="schedule" />, "automations.manage", "surveys.manage");
+    expect(await menuHas(user)).toBe(true);
+  });
+
+  it("does not offer it to an event", async () => {
+    const { user } = show(<Harness initial={[]} />, "automations.manage", "surveys.manage");
+    expect(await menuHas(user)).toBe(false);
+  });
+
+  it("does not offer a second one, and keeps the one there editable", async () => {
+    const { user } = show(<Harness initial={[{ kind: "send_survey", roles: [], fields: [] }]} triggerKind="schedule" />, "automations.manage", "surveys.manage");
+    expect(screen.getByRole("button", { name: "Add field" })).toBeInTheDocument();
+    expect(await menuHas(user)).toBe(false);
   });
 });

@@ -407,3 +407,13 @@ async def test_concurrent_service_account_requests_fetch_once(wire):
     )
     assert tokens == ["only", "only"]
     assert len(state["requests"]) == 1
+
+
+async def test_a_cached_service_account_token_does_not_wait_for_another_fetch(wire):
+    state = wire((200, {"access_token": "g-tok", "expires_in": 3600}))
+    kwargs = {"service_account_json": service_account(), "subject": "a@x", "scope": "s"}
+    await oauth.get_service_account_token(**kwargs)
+    async with oauth._lock:
+        token = await asyncio.wait_for(oauth.get_service_account_token(**kwargs), timeout=2)
+    assert token == "g-tok"
+    assert len(state["requests"]) == 1

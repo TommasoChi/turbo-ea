@@ -308,7 +308,7 @@ def with_sync_link(snapshot: SyncSnapshot, relationship_id: str, link: SyncLink 
         values[RELATION_TYPE_DEFINITION] = link.relation_type
         for ref, name in SYNC_DEFINITIONS.items():
             ensure_definition(root, ref, name)
-    replace_properties(root, relation, values)
+    replace_properties(relation, values)
     return tostring(root, encoding="unicode")
 
 
@@ -336,7 +336,7 @@ def write_appearance(root: Element, appearance: Appearance) -> None:
     encoded = (
         json.dumps(value, separators=(",", ":"), ensure_ascii=False) if value["views"] else None
     )
-    replace_properties(root, root, {VIEW_APPEARANCE_DEFINITION: encoded})
+    replace_properties(root, {VIEW_APPEARANCE_DEFINITION: encoded})
     if encoded is not None:
         ensure_definition(root, VIEW_APPEARANCE_DEFINITION, "turboea:viewAppearance")
         read_appearance(root)

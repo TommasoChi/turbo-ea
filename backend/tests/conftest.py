@@ -23,6 +23,7 @@ from datetime import UTC
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event as sa_event
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -236,6 +237,36 @@ async def client(app):
         base_url="http://test",
     ) as c:
         yield c
+
+
+# ---------------------------------------------------------------------------
+# SQL observation and concurrent writes
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def statements(db):
+    """The SQL text the test session emits, whitespace collapsed."""
+    seen: list[str] = []
+    bind = db.sync_session.get_bind()
+
+    def record(_conn, _cursor, statement, *_args):
+        seen.append(" ".join(statement.split()))
+
+    sa_event.listen(bind, "before_cursor_execute", record)
+    yield seen
+    sa_event.remove(bind, "before_cursor_execute", record)
+
+
+async def write_behind_session(db, row, **values):
+    """Update the stored row but not the loaded one, as a concurrent commit would."""
+    model = type(row)
+    await db.execute(
+        update(model)
+        .where(model.id == row.id)
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
 
 
 # ---------------------------------------------------------------------------

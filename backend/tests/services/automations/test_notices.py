@@ -523,3 +523,114 @@ def test_a_summary_title_is_one_line():
 async def test_the_window_setting_refuses_a_boolean(db, world):
     with pytest.raises(ValueError):
         await automation_settings.save({"notify_window_minutes": True}, db=db)
+
+
+def test_a_line_break_in_a_name_adds_no_line_to_a_summary():
+    rule = {"id": "r", "name": "R"}
+    surveys = [
+        notices.SurveyNotice("u", "s-1", "A\nB", "", "m"),
+        notices.SurveyNotice("u", "s-2", "C", "late:\n• D", "m"),
+    ]
+    assert notices.compose_surveys(rule, surveys).message.split("\n") == [
+        "A B, C",
+        "• A B",
+        "• late: • D",
+    ]
+    cards = [_notice(1, card_name="A\nB", title=""), _notice(2, card_name="C", title="")]
+    assert compose(rule, cards).message.split("\n") == ["A B, C", "• A B", "• C"]
+
+
+# --- rules about surveys -------------------------------------------------------
+
+SURVEY_URL = "/admin/surveys"
+
+
+def _survey_notice(user, i: int, **kw) -> notices.SurveyNotice:
+    base = {
+        "user_id": str(user.id),
+        "survey_id": f"s-{i}",
+        "survey_name": f"Survey {i}",
+        "title": f"Survey {i} is late",
+        "message": f"About {i}.",
+        "summary_title": "{{rule.name}}: {{count}} ({{surveys}})",
+    }
+    return notices.SurveyNotice(**{**base, **kw})
+
+
+async def _survey_flush(db, *owed, dry_run=False):
+    rule = await repo.insert_rule(
+        db,
+        data={
+            "name": "Chase",
+            "description": "",
+            "subject_type": "__surveys__",
+            "enabled": True,
+            "definition": {},
+        },
+        user_id=None,
+    )
+    collector = notices.Collector()
+    for notice in owed:
+        collector.add(notice)
+    return rule, await collector.flush(rule, dry_run=dry_run)
+
+
+@pytest.fixture
+async def people(db, rules_env):
+    await create_role(db, key="admin", label="Admin")
+    await create_role(db, key="plain", label="Plain", permissions={}, is_system=False)
+    return (
+        await create_user(db, role="admin", display_name="Ada"),
+        await create_user(db, role="plain", display_name="Pat"),
+    )
+
+
+async def test_a_survey_notice_needs_surveys_manage(db, people, bell):
+    ada, pat = people
+    rule, out = await _survey_flush(db, _survey_notice(ada, 1), _survey_notice(pat, 1))
+    assert (out.sent, out.cards) == (1, 1)
+    (row,) = bell
+    assert row["user_id"] == ada.id and row["card_id"] is None
+    assert (row["title"], row["link"]) == ("Survey 1 is late", f"{SURVEY_URL}/s-1/results")
+    assert row["data"] == {"rule_id": rule["id"], "survey_ids": ["s-1"], "survey_id": "s-1"}
+
+
+async def test_several_surveys_are_one_notification(db, people, bell):
+    ada, _ = people
+    rule, out = await _survey_flush(db, _survey_notice(ada, 1), _survey_notice(ada, 2))
+    assert (out.sent, out.cards) == (1, 2)
+    (row,) = bell
+    assert row["title"] == "Chase: 2 (Survey 1, Survey 2)"
+    assert row["message"].split("\n") == [
+        "Survey 1, Survey 2",
+        "• Survey 1 is late",
+        "• Survey 2 is late",
+    ]
+    assert row["link"] == SURVEY_URL
+    assert row["data"] == {"rule_id": rule["id"], "survey_ids": ["s-1", "s-2"]}
+
+
+def test_a_long_survey_summary_keeps_whole_lines_and_its_count():
+    owed = [
+        notices.SurveyNotice("u", f"s-{i}", f"Survey {i}", f"{i:02d} " + "x" * 197, "m")
+        for i in range(11)
+    ]
+    message = notices.compose_surveys({"id": "r", "name": "R"}, owed).message
+    _, *lines, last = message.split("\n")
+    assert len(message) <= notices.MAX_MESSAGE
+    assert lines == [f"• {n.title}" for n in owed[: len(lines)]]
+    assert last == f"+{11 - len(lines)}"
+
+
+async def test_a_survey_notice_is_never_queued(db, people, bell):
+    ada, _ = people
+    await _survey_flush(db, _survey_notice(ada, 1))
+    await _survey_flush(db, _survey_notice(ada, 1))
+    assert len(bell) == 2
+    assert await db.scalar(select(func.count()).select_from(AutomationNotifyQueue)) == 0
+
+
+async def test_a_test_run_counts_who_would_be_told_about_surveys(db, people, bell):
+    ada, pat = people
+    _, out = await _survey_flush(db, _survey_notice(ada, 1), _survey_notice(pat, 1), dry_run=True)
+    assert (out.sent, out.cards, bell) == (1, 1, [])

@@ -114,7 +114,7 @@ class TestParseEntry:
             {"name": " padded"},
             {"name": "x" * 101},
             {"name": "bad\x07bell"},
-            {"name": "right‮to-left"},
+            {"name": "right\u202eto-left"},
             {"name": 7},
             {"summary": "x" * 161},
             {"summary": "two\nlines"},

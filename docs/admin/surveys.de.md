@@ -109,6 +109,8 @@ Sobald Ihre Umfrage im Status **Aktiv** ist:
 
 Eine Umfrage kann auch von einer installierten Erweiterung erstellt und gesendet werden — etwa von einer geplanten Regel, die die Verantwortlichen aller Karten, die eine Bedingung erfüllen, um Vervollständigung bittet. Eine solche Umfrage nennt keinen Autor, ihre Felder sind die des Kartentyps, und sie verhält sich wie jede andere: Sie schließen sie und übernehmen ihre Antworten hier. Das Zurückrollen des Erweiterungslaufs in **Admin → Einstellungen → Audit-Log** schließt die Umfrage und zieht die noch unbeantworteten Anfragen zurück.
 
+Eine [Automatisierungsregel](automations.md#eine-umfrage-senden) kann auch nach Zeitplan eine Umfrage senden. Eine solche Umfrage hat keinen Verfasser und verhält sich wie jede andere: Sie schließen sie und übernehmen ihre Antworten hier. Eine Regel kann außerdem [Personen erinnern, die nicht geantwortet haben](automations.md#regeln-zu-umfragen).
+
 ## Ergebnisse anzeigen
 
 Navigieren Sie zu **Admin > Umfragen > [Umfragename] > Ergebnisse**, um zu sehen:

@@ -83,6 +83,7 @@ class TestLoadContent:
     def test_surveys_is_an_allowed_sheet_but_responses_are_not(self):
         assert "Surveys" in CONTENT_ALLOWED_SHEETS
         assert "SurveyResponses" not in CONTENT_ALLOWED_SHEETS
+        assert "AutomationRules" not in CONTENT_ALLOWED_SHEETS
 
     def test_card_type_categories_is_an_allowed_sheet(self):
         """A pack may ship the EA layers its card types sit in."""

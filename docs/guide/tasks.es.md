@@ -76,6 +76,8 @@ Cada encuesta pendiente muestra:
 - El nombre de la encuesta y la ficha objetivo
 - Un botón **Responder** que navega al formulario de respuesta
 
+Si no ha respondido transcurrido un tiempo, una [regla de automatización](../admin/automations.md#recordar-a-las-personas) puede enviarle un recordatorio.
+
 El formulario de respuesta presenta preguntas configuradas por el administrador. Sus respuestas pueden actualizar automáticamente los atributos de la ficha, dependiendo de cómo se configuró la encuesta.
 
 El nombre de la ficha en la parte superior del formulario de respuesta abre la ficha en un panel lateral, para que pueda revisar sus datos actuales antes de responder sin salir del formulario ni perder lo que ha escrito. El botón **Abrir página completa** del panel lleva a la propia ficha. El enlace aparece cuando tiene permiso para ver la ficha.

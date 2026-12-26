@@ -21,7 +21,7 @@ from app.services.calculation_engine import (
     preview_fill,
     run_calculations_for_card,
 )
-from tests.conftest import create_card, create_card_type
+from tests.conftest import create_budget_line, create_card, create_card_type
 
 FY_OPTIONS = [{"key": f"fy{y}", "label": f"FY{y}"} for y in (24, 25, 26, 27)]
 FIELDS_SCHEMA = [
@@ -332,3 +332,39 @@ class TestFillOutcomeSchema:
         card = await create_card(db, attributes={})
         out = await preview_fill_for_card(db, make_calc('"low"'), card)
         assert out == FillOutcome(would_write=True, value="low")
+
+
+class TestPreviewFillInputs:
+    async def test_blanks_as_zero_reaches_the_evaluator(self, db):
+        card = await create_card(db, attributes={})
+        calc = make_calc("data.x + 1")
+        calc.blanks_as_zero = True
+        out = preview_fill(calc, card, ctx_for(card), None)
+        assert out == FillOutcome(would_write=True, value=1)
+
+    async def test_the_error_names_the_blank_field(self, db):
+        card = await create_card(db, attributes={"x": None, "y": 1})
+        out = preview_fill(make_calc("data.y + data.x"), card, ctx_for(card), None)
+        assert out.error.startswith("Field(s) 'x' are empty on this card")
+
+    async def test_preview_for_card_loads_the_ppm_figures(self, db):
+        await create_card_type(db, key="Initiative")
+        card = await create_card(db, card_type="Initiative", attributes={})
+        await create_budget_line(db, initiative_id=card.id, fiscal_year=2025, amount=7)
+        calc = make_calc("ppm.totalBudget", type_key="Initiative")
+        out = await calculation_engine.preview_fill_for_card(db, calc, card)
+        assert out == FillOutcome(would_write=True, value=7)
+
+    async def test_a_context_failure_still_names_the_fields_the_formula_reads(
+        self, db, monkeypatch
+    ):
+        async def broken(*a, **kw):
+            raise TypeError("unsupported operand type(s): 'NoneType' and 'int'")
+
+        monkeypatch.setattr(calculation_engine, "_build_context", broken)
+        card = await create_card(db, attributes={})
+        out = await calculation_engine.preview_fill_for_card(db, make_calc("data.x + 1"), card)
+        assert out.error.startswith("Field(s) 'x' are empty on this card")
+
+    async def test_a_type_that_does_not_exist_has_no_field_definitions(self, db):
+        assert await calculation_engine._field_defs(db, "Ghost") == {}

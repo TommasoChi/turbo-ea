@@ -159,7 +159,7 @@ Migreringer kører, når den nye backend-pod starter, præcis som i Compose: *Re
 
 ## Hærdning
 
-Hver container kører som uid 1000 med skrivebeskyttet rodfilsystem, uden capabilities, uden privilegieeskalering og med seccomp-profilen `RuntimeDefault`; ServiceAccount-tokenet monteres ikke. Det opfylder Pod Security Standard *restricted* fra start. `networkPolicy.enabled: true` tilføjer standard-afvisningspolitikker mellem lagene (sæt `networkPolicy.ingressController` til din controllers namespace-label); udgående regler er tilvalg, fordi backend også taler med udvidelsesbutikken, endoflife.date, NVD, fællesskabets sprogbibliotek (raw.githubusercontent.com), din SMTP-server og dit LLM-endpoint. Admission-controllere, der verificerer signaturer, kan fastlåse images og chart til cosign-identiteten ovenfor.
+Hver container kører som uid 1000 med skrivebeskyttet rodfilsystem, uden capabilities, uden privilegieeskalering og med seccomp-profilen `RuntimeDefault`; ServiceAccount-tokenet monteres ikke. Det opfylder Pod Security Standard *restricted* fra start. `networkPolicy.enabled: true` tilføjer standard-afvisningspolitikker mellem lagene (sæt `networkPolicy.ingressController` til din controllers namespace-label); udgående regler er tilvalg, fordi backend også taler med udvidelsesbutikken, endoflife.date, NVD, fællesskabets sprogbibliotek (raw.githubusercontent.com), din SMTP-server, dit LLM-endpoint og de værter, som dine [automatiserings-webhooks](automations.md#kald-et-andet-system) kalder. Med `networkPolicy.egress.enabled: true` blokeres disse kald, indtil du tilføjer værternes adresser i `networkPolicy.egress.extraRules`. Admission-controllere, der verificerer signaturer, kan fastlåse images og chart til cosign-identiteten ovenfor.
 
 ## AWS (EKS)
 

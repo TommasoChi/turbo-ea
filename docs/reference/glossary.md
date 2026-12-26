@@ -61,7 +61,7 @@
 | **Layer** | A top-level grouping of ArchiMate elements: Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. The ArchiMate palette is organised by layer, and each layer has its own colour in the editor |
 | **Lifecycle** | The five phases a component goes through: Plan, Phase In, Active, Phase Out, End of Life |
 | **LLM** | Large Language Model — an AI model that generates text (e.g., Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — an open standard that lets AI tools (Claude, Copilot, Cursor) connect to external data sources. Turbo EA's built-in MCP server provides read-only access to EA data with per-user RBAC |
+| **MCP** | Model Context Protocol — an open standard that lets AI tools (Claude, Copilot, Cursor) connect to external data sources. In Turbo EA, tools can read data within the user's permissions. They can make changes only if the server allows writes and the user has permission |
 | **Metamodel** | The data-driven model that defines the platform's structure: card types, fields, relations, and roles |
 | **Milestone** | A significant event or completion point in a project timeline, shown as a diamond indicator in the Gantt chart |
 | **Notification** | An in-app or email alert triggered by system events (todo assigned, card updated, comment added, etc.) |
@@ -97,6 +97,7 @@
 | **Value Gate** | An Objective card of the *Value gate* subtype: a checkpoint a value stream must pass. Value gates are drawn as pills in the top band of the Value Stream Map |
 | **Value Stream** | A Business Context card of the *Value stream* subtype: an end-to-end sequence of stages that delivers value to a customer. Stages are its child value streams, ordered by the *succeeds* relation. The Value Stream Map draws one value stream with the gates, processes and capabilities behind it |
 | **Viewpoint** | In ArchiMate, a predefined selection of element and relationship types that suits one audience or concern (for example Application Cooperation). The editor does not offer viewpoint filtering in this release |
+| **Webhook** | A call an [automation rule](../admin/automations.md#call-another-system) makes to another system: an HTTPS `POST` with the card as JSON, to a host an administrator allowed, signed if you want |
 | **Web Portal** | A public, read-only view of selected cards accessible without authentication via a unique URL |
 | **Work Breakdown Structure (WBS)** | A hierarchical decomposition of project scope into work packages, each with start/end dates and completion tracking. Used in the PML Gantt chart |
 | **Work Package** | A logical grouping of tasks within a Gantt timeline that has its own start date, end date, and completion percentage |

@@ -1,5 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createInstance } from "i18next";
+import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -69,6 +71,26 @@ describe("CommunityDetailDialog", () => {
     expect(within(dialog).queryByText("Free")).not.toBeInTheDocument();
   });
 
+  it("keeps long publisher details readable and preserves paragraphs", async () => {
+    const publisher = "publisher".repeat(12);
+    open(communityItem({ publisher, description: "First paragraph.\n\nSecond paragraph." }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const title = dialog.getByRole("heading").parentElement as HTMLElement;
+    expect(getComputedStyle(title).minWidth).toMatch(/^0(px)?$/);
+    expect(dialog.getByRole("button", { name: "Close details" }).parentElement).toHaveStyle({
+      paddingBottom: "8px",
+    });
+    expect(dialog.getByText("First paragraph. Second paragraph.")).toHaveStyle({
+      whiteSpace: "pre-wrap",
+    });
+    const value = dialog.getByText(publisher);
+    expect(value).toHaveStyle({ overflowWrap: "anywhere" });
+    expect(value.closest("dl")).toHaveStyle({
+      display: "grid",
+      gridTemplateColumns: "max-content 1fr",
+    });
+  });
+
   it("falls back to the summary when there is no description", async () => {
     open(communityItem({ description: "" }));
     const dialog = await screen.findByRole("dialog");
@@ -97,6 +119,9 @@ describe("CommunityDetailDialog", () => {
     expect(report).toHaveAttribute("href", "https://github.test/issues/new");
     expect(report).toHaveAttribute("target", "_blank");
     expect(report).toHaveAttribute("rel", "noopener noreferrer");
+    for (const link of [source, report]) {
+      expect(link).toHaveStyle({ display: "inline-flex", alignItems: "center" });
+    }
   });
 
   it("hides each link that is null", async () => {
@@ -109,15 +134,15 @@ describe("CommunityDetailDialog", () => {
     open(communityItem());
     await screen.findByRole("dialog");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    // An empty row would still occupy space below the facts.
+    expect(screen.getByText("Requires").closest("dl")?.nextElementSibling).toBeNull();
   });
 
   it("says why an incompatible entry cannot be installed and disables the install", async () => {
     open(communityItem({ compatible: false, core_min: "9.1.0" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Needs Turbo EA 9.1.0 or later.");
-    expect(
-      within(dialog).getByRole("button", { name: "Needs a newer Turbo EA" }),
-    ).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Needs a newer Turbo EA" })).toBeDisabled();
     expect(within(dialog).queryByRole("button", { name: /Install$/ })).not.toBeInTheDocument();
   });
 
@@ -174,6 +199,46 @@ describe("CommunityDetailDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps facts, links and install warnings understandable without a translation bundle", async () => {
+    const empty = createInstance();
+    await empty.init({ lng: "en", resources: {}, interpolation: { escapeValue: false } });
+    const view = (item: CommunityItem) => (
+      <I18nextProvider i18n={empty}>
+        <CommunityDetailDialog item={item} handlers={handlers()} onClose={vi.fn()} />
+      </I18nextProvider>
+    );
+    const { rerender } = render(
+      view(
+        communityItem({
+          compatible: false,
+          source_url: "https://example.test/src",
+          report_url: "https://example.test/report",
+        }),
+      ),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("by alice · community-alice--iso27001-controls")).toBeInTheDocument();
+    expect(dialog.getAllByRole("term").map((term) => term.textContent)).toEqual([
+      "Publisher",
+      "Version",
+      "Contains",
+      "Size",
+      "Published",
+      "Requires",
+    ]);
+    expect(dialog.getByText("Turbo EA 2.244.0 or later")).toBeInTheDocument();
+    expect(dialog.getByRole("alert")).toHaveTextContent("Needs Turbo EA 2.244.0 or later.");
+    expect(dialog.getByRole("link", { name: /Source$/ })).toBeInTheDocument();
+    expect(dialog.getByRole("link", { name: /Report$/ })).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Close details" })).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Close" })).toBeInTheDocument();
+
+    rerender(view(codeItem({ publisher_trust: "key_mismatch" })));
+    expect(dialog.getByRole("alert")).toHaveTextContent(
+      "This publisher's key is not the one trusted",
+    );
   });
 
   it("reads every label from the viewer's language", async () => {

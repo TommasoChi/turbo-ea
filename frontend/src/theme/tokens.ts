@@ -339,6 +339,7 @@ export const NOTIFICATION_TYPE_COLORS = {
   risk_status_changed: "#ad1457", // pink 800
   security_scan_complete: "#00695c", // teal 800
   automation_notice: brand.primary, // #1976d2
+  automation_survey_reminder: RAG_COLORS.amber, // #f57c00
   ops_rescue_access: "#b71c1c", // red 900 — security alert
 } as const;
 

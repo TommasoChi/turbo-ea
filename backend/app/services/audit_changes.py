@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from itertools import count
 from typing import Any
 
 AUDIT_ITEM_KINDS: frozenset[str] = frozenset(
@@ -929,13 +930,14 @@ def _visitor_filter_items(
         return _resolved_visitor_filter_items(shown, labels)
     was, now = before.get("visitor_filters"), after.get("visitor_filters")
     was_list, now_list = isinstance(was, list), isinstance(now, list)
-    keys = [*_as_list(was), *(k for k in _as_list(now) if k not in _as_list(was))]
+    was_keys, now_keys = _as_list(was), _as_list(now)
+    keys = [*was_keys, *(k for k in now_keys if k not in was_keys)]
     out = []
     for key in keys:
         if not isinstance(key, str):
             continue
-        a = (key in _as_list(was)) if was_list else None
-        b = (key in _as_list(now)) if now_list else None
+        a = (key in was_keys) if was_list else None
+        b = (key in now_keys) if now_list else None
         if a != b:
             out.append(
                 item(
@@ -1096,13 +1098,14 @@ def _condition_rows(group: Any, where: str = "") -> list[dict]:
     group = _as_dict(group)
     where = where or str(group.get("mode") or "all")
     rows: list[dict] = []
-    nested = 0
+    positions = count()
     for member in _as_list(group.get("members")):
         if not isinstance(member, Mapping):
             continue
         if "members" in member:
-            rows += _condition_rows(member, f"{where}/{nested}:{member.get('mode') or 'all'}")
-            nested += 1
+            rows += _condition_rows(
+                member, f"{where}/{next(positions)}:{member.get('mode') or 'all'}"
+            )
         else:
             rows.append({**member, "group": where})
     return rows

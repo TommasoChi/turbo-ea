@@ -205,3 +205,11 @@ async def test_sse_drop_set_only_license_access(db, env):
     assert "costTotalAnnual" in keys and "cost_items" in keys
     assert "licensedUsers" not in keys and "license_types" not in keys
     assert await reader_drop_keys(db, env["admin"]) == frozenset()
+
+
+async def test_sse_drop_set_reads_from_the_session_it_is_given(db, env, monkeypatch):
+    from app.services.cost_event_redaction import reader_drop_keys
+    from app.services.permission_service import PermissionService
+
+    monkeypatch.setattr(PermissionService, "CACHE_TTL", -1)
+    assert "licensedUsers" not in await reader_drop_keys(db, env["lic"])

@@ -33,6 +33,7 @@ from app.models.architecture_decision_file import (
 )
 from app.models.architecture_decision_link import ArchitectureDecisionLink
 from app.models.architecture_decision_person import ArchitectureDecisionPerson
+from app.models.automation_rule import AutomationRule
 from app.models.bookmark import Bookmark
 from app.models.card_cost import CardCost
 from app.models.card_cost_history import CardCostHistory
@@ -70,6 +71,7 @@ from app.models.todo import Todo
 from app.models.turbolens import TurboLensAnalysisRun, TurboLensComplianceFinding
 from app.models.web_portal import WebPortal
 from app.services import custom_locale_store
+from app.services.automations import rule_transfer
 from app.services.workspace_io import remap
 from app.services.workspace_io.entities import EntitySection
 
@@ -455,5 +457,19 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
         natural_key=("locale_id", "namespace"),
         keep_natural_match=True,
         parent_columns=(("locale_id", "CustomLocales"),),
+    ),
+    # --- Automations --------------------------------------------------------
+    # A rule arrives paused: an excluded column is neither written nor read, so
+    # ``enabled`` falls to its server default. Switching it on goes through
+    # ``rule_service.set_enabled`` and its checks. Runs, holds, queues and
+    # reminders are this instance's own and do not travel.
+    EntitySection(
+        "AutomationRules",
+        AutomationRule,
+        user_fk_columns=("created_by", "updated_by"),
+        exclude_columns=("enabled", "last_run_at", "last_outcome"),
+        rewrite=remap.rewrite_automation_rule_row,
+        id_bearing_columns=("definition",),
+        refuse=rule_transfer.transfer_problem,
     ),
 )

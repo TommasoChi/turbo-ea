@@ -61,7 +61,7 @@
 | **Lag (Layer)** | En overordnet gruppering af ArchiMate-elementer: Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. ArchiMate-paletten er organiseret efter lag, og hvert lag har sin egen farve i editoren |
 | **Livscyklus** | De fem faser, en komponent gennemgår: Planlægning, Indfasning, Aktiv, Udfasning, End of Life |
 | **LLM** | Large Language Model — en AI-model, der genererer tekst (f.eks. Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — en åben standard, der lader AI-værktøjer (Claude, Copilot, Cursor) forbinde til eksterne datakilder. Turbo EA's indbyggede MCP-server giver skrivebeskyttet adgang til EA-data med RBAC pr. bruger |
+| **MCP** | Model Context Protocol — en åben standard, der lader AI-værktøjer (Claude, Copilot, Cursor) forbinde til eksterne datakilder. I Turbo EA kan værktøjerne læse de data, som brugeren har adgang til. De kan kun foretage ændringer, hvis serveren tillader skrivning, og brugeren har den nødvendige tilladelse |
 | **Metamodel** | Den datadrevne model, der definerer platformens struktur: korttyper, felter, relationer og roller |
 | **Milepæl** | En vigtig begivenhed eller fuldførelsespunkt i en projekttidslinje, vist som en diamantindikator i Gantt-diagrammet |
 | **Notifikation** | En in-app- eller e-mail-besked udløst af systembegivenheder (opgave tildelt, kort opdateret, kommentar tilføjet osv.) |
@@ -97,6 +97,7 @@
 | **Værdigate** | Et Mål-kort af undertypen *Værdiport*: et kontrolpunkt, som en værdistrøm skal passere. Værdigates tegnes som piller i det øverste bånd af værdistrømskortet |
 | **Værdistrøm** | Et Forretningskontekst-kort af undertypen *Værdistrøm*: en gennemgående række af etaper, der leverer værdi til en kunde. Etaperne er dens underordnede værdistrømme, ordnet af relationen *efterfølger*. Værdistrømskortet tegner én værdistrøm med de værdigates, processer og kompetencer, der ligger bag |
 | **Synsvinkel (Viewpoint)** | I ArchiMate et foruddefineret udvalg af element- og relationstyper, der passer til én målgruppe eller ét hensyn (for eksempel Application Cooperation). Editoren tilbyder ikke filtrering efter synsvinkel i denne version |
+| **Webhook** | Et kald, en [automatiseringsregel](../admin/automations.md#kald-et-andet-system) foretager til et andet system: en HTTPS-`POST` med kortet som JSON til en vært, som en administrator har tilladt, eventuelt signeret |
 | **Webportal** | En offentlig, skrivebeskyttet visning af udvalgte kort tilgængelig uden godkendelse via en unik URL |
 | **Work Breakdown Structure (WBS)** | En hierarkisk nedbrydning af projektomfang i arbejdspakker, hver med start-/slutdatoer og fuldførelsessporing. Bruges i PML Gantt-diagrammet |
 | **Arbejdspakke** | En logisk gruppering af opgaver inden for en Gantt-tidslinje, der har sin egen startdato, slutdato og fuldførelsesprocent |

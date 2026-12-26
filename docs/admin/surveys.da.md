@@ -109,6 +109,8 @@ Når din undersøgelse er i **Aktiv**-status:
 
 En undersøgelse kan også oprettes og sendes af en installeret udvidelse — for eksempel en planlagt regel, der beder ejerne af hvert kort, som opfylder en betingelse, om at udfylde det. Sådan en undersøgelse viser ingen ophavsmand, dens felter er dem, korttypen definerer, og den opfører sig som enhver anden: du lukker den og anvender dens svar her. En tilbagerulning af udvidelsens kørsel i **Admin → Indstillinger → Revisionslog** lukker undersøgelsen og trækker de anmodninger tilbage, som ingen endnu havde besvaret.
 
+En [automatiseringsregel](automations.md#send-en-undersgelse) kan også sende en undersøgelse efter en plan. En sådan undersøgelse har ingen forfatter og opfører sig som enhver anden: Du lukker den og anvender dens svar her. En regel kan også [minde de personer, der ikke har svaret](automations.md#regler-om-undersgelser).
+
 ## Visning af resultater
 
 Naviger til **Admin > Undersøgelser > [Undersøgelsesnavn] > Resultater** for at se:

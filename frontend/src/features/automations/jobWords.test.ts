@@ -2,7 +2,7 @@ import { createInstance } from "i18next";
 import { describe, expect, it } from "vitest";
 import en from "@/i18n/locales/en/automations.json";
 import type { AutomationActionOutcome } from "@/types";
-import { actionPlainText, actionSentence, countsSentence, failureText } from "./jobWords";
+import { actionPlainText, actionSentence, countsSentence, deliveryText, failureText } from "./jobWords";
 import { labelsFixture, resultFixture } from "./jobFixtures";
 
 const i18n = createInstance();
@@ -104,5 +104,55 @@ describe("notifications in a result", () => {
       actionPlainText(t as never, labelsFixture, fmt, outcome({ code: "notice_queued", params: { count } }));
     expect(line(1)).toBe("Include in a notification for 1 person");
     expect(line(2)).toBe("Include in a notification for 2 people");
+  });
+});
+
+describe("surveys and reminders", () => {
+  it("joins the survey and the people reminded to the headline sentence", () => {
+    const result = resultFixture({ counters: { surveys: 1, reminded: 3 } });
+    expect(countsSentence(t, result, "test")).toBe("It would send 1 survey and remind 3 people.");
+    expect(countsSentence(t, result, "run")).toBe("It sent 1 survey and reminded 3 people.");
+  });
+
+  it.each([
+    ["survey", "done", "survey_sent", { people: 8, cards: 12 }, "run", "Survey sent to 8 people about 12 cards"],
+    ["survey", "done", "survey_sent", { people: 1, cards: 1 }, "test", "The survey would go to 1 person about 1 card"],
+    ["survey", "done", "nobody_to_ask", { cards: 2 }, "run", "Nobody to ask"],
+    ["survey_reminder", "done", "reminders_sent", { people: 3, surveys: 2 }, "run", "3 people reminded about 2 surveys"],
+    ["survey_reminder", "done", "reminders_sent", { people: 1, surveys: 1 }, "test", "1 person would be reminded about 1 survey"],
+    ["survey_reminder", "done", "nobody_to_remind", {}, "run", "Nobody to remind"],
+    ["summary", "done", "survey_summary_sent", { people: 2, surveys: 3 }, "run", "Summary sent to 2 people about 3 surveys"],
+    ["survey", "failed", "role_unknown", {}, "run", "The survey could not be sent: a role to ask no longer exists on this card type"],
+    ["survey_reminder", "failed", "unexpected_error", {}, "test", "The reminders could not be sent: something unexpected went wrong"],
+    ["survey", "done", "brand_new", {}, "run", "Unknown result"],
+  ] as const)("words a %s delivery that is %s with %s", (kind, state, code, params, mode, text) => {
+    expect(deliveryText(t, { kind, state, code, params }, mode)).toBe(text);
+  });
+});
+
+describe("webhook results", () => {
+  const call = (status: string, code: string, params: Record<string, unknown>) =>
+    outcome({ kind: "webhook", status, code, params });
+  const host = "hooks.example.com";
+
+  it("words a call made or planned, and counts them", () => {
+    expect(actionPlainText(t, labelsFixture, fmt, call("done", "webhook_sent", { host, status: 200 }))).toBe(
+      "Call hooks.example.com",
+    );
+    expect(countsSentence(t, resultFixture({ counters: { webhooks: 2 } }), "test")).toBe("It would make 2 webhook calls.");
+    expect(countsSentence(t, resultFixture({ counters: { webhooks: 1 } }), "run")).toBe("It made 1 webhook call.");
+  });
+
+  it.each([
+    ["webhook_rejected", { host, status: 500 }, "hooks.example.com answered with status 500"],
+    ["webhook_timeout", { host }, "hooks.example.com did not answer within 10 seconds"],
+    ["webhook_secret_missing", { name: "billing" }, "there is no usable signing secret named billing"],
+  ])("says why %s failed", (code, params, reason) => {
+    expect(failureText(t, labelsFixture, call("failed", code, params))).toBe(`Could not do it: ${reason}`);
+  });
+
+  it("says in the row of a stopped scan which host does not answer", () => {
+    const row = { kind: "webhook", state: "failed" as const, code: "webhook_host_paused", params: { host } };
+    expect(deliveryText(t, row, "run")).toBe("hooks.example.com does not answer. The remaining cards wait for the next run.");
   });
 });

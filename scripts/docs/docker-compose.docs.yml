@@ -9,6 +9,13 @@ services:
   frontend:
     image: turboea-docs-frontend:local
   mcp-server:
+    command: ["python", "/fixture.py"]
+    volumes:
+      - ./scripts/e2e/mcp_consent_fixture.py:/fixture.py:ro
+    environment:
+      TURBO_EA_URL: http://127.0.0.1:9
+      MCP_LOGO_FETCH_ENABLED: "false"
+      MCP_WRITES_ENABLED: "false"
     image: turboea-docs-mcp-server:local
   nginx:
     image: turboea-docs-nginx:local

@@ -666,3 +666,31 @@ class TestHelpers:
             "Cannot delete the last active stakeholder role for this type"
         )
         assert "3 survey(s) target it" in sr._usage_blocker(usage, "delete")
+
+
+class TestHelperBranches:
+    @pytest.mark.parametrize("type_key", ["Application", "Ghost"])
+    async def test_a_type_without_a_jsonb_mirror_is_left_alone(self, db, env, type_key):
+        card_type = (
+            await db.execute(select(CardType).where(CardType.key == "Application"))
+        ).scalar_one()
+        card_type.stakeholder_roles = None
+        await db.flush()
+        await sr._rewrite_jsonb_role(db, type_key, "owner", "lead")
+        assert card_type.stakeholder_roles is None
+
+    async def test_rekey_leaves_surveys_that_do_not_target_the_role(self, db, env):
+        survey = Survey(name="s", target_type_key="Application", created_by=env["admin"].id)
+        db.add(survey)
+        await db.flush()
+        survey.target_roles = None
+        await db.flush()
+        await sr._rewrite_survey_roles(db, "Application", "owner", "lead")
+        assert survey.target_roles is None
+
+    async def test_usage_counts_only_the_cards_of_that_role(self, db, env):
+        await _srd(db, "owner")
+        await _assign(db, "Application", "owner", n=2)
+        await _assign(db, "Application", "other")
+        usage = await sr._role_usage(db, "Application", "owner")
+        assert usage["card_count"] == 1

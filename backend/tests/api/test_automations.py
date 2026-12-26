@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, event, select, update
 
+from app.models.app_settings import AppSettings
 from app.models.audit_log import AuditLogEntry
+from app.models.automation_rule import AutomationRule
 from app.models.card_type import CardType
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services import seed
@@ -567,6 +570,7 @@ async def test_settings_round_trip(client, world, db):
         "fallback_user_id": None,
         "max_cards_per_scan": 2000,
         "notify_window_minutes": 15,
+        "webhook_allow_hosts": [],
     }
     resp = await client.put(
         f"{URL}/settings",
@@ -578,6 +582,7 @@ async def test_settings_round_trip(client, world, db):
         "fallback_user_id": str(user.id),
         "max_cards_per_scan": 500,
         "notify_window_minutes": 15,
+        "webhook_allow_hosts": [],
     }
     assert (await client.get(f"{URL}/settings", headers=headers)).json() == resp.json()
 
@@ -643,6 +648,7 @@ async def test_settings_changing_the_fallback_needs_grant_roles(client, world, d
         "fallback_user_id": None,
         "max_cards_per_scan": 2000,
         "notify_window_minutes": 15,
+        "webhook_allow_hosts": [],
     }
     assert len(await audit_actions(db)) == entries
 
@@ -675,6 +681,7 @@ async def test_settings_a_manager_keeps_the_fallback_and_changes_the_cap(client,
         "fallback_user_id": str(person.id),
         "max_cards_per_scan": 700,
         "notify_window_minutes": 15,
+        "webhook_allow_hosts": [],
     }
 
 
@@ -1167,6 +1174,16 @@ async def test_a_value_nested_three_levels_is_still_accepted(client, world):
     )
     assert resp.status_code == 201, resp.text
     assert (await client.get(f"{URL}/rules", headers=world.headers["admin"])).status_code == 200
+
+
+async def test_a_cron_with_non_ascii_digits_is_invalid_not_a_server_error(client, world):
+    resp = await client.post(
+        f"{URL}/rules",
+        json=rule_body(trigger={"kind": "schedule", "cron": "*/² * * * *"}, enabled=True),
+        headers=world.headers["admin"],
+    )
+    assert resp.status_code == 422, resp.text[:200]
+    assert "cron_invalid" in [p["code"] for p in resp.json()["detail"]["problems"]]
 
 
 NOT_TEXT = [
@@ -1834,8 +1851,11 @@ async def test_templates_are_listed_with_their_texts(client, seeded):
     resp = await client.get(f"{URL}/templates", headers=seeded["viewer_only"])
     assert resp.status_code == 200
     listed = {t["key"]: t for t in resp.json()}
-    assert len(listed) == 8
-    assert all(t["usable"] and t["problems"] == [] for t in listed.values()), listed
+    assert len(listed) == 11
+    assert all(t["usable"] for t in listed.values()), listed
+    hook = listed.pop("new-provider-webhook")
+    assert [p["code"] for p in hook["problems"]] == ["webhook_host_not_allowed"]
+    assert all(t["problems"] == [] for t in listed.values()), listed
     eol = listed["eol-within-180-days"]
     assert (eol["category"], eol["subject_type"]) == ("lifecycle", "Application")
     assert set(eol) == {
@@ -2035,3 +2055,700 @@ async def test_settings_refuse_a_boolean_number(client, world, name):
     body = {"fallback_user_id": None, "max_cards_per_scan": 2000, name: True}
     resp = await client.put(f"{URL}/settings", json=body, headers=world.headers["manager"])
     assert resp.status_code == 422, resp.text
+
+
+SURVEY_RULE = {
+    "trigger": {"kind": "schedule", "cron": "0 3 * * *"},
+    "actions": [
+        {
+            "kind": "send_survey",
+            "name_template": "Check {{today}}",
+            "roles": ["owner"],
+            "fields": [{"key": "notes", "action": "confirm"}],
+        }
+    ],
+}
+
+
+async def test_a_survey_rule_is_created_by_a_manager_only(client, world):
+    body = rule_body(**SURVEY_RULE, enabled=True)
+    made = await client.post("/api/v1/automations/rules", json=body, headers=world.headers["admin"])
+    assert made.status_code == 201
+    denied = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["viewer"]
+    )
+    assert denied.status_code == 403
+
+
+async def test_a_survey_rule_scheduled_more_than_once_a_day_is_refused(client, world, db):
+    trigger = {"kind": "schedule", "cron": "* * * * *"}
+    body = rule_body(**{**SURVEY_RULE, "trigger": trigger}, enabled=True)
+    refused = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["admin"]
+    )
+    assert refused.status_code == 422, refused.text
+    assert [(p["code"], p["path"]) for p in refused.json()["detail"]["problems"]] == [
+        ("survey_schedule_too_often", "trigger.cron")
+    ]
+    assert await repo.list_rules(db) == []
+
+
+async def test_a_survey_rule_asking_for_a_cost_field_cannot_be_enabled(client, world):
+    action = {**SURVEY_RULE["actions"][0], "fields": [{"key": COST_FIELD, "action": "confirm"}]}
+    body = rule_body(**{**SURVEY_RULE, "actions": [action]}, enabled=True)
+    refused = await client.post(
+        "/api/v1/automations/rules", json=body, headers=world.headers["admin"]
+    )
+    assert refused.status_code == 422
+    assert [(p["code"], p["path"]) for p in refused.json()["detail"]["problems"]] == [
+        ("survey_field_is_cost", "actions[0].fields[0]")
+    ]
+
+
+# --- rules about surveys -------------------------------------------------------
+
+ABOUT_SURVEYS = {
+    "name": "Chase",
+    "subject_type": "__surveys__",
+    "trigger": {"kind": "schedule", "cron": "0 8 * * 1"},
+    "actions": [{"kind": "remind_survey", "title_template": "{{count}} waiting"}],
+}
+NO_SURVEYS = [("survey_permission_required", "subject_type")]
+
+
+def _problems(resp) -> list[tuple[str, str]]:
+    assert resp.status_code == 422, resp.text
+    return [(p["code"], p["path"]) for p in resp.json()["detail"]["problems"]]
+
+
+async def _restricted_survey_manager(db):
+    await create_role(
+        db,
+        key="surveyor",
+        label="S",
+        permissions={
+            "automations.view": True,
+            "automations.manage": True,
+            "inventory.view": True,
+            "surveys.manage": True,
+        },
+        is_system=False,
+    )
+    user = await create_user(db, role="surveyor", display_name="Sam")
+    await hide_secret_from(db, "surveyor")
+    return auth_headers(user)
+
+
+async def test_the_survey_vocabulary(client, world):
+    url, params = f"{URL}/vocabulary", {"type": "__surveys__"}
+    ok = await client.get(url, params=params, headers=world.headers["viewer"])
+    assert ok.status_code == 200 and ok.json()["triggers"] == ["schedule"]
+    denied = await client.get(url, params=params, headers=world.headers["nobody"])
+    assert denied.status_code == 403
+    unknown = await client.get(url, params={"type": "Nope"}, headers=world.headers["viewer"])
+    assert unknown.status_code == 404
+
+
+async def test_saving_and_switching_on_a_survey_rule(client, world, db):
+    body = rule_body(**ABOUT_SURVEYS, enabled=True)
+    for who, status in (("viewer", 403), ("manager", 422)):
+        resp = await client.post(f"{URL}/rules", json=body, headers=world.headers[who])
+        assert resp.status_code == status, resp.text
+    assert _problems(resp) == NO_SURVEYS
+    restricted = await _restricted_survey_manager(db)
+    resp = await client.post(f"{URL}/rules", json=body, headers=restricted)
+    assert _problems(resp) == [("read_scope_restricted", "")]
+
+    rule = await make_rule(client, world, **ABOUT_SURVEYS)
+    assert rule["options"] == {"once_per_subject": False, "reconcile": False}
+    url = f"{URL}/rules/{rule['id']}"
+    put = await client.put(url, json=body, headers=world.headers["manager"])
+    assert _problems(put) == NO_SURVEYS
+    on = {"enabled": True}
+    for who, status in (("viewer", 403), ("manager", 422), ("admin", 200)):
+        resp = await client.post(f"{url}/enabled", json=on, headers=world.headers[who])
+        assert resp.status_code == status, resp.text
+    off = await client.post(
+        f"{url}/enabled", json={"enabled": False}, headers=world.headers["manager"]
+    )
+    assert off.status_code == 200 and off.json()["enabled"] is False
+    logged = await db.execute(
+        select(AuditLogEntry.details).where(AuditLogEntry.action == "admin.automation.created")
+    )
+    assert [d["context"]["card_type"] for d in logged.scalars()] == ["Surveys"]
+
+
+async def test_running_a_survey_rule_needs_surveys_manage(client, world, db):
+    rule = await make_rule(client, world, **ABOUT_SURVEYS, enabled=True)
+    restricted = await _restricted_survey_manager(db)
+    draft_body = rule_body(**ABOUT_SURVEYS)
+    calls = [
+        (f"{URL}/rules/{rule['id']}/run", None),
+        (f"{URL}/rules/{rule['id']}/test-run", None),
+        (f"{URL}/rules/test-run", draft_body),
+    ]
+    for url, body in calls:
+        denied = await client.post(url, json=body, headers=world.headers["viewer"])
+        assert denied.status_code == 403
+        plain = await client.post(url, json=body, headers=world.headers["manager"])
+        assert _problems(plain) == NO_SURVEYS
+        narrow = await client.post(url, json=body, headers=restricted)
+        assert _problems(narrow) == [("read_scope_restricted", "")]
+        ok = await client.post(url, json=body, headers=world.headers["admin"])
+        assert ok.status_code == 202, ok.text
+        await scan_jobs.wait(ok.json()["job_id"])
+
+
+async def test_survey_rows_need_surveys_manage(client, world, db):
+    about = await make_rule(client, world, **ABOUT_SURVEYS)
+    cards = await make_rule(client, world, name="Cards")
+
+    async def delivery(rule, kind, code, subject_type):
+        await repo.record_delivery_run(
+            db,
+            rule_id=rule["id"],
+            execution_id=uuid.uuid4(),
+            trigger_kind=kind,
+            state="failed",
+            summary={"code": code},
+            subject_type=subject_type,
+        )
+
+    await repo.open_run(
+        db,
+        rule_id=about["id"],
+        execution_id=uuid.uuid4(),
+        subject_id=uuid.uuid4(),
+        subject_type="__surveys__",
+        subject_name="Q4 secret survey",
+        trigger_kind="schedule",
+    )
+    await delivery(about, "survey_reminder", "nobody_to_remind", "__surveys__")
+    await delivery(about, "summary", "survey_summary_sent", "__surveys__")
+    await delivery(cards, "survey", "survey_sent", None)
+
+    admin = world.headers["admin"]
+    all_rows = (await client.get(f"{URL}/runs", headers=admin)).json()
+    assert len(all_rows) == 4
+    for who in ("manager", "viewer"):
+        headers = world.headers[who]
+        listing = await client.get(f"{URL}/runs", headers=headers)
+        assert [r["trigger_kind"] for r in listing.json()] == ["survey"]
+        assert "Q4 secret survey" not in listing.text
+        for row in all_rows:
+            one = await client.get(f"{URL}/runs/{row['id']}", headers=headers)
+            assert one.status_code == (200 if row["trigger_kind"] == "survey" else 404)
+        overview = (await client.get(f"{URL}/overview", headers=headers)).json()
+        assert (overview["executions_30d"], overview["failed_30d"]) == (1, 1)
+    overview = (await client.get(f"{URL}/overview", headers=admin)).json()
+    assert (overview["executions_30d"], overview["failed_30d"]) == (4, 3)
+
+
+async def test_sending_a_survey_needs_surveys_manage(client, world):
+    actions = [*rule_body()["actions"][:1], *SURVEY_RULE["actions"]]
+    body = rule_body(**{**SURVEY_RULE, "actions": actions}, enabled=True)
+    needed = [("survey_permission_required", "actions[1].kind")]
+    manager = world.headers["manager"]
+    assert _problems(await client.post(f"{URL}/rules", json=body, headers=manager)) == needed
+    made = await client.post(f"{URL}/rules", json=body, headers=world.headers["admin"])
+    assert made.status_code == 201, made.text
+    url = f"{URL}/rules/{made.json()['id']}"
+    for path, payload in (
+        (f"{url}/enabled", {"enabled": True}),
+        (f"{url}/run", None),
+        (f"{url}/test-run", None),
+        (f"{URL}/rules/test-run", body),
+    ):
+        assert _problems(await client.post(path, json=payload, headers=manager)) == needed
+
+
+@pytest.mark.parametrize(
+    ("shape", "path"), [(SURVEY_RULE, "actions[0].kind"), (ABOUT_SURVEYS, "subject_type")]
+)
+async def test_clearing_the_holds_of_a_survey_rule_needs_surveys_manage(
+    client, world, db, shape, path
+):
+    rule = await make_rule(client, world, **shape, enabled=True)
+    card = await create_card(db, card_type="Application", name="One")
+    card_id = str(card.id)
+    await repo.record_hold(db, rule["id"], card.id, fingerprint="f", episode="e", run_id=None)
+    url = f"{URL}/rules/{rule['id']}/holds"
+    refused = await client.delete(url, headers=world.headers["manager"])
+    assert _problems(refused) == [("survey_permission_required", path)]
+    assert await repo.held_subject_ids(db, rule["id"]) == {card_id}
+    ok = await client.delete(url, headers=world.headers["admin"])
+    assert ok.status_code == 200 and ok.json() == {"cleared": 1}
+
+
+SURVEY_TEMPLATES = ["quarterly-data-refresh", "survey-reminder"]
+
+
+@pytest.mark.parametrize("key", SURVEY_TEMPLATES)
+async def test_using_a_survey_template(client, seeded, key):
+    denied = await use(client, seeded["viewer_only"], key)
+    assert denied.status_code == 403
+    made = await use(client, seeded["admin"], key)
+    assert made.status_code == 201, made.text
+    assert (made.json()["enabled"], made.json()["template_key"]) == (False, key)
+
+
+@pytest.mark.parametrize(
+    ("key", "path"),
+    [("quarterly-data-refresh", "actions[0].kind"), ("survey-reminder", "subject_type")],
+)
+async def test_a_survey_template_needs_surveys_manage(client, seeded, key, path):
+    refused = await use(client, seeded["manager"], key)
+    assert _problems(refused) == [("survey_permission_required", path)]
+
+
+# --- webhooks: allowed hosts --------------------------------------------------------------
+
+
+async def put_hosts(client, world, hosts, who="admin", **extra):
+    body = {"fallback_user_id": None, "max_cards_per_scan": 500, **extra}
+    if hosts is not None:
+        body["webhook_allow_hosts"] = hosts
+    return await client.put(f"{URL}/settings", json=body, headers=world.headers[who])
+
+
+async def test_settings_save_hosts_normalised_keep_them_on_null_and_empty_them(client, world):
+    saved = await put_hosts(client, world, ["Hooks.Example.com.", "hooks.example.com", "b.test"])
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["webhook_allow_hosts"] == ["hooks.example.com", "b.test"]
+    for kept in (await put_hosts(client, world, None), await stored_settings(client, world)):
+        body = kept if isinstance(kept, dict) else kept.json()
+        assert body["webhook_allow_hosts"] == ["hooks.example.com", "b.test"]
+    null = await client.put(
+        f"{URL}/settings",
+        json={"max_cards_per_scan": 500, "webhook_allow_hosts": None},
+        headers=world.headers["admin"],
+    )
+    assert null.json()["webhook_allow_hosts"] == ["hooks.example.com", "b.test"]
+    assert (await put_hosts(client, world, [])).json()["webhook_allow_hosts"] == []
+
+
+async def test_settings_refuse_an_address_at_its_index(client, world, db):
+    resp = await put_hosts(client, world, ["a.example", "https://b.example/x"])
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "webhook_host_invalid", "path": "webhook_allow_hosts[1]", "params": {}}
+    ]
+    assert (await stored_settings(client, world))["webhook_allow_hosts"] == []
+    assert await audit_actions(db) == []
+
+
+async def test_settings_report_a_bad_host_before_a_bad_fallback_person(client, world):
+    resp = await put_hosts(client, world, ["10.0.0.1"], fallback_user_id=str(uuid.uuid4()))
+    assert resp.status_code == 422
+    assert [p["code"] for p in resp.json()["detail"]["problems"]] == ["webhook_host_invalid"]
+
+
+async def test_settings_refuse_too_many_hosts(client, world):
+    resp = await put_hosts(client, world, [f"h{i}.example" for i in range(51)])
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "webhook_too_many_hosts", "path": "webhook_allow_hosts", "params": {"max": 50}}
+    ]
+
+
+async def test_a_host_change_is_in_the_settings_entry(client, world, db):
+    await put_hosts(client, world, ["a.example"])
+    entry = (
+        await db.execute(
+            select(AuditLogEntry).where(AuditLogEntry.action == "admin.automation.settings_changed")
+        )
+    ).scalar_one()
+    assert entry.details["changes"]["webhook_allow_hosts"] == {"old": [], "new": ["a.example"]}
+
+
+# --- webhooks: signing secrets ------------------------------------------------------------
+
+SECRETS = f"{URL}/webhook-secrets"
+SIGNING = "zq-do-not-echo-" + "z" * 12
+
+
+async def put_secret(client, world, name="ci", value=SIGNING, who="admin"):
+    return await client.put(f"{SECRETS}/{name}", json={"value": value}, headers=world.headers[who])
+
+
+async def test_secrets_are_added_replaced_listed_and_deleted(client, world, db):
+    admin = world.headers["admin"]
+    added = await put_secret(client, world)
+    assert added.status_code == 200, added.text
+    assert added.json() == {"names": ["ci"]}
+    assert (await put_secret(client, world, value="y" * 20)).json() == {"names": ["ci"]}
+    assert (await client.get(SECRETS, headers=admin)).json() == {"names": ["ci"]}
+    deleted = await client.delete(f"{SECRETS}/ci", headers=admin)
+    assert deleted.status_code == 204
+    assert (await client.get(SECRETS, headers=admin)).json() == {"names": []}
+    assert await audit_actions(db) == [
+        f"admin.automation.webhook_secret_{verb}" for verb in ("added", "replaced", "deleted")
+    ]
+    rows = (await db.execute(select(AuditLogEntry))).scalars().all()
+    assert all(
+        (r.target_type, r.target_id, r.target_label) == ("automation_webhook_secret", "ci", "ci")
+        and not r.details
+        for r in rows
+    )
+
+
+async def test_secret_routes_need_manage(client, world, db):
+    viewer = world.headers["viewer"]
+    assert (await client.get(SECRETS, headers=viewer)).status_code == 403
+    assert (await put_secret(client, world, who="viewer")).status_code == 403
+    assert (await client.delete(f"{SECRETS}/ci", headers=viewer)).status_code == 403
+    assert await audit_actions(db) == []
+
+
+async def test_a_restricted_caller_cannot_write_a_secret(client, world, db):
+    await put_secret(client, world)
+    await hide_secret_from(db, "manager")
+    for resp in (
+        await put_secret(client, world, name="other", who="manager"),
+        await client.delete(f"{SECRETS}/ci", headers=world.headers["manager"]),
+    ):
+        assert resp.status_code == 422
+        assert [p["code"] for p in resp.json()["detail"]["problems"]] == ["read_scope_restricted"]
+    assert (await client.get(SECRETS, headers=world.headers["admin"])).json() == {"names": ["ci"]}
+
+
+async def test_secret_refusals(client, world, db):
+    admin = world.headers["admin"]
+    assert (await client.delete(f"{SECRETS}/unknown", headers=admin)).status_code == 404
+    for name, value in (("ci", "v" * 15), ("A b", "v" * 32)):
+        resp = await put_secret(client, world, name=name, value=value)
+        assert resp.status_code == 422
+        assert [p["code"] for p in resp.json()["detail"]["problems"]] == ["webhook_secret_invalid"]
+    for i in range(20):
+        assert (await put_secret(client, world, name=f"s{i}")).status_code == 200
+    resp = await put_secret(client, world, name="one-more")
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["problems"] == [
+        {"code": "webhook_too_many_secrets", "path": "name", "params": {"max": 20}}
+    ]
+    assert len(await audit_actions(db)) == 20
+
+
+async def test_a_secret_never_leaves(client, world, db, caplog):
+    caplog.set_level(logging.DEBUG)
+    admin = world.headers["admin"]
+    short = "zq-short-value!"
+    answers = [await put_secret(client, world), await client.get(SECRETS, headers=admin)]
+    refusals = [
+        await put_secret(client, world, value=short),
+        await put_secret(client, world, value=SIGNING + "z" * 500),
+        await put_secret(client, world, value=SIGNING + "z" * 10_000),
+        await put_secret(client, world, value=[SIGNING]),
+        await client.put(f"{SECRETS}/ci", json={"valeu": SIGNING}, headers=admin),
+        await client.put(f"{SECRETS}/ci", json=SIGNING, headers=admin),
+        await client.put(f"{SECRETS}/ci", json={"value": SIGNING + "\x00"}, headers=admin),
+    ]
+    assert [r.status_code for r in refusals] == [422] * len(refusals)
+    answers += refusals
+    answers.append(await client.get(f"{URL}/settings", headers=admin))
+    for resp in answers:
+        assert SIGNING not in resp.text and short not in resp.text, resp.text
+    rows = (await db.execute(select(AuditLogEntry))).scalars().all()
+    logged = str([{c.name: getattr(r, c.name) for c in r.__table__.columns} for r in rows])
+    stored = str(await db.scalar(select(AppSettings.general_settings)))
+    for text in (logged, stored, caplog.text, str([r.__dict__ for r in caplog.records])):
+        assert SIGNING not in text and short not in text
+    assert "ci" in stored
+
+
+# --- webhooks: the action -----------------------------------------------------------------
+
+HOOK_URL = "https://hooks.example.com/tok-123?key=v"
+HOOK_PATH = "actions[0].url"
+
+
+def hook_body(**action) -> dict:
+    return rule_body(actions=[{"kind": "webhook", "url": HOOK_URL, **action}])
+
+
+def codes_of(resp) -> list[tuple[str, str]]:
+    assert resp.status_code == 422, resp.text
+    return [(p["code"], p["path"]) for p in resp.json()["detail"]["problems"]]
+
+
+async def test_a_webhook_rule_is_saved_by_a_manager_only(client, world):
+    saved = await client.post(f"{URL}/rules", json=hook_body(), headers=world.headers["manager"])
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["actions"][0]["url"] == HOOK_URL
+    assert [p["code"] for p in saved.json()["problems"]] == ["webhook_host_not_allowed"]
+    refused = await client.post(f"{URL}/rules", json=hook_body(), headers=world.headers["viewer"])
+    assert refused.status_code == 403
+
+
+async def test_a_host_not_allowed_cannot_be_switched_on(client, world):
+    headers = world.headers["admin"]
+    rule = (await client.post(f"{URL}/rules", json=hook_body(), headers=headers)).json()
+    url = f"{URL}/rules/{rule['id']}/enabled"
+    refused = await client.post(url, json={"enabled": True}, headers=headers)
+    assert codes_of(refused) == [("webhook_host_not_allowed", HOOK_PATH)]
+    assert "tok-123" not in refused.text
+    on_at_once = await client.post(
+        f"{URL}/rules", json={**hook_body(), "enabled": True}, headers=headers
+    )
+    assert codes_of(on_at_once) == [("webhook_host_not_allowed", HOOK_PATH)]
+    assert (await put_hosts(client, world, ["hooks.example.com"])).status_code == 200
+    on = await client.post(url, json={"enabled": True}, headers=headers)
+    assert on.status_code == 200 and on.json()["problems"] == []
+
+
+async def test_a_viewer_never_sees_the_full_address(client, world, db):
+    headers = world.headers["admin"]
+    body = rule_body(
+        actions=[
+            {"kind": "webhook", "url": HOOK_URL},
+            {"kind": "webhook", "url": "nonsense tok-123"},
+            {"kind": "webhok", "url": HOOK_URL},
+            {"kind": "stop"},
+        ]
+    )
+    created = await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert created.status_code == 201, created.text
+    rule_id = created.json()["id"]
+    masked = ["https://hooks.example.com/…", "", "https://hooks.example.com/…", None]
+    for path in ("rules", f"rules/{rule_id}"):
+        seen = await client.get(f"{URL}/{path}", headers=world.headers["viewer"])
+        assert seen.status_code == 200 and "tok-123" not in seen.text, seen.text
+        shown = seen.json()[0] if path == "rules" else seen.json()
+        assert [a.get("url") for a in shown["actions"]] == masked
+        managed = await client.get(f"{URL}/{path}", headers=world.headers["manager"])
+        shown = managed.json()[0] if path == "rules" else managed.json()
+        assert shown["actions"][0]["url"] == HOOK_URL
+    assert (await repo.get_rule(db, rule_id))["definition"]["actions"][0]["url"] == HOOK_URL
+
+
+async def test_a_secret_that_is_gone_stops_switching_on_and_every_run(client, world):
+    headers = world.headers["admin"]
+    assert (await put_hosts(client, world, ["hooks.example.com"])).status_code == 200
+    put = await client.put(f"{SECRETS}/ci", json={"value": "s" * 20}, headers=headers)
+    assert put.status_code == 200
+    body = {**hook_body(secret="ci"), "enabled": True}
+    created = await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert created.status_code == 201, created.text
+    rule = created.json()
+    assert (await client.delete(f"{SECRETS}/ci", headers=headers)).status_code == 204
+    gone = [("webhook_secret_unknown", "actions[0].secret")]
+    listed = (await client.get(f"{URL}/rules", headers=headers)).json()
+    assert [(p["code"], p["path"]) for p in listed[0]["problems"]] == gone
+    base = f"{URL}/rules/{rule['id']}"
+    for resp in (
+        await client.post(f"{base}/run", json={}, headers=headers),
+        await client.post(f"{base}/test-run", headers=headers),
+        await client.post(f"{URL}/rules/test-run", json=hook_body(secret="ci"), headers=headers),
+        await client.post(f"{base}/enabled", json={"enabled": True}, headers=headers),
+    ):
+        assert codes_of(resp) == gone
+
+
+async def test_the_webhook_setup_is_read_once_for_any_number_of_rules(client, world, monkeypatch):
+    from app.services import general_settings
+
+    headers = world.headers["admin"]
+    real = general_settings.get_keys
+    reads: list = []
+
+    async def counting(db, keys):
+        reads.append(keys)
+        return await real(db, keys)
+
+    async def listing() -> int:
+        monkeypatch.setattr(general_settings, "get_keys", counting)
+        reads.clear()
+        assert (await client.get(f"{URL}/rules", headers=headers)).status_code == 200
+        monkeypatch.setattr(general_settings, "get_keys", real)
+        return len(reads)
+
+    await client.post(f"{URL}/rules", json=hook_body(), headers=headers)
+    one = await listing()
+    for _ in range(19):
+        await client.post(f"{URL}/rules", json=hook_body(), headers=headers)
+    assert (one, await listing()) == (2, 2)
+
+
+async def test_the_provider_template_is_usable_with_no_host_listed(client, seeded, db):
+    refused = await use(client, seeded["viewer_only"], key="new-provider-webhook")
+    assert refused.status_code == 403
+    resp = await use(client, seeded["manager"], key="new-provider-webhook")
+    assert resp.status_code == 201, resp.text
+    rule = resp.json()
+    assert (rule["enabled"], rule["template_key"]) == (False, "new-provider-webhook")
+    assert [p["code"] for p in rule["problems"]] == ["webhook_host_not_allowed"]
+    assert rule["options"]["reconcile"] is False
+
+
+# --- a rule that names somebody who is gone ------------------------------------
+
+
+def person(user_id) -> dict:
+    return {"kind": "user", "user_id": str(user_id)}
+
+
+def naming(card_id, user_id, **changes) -> dict:
+    """A rule that names a card and a person, each as a condition value and in an action."""
+    members = [
+        {"field": "parent_id", "op": "is", "value": str(card_id)},
+        {"field": "stakeholders.owner", "op": "has_user", "value": str(user_id)},
+    ]
+    actions = [
+        {"kind": "set_parent", "target": {"kind": "card", "card_id": str(card_id)}},
+        {"kind": "notify", "title_template": "t", "recipients": [person(user_id)]},
+    ]
+    return rule_body(conditions={"mode": "all", "members": members}, actions=actions, **changes)
+
+
+GONE = [
+    ("card_ref_unknown", "conditions.members[0].value"),
+    ("card_ref_unknown", "actions[0].target"),
+    ("person_ref_unknown", "conditions.members[1].value"),
+    ("person_ref_unknown", "actions[1].recipients[0]"),
+]
+
+
+async def named_and_gone(client, world, db) -> tuple[str, str]:
+    """A paused rule naming a card and a person, then both deleted; ``(rule id, rule url)``."""
+    card = await create_card(db, card_type="Application", name="Parent")
+    user = await create_user(db, role="admin")
+    created = await client.post(
+        f"{URL}/rules", json=naming(card.id, user.id), headers=world.headers["admin"]
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["problems"] == []
+    await db.delete(card)
+    await db.delete(user)
+    await db.flush()
+    return created.json()["id"], f"{URL}/rules/{created.json()['id']}"
+
+
+async def test_a_rule_naming_nobody_cannot_be_switched_on(client, world, db):
+    headers = world.headers["admin"]
+    rule_id, url = await named_and_gone(client, world, db)
+    shown = (await client.get(url, headers=headers)).json()
+    assert [(p["code"], p["path"]) for p in shown["problems"]] == GONE
+    switched = await client.post(f"{url}/enabled", json={"enabled": True}, headers=headers)
+    assert codes_of(switched) == GONE
+    # Through the save too: the tokens restore the deleted card.
+    body = rule_body(conditions=shown["conditions"], actions=shown["actions"], enabled=True)
+    assert codes_of(await client.put(url, json=body, headers=headers)) == GONE
+    assert (await repo.get_rule(db, rule_id))["enabled"] is False
+    body["enabled"] = False
+    assert (await client.put(url, json=body, headers=headers)).status_code == 200
+
+
+async def test_a_new_rule_naming_an_unknown_person_cannot_start_on(client, world, db):
+    card = await create_card(db, card_type="Application", name="Parent")
+    body = naming(card.id, uuid.uuid4(), enabled=True)
+    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["admin"])
+    assert codes_of(resp) == GONE[2:]
+    assert await repo.list_rules(db) == []
+
+
+async def test_an_archived_card_and_an_inactive_person_still_exist(client, world, db):
+    card = await create_card(db, card_type="Application", name="Old", status="ARCHIVED")
+    user = await create_user(db, role="admin")
+    user.is_active = False
+    await db.flush()
+    body = naming(card.id, user.id, enabled=True)
+    resp = await client.post(f"{URL}/rules", json=body, headers=world.headers["admin"])
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["problems"] == [] and resp.json()["enabled"] is True
+
+
+async def test_a_restricted_reader_is_not_told_a_card_is_gone(client, world, db):
+    rule_id, url = await named_and_gone(client, world, db)
+    secret = await create_card(db, card_type="Secret", name="Vault")
+    hidden = await client.post(
+        f"{URL}/rules",
+        json=rule_body(actions=link_to(str(secret.id))),
+        headers=world.headers["admin"],
+    )
+    await hide_secret_from(db, "manager")
+    for wanted in (url, f"{URL}/rules/{hidden.json()['id']}"):
+        seen = await client.get(wanted, headers=world.headers["manager"])
+        assert seen.status_code == 200 and seen.json()["problems"] == [], seen.text
+    listed = (await client.get(f"{URL}/rules", headers=world.headers["manager"])).json()
+    assert [r["problems"] for r in listed] == [[], []]
+
+
+async def test_listing_makes_the_same_queries_for_one_rule_and_for_twenty(client, world, db):
+    headers = world.headers["admin"]
+    card = await create_card(db, card_type="Application", name="Parent")
+    body = naming(card.id, world.users["viewer"].id)
+    body["actions"].append({"kind": "webhook", "url": HOOK_URL})
+    statements: list[str] = []
+
+    def record(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    async def listing() -> int:
+        await client.get(f"{URL}/rules", headers=headers)  # warm the caches
+        engine = (await db.connection()).sync_connection
+        event.listen(engine, "before_cursor_execute", record)
+        statements.clear()
+        assert (await client.get(f"{URL}/rules", headers=headers)).status_code == 200
+        event.remove(engine, "before_cursor_execute", record)
+        return len(statements)
+
+    await client.post(f"{URL}/rules", json=body, headers=headers)
+    one = await listing()
+    for _ in range(19):
+        await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert one and await listing() == one
+
+
+@pytest.mark.parametrize("extra", ["headers", "Url"])
+@pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
+async def test_a_webhook_with_another_key_is_never_stored(client, world, extra, enabled):
+    headers = world.headers["admin"]
+    body = {**hook_body(**{extra: {"Authorization": "Bearer tok-456"}}), "enabled": enabled}
+    refused = await client.post(f"{URL}/rules", json=body, headers=headers)
+    assert codes_of(refused) == [("action_not_object", "actions[0]")]
+    assert "tok-456" not in refused.text
+    seen = await client.get(f"{URL}/rules", headers=world.headers["viewer"])
+    assert seen.status_code == 200 and seen.json() == []
+
+
+async def test_a_stored_webhook_with_another_key_cannot_be_switched_on(client, world, db):
+    headers = world.headers["admin"]
+    assert (await put_hosts(client, world, ["hooks.example.com"])).status_code == 200
+    rule = (await client.post(f"{URL}/rules", json=hook_body(), headers=headers)).json()
+    stored = await repo.get_rule(db, rule["id"])
+    definition = stored["definition"]
+    definition["actions"][0]["headers"] = "tok-456"
+    await db.execute(
+        update(AutomationRule)
+        .where(AutomationRule.id == uuid.UUID(rule["id"]))
+        .values(definition=definition)
+    )
+    refused = await client.post(
+        f"{URL}/rules/{rule['id']}/enabled", json={"enabled": True}, headers=headers
+    )
+    assert codes_of(refused) == [("action_not_object", "actions[0]")]
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "1e999"])
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        (
+            {"actions": [{"kind": "webhook", "url": HOOK_URL}, {"kind": "stop", "x": "?"}]},
+            ("action_not_object", "actions[1]"),
+        ),
+        (
+            {"conditions": {"members": [{"field": "data_quality", "op": "gt", "value": "?"}]}},
+            ("condition_not_object", "conditions"),
+        ),
+        ({"options": {"x": "?"}}, ("options_not_object", "options")),
+    ],
+    ids=["action", "condition", "options"],
+)
+async def test_a_number_that_is_not_finite_is_refused(client, world, number, changes, problem):
+    # httpx refuses to encode these numbers, so the body is written by hand.
+    content = json.dumps(rule_body(**changes)).replace('"?"', number)
+    headers = {**world.headers["admin"], "Content-Type": "application/json"}
+    refused = await client.post(f"{URL}/rules", content=content, headers=headers)
+    assert problem in codes_of(refused)
+    assert (await client.get(f"{URL}/rules", headers=headers)).json() == []

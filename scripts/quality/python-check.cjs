@@ -2,10 +2,10 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-function pythonFile(backend, cwd, input) {
+function pythonFile(project, cwd, input) {
   if (typeof input !== 'string' || path.extname(input) !== '.py') return;
   const target = path.resolve(cwd, input);
-  const filename = path.relative(backend, target);
+  const filename = path.relative(project, target);
   if (path.isAbsolute(filename) || filename.startsWith(`..${path.sep}`) ||
       !fs.statSync(target, { throwIfNoEntry: false })?.isFile()) return;
   // An edit to a link must not trigger an in-place rewrite of its destination.
@@ -13,25 +13,25 @@ function pythonFile(backend, cwd, input) {
   return filename;
 }
 
-function backendExecutable(backend, name) {
+function projectExecutable(project, name) {
   const bin = process.platform === 'win32' ? 'Scripts' : 'bin';
   const executable = process.platform === 'win32' ? name + '.exe' : name;
-  return ['venv', '.venv'].map(venv => path.join(backend, venv, bin, executable))
+  return ['venv', '.venv'].map(venv => path.join(project, venv, bin, executable))
     .find(file => fs.existsSync(file)) ?? name;
 }
 
-function runRuff(backend, files, fromHook = false) {
-  const executable = backendExecutable(backend, 'ruff');
+function runRuff(project, files, fromHook = false) {
+  const executable = projectExecutable(project, 'ruff');
   const shared = ['--config', 'pyproject.toml', '--quiet'];
   if (fromHook) shared.push('--force-exclude');
 
   function run(command, options) {
     const result = spawnSync(executable, [command, ...shared, ...options, '--', ...files], {
-      cwd: backend, encoding: 'utf8', windowsHide: true,
+      cwd: project, encoding: 'utf8', windowsHide: true,
     });
     if (result.status !== null) return result;
     const stderr = result.error?.code === 'ENOENT'
-      ? 'Ruff not found. Install the backend dev dependencies in backend/venv.'
+      ? 'Ruff not found. Install the Python project dev dependencies in its venv.'
       : `Ruff could not finish: ${result.error?.message ?? result.signal}`;
     return { status: 2, stdout: '', stderr: `${stderr}\n` };
   }
@@ -59,9 +59,19 @@ function runRuff(backend, files, fromHook = false) {
   return { ...lint, status: Math.max(lint.status, baseline.status), stdout: findings.join('\n') };
 }
 
+function pythonTargets(root, cwd, inputs) {
+  const targets = [];
+  for (const name of ['backend', 'mcp-server']) {
+    const dir = path.join(root, name);
+    const files = [...new Set(inputs.map(file => pythonFile(dir, cwd, file)).filter(Boolean))];
+    if (files.length) targets.push({ dir, files, mypy: name === 'backend' });
+  }
+  return targets;
+}
+
 function mypyWarnings(backend, files) {
   // Keep imported types, but only report diagnostics for the selected files.
-  const result = spawnSync(backendExecutable(backend, 'python'), [
+  const result = spawnSync(projectExecutable(backend, 'python'), [
     '-P', '-m', 'mypy', '--config-file', 'pyproject.toml', '--follow-imports=silent',
     '--no-warn-unused-configs', '--no-error-summary', '--no-pretty', '--show-error-codes',
     '--', ...files,
@@ -86,23 +96,22 @@ function main() {
   // Sessions that already loaded the old command keep their Python-only behavior.
   if (argument === '--hook') return require('./post-edit.cjs').postEdit({ pythonOnly: true });
   const cwd = fs.realpathSync(process.cwd());
-  const backend = path.join(cwd, 'backend');
-  const filename = pythonFile(backend, cwd, argument ?? process.env.TURBO_PYTHON_FILE);
-  if (!filename || process.argv.length > 3) {
-    console.error('Pass one existing Python file as FILE=backend/path.py');
+  const [target] = pythonTargets(cwd, cwd, [argument ?? process.env.TURBO_PYTHON_FILE]);
+  if (!target || process.argv.length > 3) {
+    console.error('Pass one existing Python file as FILE=backend/path.py or FILE=mcp-server/path.py');
     process.exitCode = 2;
     return;
   }
-  const result = runRuff(backend, [filename]);
+  const result = runRuff(target.dir, target.files);
   process.stdout.write(result.stdout ?? '');
   const error = compactError(result);
   if (error) process.stderr.write(`${error}\n`);
-  if (result.status < 2) {
-    const warnings = mypyWarnings(backend, [filename]);
+  if (target.mypy && result.status < 2) {
+    const warnings = mypyWarnings(target.dir, target.files);
     if (warnings) console.log(warnings);
   }
   process.exitCode = result.status;
 }
 
-module.exports = { pythonFile, runRuff, mypyWarnings, compactError };
+module.exports = { pythonTargets, runRuff, mypyWarnings, compactError };
 if (require.main === module) main();

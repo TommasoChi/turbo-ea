@@ -16,12 +16,15 @@ import importlib
 import json
 import os
 import time
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from tests.refresh_tokens import signed_refresh
-from turbo_ea_mcp import api_client, config, oauth
+from tests.test_extension_tools import CATALOGUE, KEY
+from turbo_ea_mcp import api_client, config, oauth, server
 from turbo_ea_mcp.api_client import McpSessionTokens
 
 CB = "http://127.0.0.1:5000/cb"
@@ -112,6 +115,69 @@ class TestRestart:
         fresh = boot("s3cret")
         assert fresh.store.codes == {}
         assert await fresh.resolve_token(tokens["access_token"]) == session_jwt
+
+    async def test_existing_session_follows_current_mode_and_permissions(
+        self, boot, backend, monkeypatch
+    ):
+        def restart(mode):
+            monkeypatch.setenv("MCP_WRITES_ENABLED", mode)
+            module = boot("s3cret")
+            # server imports this setting by value, just like oauth.
+            monkeypatch.setattr(server, "MCP_WRITES_ENABLED", config.MCP_WRITES_ENABLED)
+            return module
+
+        session_jwt, _, _ = backend
+        tokens = await sign_in(restart("true"))
+        request = httpx.Request(
+            "POST",
+            "https://ea.example/mcp",
+            headers={"Authorization": f"Bearer {tokens['access_token']}"},
+        )
+        actions = ["reject"]
+        posts = []
+
+        def respond(req):
+            assert req.headers["authorization"] == f"Bearer {session_jwt}"
+            path = req.url.path.removeprefix("/api/v1")
+            if req.method == "POST":
+                posts.append(path)
+                return httpx.Response(200, json={"id": "batch"})
+            data = {
+                "/extensions/agent-tools": CATALOGUE,
+                "/ext/sample-ext/items": [{"id": 1}],
+                "/cards/c1": {"id": "c1", "approval_actions": actions},
+            }
+            return httpx.Response(200, json=data[path])
+
+        client = httpx.AsyncClient
+        monkeypatch.setattr(
+            httpx, "AsyncClient", lambda **kw: client(**kw, transport=httpx.MockTransport(respond))
+        )
+        monkeypatch.setattr(api_client, "TURBO_EA_URL", "https://ea.example")
+        reset = server._mcp_request_ctx.set(SimpleNamespace(request=request))
+        try:
+            restart("false")
+            read = await server.call_extension_read(KEY, "list_items")
+            assert json.loads(read)["response"] == [{"id": 1}]
+            post = await server.call_extension_read(KEY, "validate_item", {"name": "x"})
+            assert json.loads(post)["error"] == "writes_disabled"
+            blocked = await server.transition_card_lifecycle("c1", "reject")
+            assert json.loads(blocked)["error"] == "writes_disabled"
+            assert posts == []
+
+            restart("true")
+            preview = json.loads(await server.transition_card_lifecycle("c1", "reject"))
+            assert preview["dry_run"] is True
+            assert preview["would_transition"]["target"] == "reject"
+            actions.clear()  # The same user now has viewer permissions.
+            denied = json.loads(
+                await server.transition_card_lifecycle("c1", "reject", dry_run=False)
+            )
+            assert denied["error"] == "approval_forbidden"
+            assert "would_transition" not in denied
+            assert posts == ["/mutation-batches", "/mutation-batches/batch/commit"] * 2
+        finally:
+            server._mcp_request_ctx.reset(reset)
 
     async def test_a_refresh_token_renews_in_a_fresh_process(self, boot, backend):
         session_jwt, _, refresh = backend

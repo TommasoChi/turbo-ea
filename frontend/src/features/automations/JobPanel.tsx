@@ -17,7 +17,7 @@ import type { AutomationProblem, AutomationReport, AutomationScanResult } from "
 import ActionLine, { CardLink } from "./ActionLine";
 import type { SummaryLabels } from "./summary";
 import { useJob } from "./useJob";
-import { countsSentence, type JobMode } from "./jobWords";
+import { countsSentence, deliveryText, type JobMode } from "./jobWords";
 import { problemText, withoutRepeats } from "./problemWords";
 import type { StartState } from "./useStartedJob";
 
@@ -70,6 +70,9 @@ function Finished({ result, mode, labels }: { result: AutomationScanResult; mode
   const { t, i18n } = useTranslation(["automations", "common"]);
   const skipped = result.matched - result.fired;
   const note = result.note ? `result.note.${result.note}` : "";
+  const deliveries = result.deliveries ?? [];
+  // The server counts a failed delivery among the failures; it is no card.
+  const failedCards = result.failed - deliveries.filter((d) => d.state === "failed").length;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       {mode === "test" && (
@@ -77,9 +80,14 @@ function Finished({ result, mode, labels }: { result: AutomationScanResult; mode
           {t("testRun.checked", { count: result.scanned, matched: result.matched })}
         </Typography>
       )}
-      {result.failed > 0 && (
+      {deliveries.map((d) => (
+        <Typography key={d.kind} variant="body2" color={d.state === "failed" ? "error" : "text.secondary"}>
+          {deliveryText(t, d, mode)}
+        </Typography>
+      ))}
+      {failedCards > 0 && (
         <Typography variant="body2" color="error">
-          {t(mode === "test" ? "testRun.failedCards" : "runResult.failedCards", { count: result.failed })}
+          {t(mode === "test" ? "testRun.failedCards" : "runResult.failedCards", { count: failedCards })}
         </Typography>
       )}
       {mode === "run" && skipped > 0 && (

@@ -16,6 +16,8 @@ interface Props {
   value: string;
   onChange: (cron: string) => void;
   disabled?: boolean;
+  /** The server refuses more than one run a day for this rule. */
+  atMostDaily?: boolean;
 }
 
 const EVERY: ScheduleForm["every"][] = ["hour", "day", "week", "month", "quarter"];
@@ -43,7 +45,7 @@ function NextRun({ cron }: { cron: string }) {
 }
 
 /** The schedule a person describes in words, or as the raw expression behind an Advanced switch. */
-export default function SchedulePicker({ value, onChange, disabled }: Props) {
+export default function SchedulePicker({ value, onChange, disabled, atMostDaily }: Props) {
   const { t, i18n } = useTranslation("automations");
   const form = fromCron(value);
   const [advancedOn, setAdvanced] = useState(form === null);
@@ -68,7 +70,8 @@ export default function SchedulePicker({ value, onChange, disabled }: Props) {
       ) : (
         <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
           <TextField select label={t("schedule.every")} value={current.every} disabled={disabled} onChange={(e) => set({ every: e.target.value as ScheduleForm["every"] })} sx={{ minWidth: 140 }}>
-            {EVERY.map((e) => (
+            {/* A stored hourly schedule stays shown. */}
+            {EVERY.filter((e) => e !== "hour" || !atMostDaily || current.every === "hour").map((e) => (
               <MenuItem key={e} value={e}>
                 {t(`schedule.everyOption.${e}`)}
               </MenuItem>

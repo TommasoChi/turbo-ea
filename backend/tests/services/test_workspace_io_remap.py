@@ -6,6 +6,7 @@ tests prove the wiring end to end.
 
 from __future__ import annotations
 
+import copy
 import uuid
 
 import pytest
@@ -2072,3 +2073,243 @@ def test_the_survey_filters_take_no_user_keys():
     kw = {"target_filters": {"stakeholders": {"owner": [USER_1]}}}
     rm.rewrite_survey_row(kw, _ctx(ids=_stakeholder_user_ids()))
     assert kw["target_filters"] == {"stakeholders": {"owner": [CARD_1]}}
+
+
+# ── Strictness edges ────────────────────────────────────────────────────────
+
+_PML_REFUSED = "^unresolved PML card reference$"
+
+
+def test_a_provider_id_that_is_not_text_is_dropped():
+    ctx = _ctx(provider_card_ids={NEW_A})
+    kwargs = {"items": {"a": {"provider_id": uuid.UUID(OLD_A)}, "b": {"provider_id": ""}}}
+    tally = rm.rewrite_card_costs_row(kwargs, ctx)
+    assert kwargs["items"] == {"a": {}, "b": {}}
+    assert tally.counts == {rm.UNRESOLVED: 1}
+
+
+def test_an_empty_pml_reference_stays_empty_and_a_bad_one_is_refused():
+    assert rm.pml_card_id("", _ctx(), rm.RewriteTally()) == ""
+    for value in ("not-an-id", OLD_C):
+        with pytest.raises(ValueError, match=_PML_REFUSED):
+            rm.pml_card_id(value, _ctx(), rm.RewriteTally())
+
+
+@pytest.mark.parametrize(
+    "historical",
+    ["12345678-1234-8234-8234-123456789abc", "504d4c48-1234-4234-8234-123456789abc"],
+)
+def test_only_a_reserved_historical_id_is_kept_as_it_is(historical):
+    ctx = _ctx(pml_historical_card_ids={historical})
+    target = rm.pml_card_id(historical, ctx, rm.RewriteTally())
+    assert target != historical
+    assert target.startswith("504d4c48-")
+
+
+def test_pml_configuration_translates_card_references_only():
+    config = {
+        "fields": [
+            {"key": "vendor", "kind": "card_reference", "default": OLD_A},
+            {"key": "owner", "kind": "card_reference"},
+            {"key": "note", "kind": "text", "default": "free text"},
+            {
+                "key": "calc",
+                "kind": "number",
+                "calculation": {
+                    "inputs": {"v": "vendor", "n": "note"},
+                    "rules": [
+                        {
+                            "when": {
+                                "conditions": [
+                                    {"input": "v", "value": OLD_A},
+                                    {"input": "n", "value": "free text"},
+                                    {"condition": {"input": "v", "value": OLD_B}},
+                                    {"input": "v"},
+                                ]
+                            }
+                        }
+                    ],
+                },
+            },
+        ]
+    }
+    result, tally = rm.rewrite_pml_field_configuration(config, _ctx())
+    fields = result["fields"]
+    assert fields[0]["default"] == NEW_A
+    assert "default" not in fields[1]
+    assert fields[2]["default"] == "free text"
+    assert fields[3]["calculation"]["rules"][0]["when"]["conditions"] == [
+        {"input": "v", "value": NEW_A},
+        {"input": "n", "value": "free text"},
+        {"condition": {"input": "v", "value": NEW_B}},
+        {"input": "v"},
+    ]
+    assert tally.counts == {rm.REMAPPED: 3}
+
+
+def test_a_pml_row_rewrites_only_the_card_fields_it_holds():
+    config = {
+        "fields": [
+            {"key": "vendor", "kind": "card_reference"},
+            {"key": "absent", "kind": "card_reference"},
+            {"key": "note", "kind": "text"},
+        ]
+    }
+    ctx = _ctx(pml_configs={"s": config})
+    kwargs = {"_pml_section": "s", "field_values": {"vendor": OLD_A, "note": "free text"}}
+    rm.rewrite_pml_row(kwargs, ctx)
+    assert kwargs == {"field_values": {"vendor": NEW_A, "note": "free text"}}
+    bare = {"field_values": {"note": "x"}}
+    assert rm.rewrite_pml_row(bare, ctx).counts == {}
+
+
+def test_query_hops_add_up_across_groups_and_the_start_card():
+    query = {"all_of": [{"related": [{}]}], "related": [{}]}
+    assert rm.query_hop_count(query) == 2
+
+
+def test_a_native_diagram_without_xml_is_refused_as_invalid():
+    with pytest.raises(ValueError, match="Invalid Exchange XML"):
+        rm.rewrite_native_diagram({"data": {}}, _ctx())
+
+
+def test_a_native_diagram_rewrites_past_entries_that_name_nothing():
+    from app.services.archimate.exchange_properties import (
+        CARD_ID_DEFINITION,
+        RELATION_ID_DEFINITION,
+        RELATION_TYPE_DEFINITION,
+        SYNC_DEFINITIONS,
+        SYNC_INTENT_DEFINITION,
+    )
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+
+    def props(**values):
+        body = "".join(
+            f'<property propertyDefinitionRef="{ref}"><value>{value}</value></property>'
+            for ref, value in values.items()
+        )
+        return f"<properties>{body}</properties>" if body else ""
+
+    def element(ident, card):
+        return (
+            f'<element identifier="{ident}" xsi:type="BusinessActor"><name>{ident}</name>'
+            f"{props(**({CARD_ID_DEFINITION: card} if card else {}))}</element>"
+        )
+
+    def relation(ident, rel):
+        values = {
+            RELATION_ID_DEFINITION: rel,
+            RELATION_TYPE_DEFINITION: "relX",
+            SYNC_INTENT_DEFINITION: "inventory",
+        }
+        return (
+            f'<relationship identifier="{ident}" xsi:type="Association" source="e1" target="e2">'
+            f"{props(**(values if rel else {}))}</relationship>"
+        )
+
+    definitions = "".join(
+        f'<propertyDefinition identifier="{ref}" type="string"><name>{name}</name>'
+        "</propertyDefinition>"
+        for ref, name in {CARD_ID_DEFINITION: "card", **SYNC_DEFINITIONS}.items()
+    )
+    xml = (
+        '<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" '
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" identifier="m"><name>M</name>'
+        "<elements>"
+        + element("e0", None)
+        + element("e1", OLD_A)
+        + element("e2", OLD_C)
+        + "</elements><relationships>"
+        + relation("r0", None)
+        + relation("r1", OLD_REL)
+        + relation("r2", OLD_TAG)
+        + f"</relationships><propertyDefinitions>{definitions}</propertyDefinitions></model>"
+    )
+    kwargs = {"data": {"xml": xml}}
+    tally = rm.rewrite_native_diagram(kwargs, _ctx())
+    assert tally.counts == {rm.REMAPPED: 2, rm.UNRESOLVED: 2}
+    assert kwargs["data"]["card_refs"] == [NEW_A]
+    snapshot = parse_sync_snapshot(kwargs["data"]["xml"])
+    assert snapshot.elements["e1"].card_reference == NEW_A
+    assert str(snapshot.relationships["r1"].relation_id) == NEW_REL
+
+
+def test_an_edge_without_a_relation_type_scans_as_empty():
+    xml = f'<root><object relationId="{OLD_REL}"/></root>'
+    scan = rm.scan_drawio_cells(xml)
+    assert scan is not None
+    assert [e.relation_type for e in scan.edges] == [""]
+
+
+def test_a_rule_definition_moves_its_known_ids_and_counts_the_unknown():
+    card, tag, user = (str(uuid.uuid4()) for _ in range(3))
+    new_card, new_tag, new_user = (str(uuid.uuid4()) for _ in range(3))
+    lost = str(uuid.uuid4())
+    definition = {
+        "conditions": {
+            "mode": "all",
+            "members": [
+                {"field": "change.parent_id", "op": "changed_to", "value": card},
+                {"field": "change.tags", "op": "changed_from", "value": [tag, lost]},
+                {"field": "stakeholders.owner", "op": "not_has_user", "value": user},
+                {"field": "parent_id", "op": "is_empty"},
+            ],
+        },
+        "actions": [
+            {"kind": "set_parent", "target": {"kind": "card", "card_id": lost}},
+            {"kind": "set_tags", "tag_ids": tag},
+            {"kind": "notify", "recipients": [{"kind": "user", "user_id": lost}]},
+            {"kind": "set_field", "value": card},
+            {"kind": "set_parent", "target": {"kind": "card"}},
+            {"kind": "create_todo", "assignee": {"kind": "user"}},
+        ],
+    }
+    original = copy.deepcopy(definition)
+    ctx = rm.RemapContext(
+        ids=rm.IdMap(cards={card: new_card}, tags={tag: new_tag}, users={user: new_user})
+    )
+    kwargs = {"definition": definition}
+
+    tally = rm.rewrite_automation_rule_row(kwargs, ctx)
+
+    members = kwargs["definition"]["conditions"]["members"]
+    actions = kwargs["definition"]["actions"]
+    assert [m.get("value") for m in members] == [new_card, [new_tag, lost], new_user, None]
+    assert actions[0]["target"]["card_id"] == lost
+    assert actions[1]["tag_ids"] == new_tag
+    assert actions[2]["recipients"][0]["user_id"] == lost
+    assert actions[3]["value"] == new_card  # not a named place: the deep walk finds it
+    assert actions[4:] == original["actions"][4:]  # no id to translate
+    assert tally.counts == {rm.REMAPPED: 5, rm.UNRESOLVED: 3}
+    assert definition == original
+
+
+# The deep walk maps every known id but counts nothing: only a named place reports a lost one.
+@pytest.mark.parametrize(
+    "node",
+    [
+        {"kind": "set_tags", "tag_ids": [SH_UNKNOWN_USER]},
+        {"field": "parent_id", "op": "is", "value": SH_UNKNOWN_USER},
+        {"field": "change.parent_id", "op": "changed_to", "value": SH_UNKNOWN_USER},
+        {"field": "tags", "op": "has_any", "value": [SH_UNKNOWN_USER]},
+        {"field": "change.tags", "op": "changed_to", "value": [SH_UNKNOWN_USER]},
+    ],
+    ids=["tag_ids", "parent_id", "change.parent_id", "tags", "change.tags"],
+)
+def test_a_rule_counts_a_lost_id_in_each_named_place(node):
+    kwargs = {"definition": {"members": [node]}}
+
+    tally = rm.rewrite_automation_rule_row(kwargs, _ctx())
+
+    assert kwargs["definition"] == {"members": [node]}
+    assert tally.counts == {rm.UNRESOLVED: 1}
+
+
+def test_a_rule_value_under_another_field_and_operator_is_not_read_as_a_user():
+    node = {"field": "name", "op": "is", "value": SH_UNKNOWN_USER}
+    kwargs = {"definition": {"members": [node]}}
+
+    tally = rm.rewrite_automation_rule_row(kwargs, _ctx())
+
+    assert kwargs["definition"] == {"members": [node]}
+    assert tally.counts == {}

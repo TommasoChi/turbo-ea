@@ -76,6 +76,8 @@ Jede ausstehende Umfrage zeigt:
 - Den Umfragenamen und die Zielkarte
 - Eine **Antworten**-Schaltfläche, die zum Antwortformular navigiert
 
+Wenn Sie nach einiger Zeit noch nicht geantwortet haben, kann Ihnen eine [Automatisierungsregel](../admin/automations.md#personen-erinnern) eine Erinnerung senden.
+
 Das Umfrageantwortformular präsentiert die vom Administrator konfigurierten Fragen. Ihre Antworten können Kartenattribute automatisch aktualisieren, je nachdem wie die Umfrage konfiguriert wurde.
 
 Der Kartenname oben im Antwortformular öffnet die Karte in einem Seitenbereich. So können Sie die aktuellen Angaben der Karte prüfen, bevor Sie antworten, ohne das Formular zu verlassen oder das bereits Eingegebene zu verlieren. Die Schaltfläche **Ganze Seite öffnen** im Seitenbereich führt zur Karte selbst. Der Link erscheint, wenn Sie die Karte ansehen dürfen.

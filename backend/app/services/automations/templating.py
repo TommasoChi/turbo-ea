@@ -23,7 +23,7 @@ _VAR = re.compile(r"\{\{\s*([A-Za-z0-9_.\-]+)\s*\}\}")
 MAX_TEMPLATE_LENGTH = 4000
 
 
-def variables(template: str) -> list[str]:
+def variables(template: str | None) -> list[str]:
     """Every ``{{ path }}`` in the template, in order, deduplicated."""
     seen: list[str] = []
     for m in _VAR.finditer(template or ""):

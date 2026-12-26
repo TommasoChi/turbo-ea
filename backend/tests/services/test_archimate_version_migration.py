@@ -575,7 +575,10 @@ async def test_226_upgrade_and_restart_preserve_automations(test_engine, monkeyp
             await main._migrate_and_seed(None)
             async with engine.begin() as conn:
                 verify_originals(originals, await conn.run_sync(verify_head))
-                assert await conn.run_sync(snapshot, names) == automations
+                holds = [r | {"survey_pending": False} for r in automations["automations_holds"]]
+                assert await conn.run_sync(snapshot, names) == automations | {
+                    "automations_holds": holds
+                }
 
 
 async def test_227_policy_upgrade_preserves_both_profiles_and_rescores_once(
@@ -674,8 +677,8 @@ async def test_227_ppm_reference_upgrade_preserves_rows_and_restart(test_engine,
         return snapshot(conn, ("ppm_tasks", "ppm_wbs"))
 
     def verify(conn, before):
-        assert MigrationContext.configure(conn).get_current_revision() == "232"
-        assert HEAD == "232"
+        assert MigrationContext.configure(conn).get_current_revision() == "233"
+        assert HEAD == "233"
         for name in ("ppm_tasks", "ppm_wbs"):
             columns = {c["name"]: c for c in sa.inspect(conn).get_columns(name)}
             for field, length in (("external_url", 2048), ("external_ref", 200)):
@@ -782,7 +785,7 @@ async def test_230_approval_upgrade_and_restart(test_engine, monkeypatch):
                         await conn.run_sync(
                             lambda c: MigrationContext.configure(c).get_current_revision()
                         )
-                        == "232"
+                        == "233"
                     )
 
 

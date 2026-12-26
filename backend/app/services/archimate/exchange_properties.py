@@ -113,7 +113,7 @@ def _value_errors(
                 yield "Invalid reserved property value"
 
 
-def replace_properties(root: Element, subject: Element, values: Mapping[str, str | None]) -> None:
+def replace_properties(subject: Element, values: Mapping[str, str | None]) -> None:
     properties = _properties(subject)
     if properties is not None:
         for prop in list(properties):

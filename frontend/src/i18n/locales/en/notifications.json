@@ -61,5 +61,6 @@
   "preferences.extensionUpdateAvailable": "Extension Update Available",
   "preferences.extensionUpdated": "Extension Updated",
   "preferences.extensionNotice": "Extension Notice",
-  "preferences.automationNotice": "Automation Notice"
+  "preferences.automationNotice": "Automation Notice",
+  "preferences.automationSurveyReminder": "Survey Reminder"
 }

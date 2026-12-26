@@ -14,9 +14,20 @@ from app.core import security
 from app.core.security import decode_access_token
 from app.models.audit_log import AuditLogEntry
 from app.models.mcp_session import McpSession
+from app.models.stakeholder import Stakeholder
 from app.models.user import User
+from app.services import card_costs, card_licenses, cost_item_types
 from app.services import mcp_session_service as sessions
-from tests.conftest import auth_headers, create_role, create_user
+from app.services.fiscal_year import current_fiscal_year
+from tests.conftest import (
+    auth_headers,
+    create_card,
+    create_card_type,
+    create_license_type,
+    create_role,
+    create_stakeholder_role_def,
+    create_user,
+)
 
 URL = "/api/v1/auth/mcp/sessions"
 REFRESH = f"{URL}/refresh"
@@ -193,6 +204,62 @@ async def test_renewing_reads_the_role_again(client, db, member_user):
     body = (await _renew(client, first["refresh_token"])).json()
 
     assert decode_access_token(body["access_token"])["role"] == "viewer"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("revoked", ["costs", "licenses"])
+async def test_mcp_honours_card_permission_revocation_before_and_after_renewal(
+    client, db, viewer_user, admin_user, revoked
+):
+    await create_card_type(db)
+    card = await create_card(db)
+    grants = {"card.view": True, "card.view_costs": True, "card.view_licenses": True}
+    role = await create_stakeholder_role_def(db, permissions=grants)
+    db.add(Stakeholder(card_id=card.id, user_id=viewer_user.id, role=role.key))
+    year = current_fiscal_year(1)
+    await cost_item_types.create_item(db, "hosting", "Hosting")
+    await card_costs.upsert_item(db, card.id, year, "hosting", 4321, None)
+    await create_license_type(db, "seat", "Seat")
+    await card_licenses.merge_cell(db, card.id, year, "users", "seat", licensed=37, actual=23)
+
+    async def check_reads(token, denied=None):
+        headers = {"Authorization": f"Bearer {token}"}
+        for resource in ("costs", "licenses"):
+            response = await client.get(f"/api/v1/cards/{card.id}/{resource}", headers=headers)
+            if resource == denied:
+                assert response.status_code == 403
+                assert response.json() == {"detail": "Not enough permissions"}
+                continue
+            assert response.status_code == 200
+            current = next(y for y in response.json()["years"] if y["fiscal_year"] == year)
+            if resource == "costs":
+                assert current["items"][0]["amount"] == 4321
+            else:
+                cell = current["metrics"][0]["types"][0]
+                assert (cell["licensed"], cell["actual"]) == (37, 23)
+
+    opened = await _connect(client, viewer_user)
+    assert opened.status_code == 201
+    first = opened.json()
+    await check_reads(first["access_token"])
+
+    updated = await client.patch(
+        f"/api/v1/metamodel/types/{card.type}/stakeholder-roles/{role.key}",
+        json={"permissions": {**grants, f"card.view_{revoked}": False}},
+        headers=auth_headers(admin_user),
+    )
+    assert updated.status_code == 200
+    await check_reads(first["access_token"], revoked)
+
+    renewed = await _renew(client, first["refresh_token"])
+    assert renewed.status_code == 200
+    second = renewed.json()
+    original = decode_access_token(first["access_token"])
+    refreshed = decode_access_token(second["access_token"])
+    assert original is not None and refreshed is not None
+    assert refreshed["msid"] == original["msid"]
+    assert sessions.parse_refresh_token(second["refresh_token"]) == (uuid.UUID(original["msid"]), 1)
+    await check_reads(second["access_token"], revoked)
 
 
 @pytest.mark.asyncio

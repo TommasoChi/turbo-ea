@@ -61,7 +61,7 @@
 | **Couche (Layer)** | Un regroupement de premier niveau des éléments ArchiMate : Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. La palette ArchiMate est organisée par couche, et chaque couche a sa propre couleur dans l'éditeur |
 | **Cycle de vie** | Les cinq phases par lesquelles passe un composant : Planification, Mise en service, Actif, Retrait progressif, Fin de vie |
 | **LLM** | Grand modèle de langage -- un modèle d'IA qui génère du texte (par ex. Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol -- un standard ouvert permettant aux outils d'IA (Claude, Copilot, Cursor) de se connecter à des sources de données externes. Le serveur MCP intégré de Turbo EA fournit un accès en lecture seule aux données EA avec RBAC par utilisateur |
+| **MCP** | Model Context Protocol -- un standard ouvert permettant aux outils d'IA (Claude, Copilot, Cursor) de se connecter à des sources de données externes. Dans Turbo EA, les outils peuvent lire les données que l'utilisateur est autorisé à consulter. Ils ne peuvent apporter des modifications que si le serveur autorise l'écriture et que l'utilisateur dispose de l'autorisation nécessaire |
 | **Métamodèle** | Le modèle piloté par les données qui définit la structure de la plateforme : types de fiches, champs, relations et rôles |
 | **Jalon** | Un événement significatif ou point d'achèvement dans le calendrier d'un projet, affiché comme un indicateur en losange dans le diagramme de Gantt |
 | **Notification** | Une alerte dans l'application ou par e-mail déclenchée par des événements système (tâche assignée, fiche mise à jour, commentaire ajouté, etc.) |
@@ -97,6 +97,7 @@
 | **Jalon de valeur** | Une fiche Objectif de sous-type *Jalon de valeur* : un point de contrôle qu'un flux de valeur doit franchir. Les jalons de valeur sont dessinés sous forme de pastilles dans la bande supérieure de la carte du flux de valeur |
 | **Flux de valeur** | Une fiche Contexte métier de sous-type *Chaîne de valeur* : une séquence d'étapes de bout en bout qui apporte de la valeur à un client. Les étapes sont ses flux de valeur enfants, ordonnés par la relation *succède à*. La carte du flux de valeur dessine un flux avec les jalons, processus et capacités qui le sous-tendent |
 | **Point de vue (Viewpoint)** | Dans ArchiMate, une sélection prédéfinie de types d'éléments et de relations adaptée à un public ou à une préoccupation (par exemple Application Cooperation). L'éditeur n'offre pas de filtrage par point de vue dans cette version |
+| **Webhook** | Un appel qu'une [règle d'automatisation](../admin/automations.md#appeler-un-autre-systeme) adresse à un autre système : un `POST` HTTPS avec la fiche au format JSON, vers un hôte autorisé par un administrateur, signé si vous le souhaitez |
 | **Portail web** | Une vue publique en lecture seule de fiches sélectionnées accessible sans authentification via une URL unique |
 | **Structure de Découpage du Travail (WBS)** | Une décomposition hiérarchique du périmètre du projet en lots de travaux |
 | **Lot de travaux** | Un regroupement logique de tâches dans un calendrier Gantt avec ses propres dates de début/fin et pourcentage d'achèvement |

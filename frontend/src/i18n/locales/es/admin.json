@@ -3844,5 +3844,10 @@
   "metamodel.archimate.ReadWrite": "{{from}} lee de y escribe en {{to}}.",
   "metamodel.archimate.Access": "{{from}} accede a {{to}}. La operación no se especifica.",
   "securityLog.fields.notify_window_minutes": "Minutos para agrupar las notificaciones",
-  "securityLog.fields.template": "Plantilla"
+  "securityLog.fields.template": "Plantilla",
+  "securityLog.actionLabels.admin_automation_webhook_secret_added": "Secreto de firma de webhook añadido",
+  "securityLog.actionLabels.admin_automation_webhook_secret_replaced": "Secreto de firma de webhook reemplazado",
+  "securityLog.actionLabels.admin_automation_webhook_secret_deleted": "Secreto de firma de webhook eliminado",
+  "securityLog.fields.webhook_allow_hosts": "Hosts de webhook permitidos",
+  "securityLog.targetTypes.automation_webhook_secret": "Secreto de firma de webhook"
 }

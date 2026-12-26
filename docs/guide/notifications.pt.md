@@ -29,6 +29,7 @@ Clique em qualquer notificação para navegar diretamente até o card ou documen
 | **Menções em discussões** | Alguém menciona você com **@** num comentário sobre uma decisão ou SoAW que você pode abrir |
 | **Solicitação de pesquisa** | Uma pesquisa é enviada que requer sua resposta |
 | **Aviso de automatização** | Foi configurada uma [regra de automatização](../admin/automations.md#notificar-pessoas) para avisar sobre um cartão |
+| **Lembrete de pesquisa** | Uma [regra de automatização](../admin/automations.md#lembrar-as-pessoas) lembra-lhe os pedidos de pesquisa a que não respondeu; o e-mail está ativado por predefinição |
 
 **Status de aprovação alterado** também abrange o caso automático. Um card
 aprovado passa a **Quebrado** assim que alguém o edita, ou quando arquivar o card

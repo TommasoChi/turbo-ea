@@ -5,6 +5,39 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.253.0] - 2026-12-23
+
+### Added
+
+- Automations: a rule can call another system over HTTPS, signed if you want. Webhooks stay off until an administrator lists the allowed hosts.
+- Automations: rules move between instances with a workspace transfer and always arrive paused.
+- Automations: a template, New provider, tell another system.
+
+### Changed
+
+- Automations: a rule that names a deleted card or person says so and cannot be switched on.
+- Workspace transfer: a row with an unreadable cell in the automation rules sheet is refused on its own and no longer stops the whole import.
+
+## [2.252.2] - 2026-12-23
+
+### Changed
+
+- Updated libraries in the images: boto3 1.45.7 and Starlette 1.11.2 in the backend, Starlette 1.11.2 and pypdf 7.4.2 in the MCP server.
+
+## [2.252.1] - 2026-12-23
+
+### Security
+
+- When you connect an AI tool through MCP and SSO, Turbo EA now shows the destination and current access mode and asks for your approval before sign-in. Complete the request in the same browser within ten minutes.
+
+## [2.252.0] - 2026-12-22
+
+### Added
+
+- Automations: a scheduled rule can send one survey about the cards it matches. Sending a survey from a rule needs the permission to manage surveys, and such a rule runs at most once a day.
+- Automations: a rule can watch surveys and remind the people who have not answered.
+- Automations: two templates, Quarterly data refresh and Weekly survey reminder.
+
 ## [2.251.1] - 2026-12-22
 
 ### Security

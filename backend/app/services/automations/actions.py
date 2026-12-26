@@ -17,14 +17,26 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from app.services.card_costs import DERIVED_KEY
 from app.services.card_read_scope import CardReadScope
-from app.services.cost_field_filter import strip_change_keys
+from app.services.cost_event_redaction import LICENSE_KEYS
+from app.services.cost_field_filter import COST_ITEMS_KEY, strip_change_keys
 
-from . import conditions, gateway, model, notices, settings, templating
+from . import (
+    conditions,
+    gateway,
+    model,
+    notices,
+    settings,
+    templating,
+    webhook,
+    webhook_body,
+    webhook_secrets,
+    webhook_url,
+)
 
 
 class ActionError(Exception):
@@ -95,6 +107,14 @@ class RunContext:
     def card_id(self) -> str:
         return str(self.card["id"])
 
+    @property
+    def cost_keys(self) -> frozenset[str]:
+        """The card type's cost fields, which no text and no call carries."""
+        # shortcut: the other cost keys follow the metamodel snapshot (60 s), so a field
+        # retyped to cost renders until it refreshes, upgrade by invalidating it on type writes.
+        info = self.mm.card_types.get(self.card.get("type", ""), {})
+        return frozenset(info.get("cost_fields", ())) | {DERIVED_KEY}
+
     async def template_context(self) -> dict:
         if self._template_ctx is None:
             actor: dict[str, Any] = {"name": ""}
@@ -102,11 +122,7 @@ class RunContext:
             user = await gateway.get_user(str(uid)) if uid else None
             if user is not None:
                 actor = {"id": user.id, "name": user.display_name}
-            # shortcut: the other cost keys follow the metamodel snapshot (60 s), so a field
-            # retyped to cost renders until it refreshes, upgrade by invalidating it on type writes.
-            cost_keys = frozenset(
-                self.mm.card_types.get(self.card.get("type", ""), {}).get("cost_fields", ())
-            ) | {DERIVED_KEY}
+            cost_keys = self.cost_keys
             changes = _without_cost_values(self.subject.changes or {}, cost_keys)
             first = next(iter(changes.items()), None)
             data = self.event.get("data") or {}
@@ -138,6 +154,14 @@ class RunContext:
                 },
             }
         return self._template_ctx
+
+    def survey_context(self) -> dict:
+        """What a text of a rule about surveys may name."""
+        return {
+            "survey": {k: v for k, v in self.card.items() if k in model.SURVEY_FIELDS},
+            "rule": {"name": self.rule.get("name")},
+            "today": self.subject.today,
+        }
 
     async def notice_context(self) -> dict:
         """A copy of the template context in which no other card is named: a notification
@@ -535,18 +559,16 @@ async def act_notify(a: dict, ctx: RunContext) -> ActionResult:
         people = await resolve_people_with_fallback(ctx, None)
     if not people:
         return ActionResult("notify", "nobody_to_notify")
-    context = await ctx.notice_context()
+    about_survey = ctx.card.get("type") == model.SURVEY_SUBJECT
+    context = ctx.survey_context() if about_survey else await ctx.notice_context()
     title = await ctx.render(a.get("title_template"), context)
     message = await ctx.render(a.get("message_template"), context)
-    owed = [
-        notices.Notice(
-            user_id=uid,
-            card_id=ctx.card_id,
-            card_name=str(ctx.card.get("name") or ""),
-            title=title,
-            message=message,
-            summary_title=a.get("summary_title_template") or None,
-        )
+    summary_title = a.get("summary_title_template") or None
+    name = str(ctx.card.get("name") or "")
+    owed: list[Any] = [
+        notices.SurveyNotice(uid, ctx.card_id, name, title, message, summary_title)
+        if about_survey
+        else notices.Notice(uid, ctx.card_id, name, title, message, summary_title)
         for uid in people
     ]
     if ctx.collector is not None:
@@ -645,6 +667,55 @@ async def act_stop(a: dict, ctx: RunContext) -> ActionResult:
     return ActionResult("stop", "stopped")
 
 
+async def act_send_survey(a: dict, ctx: RunContext) -> ActionResult:
+    """The scan sends one survey for its cards after the last one; here the card is counted."""
+    if ctx.collector is None:
+        raise ActionError("action_not_available", {"kind": "send_survey"})
+    ctx.count("survey_cards")
+    return ActionResult("send_survey", "survey_card_added")
+
+
+async def act_remind_survey(a: dict, ctx: RunContext) -> ActionResult:
+    """The scan reminds once for all its surveys after the last one; here the survey is counted."""
+    if ctx.collector is None:
+        raise ActionError("action_not_available", {"kind": "remind_survey"})
+    ctx.count("reminder_surveys")
+    return ActionResult("remind_survey", "survey_reminder_added")
+
+
+async def act_webhook(a: dict, ctx: RunContext) -> ActionResult:
+    """Call another system. The settings and the secret are read in short sessions of their own,
+    so none is open during the call; a test run checks everything and calls nobody."""
+    url = a["url"]
+    hosts = (await settings.load()).webhook_allow_hosts
+    secret = None
+    if (name := a.get("secret")) is not None:
+        secret = await webhook_secrets.read(name)
+        if secret is None:  # never send unsigned
+            raise ActionError("webhook_secret_missing", {"name": name})
+    event = ctx.event.get("event")
+    body = webhook_body.build(
+        trigger=event or "schedule",
+        rule=ctx.rule,
+        fire_key=ctx.fire_key,
+        timestamp=ctx.event.get("timestamp") or datetime.now(UTC).isoformat(),
+        subject=ctx.card,
+        survey=ctx.card.get("type") == model.SURVEY_SUBJECT,
+        changes=(ctx.subject.changes or None) if event == "card.updated" else None,
+        drop=ctx.cost_keys | {COST_ITEMS_KEY} | LICENSE_KEYS,
+    )
+    try:
+        if ctx.dry_run:
+            params: dict[str, Any] = {"host": webhook.check(url, body, hosts)}
+        else:
+            status = await webhook.send(url, body, allow_hosts=hosts, secret=secret)
+            params = {"host": webhook_url.host_of(url), "status": status}
+    except webhook.WebhookError as e:
+        raise ActionError(e.code, e.params) from None
+    ctx.count("webhooks")
+    return ActionResult("webhook", "webhook_sent", params=params)
+
+
 Executor = Callable[[dict, RunContext], Awaitable[ActionResult]]
 
 EXECUTORS: dict[str, Executor] = {
@@ -666,7 +737,10 @@ EXECUTORS: dict[str, Executor] = {
     "create_risk": act_create_risk,
     "update_risk": act_update_risk,
     "create_decision": act_create_decision,
+    "send_survey": act_send_survey,
+    "remind_survey": act_remind_survey,
     "stop": act_stop,
+    "webhook": act_webhook,
 }
 
 

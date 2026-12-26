@@ -6,6 +6,7 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import type { AutomationRun } from "@/types";
+import { surveyRef } from "./runWords";
 
 interface Props {
   run: AutomationRun;
@@ -31,7 +32,7 @@ export default function ActivityRowMenu({ run, onDetails }: Props) {
         >
           {t("activity.menu.details")}
         </MenuItem>
-        {run.subject_id && (
+        {run.subject_id && !surveyRef(run).about && (
           <MenuItem component={RouterLink} to={`/cards/${run.subject_id}`} onClick={close}>
             {t("activity.menu.card")}
           </MenuItem>

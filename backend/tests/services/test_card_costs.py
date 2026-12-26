@@ -684,3 +684,17 @@ async def test_cost_lines_expose_provider_id(db):
     await _row(db, card, CUR, {"lic": {**_it(10), "provider_id": pid}, "ams": _it(1)})
     yc = await svc.get_year_row(db, card.id, CUR, SM)
     assert {line.key: line.provider_id for line in yc.items} == {"lic": pid, "ams": None}
+
+
+async def test_copy_to_forecast_source_provider_replaces_the_forecast_one(db):
+    card = await _setup(db)
+    await _row(db, card, CUR, {"lic": {**_it(10), "provider_id": "new"}})
+    await _row(db, card, CUR + 1, {"lic": {**_it(1), "provider_id": "old"}})
+    await svc.copy_to_forecast(db, card.id, CUR, "lic")
+    assert (await svc._row(db, card.id, CUR + 1)).items["lic"]["provider_id"] == "new"
+
+
+async def test_upsert_with_a_provider_needs_a_read_scope(db):
+    card = await _setup(db)
+    with pytest.raises(ValueError, match="^read_scope is required when a provider is given$"):
+        await svc.upsert_item(db, card.id, CUR, "lic", 1, None, provider_id=None)

@@ -42,6 +42,7 @@ import defusedxml.ElementTree as ET  # noqa: N817
 from pydantic import ValidationError
 
 from app.services import mention_markup
+from app.services.automations.model import USER_VALUE_OPS
 from app.services.bo_relationship_constants import (
     APPLICATION_RELATION,
     APPLICATION_TYPE,
@@ -433,6 +434,54 @@ def replace_mapped_ids(value: Any, tables: tuple[dict[str, str], ...], tally: Re
 
 
 # ---------------------------------------------------------------------------
+# Automation rules
+# ---------------------------------------------------------------------------
+
+
+def _rewrite_rule_node(node: Any, ids: IdMap, tally: RewriteTally) -> Any:
+    """A copy of a rule definition with the ids in its known places translated."""
+    if isinstance(node, list):
+        return [_rewrite_rule_node(item, ids, tally) for item in node]
+    if not isinstance(node, dict):
+        return node
+    out = {key: _rewrite_rule_node(value, ids, tally) for key, value in node.items()}
+    if out.get("kind") == "card" and "card_id" in out:
+        out["card_id"] = map_id(out["card_id"], ids.cards, tally)
+    if out.get("kind") == "user" and "user_id" in out:
+        out["user_id"] = map_id(out["user_id"], ids.users, tally)
+    if "tag_ids" in out:
+        out["tag_ids"] = _map_one_or_many(out["tag_ids"], ids.tags, tally)
+    field_path, op = out.get("field"), out.get("op")
+    table = None
+    if field_path in ("parent_id", "change.parent_id"):
+        table = ids.cards
+    elif field_path in ("tags", "change.tags"):
+        table = ids.tags
+    elif isinstance(op, str) and op in USER_VALUE_OPS:
+        table = ids.users
+    if table is not None and "value" in out:
+        out["value"] = _map_one_or_many(out["value"], table, tally)
+    return out
+
+
+def _map_one_or_many(value: Any, table: dict[str, str], tally: RewriteTally) -> Any:
+    if isinstance(value, list):
+        return map_id_list(value, table, tally)
+    return map_id(value, table, tally)
+
+
+def rewrite_automation_rule_row(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTally:
+    """An id with no match is counted and left: the rule then shows the problem and cannot be
+    switched on. The deep walk covers a card or tag id in a place not named above."""
+    tally = RewriteTally()
+    if "definition" in kwargs:
+        definition = _rewrite_rule_node(kwargs["definition"], ctx.ids, tally)
+        tables = (ctx.ids.cards, ctx.ids.tags)
+        kwargs["definition"] = replace_mapped_ids(definition, tables, tally)
+    return tally
+
+
+# ---------------------------------------------------------------------------
 # DrawIO
 # ---------------------------------------------------------------------------
 
@@ -594,10 +643,9 @@ def infer_legacy_card_ids(
             continue
         seen.add(cell.card_id)
         candidates = ctx.cards_by_type_name.get((cell.card_type, cell.name.lower()), [])
-        if len(candidates) > 1:
-            narrowed = [c for c in candidates if c in hints]
-            if len(narrowed) == 1:
-                candidates = narrowed
+        narrowed = [c for c in candidates if c in hints]
+        if len(narrowed) == 1:
+            candidates = narrowed
         if len(candidates) == 1:
             found[cell.card_id] = candidates[0]
             tally.bump(RELINKED_BY_NAME)
@@ -621,10 +669,9 @@ def infer_legacy_relation_ids(
     The edge may be drawn against the relation's direction, so both
     orientations are tried; the relation's own direction is preferred.
     """
-    cell_card: dict[str, str] = {}
-    for cell in scan.cards:
-        for cell_id in cell.cell_ids:
-            cell_card[cell_id] = cell.card_id
+    by_cell: dict[str | None, str | None] = {
+        cell_id: cards.get(cell.card_id) for cell in scan.cards for cell_id in cell.cell_ids
+    }
     # An edge whose id already names a relation here (a re-import into the
     # same instance) is left alone and not counted.
     live_relations = set(ctx.relations_by_ends.values())
@@ -632,13 +679,11 @@ def infer_legacy_relation_ids(
     for edge in scan.edges:
         if edge.relation_id in found or edge.relation_id in live_relations:
             continue
-        src = cards.get(cell_card.get(edge.source or "", ""))
-        tgt = cards.get(cell_card.get(edge.target or "", ""))
-        rel = None
-        if src and tgt:
-            rel = ctx.relations_by_ends.get((edge.relation_type, src, tgt))
-            if rel is None:
-                rel = ctx.relations_by_ends.get((edge.relation_type, tgt, src))
+        # An end with no card reads "None", which is no id and matches no relation.
+        src, tgt = str(by_cell.get(edge.source)), str(by_cell.get(edge.target))
+        rel = ctx.relations_by_ends.get((edge.relation_type, src, tgt))
+        if rel is None:
+            rel = ctx.relations_by_ends.get((edge.relation_type, tgt, src))
         if rel is not None:
             found[edge.relation_id] = rel
             tally.bump(RELINKED_BY_NAME)
@@ -649,7 +694,7 @@ def infer_legacy_relation_ids(
 
 def rewrite_diagram_data(
     data: Any,
-    diagram_id: str | None,
+    diagram_id: Any,
     ctx: RemapContext,
 ) -> RewriteTally:
     """Translate the ids inside a diagram's ``data`` dict, in place."""
@@ -668,7 +713,7 @@ def rewrite_diagram_data(
         if scan is None:
             tally.bump(UNPARSEABLE)
         else:
-            hints = ctx.diagram_card_hints.get(diagram_id or "", set())
+            hints = ctx.diagram_card_hints.get(str(diagram_id), set())
             cards = {**cards, **infer_legacy_card_ids(scan, ctx, hints, tally)}
             resolved = {**{c: c for c in ctx.live_card_ids}, **cards}
             relations = {**relations, **infer_legacy_relation_ids(scan, resolved, ctx, tally)}
@@ -691,10 +736,7 @@ def rewrite_diagram_row(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTal
         return rewrite_bo_snapshot(kwargs, ctx)
     if kwargs.get("kind") == "archimate":
         return rewrite_native_diagram(kwargs, ctx)
-    diagram_id = kwargs.get("id")
-    return rewrite_diagram_data(
-        kwargs.get("data"), str(diagram_id) if diagram_id is not None else None, ctx
-    )
+    return rewrite_diagram_data(kwargs.get("data"), kwargs.get("id"), ctx)
 
 
 def rewrite_native_diagram(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTally:
@@ -716,7 +758,7 @@ def rewrite_native_diagram(kwargs: dict[str, Any], ctx: RemapContext) -> Rewrite
         if element.card_reference is None:
             continue
         target = ctx.ids.lookup(CARDS, element.card_reference)
-        replace_properties(snapshot.root, element.xml, {CARD_ID_DEFINITION: target})
+        replace_properties(element.xml, {CARD_ID_DEFINITION: target})
         tally.bump(REMAPPED if target else UNRESOLVED)
         if target is not None:
             card_ids.append(target)
@@ -725,7 +767,6 @@ def rewrite_native_diagram(kwargs: dict[str, Any], ctx: RemapContext) -> Rewrite
             continue
         target = ctx.ids.lookup(RELATIONS, relation.relation_id)
         replace_properties(
-            snapshot.root,
             relation.xml,
             {
                 RELATION_ID_DEFINITION: target,
@@ -782,15 +823,9 @@ def rewrite_bo_snapshot(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTal
     for old, edge in source_edges.items():
         rid = ctx.ids.lookup(RELATIONS, old)
         src, dst = card(edge.get("source"), BO_TYPE), card(edge.get("target"), BO_TYPE)
-        details = ctx.relation_details.get(rid or "")
-        if (
-            not rid
-            or not src
-            or not dst
-            or not details
-            or details[0] != ER_RELATION
-            or {details[1], details[2]} != {src, dst}
-        ):
+        details = ctx.relation_details.get(str(rid))
+        # A missing id or end matches no stored relation.
+        if not details or details[0] != ER_RELATION or {details[1], details[2]} != {src, dst}:
             missing()
             continue
         cardinality = edge.get("cardinality")
@@ -812,11 +847,11 @@ def rewrite_bo_snapshot(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTal
     geometries = geometries if isinstance(geometries, dict) else {}
     for old in routes.keys() | geometries.keys():
         rid = ctx.ids.lookup(RELATIONS, old)
-        details = ctx.relation_details.get(rid or "")
+        details = ctx.relation_details.get(str(rid))
         ends = (
             visible_ends.get(old)
             if old in source_edges
-            else ctx.source_er_ends.get(canonical_uuid(old) or "")
+            else ctx.source_er_ends.get(str(canonical_uuid(old)))
         )
         if not rid or not details or details[0] != ER_RELATION or not ends:
             missing()
@@ -846,12 +881,7 @@ def rewrite_bo_snapshot(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTal
         rid = ctx.ids.lookup(RELATIONS, old)
         obj = card(link.get("object_id"), BO_TYPE)
         app = card((link.get("application") or {}).get("id"), APPLICATION_TYPE)
-        if (
-            not rid
-            or not obj
-            or not app
-            or ctx.relation_details.get(rid) != (APPLICATION_RELATION, app, obj)
-        ):
+        if ctx.relation_details.get(str(rid)) != (APPLICATION_RELATION, app, obj):
             missing()
             continue
         result["application_links"][rid] = {

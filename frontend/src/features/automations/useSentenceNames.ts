@@ -17,6 +17,7 @@ import type {
   TagGroup,
   TranslationMap,
 } from "@/types";
+import { SURVEY_SUBJECT } from "./actionModel";
 import { getVocabulary } from "./api";
 import { isGroup, isHiddenCard, valueKind } from "./ruleModel";
 import type { SummaryLabels } from "./summary";
@@ -74,6 +75,8 @@ interface FieldNameInput {
   /** Stakeholder role and relation type names, by key. */
   roleNames: Names;
   relationNames: Names;
+  /** Card type names, by key: what a survey's target type is picked from. */
+  typeNames?: Names;
   /** The entity-aware label resolvers of the metamodel. */
   label: { field: (e: Labelled) => string; option: (e: Labelled) => string; subtype: (e: Labelled) => string };
   /** The `automations` namespace's `t`, and whether it holds a key. */
@@ -118,6 +121,7 @@ function optionName(key: string, f: AutomationVocabularyField, input: FieldNameI
     const subtype = input.type?.subtypes?.find((s) => s.key === key);
     return subtype && input.label.subtype(subtype);
   }
+  if (f.path === "target_type") return input.typeNames?.[key];
   const eol = f.path === "eol.status" ? EOL_STATUS_KEYS[key] : undefined;
   if (eol) return input.t(`cards:eol.status.${eol}`);
   const optionKey = `option.${pathKey(f.path)}.${key}`;
@@ -164,8 +168,8 @@ export function useSentenceLabels() {
   const fieldLabel = useFieldLabel();
 
   const typeNames = useMemo(
-    () => Object.fromEntries(types.map((ty) => [ty.key, typeLabel(ty)])),
-    [types, typeLabel],
+    () => Object.fromEntries([...types.map((ty) => [ty.key, typeLabel(ty)]), [SURVEY_SUBJECT, t("subject.surveys")]]),
+    [types, typeLabel, t],
   );
   const typeName = (key: string) => typeNames[key] ?? t("list.unknownType");
 
@@ -194,6 +198,7 @@ export function useSentenceLabels() {
           vocabulary,
           roleNames,
           relationNames,
+          typeNames,
           label: { field: fieldLabel, option: optionLabel, subtype: subtypeLabel },
           t: bound,
           exists: (key) => i18n.exists(key, { ns: "automations" }),

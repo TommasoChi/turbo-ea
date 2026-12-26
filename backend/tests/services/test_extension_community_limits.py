@@ -275,7 +275,7 @@ class TestFieldContributions:
             ({"key": "x"}, "a community field key must be comm_<name>"),
             ({"key": "comm_x\n"}, "a community field key must be comm_<name>"),
             ({"label": "L" * 81}, "label must be plain single-line text of at most 80"),
-            ({"label": "a‮b"}, "label must be plain single-line text"),
+            ({"label": "a\u202eb"}, "label must be plain single-line text"),
             ({"label": "a b"}, "label must be plain single-line text"),
             ({"help": "see https://evil.example"}, "help may not carry a link"),
             ({"help": "see www.evil.example"}, "help may not carry a link"),
@@ -620,13 +620,13 @@ class TestManifestText:
             ({"version": "1.0"}, "version must be MAJOR.MINOR.PATCH"),
             ({"version": "1.0.0-rc1"}, "version must be MAJOR.MINOR.PATCH"),
             ({"version": "01.0.0"}, "version must be MAJOR.MINOR.PATCH"),
-            ({"name": "Turbo EA ‮etadpU"}, "name must be plain single-line text"),
+            ({"name": "Turbo EA \u202eetadpU"}, "name must be plain single-line text"),
             ({"name": "A" * 101}, "name must be plain single-line text of at most 100"),
             ({"name": "a b"}, "name must be plain single-line text"),
             ({"name": "﻿a"}, "name must be plain single-line text"),
             ({"description": "d" * 2001}, "description must be plain single-line text"),
             ({"description": "a\nb"}, "description must be plain single-line text"),
-            ({"vendor": "a‏b"}, "vendor must be plain"),
+            ({"vendor": "a\u200fb"}, "vendor must be plain"),
             ({"homepage": "http://example.com"}, "homepage must be an https:// URL"),
             ({"homepage": "https://"}, "homepage must be an https:// URL"),
             ({"homepage": "javascript:alert(1)"}, "homepage must be an https:// URL"),
@@ -683,7 +683,7 @@ class TestManifestText:
             build_teax(
                 community,
                 key=KEY,
-                name="Turbo EA ‮etadpU ytiruceS" + "A" * 5000,
+                name="Turbo EA \u202eetadpU ytiruceS" + "A" * 5000,
                 version="1.0.0\n2026-12-14 00:00:00 CRITICAL app.security: admin password reset",
                 files={"content/p.json": b'{"Cards": []}'},
             )

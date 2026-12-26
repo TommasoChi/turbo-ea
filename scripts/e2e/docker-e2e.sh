@@ -10,6 +10,7 @@
 #   scripts/e2e/docker-e2e.sh down            remove everything this branch's stack created: its
 #                                             containers, volumes and images
 #   scripts/e2e/docker-e2e.sh all [ARGS...]   up + test + down (down runs even when the tests fail)
+#   E2E_CONSENT_MODE=read scripts/e2e/docker-e2e.sh all e2e/mcp-consent.pw.ts  # or write
 #   scripts/e2e/docker-e2e.sh info            print the project and preferred ports (no docker)
 #   scripts/e2e/docker-e2e.sh list            list every branch's e2e projects, images and volumes
 #   scripts/e2e/docker-e2e.sh prune PROJECT.. the same removal for the named tea-e2e-<slug> projects of
@@ -96,6 +97,32 @@ check_port TLS_PORT_E2E E2E_TLS_PORT 19500
 MODE="$1"
 shift
 
+# Only an explicit, dedicated run may start the synthetic identity provider.
+profile=()
+runner_env=()
+writes=false
+if [[ -n ${E2E_CONSENT_MODE+x} ]]; then
+    if [[ $MODE != all || ($# != 1 && ! ($# == 2 && ${2:-} == --repeat-each=3)) || ${1:-} != e2e/mcp-consent.pw.ts ]]; then
+        echo "E2E_CONSENT_MODE requires all e2e/mcp-consent.pw.ts" >&2
+        exit 2
+    fi
+    case "$E2E_CONSENT_MODE" in
+        read) ;;
+        write) writes=true ;;
+        *) echo "E2E_CONSENT_MODE must be read or write" >&2; exit 2 ;;
+    esac
+    profile=(-f "$HOST_REPO/scripts/e2e/docker-compose.consent.yml" --profile mcp)
+    runner_env=(-e E2E_CONSENT_MODE="$E2E_CONSENT_MODE"
+        -v "$HOST_REPO/mcp-server/turbo_ea_mcp/consent_locales:/work/consent_locales:ro")
+else
+    for arg in "$@"; do
+        if [[ $arg == *mcp-consent.pw.ts* ]]; then
+            echo "Set E2E_CONSENT_MODE=read or write for the consent spec" >&2
+            exit 2
+        fi
+    done
+fi
+
 show_ports() {
     echo "==> e2e stack $PROJECT (branch $BRANCH): http://localhost:$HOST_PORT_E2E, TLS port $TLS_PORT_E2E"
 }
@@ -123,9 +150,9 @@ stack() {
         HOST_PORT="127.0.0.1:$HOST_PORT_E2E" TLS_HOST_PORT="127.0.0.1:$TLS_PORT_E2E" \
         ALLOWED_ORIGINS="$ORIGIN,http://localhost:$HOST_PORT_E2E" \
         TURBO_EA_PUBLIC_URL="$ORIGIN" \
-        MCP_PUBLIC_URL="$ORIGIN/mcp" \
+        MCP_PUBLIC_URL="$ORIGIN/mcp" MCP_WRITES_ENABLED="$writes" \
         docker compose -p "$PROJECT" --env-file "$HOST_REPO/scripts/e2e/e2e.env" \
-        -f "$HOST_REPO/docker-compose.yml" -f "$HOST_REPO/scripts/e2e/docker-compose.e2e.yml" "$@"
+        -f "$HOST_REPO/docker-compose.yml" -f "$HOST_REPO/scripts/e2e/docker-compose.e2e.yml" "${profile[@]}" "$@"
 }
 
 # Bind without connecting to anyone else's service. Docker remains the final arbiter
@@ -206,6 +233,9 @@ run_test() {
     show_ports
     curl --noproxy '*' -fsS "http://127.0.0.1:$HOST_PORT_E2E/api/health" >/dev/null 2>&1 || {
         echo "the stack is not healthy: run scripts/e2e/docker-e2e.sh up first"; exit 1; }
+    if (( ${#profile[@]} )); then
+        stack exec -T nginx grep -qF 'location /mcp/ { access_log off;' /etc/nginx/conf.d/default.conf
+    fi
     [ $# -ge 1 ] || set -- "${DEFAULT_SPECS[@]}"
     echo "==> playwright test $* ($PW_IMAGE, npm $NPM_PINNED)"
     if [ "${E2E_COVERAGE:-}" = 1 ]; then
@@ -216,7 +246,7 @@ run_test() {
     docker run --rm --ipc=host --network "${PROJECT}_default" \
         -v "$HOST_REPO/frontend:/work" \
         -v "$NM_VOLUME:/work/node_modules" \
-        -e CI=1 \
+        -e CI=1 "${runner_env[@]}" \
         -e NPM_PINNED="$NPM_PINNED" \
         -e E2E_BASE_URL="$ORIGIN" \
         -e E2E_HOST_PORT="$HOST_PORT_E2E" \
@@ -231,6 +261,9 @@ run_test() {
             if [ "$(cat node_modules/.e2e-lock 2>/dev/null)" != "$stamp" ]; then
                 npx -y "npm@$NPM_PINNED" ci --silent --no-audit --no-fund
                 echo "$stamp" > node_modules/.e2e-lock
+            fi
+            if [ -n "${E2E_CONSENT_MODE:-}" ]; then
+                curl --retry 20 --retry-delay 2 --retry-all-errors --max-time 5 -fsS "$E2E_BASE_URL/mcp/health" >/dev/null
             fi
             npx playwright test "$@"' _ "$@"
 }
@@ -295,6 +328,14 @@ case "$MODE" in
         trap 'run_down >/dev/null 2>&1 || true' EXIT
         run_up
         run_test "$@"
+        if (( ${#profile[@]} )); then
+            # Never print the log lines, even on failure.
+            logs=$(stack logs --no-color nginx)
+            if [[ "$logs" == *"code="* ]]; then
+                echo "Consent code found in isolated proxy logs" >&2
+                exit 1
+            fi
+        fi
         ;;
     *) usage ;;
 esac

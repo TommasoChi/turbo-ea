@@ -61,7 +61,7 @@
 | **Schicht (Layer)** | Eine übergeordnete Gruppierung von ArchiMate-Elementen: Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. Die ArchiMate-Palette ist nach Schichten gegliedert, und jede Schicht hat im Editor ihre eigene Farbe |
 | **Lebenszyklus** | Die fünf Phasen, die eine Komponente durchläuft: Planung, Einführung, Aktiv, Auslauf, Lebensende |
 | **LLM** | Large Language Model — ein KI-Modell, das Text generiert (z.B. Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — ein offener Standard, der KI-Werkzeugen (Claude, Copilot, Cursor) die Verbindung zu externen Datenquellen ermöglicht. Der integrierte MCP-Server von Turbo EA bietet schreibgeschützten Zugriff auf EA-Daten mit RBAC pro Benutzer |
+| **MCP** | Model Context Protocol — ein offener Standard, der KI-Werkzeugen (Claude, Copilot, Cursor) die Verbindung zu externen Datenquellen ermöglicht. In Turbo EA können die Werkzeuge Daten im Rahmen der Berechtigungen des Benutzers lesen. Änderungen können sie nur vornehmen, wenn der Server Schreibzugriffe zulässt und der Benutzer die erforderliche Berechtigung hat |
 | **Metamodell** | Das datengesteuerte Modell, das die Struktur der Plattform definiert: Kartentypen, Felder, Beziehungen und Rollen |
 | **Meilenstein** | Ein bedeutendes Ereignis oder Abschlusspunkt im Projektzeitplan, dargestellt als Rautenindikator im Gantt-Diagramm |
 | **Benachrichtigung** | Ein In-App- oder E-Mail-Hinweis, ausgelöst durch Systemereignisse (Aufgabe zugewiesen, Karte aktualisiert, Kommentar hinzugefügt usw.) |
@@ -97,6 +97,7 @@
 | **Value Gate** | Eine Ziel-Karte des Untertyps *Value Gate*: ein Kontrollpunkt, den ein Wertstrom passieren muss. Value Gates werden als Pillen im obersten Band der Wertstromkarte gezeichnet |
 | **Wertstrom** | Eine Geschäftskontext-Karte des Untertyps *Wertstrom*: eine durchgängige Abfolge von Stufen, die einem Kunden Wert liefert. Die Stufen sind seine untergeordneten Wertströme, geordnet durch die Beziehung *folgt auf*. Die Wertstromkarte zeichnet einen Wertstrom mit den Value Gates, Prozessen und Fähigkeiten dahinter |
 | **Viewpoint (Sichtweise)** | In ArchiMate eine vordefinierte Auswahl von Element- und Beziehungstypen, die zu einer Zielgruppe oder einem Anliegen passt (zum Beispiel Application Cooperation). Der Editor bietet in dieser Version keine Viewpoint-Filterung |
+| **Webhook** | Ein Aufruf, den eine [Automatisierungsregel](../admin/automations.md#ein-anderes-system-aufrufen) an ein anderes System macht: ein HTTPS-`POST` mit der Karte als JSON an einen Host, den ein Administrator erlaubt hat, optional signiert |
 | **Web-Portal** | Eine öffentliche, schreibgeschützte Ansicht ausgewählter Karten, zugänglich ohne Authentifizierung über eine eindeutige URL |
 | **Projektstrukturplan (PSP / WBS)** | Eine hierarchische Zerlegung des Projektumfangs in Arbeitspakete mit Start-/Enddaten und Fortschrittsverfolgung |
 | **Arbeitspaket** | Eine logische Gruppierung von Aufgaben innerhalb eines Gantt-Zeitplans mit eigenen Start-/Enddaten und Fertigstellungsgrad |

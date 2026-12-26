@@ -591,4 +591,13 @@ describe("NotificationBell document discussion", () => {
     const { li } = await openWith(row("automation_notice", "Costly applications", "/cards/c1"));
     expect(glyphOf(li, "bolt")).toHaveStyle({ color: NOTIFICATION_TYPE_COLORS.automation_notice });
   });
+
+  it("shows a survey reminder with its own glyph and token and follows its link", async () => {
+    const { user, text, li } = await openWith(
+      row("automation_survey_reminder", "Reminder: 2 survey requests", "/todos?tab=surveys"),
+    );
+    expect(glyphOf(li, "assignment_late")).toHaveStyle({ color: NOTIFICATION_TYPE_COLORS.automation_survey_reminder });
+    await user.click(text);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/todos?tab=surveys"));
+  });
 });

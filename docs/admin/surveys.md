@@ -109,6 +109,8 @@ Once your survey is in **Active** status:
 
 A survey can also be created and sent by an installed extension — a scheduled rule, say, that asks the owners of every card matching a condition to complete it. Such a survey lists no author, its fields are the ones the card type defines, and it behaves like any other: you close it and apply its answers here. Rolling back the extension's run in **Admin → Settings → Audit log** closes the survey and withdraws the requests nobody had answered yet.
 
+An [automation rule](automations.md#send-a-survey) can also send a survey on a schedule. Such a survey has no author and behaves like any other: you close it and apply its answers here. A rule can also [remind the people who have not answered](automations.md#rules-about-surveys).
+
 ## Viewing Results
 
 Navigate to **Admin > Surveys > [Survey Name] > Results** to see:

@@ -7242,3 +7242,36 @@ async def test_workspace_restores_explicit_historical_approval(db):
         "Approved before transfer": "APPROVED",
         "No historical status": "DRAFT",
     }
+
+
+async def test_automation_rules_round_trip(db):
+    from app.models.automation_rule import AutomationRule
+
+    user = await create_user(db, email="rules-rt@test.com", role="admin")
+    definition = {"trigger": {"kind": "card.created"}, "conditions": None, "options": {}}
+    definition["actions"] = [{"kind": "stop"}]
+    rule = AutomationRule(
+        name="Travels",
+        description="why",
+        subject_type="Application",
+        definition=definition,
+        template_key="tpl",
+        created_by=user.id,
+    )
+    db.add(rule)
+    await db.flush()
+    rule_id = rule.id
+    raw = await build_bundle(db)
+    await db.delete(rule)
+    await db.flush()
+
+    await apply_bundle(db, parse_bundle(raw), user)
+
+    got = (await db.execute(select(AutomationRule))).scalar_one()
+    assert (got.id, got.name, got.description, got.template_key) == (
+        rule_id,
+        "Travels",
+        "why",
+        "tpl",
+    )
+    assert (got.definition, got.enabled, got.created_by) == (definition, False, user.id)

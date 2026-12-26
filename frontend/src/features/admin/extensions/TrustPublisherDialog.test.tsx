@@ -1,5 +1,8 @@
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createInstance } from "i18next";
+import { I18nextProvider } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -35,11 +38,39 @@ describe("TrustPublisherDialog", () => {
       "Bob's sync is a full extension: it can do everything a Turbo EA extension can",
     );
     expect(dialog).toHaveTextContent("It is signed by its author, bob,");
-    expect(dialog).toHaveTextContent(`backend setting ${TRUST_SETTING} (separate`);
+    expect(dialog).toHaveTextContent("backend setting EXTENSION_LOCAL_PUBLIC_KEYS (separate");
     expect(within(dialog).getByTestId("trust-fingerprint")).toHaveTextContent(
       /^ab12 cd34 ef56 7890$/,
     );
     expect(within(dialog).getByTestId("trust-line").textContent).toBe(BOB_LINE);
+  });
+
+  it("keeps the key legible and isolated from right-to-left text in a dark theme", () => {
+    const theme = createTheme({ direction: "rtl", palette: { mode: "dark" } });
+    render(
+      <ThemeProvider theme={theme}>
+        <TrustPublisherDialog item={codeItem()} onClose={vi.fn()} />
+      </ThemeProvider>,
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    const fingerprint = dialog.getByTestId("trust-fingerprint");
+    expect(fingerprint.closest("dl")).toHaveStyle({
+      display: "grid",
+      gridTemplateColumns: "max-content 1fr",
+    });
+    expect(dialog.getByText("bob")).toHaveStyle({ margin: "0px" });
+    expect(fingerprint).toHaveStyle({ fontFamily: "monospace", overflowWrap: "anywhere" });
+    expect(dialog.getByText(/To trust this publisher/)).toHaveStyle({ marginBottom: "8px" });
+    expect(dialog.getByTestId("trust-line")).toHaveStyle({
+      backgroundColor: theme.palette.action.hover,
+      color: theme.palette.text.primary,
+      fontFamily: "monospace",
+      fontSize: "0.8125rem",
+      overflowWrap: "anywhere",
+      direction: "ltr",
+      unicodeBidi: "isolate",
+    });
+    expect(dialog.getByRole("button", { name: /Copy$/ })).toHaveStyle({ flexShrink: "0" });
   });
 
   it("shows a dash for an unknown fingerprint and offers nothing to copy without an entry", () => {
@@ -64,9 +95,9 @@ describe("TrustPublisherDialog", () => {
 
     await user.click(copyButton(dialog));
     expect(writeText).toHaveBeenCalledWith(BOB_LINE);
-    expect(
-      await within(dialog).findByRole("button", { name: /Copied$/ }),
-    ).toHaveTextContent(/^checkCopied$/);
+    expect(await within(dialog).findByRole("button", { name: /Copied$/ })).toHaveTextContent(
+      /^checkCopied$/,
+    );
   });
 
   it("does not claim a copy the clipboard refused, even after an earlier one", async () => {
@@ -119,6 +150,30 @@ describe("TrustPublisherDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("explains the trust decision and confirms copying even without a translation bundle", async () => {
+    const user = userEvent.setup();
+    const empty = createInstance();
+    await empty.init({ lng: "en", resources: {}, interpolation: { escapeValue: false } });
+    render(
+      <I18nextProvider i18n={empty}>
+        <TrustPublisherDialog item={codeItem()} onClose={vi.fn()} />
+      </I18nextProvider>,
+    );
+    const dialog = within(screen.getByRole("dialog", { name: "Trust bob?" }));
+    expect(dialog.getByText(/Bob's sync is a full extension/)).toHaveTextContent(
+      "every extension bob signs",
+    );
+    expect(dialog.getByText("Publisher")).toBeInTheDocument();
+    expect(dialog.getByText("Key fingerprint")).toBeInTheDocument();
+    expect(dialog.getByText(/To trust this publisher/)).toHaveTextContent(
+      "EXTENSION_LOCAL_PUBLIC_KEYS",
+    );
+    expect(dialog.getByRole("alert")).toHaveTextContent("This is a server setting");
+    expect(dialog.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: /Copy$/ }));
+    expect(await dialog.findByRole("button", { name: /Copied$/ })).toBeInTheDocument();
+  });
+
   it("reads every label from the viewer's language", async () => {
     const es = i18n.getFixedT("es", "admin");
     const en = i18n.getFixedT("en", "admin");
@@ -161,8 +216,6 @@ describe("TrustPublisherDialog", () => {
     const copy = within(dialog).getByTestId("trust-line").nextElementSibling as HTMLElement;
     expect(copy.textContent).toBe(`content_copy${es("extensions.community.copy")}`);
     await user.click(copy);
-    await waitFor(() =>
-      expect(copy.textContent).toBe(`check${es("extensions.community.copied")}`),
-    );
+    await waitFor(() => expect(copy.textContent).toBe(`check${es("extensions.community.copied")}`));
   });
 });

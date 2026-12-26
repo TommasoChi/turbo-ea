@@ -642,8 +642,8 @@ class TestRefreshRequest:
             assert await refresh_license_if_due(db) is False
         records = [r for r in caplog.records if r.name == LOGGER]
         assert [r.levelno for r in records] == [logging.DEBUG]
-        assert (
-            records[0].getMessage().startswith("License auto-renewal skipped (store unreachable)")
+        assert records[0].getMessage() == (
+            f"License auto-renewal skipped (store unreachable): {error}"
         )
 
     async def test_refusal_by_the_store_warns_with_the_status(
@@ -686,6 +686,37 @@ class TestRefreshRequest:
             for r in caplog.records
         )
 
+    @pytest.mark.parametrize(
+        "payload", [["not", "a", "dict"], {}], ids=["not-a-dict", "no-license-field"]
+    )
+    async def test_a_body_without_a_license_is_verified_as_empty_text(
+        self, db, renew_env, monkeypatch, payload
+    ):
+        renew_env["raw-current"] = _due_current()
+        monkeypatch.setattr(lr, "store_client", _FakeStore(_FakeResponse(payload)))
+        verified: list = []
+        parse = lr.parse_and_verify
+
+        def recording(text, **kw):
+            verified.append(text)
+            return parse(text, **kw)
+
+        monkeypatch.setattr(lr, "parse_and_verify", recording)
+        await _row(db)
+        assert await refresh_license_if_due(db) is False
+        assert verified == ["raw-current", ""]
+
+    async def test_only_trailing_slashes_are_cut_from_the_store_url(
+        self, db, renew_env, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "EXTENSION_STORE_URL", "https://store.test/EX/")
+        renew_env["raw-current"] = _due_current()
+        store = _FakeStore(_FakeResponse({}))
+        monkeypatch.setattr(lr, "store_client", store)
+        await _row(db)
+        await refresh_license_if_due(db)
+        assert store.posts[0][0] == "https://store.test/EX/account/renew"
+
 
 class TestRefreshOutcome:
     async def _run(self, db, renew_env, monkeypatch, fresh):
@@ -716,6 +747,8 @@ class TestRefreshOutcome:
         assert len(info) == 1
         assert "licensee=ACME Corp" in info[0].getMessage()
         assert info[0].getMessage().startswith("License auto-renewed from the extension store")
+        expiry = renew_env["raw-fresh"].entitlements[0].expires_at
+        assert info[0].getMessage().endswith(f"earliest expiry {expiry})")
 
     async def test_fresh_license_bound_to_another_instance_is_not_applied(
         self, db, renew_env, monkeypatch, caplog

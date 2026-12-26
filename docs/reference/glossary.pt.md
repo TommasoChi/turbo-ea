@@ -61,7 +61,7 @@
 | **Camada (Layer)** | Um agrupamento de nível superior de elementos ArchiMate: Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. A paleta do ArchiMate está organizada por camada, e cada camada tem a sua própria cor no editor |
 | **Ciclo de Vida** | As cinco fases pelas quais um componente passa: Planejamento, Implantação, Ativo, Desativação, Fim de Vida |
 | **LLM** | Large Language Model (Modelo de Linguagem de Grande Escala) — um modelo de IA que gera texto (ex.: Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — um padrão aberto que permite que ferramentas de IA (Claude, Copilot, Cursor) se conectem a fontes de dados externas. O servidor MCP integrado do Turbo EA fornece acesso somente leitura aos dados de EA com RBAC por usuário |
+| **MCP** | Model Context Protocol — um padrão aberto que permite que ferramentas de IA (Claude, Copilot, Cursor) se conectem a fontes de dados externas. No Turbo EA, as ferramentas podem ler os dados que o usuário tem permissão para consultar. Só podem fazer alterações se o servidor permitir a escrita e o usuário tiver a permissão necessária |
 | **Metamodelo** | O modelo orientado a dados que define a estrutura da plataforma: tipos de card, campos, relações e papéis |
 | **Marco** | Um evento significativo ou ponto de conclusão no cronograma de um projeto, mostrado como um indicador de diamante no diagrama de Gantt |
 | **Notificação** | Um alerta no aplicativo ou por e-mail disparado por eventos do sistema (tarefa atribuída, card atualizado, comentário adicionado, etc.) |
@@ -97,6 +97,7 @@
 | **Portão de valor** | Um card de Objetivo do subtipo *Marco de valor*: um ponto de controle que um fluxo de valor precisa atravessar. Os portões de valor são desenhados como pílulas na faixa superior do mapa do fluxo de valor |
 | **Fluxo de valor** | Um card de Contexto de negócio do subtipo *Cadeia de valor*: uma sequência de etapas de ponta a ponta que entrega valor a um cliente. As etapas são seus fluxos de valor filhos, ordenados pela relação *sucede a*. O mapa do fluxo de valor desenha um fluxo com os portões, processos e capacidades por trás dele |
 | **Ponto de vista (Viewpoint)** | No ArchiMate, uma seleção predefinida de tipos de elemento e de relacionamento adequada a um público ou a uma preocupação (por exemplo Application Cooperation). O editor não oferece filtragem por ponto de vista nesta versão |
+| **Webhook** | Uma chamada que uma [regra de automação](../admin/automations.md#chamar-outro-sistema) faz a outro sistema: um `POST` HTTPS com o card em JSON, para um host permitido por um administrador, assinado se o desejar |
 | **Portal Web** | Uma visualização pública e somente leitura de cards selecionados, acessível sem autenticação por meio de uma URL única |
 | **Estrutura Analítica do Projeto (EAP / WBS)** | Uma decomposição hierárquica do escopo do projeto em pacotes de trabalho |
 | **Pacote de trabalho** | Um agrupamento lógico de tarefas dentro de um cronograma Gantt com suas próprias datas de início/fim e porcentagem de conclusão |

@@ -220,6 +220,56 @@ async def test_restore_card_fields_with_nothing_to_restore(db):
     assert card.name == "Same"
 
 
+async def test_restoring_other_fields_leaves_a_suspended_organization_alone(db, actor):
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    suspended = await create_card(db, card_type="Organization", name="Suspended")
+    position = await create_card(
+        db, card_type="Organization", name="Position", parent_id=suspended.id
+    )
+    suspended.organization_cone_state = "orphaned"
+    position.organization_cone_state = "connected"
+    await db.flush()
+    op = {"op": "restore_card_fields", "card_id": str(position.id), "fields": {"name": "Old"}}
+    assert await rs._apply_inverse(db, op, actor.id) == ok(op)
+    assert position.organization_cone_state == "connected"
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+async def test_attributes_listed_after_the_claim_are_still_restored(db, foreign):
+    from app.services.extensions.registry import extension_registry
+    from tests.lifecycle_lock_helpers import load_maintainer
+
+    if foreign:
+        load_maintainer()
+    try:
+        claim = {"ext": "acme-sync", "phases": ["endOfLife"]}
+        card = await create_card(
+            db, attributes={"kept": 1}, lifecycle_maintained=claim if foreign else None
+        )
+        op = {
+            "op": "restore_card_fields",
+            "card_id": str(card.id),
+            "fields": {"lifecycle_maintained": None, "attr_legacy": "back"},
+        }
+        assert (await apply(db, op))["status"] == "ok"
+        assert card.attributes == {"kept": 1, "legacy": "back"}
+    finally:
+        extension_registry.clear()
+
+
+async def test_impossible_actual_dates_are_not_restored(db, monkeypatch):
+    from app.services import ppm_timeline
+
+    def refuse(mapping, candidate):
+        raise ppm_timeline.TimelineValidationError("no")
+
+    monkeypatch.setattr(ppm_timeline, "validate_actual_date_pair", refuse)
+    await create_card_type(db, key="Initiative")
+    card = await create_card(db, card_type="Initiative")
+    op = {"op": "restore_card_fields", "card_id": str(card.id), "fields": {"attributes": {}}}
+    assert await apply(db, op) == skipped(op, "invalid_actual_dates")
+
+
 # ── relations ───────────────────────────────────────────────────────────────
 
 

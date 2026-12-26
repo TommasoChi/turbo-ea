@@ -178,18 +178,16 @@ async def apply_migration(
                             CardTag.tag_id == tag_id,
                         )
                     )
-                pending_tag = False
-                if tag_id is None:
-                    pending_tag = bool(
-                        await db.scalar(
-                            select(StagedRecord.id).where(
-                                StagedRecord.migration_id == migration.id,
-                                StagedRecord.entity_kind == "tag",
-                                StagedRecord.source_id == payload.get("tag_id"),
-                                StagedRecord.action == "create",
-                            )
+                pending_tag = tag_id is None and bool(
+                    await db.scalar(
+                        select(StagedRecord.id).where(
+                            StagedRecord.migration_id == migration.id,
+                            StagedRecord.entity_kind == "tag",
+                            StagedRecord.source_id == payload.get("tag_id"),
+                            StagedRecord.action == "create",
                         )
                     )
+                )
                 if card_id is not None and existing is None and (tag_id is not None or pending_tag):
                     await require_card_write(card_id)
             if staged.entity_kind == "relation":
@@ -277,7 +275,7 @@ async def apply_migration(
     counts = {"created": 0, "updated": 0, "skipped": 0, "errors": 0, "conflicts": 0}
     per_pass: dict[str, dict[str, int]] = {}
 
-    holders: dict[str, uuid.UUID] = {}
+    holders: dict[str, uuid.UUID]
     for kind_name, runner in (
         ("metamodel_type", _apply_metamodel_type_pass),
         ("metamodel_field", _apply_metamodel_field_pass),
@@ -1559,7 +1557,6 @@ async def _apply_user_pass(
                 display_name=payload.get("display_name") or email,
                 is_active=False,  # deactivated until admin activates
                 role=role,
-                auth_provider="local",
             )
             db.add(new_user)
             await db.flush()
@@ -1607,37 +1604,35 @@ async def _lock_import_targets(db: AsyncSession, migration: Migration) -> dict[s
         .with_for_update(read=True, of=User)
     )
     holders = {email: uid for email, uid in users}
-    if not holders:
-        return holders
-
-    # A card may be staged for update, skipped, or referenced only by its
-    # external ID. Lock their union in one order before the card/relation passes.
-    card_ids = set(
-        await db.scalars(
-            select(staged.target_id).where(
-                *pending, staged.entity_kind == "card", staged.target_id.is_not(None)
+    if holders:
+        # A card may be staged for update, skipped, or referenced only by its
+        # external ID. Lock their union in one order before the card/relation passes.
+        card_ids = set(
+            await db.scalars(
+                select(staged.target_id).where(
+                    *pending, staged.entity_kind == "card", staged.target_id.is_not(None)
+                )
             )
         )
-    )
-    relations = (*pending, staged.entity_kind == "relation")
-    referenced = (
-        select(staged.source_data["entity_id"].astext)
-        .where(*subscriptions)
-        .union(
-            select(staged.source_data["from_entity_id"].astext).where(*relations),
-            select(staged.source_data["to_entity_id"].astext).where(*relations),
-        )
-    )
-    card_ids.update(
-        await db.scalars(
-            select(IdentityMap.target_id).where(
-                IdentityMap.source_type == migration.source_type,
-                IdentityMap.entity_kind == "card",
-                IdentityMap.source_id.in_(referenced),
+        relations = (*pending, staged.entity_kind == "relation")
+        referenced = (
+            select(staged.source_data["entity_id"].astext)
+            .where(*subscriptions)
+            .union(
+                select(staged.source_data["from_entity_id"].astext).where(*relations),
+                select(staged.source_data["to_entity_id"].astext).where(*relations),
             )
         )
-    )
-    await lock_stakeholder_cards(db, [cid for cid in card_ids if cid is not None])
+        card_ids.update(
+            await db.scalars(
+                select(IdentityMap.target_id).where(
+                    IdentityMap.source_type == migration.source_type,
+                    IdentityMap.entity_kind == "card",
+                    IdentityMap.source_id.in_(referenced),
+                )
+            )
+        )
+        await lock_stakeholder_cards(db, [cid for cid in card_ids if cid is not None])
     return holders
 
 

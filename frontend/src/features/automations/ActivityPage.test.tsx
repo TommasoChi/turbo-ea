@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useLocation, useNavigate } from "react-router";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -391,5 +392,54 @@ describe("ActivityPage", () => {
     await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-row-count", "2"));
     await waitFor(() => expect(gridStub.cellValue("summary", rowOf("run1"), { formatted: true })).toContain("Archive"));
     expectDisplayTextContract(gridStub.colDefs(), gridStub.rows());
+  });
+});
+
+describe("ActivityPage: rows about surveys", () => {
+  const SURVEY_ID = "55555555-5555-4555-8555-555555555555";
+  const about = runFixture({
+    id: "s1",
+    subject_type: "__surveys__",
+    subject_id: SURVEY_ID,
+    subject_name: "Q1 refresh",
+    trigger_kind: "schedule",
+    summary: { actions: [{ kind: "remind_survey", status: "done", code: "survey_reminder_added", refs: [], params: {} }] },
+  });
+  const sent = runFixture({
+    id: "s2",
+    subject_id: null,
+    subject_name: null,
+    trigger_kind: "survey",
+    summary: { code: "survey_sent", survey_id: SURVEY_ID, people: 8, cards: 12 },
+  });
+  const results = `/admin/surveys/${SURVEY_ID}/results`;
+
+  beforeEach(() => {
+    runsReply = () => [about, sent];
+  });
+
+  it("links to the survey's results, never to a card, for someone who manages surveys", async () => {
+    renderPage("/admin/automations/activity", ["automations.view", "surveys.manage"]);
+    await waitFor(() => expect(gridStub.rows()).toHaveLength(2));
+    expect(cell("card", about).getByRole("link", { name: "Q1 refresh" })).toHaveAttribute("href", results);
+    cleanup();
+    expect(cell("summary", sent).getByRole("link", { name: "Survey sent to 8 people about 12 cards" })).toHaveAttribute("href", results);
+    cleanup();
+    const user = userEvent.setup();
+    cell("menu", about);
+    await user.click(screen.getByRole("button", { name: "Row actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Open card" })).toBeNull();
+  });
+
+  it("shows no results link without surveys.manage", async () => {
+    renderPage();
+    await waitFor(() => expect(gridStub.rows()).toHaveLength(2));
+    const card = cell("card", about);
+    expect(card.container).toHaveTextContent("Q1 refresh");
+    expect(card.queryByRole("link")).toBeNull();
+    cleanup();
+    const summary = cell("summary", sent);
+    expect(summary.container).toHaveTextContent("Survey sent to 8 people about 12 cards");
+    expect(summary.queryByRole("link")).toBeNull();
   });
 });

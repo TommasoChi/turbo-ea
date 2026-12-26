@@ -65,7 +65,7 @@ dev = [
     # Mutation testing; pinned exactly for the reason given in backend/pyproject.toml.
     "mutmut==3.8.1",
     # Lint and format ([tool.ruff] below); the same pin as backend/pyproject.toml.
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     # Dead-code scan ([tool.vulture] below). Pinned exactly, and to the same
     # version as backend/pyproject.toml: MCP Server Tests in
     # .github/workflows/ci.yml installs it through these extras, so this line is
@@ -78,6 +78,10 @@ dev = [
 # over the whole folder. Only the package ships.
 [tool.setuptools.packages.find]
 include = ["turbo_ea_mcp*"]
+
+# The approval page's wording, one file per language (consent_text.py).
+[tool.setuptools.package-data]
+turbo_ea_mcp = ["consent_locales/*.json"]
 
 [tool.pytest.ini_options]
 # Never collect the copy of the suite mutmut keeps under mutants/.
@@ -97,7 +101,7 @@ select = [
     "B018", "S104", "B007", "UP035", "UP037", "UP042",
     "UP047", "B905", "S314", "B023",
     "B904", "S105", "S603", "S607",
-    "S101", "S608", "B008", "UP017",
+    "S101", "S608", "B008", "UP017", "PLE2502",
 ]
 
 [tool.ruff.lint.per-file-ignores]

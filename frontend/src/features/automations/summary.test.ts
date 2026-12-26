@@ -5,7 +5,7 @@ import en from "@/i18n/locales/en/automations.json";
 import type { AutomationRuleDraft, AutomationVocabulary } from "@/types";
 import { emptyDraft } from "./ruleModel";
 import { summarize as summarizeIn, summarizeAction, type SummaryLabels } from "./summary";
-import { vocabularyFixture } from "./vocabularyFixture";
+import { surveyVocabularyFixture, vocabularyFixture } from "./vocabularyFixture";
 
 const summarize = (d: AutomationRuleDraft, l: SummaryLabels, locale = "en") => summarizeIn(d, l, locale);
 
@@ -410,7 +410,7 @@ describe("summarizeAction", () => {
     expect(summarize(draft({ actions: [action] }), labels())).toContain(summarizeAction(action, labels(), "en"));
   });
   it("words a kind it does not know as something done, never by its kind", () => {
-    expect(summarizeAction({ kind: "webhook" }, labels(), "en")).toBe("do something");
+    expect(summarizeAction({ kind: "inherit_lifecycle" }, labels(), "en")).toBe("do something");
   });
 });
 
@@ -424,5 +424,40 @@ describe("the notify sentence", () => {
     };
     expect(summarizeAction(action, l, "en")).toBe("notify the Owner and «Ada Lovelace»");
     expect(summarizeAction({ ...action, recipients: [] }, l, "en")).toBe("notify nobody");
+  });
+});
+
+describe("summarize: surveys", () => {
+  it("says who a scheduled rule sends one survey to", () => {
+    const d = draft({ trigger: { kind: "schedule", cron: "0 8 * * 1" }, actions: [{ kind: "send_survey", roles: ["owner"] }] });
+    expect(summarize(d, labels())).toBe(
+      "Every Monday at 8:00 AM UTC, for every card of type Application, in every case, then send one survey to the Owner.",
+    );
+  });
+
+  it("words a reminder rule about surveys", () => {
+    const d = draft({
+      subject_type: "__surveys__",
+      trigger: { kind: "schedule", cron: "0 8 * * 1" },
+      conditions: { mode: "all", members: [{ field: "completion", op: "lt", value: 100 }] },
+      actions: [{ kind: "remind_survey" }],
+    });
+    const l = labels({ vocabulary: surveyVocabularyFixture, fieldNames: { completion: "completion" } });
+    expect(summarize(d, l)).toBe(
+      "Every Monday at 8:00 AM UTC, for each active survey, if completion is less than «100», then remind the people who have not answered.",
+    );
+  });
+});
+
+describe("summarizeAction: webhook", () => {
+  const say = (url: unknown) => summarizeAction({ kind: "webhook", url }, labels(), "en");
+
+  it("names the host only, never the port, the path or the query", () => {
+    expect(say("https://hooks.example.com:8443/a/token?key=1")).toBe("call hooks.example.com");
+    expect(say("https://hooks.example.com/…")).toBe("call hooks.example.com");
+  });
+
+  it.each(["", "not an address", "http://example.com/x", undefined])("reads %j as the missing text", (url) => {
+    expect(say(url)).toBe(`call ${(en as Table)["sum.missing"]}`);
   });
 });

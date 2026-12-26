@@ -31,7 +31,7 @@ repos:
   # ── Backend and MCP server: Python linting & formatting ───────────────
   # Ruff reads the nearest pyproject.toml, so each tree keeps its own config.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       - id: ruff
         args: [--fix]

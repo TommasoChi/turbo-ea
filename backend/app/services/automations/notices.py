@@ -55,6 +55,18 @@ class Notice:
 
 
 @dataclass(frozen=True)
+class SurveyNotice:
+    """What a rule about surveys wants to tell one person about one survey."""
+
+    user_id: str
+    survey_id: str
+    survey_name: str
+    title: str
+    message: str
+    summary_title: str | None = None
+
+
+@dataclass(frozen=True)
 class Composed:
     title: str
     message: str
@@ -70,7 +82,7 @@ class Sent:
     sent: int = 0
     #: People who will get it in a later summary.
     queued: int = 0
-    #: Cards the sent notifications cover.
+    #: Cards the sent notifications cover (surveys, for a rule about surveys).
     cards: int = 0
 
 
@@ -87,11 +99,16 @@ class _Outcome:
     queued: bool = False
 
 
-def _one_line(title: str) -> str:
-    return _BREAKS.sub(" ", title).strip()[:MAX_TITLE]
+def _unbroken(text: str) -> str:
+    return _BREAKS.sub(" ", text).strip()
 
 
-def _names_line(names: list[str]) -> str:
+def one_line(title: str) -> str:
+    return _unbroken(title)[:MAX_TITLE]
+
+
+def names_line(names: list[str]) -> str:
+    names = [_unbroken(name) for name in names]
     shown = names[:1]
     for name in names[1:]:
         if len(", ".join([*shown, name])) > FIRST_LINE_BUDGET:
@@ -102,12 +119,31 @@ def _names_line(names: list[str]) -> str:
 
 
 def _line(item: Notice) -> str:
-    title = item.title.strip()
+    title, name = _unbroken(item.title), _unbroken(item.card_name)
     if not title:
-        return f"• {item.card_name}"
-    if item.card_name.lower() in title.lower():
+        return f"• {name}"
+    if name.lower() in title.lower():
         return f"• {title}"
-    return f"• {item.card_name} — {title}"
+    return f"• {name} — {title}"
+
+
+def _summary(
+    rule_name: str, template: str | None, placeholder: str, names: list[str], lines: list[str]
+) -> tuple[str, str]:
+    """A summary's title and message: the names, as many whole ``lines`` as fit, then ``+N``."""
+    first = names_line(names)
+    title = templating.render(
+        template or "", {"rule": {"name": rule_name}, "count": len(names), placeholder: first}
+    ).strip()
+    lines = lines[:MAX_LINES]
+
+    def body() -> str:
+        hidden = len(names) - len(lines)
+        return "\n".join([first, *lines, *([f"+{hidden}"] if hidden else [])])
+
+    while len(body()) > MAX_MESSAGE and lines:
+        lines.pop()
+    return one_line(title or f"{rule_name} ({len(names)})"), body()[:MAX_MESSAGE]
 
 
 def compose(rule: dict, notices: list[Notice]) -> Composed:
@@ -120,7 +156,7 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
     if len(items) == 1:
         one = items[0]
         return Composed(
-            title=_one_line(one.title) or _one_line(rule_name),
+            title=one_line(one.title) or one_line(rule_name),
             message=one.message[:MAX_MESSAGE],
             link=f"/cards/{one.card_id}",
             card_id=one.card_id,
@@ -128,25 +164,16 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
             data={"rule_id": rule_id, "card_ids": [one.card_id]},
         )
 
-    first = _names_line([n.card_name for n in items])
-    template = next((n.summary_title for n in items if n.summary_title), "")
-    title = templating.render(
-        template, {"rule": {"name": rule_name}, "count": len(items), "cards": first}
-    ).strip()
-    if not title:
-        title = f"{rule_name} ({len(items)})".strip()
-
-    lines = [_line(n) for n in items[:MAX_LINES]]
-
-    def body() -> str:
-        hidden = len(items) - len(lines)
-        return "\n".join([first, *lines, *([f"+{hidden}"] if hidden else [])])
-
-    while len(body()) > MAX_MESSAGE and lines:
-        lines.pop()
+    title, message = _summary(
+        rule_name,
+        next((n.summary_title for n in items if n.summary_title), None),
+        "cards",
+        [n.card_name for n in items],
+        [_line(n) for n in items],
+    )
     return Composed(
-        title=_one_line(title),
-        message=body()[:MAX_MESSAGE],
+        title=title,
+        message=message,
         link=f"/admin/automations/activity?rule={rule_id}",
         card_id=None,
         data={
@@ -159,15 +186,68 @@ def compose(rule: dict, notices: list[Notice]) -> Composed:
     )
 
 
-def _by_user(notices: Sequence[Notice]) -> dict[str, list[Notice]]:
-    out: dict[str, list[Notice]] = {}
+def compose_surveys(rule: dict, notices: list[SurveyNotice]) -> Composed:
+    """Everything one person is owed about surveys as one notification."""
+    items = list({n.survey_id: n for n in notices}.values())
+    rule_id, rule_name = str(rule["id"]), str(rule.get("name") or "")
+    ids = [n.survey_id for n in items]
+    data: dict[str, Any] = {"rule_id": rule_id, "survey_ids": ids}
+    if len(items) == 1:
+        one = items[0]
+        data["survey_id"] = one.survey_id  # deleting the survey finds its notifications by this
+        return Composed(
+            title=one_line(one.title) or one_line(rule_name),
+            message=one.message[:MAX_MESSAGE],
+            link=f"/admin/surveys/{one.survey_id}/results",
+            card_id=None,
+            data=data,
+        )
+    title, message = _summary(
+        rule_name,
+        next((n.summary_title for n in items if n.summary_title), None),
+        "surveys",
+        [n.survey_name for n in items],
+        [f"• {_unbroken(n.title) or _unbroken(n.survey_name)}" for n in items],
+    )
+    return Composed(
+        title=title,
+        message=message,
+        link="/admin/surveys",
+        card_id=None,
+        data=data,
+    )
+
+
+async def _tell_about_surveys(rule: dict, owed: list[SurveyNotice], *, dry_run: bool) -> Sent:
+    """One notification per person who can manage surveys, never queued."""
+    sent = 0
+    surveys: set[str] = set()
+    for user_id, mine in _by_user(owed).items():
+        try:
+            async with async_session() as db:
+                if not dry_run and await repository.get_rule(db, rule["id"]) is None:
+                    break
+                if not await gateway.can_manage_surveys(db, user_id):
+                    continue
+            if not dry_run:
+                composed = compose_surveys(rule, mine)
+                await gateway.send_notices([{"user_id": user_id, **asdict(composed)}])
+            sent += 1
+            surveys.update(n.survey_id for n in mine)
+        except Exception:  # noqa: BLE001 - logged; the next person is still owed theirs
+            logger.exception("Notification of rule %s to %s failed", rule["id"], user_id)
+    return Sent(sent=sent, cards=len(surveys))
+
+
+def _by_user[N: (Notice, SurveyNotice)](notices: Sequence[N]) -> dict[str, list[N]]:
+    out: dict[str, list[N]] = {}
     for n in notices:
         out.setdefault(n.user_id, []).append(n)
     return out
 
 
 def _clipped(rule: dict, n: Notice) -> Notice:
-    title = _one_line(n.title) or _one_line(str(rule.get("name") or ""))
+    title = one_line(n.title) or one_line(str(rule.get("name") or ""))
     return replace(n, title=title, message=n.message[:MAX_MESSAGE])
 
 
@@ -287,13 +367,19 @@ class Collector:
 
     def __init__(self) -> None:
         self._notices: list[Notice] = []
+        self._surveys: list[SurveyNotice] = []
 
-    def add(self, notice: Notice) -> None:
-        self._notices.append(notice)
+    def add(self, notice: Notice | SurveyNotice) -> None:
+        if isinstance(notice, SurveyNotice):
+            self._surveys.append(notice)
+        else:
+            self._notices.append(notice)
 
     async def flush(self, rule: dict, *, dry_run: bool) -> Sent:
         """A dry run counts who would be told and takes, stamps and sends nothing; its rule
         may be a draft with no row."""
+        if self._surveys:  # a rule is about cards or about surveys, never both
+            return await _tell_about_surveys(rule, self._surveys, dry_run=dry_run)
         people = _by_user(self._notices)
         if not people:
             return Sent()

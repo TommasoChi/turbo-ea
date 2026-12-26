@@ -61,7 +61,7 @@
 | **Livello (Layer)** | Un raggruppamento di primo livello degli elementi ArchiMate: Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. La palette ArchiMate è organizzata per livello e ogni livello ha un proprio colore nell'editor |
 | **Ciclo di vita** | Le cinque fasi attraverso cui passa un componente: Plan, Phase In, Active, Phase Out, End of Life |
 | **LLM** | Large Language Model — un modello AI che genera testo (es. Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — uno standard aperto che consente agli strumenti IA (Claude, Copilot, Cursor) di connettersi a fonti dati esterne. Il server MCP integrato di Turbo EA fornisce accesso in sola lettura ai dati EA con RBAC per utente |
+| **MCP** | Model Context Protocol — uno standard aperto che consente agli strumenti IA (Claude, Copilot, Cursor) di connettersi a fonti dati esterne. In Turbo EA gli strumenti possono leggere i dati che l'utente è autorizzato a vedere. Possono apportare modifiche solo se il server consente la scrittura e l'utente dispone dei permessi necessari |
 | **Metamodello** | Il modello guidato dai dati che definisce la struttura della piattaforma: tipi di card, campi, relazioni e ruoli |
 | **Milestone** | Un evento significativo o punto di completamento nella tempistica di un progetto, mostrato come indicatore a diamante nel diagramma di Gantt |
 | **Notifica** | Un avviso in-app o via email attivato da eventi di sistema (todo assegnato, card aggiornata, commento aggiunto, ecc.) |
@@ -97,6 +97,7 @@
 | **Value Gate** | Una card Obiettivo del sottotipo *Value Gate*: un punto di controllo che un flusso di valore deve superare. I value gate sono disegnati come pillole nella fascia superiore della mappa del flusso di valore |
 | **Flusso di valore** | Una card Contesto aziendale del sottotipo *Flusso di valore*: una sequenza di fasi end-to-end che porta valore a un cliente. Le fasi sono i suoi flussi di valore figli, ordinati dalla relazione *succede a*. La mappa del flusso di valore disegna un flusso con i value gate, i processi e le capacità che ci sono dietro |
 | **Punto di vista (Viewpoint)** | In ArchiMate, una selezione predefinita di tipi di elemento e di relazione adatta a un pubblico o a una preoccupazione (per esempio Application Cooperation). In questa versione l'editor non offre il filtraggio per punto di vista |
+| **Webhook** | Una chiamata che una [regola di automazione](../admin/automations.md#chiamare-un-altro-sistema) effettua verso un altro sistema: un `POST` HTTPS con la card in JSON, verso un host consentito da un amministratore, firmato se lo si desidera |
 | **Portale web** | Una vista pubblica di sola lettura di card selezionate accessibile senza autenticazione tramite un URL univoco |
 | **Struttura di Scomposizione del Lavoro (WBS)** | Una scomposizione gerarchica dell'ambito del progetto in pacchetti di lavoro |
 | **Pacchetto di lavoro** | Un raggruppamento logico di attività all'interno di un calendario Gantt con proprie date di inizio/fine e percentuale di completamento |

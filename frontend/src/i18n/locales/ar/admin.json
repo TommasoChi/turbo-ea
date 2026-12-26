@@ -4156,5 +4156,10 @@
   "metamodel.archimate.ReadWrite": "يقرأ {{from}} من {{to}} ويكتب إليه.",
   "metamodel.archimate.Access": "يصل {{from}} إلى {{to}}. العملية غير محددة.",
   "securityLog.fields.notify_window_minutes": "دقائق تجميع الإشعارات",
-  "securityLog.fields.template": "قالب"
+  "securityLog.fields.template": "قالب",
+  "securityLog.actionLabels.admin_automation_webhook_secret_added": "أُضيف سرّ توقيع webhook",
+  "securityLog.actionLabels.admin_automation_webhook_secret_replaced": "استُبدل سرّ توقيع webhook",
+  "securityLog.actionLabels.admin_automation_webhook_secret_deleted": "حُذف سرّ توقيع webhook",
+  "securityLog.fields.webhook_allow_hosts": "مضيفات webhook المسموح بها",
+  "securityLog.targetTypes.automation_webhook_secret": "سرّ توقيع webhook"
 }

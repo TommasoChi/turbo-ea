@@ -1,6 +1,7 @@
 """Automation rules: when something happens to a card, if conditions hold, then act.
 
-Instance-local: not part of workspace transfer (rules join it in a later PR).
+A workspace transfer carries it, always paused (section ``AutomationRules``).
+Runs, holds, notification queues and reminders stay on the instance.
 """
 
 import uuid

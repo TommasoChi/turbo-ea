@@ -60,7 +60,7 @@
 | **层（Layer）** | ArchiMate 元素的顶层分组：Strategy、Business、Application、Technology、Physical、Motivation、Implementation & Migration。ArchiMate 面板按层组织，每一层在编辑器中有各自的颜色 |
 | **生命周期** | 组件经历的五个阶段：规划、引入、活跃、淘汰、生命周期结束 |
 | **LLM** | 大型语言模型 —— 生成文本的 AI 模型（例如 Ollama、OpenAI、Anthropic Claude、Google Gemini） |
-| **MCP** | Model Context Protocol —— 一种开放标准，允许 AI 工具（Claude、Copilot、Cursor）连接外部数据源。Turbo EA 的内置 MCP 服务器提供基于用户权限的只读 EA 数据访问 |
+| **MCP** | Model Context Protocol —— 一种开放标准，允许 AI 工具（Claude、Copilot、Cursor）连接外部数据源。在 Turbo EA 中，工具可以读取用户有权查看的数据。只有在服务器允许写入且用户拥有相应权限时，工具才能修改数据 |
 | **元模型** | 定义平台结构的数据驱动模型：卡片类型、字段、关系和角色 |
 | **里程碑** | 项目时间表中的重要事件或完成点，在甘特图中显示为菱形指示器 |
 | **通知** | 由系统事件触发的应用内或电子邮件提醒（待办分配、卡片更新、评论添加等） |
@@ -97,6 +97,7 @@
 | **价值关口** | 子类型为*价值关卡*的目标卡片：价值流必须通过的检查点。价值关口以药丸形状绘制在价值流地图的最上方条带中 |
 | **价值流** | 子类型为*价值流*的业务上下文卡片：为客户交付价值的端到端阶段序列。阶段是其子价值流，由*继承*关系排序。价值流地图绘制一条价值流及其背后的价值关口、流程和能力 |
 | **视点（Viewpoint）** | 在 ArchiMate 中，针对某类受众或关注点预先选定的一组元素和关系类型（例如 Application Cooperation）。此版本的编辑器不提供按视点筛选的功能 |
+| **Webhook** | [自动化规则](../admin/automations.md#call-another-system)向其他系统发出的调用：以 JSON 形式通过 HTTPS `POST` 把卡片发送到管理员允许的主机，可选择签名 |
 | **门户网站** | 选定卡片的公开只读视图，通过唯一 URL 无需身份验证即可访问 |
 | **工作分解结构 (WBS)** | 将项目范围分层分解为工作包的层级结构，包含开始/结束日期和完成跟踪 |
 | **工作包** | 甘特图时间线中的任务逻辑分组，具有自己的开始/结束日期和完成百分比 |

@@ -524,6 +524,7 @@ def test_native_sync_authority_is_excluded_from_workspace_columns():
 
 
 def test_automations_tables_are_instance_local():
+    from app.models.base import Base
     from app.services.workspace_io.schema import CONFIG_SECTIONS
     from app.services.workspace_io.sections import ENTITY_SECTIONS
 
@@ -532,11 +533,14 @@ def test_automations_tables_are_instance_local():
         "automations_holds",
         "automations_notify_queue",
         "automations_notify_state",
-        # rules gain their own section in a later release
-        "automations_rules",
+        "automations_survey_reminders",
     }
+    assert local <= set(Base.metadata.tables)
     assert not local & {s.model.__tablename__ for s in ENTITY_SECTIONS}
     assert not local & {s.model.__tablename__ for s in CONFIG_SECTIONS}
+    assert [s.sheet for s in ENTITY_SECTIONS if s.model.__tablename__ == "automations_rules"] == [
+        "AutomationRules"
+    ]
 
 
 async def test_incoming_sync_authority_is_ignored_and_existing_flag_stays_local(db):
@@ -744,9 +748,7 @@ def test_native_xml_rewrites_reserved_links_and_keeps_occurrences(mapped):
     style = SubElement(snapshot.nodes["id-multi-n1"].xml, f"{ns}style")
     SubElement(style, f"{ns}lineColor", r="12", g="34", b="56")
     card, relation, dest_card, dest_relation = (uuid.uuid4() for _ in range(4))
-    replace_properties(
-        snapshot.root, snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card)}
-    )
+    replace_properties(snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card)})
     xml = with_sync_link(snapshot, "id-multi-r1", SyncLink("inventory", relation, "assigns"))
     row = {"kind": "archimate", "data": {"xml": xml, "card_refs": [str(card)]}}
     ids = IdMap(
@@ -821,9 +823,7 @@ async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(
     source = native_bundle(uuid.uuid4())
     snapshot = parse_sync_snapshot(source.assets["native.xml"].decode())
     for key, card in zip(("id-multi-actor", "id-multi-process"), (first, second), strict=True):
-        replace_properties(
-            snapshot.root, snapshot.elements[key].xml, {CARD_ID_DEFINITION: str(card.id)}
-        )
+        replace_properties(snapshot.elements[key].xml, {CARD_ID_DEFINITION: str(card.id)})
     xml = with_sync_link(snapshot, "id-multi-r1", SyncLink("inventory", relation.id, "assigns"))
     diagram = await create_diagram(
         db, user_id=actor.id, data={"xml": xml}, card_ids=(first.id, second.id)
@@ -926,9 +926,7 @@ async def test_native_transfer_does_not_replace_a_restricted_destination(db):
     await provision_native_transfer(db)
     source = native_bundle(uuid.uuid4())
     snapshot = parse_sync_snapshot(source.assets["native.xml"].decode())
-    replace_properties(
-        snapshot.root, snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card.id)}
-    )
+    replace_properties(snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(card.id)})
     diagram = await create_diagram(db, user_id=actor.id, data={"xml": snapshot.to_xml()})
     diagram.kind = "archimate"
     diagram.archimate_version = "3.2"

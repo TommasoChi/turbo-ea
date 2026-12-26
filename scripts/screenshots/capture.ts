@@ -821,7 +821,10 @@ async function capturePage(
   await page.goto(fullUrl.href, { waitUntil: "domcontentloaded", timeout: 30000 });
 
   // Wait for target element
-  if (pageDef.waitFor) {
+  if (pageDef.id === "95d_mcp_consent") {
+    const dir = locale === "ar" ? "rtl" : "ltr";
+    await page.locator(`html[lang="${locale}"][dir="${dir}"] ${pageDef.waitFor}`).waitFor({ state: "visible" });
+  } else if (pageDef.waitFor) {
     try {
       // Wait for any of the comma-separated selectors
       const selectors = pageDef.waitFor.split(",").map((s) => s.trim());
@@ -876,6 +879,35 @@ async function capturePage(
 // Main
 // ---------------------------------------------------------------------------
 
+async function docsPage(browser: Browser, config: Config, locale?: string) {
+  const context = await browser.newContext({
+    locale,
+    viewport: config.viewport,
+    deviceScaleFactor: 2, // Retina-quality screenshots
+    colorScheme: "light",
+    serviceWorkers: "block",
+  });
+  // The synthetic consent page needs no external resources.
+  const allowedOrigins = new Set(locale ? [DOCS_ORIGIN] : [DOCS_ORIGIN, "https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
+  await context.route("**/*", (route) =>
+    allowedOrigins.has(new URL(route.request().url()).origin) ? route.continue() : route.abort()
+  );
+  const page = await context.newPage();
+  // Playwright routing sees only the first URL in a redirect chain.
+  const cdp = await context.newCDPSession(page);
+  cdp.on("Fetch.requestPaused", ({ requestId, request }) => {
+    if (locale && new URL(request.url).origin === DOCS_ORIGIN) {
+      void cdp.send("Fetch.continueRequest", { requestId });
+      return;
+    }
+    void cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+  });
+  await cdp.send("Fetch.enable", {
+    patterns: locale ? [{ urlPattern: "*" }] : [{ urlPattern: "*:8920/*" }, { urlPattern: "*:9443/*" }],
+  });
+  return { context, page };
+}
+
 async function main(): Promise<void> {
   const config = parseArgs();
   const root = getProjectRoot();
@@ -898,7 +930,7 @@ async function main(): Promise<void> {
     );
   };
 
-  const docPages = config.captureDocs ? filterPages(DOC_PAGES) : [];
+  let docPages = config.captureDocs ? filterPages(DOC_PAGES) : [];
   const mktPages = config.captureMarketing ? filterPages(MARKETING_PAGES) : [];
   const selected = [...docPages, ...mktPages];
   for (const prefix of config.only) {
@@ -937,28 +969,31 @@ async function main(): Promise<void> {
   const needsShapes = selected.some((p) => fixtureIds.has(p.id));
   const needsNative = selected.some((p) => p.route.includes("{{nativeId:"));
   const browser: Browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    viewport: config.viewport,
-    deviceScaleFactor: 2, // Retina-quality screenshots
-    colorScheme: "light",
-    serviceWorkers: "block",
-  });
   try {
-    // The only off-stack assets used by the manual are the two Google Fonts hosts.
-    const allowedOrigins = new Set([DOCS_ORIGIN, "https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
-    await context.route("**/*", (route) =>
-      allowedOrigins.has(new URL(route.request().url()).origin) ? route.continue() : route.abort()
-    );
-    const page = await context.newPage();
-    // Playwright routing sees only the first URL in a redirect chain.
-    const cdp = await context.newCDPSession(page);
-    cdp.on("Fetch.requestPaused", ({ requestId }) => {
-      void cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
-    });
-    await cdp.send("Fetch.enable", {
-      patterns: [{ urlPattern: "*:8920/*" }, { urlPattern: "*:9443/*" }],
-    });
-
+    let captured = 0;
+    let skipped = 0;
+    const consent = docPages.find((p) => p.id === "95d_mcp_consent");
+    if (consent) {
+      // Capture before signing in. Each context gets its own cookies and Accept-Language.
+      for (const locale of config.locales) {
+        const { page, context } = await docsPage(browser, config, locale);
+        try {
+          const output = path.join(root, "docs", "assets", "img", locale);
+          if (!await capturePage(page, consent, output, {}, {}, {}, config, locale)) {
+            throw new Error("Missing MCP consent capture for " + locale);
+          }
+          captured++;
+        } finally {
+          await context.close();
+        }
+      }
+      docPages = docPages.filter((p) => p !== consent);
+      if (!docPages.length && !mktPages.length) {
+        console.log(`Captured: ${captured}, Skipped: 0`);
+        return;
+      }
+    }
+    const { page } = await docsPage(browser, config);
     // Login
     const { token, userId } = await login(page, config);
 
@@ -995,9 +1030,6 @@ async function main(): Promise<void> {
       const surveys = await resolveCostsLicensesSurvey(page, config, token, cardIds.sampleApp, userId, selected);
       for (const [key, id] of Object.entries(surveys)) namedIds[`surveyId:${key}`] = id;
     }
-
-    let captured = 0;
-    let skipped = 0;
 
     // ── Documentation screenshots ──────────────────────────────────────
     for (const locale of config.locales) {

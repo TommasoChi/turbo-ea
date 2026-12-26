@@ -8,7 +8,7 @@ instance must not reach another one through a workspace transfer.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,14 +18,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session
 from app.models.user import User
 from app.services import general_settings
+from app.services.automations import model, webhook_url
 
-NAMES = ("fallback_user_id", "max_cards_per_scan", "notify_window_minutes")
+NAMES = (
+    "fallback_user_id",
+    "max_cards_per_scan",
+    "notify_window_minutes",
+    "webhook_allow_hosts",
+)
 
 DEFAULT_MAX_CARDS_PER_SCAN = 2000
 MIN_MAX_CARDS_PER_SCAN = 100
 MAX_MAX_CARDS_PER_SCAN = 20000
 DEFAULT_NOTIFY_WINDOW_MINUTES = 15
 MAX_NOTIFY_WINDOW_MINUTES = 1440
+MAX_WEBHOOK_HOSTS = 50
 
 
 @dataclass(frozen=True)
@@ -34,6 +41,23 @@ class AutomationSettings:
     max_cards_per_scan: int
     # 0 = send at once
     notify_window_minutes: int = DEFAULT_NOTIFY_WINDOW_MINUTES
+    # empty = webhooks are off
+    webhook_allow_hosts: tuple[str, ...] = ()
+
+
+def clean_hosts(raw: Sequence[str]) -> tuple[list[str], list[model.Problem]]:
+    """The hosts normalised and without duplicates, and what is wrong with the list."""
+    hosts: dict[str, None] = {}
+    problems = []
+    for i, text in enumerate(raw):
+        host = webhook_url.normalise_host(text)
+        if host is None:
+            problems.append(model.webhook_host_problem(i))
+        else:
+            hosts[host] = None
+    if len(hosts) > MAX_WEBHOOK_HOSTS:
+        problems.append(model.webhook_too_many_hosts_problem(MAX_WEBHOOK_HOSTS))
+    return list(hosts), problems
 
 
 def _key(name: str) -> str:
@@ -70,6 +94,7 @@ def _build(stored: Mapping[str, Any]) -> AutomationSettings:
         notify_window_minutes=_number(
             stored, "notify_window_minutes", DEFAULT_NOTIFY_WINDOW_MINUTES
         ),
+        webhook_allow_hosts=tuple(stored.get(_key("webhook_allow_hosts")) or ()),
     )
 
 
@@ -89,6 +114,11 @@ async def _store(db: AsyncSession, values: Mapping[str, Any]) -> AutomationSetti
     for name in _BOUNDS:
         if name in values:
             stored[_key(name)] = _clamped(name, values[name])
+    if "webhook_allow_hosts" in values:
+        hosts, problems = clean_hosts(values["webhook_allow_hosts"])
+        if problems:
+            raise ValueError(problems[0].code)
+        stored[_key("webhook_allow_hosts")] = hosts
     if "fallback_user_id" in values:
         raw = values["fallback_user_id"]
         if not raw:
@@ -110,7 +140,7 @@ async def _store(db: AsyncSession, values: Mapping[str, Any]) -> AutomationSetti
 
 async def save(values: Mapping[str, Any], db: AsyncSession | None = None) -> AutomationSettings:
     """Store the named settings and return the result. Raises ``ValueError``
-    for an unknown name, a value that is not a number, or a fallback user who
+    for an unknown name, a value that is not a number, a bad host list or a fallback user who
     is not an active user. Given a session, the write is part of its transaction and is not
     committed here; without one it commits in a session of its own."""
     if db is not None:

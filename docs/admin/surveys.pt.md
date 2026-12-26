@@ -109,6 +109,8 @@ Uma vez que sua pesquisa está no status **Ativa**:
 
 Um inquérito também pode ser criado e enviado por uma extensão instalada — por exemplo, uma regra agendada que pede aos responsáveis de cada cartão que cumpre uma condição que o completem. Esse inquérito não mostra autor, os seus campos são os que o tipo de cartão define e comporta-se como qualquer outro: é aqui que o fecha e aplica as suas respostas. Reverter a execução da extensão em **Admin → Configurações → Registro de auditoria** fecha o inquérito e retira os pedidos a que ninguém tinha ainda respondido.
 
+Uma [regra de automatização](automations.md#enviar-uma-pesquisa) também pode enviar uma pesquisa segundo uma programação. Essa pesquisa não tem autor e comporta-se como as outras: fecha-a e aplica as respostas aqui. Uma regra também pode [lembrar as pessoas que não responderam](automations.md#regras-sobre-pesquisas).
+
 ## Visualizando Resultados
 
 Navegue até **Admin > Pesquisas > [Nome da Pesquisa] > Resultados** para ver:

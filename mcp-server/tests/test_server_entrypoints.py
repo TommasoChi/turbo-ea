@@ -223,14 +223,17 @@ class TestCreateApp:
         ):
             assert path in paths
             assert client.post(path).status_code == 405, path
-        for path in ("/oauth/token", "/oauth/register", "/oauth/authorize/consent"):
+        assert "/oauth/authorize/consent" not in paths
+        for path in ("/oauth/authorize/decision", "/oauth/token", "/oauth/register"):
             assert path in paths
             assert client.get(path).status_code == 405, path
 
-    def test_the_consent_answer_is_mounted_and_reaches_its_handler(self, client):
-        response = client.post("/oauth/authorize/consent", data={"state": "nope"})
-        assert response.status_code == 400
-        assert "This request has expired" in response.text
+    def test_the_decision_route_reaches_the_approval_pages_answer(self, client):
+        resp = client.post(
+            "/oauth/authorize/decision", data={"request": "unknown", "decision": "allow"}
+        )
+        assert resp.status_code == 400
+        assert "<h1>This sign-in cannot continue</h1>" in resp.text
 
     def test_the_oidc_alias_serves_the_authorization_server_metadata(self, client):
         alias = client.get("/.well-known/openid-configuration")

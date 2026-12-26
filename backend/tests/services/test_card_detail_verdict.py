@@ -197,6 +197,22 @@ class TestReadableIds:
     async def test_nothing_asked_is_nothing_readable(self, db, env):
         assert await card_detail_readable_ids(db, env["viewer"], []) == []
 
+    async def test_a_subtype_scoped_deny_applies_to_that_subtype_only(self, db, env):
+        await create_card_type(
+            db,
+            key="Scoped",
+            label="Scoped",
+            role_permissions={
+                "viewer": {"inventory.view": {"value": False, "subtypes": ["secret"]}}
+            },
+        )
+        PermissionService.invalidate_type_permission_cache()
+        secret = await create_card(db, card_type="Scoped", name="S", subtype="secret")
+        plain = await create_card(db, card_type="Scoped", name="P", subtype="plain")
+        assert await card_detail_readable_ids(db, env["viewer"], [secret.id, plain.id]) == [
+            plain.id
+        ]
+
 
 async def _deny_view(db, type_key: str, role_key: str) -> None:
     from sqlalchemy import select

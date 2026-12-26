@@ -109,6 +109,8 @@ Une fois votre enquête en statut **Active** :
 
 Une enquête peut aussi être créée et envoyée par une extension installée — par exemple une règle planifiée qui demande aux responsables de chaque fiche remplissant une condition de la compléter. Une telle enquête n'affiche aucun auteur, ses champs sont ceux que définit le type de fiche, et elle se comporte comme toute autre : c'est ici que vous la clôturez et appliquez ses réponses. Annuler l'exécution de l'extension dans **Admin → Paramètres → Journal d'audit** clôt l'enquête et retire les demandes auxquelles personne n'avait encore répondu.
 
+Une [règle d’automatisation](automations.md#envoyer-une-enquete) peut aussi envoyer une enquête selon un calendrier. Une telle enquête n’a pas d’auteur et se comporte comme les autres : vous la clôturez et appliquez ses réponses ici. Une règle peut aussi [relancer les personnes qui n’ont pas répondu](automations.md#regles-sur-les-enquetes).
+
 ## Consultation des résultats
 
 Naviguez vers **Admin > Enquêtes > [Nom de l'enquête] > Résultats** pour voir :

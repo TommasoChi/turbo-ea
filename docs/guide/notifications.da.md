@@ -29,6 +29,7 @@ Klik på en hvilken som helst notifikation for at navigere direkte til det relev
 | **Omtaler i diskussioner** | Nogen omtaler dig med **@** i en kommentar på en beslutning eller SoAW, du kan åbne |
 | **Undersøgelsesanmodning** | En undersøgelse sendes, der kræver dit svar |
 | **Meddelelse om automatisering** | En [automatiseringsregel](../admin/automations.md#underret-personer) er oprettet for at fortælle dig om et kort |
+| **Påmindelse om undersøgelse** | En [automatiseringsregel](../admin/automations.md#mind-personerne) minder dig om undersøgelsesanmodninger, du ikke har besvaret; e-mail er slået til som standard |
 
 **Godkendelsesstatus ændret** dækker også det automatiske tilfælde. Et godkendt
 kort falder til **Brudt**, så snart nogen redigerer det, eller når arkivering af

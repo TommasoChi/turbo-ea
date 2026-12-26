@@ -12,6 +12,7 @@ from app.models.automation_rule import AutomationRule
 from app.models.automation_run import AutomationRun
 from app.models.card import Card
 from app.models.relation_type import RelationType
+from app.models.survey import Survey
 from app.schemas.automations import RunOut
 from app.services import seed
 from app.services.automations import (
@@ -32,6 +33,7 @@ from app.services.seed_demo_automations import (
     TEMPLATE_KEYS,
     TEMPLATES_SEEDER_KEY,
     _metamodel,
+    seed_demo_automation_surveys,
     seed_demo_automation_templates,
     seed_demo_automations,
 )
@@ -399,3 +401,38 @@ async def test_without_a_notifying_rule_there_is_no_delivery_row(db, monkeypatch
     monkeypatch.setattr(module, "TEMPLATE_KEYS", ("low-data-quality",))
     assert (await seed_demo_automation_templates(db))["rules"] == 1
     assert (await db.execute(select(func.count()).select_from(AutomationRun))).scalar_one() == 0
+
+
+SURVEY_RULE_NAME = "Mission-critical application below the data-quality target"
+
+
+async def test_the_survey_rule_is_seeded_once_and_paused(db):
+    await _demo_apps(db)
+    result = await seed_demo_automation_surveys(db)
+    assert result == {"skipped": False, "rules": 1, "invalid": []}
+    (rule,) = await _rules(db)
+    assert (rule.name, rule.enabled) == (SURVEY_RULE_NAME, False)
+    (action,) = rule.definition["actions"]
+    assert (action["kind"], action["roles"]) == ("send_survey", ["technicalApplicationOwner"])
+    assert rule.definition["options"]["once_per_subject"] is True
+    assert await demo_seed_completed(db, "automations_surveys")
+    await db.delete(rule)
+    await db.flush()
+    assert (await seed_demo_automation_surveys(db))["skipped"] is True
+    assert await _rules(db) == []
+
+
+async def test_a_stack_seeded_by_pr2_gets_the_survey_rule(db):
+    await _demo_apps(db)
+    await seed_demo_automations(db)
+    await seed_demo_automation_templates(db)
+    await seed_demo_automation_surveys(db)
+    names = [r.name for r in await _rules(db)]
+    assert len(names) == len(set(names)) == 10 and SURVEY_RULE_NAME in names
+
+
+async def test_seeding_sends_no_survey(db):
+    await _demo_apps(db)
+    await seed_demo_automation_surveys(db)
+    for model_ in (Survey, AutomationRun):
+        assert await db.scalar(select(func.count()).select_from(model_)) == 0

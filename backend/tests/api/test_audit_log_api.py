@@ -446,3 +446,12 @@ def test_the_log_is_read_only():
     methods = {method for _, method in _route_functions()}
     assert methods == {"get"}
     assert not methods & {"post", "patch", "put", "delete"}
+
+
+def test_count_query_applies_every_filter():
+    sql = str(audit_routes.count_query([AuditLogEntry.action == "a", AuditLogEntry.outcome == "b"]))
+    assert "audit_log.action = " in sql and ".outcome = " in sql
+
+
+def test_entry_row_leaves_an_absent_column_empty():
+    assert audit_routes.entry_row(SimpleNamespace()) == [""] * len(audit_routes.CSV_COLUMNS)

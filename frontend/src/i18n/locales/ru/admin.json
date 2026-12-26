@@ -4000,5 +4000,10 @@
   "metamodel.archimate.ReadWrite": "{{from}} читает из {{to}} и записывает в него.",
   "metamodel.archimate.Access": "{{from}} обращается к {{to}}. Операция не указана.",
   "securityLog.fields.notify_window_minutes": "Минуты, в течение которых объединяются уведомления",
-  "securityLog.fields.template": "Шаблон"
+  "securityLog.fields.template": "Шаблон",
+  "securityLog.actionLabels.admin_automation_webhook_secret_added": "Секрет подписи webhook добавлен",
+  "securityLog.actionLabels.admin_automation_webhook_secret_replaced": "Секрет подписи webhook заменён",
+  "securityLog.actionLabels.admin_automation_webhook_secret_deleted": "Секрет подписи webhook удалён",
+  "securityLog.fields.webhook_allow_hosts": "Разрешённые хосты webhook",
+  "securityLog.targetTypes.automation_webhook_secret": "Секрет подписи webhook"
 }

@@ -31,6 +31,7 @@ Il bundle ZIP contiene una cartella di lavoro Excel con un foglio per dominio e 
 - **Inventario** — ogni carta (con la sua gerarchia, ciclo di vita e attributi), tag delle carte e relazioni.
 - **Contesto delle carte** — stakeholder, collegamenti a documenti, commenti, todo e allegati di file.
 - **Dati dei moduli** — BPM (diagrammi di processo, elementi, versioni di flusso e valutazioni), PML (report di stato, budget pianificati, voci di costo, fatture, rischi, attività, WBS e dipendenze), registro dei rischi GRC (rischi, attività e occorrenze di mitigazione e collegamenti alle card), rilevazioni di conformità GRC (con le relative analisi), decisioni architetturali (con collegamenti ai diagrammi a mano libera), Statement of Architecture Work (con le immagini nel testo), diagrammi a mano libera, portali web e sondaggi.
+- **Regole di automazione** — le [regole](automations.md) di **Admin > Automazioni**, con le card, le persone, i ruoli e i tag che nominano puntati alle loro copie sulla destinazione. Ogni regola arriva **in pausa**, qualunque fosse il suo stato sull'origine. Una regola già presente sulla destinazione resta com'è. Una regola che nomina qualcosa che la destinazione non ha, o che chiama un host che la destinazione non consente, compare nell'elenco delle cose da correggere e non può essere attivata finché non la si corregge. L'indirizzo completo di un webhook viaggia nel file: trattate il bundle di conseguenza.
 - **Report e viste dell’inventario pubblici o condivisi** — il bundle include contenuto e riferimento al proprietario. Le nuove copie sono private. Le copie esistenti conservano le impostazioni di accesso della destinazione.
 - **Asset** — gli allegati binari, le immagini nel testo di decisioni e SoAW, l'XML dei diagrammi e BPMN e il logo/favicon viaggiano come file separati all'interno della cartella `assets/` del bundle.
 
@@ -47,6 +48,7 @@ Ogni istanza conserva questi dati. Anche i bundle precedenti vengono importati s
 - **Preferenze personali** — card e diagrammi preferiti, report privati e viste private dell’inventario.
 - **Accesso a report e viste** — visibilità, destinatari, permessi di modifica, scelte della vista predefinita e pubblicazione OData restano su ogni istanza. Le nuove viste hanno OData disattivato.
 - **Accesso e connessioni** — SSO, ruoli della directory, registrazione autonoma, MCP, connessione IA, impostazioni email e URL pubblico, connessioni e mappature ServiceNow.
+- **Stato delle automazioni** — le impostazioni di Automazioni, gli host webhook consentiti, i segreti di firma, il registro Attività e le card che ogni regola ha già trattato.
 - **Credenziali e stato operativo** — password, chiavi API, segreti delle estensioni, indicatori dei processi pianificati e notifiche di aggiornamenti ed estensioni.
 
 

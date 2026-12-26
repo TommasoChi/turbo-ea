@@ -489,3 +489,19 @@ describe("RulesPage", () => {
     expect(screen.getByRole("link", { name: "Start from a template" })).toHaveAttribute("href", "/admin/automations/templates");
   });
 });
+
+describe("RulesPage: a rule about surveys", () => {
+  beforeEach(() => {
+    mockApi.reset();
+    mockApi.on("get", "/automations/rules", [rule({ name: "Chase answers", subject_type: "__surveys__" })]);
+    mockApi.on("get", /^\/automations\/vocabulary/, vocabularyFixture);
+  });
+
+  it("calls its subject Surveys on the chip and in the type filter", async () => {
+    const { user } = renderPage();
+    const card = await screen.findByTestId("automation-rule-card");
+    expect(within(card).getByText("Surveys")).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Card type" }));
+    expect(screen.getByRole("option", { name: "Surveys" })).toBeInTheDocument();
+  });
+});

@@ -82,7 +82,7 @@ describe("RuleEditorPage with the real history", () => {
     // One paste, not seven keystrokes: each keystroke re-renders the whole editor, and the test is not about typing.
     await user.click(await screen.findByRole("textbox", { name: "Rule name" }));
     await user.paste("My rule");
-    await user.click(screen.getByRole("combobox", { name: "Card type" }));
+    await user.click(screen.getByRole("combobox", { name: "About" }));
     await user.click(screen.getByRole("option", { name: "Application" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 

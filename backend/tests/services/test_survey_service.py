@@ -9,13 +9,19 @@ route end to end)."""
 
 from __future__ import annotations
 
+import json
+import uuid
+from datetime import date
+
 import pytest
 from sqlalchemy import select
 
 from app.models.event import Event
+from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.services import survey_service
+from app.services.automations import notices, survey_reminders
 from tests.conftest import create_card, create_card_type, create_stakeholder_role_def, create_user
 
 FIELDS_SCHEMA = [
@@ -103,6 +109,12 @@ class TestResolveAndActivate:
         assert all(e.data["survey_id"] == str(survey.id) for e in events)
         assert all(e.data["ext"] == "rules" for e in events)
         assert events[0].data["card_count"] == 2 and events[0].data["user_count"] == 2
+        assert all(e.data["name"] == "Refresh" for e in events)
+        assert owner_payload["data"] == {"survey_id": str(survey.id), "card_count": 2}
+        assert owner_payload["email_items_title"] == "Cards to review"
+        assert survey.sent_at.tzinfo is not None
+        assert sorted(result.card_ids) == sorted([env["a"].id, env["b"].id])
+        assert sorted(result.user_ids) == sorted([env["owner"].id, env["other"].id])
 
 
 class TestExpandFields:
@@ -122,6 +134,27 @@ class TestExpandFields:
         }
         assert rows[1]["action"] == "maintain" and "options" not in rows[1]
 
+    async def test_the_first_field_of_a_key_wins_and_blanks_get_defaults(self, db):
+        await create_card_type(
+            db,
+            key="Defaults",
+            fields_schema=[
+                {"fields": [{"key": "k"}]},
+                {"section": "Later", "fields": [{"key": "k", "type": "number"}]},
+            ],
+        )
+        assert await survey_service.expand_fields(db, "Defaults", [{"key": "k"}]) == [
+            {"key": "k", "section": "", "label": "k", "type": "text", "action": "maintain"}
+        ]
+
+    @pytest.mark.parametrize(
+        "item", [pytest.param({}, id="no-key"), pytest.param("riskLevel", id="not-a-dict")]
+    )
+    async def test_a_field_without_a_key_is_refused(self, db, env, item):
+        with pytest.raises(ValueError) as error:
+            await survey_service.expand_fields(db, "Application", [item])
+        assert str(error.value) == "Each survey field needs a key"
+
     async def test_refuses_unknown_duplicate_and_bad_action(self, db, env):
         with pytest.raises(ValueError, match="does not exist"):
             await survey_service.expand_fields(db, "Application", [{"key": "nope"}])
@@ -129,9 +162,91 @@ class TestExpandFields:
             await survey_service.expand_fields(
                 db, "Application", [{"key": "riskLevel"}, {"key": "riskLevel"}]
             )
-        with pytest.raises(ValueError, match="action"):
+        with pytest.raises(ValueError) as error:
             await survey_service.expand_fields(
                 db, "Application", [{"key": "riskLevel", "action": "delete"}]
             )
+        assert str(error.value) == (
+            "Field 'riskLevel': action must be one of " + ", ".join(survey_service.FIELD_ACTIONS)
+        )
         with pytest.raises(ValueError, match="Unknown card type"):
             await survey_service.expand_fields(db, "Ghost", [{"key": "riskLevel"}])
+
+
+async def test_deleting_a_survey_removes_its_reminders(db, env):
+    survey = env["survey"]
+    sid, other = str(survey.id), str(uuid.uuid4())
+    user = await create_user(db, email="reminded@test.local")
+    rule = {"id": "r-1", "name": "Chase"}
+
+    def reminder(*survey_ids):
+        items = [
+            {"survey_id": s, "survey_name": "S", "card_id": f"c-{i}"}
+            for i, s in enumerate(survey_ids)
+        ]
+        return survey_reminders.compose(rule, {}, items, date(2026, 12, 22))["data"]
+
+    def notice(*survey_ids):
+        owed = [notices.SurveyNotice("u", s, "S", "t", "m") for s in survey_ids]
+        return notices.compose_surveys(rule, owed).data
+
+    gone = [
+        ("automation_survey_reminder", reminder(sid)),
+        ("automation_survey_reminder", reminder(sid, sid)),
+        ("automation_notice", notice(sid)),
+    ]
+    stays = [
+        ("automation_survey_reminder", reminder(other)),
+        ("automation_survey_reminder", reminder(sid, other)),
+        ("automation_notice", notice(sid, other)),
+        # another kind of notification about the same survey is not the survey's to delete
+        ("comment_added", {"survey_id": sid}),
+    ]
+    for kind, data in gone + stays:
+        db.add(Notification(user_id=user.id, type=kind, title="t", message="m", data=data))
+    await db.flush()
+    await survey_service.delete_survey(db, survey)
+    left = (await db.execute(select(Notification.data))).scalars().all()
+    by_json = lambda rows: sorted(json.dumps(r, sort_keys=True) for r in rows)  # noqa: E731
+    assert by_json(left) == by_json(data for _, data in stays)
+
+
+@pytest.mark.parametrize(
+    ("message", "count", "expected"),
+    [
+        pytest.param("", 1, "You have been asked to review 1 card.", id="one"),
+        pytest.param(None, 2, "You have been asked to review 2 cards.", id="many"),
+        pytest.param("Hi", 2, "Hi\n\nYou have been asked to review 2 cards.", id="message"),
+    ],
+)
+def test_notification_message(message, count, expected):
+    assert survey_service.notification_message(Survey(message=message), count) == expected
+
+
+async def test_delete_impact_adds_up_every_status_group(db, env):
+    survey = env["survey"]
+    groups = [
+        ("completed", True),
+        ("completed", False),
+        ("completed", False),
+        ("pending", False),
+        ("pending", True),
+    ]
+    for i, (status, applied) in enumerate(groups):
+        user = await create_user(db, email=f"impact{i}@test.local")
+        db.add(
+            SurveyResponse(
+                survey_id=survey.id,
+                card_id=env["a"].id,
+                user_id=user.id,
+                status=status,
+                applied=applied,
+            )
+        )
+    await db.flush()
+    assert await survey_service.delete_impact(db, survey.id) == {
+        "requests": 5,
+        "pending": 2,
+        "answered": 3,
+        "applied": 2,
+    }

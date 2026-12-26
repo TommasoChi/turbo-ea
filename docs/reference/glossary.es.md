@@ -61,7 +61,7 @@
 | **Capa (Layer)** | Una agrupación de nivel superior de elementos ArchiMate: Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration. La paleta de ArchiMate se organiza por capas, y cada capa tiene su propio color en el editor |
 | **Ciclo de Vida** | Las cinco fases por las que pasa un componente: Plan, Fase de Entrada, Activo, Fase de Salida, Fin de Vida |
 | **LLM** | Modelo de Lenguaje Grande — un modelo de IA que genera texto (ej., Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — un estándar abierto que permite a herramientas de IA (Claude, Copilot, Cursor) conectarse a fuentes de datos externas. El servidor MCP integrado de Turbo EA proporciona acceso de solo lectura a los datos de EA con RBAC por usuario |
+| **MCP** | Model Context Protocol — un estándar abierto que permite a herramientas de IA (Claude, Copilot, Cursor) conectarse a fuentes de datos externas. En Turbo EA, las herramientas pueden leer los datos que el usuario tiene permiso para ver. Solo pueden realizar cambios si el servidor permite la escritura y el usuario tiene el permiso necesario |
 | **Metamodelo** | El modelo basado en datos que define la estructura de la plataforma: tipos de fichas, campos, relaciones y roles |
 | **Hito** | Un evento significativo o punto de finalización en el cronograma de un proyecto, mostrado como un indicador de diamante en el diagrama de Gantt |
 | **Notificación** | Una alerta en la aplicación o por correo electrónico activada por eventos del sistema (tarea asignada, ficha actualizada, comentario agregado, etc.) |
@@ -97,6 +97,7 @@
 | **Puerta de valor** | Una ficha de Objetivo del subtipo *Hito de valor*: un punto de control que un flujo de valor debe superar. Las puertas de valor se dibujan como píldoras en la banda superior del mapa del flujo de valor |
 | **Flujo de valor** | Una ficha de Contexto de negocio del subtipo *Cadena de valor*: una secuencia de etapas de extremo a extremo que aporta valor a un cliente. Las etapas son sus flujos de valor hijos, ordenados por la relación *sucede a*. El mapa del flujo de valor dibuja un flujo con las puertas, procesos y capacidades que hay detrás |
 | **Punto de vista (Viewpoint)** | En ArchiMate, una selección predefinida de tipos de elemento y de relación adecuada para una audiencia o una inquietud (por ejemplo Application Cooperation). El editor no ofrece filtrado por punto de vista en esta versión |
+| **Webhook** | Una llamada que una [regla de automatización](../admin/automations.md#llamar-a-otro-sistema) hace a otro sistema: un `POST` HTTPS con la ficha en JSON, a un host que un administrador ha permitido, firmado si se desea |
 | **Portal Web** | Una vista pública de solo lectura de fichas seleccionadas accesible sin autenticación a través de una URL única |
 | **Estructura de Desglose del Trabajo (WBS)** | Una descomposición jerárquica del alcance del proyecto en paquetes de trabajo |
 | **Paquete de trabajo** | Una agrupación lógica de tareas dentro de un cronograma Gantt que tiene sus propias fechas de inicio/fin y porcentaje de finalización |

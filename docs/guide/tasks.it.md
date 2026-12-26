@@ -76,6 +76,8 @@ Ogni sondaggio in attesa mostra:
 - Il nome del sondaggio e la card target
 - Un pulsante **Rispondi** che naviga al modulo di risposta
 
+Se non si è risposto dopo un po' di tempo, una [regola di automazione](../admin/automations.md#sollecita-le-persone) può inviare un sollecito.
+
 Il modulo di risposta al sondaggio presenta domande configurate dall'amministratore. Le vostre risposte possono aggiornare automaticamente gli attributi della card, a seconda di come il sondaggio è stato configurato.
 
 Il nome della scheda in cima al modulo di risposta apre la scheda in un pannello laterale, così puoi verificare i suoi dati attuali prima di rispondere senza lasciare il modulo né perdere quanto hai già scritto. Il pulsante **Apri a pagina intera** del pannello porta alla scheda stessa. Il collegamento compare quando sei autorizzato a visualizzare la scheda.

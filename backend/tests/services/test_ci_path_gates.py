@@ -44,6 +44,7 @@ TOOLING_INPUTS = [
     ("scripts/quality/python-check.cjs", "quality_hooks"),
     ("scripts/quality/frontend-check.test.cjs", "quality_hooks"),
     ("backend/pyproject.toml", "quality_hooks"),
+    ("mcp-server/pyproject.toml", "quality_hooks"),
     ("frontend/biome.json", "quality_hooks"),
     ("frontend/package.json", "quality_hooks"),
     ("frontend/package-lock.json", "quality_hooks"),

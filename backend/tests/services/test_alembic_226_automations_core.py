@@ -29,6 +29,8 @@ MODELS = {
     "automations_runs": AutomationRun.__table__,
     "automations_holds": AutomationHold.__table__,
 }
+# Added by a later migration, whose own test compares them with the model.
+ADDED_LATER = {("automations_holds", "survey_pending")}
 
 
 def test_revision_chain():
@@ -69,7 +71,7 @@ def test_upgrade_creates_the_three_tables(upgraded):
 def test_the_columns_are_the_models(upgraded, table):
     created = upgraded[0][table]
     model = MODELS[table]
-    assert set(created) == set(model.columns.keys())
+    assert set(created) == {n for n in model.columns.keys() if (table, n) not in ADDED_LATER}
     for name, column in created.items():
         model_column = model.columns[name]
         assert type(column.type) is type(model_column.type), name
@@ -144,12 +146,16 @@ def test_server_defaults(upgraded):
         ("automations_runs", "started_at"),
         ("automations_holds", "fired_at"),
     }
-    assert defaulted == {
-        (table, col.name)
-        for table, model in MODELS.items()
-        for col in model.columns
-        if col.server_default is not None
-    }
+    assert (
+        defaulted
+        == {
+            (table, col.name)
+            for table, model in MODELS.items()
+            for col in model.columns
+            if col.server_default is not None
+        }
+        - ADDED_LATER
+    )
     for table, name in defaulted:
         assert str(tables[table][name].server_default.arg) == str(
             MODELS[table].columns[name].server_default.arg

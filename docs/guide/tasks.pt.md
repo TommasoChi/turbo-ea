@@ -76,6 +76,8 @@ Cada pesquisa pendente mostra:
 - O nome da pesquisa e o card alvo
 - Um botão **Responder** que navega até o formulário de resposta
 
+Se não tiver respondido após algum tempo, uma [regra de automatização](../admin/automations.md#lembrar-as-pessoas) pode enviar-lhe um lembrete.
+
 O formulário de resposta da pesquisa apresenta perguntas configuradas pelo administrador. Suas respostas podem atualizar automaticamente atributos do card, dependendo de como a pesquisa foi configurada.
 
 O nome do cartão no topo do formulário de resposta abre o cartão num painel lateral, para que possa verificar os seus dados atuais antes de responder sem sair do formulário nem perder o que já escreveu. O botão **Abrir página completa** do painel leva ao próprio cartão. A ligação aparece quando tem permissão para ver o cartão.

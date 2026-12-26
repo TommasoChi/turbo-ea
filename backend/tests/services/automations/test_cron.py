@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import pytest
+
 from app.services.automations import cron
 
 
@@ -35,3 +37,24 @@ def test_validate():
     assert cron.validate("60 3 * * *") is not None
     assert cron.validate("a b c d e") is not None
     assert cron.validate("*/0 * * * *") is not None
+
+
+@pytest.mark.parametrize(
+    "expr",
+    ["*/² * * * *", "² * * * *", "0 ٣ * * *", "*/٣ * * * *"],
+    ids=["superscript_step", "superscript_value", "arabic_value", "arabic_step"],
+)
+def test_validate_refuses_non_ascii_digits(expr):
+    assert cron.validate(expr) is not None
+
+
+@pytest.mark.parametrize(
+    ("expr", "problem"),
+    [
+        ("² * * * *", "non-ASCII cron field '²'"),
+        ("*/x * * * *", "invalid step in '*/x'"),
+    ],
+    ids=["non_ascii", "step_not_a_number"],
+)
+def test_validate_says_what_is_wrong(expr, problem):
+    assert cron.validate(expr) == problem

@@ -25,11 +25,39 @@ Turbo EA Backend (:8000)
 PostgreSQL
 ```
 
-1. A user adds the MCP server URL to their AI tool.
-2. On first connection, the AI tool opens a browser window for SSO authentication.
-3. After login, the backend opens a durable **connection** for that person and AI tool, and the MCP server hands the AI tool an access token and a refresh token.
-4. The AI tool uses the access token for all subsequent requests and renews it automatically with the refresh token. The connection survives MCP container restarts and upgrades; see [How long a connection lasts](#connection-lifetime).
-5. Every query goes through the normal Turbo EA permission system — users only see data they have access to.
+### Connecting an AI tool through SSO
+
+When you connect your AI tool, Turbo EA opens an approval page in your browser’s language if supported, or in English otherwise. Check **where access will be sent**. A tool can choose its own name. Select **Allow** only if you started the connection and recognize the destination. Select **Cancel** to stop before signing in.
+
+```text
+Start a connection in the AI tool
+               │
+               ▼
+Check the tool and destination in Turbo EA
+               │
+       Approve access? ─── No ──► No connection
+               │ Yes
+               ▼
+Sign in with your SSO provider
+               │
+               ▼
+Same browser and valid approval?
+               ├────────── No ──► Stop and restart from the tool
+               │ Yes
+               ▼
+The tool exchanges its code for tokens
+               │
+               ▼
+Turbo EA checks your permissions on every request
+```
+
+![MCP approval page showing the destination and read-only access](../assets/img/en/95d_mcp_consent.png)
+
+Finish sign-in in the same browser profile within 10 minutes. If you cancel, the tool gets no access. If the request expires, start again from the tool.
+
+**What you authorize.** With `MCP_WRITES_ENABLED=false`, the tool can only read data you are allowed to see. With writes enabled, it can also make changes you are allowed to make. Each request follows the current server settings and your current permissions, even if they change after sign-in.
+
+With a shared `SECRET_KEY`, the backend opens a connection for your account and the tool. The tool can renew its access automatically, even after the MCP server restarts. See [How long a connection lasts](#connection-lifetime).
 
 ---
 
@@ -79,6 +107,15 @@ Two settings on the **backend** service (not the MCP container) decide how long 
 | `MCP_SESSION_IDLE_DAYS` | `30` | A connection renews itself while it is used at least once in this many days. Left unused for longer, it ends and the person signs in again from the AI tool |
 | `MCP_SESSION_MAX_DAYS` | `180` | A connection ends this many days after the sign-in that created it, however often it is used, so the person signs in through SSO again. This is what eventually catches an account removed at the identity provider but still active in Turbo EA. `0` turns this end off (the idle end still applies) |
 
+The MCP server allows changes by default, subject to each user's permissions. For read-only access, set `MCP_WRITES_ENABLED` to `"false"` in the environment of the running MCP service. The repository's default Compose file does not pass this variable from `.env` to the container. Add the following to your Compose override and recreate the `mcp-server` service with that override active.
+
+```yaml
+services:
+  mcp-server:
+    environment:
+      MCP_WRITES_ENABLED: "false"
+```
+
 ### Step 3: Add the OAuth redirect URI to your SSO app
 
 In your SSO provider's app registration (the same one you set up for Turbo EA login), add this redirect URI:
@@ -111,14 +148,15 @@ Below the switch, the **Active connections** table lists every AI tool that is s
 
 ## Connecting AI Tools
 
-Once MCP is enabled, share the **MCP Server URL** with your team. Each user adds it to their AI tool:
+Once MCP is enabled, share the **MCP Server URL** with your team. Each user adds it to their AI tool. Whatever the tool, the browser first shows the Turbo EA approval page: check that the address is the tool you are connecting (tools installed on your own computer show `localhost` or `127.0.0.1`), then click **Allow** to go on to SSO.
 
 ### Claude Desktop
 
 1. Open **Settings > Connectors > Add custom connector**.
 2. Enter the MCP server URL: `https://your-domain.example.com/mcp`
-3. Click **Connect** — a browser window opens for SSO login.
-4. After authentication, Claude can query your EA data.
+3. Click **Connect** — a browser window opens with the Turbo EA approval page.
+4. Check the address, click **Allow** and sign in through SSO.
+5. After authentication, Claude can query your EA data.
 
 ### VS Code (GitHub Copilot / Cursor)
 
@@ -144,7 +182,7 @@ Copilot Studio connects to MCP servers from Microsoft's cloud, not from the user
 1. In your agent, open **Tools > Add a tool > New tool > Model Context Protocol**.
 2. Enter the server URL `https://your-domain.example.com/mcp`.
 3. Under **Authentication**, choose **OAuth 2.0**, then **Dynamic discovery**.
-4. Create the connection and sign in with your SSO account when prompted.
+4. Create the connection. When prompted, click **Allow** on the Turbo EA approval page and sign in with your SSO account.
 
 Copilot Studio registers itself once and keeps the client id it receives. That id carries its own redirect URIs, signed with the instance's `SECRET_KEY`, and since 2.219.0 the signed-in connection itself is stored by the backend, so the connection keeps working when the MCP container restarts or is upgraded and renews itself while the agent is used. Changing `SECRET_KEY` invalidates every registered client and every connection: recreate the connection in Copilot Studio afterwards.
 
@@ -668,6 +706,7 @@ Data access through MCP — read or write — follows the same RBAC model as the
 
 - **SSO-delegated authentication**: Users authenticate via their corporate SSO provider. The MCP server never sees or stores passwords.
 - **OAuth 2.1 with PKCE**: The authentication flow uses Proof Key for Code Exchange (S256) to prevent authorization code interception.
+- **Approval for every sign-in**: No AI tool is connected until the person clicks **Allow** on a Turbo EA page that shows the tool's name and the address that will receive access. Any tool may register itself with the MCP server, under any name, so the name proves nothing: check the address, and allow only a connection you started yourself. The approval counts only in the browser that gave it, so a sign-in started by somebody else cannot be finished with your account, and the page cannot be embedded in another site.
 - **Per-user RBAC**: Every MCP query — read or write — runs with the authenticated user's permissions. No shared service accounts.
 - **Dry-run by default on writes**: Except for `submit_translations`, write tools start with a preview. Confirm a previewed write with `dry_run=false`. The audit log records changes under the user’s identity.
 - **Every record says it came through MCP**: every card, diagram, risk, decision, SoAW, comment and BPM flow version an agent creates carries `created_via: mcp` next to the person who ran the agent, and an agent's later edit sets `updated_via: mcp`. The web interface shows it as an **MCP** chip on the record, and the Inventory's **Origin** filter lists everything an agent created.
@@ -696,6 +735,7 @@ A connection keeps working, without signing in again, while it is used at least 
 | MCP toggle is disabled in settings | SSO must be configured first. Go to Settings > Authentication tab and set up an SSO provider. |
 | "host not found" in Nginx logs | The MCP service is not running. Start it with `docker compose --profile mcp up -d`. The Nginx config handles this gracefully (502 response, no crash). |
 | OAuth callback fails | Verify you added `https://your-domain.example.com/mcp/oauth/callback` as a redirect URI in your SSO app registration. |
+| The browser shows *This sign-in cannot continue* (started in another browser, not approved, or expired) | The browser blocks cookies for the Turbo EA address, the sign-in was finished in a different browser or profile from the one that showed the approval page, or it took more than 10 minutes. Start the connection again from the AI tool and finish it in the same browser. If you did not start it yourself, close the page. |
 | AI tool cannot connect | Check that `MCP_PUBLIC_URL` matches the URL accessible from the user's machine. Ensure HTTPS is working. |
 | Links an AI tool returns open `http://localhost:8920` | The MCP container does not know the address users reach the app at. Set `TURBO_EA_PUBLIC_URL` (or `MCP_PUBLIC_URL`, whose host it falls back to) to the public URL and restart the MCP container. |
 | A tool call fails with `Unknown argument(s): …` | The AI tool passed a parameter the tool does not take; the error lists the valid ones and nothing was done. For step links on a process flow, use `link_process_flow_elements` rather than `import_bpmn`. |

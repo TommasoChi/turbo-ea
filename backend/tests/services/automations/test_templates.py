@@ -19,6 +19,9 @@ KEYS = {
     "initiative-kickoff": "delivery",
     "critical-without-technical-owner": "governance",
     "component-end-of-life": "lifecycle",
+    "quarterly-data-refresh": "data_quality",
+    "survey-reminder": "data_quality",
+    "new-provider-webhook": "governance",
 }
 
 
@@ -30,7 +33,7 @@ def _built(t: templates.Template) -> dict:
     return templates.build(t, name=t.name, description=t.description, texts={})
 
 
-def test_the_eight_templates_and_their_categories():
+def test_the_templates_and_their_categories():
     assert {t.key: t.category for t in templates.TEMPLATES} == KEYS
 
 
@@ -94,3 +97,54 @@ def test_build_refuses_an_unknown_slot(slot):
     with pytest.raises(templates.UnknownSlotError) as refused:
         templates.build(templates.TEMPLATES[0], name="N", description="", texts={slot: "x"})
     assert isinstance(refused.value, ValueError) and refused.value.slot == slot
+
+
+def test_the_quarterly_template_asks_again_every_quarter():
+    rule = _built(templates.BY_KEY["quarterly-data-refresh"])
+    # With a hold, a card that stays below 100 would only be asked in the first quarter.
+    assert rule["options"] == {"once_per_subject": False, "reconcile": False}
+    assert rule["trigger"] == {"kind": "schedule", "cron": "0 7 1 1,4,7,10 *"}
+
+
+def test_no_survey_template_asks_for_a_cost_field():
+    surveys = [a for t in templates.TEMPLATES for a in _built(t)["actions"] if "fields" in a]
+    assert [f["key"] for a in surveys for f in a["fields"]] == [
+        "businessCriticality",
+        "hostingType",
+    ]
+
+
+def test_the_reminder_template_chases_week_old_requests():
+    rule = _built(templates.BY_KEY["survey-reminder"])
+    assert rule["subject_type"] == "__surveys__"
+    assert rule["options"] == {"once_per_subject": False, "reconcile": False}
+    (action,) = rule["actions"]
+    assert (action["kind"], action["after_days"], action["max_reminders"]) == (
+        "remind_survey",
+        7,
+        3,
+    )
+
+
+def test_a_template_rule_holds_and_reconciles_unless_told_otherwise():
+    # Called directly: TEMPLATES is built once, at import.
+    default = templates._rule("Application", {"kind": "card.updated"}, [], [])
+    assert default["options"] == {"once_per_subject": True, "reconcile": True}
+    off = {"once_per_subject": False, "reconcile": False}
+    told = templates._rule("Application", {"kind": "card.updated"}, [], [], off)
+    assert told["options"] == off
+
+
+def test_the_provider_template_does_not_call_for_existing_providers():
+    t = templates.BY_KEY["new-provider-webhook"]
+    rule = _built(t)
+    assert (t.name, rule["subject_type"], rule["trigger"]) == (
+        "New provider, tell another system",
+        "Provider",
+        {"kind": "card.created"},
+    )
+    assert rule["options"] == {"once_per_subject": True, "reconcile": False}
+    assert rule["conditions"]["members"] == []
+    assert rule["actions"] == [
+        {"kind": "webhook", "url": "https://hooks.example.invalid/new-provider"}
+    ]

@@ -1,4 +1,4 @@
-.PHONY: help dev dev-backend dev-frontend lint lint-backend lint-frontend python-check frontend-check \
+.PHONY: help dev dev-backend dev-frontend lint lint-backend lint-mcp lint-frontend python-check frontend-check \
 	test test-backend test-frontend test-unit e2e e2e-drawio e2e-coverage e2e-stack \
 	mutation-diff mutation-backend mutation-mcp mutation-frontend mutation-clean build format typecheck \
 	lock-deps audit docker-up docker-down docker-build pull-prod up-prod down-prod up-dev down-dev build-dev backup
@@ -20,13 +20,16 @@ dev-frontend: ## Start frontend dev server
 
 # ── Linting ─────────────────────────────────────────────────────────────
 
-lint: lint-backend lint-frontend ## Lint everything
+lint: lint-backend lint-mcp lint-frontend ## Lint backend, MCP and frontend
 
 lint-backend: ## Lint backend (ruff check + format check)
 	cd backend && ruff check . && ruff format --check .
 
+lint-mcp: ## Lint MCP (ruff check + format check)
+	cd mcp-server && ruff check . && ruff format --check .
+
 python-check: private export TURBO_PYTHON_FILE := $(value FILE)
-python-check: ## Check one backend Python file with the expanded Ruff rules (FILE=backend/...)
+python-check: ## Check one Python file with expanded Ruff rules (FILE=backend/... or FILE=mcp-server/...)
 	@node scripts/quality/python-check.cjs
 
 lint-frontend: ## Lint frontend (eslint + biome)

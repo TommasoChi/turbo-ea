@@ -20,6 +20,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.models.automation_rule import AutomationRule
 from app.models.bookmark import Bookmark
 from app.models.card import Card
 from app.models.comment import Comment
@@ -55,6 +56,7 @@ pytestmark = pytest.mark.asyncio
 
 # Every model the canary seeds, in delete order (children before cards).
 _MODULE_MODELS = (
+    AutomationRule,
     Comment,
     SurveyResponse,
     TurboLensComplianceFinding,
@@ -714,6 +716,24 @@ async def _seed_every_blob(db, user):
                             ]
                         },
                     ]
+                },
+            ),
+            AutomationRule(
+                name="Parented",
+                subject_type="Application",
+                definition={
+                    "trigger": {"kind": "card.created"},
+                    "conditions": {
+                        "mode": "all",
+                        "members": [
+                            {"field": "parent_id", "op": "is", "value": str(crm.id)},
+                            {"field": "tags", "op": "has_any", "value": [str(tag.id)]},
+                        ],
+                    },
+                    "actions": [
+                        {"kind": "set_parent", "target": {"kind": "card", "card_id": str(erp.id)}}
+                    ],
+                    "options": {},
                 },
             ),
             Todo(description="Review", card_id=crm.id, link=f"/cards/{crm.id}"),

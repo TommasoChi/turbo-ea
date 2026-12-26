@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "react-router";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,7 +27,7 @@ import { describeSourceScan, itSourceScan } from "@/test/sourceScan";
 import type { AutomationTemplate } from "@/types";
 
 import TemplatesPage from "./TemplatesPage";
-import { vocabularyFixture } from "./vocabularyFixture";
+import { surveyVocabularyFixture, vocabularyFixture } from "./vocabularyFixture";
 
 const template = (over: Partial<AutomationTemplate>): AutomationTemplate => ({
   key: "phase-out-entered",
@@ -181,6 +181,81 @@ describe("TemplatesPage", () => {
     mockApi.on("get", "/automations/templates", TEMPLATES);
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await phaseOut()).toBeInTheDocument();
+  });
+});
+
+describe("TemplatesPage: templates about surveys", () => {
+  const surveyTemplate = (key: string, subject_type: string, action: string) =>
+    template({
+      key,
+      category: "data_quality",
+      subject_type,
+      definition: {
+        trigger: { kind: "schedule", cron: "0 8 * * 1" },
+        conditions: { mode: "all", members: [] },
+        actions: [{ kind: action, roles: ["owner"] }],
+        options: { once_per_subject: false, reconcile: false },
+      },
+      texts: {},
+    });
+  const open = (...permissions: string[]) => {
+    mockApi.on("get", "/automations/templates", [
+      surveyTemplate("survey-reminder", "__surveys__", "remind_survey"),
+      surveyTemplate("quarterly-data-refresh", "Application", "send_survey"),
+    ]);
+    mockApi.on("get", /^\/automations\/vocabulary\?type=__surveys__/, surveyVocabularyFixture);
+    mockApi.on("post", "/automations/templates/survey-reminder/use", { id: "new2" });
+    return renderPage("automations.manage", ...permissions);
+  };
+  const use = async (name: string) => within(await screen.findByRole("article", { name })).getByRole("button", { name: "Use this template" });
+  const REASON = "This needs the permission to manage surveys, which you do not have.";
+
+  it("disables the templates about or sending surveys without surveys.manage and says why", async () => {
+    open();
+    expect(await use("Weekly survey reminder")).toBeDisabled();
+    expect(await use("Quarterly data refresh")).toBeDisabled();
+    expect(screen.getAllByText(REASON)).toHaveLength(2);
+  });
+
+  it("uses them with surveys.manage", async () => {
+    const { user } = open("surveys.manage");
+    expect(screen.queryByText(REASON)).toBeNull();
+    expect(await use("Quarterly data refresh")).toBeEnabled();
+    await user.click(await use("Weekly survey reminder"));
+    expect(await screen.findByText("/admin/automations/rules/new2")).toBeInTheDocument();
+  });
+});
+
+describe("TemplatesPage: the webhook template", () => {
+  it("posts it in its own words", async () => {
+    mockApi.on("get", "/automations/templates", [
+      {
+        key: "new-provider-webhook",
+        category: "governance",
+        name: "server name",
+        description: "server description",
+        subject_type: "Provider",
+        texts: {},
+        usable: true,
+        problems: [],
+        definition: {
+          trigger: { kind: "card.created" },
+          conditions: { mode: "all", members: [] },
+          actions: [{ kind: "webhook", url: "https://hooks.example.invalid/new-provider" }],
+          options: { once_per_subject: true, reconcile: false },
+        },
+      },
+    ]);
+    mockApi.on("post", "/automations/templates/new-provider-webhook/use", { id: "new3" });
+    const { user } = renderWithProviders(<TemplatesPage />);
+    await user.click(await screen.findByRole("button", { name: "Use this template" }));
+    await waitFor(() => expect(mockApi.callsOf("post")).toHaveLength(1));
+    expect(mockApi.callsOf("post")[0].body).toEqual({
+      name: "New provider, tell another system",
+      description:
+        "When a provider is created, send its card to another system, such as a purchasing tool. Set the address before you turn the rule on.",
+      texts: {},
+    });
   });
 });
 

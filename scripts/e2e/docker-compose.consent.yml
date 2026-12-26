@@ -1,0 +1,5 @@
+# Only the disposable consent runs need to suppress MCP callback query strings.
+services:
+  nginx:
+    volumes:
+      - ./scripts/e2e/40-consent-log.sh:/docker-entrypoint.d/40-consent-log.sh:ro
