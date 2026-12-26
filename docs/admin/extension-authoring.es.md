@@ -36,3 +36,7 @@ Consulte [Confianza e instalación](extensions.md#self-built-extensions) y la [r
 ## Publicar en la biblioteca de la comunidad {: #publishing-to-the-community-library }
 
 La publicación es opcional e independiente de la instalación interna. La biblioteca pública ofrece cada versión 48 horas después de su aceptación. Un administrador debe habilitar el catálogo de forma explícita. Un paquete de datos solo puede añadir datos permitidos. Para utilizar el código de un editor, debe indicar por separado que confía en ese editor. Consulte [Biblioteca de la comunidad](extensions.md#community-library).
+
+Firma las extensiones completas con tu propia clave. El identificador `local-<publisher>--<name>` vincula el paquete con su editor. Pide al operador que registre `<publisher>=<key>` en `EXTENSION_LOCAL_PUBLIC_KEYS` o, si se permiten autorizaciones desde la página, comparte tu huella por un canal independiente. El administrador la comprueba antes de [confiar en el editor](extensions.md#trusting-a-publisher). La autorización y la instalación requieren decisiones separadas.
+
+Si falla la verificación de la firma, comprueba la configuración de Community, la clave y la huella. La retirada puede impedir la distribución desde el catálogo. Retirar la confianza impide nuevas instalaciones y actualizaciones con esa clave. Al reiniciarse, el backend vuelve a verificar las firmas y conserva los datos de las extensiones que no puede cargar.

@@ -36,3 +36,7 @@ Consulte [Confiança e instalação](extensions.md#self-built-extensions) e a [r
 ## Publicar na biblioteca da comunidade {: #publishing-to-the-community-library }
 
 A publicação é opcional e independente da instalação interna. A biblioteca pública disponibiliza cada versão 48 horas após a sua aceitação. Um administrador tem de ativar explicitamente o catálogo. Um pacote de dados só pode adicionar dados permitidos. Para utilizar o código de um publicador, tem de indicar separadamente que confia nesse publicador. Consulte [Biblioteca da comunidade](extensions.md#community-library).
+
+Assine as extensões completas com a sua própria chave. O identificador `local-<publisher>--<name>` associa o pacote ao publicador. Peça ao operador para registar `<publisher>=<key>` em `EXTENSION_LOCAL_PUBLIC_KEYS` ou, se as autorizações na página estiverem ativas, partilhe a impressão digital por um canal independente. O administrador verifica-a antes de [confiar no publicador](extensions.md#trusting-a-publisher). A autorização e a instalação exigem decisões separadas.
+
+Se a verificação da assinatura falhar, verifique a configuração Community, a chave e a impressão digital. A retirada pode impedir a distribuição pelo catálogo. Remover a confiança impede novas instalações e atualizações com essa chave. No reinício, o backend volta a verificar as assinaturas e mantém os dados das extensões que não consegue carregar.

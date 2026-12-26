@@ -137,6 +137,14 @@ Der **SSO-Modus** nutzt das bereits unter **Admin > Einstellungen > Authentifizi
 !!! note
     **Mit SSO anmelden** ist erst wählbar, wenn Single Sign-On konfiguriert ist. Es verwendet dieselbe Redirect-URI beim Identitätsanbieter wie die normale Anmeldung (`/auth/callback`), sodass **keine zusätzliche Konfiguration beim Anbieter nötig ist** — wenn die Anmeldung funktioniert, funktioniert auch Portal-SSO. Besucher mit einer aktiven Sitzung beim Identitätsanbieter werden ohne Klick automatisch angemeldet. Das Aufheben der Veröffentlichung entzieht den Zugriff in jedem Modus sofort.
 
+### Bewährte Vorgehensweise: begrenzen, wer ein Portal erreichen kann
+
+Ein Portal veröffentlicht Daten aus Ihrem Architektur-Repository. Entscheiden Sie deshalb nach denselben Maßstäben wie bei Turbo EA selbst, wer es erreichen kann (siehe [Erreichbarkeit im Netzwerk](../getting-started/setup.md#erreichbarkeit-im-netzwerk)).
+
+- **Belassen Sie ein Portal mit internen Inhalten in Ihrem internen Netzwerk.** Lassen Sie nur freigegebene Firmengeräte darauf zugreifen, über Ihr VPN oder ein Zero-Trust-Zugangsgateway und mit Netzwerkregeln vor Turbo EA.
+- **Wählen Sie „Mit SSO anmelden“ für alles, was nicht für jeden bestimmt ist.** Netzwerkregeln und SSO ergänzen einander; keines ersetzt das andere.
+- **Öffnen Sie ein Portal im Modus „Jeder mit dem Link“ nur dann zum Internet, wenn Sie den Inhalt auch auf Ihrer Website veröffentlichen würden.** In diesem Modus ist der Link der einzige Schutz: Wer ihn hat, kann das Portal lesen.
+
 ## Ein Portal erstellen
 
 1. Navigieren Sie zu **Admin > Einstellungen > Web-Portale**
@@ -225,7 +233,9 @@ Portale sind erreichbar unter:
 https://ihre-turbo-ea-domain/portal/{slug}
 ```
 
-Keine Anmeldung erforderlich. Besucher können die Kartenliste durchsuchen, suchen und Kartendetails ansehen — aber nur die von Ihnen aktivierten Eigenschaften werden angezeigt.
+Für ein **öffentliches** Portal ist keine Anmeldung erforderlich. Bei einem **durch SSO geschützten** Portal werden Besucher zunächst zur Anmeldung aufgefordert. In beiden Fällen können sie die Kartenliste durchsehen, suchen und Kartendetails ansehen. Nur die von Ihnen aktivierten Eigenschaften werden angezeigt.
+
+In einem Portal mit **Kartenliste** durchsucht das Suchfeld den Kartennamen und bei aktivierter Zeile **Beschreibung** auch die Beschreibung. Der Alias beeinflusst öffentliche Treffer, Sortierung oder Seiteneinteilung nie. Nur die veröffentlichte Ansicht ist verfügbar. Deaktiviert ein Betreiber das Modul hinter einem Board, liefern dessen Daten und Metadaten bis zur erneuten Aktivierung 404.
 
 !!! note
     Portale sind schreibgeschützt. Besucher können keine Karten bearbeiten, kommentieren oder mit ihnen interagieren. Kommentare und Verlauf werden in Portalen nie offengelegt. Stakeholder werden nur angezeigt, solange die Zeile **Stakeholder** eingeschaltet ist, und dann nur als Rolle und Anzeigename – nie mit der ID oder E-Mail-Adresse eines Benutzers.

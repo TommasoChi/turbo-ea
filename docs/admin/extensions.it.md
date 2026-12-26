@@ -2,6 +2,15 @@
 
 Store e Community sono disabilitati per impostazione predefinita, anche per l’installazione manuale di pacchetti esterni. Installa i pacchetti interni firmati e attendibili dalla scheda delle estensioni installate. Le istruzioni sui cataloghi valgono solo per i canali abilitati.
 
+| Canali abilitati | Dove operare |
+|---|---|
+| Nessuno (impostazione predefinita) | Usa **Installate** per i pacchetti interni firmati. |
+| Solo Community | Trovi **Community** in **Installate**. La scheda Store resta nascosta. |
+| Solo Store | Usa **Store** per i pacchetti del fornitore e **Installate** per gestire le installazioni. |
+| Entrambi | Trovi **Community** in **Store**. Gestisci i publisher in **Installate**. |
+
+L’operatore abilita Community con `EXTENSION_COMMUNITY_URL`. Lo Store richiede una build con un catalogo configurato. In AREA `EXTENSION_STORE_URL` è una costante vuota nel codice. Abilitare un canale lascia invariato l’altro. Anche per caricare pacchetti esterni da file occorre abilitare il relativo canale di distribuzione. Le chiavi di firma interne restano separate.
+
 [Estensioni interne firmate](extension-authoring.md)
 
 ## Come funziona la fiducia
@@ -14,7 +23,7 @@ Due verifiche indipendenti proteggono l'istanza:
     |---|---|---|
     | **Store** | le chiavi del fornitore integrate in Turbo EA | nessuna delle forme seguenti |
     | **Autoprodotta** | una chiave dell'operatore elencata nell'impostazione del backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vuota finché non la compili) | inizia con `local-` e non contiene `--` |
-    | **Terze parti** (un'estensione completa dalla [libreria della community](#community-library)) | la chiave del suo autore, elencata come `<publisher>=<key>` nella stessa impostazione dopo che hai [considerato attendibile quel publisher](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Terze parti** (un'estensione completa dalla [libreria della community](#community-library)) | la chiave del suo autore, dopo che hai [considerato attendibile quel publisher](#trusting-a-publisher) in questa pagina o sul server | `local-<publisher>--<name>` |
     | **Community** (un pacchetto di soli dati dalla libreria della community) | la chiave della libreria della community, integrata nelle versioni di Turbo EA che offrono pacchetti di soli dati | `community-<publisher>--<name>` |
 
     La chiave dell'estensione deve corrispondere al firmatario, in entrambe le direzioni: una chiave di una forma viene rifiutata da qualsiasi altro firmatario. La chiave di un publisher firma solo le estensioni di quel publisher, le tue chiavi dell'operatore non ne firmano mai nessuna, e la chiave della libreria della community firma solo pacchetti di soli dati. I pacchetti non firmati o manomessi, i pacchetti firmati da qualsiasi altra chiave e i pacchetti che violano questa regola vengono rifiutati. Un'estensione che si installa è esattamente ciò che il suo firmatario ha creato.
@@ -47,13 +56,13 @@ Un'estensione autoprodotta può fare tutto ciò che fa un'estensione dello Store
 
 Installa solo codice che saresti disposto a eseguire come parte di Turbo EA stesso.
 
-### Abilitarle
+### Abilitarle {: #enabling-it }
 
 Registrare una chiave è un'impostazione dell'operatore, volutamente non qualcosa che un amministratore possa attivare nell'app: chi controlla la chiave può eseguire codice sul server.
 
 1. Genera una coppia di chiavi con `python scripts/extension-tools/teax.py keygen`. Mantieni segreta la `TEAX_PRIVATE_KEY` stampata; firma i tuoi pacchetti.
 2. Imposta la variabile d'ambiente del backend `EXTENSION_LOCAL_PUBLIC_KEYS` con la `TEAX_PUBLIC_KEY` stampata. Separa più chiavi con virgole o spazi. Con Docker Compose, aggiungila al tuo `.env` (il file compose la passa al backend); con Helm, impostala in `backend.extraEnv`.
-3. Riavvia il backend.
+3. Ricrea il backend con l’ambiente aggiornato.
 
 Una voce che non è una chiave pubblica valida, o che è una delle chiavi del fornitore, viene ignorata e registrata una volta.
 
@@ -68,11 +77,11 @@ Nella scheda Installate un'estensione autoprodotta porta un chip **Autoprodotta*
 
 ### Rimuovere una chiave {: #removing-a-key }
 
-Se rimuovi una chiave da `EXTENSION_LOCAL_PUBLIC_KEYS`, le estensioni da essa firmate non superano la verifica della firma al successivo avvio del backend. Vengono contrassegnate come non riuscite e non vengono caricate; l'errore compare nella scheda Installate. I loro dati, le tabelle e i valori delle schede vengono conservati. Rimetti la chiave e riavvia il backend, e verranno caricate di nuovo.
+Se rimuovi una chiave da `EXTENSION_LOCAL_PUBLIC_KEYS`, le estensioni da essa firmate non superano la verifica della firma al successivo avvio del backend. Vengono contrassegnate come non riuscite e non vengono caricate; l'errore compare nella scheda Installate. I loro dati, le tabelle e i valori delle schede vengono conservati. Rimetti la chiave e ricrea il backend con l’ambiente aggiornato, e verranno caricate di nuovo.
 
 ## Libreria della community {: #community-library }
 
-La **libreria della community** è il luogo in cui gli utenti di Turbo EA condividono le estensioni che creano. È un repository GitHub pubblico, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), e le sue estensioni sono elencate nella sezione **Community** in fondo alla scheda **Store**, sotto l'avviso *Queste estensioni sono condivise da altri utenti di Turbo EA. Non sono create né verificate da Turbo EA: installale a tuo rischio.*
+La **libreria della community** è il luogo in cui gli utenti di Turbo EA condividono le estensioni che creano. È un repository GitHub pubblico, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), e le sue estensioni sono elencate nella sezione **Community** nella scheda indicata nella tabella sopra, sotto l'avviso *Queste estensioni sono condivise da altri utenti di Turbo EA. Non sono create né verificate da Turbo EA: installale a tuo rischio.*
 
 Che cos'è la libreria e che cosa non è:
 
@@ -96,42 +105,91 @@ Ogni voce porta uno di due chip.
 
 Una versione di Turbo EA che non contiene la chiave della libreria della community non offre pacchetti di dati: la sezione Community elenca allora solo estensioni complete, e un pacchetto di dati viene rifiutato se lo carichi come file.
 
-**Estensione completa.** Un'estensione completa può fare tutto ciò che può fare un'estensione di Turbo EA: eseguire codice backend, aggiungere pagine e altra interfaccia, usare ogni [grant di accesso ai dati](#data-access-grants) e modificare dati tramite esso. Ha esattamente la portata di un'[estensione autoprodotta](#self-built-extensions) e gli stessi rischi. Il suo autore la firma con la propria chiave; la libreria non ne firma mai una. La tua istanza installa un'estensione completa solo dopo che chi gestisce la tua distribuzione ha [considerato attendibile il suo publisher](#trusting-a-publisher). Fino ad allora, il suo riquadro offre **Fidati del publisher…** invece di **Installa**.
+**Estensione completa.** Un'estensione completa può fare tutto ciò che può fare un'estensione di Turbo EA: eseguire codice backend, aggiungere pagine e altra interfaccia, usare ogni [grant di accesso ai dati](#data-access-grants) e modificare dati tramite esso. Ha esattamente la portata di un'[estensione autoprodotta](#self-built-extensions) e gli stessi rischi. Il suo autore la firma con la propria chiave; la libreria non ne firma mai una. La tua istanza installa un'estensione completa solo dopo che il suo publisher è stato [considerato attendibile](#trusting-a-publisher). Fino ad allora, il suo riquadro offre **Fidati del publisher…** invece di **Installa**.
 
 ### Installare un'estensione della community
 
 Chiunque abbia un ruolo che concede `admin.manage_extensions` può installare dalla sezione Community.
 
-1. Apri **Admin → Estensioni**, resta nella scheda **Store** e scorri fino a **Community**. Fai clic su un riquadro per vedere la descrizione dell'estensione, il suo **Publisher**, la **Versione**, che cosa **Contiene**, la sua **Dimensione**, quando è stata **Pubblicata** e quale versione di Turbo EA **Richiede**, con un link **Sorgente** ai suoi file nella libreria e un link **Segnala** per segnalare un problema.
+1. Apri **Admin → Estensioni**, scegli **Store** se disponibile, altrimenti **Installate**, e scorri fino a **Community**. Fai clic su un riquadro per vedere la descrizione dell'estensione, il suo **Publisher**, la **Versione**, che cosa **Contiene**, la sua **Dimensione**, quando è stata **Pubblicata** e quale versione di Turbo EA **Richiede**, con un link **Sorgente** ai suoi file nella libreria e un link **Segnala** per segnalare un problema.
 2. Premi **Installa**. Una conferma indica chi ha condiviso l'estensione e che cosa può fare. Seleziona *Capisco che questa estensione non è creata né verificata da Turbo EA e la installo a mio rischio.* e premi **Continua con l'anteprima**.
 3. Turbo EA scarica l'estensione, verifica che il file sia esattamente quello elencato dalla libreria, ne verifica la firma e apre la finestra di installazione con un'anteprima di tutto ciò che aggiungerebbe. Non viene ancora scritto nulla.
 4. Esamina l'anteprima e premi **Installa estensione**. Un'installazione dallo Store può essere applicata in un clic; un'installazione dalla community si ferma sempre sull'anteprima.
 
 Un riquadro mostra **Richiede un Turbo EA più recente** quando l'estensione richiede una versione più recente della tua, e **Chiave non corrispondente** nel caso descritto in [L'impronta della chiave](#the-key-fingerprint).
 
-Puoi anche installare un'estensione della community con **Installa da file…**, per esempio su un'istanza senza accesso a Internet. Valgono la stessa verifica della firma e gli stessi limiti, e un'estensione completa richiede comunque la voce del suo publisher in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+Se Community è abilitata, **Installa da file…** accetta anche i pacchetti firmati della community che soddisfano i requisiti. Il caricamento da file non consente di aggirare i controlli sulla distribuzione o sulla firma.
 
 ### Considerare attendibile un publisher {: #trusting-a-publisher }
 
-Considerare attendibile un publisher è un'impostazione dell'operatore, deliberatamente non qualcosa che un amministratore può fare dalla pagina: un'estensione completa esegue codice sul tuo server, quindi la decisione spetta a chi controlla il server.
+Un publisher attendibile può firmare codice eseguibile sul tuo server. Per concedere la fiducia dalla pagina, l’operatore deve abilitare questa funzione e configurare un catalogo Community raggiungibile. Servono entrambi i permessi, **Gestire le estensioni** (`admin.manage_extensions`) per aprire la pagina e **Considerare attendibili i publisher di estensioni** (`admin.trust_extension_publishers`) per modificare la fiducia. Solo il ruolo Admin integrato ha il secondo per impostazione predefinita. Con il solo permesso di gestione puoi esaminare la chiave e chiedere l’approvazione.
 
-1. Nel riquadro dell'estensione completa o nei suoi dettagli, premi **Fidati del publisher…**. La finestra mostra il publisher, l'**Impronta della chiave** e la voce esatta da aggiungere, nella forma `<publisher>=<key>`, con un pulsante **Copia**.
+1. Nel riquadro dell'estensione completa o nei suoi dettagli, premi **Fidati del publisher…**. La finestra mostra il publisher, l'**Impronta della chiave** e un avviso su che cosa significa fidarsi.
 2. Controlla l'impronta (vedi [sotto](#the-key-fingerprint)).
-3. L'operatore aggiunge la voce alla variabile d'ambiente del backend `EXTENSION_LOCAL_PUBLIC_KEYS`. Separa più voci con virgole; le chiavi già elencate per le tue estensioni autoprodotte restano come sono. Con Docker Compose modifica il tuo `.env`; con Helm impostala in `backend.extraEnv`.
-4. L'operatore riavvia il backend.
-5. Il riquadro ora offre **Installa**.
+3. Premi **Fidati e installa**. Turbo EA rilegge la libreria e considera attendibile il publisher solo se la chiave elencata lì ha ancora l'impronta che ti è stata mostrata.
+4. Si apre la consueta anteprima di installazione. Esaminala e premi **Installa estensione**. Prima di allora non viene installato nulla.
+
+Considerare attendibile un publisher non richiede alcun riavvio. Un'estensione che contiene codice backend richiede comunque un riavvio del backend dopo l'installazione, come ogni estensione con codice backend. Quando l'estensione richiede una versione di Turbo EA più recente della tua, il pulsante riporta **Fidati del publisher** e non viene installato nulla.
+
+![Conferma del publisher e impronta della chiave](../assets/img/it/93c_conferma_editore.png)
 
 Ti fidi di una chiave, non di una sola estensione. **Ogni estensione che quel publisher firma, e ogni sua versione successiva, può poi essere installata sulla tua istanza**, con l'accesso mostrato nella sua anteprima di installazione. Vedi comunque l'anteprima di ogni versione prima che venga applicata, ma nessuno in Turbo EA l'ha verificata. La chiave è limitata a quel publisher: firma solo estensioni chiamate `local-<publisher>--<name>`, e mai un'estensione dello Store, una autoprodotta, l'estensione di un altro publisher o una licenza.
 
-Una voce che non è una chiave valida, che ripete una chiave già elencata o che nomina un publisher una seconda volta viene ignorata, e il log del backend lo segnala una sola volta.
+Nella pagina si possono considerare attendibili solo i publisher elencati nella libreria della community, con la chiave che la libreria elenca per loro. Nessuno può digitarvi o incollarvi una chiave. Le chiavi delle tue [estensioni autoprodotte](#enabling-it) si impostano ancora sul server. Un publisher o un'estensione che la libreria ha [ritirato](#withdrawn-extensions) non può essere considerato attendibile ex novo dalla pagina.
 
-Per smettere di fidarti di un publisher, rimuovi la voce e riavvia il backend. Le estensioni firmate dalla sua chiave falliscono allora la verifica della firma all'avvio: vengono contrassegnate come non riuscite e non caricate, e i loro dati vengono conservati, come quando [rimuovi una chiave](#removing-a-key) tua.
+Ogni volta che un publisher viene considerato attendibile o rimosso nella pagina, il [Registro di sicurezza e amministrazione](audit-log.md) lo registra insieme a chi lo ha fatto. Viene registrato anche un tentativo rifiutato perché la chiave era cambiata o non può essere considerata attendibile.
+
+### Considerare attendibile un publisher sul server {: #trusting-a-publisher-on-the-server }
+
+Chi gestisce la tua distribuzione può anche considerare attendibile un publisher nella variabile d'ambiente del backend `EXTENSION_LOCAL_PUBLIC_KEYS`, con una voce nella forma `<publisher>=<key>`. Usa questo metodo quando l'istanza non può raggiungere la libreria della community, o quando [la fiducia dalla pagina è disattivata](#switching-in-app-trust-off): la finestra **Fidati del publisher…** mostra la voce esatta per un elemento visibile del catalogo, con un pulsante **Copia**.
+
+1. Aggiungi la voce alla variabile. Separa più voci con virgole; le chiavi già elencate per le tue estensioni autoprodotte restano come sono. Con Docker Compose modifica il tuo `.env`; con Helm impostala in `backend.extraEnv`.
+2. Ricrea il backend con l’ambiente aggiornato. Se la voce del catalogo è visibile e compatibile, il riquadro ora offre **Installa**.
+
+Una voce che non è una chiave valida, che ripete una chiave già elencata o che nomina un publisher una seconda volta viene ignorata, e il log del backend lo segnala una sola volta. I due metodi funzionano fianco a fianco.
+
+Per un publisher considerato attendibile in entrambi i posti, conta la voce sul server: il successivo avvio del backend elimina la fiducia concessa nella pagina e lo registra nel [Registro di sicurezza e amministrazione](audit-log.md). Rimuovere in seguito la voce dal server pone quindi davvero fine alla fiducia in quel publisher. Finché una voce nomina lì un publisher, anche se non è una chiave valida, quel publisher non può essere considerato attendibile dalla pagina.
+
+### Rimuovere un publisher attendibile {: #removing-a-trusted-publisher }
+
+In **Installate**, sotto **Publisher attendibili**, verifica per ogni publisher effettivamente attendibile l’impronta della chiave, l’origine e le estensioni associate. Se la fiducia dalla pagina è disabilitata, compaiono solo le voci del server.
+
+Per smettere di fidarti di un publisher considerato attendibile dalla pagina, premi **Rimuovi**. Serve lo stesso permesso necessario per considerarne attendibile uno. Un publisher impostato sul server può essere rimosso solo lì: togli la voce da `EXTENSION_LOCAL_PUBLIC_KEYS` e ricrea il backend con l’ambiente aggiornato.
+
+La rimozione blocca nuove installazioni e aggiornamenti firmati dal publisher anche dopo l’anteprima. Il codice già caricato può restare in esecuzione fino al prossimo riavvio del backend. Le estensioni disabilitate o in attesa del primo caricamento potrebbero essere già inattive. Al riavvio il backend rifiuta il codice non attendibile e ne conserva i dati.
+
+La scheda Installate segnala ogni estensione installata il cui publisher non è più considerato attendibile. Se cambi idea, premi **Fidati del publisher…** nel riquadro dell'estensione nella sezione Community: se torna attendibile prima del successivo riavvio, l'estensione continua a essere caricata. Dopo un riavvio che non l'ha caricata, considera di nuovo attendibile il publisher e riavvia il backend ancora una volta.
 
 ### L'impronta della chiave {: #the-key-fingerprint }
 
 L'impronta è un breve riepilogo della chiave del publisher (il suo hash SHA-256, mostrato in gruppi di quattro caratteri). Ti permette di verificare che la chiave di cui stai per fidarti sia quella che il publisher usa davvero, senza confrontare la chiave lunga. Se conosci il publisher, chiedigli la sua impronta attraverso un canale diverso dalla libreria e confronta le due.
 
-Un riquadro mostra **Chiave non corrispondente** quando la libreria elenca per un publisher una chiave diversa da quella considerata attendibile sulla tua istanza: il publisher ha cambiato chiave, oppure la chiave elencata non è la sua. Nulla di quel publisher può essere installato o aggiornato finché l'operatore non ha verificato con il publisher e sostituito la voce. La sostituzione fa fallire il controllo, al riavvio successivo, delle estensioni installate firmate dalla vecchia chiave, finché non installi le loro versioni firmate con la nuova chiave.
+Un riquadro mostra **Chiave non corrispondente** quando la libreria elenca per un publisher una chiave diversa da quella considerata attendibile sulla tua istanza: il publisher ha cambiato chiave, oppure la chiave elencata non è la sua. Nulla di quel publisher può essere installato o aggiornato dalla libreria finché la questione non è risolta. Turbo EA non sostituisce mai da sé la chiave attendibile. Verifica prima con il publisher, poi:
+
+- **Se il publisher è stato considerato attendibile dalla pagina**, premi **Rimuovi** in **Publisher attendibili** nella scheda Installate, poi considera attendibile la nuova chiave dal riquadro dell'estensione.
+- **Se il publisher è impostato sul server**, l'operatore sostituisce la voce in `EXTENSION_LOCAL_PUBLIC_KEYS` e ricrea il backend con l’ambiente aggiornato.
+
+Le estensioni installate firmate dalla vecchia chiave falliscono il controllo al riavvio successivo, finché non installi le loro versioni firmate con la nuova chiave.
+
+### Disattivare la fiducia nell'app {: #switching-in-app-trust-off }
+
+Il valore predefinito di `EXTENSION_IN_APP_PUBLISHER_TRUST` è `false`. Per consentire di concedere la fiducia dalla pagina, imposta esplicitamente `true` nell’ambiente del backend o tramite `backend.extraEnv` in Helm. Dopo le modifiche all’ambiente ricrea il backend.
+
+Per tornare a gestire la fiducia solo sul server, imposta `false` e ricrea il backend.
+
+- Il pulsante **Fidati e installa** scompare e la finestra mostra al suo posto la [voce da aggiungere sul server](#trusting-a-publisher-on-the-server).
+- I publisher considerati attendibili dalla pagina non lo sono più. Le loro estensioni falliscono la verifica della firma a quell'avvio e non vengono caricate; i loro dati vengono conservati.
+- I publisher impostati in `EXTENSION_LOCAL_PUBLIC_KEYS` non sono interessati.
+
+La disattivazione conserva le approvazioni valide concesse dalla pagina. Riattivando la funzione le ripristini, tranne quelle rimosse dall’operatore o sostituite da una chiave del server. Anche a funzione disattivata, chi è autorizzato può eliminare un’approvazione memorizzata tramite `DELETE /api/v1/admin/extensions/community/publishers/{publisher}`. Solo l’operatore può rimuovere una chiave del server.
+
+### Dove viene conservato l'elenco dei publisher attendibili {: #where-the-list-of-trusted-publishers-is-kept }
+
+I publisher considerati attendibili dalla pagina sono conservati in un file sul volume dati del backend, `data/extension_trust/publishers.json`, cifrato con una chiave derivata dal `SECRET_KEY` della tua istanza. Non si trovano nel database. Questo significa che:
+
+- Né l’importazione di un workspace né il ripristino del solo database possono concedere la fiducia.
+- Per recuperare la stessa istanza, ripristina il file cifrato dal volume dati e recupera la `SECRET_KEY` originale dall’archivio separato dei segreti.
+- Se manca il file, all’avvio non ci sono approvazioni dalla pagina. Se il file è illeggibile o la chiave è cambiata, il backend ignora le approvazioni e blocca le modifiche per proteggere il file. Recupera il file e il segreto originale. Se il recupero è impossibile, crea una copia di backup del file illeggibile e spostalo altrove prima di approvare di nuovo esplicitamente i publisher.
 
 ### Aggiornamenti
 
@@ -139,7 +197,7 @@ Quando la libreria pubblica una versione più recente di un'estensione che hai i
 
 Solo l'account GitHub che ha pubblicato per primo un'estensione può pubblicarne una nuova versione. La libreria rende disponibile una nuova estensione o una nuova versione 48 ore dopo la sua accettazione. Turbo EA non invia una notifica quando un'estensione della community ha una versione più recente: apri la sezione Community per vederla.
 
-### Estensioni ritirate
+### Estensioni ritirate {: #withdrawn-extensions }
 
 La libreria può ritirare un'estensione, alcune sue versioni o tutto ciò che un publisher ha pubblicato, e fornisce un motivo. Un'estensione ritirata scompare dalla sezione Community e non può più essere installata né aggiornata da essa. Una volta che la tua istanza ha letto l'elenco della libreria, anche un pacchetto di dati ritirato viene rifiutato da un file; un'estensione completa caricata come file no, perché sei tu a decidere di quali publisher ti fidi.
 
@@ -155,15 +213,15 @@ Disattivare o disinstallare un pacchetto di dati rimuove i campi che ha aggiunto
 
 ### Disattivare la sezione
 
-`EXTENSION_COMMUNITY_URL=` — Store e Community sono disabilitati per impostazione predefinita, anche per l’installazione manuale di pacchetti esterni. Installa i pacchetti interni firmati e attendibili dalla scheda delle estensioni installate. Le istruzioni sui cataloghi valgono solo per i canali abilitati.
+Community e Store funzionano in modo indipendente. Disabilitare Community blocca le nuove installazioni e gli aggiornamenti di pacchetti della community, anche da file.
 
-- **Per disattivare la sezione**, impostala su un valore vuoto (`EXTENSION_COMMUNITY_URL=` nel tuo `.env` con Docker Compose, un valore vuoto in `backend.extraEnv` con Helm) e riavvia il backend. La sezione Community scompare, il controllo giornaliero delle estensioni ritirate si ferma e l'istanza non contatta più la libreria. Le estensioni che hai installato continuano a funzionare.
+- **Per disattivare la sezione**, impostala su un valore vuoto (`EXTENSION_COMMUNITY_URL=` nel tuo `.env` con Docker Compose, un valore vuoto in `backend.extraEnv` con Helm) e ricrea il backend con l’ambiente aggiornato. La sezione Community scompare, il controllo giornaliero delle estensioni ritirate si ferma e l'istanza non contatta più la libreria. Le estensioni che hai installato continuano a funzionare.
 - **Per usare una copia della libreria**, impostala sull'indirizzo dell'`index.json` di quella copia. I link **Sorgente** e **Segnala** non vengono allora mostrati.
 
 ### Che cosa resta a tuo rischio
 
 - **I controlli automatici non dimostrano che un'estensione sia sicura.** I controlli della libreria e i limiti propri di Turbo EA individuano i problemi noti. Non possono dirti che cosa farà il codice di un'estensione completa, né se i dati che un pacchetto aggiunge siano corretti.
-- **Fidarsi di un publisher significa fidarsi anche delle sue versioni future**, finché la sua voce resta in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Fidarsi di un publisher significa fidarsi anche delle sue versioni future**, finché resta in **Publisher attendibili**.
 - **Un'estensione completa comporta tutti i rischi di un'[estensione autoprodotta](#what-it-can-do-and-the-risk-you-take)**, scritta da qualcuno esterno alla tua organizzazione.
 - **Un pacchetto di dati non può eseguire codice né modificare i tuoi dati esistenti, ma può aggiungere cose che non vuoi.** Leggi l'anteprima prima di premere **Installa estensione**.
 - **Disinstallare un pacchetto di dati non rimuove ciò che ha aggiunto.**
@@ -174,11 +232,11 @@ Ogni installazione genera una sola volta un **ID istanza** univoco (`TEA-XXXX-XX
 
 ![Estensioni — scheda Installate con l'ID istanza](../assets/img/it/93a_admin_estensioni_installate.png)
 
-L'ID viaggia con un trasferimento del workspace, quindi il passaggio a un nuovo host mantiene valida la licenza. Le estensioni installate invece non viaggiano: un bundle del workspace contiene i campi, i valori e i calcoli aggiunti da un'estensione, ma non l'estensione stessa, quindi sul nuovo host le sue schede sembrano complete mentre lo Store propone **Installa**. Reinstalla lì ogni estensione (e incolla di nuovo la licenza per una a pagamento; carica di nuovo un'estensione autoprodotta e registra la sua chiave in `EXTENSION_LOCAL_PUBLIC_KEYS` sul nuovo host) — l'importazione del workspace elenca le estensioni trovate che il nuovo host non ha installato. Dopo una **reinstallazione completa** l'istanza riceve un nuovo ID — chiedi al fornitore di riemettere la licenza per quello (un rapido «re-key» da parte sua).
+L'ID viaggia con un trasferimento del workspace, quindi il passaggio a un nuovo host mantiene valida la licenza. Le estensioni installate invece non viaggiano: un bundle del workspace contiene i campi, i valori e i calcoli aggiunti da un'estensione, ma non l'estensione stessa, quindi sul nuovo host le sue schede sembrano complete mentre lo Store propone **Installa**. Reinstalla lì ogni estensione (e incolla di nuovo la licenza per una a pagamento; carica di nuovo un'estensione autoprodotta e registra la sua chiave in `EXTENSION_LOCAL_PUBLIC_KEYS` sul nuovo host; per una di terze parti, [considera di nuovo attendibile il suo publisher](#trusting-a-publisher)) — l'importazione del workspace elenca le estensioni trovate che il nuovo host non ha installato. Dopo una **reinstallazione completa** l'istanza riceve un nuovo ID — chiedi al fornitore di riemettere la licenza per quello (un rapido «re-key» da parte sua).
 
 ## La scheda Store
 
-La scheda **Store** funziona senza alcuna configurazione ed elenca le estensioni pubblicate dal fornitore come una griglia di riquadri compatti: logo, nome, stato (versione installata, stato della licenza o **Gratuito** quando l'etichetta si applica) e prezzo. Il prezzo di un'offerta gratuita segue l'etichetta **Gratuito**: viene mostrato solo finché qualcosa nella tua istanza o nello Store richiede una licenza. Fai clic su un riquadro per aprire un'ampia finestra di dettaglio: da un lato una galleria di schermate — scorrila con le frecce o le miniature e fai clic su una schermata per vederla a dimensione intera — e, accanto, la descrizione completa, i tag di categoria, i crediti di origine e licenza e le azioni. Quando lo store pubblica le note di rilascio dell'estensione, le due versioni più recenti compaiono sotto **Novità**, con un collegamento **Registro delle modifiche completo** alla pagina dell'estensione nello store. Le estensioni senza immagine mostrano un riquadro generato con le loro iniziali.
+Quando è abilitata, la scheda **Store** elenca le estensioni pubblicate dal fornitore come una griglia di riquadri compatti: logo, nome, stato (versione installata, stato della licenza o **Gratuito** quando l'etichetta si applica) e prezzo. Il prezzo di un'offerta gratuita segue l'etichetta **Gratuito**: viene mostrato solo finché qualcosa nella tua istanza o nello Store richiede una licenza. Fai clic su un riquadro per aprire un'ampia finestra di dettaglio: da un lato una galleria di schermate — scorrila con le frecce o le miniature e fai clic su una schermata per vederla a dimensione intera — e, accanto, la descrizione completa, i tag di categoria, i crediti di origine e licenza e le azioni. Quando lo store pubblica le note di rilascio dell'estensione, le due versioni più recenti compaiono sotto **Novità**, con un collegamento **Registro delle modifiche completo** alla pagina dell'estensione nello store. Le estensioni senza immagine mostrano un riquadro generato con le loro iniziali.
 
 ![Estensioni — scheda Store](../assets/img/it/93_admin_estensioni_store.png)
 
@@ -193,9 +251,9 @@ Il catalogo è organizzato in cinque sezioni — **Strategia, pianificazione e t
 
 Un'**offerta di servizio** — qualcosa che non si installa, come un abbonamento di supporto — si vende e si licenzia come un'estensione, ma senza bundle. La sua scheda e la finestra dei dettagli offrono solo **Acquista**, non mostrano alcuna versione e lo dicono chiaramente; confermato l'acquisto, sulla scheda compare lo stesso chip di licenza (*Si rinnova il …*) e l'e-mail di conferma spiega come usare ciò che avete acquistato.
 
-Lo Store non elenca né installa mai un'estensione autoprodotta o della community: lo Store rifiuta una chiave di estensione che inizia con `local-` o `community-`, così come un pacchetto scaricato la cui chiave di estensione differisce dall'offerta che hai installato. Le estensioni autoprodotte si caricano nella scheda Installate, e le estensioni della community si installano dalla sezione Community sotto le offerte proprie dello Store.
+Lo Store non elenca né installa mai un'estensione autoprodotta o della community: lo Store rifiuta una chiave di estensione che inizia con `local-` o `community-`, così come un pacchetto scaricato la cui chiave di estensione differisce dall'offerta che hai installato. Le estensioni autoprodotte si caricano nella scheda Installate, e le estensioni della community si installano dalla sezione Community nella scheda indicata nella tabella sopra.
 
-La scheda Store è in sola lettura e anonima: nessun account, nessun token, e nulla della tua istanza viene inviato — viene letto solo il catalogo pubblico del fornitore. Le istanze isolate non richiedono alcuna configurazione — la scheda mostra allora semplicemente un avviso cordiale — e usano il flusso basato su file qui sotto; il sito dello store del fornitore offre gli stessi acquisti e download da qualsiasi browser connesso a Internet. Se qualcosa tra la tua istanza e lo store blocca la richiesta — un proxy, un firewall o una protezione anti-bot davanti allo store —, la scheda lo segnala e indica lo stato HTTP ricevuto, così un'istanza bloccata non viene mai scambiata per una isolata.
+La scheda Store legge il catalogo pubblico senza richiedere un account. Se il catalogo abilitato non è raggiungibile, la pagina segnala il problema di connessione e non offre aggiornamenti in blocco. Se lo Store è disabilitato, la scheda è nascosta.
 
 L'istanza **controlla inoltre il catalogo una volta al giorno** e segnala i cambiamenti, così una nuova estensione — o una correzione di sicurezza per una già in uso — non deve attendere che qualcuno apra per caso questa pagina. Gli amministratori (chiunque abbia un ruolo che concede `admin.manage_extensions`) ricevono una notifica nella campanella quando una nuova estensione viene pubblicata nello store e un'altra quando un'estensione installata ha una versione più recente. Ogni cambiamento viene annunciato una sola volta e una giornata di rilasci intensa arriva come una notifica per tipo anziché una per estensione. Non viene scaricato né installato nulla: la notifica ti porta semplicemente qui. Il controllo giornaliero può essere disattivato del tutto in [Admin → Impostazioni → Notifiche di aggiornamento](settings.md#update-notifications).
 
@@ -226,6 +284,14 @@ Quando lo store pubblica una versione più recente di un'estensione installata, 
 
 - Aggiornare un'estensione che hai deliberatamente **disattivato** la lascia disattivata: la nuova versione arriva su disco, ma i suoi contenuti restano nascosti e nulla viene eseguito finché non la riattivi.
 - Installare un pacchetto **più vecchio** della versione installata richiede prima una conferma esplicita: un downgrade potrebbe non comprendere i dati scritti dalla versione più recente. In nessun caso viene eliminato qualcosa.
+
+**Aggiorna tutte (N)** compare quando lo Store è raggiungibile e almeno un’estensione installata dello Store ha un aggiornamento idoneo. Esamina le versioni e le note di rilascio. La coda include i pacchetti gratuiti e quelli con licenza attiva o nel periodo di tolleranza. Gli aggiornamenti che richiedono una licenza sono elencati a parte. Restano esclusi servizi, nuove installazioni, Community e pacchetti interni riservati.
+
+![Verifica degli aggiornamenti idonei](../assets/img/it/93b_aggiorna_tutto.png)
+
+Conferma la selezione per aggiornare un pacchetto alla volta. Ogni aggiornamento passa per i consueti controlli di firma e anteprima. Vengono saltati i downgrade e gli aggiornamenti per cui manca la licenza richiesta. Se una riga dell’anteprima segnala un errore, l’aggiornamento fallisce. Dopo un errore accertato la coda prosegue. Se premi **Interrompi** o lasci la pagina, l’operazione in corso termina e la successiva non parte.
+
+Se l’esito di un’installazione è incerto, la coda si ferma. Anche se chiudi il riepilogo, gli aggiornamenti sulla pagina aperta restano bloccati finché il server non conferma l’esito. Prima di ricominciare, verifica errori, elementi saltati e riavvii necessari.
 
 Quando l'aggiornamento viene applicato, tutte le persone che possono usare l'estensione ricevono una notifica **Estensione aggiornata** nella campanella e possono aprire da lì le stesse note di rilascio. Un pacchetto di dati della community fa eccezione: il suo aggiornamento non invia alcuna notifica e solo gli amministratori possono leggerne le note di rilascio. È attiva per impostazione predefinita e non viene mai inviata per e-mail; ognuno può silenziarla nelle proprie preferenze di notifica.
 
@@ -264,7 +330,7 @@ La disdetta non spegne mai nulla immediatamente: l'estensione continua a funzion
 
 ## Permessi
 
-L'intera pagina e tutte le sue rotte API sono protette dal permesso dedicato `admin.manage_extensions` (assegnato al ruolo Admin integrato). Le estensioni possono definire chiavi di permesso proprie (`ext.<nome>.…`), che compaiono in **Admin → Utenti e ruoli** una volta caricata l'estensione.
+La pagina Estensioni, l’elenco dei publisher e le installazioni richiedono `admin.manage_extensions`. Le operazioni API di concessione e revoca della fiducia richiedono separatamente `admin.trust_extension_publishers`. Questo permesso da solo non consente di installare estensioni. Le estensioni possono definire chiavi di permesso proprie (`ext.<name>.…`) in **Admin → Utenti e ruoli**.
 
 ## Funzionalità di campo avanzate
 

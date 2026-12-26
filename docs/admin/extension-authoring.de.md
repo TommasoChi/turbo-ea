@@ -36,3 +36,7 @@ Informationen zum Manifest, zum Backend-SDK 1.23, zum UI-SDK 1.48, zu API-Brück
 ## In der Community-Bibliothek veröffentlichen {: #publishing-to-the-community-library }
 
 Die Veröffentlichung ist optional und von der internen Installation unabhängig. Die öffentliche Bibliothek stellt eine Version 48 Stunden nach ihrer Annahme bereit. Ein Administrator muss den Katalog ausdrücklich aktivieren. Ein Datenpaket darf nur zulässige Daten hinzufügen. Für Code eines Publishers müssen Sie diesem Publisher gesondert vertrauen. Siehe [Community-Bibliothek](extensions.md#community-library).
+
+Signieren Sie vollständige Erweiterungen mit Ihrem eigenen Schlüssel. Die Kennung `local-<publisher>--<name>` bindet das Paket an seinen Publisher. Bitten Sie den Betreiber, `<publisher>=<key>` in `EXTENSION_LOCAL_PUBLIC_KEYS` einzutragen, oder teilen Sie bei aktivierten Seitenfreigaben den Fingerabdruck über einen unabhängigen Kanal. Der Administrator prüft ihn, bevor er [dem Publisher vertraut](extensions.md#trusting-a-publisher). Autorisierung und Installation erfordern getrennte Entscheidungen.
+
+Prüfen Sie bei fehlgeschlagener Signaturprüfung Community-Konfiguration, Schlüssel und Fingerabdruck. Ein Rückzug kann die Verteilung über den Katalog verhindern. Der Entzug des Vertrauens verhindert neue Installationen und Updates mit diesem Schlüssel. Beim Neustart prüft das Backend Signaturen erneut und behält die Daten nicht ladbarer Erweiterungen.

@@ -2999,6 +2999,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "93b_update_all",
+      de: "93b_alle_aktualisieren",
+      fr: "93b_tout_mettre_a_jour",
+      es: "93b_actualizar_todo",
+      it: "93b_aggiorna_tutto",
+      pt: "93b_atualizar_tudo",
+      zh: "93b_gengxin_quanbu",
+      ru: "93b_obnovit_vse",
     },
   },
   {
@@ -3012,6 +3019,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "93c_publisher_confirmation",
+      de: "93c_publisher_bestaetigen",
+      fr: "93c_confirmation_editeur",
+      es: "93c_confirmacion_editor",
+      it: "93c_conferma_editore",
+      pt: "93c_confirmacao_editor",
+      zh: "93c_queren_fabuzhe",
+      ru: "93c_podtverzhdenie_izdatelya",
     },
   },
 

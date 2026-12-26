@@ -36,3 +36,7 @@ Per informazioni sul manifest, sull’SDK backend 1.23, sull’SDK UI 1.48, sui 
 ## Pubblicare nella libreria della community {: #publishing-to-the-community-library }
 
 La pubblicazione è facoltativa e indipendente dall’installazione interna. La libreria pubblica rende disponibile ogni versione 48 ore dopo l’accettazione. Un amministratore deve abilitare esplicitamente il catalogo. Un pacchetto di dati può aggiungere solo i dati consentiti. Per utilizzare il codice di un publisher occorre indicare separatamente che quel publisher è attendibile. Vedi [Libreria della community](extensions.md#community-library).
+
+Firma le estensioni complete con la tua chiave. L’identificatore `local-<publisher>--<name>` lega il pacchetto al publisher. Chiedi all’operatore di registrare `<publisher>=<key>` in `EXTENSION_LOCAL_PUBLIC_KEYS` oppure, se le autorizzazioni dalla pagina sono abilitate, condividi l’impronta tramite un canale indipendente. L’amministratore la verifica prima di [autorizzare il publisher](extensions.md#trusting-a-publisher). Autorizzazione e installazione richiedono decisioni separate.
+
+Se la verifica della firma fallisce, controlla configurazione Community, chiave e impronta. Il ritiro può impedire la distribuzione dal catalogo. La revoca della fiducia impedisce nuove installazioni e aggiornamenti con quella chiave. Al riavvio il backend verifica nuovamente le firme e conserva i dati delle estensioni che non può caricare.

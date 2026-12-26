@@ -36,3 +36,7 @@ Se [Tillid og installation](extensions.md#self-built-extensions) og [udviklerref
 ## Udgiv i fællesskabsbiblioteket {: #publishing-to-the-community-library }
 
 Udgivelse er valgfri og uafhængig af intern installation. Det offentlige bibliotek gør en version tilgængelig 48 timer efter godkendelsen. En administrator skal aktivere kataloget udtrykkeligt. En datapakke kan kun tilføje tilladte data. Hvis du vil bruge kode fra en udgiver, skal du særskilt angive, at du har tillid til den pågældende udgiver. Se [Fællesskabsbibliotek](extensions.md#community-library).
+
+Signér fulde udvidelser med din egen nøgle. Identifikatoren `local-<publisher>--<name>` knytter pakken til udgiveren. Bed operatøren registrere `<publisher>=<key>` i `EXTENSION_LOCAL_PUBLIC_KEYS`, eller del fingeraftrykket via en uafhængig kanal, hvis sidetilladelser er slået til. Administratoren kontrollerer det, før vedkommende [betroer udgiveren](extensions.md#trusting-a-publisher). Godkendelse og installation kræver separate beslutninger.
+
+Hvis signaturkontrollen fejler, skal Community-konfiguration, nøgle og fingeraftryk kontrolleres. Tilbagetrækning kan forhindre distribution via kataloget. Fjernet tillid forhindrer nye installationer og opdateringer med nøglen. Ved genstart kontrollerer backend signaturer igen og bevarer data for udvidelser, den ikke kan indlæse.

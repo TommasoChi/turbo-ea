@@ -62,7 +62,7 @@ Registering a key is an operator setting, deliberately not something an administ
 
 1. Generate a key pair with `python scripts/extension-tools/teax.py keygen`. Keep the printed `TEAX_PRIVATE_KEY` secret; it signs your bundles.
 2. Set the backend environment variable `EXTENSION_LOCAL_PUBLIC_KEYS` to the printed `TEAX_PUBLIC_KEY`. Separate several keys with commas or spaces. With Docker Compose, add it to your `.env` (the compose file passes it to the backend); with Helm, set it under `backend.extraEnv`.
-3. Restart the backend.
+3. Recreate the backend with the updated environment.
 
 An entry that is not a valid public key, or that is one of the vendor's keys, is ignored and logged once.
 
@@ -77,7 +77,7 @@ On the Installed tab a self-built extension carries a **Self-built** chip. Its t
 
 ### Removing a key
 
-If you take a key out of `EXTENSION_LOCAL_PUBLIC_KEYS`, the extensions it signed fail their signature check at the next backend start. They are marked as failed and are not loaded; the error is shown on the Installed tab. Their data, tables and card values are kept. Put the key back and restart the backend, and they load again.
+If you take a key out of `EXTENSION_LOCAL_PUBLIC_KEYS`, the extensions it signed fail their signature check at the next backend start. They are marked as failed and are not loaded; the error is shown on the Installed tab. Their data, tables and card values are kept. Restore the key and recreate the backend with the updated environment to load them again.
 
 ## Community library
 
@@ -167,7 +167,7 @@ The fingerprint is a short summary of the publisher's key (its SHA-256 hash, sho
 A tile shows **Key does not match** when the library lists a different key for a publisher than the one trusted on your instance: the publisher changed their key, or the key listed is not theirs. Nothing from that publisher can be installed or updated from the library until this is settled. Turbo EA never replaces the trusted key by itself. First check with the publisher, then:
 
 - **If the publisher was trusted on the page**, press **Remove** under **Trusted publishers** on the Installed tab, then trust the new key from the extension's tile.
-- **If the publisher is set on the server**, the operator replaces the entry in `EXTENSION_LOCAL_PUBLIC_KEYS` and restarts the backend.
+- **If the publisher is set on the server**, the operator replaces the entry in `EXTENSION_LOCAL_PUBLIC_KEYS` and recreates the backend with the updated environment.
 
 Installed extensions that the old key signed fail their check at the next restart, until you install their versions signed with the new key.
 
@@ -251,7 +251,7 @@ The catalogue is arranged in five sections — **Strategy, Planning & Transforma
 
 A **service listing** — an offering with nothing to install, such as a support subscription — is sold and licensed like an extension but carries no bundle. Its tile and details window offer **Buy** only, show no version, and say so plainly; once the purchase is confirmed the same entitlement chip (*Renews on …*) appears on the tile, and your confirmation email explains how to use what you bought.
 
-The Store never lists or installs a self-built or community extension: an extension key starting with `local-` or `community-` is refused from the Store, and so is a downloaded bundle whose extension key differs from the listing you installed. Self-built extensions are uploaded on the Installed tab, and community extensions are installed from the Community section below the Store's own listings.
+The Store never lists or installs a self-built or community extension: an extension key starting with `local-` or `community-` is refused from the Store, and so is a downloaded bundle whose extension key differs from the listing you installed. Self-built extensions are uploaded on the Installed tab, and community extensions are installed from the Community section on the Store tab if enabled, otherwise on Installed.
 
 The Store tab reads the public catalogue without an account. When the enabled catalogue is unreachable, the page shows a connection notice and offers no batch updates. If the Store is disabled, its tab is hidden.
 
