@@ -1,13 +1,13 @@
 # AREA · Sync with Turbo EA 2.249.0
 
-**26 December 2026 · Draft.** The owner accepted the public portal decisions in §1.6, bulk Store updates in §2, publisher trust in §3 and the metamodel graph in §4. Section 5 remains open. The complete specification and the implementation plan each require separate approval.
+**26 December 2026 · Draft.** The owner accepted the public portal decisions in §1.6, bulk Store updates in §2, publisher trust in §3, the metamodel graph in §4 and the disclosure policy in §5. The complete specification and the implementation plan each require separate approval.
 
 | Comparison | Reference |
 | --- | --- |
 | AREA 2.253.0 | [Fork main at d8345fbf7](https://github.com/TommasoChi/turbo-ea/commit/d8345fbf7777239d5206c12c0d767a83c05c667c) |
 | Turbo EA 2.247.2 to 2.249.0 | [Five upstream commits from 34f1a17ba through 1ea1444e1](https://github.com/vincentmakes/turbo-ea/compare/34f1a17ba...1ea1444e1) |
 
-The upstream version identifies the source of the changes. AREA keeps its own release sequence. This draft specifies the portal, Store update, publisher trust and metamodel graph changes.
+The upstream version identifies the source of the changes. AREA keeps its own release sequence. This draft specifies the portal, Store update, publisher trust, metamodel graph and disclosure changes.
 
 ## 1. Public portal security
 
@@ -74,7 +74,7 @@ The owner chose upstream's user-initiated queue over retaining only individual u
 - Include free items and packages whose entitlement is free, active or in grace. In the review dialog, separate updates that need a licence. Never start those automatically. Require confirmation before starting the queue.
 - Process one extension at a time through the single-update flow, including package origin and distribution checks, signature verification, preview, licence enforcement, audit records and notifications. Keep AREA's existing rules for signed internal bundles and vendor licences.
 - Skip downgrades and updates that require a licence. A preview with failed rows fails that update. Continue after a known failure. If an apply might still be running, stop the queue and mark remaining items as skipped. Never start another apply while the previous outcome is uncertain.
-- Stop or leaving the page lets the current operation finish and prevents the next one from starting. On completion, refresh the catalogue and show the outcome of each item, including reasons for failures and skips. Successful updates remain applied.
+- Stopping or leaving the page lets the current operation finish and prevents the next one from starting. If the page stays open, refresh the catalogue on completion and show the outcome of each item, including reasons for failures and skips. Successful updates remain applied.
 
 ### 2.3 Acceptance checks
 
@@ -93,7 +93,7 @@ Adopt [#1559](https://github.com/vincentmakes/turbo-ea/pull/1559) in full with *
 | `EXTENSION_IN_APP_PUBLISHER_TRUST` | `false` in the backend and Compose, including an unset or empty value. Helm must produce the same effective default and allow explicit opt-in via `backend.extraEnv`. Align the environment example and deployment documentation. |
 | `EXTENSION_COMMUNITY_URL` | Empty. New trust from the page requires both the switch and a configured, reachable Community catalogue. |
 | `EXTENSION_STORE_URL` | Keep the empty AREA code constant. Enabling Community or publisher management never enables the Store. |
-| `EXTENSION_LOCAL_PUBLIC_KEYS` | Keep operator-managed keys and named entries. They work with the switch off and take precedence over page entries. |
+| `EXTENSION_LOCAL_PUBLIC_KEYS` | Keep operator-managed keys and named entries. They retain signing authority with the switch off and take precedence over page entries. Distribution checks still apply. |
 
 ### 3.2 Authority and installation
 
@@ -112,10 +112,10 @@ Keep the upstream encrypted file `data/extension_trust/publishers.json` on the p
 
 ### 3.4 AREA compatibility and acceptance
 
-- Preserve the exact `LEGACY_INTERNAL_BUNDLES` signer/package pairs, operator keys for internal bundles, named publisher namespaces, data-only Community packs, vendor-only licence validation and `VerifiedBundle.require_distribution()` checks on every install and upgrade path. An in-app grant never bypasses these restrictions.
+- Preserve the exact `LEGACY_INTERNAL_BUNDLES` signer/package pairs, operator keys for internal bundles, named publisher namespaces, data-only Community packs, vendor-only licence validation and `VerifiedBundle.require_distribution()` checks on every install and upgrade path. An in-app grant never bypasses these restrictions. With Community off, block new Community and named-publisher installs and upgrades, including manual uploads, regardless of key source. This does not disable internal operator bundles or remove installed packages.
 - Run the upstream signing, trust storage, API, startup and UI tests. Add AREA cases for absent, empty, false and explicit true settings, independent catalogue switches, no external traffic by default, management-only and trust-only roles, legacy packages, failed audit rollback, revocation and restart.
 - With isolated fixtures, compare a database-only restore with recovery of the backed-up volume and original secret. Verify no trust is gained from a workspace import or with a different secret. Never use live data or production keys.
-- Retain the inherited screens without a dedicated mockup under the §2.3 convention. Check disabled, read-only, confirmation, mismatch, list and removal states using the same visual acceptance process. Align the [extension manual](../../admin/extensions.md), [author guide](../../admin/extension-authoring.md), [audit log](../../admin/audit-log.md), deployment instructions and applicable translations. Regenerate the API contract for the new routes.
+- Retain the inherited screens without a dedicated mockup under the §2.3 convention. Check disabled, read-only, confirmation, mismatch, list and removal states using the same visual acceptance process. Align the [extension manual](../../admin/extensions.md), [author guide](../../admin/extension-authoring.md), [audit log](../../admin/audit-log.md), deployment instructions and applicable translations. Distinguish page access from the dedicated trust API permission in the manual. Regenerate the API contract for the new routes.
 
 ## 4. Metamodel graph
 
@@ -140,11 +140,42 @@ The owner waived a dedicated mockup for this inherited layout. Use the visual ac
 
 ## 5. CVE policy
 
-Open · [#1554](https://github.com/vincentmakes/turbo-ea/pull/1554). Compare upstream's disclosure policy with the fork's governance.
+### 5.1 Disclosure and CVE requests
+
+Adopt [#1554](https://github.com/vincentmakes/turbo-ea/pull/1554) in [SECURITY.md](../../../SECURITY.md) with the fork's reporting channel and coordination rules. Use the latest minor line of AREA's newest release for security fixes. Remove the stale 1.x example. Keep the existing response targets, coordinated disclosure with the patch and reporter credit unless declined.
+
+Keep [private reporting for the fork](https://github.com/TommasoChi/turbo-ea/security/advisories/new) consistent in the policy and [contributor guide](../../../CONTRIBUTING.md). Use private coordination for shared findings. Every confirmed product vulnerability gets an advisory. Publishing an advisory and requesting a CVE are separate decisions. Each requires explicit Owner authorisation. Agents may prepare material but must never publish an advisory or request a CVE automatically. Approval of this specification authorises neither action.
+
+| Case | Fork policy |
+| --- | --- |
+| A released version in a default or documented configuration directly discloses or changes data across an enforced boundary | Request a CVE with Owner authorisation. This includes authentication, permissions, card visibility and published portal scope. |
+| Inference through counts, order or response times without direct disclosure, a residual case of a previously fixed and announced weakness, or hardening without a demonstrated boundary crossing | Follow upstream's advisory-only policy for these cases. No new CVE request. |
+| The same vulnerability already has an applicable CVE | Reference that identifier and document the affected AREA versions and remediation. |
+| A newly discovered issue affects both projects | Coordinate privately with upstream before disclosure. Agree who requests an identifier where warranted and avoid a duplicate request. |
+| Only the fork's customisations are affected | AREA owns triage, the fix and coordinated disclosure under the same criteria. |
+| Only the operator's deployment configuration is affected | Follow internal security procedures. Reassess separately if a product defect is also confirmed. |
+
+These are maintainer criteria for making requests. The numbering authority decides assignment. Keep the upstream portal guidance in the ten manuals, including internal network restrictions, SSO for non-public content and the limits of link-only access. Reconcile any imported learning with this policy. Verify the fork links and examples by inspection. Do not file a report as a test.
+
+### 5.2 Release and dependency safeguards
+
+The disclosure decision does not change Dependabot, CI, image scanning, review requirements or release gates. Preserve the fork's locked dependencies, including the shared updates from [#214](https://github.com/TommasoChi/turbo-ea/pull/214). The five upstream commits introduce no dependency upgrade. Keep dependency updates in their own reviewed changes.
+
+- Keep [Dependabot](../../../.github/dependabot.yml) on weekly grouped `uv` version updates separately for backend and MCP, excluding major version updates. Retain the existing npm, Docker and GitHub Actions policies. A proposal only reaches a release through an accepted change to the relevant inputs.
+- Keep both `pyproject.toml` files and `uv.lock` files, the npm manifest and lock, CI and pre-commit pins, and the [Dockerfile](../../../Dockerfile) from the current fork base. Retain `uv export --locked` and pip hash checks for Python runtime packages and `npm ci` for the frontend. The Compose and Helm change in §3 sets policy, with no change to image versions or digests.
+- Compare these inputs against the final fork parent after resolving conflicts. Run `uv lock --check` and the locked production export for each Python project and check the exported versions and hashes. Reconcile subsequent fork dependency updates before merging. Do not regenerate locks merely to settle a sync conflict.
+- This controls application dependencies. Base image tags can move and build tools are not all hash-pinned. Identical rebuilds are not guaranteed. Pinning further inputs would be a separate decision.
+
+### Integration checks for the five changes
+
+- Resolve the version and changelog conflicts using one AREA minor increment for the new features under the fork's versioning rules. Recheck the latest fork release before choosing the number. Preserve fork history and upstream ancestry.
+- Match public search behaviour and assertions rather than copying duplicate test methods. Keep one hidden-description regression checking both zero total and empty items. Retain the visible-description, name and alias cases. Keep both date patches in the related-date test and import `lifecycle` once.
+- Check every changed Python file with the fork's pinned Ruff after resolution. In particular, keep the fork's UTC conventions, type parameter syntax and import ordering in publisher and signature code and tests. Retain the existing quality thresholds.
+- Confirm the configured defaults in the backend, Compose, Helm and documentation. Verify the combined English manual and nine translations, generated OpenAPI and the fork's protected guidance through the project review process. Keep all release, deployment and disclosure actions separate from the specification review.
 
 ## Feature map coverage
 
-The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Metamodel admin (3), Web portals (32), Users & auth (33) and Extensions (42). Extend this table as the other topics are decided.
+The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Metamodel admin (3), Web portals (32), Users & auth (33), Settings (34), Audit (35), API (39), Extensions (42), Deploy (44) and the manual (45). API and manual work has no separate relationship rows in this baseline.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -193,3 +224,15 @@ The [feature map](../../../.claude/rules/feature-map.md) lists the following rel
 | 16 ArchiMate | 3 Metamodel admin | Retain card type colours, confirmation and independent mappings. |
 | 25 TurboLens & Compliance | 3 Metamodel admin | The compliance scan reads the same regulations. |
 | 40 Custom locales | 3 Metamodel admin | Translate layer names as today. Keep the supplied type and relation labels without adding new translation logic. |
+| 6 Org chart & cones | 34 Settings | No change to cone storage or settings routes. |
+| 12 PPM / Initiatives | 34 Settings | Portal module checks do not change timeline or field configuration. |
+| 34 Settings | 10 Costs | No fiscal-year or recalculation changes. |
+| 34 Settings | 41 AI features | Publisher trust does not affect AI provider configuration. |
+| 34 Settings | 29 Notifications | Existing notification delivery settings remain independent of distribution channels. |
+| 47 Automations | 34 Settings | Publisher keys do not alter automation settings or webhook secrets. |
+| 30 Live updates | 44 Deploy | Preserve the existing backend topology and in-process watch registry. |
+| 47 Automations | 44 Deploy | No new replicas or changes to background job execution. |
+| 1 Cards & inventory | 35 Audit & history | Trust events do not change card history or rollback. |
+| 26 EOL | 35 Audit & history | Retain EOL product audit events. |
+| 27 Calculations | 35 Audit & history | Keep calculation batches and logs unchanged. |
+| 47 Automations | 35 Audit & history | Preserve automation history and security events alongside publisher events. |
