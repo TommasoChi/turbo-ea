@@ -2586,6 +2586,16 @@ class TestSaveInventoryView:
         assert keeps.format("``") in doc
         assert keeps.format("`") in text
 
+    def test_the_docstring_says_unsharing_removes_the_recipients(self):
+        """The tool cannot set recipients, so it says that unsharing drops them."""
+        import re
+
+        doc = re.sub(r"\s+", " ", server.save_inventory_view.__doc__ or "")
+        assert (
+            '"keep as is" for an update. Changing a shared view to private or public '
+            "removes the people it was shared with; this tool cannot add them back."
+        ) in doc
+
     @pytest.mark.asyncio
     async def test_commit_posts_the_exact_payload(self, fake_token, monkeypatch):
         monkeypatch.setattr(server, "TURBO_EA_PUBLIC_URL", "https://ea.example.com/")

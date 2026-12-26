@@ -7474,7 +7474,9 @@ async def save_inventory_view(
             permission) or "shared"; on an update only the owner may change
             it (else ``visibility_not_allowed``: call again without it).
             Empty (default) means "private" for a
-            new view and "keep as is" for an update.
+            new view and "keep as is" for an update. Changing a shared view to
+            private or public removes the people it was shared with; this tool
+            cannot add them back.
         columns: Optional grid column keys to show (omitted: unchanged on
             an update). A key ``via:<line>:<hop path>`` adds a column with,
             per row, the cards at one step of the query that made the row
