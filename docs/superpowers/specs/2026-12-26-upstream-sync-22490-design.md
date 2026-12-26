@@ -1,13 +1,13 @@
 # AREA · Sync with Turbo EA 2.249.0
 
-**26 December 2026 · Draft.** The owner accepted the public portal decisions in §1.6. Sections 2–5 remain open. The complete specification and the implementation plan each require separate approval.
+**26 December 2026 · Draft.** The owner accepted the public portal decisions in §1.6 and the Store update behaviour in §2. Sections 3–5 remain open. The complete specification and the implementation plan each require separate approval.
 
 | Comparison | Reference |
 | --- | --- |
 | AREA 2.253.0 | [Fork main at d8345fbf7](https://github.com/TommasoChi/turbo-ea/commit/d8345fbf7777239d5206c12c0d767a83c05c667c) |
 | Turbo EA 2.247.2 to 2.249.0 | [Five upstream commits from 34f1a17ba through 1ea1444e1](https://github.com/vincentmakes/turbo-ea/compare/34f1a17ba...1ea1444e1) |
 
-The upstream version identifies the source of the changes. AREA keeps its own release sequence. This draft specifies only the public portal changes.
+The upstream version identifies the source of the changes. AREA keeps its own release sequence. This draft specifies the public portal and bulk Store update changes.
 
 ## 1. Public portal security
 
@@ -62,7 +62,23 @@ Keep the existing `in_description` keyword for internal callers in card scope, o
 
 ## 2. Update all extensions
 
-Open · [#1551](https://github.com/vincentmakes/turbo-ea/pull/1551). Decide how bulk updates interact with disabled Store access and internally managed packages.
+### 2.1 Decision and boundaries
+
+Adopt [#1551](https://github.com/vincentmakes/turbo-ea/pull/1551) in full. Keep AREA's `EXTENSION_STORE_URL` code constant empty by default. Keep Community configuration independent and off by default. No external service is required. The existing Admin → Extensions page and its extension-management permission remain the entry point.
+
+The owner chose upstream's user-initiated queue over retaining only individual updates. This lets an administrator review the release notes once while keeping the same checks for each package. No new bulk API, scheduled installation or change to the SDK is needed.
+
+### 2.2 Eligibility and execution
+
+- Show **Update all** only if a reachable Store offers at least one eligible update for an installed extension. Exclude services, new installations, Community packages and internal packages installed outside the Store. Keep their individual management flows.
+- Include free items and packages whose entitlement is free, active or in grace. In the review dialog, separate updates that need a licence. Never start those automatically. Require confirmation before starting the queue.
+- Process one extension at a time through the single-update flow, including package origin and distribution checks, signature verification, preview, licence enforcement, audit records and notifications. Keep AREA's existing rules for signed internal bundles and vendor licences.
+- Skip downgrades and updates that require a licence. A preview with failed rows fails that update. Continue after a known failure. If an apply might still be running, stop the queue and mark remaining items as skipped. Never start another apply while the previous outcome is uncertain.
+- Stop or leaving the page lets the current operation finish and prevents the next one from starting. On completion, refresh the catalogue and show the outcome of each item, including reasons for failures and skips. Successful updates remain applied.
+
+### 2.3 Acceptance checks
+
+Retain the upstream page, dialog, eligibility, queue and hook tests. Verify the default AREA configuration makes no external Store requests and offers no batch action. Use a simulated Store to cover entitlement filtering, sequential processing, stop and navigation, a known failure followed by success, an uncertain apply and the final summary. Confirm the individual internal-package flow still works with the Store disabled. Check the inherited interface visually with fictitious data. Align the [extension manual](../../admin/extensions.md) and its translations with the disabled default.
 
 ## 3. Community publisher trust
 
@@ -78,7 +94,7 @@ Open · [#1554](https://github.com/vincentmakes/turbo-ea/pull/1554). Compare ups
 
 ## Feature map coverage
 
-The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Web portals (32). Extend this table as the other topics are decided.
+The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Web portals (32) and Extensions (42). Extend this table as the other topics are decided.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -93,3 +109,19 @@ The [feature map](../../../.claude/rules/feature-map.md) lists the following rel
 | 32 Web portals | 5 Stakeholders | Retain permitted stakeholder filters and published name settings. |
 | 32 Web portals | 33 Users & auth | Keep the SSO gate, callback, domain rules and scoped session. Check the published view after access. |
 | 32 Web portals | 10 Costs | Continue stripping all cost fields. Optional PPM aggregate publication remains independent. |
+| 1 Cards & inventory | 42 Extensions | Keep extension lifecycle locks and contributed fields during card writes. |
+| 2 Card page | 42 Extensions | Extension tabs and header slots are unchanged. |
+| 3 Metamodel admin | 42 Extensions | No change to field, subtype or section contributions. |
+| 11 Licensing | 42 Extensions | Store entitlement checks do not change inventory licensing data or grants. |
+| 29 Notifications | 42 Extensions | Reuse the individual update notification without changing channel APIs. |
+| 31 Documents & resources | 42 Extensions | Preserve the isolation of extension-owned rows. |
+| 34 Settings | 42 Extensions | Keep Store and Community independent and off by default. An unreachable Store offers no batch action. |
+| 41 AI & ServiceNow | 42 Extensions | ServiceNow keeps the same lifecycle restrictions. |
+| 42 Extensions | 1 Cards & inventory | Neither the data bridge nor card events change. |
+| 42 Extensions | 36 Workspace transfer | Retain preview and existing content-pack application rules for each eligible package. |
+| 42 Extensions | 23 ADR & SoAW | No change to the decisions bridge. |
+| 42 Extensions | 24 Risk Register | No change to the risks bridge. |
+| 42 Extensions | 28 Surveys & Todos | Preserve survey and todo operations and events. |
+| 42 Extensions | 18 Diagrams | The diagram gateway is unchanged. |
+| 42 Extensions | 16 ArchiMate | Keep version and access checks for native diagrams. |
+| 42 Extensions | 43 MCP server | No new MCP tool or change to extension operations. |
