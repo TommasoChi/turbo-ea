@@ -127,7 +127,7 @@ Open · [#1554](https://github.com/vincentmakes/turbo-ea/pull/1554). Compare ups
 
 ## Feature map coverage
 
-The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Web portals (32) and Extensions (42). Extend this table as the other topics are decided.
+The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Web portals (32), Users & auth (33) and Extensions (42). Extend this table as the other topics are decided.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -158,3 +158,7 @@ The [feature map](../../../.claude/rules/feature-map.md) lists the following rel
 | 42 Extensions | 18 Diagrams | The diagram gateway is unchanged. |
 | 42 Extensions | 16 ArchiMate | Keep version and access checks for native diagrams. |
 | 42 Extensions | 43 MCP server | No new MCP tool or change to extension operations. |
+| 5 Stakeholders | 33 Users & auth | Publisher trust is an administrative permission. Stakeholder grants for cards, costs and licences remain unchanged. |
+| 47 Automations | 33 Users & auth | Keep existing automation and survey grants and recipient eligibility checks. Publisher trust grants no automation rights. |
+| 33 Users & auth | 40 Custom locales | The new permission leaves user language validation unchanged. |
+| 33 Users & auth | 8 Data quality & flags | User deactivation still rescores the affected cards. No change to account status handling. |
