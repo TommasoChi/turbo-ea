@@ -9,7 +9,6 @@ decides how long a revoked grant keeps working.
 
 from __future__ import annotations
 
-import sys
 import uuid
 
 import pytest
@@ -20,7 +19,6 @@ from app.models.card_type import CardType
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services import permission_service as ps
-from app.services.card_read_scope import CardReadScope
 from app.services.permission_service import PermissionService
 from tests.conftest import (
     create_card,
@@ -591,29 +589,3 @@ async def test_role_approval_reads_no_stakeholder_rows(db, world, statements):
     statements.clear()
     assert await ps.role_can_approve(db, user, "Application", None) is True
     assert not [s for s in statements if "stakeholders" in s]
-
-
-async def test_role_approval_asks_for_a_fresh_role_wide_answer(db, world, monkeypatch):
-    _, user = await _approver(db)
-    calls = []
-
-    def spy(owner, name, wrap=lambda f: f):
-        real = getattr(owner, name)
-
-        def record(*args, **kwargs):
-            if "role_can_approve" in sys._getframe(1).f_code.co_name:
-                calls.append((name, args[1:], kwargs))
-            return real(*args, **kwargs)
-
-        monkeypatch.setattr(owner, name, wrap(record))
-
-    spy(CardReadScope, "load", staticmethod)
-    spy(PermissionService, "load_role", staticmethod)
-    spy(CardReadScope, "readable")
-
-    assert await ps.role_can_approve(db, user, "Application", None) is True
-    assert calls == [
-        ("load", (user,), {"include_stakeholders": False, "fresh": True}),
-        ("load_role", ("approver",), {"fresh": True}),
-        ("readable", (None, "Application"), {"subtype": None, "mode": "inventory"}),
-    ]

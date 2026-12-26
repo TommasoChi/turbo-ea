@@ -1,14 +1,13 @@
 """Per-card inherited authorization stays gated and respects target visibility."""
 
-import sys
-
 import pytest
+from sqlalchemy import select
 
 from app.models.app_settings import AppSettings
+from app.models.role import Role
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services import card_read_scope, organization_cones
-from app.services.card_read_scope import CardReadScope
 from app.services.permission_service import PermissionService
 from tests.conftest import create_card, create_card_type, create_role, create_user
 
@@ -373,10 +372,6 @@ async def test_inherited_cost_controller_applies_to_bulk_candidates(db):
 
 
 async def test_inherited_effective_flags_and_provenance_respect_source_visibility(db):
-    from sqlalchemy import select
-
-    from app.models.role import Role
-
     await create_role(db, key="provenance_member", label="Member", permissions={})
     await create_card_type(db, key="Organization")
     await create_card_type(db, key="Application")
@@ -459,18 +454,6 @@ async def _inherit(db, chart, key, permissions, name="Target"):
     return card
 
 
-def _spy(monkeypatch, owner, name, calls, wrap=lambda f: f):
-    """Record the calls ``get_effective_card_permissions`` itself makes to ``owner.name``."""
-    real = getattr(owner, name)
-
-    def spy(*args, **kwargs):
-        if "get_effective_card_permissions" in sys._getframe(1).f_code.co_name:
-            calls.append((name, args, kwargs))
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(owner, name, wrap(spy))
-
-
 async def test_inherited_grants_come_from_the_requested_card_only(db, permission_chart):
     chart = permission_chart
     target = await _inherit(db, chart, "reader", {"card.view": True})
@@ -487,14 +470,16 @@ async def test_cones_on_with_nothing_inherited_lists_no_roles_and_does_no_lookup
 ):
     chart = permission_chart
     target = await create_card(db, name="Target")
-    calls: list = []
-    _spy(monkeypatch, card_read_scope, "is_card_readable", calls)
+
+    async def must_not_run(*_args, **_kwargs):
+        raise AssertionError("nothing inherited, so no readability lookup")
+
+    monkeypatch.setattr(card_read_scope, "is_card_readable", must_not_run)
 
     result = await PermissionService.get_effective_card_permissions(db, chart.manager, target.id)
 
     assert result["inherited_stakeholder_roles"] == []
     assert result["card_level"] == {}
-    assert calls == []
 
 
 async def test_inherited_view_grant_does_not_wait_for_the_readability_answer(
@@ -514,23 +499,14 @@ async def test_inherited_view_grant_does_not_wait_for_the_readability_answer(
     assert result["card_level"] == {"card.view": True}
 
 
-async def test_inherited_grants_are_resolved_in_inventory_scope(db, permission_chart, monkeypatch):
+async def test_an_inherited_edit_grant_without_read_gives_nothing(db, permission_chart):
     chart = permission_chart
-    target = await _inherit(db, chart, "editor", {"card.view": True, "card.edit": True})
-    calls: list = []
-    _spy(monkeypatch, card_read_scope, "is_card_readable", calls)
-    _spy(monkeypatch, CardReadScope, "load", calls, wrap=staticmethod)
-    _spy(monkeypatch, CardReadScope, "readable_card_ids", calls)
+    role = await db.scalar(select(Role).where(Role.key == "chart_member"))
+    role.permissions = {}
+    await db.flush()
+    PermissionService.invalidate_role_cache("chart_member")
+    target = await _inherit(db, chart, "editor", {"card.edit": True})
 
     result = await PermissionService.get_effective_card_permissions(db, chart.manager, target.id)
 
-    assert result["card_level"] == {"card.view": True, "card.edit": True}
-    assert [(name, kwargs) for name, _, kwargs in calls] == [
-        ("is_card_readable", {"mode": "inventory", "type_key": "Application"}),
-        ("load", {"include_subtype_denials": True}),
-        ("readable_card_ids", {"mode": "inventory"}),
-    ]
-    readable, load, path = (args for _, args, _ in calls)
-    assert readable == (db, chart.manager, target.id)
-    assert load == (db, chart.manager)
-    assert path[1:] == (db, {chart.root.id, chart.child.id})
+    assert result["card_level"] == {}

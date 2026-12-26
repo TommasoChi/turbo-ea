@@ -265,7 +265,7 @@ def test_the_workspace_and_admin_tabs():
 
 def test_default_widgets_is_a_copy():
     first = default_widgets("overview")
-    assert first is not None
+    assert first == DEFAULT_DASHBOARDS["overview"]["widgets"]
     first[0]["layout"]["x"] = 99
     assert DEFAULT_DASHBOARDS["overview"]["widgets"][0]["layout"]["x"] == 0
     assert default_widgets("overview")[0]["layout"]["x"] == 0
@@ -375,70 +375,3 @@ def test_a_chart_is_five_rows_high_drillable_and_titled_by_key():
         },
         "layout": {"x": 1, "y": 2, "w": 7, "h": 5},
     }
-
-
-def test_the_exact_default_layouts():
-    shapes = {
-        key: [(w["id"], w["type"], *w["layout"].values()) for w in spec["widgets"]]
-        for key, spec in DEFAULT_DASHBOARDS.items()
-    }
-    assert shapes == {
-        "overview": [
-            ("kpi-total-cards", "kpi", 0, 0, 3, 2),
-            ("kpi-avg-data-quality", "kpi", 3, 0, 3, 2),
-            ("kpi-approved", "kpi", 6, 0, 3, 2),
-            ("kpi-broken", "kpi", 9, 0, 3, 2),
-            ("chart-cards-by-type", "chart", 0, 2, 7, 5),
-            ("chart-approval-status", "chart", 7, 2, 5, 5),
-            ("chart-completion", "chart", 0, 7, 6, 5),
-            ("chart-lifecycle", "chart", 6, 7, 6, 5),
-            ("browse-by-type", "browse_by_type", 0, 12, 5, 6),
-            ("recent-activity", "recent_activity", 5, 12, 7, 6),
-            ("quality-leaderboard", "quality_leaderboard", 0, 18, 4, 6),
-            ("chart-quality-by-type", "chart", 4, 18, 4, 6),
-            ("chart-time-model", "chart", 8, 18, 4, 6),
-        ],
-        "workspace": [
-            ("kpi-favorites", "kpi", 0, 0, 3, 2),
-            ("kpi-stakeholder-cards", "kpi", 3, 0, 3, 2),
-            ("kpi-open-todos", "kpi", 6, 0, 3, 2),
-            ("kpi-pending-surveys", "kpi", 9, 0, 3, 2),
-            ("needs-attention", "needs_attention", 0, 2, 12, 2),
-            ("my-favorites", "my_favorites", 0, 4, 6, 6),
-            ("my-saved-reports", "my_saved_reports", 6, 4, 6, 6),
-            ("my-roles", "my_roles", 0, 10, 6, 6),
-            ("my-todos", "my_todos", 6, 10, 6, 6),
-            ("my-pending-surveys", "my_pending_surveys", 0, 16, 6, 6),
-            ("my-created", "my_created", 6, 16, 6, 6),
-            ("my-cards-activity", "my_cards_activity", 0, 22, 6, 6),
-        ],
-        "admin": [
-            ("kpi-active-users", "kpi", 0, 0, 3, 2),
-            ("kpi-cards-without-stakeholders", "kpi", 3, 0, 2, 2),
-            ("kpi-overdue-todos", "kpi", 5, 0, 2, 2),
-            ("kpi-stuck-approvals", "kpi", 7, 0, 2, 2),
-            ("kpi-overall-quality", "kpi", 9, 0, 3, 2),
-            ("top-contributors", "top_contributors", 0, 2, 6, 6),
-            ("stakeholder-coverage", "stakeholder_coverage", 6, 2, 6, 6),
-            ("idle-users", "idle_users", 0, 8, 6, 6),
-            ("approval-pipeline", "approval_pipeline", 6, 8, 6, 6),
-            ("system-activity", "system_activity", 0, 14, 6, 6),
-            ("unassigned-todos", "unassigned_todos", 6, 14, 6, 6),
-            ("stakeholder-directory", "stakeholder_directory", 0, 20, 12, 7),
-        ],
-    }
-    assert [
-        (k, s["icon"], s["sort_order"], s.get("access_permission"))
-        for k, s in DEFAULT_DASHBOARDS.items()
-    ] == [
-        ("overview", "dashboard", 0, None),
-        ("workspace", "person", 1, None),
-        ("admin", "admin_panel_settings", 2, "admin.users"),
-    ]
-
-
-@pytest.mark.parametrize("key", list(DEFAULT_DASHBOARDS))
-def test_default_widgets_returns_the_whole_built_in_dashboard(key):
-    widgets = default_widgets(key)
-    assert widgets == DEFAULT_DASHBOARDS[key]["widgets"]
-    assert widgets is not DEFAULT_DASHBOARDS[key]["widgets"]

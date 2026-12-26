@@ -12,7 +12,12 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import update
 
-from app.api.v1.saved_reports import _is_valid_report_type, _load_report, _serialize
+from app.api.v1.saved_reports import (
+    VALID_REPORT_TYPES,
+    _is_valid_report_type,
+    _load_report,
+    _serialize,
+)
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.saved_report import SavedReport
 from tests.conftest import (
@@ -636,9 +641,8 @@ class TestCreateRules:
             ({"visibility": "everyone"}, "visibility must be private, public, or shared"),
             (
                 {"report_type": "nope"},
-                "Invalid report_type. Must be one of: build-cost, capability-map, cost, "
-                "data-quality, dependencies, eol, flexible-portfolio, licensing, lifecycle, "
-                "matrix, portfolio, or an extension report type shaped "
+                f"Invalid report_type. Must be one of: {', '.join(sorted(VALID_REPORT_TYPES))}, "
+                "or an extension report type shaped "
                 "'ext:{extension-key}:{report-id}'",
             ),
         ],
@@ -778,6 +782,7 @@ class TestUpdateShares:
             assert made["shared_with"] == shares
             patched = await self._patch(client, admin, made["id"], body)
             assert patched["shared_with"] == [], body
+            assert await _listed(client, reports_env["member"], "shared") == [], body
 
     async def test_a_bad_visibility_is_400_and_changes_nothing(self, client, reports_env):
         admin = reports_env["admin"]
