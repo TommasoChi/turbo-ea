@@ -152,9 +152,9 @@ The owner waived a dedicated mockup for this inherited layout. Use the visual ac
 
 ### 5.1 Disclosure and CVE requests
 
-Adopt [#1554](https://github.com/vincentmakes/turbo-ea/pull/1554) in [SECURITY.md](../../../SECURITY.md) with the fork's reporting channel and coordination rules. Use the latest minor line of AREA's newest release for security fixes. Remove the stale 1.x example. Keep the existing response targets, coordinated disclosure with the patch and reporter credit unless declined.
+Adopt [#1554](https://github.com/vincentmakes/turbo-ea/pull/1554) in [SECURITY.md](https://github.com/TommasoChi/turbo-ea/blob/d8345fbf7777239d5206c12c0d767a83c05c667c/SECURITY.md) with the fork's reporting channel and coordination rules. Use the latest minor line of AREA's newest release for security fixes. Remove the stale 1.x example. Keep the existing response targets, coordinated disclosure with the patch and reporter credit unless declined.
 
-Keep [private reporting for the fork](https://github.com/TommasoChi/turbo-ea/security/advisories/new) consistent in the policy and [contributor guide](../../../CONTRIBUTING.md). Use private coordination for shared findings. Every confirmed product vulnerability gets an advisory. Publishing an advisory and requesting a CVE are separate decisions. Each requires explicit Owner authorisation. Agents may prepare material but must never publish an advisory or request a CVE automatically. Approval of this specification authorises neither action.
+Keep [private reporting for the fork](https://github.com/TommasoChi/turbo-ea/security/advisories/new) consistent in the policy and [contributor guide](https://github.com/TommasoChi/turbo-ea/blob/d8345fbf7777239d5206c12c0d767a83c05c667c/CONTRIBUTING.md). Use private coordination for shared findings. Every confirmed product vulnerability gets an advisory. Publishing an advisory and requesting a CVE are separate decisions. Each requires explicit Owner authorisation. Agents may prepare material but must never publish an advisory or request a CVE automatically. Approval of this specification authorises neither action.
 
 | Case | Fork policy |
 | --- | --- |
@@ -171,8 +171,8 @@ These are maintainer criteria for making requests. The numbering authority decid
 
 The disclosure decision does not change Dependabot, CI, image scanning, review requirements or release gates. Preserve the fork's locked dependencies, including the shared updates from [#214](https://github.com/TommasoChi/turbo-ea/pull/214). The five upstream commits introduce no dependency upgrade. Keep dependency updates in their own reviewed changes.
 
-- Keep [Dependabot](../../../.github/dependabot.yml) on weekly grouped `uv` version updates separately for backend and MCP, excluding major version updates. Retain the existing npm, Docker and GitHub Actions policies. A proposal only reaches a release through an accepted change to the relevant inputs.
-- Keep both `pyproject.toml` files and `uv.lock` files, the npm manifest and lock, CI and pre-commit pins, and the [Dockerfile](../../../Dockerfile) from the current fork base. Retain `uv export --locked` and pip hash checks for Python runtime packages and `npm ci` for the frontend. The Compose and Helm change in §3 sets policy, with no change to image versions or digests.
+- Keep [Dependabot](https://github.com/TommasoChi/turbo-ea/blob/d8345fbf7777239d5206c12c0d767a83c05c667c/.github/dependabot.yml) on weekly grouped `uv` version updates separately for backend and MCP, excluding major version updates. Retain the existing npm, Docker and GitHub Actions policies. A proposal only reaches a release through an accepted change to the relevant inputs.
+- Keep both `pyproject.toml` files and `uv.lock` files, the npm manifest and lock, CI and pre-commit pins, and the [Dockerfile](https://github.com/TommasoChi/turbo-ea/blob/d8345fbf7777239d5206c12c0d767a83c05c667c/Dockerfile) from the current fork base. Retain `uv export --locked` and pip hash checks for Python runtime packages and `npm ci` for the frontend. The Compose and Helm change in §3 sets policy, with no change to image versions or digests.
 - Compare these inputs against the final fork parent after resolving conflicts. Run `uv lock --check` and the locked production export for each Python project and check the exported versions and hashes. Reconcile subsequent fork dependency updates before merging. Do not regenerate locks merely to settle a sync conflict.
 - This controls application dependencies. Base image tags can move and build tools are not all hash-pinned. Identical rebuilds are not guaranteed. Pinning further inputs would be a separate decision.
 
@@ -188,7 +188,7 @@ The disclosure decision does not change Dependabot, CI, image scanning, review r
 
 ## Feature map coverage
 
-The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Metamodel admin (3), Web portals (32), Users & auth (33), Settings (34), Audit (35), API (39), Extensions (42), Deploy (44) and the manual (45). API and manual work has no separate relationship rows in this baseline.
+The [feature map](https://github.com/TommasoChi/turbo-ea/blob/d8345fbf7777239d5206c12c0d767a83c05c667c/.claude/rules/feature-map.md) lists the following relationships for Metamodel admin (3), Web portals (32), Users & auth (33), Settings (34), Audit (35), API (39), Extensions (42), Deploy (44) and the manual (45). API and manual work has no separate relationship rows in this baseline.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |

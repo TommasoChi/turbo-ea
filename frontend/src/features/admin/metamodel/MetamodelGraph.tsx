@@ -49,6 +49,9 @@ const MetamodelGraph = memo(function MetamodelGraph({
 }: GraphProps) {
   const { t, i18n } = useTranslation(["admin"]);
   const theme = useTheme();
+  const textDirection = i18n.dir();
+  // In RTL, end anchors the physical left edge at the same fixed SVG coordinate.
+  const textAnchor = textDirection === "rtl" ? "end" : "start";
   const { categories } = useCardTypeCategories();
   const typeLabel = useTypeLabel();
   const relationLabel = useRelationLabel();
@@ -124,6 +127,7 @@ const MetamodelGraph = memo(function MetamodelGraph({
       }}
     >
       <svg
+        direction="ltr"
         width={layout.width}
         height={layout.height}
         style={{ display: "block", minWidth: layout.width }}
@@ -174,6 +178,8 @@ const MetamodelGraph = memo(function MetamodelGraph({
               strokeDasharray="6 3"
             />
             <text
+              direction={textDirection}
+              textAnchor={textAnchor}
               x={16}
               y={layout.tops[li] + NODE_H / 2 + 5}
               fontSize={12}
@@ -215,6 +221,7 @@ const MetamodelGraph = memo(function MetamodelGraph({
                 strokeWidth={0.5}
               />
               <text
+                direction={textDirection}
                 aria-label={verbs.get(e.key)}
                 x={e.labelX}
                 y={e.labelY + 4}
@@ -259,6 +266,8 @@ const MetamodelGraph = memo(function MetamodelGraph({
               />
               {/* Icon via Material Symbols font */}
               <text
+                direction="ltr"
+                textAnchor="start"
                 x={pos.x + 14}
                 y={pos.y + NODE_H / 2 + 7}
                 fontFamily="Material Symbols Outlined"
@@ -270,6 +279,8 @@ const MetamodelGraph = memo(function MetamodelGraph({
               </text>
               {/* Label */}
               <text
+                direction={textDirection}
+                textAnchor={textAnchor}
                 x={pos.x + 42}
                 y={pos.y + NODE_H / 2 + 5}
                 fontSize={12}

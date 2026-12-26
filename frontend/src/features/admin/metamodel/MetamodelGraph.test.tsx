@@ -110,6 +110,71 @@ describe("MetamodelGraph layers", () => {
   });
 });
 
+describe("MetamodelGraph text direction", () => {
+  it.each([
+    { locale: "en", direction: "ltr", caption: "API service", anchor: "start" },
+    { locale: "ar", direction: "rtl", caption: "خدمة API", anchor: "end" },
+  ] as const)(
+    "keeps physical text anchors and native bidi in $locale",
+    async ({ locale, direction, caption, anchor }) => {
+      await act(async () => {
+        await i18n.changeLanguage(locale);
+      });
+      invalidateCardTypeCategories([cat({ key: "Layer", label: "Strategy", sort_order: 0 })]);
+      const types = [
+        makeCardType({ key: "Service", label: "Service", category: "Layer", built_in: false }),
+        makeCardType({ key: "API", label: caption, category: "Layer", built_in: false }),
+      ];
+      const relations = [
+        makeRelationType({
+          key: "uses",
+          label: "uses",
+          source_type_key: "Service",
+          target_type_key: "API",
+          built_in: false,
+        }),
+      ];
+      try {
+        render(
+          <ThemeProvider theme={buildTheme("light", direction)}>
+            <div dir={direction}>
+              <MetamodelGraph types={types} relationTypes={relations} onNodeClick={vi.fn()} />
+            </div>
+          </ThemeProvider>,
+        );
+        const svg = document.querySelector("svg")!;
+        expect(svg).toHaveAttribute("direction", "ltr");
+        const layer = screen.getByText("Strategy");
+        expect(layer).toHaveAttribute("x", "16");
+        const labels = [layer];
+        for (const type of types) {
+          const node = screen.getByRole("button", { name: type.label });
+          const rect = node.querySelector("rect")!;
+          const [icon, label] = node.querySelectorAll("text");
+          expect(icon).toHaveAttribute("direction", "ltr");
+          expect(icon).toHaveAttribute("text-anchor", "start");
+          expect(Number(icon.getAttribute("x"))).toBe(Number(rect.getAttribute("x")) + 14);
+          expect(Number(label.getAttribute("x"))).toBe(Number(rect.getAttribute("x")) + 42);
+          labels.push(label);
+        }
+        for (const text of labels) {
+          expect(text).toHaveAttribute("direction", direction);
+          // SVG end in RTL anchors the physical left edge, preserving the reserved icon space.
+          expect(text).toHaveAttribute("text-anchor", anchor);
+        }
+        expect(screen.getByText(caption)).toHaveTextContent(caption);
+        const verb = screen.getByText("uses");
+        expect(verb).toHaveAttribute("direction", direction);
+        expect(verb).toHaveAttribute("text-anchor", "middle");
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage("en");
+        });
+      }
+    },
+  );
+});
+
 describe("MetamodelGraph keyboard", () => {
   it.each(["click", "Enter", "Space"])("opens the translated node once on %s", async (action) => {
     const onNodeClick = vi.fn();
