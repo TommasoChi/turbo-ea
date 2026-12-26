@@ -1,13 +1,13 @@
 # AREA · Sync with Turbo EA 2.249.0
 
-**26 December 2026 · Draft.** The owner accepted the public portal decisions in §1.6, bulk Store updates in §2 and publisher trust in §3. Sections 4–5 remain open. The complete specification and the implementation plan each require separate approval.
+**26 December 2026 · Draft.** The owner accepted the public portal decisions in §1.6, bulk Store updates in §2, publisher trust in §3 and the metamodel graph in §4. Section 5 remains open. The complete specification and the implementation plan each require separate approval.
 
 | Comparison | Reference |
 | --- | --- |
 | AREA 2.253.0 | [Fork main at d8345fbf7](https://github.com/TommasoChi/turbo-ea/commit/d8345fbf7777239d5206c12c0d767a83c05c667c) |
 | Turbo EA 2.247.2 to 2.249.0 | [Five upstream commits from 34f1a17ba through 1ea1444e1](https://github.com/vincentmakes/turbo-ea/compare/34f1a17ba...1ea1444e1) |
 
-The upstream version identifies the source of the changes. AREA keeps its own release sequence. This draft specifies the portal, Store update and publisher trust changes.
+The upstream version identifies the source of the changes. AREA keeps its own release sequence. This draft specifies the portal, Store update, publisher trust and metamodel graph changes.
 
 ## 1. Public portal security
 
@@ -119,7 +119,24 @@ Keep the upstream encrypted file `data/extension_trust/publishers.json` on the p
 
 ## 4. Metamodel graph
 
-Open · [#1557](https://github.com/vincentmakes/turbo-ea/pull/1557). Review line routing, keyboard access and AREA's graph behaviour.
+### 4.1 Decision and scope
+
+Adopt the graph layout and line routing from [#1557](https://github.com/vincentmakes/turbo-ea/pull/1557) in Admin → Metamodel. The existing fixed space between layers can clip lines and labels in a crowded top layer or push them into the preceding row. Keep upstream's adaptive layout even where the drawing needs more space. A local adjustment to label coordinates alone would leave the spacing problem unresolved.
+
+Use upstream's `graphLayout.ts`, `graphRouting.ts`, constants and tests. Resolve the conflicts in `MetamodelGraph.tsx` and `MetamodelGraph.test.tsx` by keeping the new renderer and AREA's accessible controls. The new label placement replaces AREA's middle-segment calculation. This is a presentation change only. It requires no API, database or saved model changes.
+
+### 4.2 Rendering and AREA compatibility
+
+- Preserve category order, custom layers, translations, visible types, the existing lineage convention and hover highlighting. Draw one line for each visible relation type with its arrow at the target. Avoid reserving space for hidden types or extra lineage edges.
+- Connect adjacent types directly where possible. Route other same-layer links above the row, separate repeated links and stack self-loops. Allocate space for the actual runs in each gap and for arcs above each row. Route across skipped layers around nodes. Place labels on their lines and minimise collisions with nodes, labels and other lines.
+- Keep the translated SVG title, focusable nodes with button semantics and accessible names, existing test identifiers and equivalent click, Enter and Space activation. Each activation opens the intended type exactly once.
+- Reuse AREA's existing `routeLdvEdges` in the Layered Dependency View (LDV) module. Preserve the shared routing code, including relation IDs, CRUD flags, added/removed markers and `effectiveCenterY` geometry. Keep the existing LDV, ArchiMate and Draw.io behaviour and formats. These fields do not introduce new graph controls.
+
+### 4.3 Acceptance checks
+
+Retain the upstream layout, routing and component tests and the fork's keyboard tests. Verify empty, sparse and crowded layers, multiple relations between the same types, self-links, long links, arrow direction, visibility, hover and translated labels. Include [#1556](https://github.com/vincentmakes/turbo-ea/issues/1556) with at least four same-layer relationships at the top and a crowded lower row. Check that the drawing bounds contain all lines and labels. Run the existing relevant LDV routing and diagram geometry regression tests against AREA's shared implementation.
+
+The owner waived a dedicated mockup for this inherited layout. Use the visual acceptance process in §2.3. On the isolated test stack, take before and successful after screenshots of the same fictitious dense metamodel with custom categories, parallel relations and self-links. Check both light and dark themes, keyboard focus, contrast, readable labels, clipping and access to the full drawing when scrolling. Present the results for owner acceptance or explicit waiver before simplification.
 
 ## 5. CVE policy
 
@@ -127,7 +144,7 @@ Open · [#1554](https://github.com/vincentmakes/turbo-ea/pull/1554). Compare ups
 
 ## Feature map coverage
 
-The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Web portals (32), Users & auth (33) and Extensions (42). Extend this table as the other topics are decided.
+The [feature map](../../../.claude/rules/feature-map.md) lists the following relationships for Metamodel admin (3), Web portals (32), Users & auth (33) and Extensions (42). Extend this table as the other topics are decided.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -162,3 +179,17 @@ The [feature map](../../../.claude/rules/feature-map.md) lists the following rel
 | 47 Automations | 33 Users & auth | Keep existing automation and survey grants and recipient eligibility checks. Publisher trust grants no automation rights. |
 | 33 Users & auth | 40 Custom locales | The new permission leaves user language validation unchanged. |
 | 33 Users & auth | 8 Data quality & flags | User deactivation still rescores the affected cards. No change to account status handling. |
+| 3 Metamodel admin | 16 ArchiMate | Keep both versions' mappings, direction and Access rules independent of graph layout. |
+| 3 Metamodel admin | 8 Data quality & flags | Displaying the graph does not save a type or trigger rescoring. |
+| 3 Metamodel admin | 21 Reports | Reuse LDV routing without changing report behaviour or filter defaults. |
+| 3 Metamodel admin | 12 PPM / Initiatives | Keep timeline mappings and PPM filter defaults. |
+| 3 Metamodel admin | 10 Costs | Drawing the graph does not edit cost field keys. |
+| 3 Metamodel admin | 15 Catalogues & principles | Model editing and bulk import are unchanged. |
+| 3 Metamodel admin | 5 Stakeholders | No change to role definitions or mandatory roles. |
+| 3 Metamodel admin | 6 Org chart & cones | Keep visibility controls unchanged. |
+| 3 Metamodel admin | 47 Automations | Retain all type, field, option, relation and role keys used by automation rules. |
+| 8 Data quality & flags | 3 Metamodel admin | Field and stakeholder weights remain unchanged. |
+| 13 BPM | 3 Metamodel admin | Preserve process relation keys and visibility. |
+| 16 ArchiMate | 3 Metamodel admin | Retain card type colours, confirmation and independent mappings. |
+| 25 TurboLens & Compliance | 3 Metamodel admin | The compliance scan reads the same regulations. |
+| 40 Custom locales | 3 Metamodel admin | Use existing translated category, type and relation labels. |
