@@ -1050,9 +1050,10 @@ async function main(): Promise<void> {
         const filename = (pageDef.filenames[locale] || pageDef.id) + ".png";
         process.stdout.write(`  Capturing ${filename}...`);
 
-        const ok = await capturePage(
+        const capture = () => capturePage(
           page, pageDef, outDir, cardIds, draftIds, namedIds, config, locale
         );
+        const ok = await (pageDef.fixture ? pageDef.fixture(page, config.baseUrl, capture) : capture());
 
         if (ok) {
           captured++;

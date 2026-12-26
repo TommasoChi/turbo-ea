@@ -4,14 +4,7 @@ Turbo EA is self-hosted Enterprise Architecture software. A vulnerability in it 
 
 ## Supported versions
 
-Only the latest minor release line is supported with security fixes. Older minor lines are end-of-life — backporting is not feasible for a solo project. Fixes ship as patch releases on the latest minor.
-
-| Version | Supported          |
-|---------|--------------------|
-| Latest minor (currently `1.x`) | :white_check_mark: |
-| Older minors                   | :x:                |
-
-This is the pre-LTS posture. If a longer support window matters for your deployment, fork.
+AREA supports the latest minor line of its newest release. Security fixes ship as patches on that line. Older minor lines receive no backports.
 
 ## Reporting a vulnerability
 
@@ -30,11 +23,24 @@ If you can't use GitHub Advisories for some reason, reach out via the contact de
 
 ## Response expectations
 
-This is a solo side project, so response is best-effort:
+We aim to meet the following response times.
 
 - **Acknowledgement:** within 7 days.
 - **Mitigation guidance or fix plan:** within 30 days where feasible.
-- **Disclosure:** coordinated. The advisory is published alongside the patch release, with credit to the reporter unless you ask otherwise.
+- **Disclosure:** coordinated. We coordinate publication with the patch release and credit the reporter unless they decline.
+
+## Advisories and CVE requests
+
+Prepare an advisory for each confirmed product vulnerability. Publishing an advisory and requesting a CVE each require explicit Owner authorisation. Agents may draft both. They must never publish an advisory or request a CVE automatically. Reporter credit is independent of the CVE decision.
+
+- Request a CVE when a released version, in a default or documented configuration, directly discloses or changes data across an enforced boundary. These boundaries include sign-in, permissions, card visibility and the scope of a published portal.
+- Use an advisory alone for inference through counts, order or response times without direct disclosure, residual cases of previously fixed and announced weaknesses, or hardening without a demonstrated boundary crossing.
+- If an applicable CVE already exists, cite it and document the affected AREA versions and remediation.
+- For issues shared with upstream, coordinate privately before disclosure and agree who will request an identifier when needed. Avoid duplicate requests.
+- AREA handles triage, correction and coordinated disclosure for issues specific to the fork under the same criteria.
+- For deployment-only configuration issues, follow internal security procedures. Reassess the issue if the documented product configuration is affected.
+
+The numbering authority decides whether to assign a CVE.
 
 ## Out of scope
 

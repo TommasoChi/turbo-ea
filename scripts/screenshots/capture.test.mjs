@@ -337,3 +337,44 @@ test("the filtered screenshot retains the sample and deletes only its disposable
   assert.match(calls[2].options.data.data.xml, /11111111-1111-4111-8111-111111111111/);
   assert.ok(calls[2].options.data.data.xml.includes(sample));
 });
+
+test("demo catalogues and dense graph are local, read-only and removed after capture errors", async () => {
+  const { DOC_PAGES } = await tsImport("./pages.ts", import.meta.url);
+  for (const [id, endpoint, expected] of [
+    ["38_metamodel_graph", "/metamodel/relation-types?include_hidden=true", json => json.length === 18],
+    ["93_admin_extensions_store", "/admin/extensions/store/catalog", json => json.configured],
+    ["93a_admin_extensions_installed", "/admin/extensions/store/catalog", json => !json.configured],
+    ["93b_update_all", "/admin/extensions/store/catalog", json => json.items.some(item => item.update_available)],
+    ["93a_admin_extensions_installed", "/admin/extensions/instance", json => json.instance_id === "TEA-0123-4567-89AR"],
+    ["93c_publisher_confirmation", "/admin/extensions/community/catalog", json =>
+      json.in_app_trust && /^[a-f0-9]{4}( [a-f0-9]{4}){15}$/.test(json.items[0].publisher_key_fingerprint)],
+  ]) {
+    const def = DOC_PAGES.find(entry => entry.id === id);
+    assert.equal(typeof def?.fixture, "function", id);
+    let matcher, handler;
+    const page = {
+      route(pattern, callback) { matcher = pattern; handler = callback; },
+      unroute(pattern, callback) {
+        assert.equal(pattern, matcher);
+        assert.equal(callback, handler);
+        handler = undefined;
+      },
+    };
+    await assert.rejects(def.fixture(page, origin, async () => {
+      const url = new URL("/api/v1" + endpoint, origin);
+      assert.ok(matcher(url));
+      assert.ok(!matcher(new URL(url.pathname + url.search, "https://example.invalid")));
+      assert.ok(!matcher(new URL("/api/v1/users/me", origin)));
+      const route = {
+        request: () => ({ url: () => url.href, method: () => "GET" }),
+        fulfill: ({ json }) => assert.ok(expected(json), id),
+      };
+      await handler(route);
+      let blocked = false;
+      await handler({ ...route, request: () => ({ url: () => url.href, method: () => "POST" }), abort: () => { blocked = true; } });
+      assert.ok(blocked);
+      throw new Error("capture failed");
+    }), /capture failed/);
+    assert.equal(handler, undefined);
+  }
+});

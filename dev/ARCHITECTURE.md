@@ -216,6 +216,9 @@ turbo-ea/
 | `EXTENSION_WRITES_ENABLED` | `true` | Kill switch for the extension data bridge's write surface — set `false` to pause all extension inventory writes instantly (no restart; reads keep working). |
 | `EXTENSION_MAX_WRITES_PER_BATCH` | `500` | Per-batch cap on writes an extension may group into one audited mutation batch. |
 | `EXTENSION_MAX_BATCHES_PER_MINUTE` | `60` | Per-extension sliding-window cap on mutation batches per minute (implicit single-write batches included). |
+| `EXTENSION_LOCAL_PUBLIC_KEYS` | Empty | Operator public keys for internal bundles and named `publisher=key` entries. Server keys take precedence. |
+| `EXTENSION_COMMUNITY_URL` | Empty | Community catalogue URL. The Store uses a separate, disabled code constant `EXTENSION_STORE_URL` that environment variables cannot change. |
+| `EXTENSION_IN_APP_PUBLISHER_TRUST` | `false` | Opt in to publisher grants on the Extensions page. New grants also require a reachable Community catalogue and the dedicated permission. |
 
 For local frontend dev without Docker, create `frontend/.env.development`:
 ```

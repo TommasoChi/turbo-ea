@@ -9,7 +9,9 @@ Thank you for your interest in Turbo EA.
 - **Security vulnerability?** Please do not open a public issue. Use a [private
   security advisory](https://github.com/TommasoChi/turbo-ea/security/advisories/new)
   instead — see [SECURITY.md](SECURITY.md) for the full policy, supported versions,
-  and what's in scope.
+  and what's in scope. Coordinate shared findings privately with upstream.
+  Obtain separate, explicit Owner approval for advisory publication and for
+  each CVE request.
 
 ---
 

@@ -493,7 +493,9 @@ For example, a "Buy SaaS" principle would cause the AI to flag on-premise or Iaa
 
 ![Metamodel Graph Visualization](../assets/img/en/38_metamodel_graph.png)
 
-The **Metamodel Graph** tab shows a visual SVG diagram of all card types and their relation types. This is a read-only visualization that helps you understand the connections in your metamodel at a glance.
+The **Metamodel Graph** tab groups visible card types by category. Follow an arrow to its target to read the relationship in that direction. Links can cross layers, run above a row or loop back to one type. Parallel links have separate labels.
+
+Hover over a type to highlight its connections or over a label to follow one line. Scroll to explore a large model. Use **Tab** to focus a type and **Enter** or **Space** to open its details. Long names and verbs may be shortened in the drawing. The full label remains available in the tooltip.
 
 ## Compliance Regulations { #compliance-regulations }
 
