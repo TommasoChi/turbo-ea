@@ -1,13 +1,13 @@
 # AREA · Sync with Turbo EA 2.249.0
 
-**26 December 2026 · Draft.** The owner accepted the public portal decisions in §1.6 and the Store update behaviour in §2. Sections 3–5 remain open. The complete specification and the implementation plan each require separate approval.
+**26 December 2026 · Draft.** The owner accepted the public portal decisions in §1.6, bulk Store updates in §2 and publisher trust in §3. Sections 4–5 remain open. The complete specification and the implementation plan each require separate approval.
 
 | Comparison | Reference |
 | --- | --- |
 | AREA 2.253.0 | [Fork main at d8345fbf7](https://github.com/TommasoChi/turbo-ea/commit/d8345fbf7777239d5206c12c0d767a83c05c667c) |
 | Turbo EA 2.247.2 to 2.249.0 | [Five upstream commits from 34f1a17ba through 1ea1444e1](https://github.com/vincentmakes/turbo-ea/compare/34f1a17ba...1ea1444e1) |
 
-The upstream version identifies the source of the changes. AREA keeps its own release sequence. This draft specifies the public portal and bulk Store update changes.
+The upstream version identifies the source of the changes. AREA keeps its own release sequence. This draft specifies the portal, Store update and publisher trust changes.
 
 ## 1. Public portal security
 
@@ -84,7 +84,38 @@ Apply the owner's standing choice for upstream interfaces adopted unchanged. No 
 
 ## 3. Community publisher trust
 
-Open · [#1559](https://github.com/vincentmakes/turbo-ea/pull/1559). Decide the default, the permission and the relationship with server-managed signing keys.
+### 3.1 Decision and defaults
+
+Adopt [#1559](https://github.com/vincentmakes/turbo-ea/pull/1559) in full with **in-app publisher trust off by default**. Server-only trust would lose the upstream option. Enabling it by default would change who can authorise executable code on an existing installation. AREA keeps the existing server policy until the operator explicitly opts in.
+
+| Setting | AREA default and effect |
+| --- | --- |
+| `EXTENSION_IN_APP_PUBLISHER_TRUST` | `false` in the backend and Compose, including an unset or empty value. Helm must produce the same effective default and allow explicit opt-in via `backend.extraEnv`. Align the environment example and deployment documentation. |
+| `EXTENSION_COMMUNITY_URL` | Empty. New trust from the page requires both the switch and a configured, reachable Community catalogue. |
+| `EXTENSION_STORE_URL` | Keep the empty AREA code constant. Enabling Community or publisher management never enables the Store. |
+| `EXTENSION_LOCAL_PUBLIC_KEYS` | Keep operator-managed keys and named entries. They work with the switch off and take precedence over page entries. |
+
+### 3.2 Authority and installation
+
+Keep `admin.manage_extensions` for the Extensions page, listing trusted publishers and managing installs. Adopt `admin.trust_extension_publishers` for granting and removing trust. Only the built-in Admin receives it by default. A custom role with management alone cannot change trust. As upstream specifies, the dedicated permission suffices for the trust and removal operations themselves and does not grant installation rights.
+
+1. For a full extension in Community, show its publisher, fingerprint and scope. Authorising a key covers the publisher's matching signed packages, beyond the selected version. Offer the server configuration instructions when in-app trust is off.
+2. On confirmation, fetch the current catalogue entry again. Require a listed, non-withdrawn publisher and a matching fingerprint. Use only the catalogue key. Reject key conflicts and never silently replace a trusted key. Keep server entries authoritative and prune conflicting in-app records as upstream does.
+3. Trust takes effect without a restart. Installation still requires its own normal preview and confirmation. A newer required application version permits trust alone. Installing backend code still requires the usual restart.
+4. List the source of each trust decision and associated installed extensions. Permit removal of page records even with the switch off. Only server configuration changes can remove server keys. Audit grants, removals and upstream refusal cases. Undo an unlogged change and retain upstream cancellation and concurrent-write safeguards.
+
+### 3.3 Revocation, persistence and recovery
+
+Removing a page grant immediately prevents new installs and upgrades relying on that grant. Already loaded code may run until the next backend restart. At startup, recheck signatures and mark untrusted packages as failed without loading them or deleting their data. Switching in-app trust off ignores existing page grants but retains their records. Re-enabling it restores eligible grants. Removing a grant is permanent until explicitly authorised again.
+
+Keep the upstream encrypted file `data/extension_trust/publishers.json` on the persistent backend volume. No database migration. A workspace transfer or database-only restore must never grant trust. Document that a PostgreSQL dump alone cannot restore these grants. For disaster recovery of the same instance, include this file in the volume backup and recover the same `SECRET_KEY` through the operator's separate secret-management process. A fresh instance or a changed secret needs explicit reauthorisation for unavailable grants.
+
+### 3.4 AREA compatibility and acceptance
+
+- Preserve the exact `LEGACY_INTERNAL_BUNDLES` signer/package pairs, operator keys for internal bundles, named publisher namespaces, data-only Community packs, vendor-only licence validation and `VerifiedBundle.require_distribution()` checks on every install and upgrade path. An in-app grant never bypasses these restrictions.
+- Run the upstream signing, trust storage, API, startup and UI tests. Add AREA cases for absent, empty, false and explicit true settings, independent catalogue switches, no external traffic by default, management-only and trust-only roles, legacy packages, failed audit rollback, revocation and restart.
+- With isolated fixtures, compare a database-only restore with recovery of the backed-up volume and original secret. Verify no trust is gained from a workspace import or with a different secret. Never use live data or production keys.
+- Retain the inherited screens without a dedicated mockup under the §2.3 convention. Check disabled, read-only, confirmation, mismatch, list and removal states using the same visual acceptance process. Align the [extension manual](../../admin/extensions.md), [author guide](../../admin/extension-authoring.md), [audit log](../../admin/audit-log.md), deployment instructions and applicable translations. Regenerate the API contract for the new routes.
 
 ## 4. Metamodel graph
 
@@ -117,10 +148,10 @@ The [feature map](../../../.claude/rules/feature-map.md) lists the following rel
 | 11 Licensing | 42 Extensions | Store entitlement checks do not change inventory licensing data or grants. |
 | 29 Notifications | 42 Extensions | Reuse the individual update notification without changing channel APIs. |
 | 31 Documents & resources | 42 Extensions | Preserve the isolation of extension-owned rows. |
-| 34 Settings | 42 Extensions | Keep Store and Community independent and off by default. An unreachable Store offers no batch action. |
+| 34 Settings | 42 Extensions | Keep Store and Community independent and off by default. An unreachable Store offers no batch action. In-app publisher trust is a separate opt-in. |
 | 41 AI & ServiceNow | 42 Extensions | ServiceNow keeps the same lifecycle restrictions. |
 | 42 Extensions | 1 Cards & inventory | Neither the data bridge nor card events change. |
-| 42 Extensions | 36 Workspace transfer | Retain preview and existing content-pack application rules for each eligible package. |
+| 42 Extensions | 36 Workspace transfer | Retain preview and existing content-pack application rules for each eligible package. A workspace import cannot grant publisher trust. |
 | 42 Extensions | 23 ADR & SoAW | No change to the decisions bridge. |
 | 42 Extensions | 24 Risk Register | No change to the risks bridge. |
 | 42 Extensions | 28 Surveys & Todos | Preserve survey and todo operations and events. |
