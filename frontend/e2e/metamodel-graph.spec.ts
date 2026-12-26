@@ -2,7 +2,7 @@
  * The metamodel graph (a hand-rolled SVG): the Graph tab draws the relation
  * types as edges, and clicking a type opens its drawer.
  */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { makeDenseMetamodel } from "../src/test/fixtures/denseMetamodel";
 import { makeCardType, makeRelationType } from "../src/test/fixtures/metamodel";
 import type { CardType, RelationType } from "../src/types";
@@ -69,44 +69,210 @@ for (const mode of ["light", "dark"] as const) {
   });
 }
 
-test("a relation crossing two gaps is labelled halfway along the second horizontal track", async ({
-  page,
-}, testInfo) => {
-  // The aligned ports force a detour around Capability. With just one edge,
-  // both horizontal tracks span its full width and no other label can displace it.
-  const types = [
-    makeCardType({ key: "Objective", category: "Strategy & Transformation", icon: "flag" }),
-    makeCardType({ key: "Capability", category: "Business Architecture", icon: "account_tree" }),
-    makeCardType({ key: "Application", category: "Application & Data" }),
-  ];
-  const relation = makeRelationType({
-    key: "requires",
-    label: "requires",
-    source_type_key: "Objective",
-    target_type_key: "Application",
-  });
-  await openGraph(page, types, [relation]);
-
-  const label = page.getByText(relation.label, { exact: true });
+// Assert geometry rather than a particular routing track: future routing may
+// choose another clear segment, but its label must still belong to that edge.
+async function expectRoutedLabel(page: Page, name: string) {
+  const label = page.getByLabel(name, { exact: true });
   await expect(label).toBeVisible();
-  const edge = await label.evaluate((node) => {
-    const svg = (node as SVGTextElement).ownerSVGElement!;
-    const { x, width, bottom } = svg.querySelector("path[marker-end]")!.getBoundingClientRect();
-    return { x, width, bottom };
+  const geometry = await label.evaluate((node) => {
+    const text = node as SVGTextElement;
+    const group = text.parentElement!;
+    const box = group.querySelector("rect")!.getBoundingClientRect();
+    const textBox = text.getBoundingClientRect();
+    const edge = group.parentElement!.querySelector("path[marker-end]") as SVGPathElement;
+    const matrix = edge.getScreenCTM()!;
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    let distance = Number.POSITIVE_INFINITY;
+    for (let at = 0; at <= edge.getTotalLength(); at += 0.5) {
+      const point = edge.getPointAtLength(at).matrixTransform(matrix);
+      distance = Math.min(distance, Math.hypot(center.x - point.x, center.y - point.y));
+    }
+    const overlaps = [...text.ownerSVGElement!.querySelectorAll('[role="button"] > rect')].filter(
+      (rect) => {
+        const nodeBox = rect.getBoundingClientRect();
+        return (
+          box.left < nodeBox.right &&
+          box.right > nodeBox.left &&
+          box.top < nodeBox.bottom &&
+          box.bottom > nodeBox.top
+        );
+      },
+    ).length;
+    return {
+      distance,
+      overlaps,
+      fits:
+        textBox.left >= box.left &&
+        textBox.right <= box.right &&
+        textBox.top >= box.top &&
+        textBox.bottom <= box.bottom,
+    };
   });
-  const text = (await label.boundingBox())!;
-  const middle = (await page
-    .getByRole("button", { name: "Capability", exact: true })
-    .boundingBox())!;
-  expect(edge.width).toBeGreaterThan(text.width);
-  expect(Math.abs(text.x + text.width / 2 - (edge.x + edge.width / 2))).toBeLessThan(1);
-  // Allow for the font baseline when comparing the text to the centre of the gap.
-  const trackY = (middle.y + middle.height + edge.bottom) / 2;
-  expect(Math.abs(text.y + text.height / 2 - trackY)).toBeLessThan(3);
-  await page.screenshot({ path: testInfo.outputPath("metamodel-two-gaps-desktop.png") });
+  expect(geometry.distance).toBeLessThan(2);
+  expect(geometry.overlaps).toBe(0);
+  expect(geometry.fits).toBe(true);
+  return label;
+}
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await label.scrollIntoViewIfNeeded();
-  await expect(label).toBeInViewport();
-  await page.screenshot({ path: testInfo.outputPath("metamodel-two-gaps-mobile.png") });
-});
+// Read actual browser-computed SVG fills, including the translucent label
+// plate over the page surface. Never use the product's contrast helper here.
+async function expectLabelContrast(label: Locator) {
+  const contrast = await label.evaluate((node) => {
+    const parse = (value: string) => {
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    };
+    const blend = (front: number[], back: number[], alpha: number) =>
+      front.map((value, i) => value * alpha + back[i] * (1 - alpha));
+    const composite = (color: string, background: number[], opacity = 1) => {
+      const rgba = parse(color);
+      return blend(rgba.slice(0, 3), background, (rgba[3] / 255) * opacity);
+    };
+    const luminance = (rgb: number[]) =>
+      rgb
+        .map((value) => {
+          const channel = value / 255;
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        })
+        .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+    let surface = [255, 255, 255];
+    const ancestors: Element[] = [];
+    for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement)
+      ancestors.unshift(ancestor);
+    for (const ancestor of ancestors) {
+      surface = composite(getComputedStyle(ancestor).backgroundColor, surface);
+    }
+    const rect = node.parentElement!.querySelector("rect")!;
+    const plate = getComputedStyle(rect);
+    const background = composite(plate.fill, surface, Number(plate.fillOpacity));
+    const text = getComputedStyle(node);
+    const foreground = composite(text.fill, background, Number(text.fillOpacity));
+    const light = Math.max(luminance(foreground), luminance(background));
+    const dark = Math.min(luminance(foreground), luminance(background));
+    return (light + 0.05) / (dark + 0.05);
+  });
+  expect(contrast, "rendered relation text meets WCAG AA in this state").toBeGreaterThanOrEqual(
+    4.5,
+  );
+}
+
+for (const mode of ["light", "dark"] as const) {
+  test(`a relation crossing two gaps stays on its routed edge and clear of nodes in ${mode}`, async ({
+    page,
+  }, info) => {
+    const types = [
+      makeCardType({ key: "Objective", category: "Strategy & Transformation", icon: "flag" }),
+      makeCardType({ key: "Capability", category: "Business Architecture", icon: "account_tree" }),
+      makeCardType({ key: "Application", category: "Application & Data" }),
+    ];
+    const relation = makeRelationType({
+      key: "requires",
+      label: "requires",
+      source_type_key: "Objective",
+      target_type_key: "Application",
+    });
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    await openGraph(page, types, [relation]);
+    const label = await expectRoutedLabel(page, relation.label);
+    await expectLabelContrast(label);
+    await captureProfile(page, info, `metamodel-two-gaps-${mode}`, label, {
+      reveal: () => label.scrollIntoViewIfNeeded(),
+    });
+  });
+
+  test(`dense long labels retain accessible names, both highlights and one keyboard drawer in ${mode}`, async ({
+    page,
+  }, info) => {
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    await openDenseGraph(page);
+    const nodeName = "Long-term customer outcome";
+    const node = page.getByRole("button", { name: nodeName, exact: true });
+    await expect(node).toHaveAccessibleName(nodeName);
+    const label = await expectRoutedLabel(page, "sets priorities for");
+    await expectLabelContrast(label);
+    await captureProfile(page, info, `metamodel-long-label-default-${mode}`, label, {
+      reveal: () => label.scrollIntoViewIfNeeded(),
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await node.hover();
+    await expect
+      .poll(() => label.evaluate((element) => getComputedStyle(element).fontWeight))
+      .toBe("600");
+    await expectLabelContrast(label);
+    // Capture each viewport while the intended hover is actually active.
+    for (const viewport of [
+      { width: 1600, height: 1000 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await node.scrollIntoViewIfNeeded();
+      await node.hover();
+      await expect
+        .poll(() => label.evaluate((element) => getComputedStyle(element).fontWeight))
+        .toBe("600");
+      await expectLabelContrast(label);
+      await page.screenshot({
+        path: info.outputPath(
+          `metamodel-node-highlight-${mode}-${viewport.width}x${viewport.height}.png`,
+        ),
+        animations: "disabled",
+      });
+      await label.scrollIntoViewIfNeeded();
+      await label.hover();
+      await expect(label).toBeInViewport();
+      await expect
+        .poll(() => label.evaluate((element) => getComputedStyle(element).fontWeight))
+        .toBe("600");
+      await expectLabelContrast(label);
+      await page.screenshot({
+        path: info.outputPath(
+          `metamodel-edge-highlight-${mode}-${viewport.width}x${viewport.height}.png`,
+        ),
+        animations: "disabled",
+      });
+      await expectRoutedLabel(page, "sets priorities for");
+    }
+    const captionFits = await node.evaluate((element) => {
+      const plate = element.querySelector("rect")!.getBoundingClientRect();
+      const caption = [...element.querySelectorAll("text")].at(-1)!.getBoundingClientRect();
+      return (
+        caption.left >= plate.left &&
+        caption.right <= plate.right &&
+        caption.top >= plate.top &&
+        caption.bottom <= plate.bottom
+      );
+    });
+    expect(captionFits, "the translated node caption stays inside its plate").toBe(true);
+    for (const [viewport, key] of [
+      [{ width: 1600, height: 1000 }, "Enter"],
+      [{ width: 390, height: 844 }, "Space"],
+    ] as const) {
+      await page.setViewportSize(viewport);
+      for (let tabs = 0; tabs < 80; tabs += 1) {
+        await page.keyboard.press("Tab");
+        if (await node.evaluate((element) => element === document.activeElement)) break;
+      }
+      await expect(node).toBeFocused();
+      await expect(node).toBeInViewport();
+      await page.screenshot({
+        path: info.outputPath(
+          `metamodel-keyboard-focus-${mode}-${viewport.width}x${viewport.height}.png`,
+        ),
+        animations: "disabled",
+      });
+      await page.keyboard.press(key);
+      await expect(page.getByRole("heading", { name: nodeName, exact: true })).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(1);
+      await page.screenshot({
+        path: info.outputPath(
+          `metamodel-keyboard-drawer-${mode}-${viewport.width}x${viewport.height}.png`,
+        ),
+        animations: "disabled",
+      });
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
+  });
+}
