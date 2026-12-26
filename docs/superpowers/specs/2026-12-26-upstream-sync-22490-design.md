@@ -127,14 +127,14 @@ Use upstream's `graphLayout.ts`, `graphRouting.ts`, constants and tests. Resolve
 
 ### 4.2 Rendering and AREA compatibility
 
-- Preserve category order, custom layers, translations, visible types, the existing lineage convention and hover highlighting. Draw one line for each visible relation type with its arrow at the target. Avoid reserving space for hidden types or extra lineage edges.
+- Preserve category order, custom layers, translated category names, visible types, the existing lineage convention and hover highlighting. Draw one line for each visible relation type with its arrow at the target. Avoid reserving space for hidden types or extra lineage edges.
 - Connect adjacent types directly where possible. Route other same-layer links above the row, separate repeated links and stack self-loops. Allocate space for the actual runs in each gap and for arcs above each row. Route across skipped layers around nodes. Place labels on their lines and minimise collisions with nodes, labels and other lines.
 - Keep the translated SVG title, focusable nodes with button semantics and accessible names, existing test identifiers and equivalent click, Enter and Space activation. Each activation opens the intended type exactly once.
 - Reuse AREA's existing `routeLdvEdges` in the Layered Dependency View (LDV) module. Preserve the shared routing code, including relation IDs, CRUD flags, added/removed markers and `effectiveCenterY` geometry. Keep the existing LDV, ArchiMate and Draw.io behaviour and formats. These fields do not introduce new graph controls.
 
 ### 4.3 Acceptance checks
 
-Retain the upstream layout, routing and component tests and the fork's keyboard tests. Verify empty, sparse and crowded layers, multiple relations between the same types, self-links, long links, arrow direction, visibility, hover and translated labels. Include [#1556](https://github.com/vincentmakes/turbo-ea/issues/1556) with at least four same-layer relationships at the top and a crowded lower row. Check that the drawing bounds contain all lines and labels. Run the existing relevant LDV routing and diagram geometry regression tests against AREA's shared implementation.
+Retain the upstream layout, routing and component tests and the fork's keyboard tests. Verify empty, sparse and crowded layers, multiple relations between the same types, self-links, long links, arrow direction, visibility, hover and translated category names. Verify the accessible name uses the full supplied type label even when its visible text is shortened. Include [#1556](https://github.com/vincentmakes/turbo-ea/issues/1556) with at least four same-layer relationships at the top and a crowded lower row. Check that the drawing bounds contain all lines and labels. Run the existing relevant LDV routing and diagram geometry regression tests against AREA's shared implementation.
 
 The owner waived a dedicated mockup for this inherited layout. Use the visual acceptance process in §2.3. On the isolated test stack, take before and successful after screenshots of the same fictitious dense metamodel with custom categories, parallel relations and self-links. Check both light and dark themes, keyboard focus, contrast, readable labels, clipping and access to the full drawing when scrolling. Present the results for owner acceptance or explicit waiver before simplification.
 
@@ -192,4 +192,4 @@ The [feature map](../../../.claude/rules/feature-map.md) lists the following rel
 | 13 BPM | 3 Metamodel admin | Preserve process relation keys and visibility. |
 | 16 ArchiMate | 3 Metamodel admin | Retain card type colours, confirmation and independent mappings. |
 | 25 TurboLens & Compliance | 3 Metamodel admin | The compliance scan reads the same regulations. |
-| 40 Custom locales | 3 Metamodel admin | Use existing translated category, type and relation labels. |
+| 40 Custom locales | 3 Metamodel admin | Translate layer names as today. Keep the supplied type and relation labels without adding new translation logic. |
