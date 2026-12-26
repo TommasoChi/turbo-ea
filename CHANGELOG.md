@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Saved reports: opening, changing or deleting a report with a malformed id answers "not found" instead of a server error.
+- Saved reports and saved inventory views: opening, changing or deleting one with a malformed id answers "not found" instead of a server error.
 
 ### Security
 
-- Saved reports and saved inventory views: one changed from shared to private or public no longer stays open to the people it was shared with. Shares left on such reports and views are removed on upgrade.
+- Saved reports and saved inventory views: changing one from shared to private or public ends its sharing. The upgrade applies the same rule to existing reports and views.
 
 ## [2.253.0] - 2026-12-23
 

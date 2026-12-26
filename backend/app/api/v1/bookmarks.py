@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid
 from app.database import get_db
 from app.models.bookmark import Bookmark, bookmark_shares
 from app.models.card import Card
@@ -355,7 +355,7 @@ async def update_bookmark(
 ):
     await PermissionService.require_permission(db, user, "bookmarks.manage")
 
-    bid = uuid.UUID(bm_id)
+    bid = parse_uuid(bm_id, detail="Bookmark not found")
     result = await db.execute(
         select(Bookmark).options(selectinload(Bookmark.shared_with_users)).where(Bookmark.id == bid)
     )
@@ -422,7 +422,7 @@ async def update_bookmark(
     for field, value in data.items():
         setattr(bm, field, value)
 
-    # The read paths admit share rows whatever the visibility.
+    # A share row grants access, so rows exist only while the item is shared.
     if shared_with is not None or bm.visibility != "shared":
         await _sync_shares(db, bm, shared_with)
 
@@ -441,7 +441,9 @@ async def delete_bookmark(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "bookmarks.manage")
-    result = await db.execute(select(Bookmark).where(Bookmark.id == uuid.UUID(bm_id)))
+    result = await db.execute(
+        select(Bookmark).where(Bookmark.id == parse_uuid(bm_id, detail="Bookmark not found"))
+    )
     bm = result.scalar_one_or_none()
     if not bm:
         raise HTTPException(404, "Bookmark not found")
@@ -469,7 +471,7 @@ async def bookmark_odata_feed(
     # refresh would bury every deliberate export under connector noise.
     read_scope = await require_inventory_browse(db, user)
 
-    bid = uuid.UUID(bm_id)
+    bid = parse_uuid(bm_id, detail="Bookmark not found")
     result = await db.execute(
         select(Bookmark).options(selectinload(Bookmark.shared_with_users)).where(Bookmark.id == bid)
     )

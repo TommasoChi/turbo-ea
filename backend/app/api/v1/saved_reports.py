@@ -238,7 +238,7 @@ async def update_saved_report(
 
     # Update shares via ORM relationship to avoid session conflicts
     if report.visibility != "shared":
-        # The read paths admit share rows whatever the visibility.
+        # A share row grants access, so rows exist only while the item is shared.
         report.shared_with_users = []
     elif shared_with is not None:
         user_ids = []
