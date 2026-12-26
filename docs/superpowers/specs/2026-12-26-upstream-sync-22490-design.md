@@ -31,7 +31,7 @@ Keep publication, SSO session, domain and access checks unchanged. After access 
 | PPM portfolio | The public portfolio projection, respecting each publication option | PPM enabled |
 | Process navigator | Published process map and flow | BPM enabled |
 
-Board metadata omits the card-list filter choices for relations and tag groups. A disabled board serves no board data or view metadata. Re-enabling the module restores access subject to publication and existing access checks. Keep upstream's behaviour when a module setting is absent. Leave saved portal definitions unchanged.
+For both boards, return empty `relation_types` and `tag_groups` lists in metadata. Keep `visitor_filters` as resolved by the server, including its configured filter keys. A disabled board serves no board data or view metadata. Re-enabling the module restores access subject to publication and existing access checks. With no explicit setting, PPM defaults to disabled and BPM to enabled. Leave saved portal definitions unchanged.
 
 ### 1.4 Search and sorting
 
@@ -49,7 +49,7 @@ Adopt the complete [2.248.1 portal correction](https://github.com/vincentmakes/t
 
 | Check | Expected outcome |
 | --- | --- |
-| Published views | Exercise the three views against all data categories in §1.3. Only the matching view succeeds. Board metadata contains no card-list filter choices. Hidden PM names remain absent. |
+| Published views | Exercise the three views against all data categories in §1.3. Only the matching view succeeds. Both boards return empty `relation_types` and `tag_groups` while preserving `visitor_filters`. Hidden PM names remain absent. |
 | Module state and access | Cover enabled, disabled and absent settings, independent card lists, unpublished portals and public and SSO access. Disabled boards withhold metadata and data. A successful sign-in never expands the published view. |
 | Search | Check visible and hidden descriptions, names, aliases, totals and ordering across pages. Changing only an alias leaves the public result unchanged. Authenticated search still supports aliases. |
 | AREA regressions | Check stakeholder visibility, cost fields including `costErp`, aggregate switches, restricted related cards and subtypes, reserved ownership filters, and existing report results for Running Cost, Build Cost and EOL. |
