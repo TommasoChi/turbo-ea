@@ -26,6 +26,7 @@ import logging
 import httpx
 
 from app.config import APP_VERSION
+from app.core.extension_signing import LEGACY_INTERNAL_BUNDLES
 from app.services.catalogue_common import version_tuple
 from app.services.extensions.bundle import is_community_key, is_local_key
 
@@ -75,6 +76,11 @@ def classify_store_error(exc: Exception) -> tuple[str, int | None]:
     return "offline", None
 
 
+def is_reserved_internal_key(key: str) -> bool:
+    """Legacy internal packages predate the local- prefix."""
+    return any(key in keys for keys in LEGACY_INTERNAL_BUNDLES.values())
+
+
 async def fetch_store_catalog(base_url: str) -> list[dict]:
     """GET ``{base_url}/catalog.json`` and return its ``extensions`` list.
 
@@ -104,6 +110,7 @@ async def fetch_store_catalog(base_url: str) -> list[dict]:
         and item.get("key")
         and not is_local_key(str(item["key"]))
         and not is_community_key(str(item["key"]))
+        and not is_reserved_internal_key(str(item["key"]))
     ]
 
 

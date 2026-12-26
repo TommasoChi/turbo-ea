@@ -113,6 +113,7 @@ from app.services.extensions.store_catalog import (
     STORE_CATALOG_TIMEOUT,
     classify_store_error,
     fetch_store_catalog,
+    is_reserved_internal_key,
     parsed_version,
     store_client,
     store_update_available,
@@ -1187,6 +1188,8 @@ def store_install_key_refusal(requested_key: str) -> str | None:
             f"Extensions whose key starts with {COMMUNITY_KEY_PREFIX!r} come from the community "
             "catalogue, never from the store — install it from the Community section instead"
         )
+    if is_reserved_internal_key(requested_key):
+        return "This key is reserved for an internal extension. Upload it on the Installed tab."
     return None
 
 

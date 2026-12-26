@@ -6,6 +6,7 @@ import base64
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1 import extensions as ext_api
 from app.config import settings
 from app.core.encryption import decrypt_value, is_encrypted
+from app.core.extension_signing import LEGACY_INTERNAL_BUNDLES
 from app.models.card_type import CardType
 from app.models.extension import Extension, ExtensionInstall, ExtensionLicense
 from app.services.extensions import installer as ext_installer
@@ -1077,6 +1079,36 @@ class TestExtensionAssets:
 
 
 class TestStoreCatalog:
+    async def test_reserved_internal_listing_never_downloads(self, client, db, monkeypatch):
+        headers = auth_headers(await make_admin(db))
+        reserved = sorted(set().union(*LEGACY_INTERNAL_BUNDLES.values()))
+        external_key = "sample-ext"
+        keys = [*reserved, external_key]
+        db.add_all(Extension(key=key, name=key, version="1.0.0") for key in keys)
+        await db.flush()
+        listings = [
+            {"key": key, "version": "2.0.0", "free": True, "bundle_url": f"/{key}.teax"}
+            for key in keys
+        ]
+        mock_store(monkeypatch, catalog={"extensions": listings})
+        res = await client.get("/api/v1/admin/extensions/store/catalog", headers=headers)
+        assert res.status_code == 200
+        items = res.json()["items"]
+        listed_keys = [item["key"] for item in items]
+        assert listed_keys == [external_key]
+        assert items[0]["update_available"] is True
+
+        with patch.object(ext_api, "store_client") as store:
+            download = AsyncMock()
+            store.return_value.__aenter__.return_value.get = download
+            for key in reserved:
+                response = await client.post(
+                    "/api/v1/admin/extensions/store/install", json={"key": key}, headers=headers
+                )
+                download.assert_not_awaited()
+                assert response.status_code == 400
+                assert "Installed tab" in response.json()["detail"]
+
     async def test_unconfigured_store(self, client, db, vendor, monkeypatch):
         admin = await make_admin(db)
         monkeypatch.setattr(settings, "EXTENSION_STORE_URL", "")
@@ -2843,7 +2875,8 @@ async def test_previous_free_install_does_not_authorise_paid_upgrade(client, db,
 
 
 @pytest.mark.parametrize(
-    "key", ["organization", "swot-analysis", "product-technology-what-if", "local-example"]
+    "key",
+    ["value-chain", "organization", "swot-analysis", "product-technology-what-if", "local-example"],
 )
 async def test_offline_signed_extension_upgrade_keeps_identity_and_grants(
     client, db, vendor, monkeypatch, key
