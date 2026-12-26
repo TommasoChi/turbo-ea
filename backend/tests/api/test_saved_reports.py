@@ -319,6 +319,13 @@ class TestGetSavedReport:
         )
         assert resp.status_code == 404
 
+    async def test_get_malformed_id_returns_404(self, client, db, reports_env):
+        resp = await client.get(
+            "/api/v1/saved-reports/not-a-uuid",
+            headers=auth_headers(reports_env["admin"]),
+        )
+        assert (resp.status_code, resp.json()["detail"]) == (404, "Saved report not found")
+
 
 # -------------------------------------------------------------------
 # PATCH /saved-reports/{id}  (update)
@@ -392,6 +399,14 @@ class TestUpdateSavedReport:
         assert resp.status_code == 200
         assert resp.json()["visibility"] == "public"
 
+    async def test_update_malformed_id_returns_404(self, client, db, reports_env):
+        resp = await client.patch(
+            "/api/v1/saved-reports/not-a-uuid",
+            json={"name": "New Name"},
+            headers=auth_headers(reports_env["admin"]),
+        )
+        assert (resp.status_code, resp.json()["detail"]) == (404, "Saved report not found")
+
 
 # -------------------------------------------------------------------
 # DELETE /saved-reports/{id}
@@ -448,6 +463,13 @@ class TestDeleteSavedReport:
             headers=auth_headers(admin),
         )
         assert resp.status_code == 404
+
+    async def test_delete_malformed_id_returns_404(self, client, db, reports_env):
+        resp = await client.delete(
+            "/api/v1/saved-reports/not-a-uuid",
+            headers=auth_headers(reports_env["admin"]),
+        )
+        assert (resp.status_code, resp.json()["detail"]) == (404, "Saved report not found")
 
 
 # -------------------------------------------------------------------

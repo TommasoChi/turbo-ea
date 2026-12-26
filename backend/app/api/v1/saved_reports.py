@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid
 from app.database import get_db
 from app.models.saved_report import SavedReport, saved_report_shares
 from app.models.user import User
@@ -192,7 +192,7 @@ async def get_saved_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = uuid.UUID(report_id)
+    rid = parse_uuid(report_id, detail="Saved report not found")
     report = await _load_report(db, rid)
     if not report:
         raise HTTPException(404, "Saved report not found")
@@ -214,7 +214,7 @@ async def update_saved_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = uuid.UUID(report_id)
+    rid = parse_uuid(report_id, detail="Saved report not found")
     result = await db.execute(
         select(SavedReport)
         .options(selectinload(SavedReport.shared_with_users))
@@ -266,7 +266,7 @@ async def delete_saved_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = uuid.UUID(report_id)
+    rid = parse_uuid(report_id, detail="Saved report not found")
     result = await db.execute(select(SavedReport).where(SavedReport.id == rid))
     report = result.scalar_one_or_none()
     if not report:
