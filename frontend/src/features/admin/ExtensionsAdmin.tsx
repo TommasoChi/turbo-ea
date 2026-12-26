@@ -31,7 +31,7 @@ import { usePageSection } from "@/hooks/usePageTitle";
 import { useSearchParams } from "react-router";
 
 import { api, ApiError, isAbortError } from "@/api/client";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { type RequestCtx, useLatestRequest } from "@/hooks/useLatestRequest";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { invalidateExtensionCapabilities } from "@/hooks/useExtensionCapabilities";
@@ -63,6 +63,8 @@ import { droppedEntitlements } from "./extensions/licenseErrors";
 import CommunitySection from "./extensions/CommunitySection";
 import { refusalMessage } from "./extensions/communityRules";
 import RevokedNotice from "./extensions/RevokedNotice";
+import TrustedPublishers from "./extensions/TrustedPublishers";
+import UntrustedPublisherNotice from "./extensions/UntrustedPublisherNotice";
 import {
   canBuy,
   installsWithoutLicence,
@@ -354,8 +356,9 @@ export default function ExtensionsAdmin() {
 
   // Bundle install pipeline (shared by store install + manual upload).
   const [install, setInstall] = useState<ExtensionInstall | null>(null);
-  // Bumped when an install or uninstall lands, so the Community section
-  // re-reads its installed / update-available state (it loads on its own).
+  // Bumped when an install or uninstall lands, or a publisher is trusted or
+  // removed, so the Community section and the trusted publishers, which load
+  // on their own, re-read what is installed and trusted.
   const [communityRev, setCommunityRev] = useState(0);
   const [installBusy, setInstallBusy] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
@@ -411,33 +414,46 @@ export default function ExtensionsAdmin() {
     [clearPoll, clearClaimPoll],
   );
 
-  const loadAll = useCallback(async () => {
+  // Full and publisher-only refreshes share the installed list. A newer
+  // request supersedes only that read, leaving the Store and license intact.
+  const installedRequest = useLatestRequest();
+  const reloadInstalled = useCallback(async ({ signal, isCurrent }: RequestCtx) => {
     try {
-      const [exts, lic, cat, inst] = await Promise.all([
-        api.get<ExtensionInfo[]>("/admin/extensions"),
-        api.get<LicenseInfo>("/admin/extensions/license").catch(() => null),
-        api
-          .get<StoreCatalog>("/admin/extensions/store/catalog")
-          .catch(() => null),
-        api
-          .get<{ instance_id: string }>("/admin/extensions/instance")
-          .catch(() => null),
-      ]);
+      const exts = await api.get<ExtensionInfo[]>("/admin/extensions", { signal });
+      if (!isCurrent()) return;
       setExtensions(exts);
-      setLicense(lic);
-      setCatalog(cat?.configured === true ? cat : null);
-      setInstanceId(inst?.instance_id ?? "");
       setError(null);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
     }
   }, []);
+
+  const loadAll = useCallback(async () => {
+    const [, lic, cat, inst] = await Promise.all([
+      installedRequest.run(reloadInstalled),
+      api.get<LicenseInfo>("/admin/extensions/license").catch(() => null),
+      api
+        .get<StoreCatalog>("/admin/extensions/store/catalog")
+        .catch(() => null),
+      api
+        .get<{ instance_id: string }>("/admin/extensions/instance")
+        .catch(() => null),
+    ]);
+    setLicense(lic);
+    setCatalog(cat?.configured === true ? cat : null);
+    setInstanceId(inst?.instance_id ?? "");
+    setLoading(false);
+  }, [installedRequest, reloadInstalled]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  function refreshAfterTrustChange() {
+    setCommunityRev((n) => n + 1);
+    void installedRequest.run(reloadInstalled);
+  }
 
   // What the page and the app re-read once an install, or a batch of updates,
   // has landed.
@@ -1505,6 +1521,7 @@ export default function ExtensionsAdmin() {
           busyKey={busyKey}
           isWorking={pipelineBusy}
           refreshKey={communityRev}
+          onPublisherTrusted={refreshAfterTrustChange}
         />
       )}
 
@@ -1674,6 +1691,7 @@ export default function ExtensionsAdmin() {
                             {ext.revoked && (
                               <RevokedNotice reason={ext.revoked.reason} />
                             )}
+                            <UntrustedPublisherNotice extension={ext} />
                           </TableCell>
                           <TableCell>
                             {ext.version}
@@ -1804,6 +1822,8 @@ export default function ExtensionsAdmin() {
               )}
             </CardContent>
           </Card>
+
+          <TrustedPublishers refreshKey={communityRev} onChanged={refreshAfterTrustChange} />
 
           {/* Extension-contributed admin panels (third UI extension point) */}
           {adminPanels.map(({ extKey, panel }) => (

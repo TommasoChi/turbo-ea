@@ -336,7 +336,7 @@ class TestPublisherTrustedInTheAppAtBoot:
         (failure,) = report.failed
         assert failure.key == "local-bob--jira"
         assert "signature re-verification" in failure.error
-        assert "Community section of the Installed tab" in failure.error
+        assert "(if enabled, trust a publisher in the Community section)" in failure.error
         assert (root / "local-bob--jira" / "manifest.json").is_file()
 
     def test_loads_while_trusted_and_not_after_removal(self, tmp_path, bob):

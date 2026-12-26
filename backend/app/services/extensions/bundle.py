@@ -301,7 +301,7 @@ UNTRUSTED_SIGNATURE_HINT = (
     "this extension was not signed by a trusted vendor key, nor by an operator key "
     "listed in EXTENSION_LOCAL_PUBLIC_KEYS (a self-built bundle needs its public key "
     "there, and a key starting with 'local-'), nor by a community publisher trusted here "
-    f"(if enabled, trust a publisher in the Community section of the {community_tab()} tab)"
+    "(if enabled, trust a publisher in the Community section)"
 )
 
 
