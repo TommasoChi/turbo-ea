@@ -1,4 +1,4 @@
-"""Delete the shares of saved reports that are no longer shared.
+"""Delete the shares of saved reports and inventory views that are no longer shared.
 
 Revision ID: 234
 Revises: 233
@@ -19,11 +19,14 @@ depends_on: str | Sequence[str] | None = None
 # Literals rather than model imports, so the migration keeps describing the database as it was.
 reports = sa.table("saved_reports", sa.column("id", sa.Uuid), sa.column("visibility", sa.String))
 shares = sa.table("saved_report_shares", sa.column("saved_report_id", sa.Uuid))
+views = sa.table("bookmarks", sa.column("id", sa.Uuid), sa.column("visibility", sa.String))
+view_shares = sa.table("bookmark_shares", sa.column("bookmark_id", sa.Uuid))
 
 
 def upgrade() -> None:
-    unshared = sa.select(reports.c.id).where(reports.c.visibility != "shared")
-    op.execute(sa.delete(shares).where(shares.c.saved_report_id.in_(unshared)))
+    for item, owned_by in ((reports, shares.c.saved_report_id), (views, view_shares.c.bookmark_id)):
+        unshared = sa.select(item.c.id).where(item.c.visibility != "shared")
+        op.execute(sa.delete(owned_by.table).where(owned_by.in_(unshared)))
 
 
 def downgrade() -> None:

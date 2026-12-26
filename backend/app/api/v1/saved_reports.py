@@ -241,18 +241,15 @@ async def update_saved_report(
         # The read paths admit share rows whatever the visibility.
         report.shared_with_users = []
     elif shared_with is not None:
-        if shared_with:
-            user_ids = []
-            for uid_str in shared_with:
-                try:
-                    user_ids.append(uuid.UUID(uid_str))
-                except ValueError:
-                    continue
-            if user_ids:
-                user_result = await db.execute(select(User).where(User.id.in_(user_ids)))
-                report.shared_with_users = list(user_result.scalars().all())
-            else:
-                report.shared_with_users = []
+        user_ids = []
+        for uid_str in shared_with:
+            try:
+                user_ids.append(uuid.UUID(uid_str))
+            except ValueError:
+                continue
+        if user_ids:
+            user_result = await db.execute(select(User).where(User.id.in_(user_ids)))
+            report.shared_with_users = list(user_result.scalars().all())
         else:
             report.shared_with_users = []
 

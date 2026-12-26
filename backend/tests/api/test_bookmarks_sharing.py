@@ -241,6 +241,38 @@ class TestShares:
         assert resp.json()["shared_with"] == []
         assert "View" not in await _list(client, env["bob"], "shared")
 
+    # The web dialog sends ``shared_with: null``, the MCP tool omits it.
+    @pytest.mark.parametrize("extra", [{}, {"shared_with": None}], ids=["omitted", "null"])
+    @pytest.mark.parametrize("visibility", ["private", "public"])
+    async def test_unsharing_without_a_list_revokes_the_recipient(
+        self, client, env, visibility, extra
+    ):
+        bm = await _create(
+            client,
+            env["owner"],
+            visibility="shared",
+            shared_with=[{"user_id": str(env["bob"].id), "can_edit": True}],
+        )
+        resp = await client.patch(
+            f"/api/v1/bookmarks/{bm['id']}",
+            json={"visibility": visibility, **extra},
+            headers=auth_headers(env["owner"]),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["shared_with"] == []
+        assert await _list(client, env["bob"], "shared") == {}
+        # A public view stays listed for everyone, read-only.
+        listed = await _list(client, env["bob"])
+        assert [v["can_edit"] for v in listed.values()] == (
+            [False] if visibility == "public" else []
+        )
+        rename = await client.patch(
+            f"/api/v1/bookmarks/{bm['id']}",
+            json={"name": "Renamed"},
+            headers=auth_headers(env["bob"]),
+        )
+        assert rename.status_code == 403
+
 
 class TestRecipients:
     @pytest.fixture

@@ -422,8 +422,8 @@ async def update_bookmark(
     for field, value in data.items():
         setattr(bm, field, value)
 
-    # Sync shares if provided (owner only, already guarded above)
-    if shared_with is not None:
+    # The read paths admit share rows whatever the visibility.
+    if shared_with is not None or bm.visibility != "shared":
         await _sync_shares(db, bm, shared_with)
 
     await db.commit()

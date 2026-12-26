@@ -494,6 +494,42 @@ def legacy_schema(revision):
             "user_id", sa.UUID, sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
         ),
     )
+    # 234 reads both; every column, because the workspace export loads the model.
+    sa.Table(
+        "bookmarks",
+        metadata,
+        sa.Column(
+            "user_id", sa.UUID, sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("name", sa.String(200), nullable=False),
+        sa.Column("card_type", sa.String(100)),
+        sa.Column("filters", JSONB),
+        sa.Column("columns", JSONB),
+        sa.Column("column_state", JSONB),
+        sa.Column("column_filter_model", JSONB),
+        sa.Column("sort", JSONB),
+        sa.Column("is_default", sa.Boolean),
+        sa.Column("visibility", sa.String(20), nullable=False, server_default="private"),
+        sa.Column("odata_enabled", sa.Boolean, nullable=False, server_default="false"),
+        sa.Column("query", JSONB),
+        sa.Column("created_via", sa.String(20)),
+        sa.Column("updated_via", sa.String(20)),
+        *identity(),
+    )
+    sa.Table(
+        "bookmark_shares",
+        metadata,
+        sa.Column(
+            "bookmark_id",
+            sa.UUID,
+            sa.ForeignKey("bookmarks.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "user_id", sa.UUID, sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+        ),
+        sa.Column("can_edit", sa.Boolean, nullable=False, server_default="false"),
+    )
     return metadata
 
 
