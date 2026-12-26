@@ -8,9 +8,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.date_input import DateInput
-from app.schemas.integer_limits import ImportInteger
+from app.schemas.integer_limits import ImportInteger, OutputCount, OutputImportInteger, output_range
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDBulkItem, UUIDString
+from app.services.card_scope import MAX_PAGE
 from app.services.risk_service import (
     IMPACT_VALUES,
     LEVEL_VALUES,
@@ -139,7 +140,7 @@ class RiskImportRequest(BaseModel):
 
 
 class RiskImportResult(BaseModel):
-    row_index: int
+    row_index: OutputImportInteger
     status: Literal["created", "skipped", "failed"]
     id: SerializedUUID | None = None
     reference: str | None = None
@@ -149,9 +150,9 @@ class RiskImportResult(BaseModel):
 
 class RiskImportResponse(BaseModel):
     results: list[RiskImportResult]
-    created: int
-    skipped: int = 0
-    failed: int
+    created: Annotated[int, output_range(0, 2000)]
+    skipped: Annotated[int, output_range(0, 2000)] = 0
+    failed: Annotated[int, output_range(0, 2000)]
     dry_run: bool = False
 
 
@@ -206,20 +207,20 @@ class RiskOut(BaseModel):
 
 class RiskListPage(BaseModel):
     items: list[RiskOut]
-    total: int
-    page: int
-    page_size: int
+    total: OutputCount
+    page: Annotated[int, output_range(1, MAX_PAGE)]
+    page_size: Annotated[int, output_range(1, 1000)]
 
 
 class RiskMetricsOut(BaseModel):
-    total: int = 0
-    by_status: dict[str, int] = Field(default_factory=dict)
-    by_level: dict[str, int] = Field(default_factory=dict)
-    by_category: dict[str, int] = Field(default_factory=dict)
-    overdue: int = 0
-    created_this_month: int = 0
-    initial_matrix: list[list[int]] = Field(default_factory=list)
-    residual_matrix: list[list[int]] = Field(default_factory=list)
+    total: OutputCount = 0
+    by_status: dict[str, OutputCount] = Field(default_factory=dict)
+    by_level: dict[str, OutputCount] = Field(default_factory=dict)
+    by_category: dict[str, OutputCount] = Field(default_factory=dict)
+    overdue: OutputCount = 0
+    created_this_month: OutputCount = 0
+    initial_matrix: list[list[OutputCount]] = Field(default_factory=list)
+    residual_matrix: list[list[OutputCount]] = Field(default_factory=list)
 
 
 # Public vocabularies so the frontend can keep label keys aligned.

@@ -59,7 +59,7 @@ def test_input_and_serialized_temporal_fields_have_distinct_bounds() -> None:
 
 
 def test_shared_models_and_unbounded_patterns() -> None:
-    from app.schemas.openapi_strings import document_string_formats
+    from app.schemas.openapi_strings import document_field_formats
 
     props: dict[str, dict[str, str | int]] = {
         "uuid": {"type": "string", "format": "uuid"},
@@ -77,7 +77,7 @@ def test_shared_models_and_unbounded_patterns() -> None:
         "/read": {"get": {"operationId": "read", "responses": {"200": message}}},
         "/save": {"post": {"operationId": "save", "requestBody": message}},
     }
-    document_string_formats({"components": {"schemas": models}, "paths": paths})
+    document_field_formats({"components": {"schemas": models}, "paths": paths})
     assert props["uuid"]["maxLength"] == 45
     assert "maxLength" not in props["timestamp"]
     assert "maxLength" not in props["value"]

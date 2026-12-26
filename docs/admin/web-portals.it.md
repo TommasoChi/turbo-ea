@@ -126,7 +126,7 @@ Ogni portale ha una **modalità di accesso** che controlla chi può aprirlo:
 | Modalità | Comportamento |
 |----------|---------------|
 | **Chiunque abbia il link** | Una volta pubblicato, il portale è leggibile da tutti: chiunque conosca l'URL può visualizzarlo. È la modalità predefinita e il comportamento storico. |
-| **Accedi con SSO** | I visitatori devono autenticarsi con il provider di identità della tua organizzazione prima che vengano mostrati i dati. |
+| **Accedi con SSO** | I visitatori devono autenticarsi tramite il provider di identità della vostra organizzazione prima di vedere il nome o il contenuto del portale. |
 
 La **modalità SSO** riutilizza il Single Sign-On già configurato in **Admin > Impostazioni > Autenticazione** e protegge i portali **senza** gestire utenti aggiuntivi:
 

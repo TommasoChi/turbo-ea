@@ -380,6 +380,9 @@
       "ADRImportResponse": {
         "properties": {
           "created": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Created",
             "type": "integer"
           },
@@ -389,6 +392,9 @@
             "type": "boolean"
           },
           "failed": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Failed",
             "type": "integer"
           },
@@ -400,6 +406,9 @@
             "type": "array"
           },
           "skipped": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Skipped",
             "type": "integer"
           }
@@ -449,6 +458,9 @@
             "title": "Reference Number"
           },
           "row_index": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
             "title": "Row Index",
             "type": "integer"
           },
@@ -897,6 +909,26 @@
           }
         },
         "title": "ADRUpdate",
+        "type": "object"
+      },
+      "AIConnectionConfigError": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "enum": [
+              "AWS region is required for Amazon Bedrock.",
+              "AI provider URL is not configured.",
+              "Provider URL is required for Azure Hosted OpenAI.",
+              "API key is required for commercial LLM providers."
+            ],
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "AIConnectionConfigError",
         "type": "object"
       },
       "AgentToolCatalogueOut": {
@@ -1523,10 +1555,16 @@
         "description": "The card's displayed score is below its type's approval minimum.",
         "properties": {
           "minimum": {
+            "format": "int32",
+            "maximum": 100.0,
+            "minimum": 1.0,
             "title": "Minimum",
             "type": "integer"
           },
           "score": {
+            "format": "int32",
+            "maximum": 100.0,
+            "minimum": 0.0,
             "title": "Score",
             "type": "integer"
           }
@@ -1842,6 +1880,9 @@
           },
           "descendants_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Descendants Count",
             "type": "integer"
           },
@@ -1947,10 +1988,16 @@
       "ArchiveImpactResponse": {
         "properties": {
           "approved_descendant_count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Approved Descendant Count",
             "type": "integer"
           },
           "child_count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Child Count",
             "type": "integer"
           },
@@ -1962,6 +2009,9 @@
             "type": "array"
           },
           "descendant_count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Descendant Count",
             "type": "integer"
           },
@@ -1996,6 +2046,7 @@
       "ArchiveRetentionPayload": {
         "properties": {
           "days": {
+            "format": "int32",
             "maximum": 3650.0,
             "minimum": 0.0,
             "title": "Days",
@@ -2211,14 +2262,23 @@
             "type": "array"
           },
           "page": {
+            "format": "int32",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Page",
             "type": "integer"
           },
           "page_size": {
+            "format": "int32",
+            "maximum": 200.0,
+            "minimum": 1.0,
             "title": "Page Size",
             "type": "integer"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -2235,6 +2295,7 @@
       "AuditLogRetentionPayload": {
         "properties": {
           "days": {
+            "format": "int32",
             "maximum": 3650.0,
             "minimum": 0.0,
             "title": "Days",
@@ -2277,6 +2338,21 @@
           "tea_target"
         ],
         "title": "AutoMappedColumn",
+        "type": "object"
+      },
+      "BillingPortalConfigError": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "const": "No extension store is configured",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "BillingPortalConfigError",
         "type": "object"
       },
       "BoAcceptedInventoryChange": {
@@ -2437,6 +2513,9 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -2968,6 +3047,9 @@
           "skipped_positions": {
             "default": 0,
             "description": "Number of unavailable nodes skipped in the requested positions.",
+            "format": "int32",
+            "maximum": 100000.0,
+            "minimum": 0.0,
             "title": "Skipped Positions",
             "type": "integer"
           },
@@ -3945,6 +4027,9 @@
           "revision": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -4112,6 +4197,9 @@
           },
           "step_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Step Count",
             "type": "integer"
           },
@@ -4329,6 +4417,9 @@
           },
           "sequence_order": {
             "default": 0,
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Sequence Order",
             "type": "integer"
           }
@@ -4377,6 +4468,7 @@
           },
           "execution_order": {
             "default": 0,
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": -2147483648.0,
             "title": "Execution Order",
@@ -4465,6 +4557,9 @@
             "title": "Description"
           },
           "execution_order": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Execution Order",
             "type": "integer"
           },
@@ -4588,6 +4683,7 @@
           "execution_order": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -4865,6 +4961,9 @@
             "type": "array"
           },
           "requested": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Requested",
             "type": "integer"
           },
@@ -5078,10 +5177,16 @@
         "properties": {
           "approval_downgraded": {
             "default": 0,
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Approval Downgraded",
             "type": "integer"
           },
           "created": {
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Created",
             "type": "integer"
           },
@@ -5091,6 +5196,9 @@
             "type": "boolean"
           },
           "failed": {
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Failed",
             "type": "integer"
           },
@@ -5159,6 +5267,9 @@
             "title": "Id"
           },
           "row_index": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
             "title": "Row Index",
             "type": "integer"
           },
@@ -5237,6 +5348,9 @@
             "type": "array"
           },
           "requested": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Requested",
             "type": "integer"
           },
@@ -5429,6 +5543,9 @@
       "CardBulkRestoreResponse": {
         "properties": {
           "requested": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Requested",
             "type": "integer"
           },
@@ -5568,6 +5685,9 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -5822,14 +5942,23 @@
             "type": "array"
           },
           "page": {
+            "format": "int32",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Page",
             "type": "integer"
           },
           "page_size": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Page Size",
             "type": "integer"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           },
@@ -6187,6 +6316,9 @@
             "title": "Id"
           },
           "row": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
             "title": "Row",
             "type": "integer"
           },
@@ -6212,6 +6344,9 @@
         "description": "One row of the relation-summary endpoint \u2014 counts neighbours per\nrelation-type / direction so the diagram editor can render LeanIX-style\nShow Dependency / Drill-Down / Roll-Up submenus with live counts.",
         "properties": {
           "count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Count",
             "type": "integer"
           },
@@ -6253,6 +6388,9 @@
         "description": "Hierarchy snapshot returned alongside relation counts so the diagram\neditor can enable/disable the Drill-Down + Roll-Up menu sections without\na second fetch.",
         "properties": {
           "children_count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Children Count",
             "type": "integer"
           },
@@ -6690,6 +6828,9 @@
         "description": "The runs about one card that are still kept; all but ``count`` null when there is none.",
         "properties": {
           "count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Count",
             "type": "integer"
           },
@@ -6786,6 +6927,9 @@
             "type": "boolean"
           },
           "failed": {
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Failed",
             "type": "integer"
           },
@@ -6797,10 +6941,16 @@
             "type": "array"
           },
           "unchanged": {
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Unchanged",
             "type": "integer"
           },
           "updated": {
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Updated",
             "type": "integer"
           }
@@ -6843,6 +6993,9 @@
             "title": "Error"
           },
           "index": {
+            "format": "int32",
+            "maximum": 1999.0,
+            "minimum": 0.0,
             "title": "Index",
             "type": "integer"
           },
@@ -7022,6 +7175,9 @@
       "CardTypeCount": {
         "properties": {
           "count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Count",
             "type": "integer"
           },
@@ -7380,6 +7536,9 @@
             "title": "Report Url"
           },
           "size": {
+            "format": "int32",
+            "maximum": 20971520.0,
+            "minimum": 1.0,
             "title": "Size",
             "type": "integer"
           },
@@ -7478,6 +7637,9 @@
           },
           "score": {
             "default": 0,
+            "format": "int32",
+            "maximum": 100.0,
+            "minimum": 0.0,
             "title": "Score",
             "type": "integer"
           }
@@ -7572,6 +7734,9 @@
             "type": "array"
           },
           "updated": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 0.0,
             "title": "Updated",
             "type": "integer"
           }
@@ -8311,6 +8476,9 @@
           },
           "mapping_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Mapping Count",
             "type": "integer"
           },
@@ -8459,6 +8627,7 @@
             "type": "string"
           },
           "year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Year",
@@ -8486,6 +8655,7 @@
             "type": "string"
           },
           "year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Year",
@@ -8609,6 +8779,9 @@
             "type": "string"
           },
           "row": {
+            "format": "int32",
+            "maximum": 10001.0,
+            "minimum": 2.0,
             "title": "Row",
             "type": "integer"
           }
@@ -8623,14 +8796,23 @@
       "CostImportResultOut": {
         "properties": {
           "applied": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 0.0,
             "title": "Applied",
             "type": "integer"
           },
           "clears_renewal_count": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 0.0,
             "title": "Clears Renewal Count",
             "type": "integer"
           },
           "matched": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 0.0,
             "title": "Matched",
             "type": "integer"
           },
@@ -8709,6 +8891,9 @@
             "type": "string"
           },
           "sort_order": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Sort Order",
             "type": "integer"
           },
@@ -8760,6 +8945,7 @@
           "sort_order": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -8938,6 +9124,7 @@
             "type": "string"
           },
           "year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Year",
@@ -9062,6 +9249,9 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -9106,6 +9296,7 @@
             "title": "Renewal Date"
           },
           "year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Year",
@@ -9280,6 +9471,9 @@
       "DashboardCalendarResponse": {
         "properties": {
           "days": {
+            "format": "int32",
+            "maximum": 366.0,
+            "minimum": 7.0,
             "title": "Days",
             "type": "integer"
           },
@@ -9300,6 +9494,9 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -9321,6 +9518,9 @@
             "type": "string"
           },
           "value": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Value",
             "type": "integer"
           }
@@ -9419,6 +9619,9 @@
             "type": "array"
           },
           "count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Count",
             "type": "integer"
           },
@@ -9481,6 +9684,9 @@
           "fiscal_year": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 10000.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -9492,6 +9698,9 @@
           "fiscal_year_start": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 12.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -9501,6 +9710,9 @@
             "title": "Fiscal Year Start"
           },
           "no_location": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "No Location",
             "type": "integer"
           },
@@ -9512,6 +9724,9 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           },
@@ -9609,6 +9824,9 @@
           "fiscal_year": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 10000.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -9620,6 +9838,9 @@
           "fiscal_year_start": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 12.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -9654,6 +9875,9 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -9738,6 +9962,7 @@
           "sort_order": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 10000.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -10296,6 +10521,9 @@
         "description": "One row of the descendant-relation summary \u2014 how many *additional*\ndistinct cards are reachable through this card's descendants for a given\nrelation type.\n\nPowers the \"+N in sub-items\" chip on the Relations section. The count\nexcludes peers the card is already directly related to, so the chip only\never advertises rows the user cannot already see in the list above it.",
         "properties": {
           "count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Count",
             "type": "integer"
           },
@@ -10357,11 +10585,17 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           },
           "via_total": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Via Total",
             "type": "integer"
           }
@@ -10564,6 +10798,9 @@
             "title": "Updated Via"
           },
           "version_no": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
             "title": "Version No",
             "type": "integer"
           }
@@ -10798,12 +11035,18 @@
             "type": "string"
           },
           "page_count": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "Page Count",
             "type": "integer"
           },
           "restored_from": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -10835,10 +11078,16 @@
             "title": "Saved Via"
           },
           "version_no": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
             "title": "Version No",
             "type": "integer"
           },
           "xml_chars": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "Xml Chars",
             "type": "integer"
           }
@@ -10897,12 +11146,18 @@
             "type": "string"
           },
           "page_count": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "Page Count",
             "type": "integer"
           },
           "restored_from": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -10934,10 +11189,16 @@
             "title": "Saved Via"
           },
           "version_no": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
             "title": "Version No",
             "type": "integer"
           },
           "xml_chars": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "Xml Chars",
             "type": "integer"
           }
@@ -11535,6 +11796,7 @@
           },
           "smtp_port": {
             "default": 587,
+            "format": "int32",
             "maximum": 65535.0,
             "minimum": 0.0,
             "title": "Smtp Port",
@@ -11552,6 +11814,21 @@
           }
         },
         "title": "EmailSettingsPayload",
+        "type": "object"
+      },
+      "EmailTestConfigError": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "const": "Email is not configured for the selected sending method. Complete the required fields under Admin \u2192 Settings \u2192 Email before testing.",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "EmailTestConfigError",
         "type": "object"
       },
       "EnabledIn": {
@@ -12084,6 +12361,9 @@
           },
           "linked_cards": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Linked Cards",
             "type": "integer"
           },
@@ -12101,6 +12381,9 @@
           },
           "sort_order": {
             "default": 0,
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Sort Order",
             "type": "integer"
           },
@@ -12375,6 +12658,9 @@
           },
           "linked_cards": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Linked Cards",
             "type": "integer"
           },
@@ -12529,10 +12815,16 @@
             "type": "boolean"
           },
           "kept": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Kept",
             "type": "integer"
           },
           "relinked": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Relinked",
             "type": "integer"
           }
@@ -13481,9 +13773,30 @@
         "title": "FillOutcome",
         "type": "object"
       },
+      "FinancialFieldReferenceError": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "additionalProperties": {
+              "const": "Invalid card reference",
+              "type": "string"
+            },
+            "maxProperties": 1,
+            "minProperties": 1,
+            "title": "Detail",
+            "type": "object"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "FinancialFieldReferenceError",
+        "type": "object"
+      },
       "FiscalYearStartPayload": {
         "properties": {
           "month": {
+            "format": "int32",
             "maximum": 12.0,
             "minimum": 1.0,
             "title": "Month",
@@ -13499,10 +13812,16 @@
       "FoldedPoints": {
         "properties": {
           "cards": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 1,
             "title": "Cards",
             "type": "integer"
           },
           "top": {
+            "format": "int32",
+            "maximum": 500.0,
+            "minimum": 1.0,
             "title": "Top",
             "type": "integer"
           }
@@ -13656,6 +13975,9 @@
       "HoldsCleared": {
         "properties": {
           "cleared": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Cleared",
             "type": "integer"
           }
@@ -13767,10 +14089,16 @@
       "ImportResultOut": {
         "properties": {
           "applied": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 0.0,
             "title": "Applied",
             "type": "integer"
           },
           "matched": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 0.0,
             "title": "Matched",
             "type": "integer"
           },
@@ -14615,6 +14943,9 @@
           },
           "min_cards": {
             "default": 3,
+            "format": "int32",
+            "maximum": 100.0,
+            "minimum": 1.0,
             "title": "Min Cards",
             "type": "integer"
           },
@@ -14643,10 +14974,16 @@
           },
           "top": {
             "default": 10,
+            "format": "int32",
+            "maximum": 50.0,
+            "minimum": 1.0,
             "title": "Top",
             "type": "integer"
           },
           "total_people": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total People",
             "type": "integer"
           }
@@ -14665,10 +15002,16 @@
             "type": "number"
           },
           "cards": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 1,
             "title": "Cards",
             "type": "integer"
           },
           "rank": {
+            "format": "int32",
+            "maximum": 50.0,
+            "minimum": 1.0,
             "title": "Rank",
             "type": "integer"
           },
@@ -14711,6 +15054,7 @@
           "actual": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 1000000000.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -14722,6 +15066,7 @@
             "title": "Actual"
           },
           "licensed": {
+            "format": "int32",
             "maximum": 1000000000.0,
             "minimum": 0.0,
             "title": "Licensed",
@@ -14742,6 +15087,7 @@
             "type": "string"
           },
           "year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Year",
@@ -14775,6 +15121,7 @@
             "type": "string"
           },
           "year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Year",
@@ -14866,6 +15213,9 @@
             "type": "string"
           },
           "sort_order": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Sort Order",
             "type": "integer"
           },
@@ -14926,6 +15276,7 @@
           "sort_order": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -15006,6 +15357,9 @@
             "type": "array"
           },
           "grace_days": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Grace Days",
             "type": "integer"
           },
@@ -15089,6 +15443,7 @@
             "type": "string"
           },
           "year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Year",
@@ -15117,14 +15472,23 @@
             ]
           },
           "current_fiscal_year": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Current Fiscal Year",
             "type": "integer"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
           "fiscal_year_start": {
+            "format": "int32",
+            "maximum": 12.0,
+            "minimum": 1.0,
             "title": "Fiscal Year Start",
             "type": "integer"
           },
@@ -15151,6 +15515,9 @@
           },
           "years": {
             "items": {
+              "format": "int32",
+              "maximum": 2147483647.0,
+              "minimum": -2147483648.0,
               "type": "integer"
             },
             "title": "Years",
@@ -15175,6 +15542,7 @@
           "actual": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 1000000000.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -15192,6 +15560,7 @@
             "type": "string"
           },
           "licensed": {
+            "format": "int32",
             "maximum": 1000000000.0,
             "minimum": 0.0,
             "title": "Licensed",
@@ -15209,6 +15578,7 @@
             "type": "string"
           },
           "year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Year",
@@ -15288,6 +15658,9 @@
             "type": "string"
           },
           "sort_order": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Sort Order",
             "type": "integer"
           },
@@ -15316,6 +15689,9 @@
           "actual": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 1000000000.0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -15329,6 +15705,9 @@
             "type": "string"
           },
           "licensed": {
+            "format": "int32",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
             "title": "Licensed",
             "type": "integer"
           },
@@ -15393,6 +15772,7 @@
           "sort_order": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -16061,6 +16441,9 @@
             "type": "string"
           },
           "expires_in": {
+            "format": "int32",
+            "maximum": 3600.0,
+            "minimum": 0.0,
             "title": "Expires In",
             "type": "integer"
           },
@@ -16399,6 +16782,7 @@
           "approval_min_data_quality": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 100.0,
                 "minimum": 1.0,
                 "type": "integer"
@@ -16466,6 +16850,7 @@
           "approval_min_data_quality": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 100.0,
                 "minimum": 1.0,
                 "type": "integer"
@@ -16730,6 +17115,9 @@
           "file_size": {
             "anyOf": [
               {
+                "format": "int64",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
                 "type": "integer"
               },
               {
@@ -16891,6 +17279,7 @@
           "lead_time_days": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 3650.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -16915,6 +17304,7 @@
           },
           "recurrence_interval": {
             "default": 1,
+            "format": "int32",
             "maximum": 365.0,
             "minimum": 1.0,
             "title": "Recurrence Interval",
@@ -17084,6 +17474,9 @@
             "title": "Owner At Completion Name"
           },
           "sequence": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Sequence",
             "type": "integer"
           },
@@ -17173,6 +17566,9 @@
             "type": "boolean"
           },
           "lead_time_days": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Lead Time Days",
             "type": "integer"
           },
@@ -17207,6 +17603,9 @@
             "title": "Owner Name"
           },
           "recurrence_interval": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Recurrence Interval",
             "type": "integer"
           },
@@ -17304,6 +17703,7 @@
           "lead_time_days": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 3650.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -17329,6 +17729,7 @@
           "recurrence_interval": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 365.0,
                 "minimum": 1.0,
                 "type": "integer"
@@ -17645,14 +18046,23 @@
             "type": "array"
           },
           "page": {
+            "format": "int32",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Page",
             "type": "integer"
           },
           "page_size": {
+            "format": "int32",
+            "maximum": 200.0,
+            "minimum": 1.0,
             "title": "Page Size",
             "type": "integer"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -17895,6 +18305,21 @@
         "title": "NavbarStylePayload",
         "type": "object"
       },
+      "NoImpersonationError": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "const": "No active impersonation session",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "NoImpersonationError",
+        "type": "object"
+      },
       "NotificationPreferencesUpdate": {
         "properties": {
           "channels": {
@@ -17978,6 +18403,9 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -18083,18 +18511,30 @@
       "OverviewOut": {
         "properties": {
           "enabled": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Enabled",
             "type": "integer"
           },
           "executions_30d": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Executions 30D",
             "type": "integer"
           },
           "failed_30d": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Failed 30D",
             "type": "integer"
           },
           "rules": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Rules",
             "type": "integer"
           }
@@ -18576,6 +19016,9 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -18787,6 +19230,7 @@
           },
           "total_apps": {
             "default": 0,
+            "format": "int64",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Total Apps",
@@ -18862,6 +19306,7 @@
             "type": "object"
           },
           "fiscal_year": {
+            "format": "int32",
             "maximum": 2200.0,
             "minimum": 1900.0,
             "title": "Fiscal Year",
@@ -18920,6 +19365,9 @@
             "type": "object"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
@@ -19011,6 +19459,7 @@
           "fiscal_year": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2200.0,
                 "minimum": 1900.0,
                 "type": "integer"
@@ -19118,14 +19567,23 @@
       "PpmBuildCostOut": {
         "properties": {
           "current_fiscal_year": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Current Fiscal Year",
             "type": "integer"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
           "fiscal_year_start": {
+            "format": "int32",
+            "maximum": 12.0,
+            "minimum": 1.0,
             "title": "Fiscal Year Start",
             "type": "integer"
           },
@@ -19148,10 +19606,16 @@
             "type": "boolean"
           },
           "page": {
+            "format": "int32",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Page",
             "type": "integer"
           },
           "page_size": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Page Size",
             "type": "integer"
           },
@@ -19173,11 +19637,17 @@
             "type": "array"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           },
           "years": {
             "items": {
+              "format": "int32",
+              "maximum": 10001.0,
+              "minimum": -4.0,
               "type": "integer"
             },
             "title": "Years",
@@ -19239,6 +19709,9 @@
           "fiscal_year": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 10000.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -19824,6 +20297,9 @@
             "type": "object"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
@@ -20125,6 +20601,9 @@
             "type": "string"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
@@ -20616,6 +21095,7 @@
             "title": "Parent Wbs Id"
           },
           "position": {
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Position",
@@ -21026,6 +21506,9 @@
         "properties": {
           "health_schedule": {
             "additionalProperties": {
+              "format": "int64",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
               "type": "integer"
             },
             "default": {},
@@ -21044,6 +21527,9 @@
             "title": "Total Budget"
           },
           "total_initiatives": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total Initiatives",
             "type": "integer"
           }
@@ -21455,6 +21941,9 @@
             "title": "Capex Planned"
           },
           "descendant_count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Descendant Count",
             "type": "integer"
           },
@@ -21610,6 +22099,7 @@
           },
           "impact": {
             "default": 3,
+            "format": "int32",
             "maximum": 5.0,
             "minimum": 1.0,
             "title": "Impact",
@@ -21640,6 +22130,7 @@
           },
           "probability": {
             "default": 3,
+            "format": "int32",
             "maximum": 5.0,
             "minimum": 1.0,
             "title": "Probability",
@@ -21694,6 +22185,9 @@
             "type": "string"
           },
           "impact": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Impact",
             "type": "integer"
           },
@@ -21737,10 +22231,16 @@
             "title": "Owner Name"
           },
           "probability": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Probability",
             "type": "integer"
           },
           "risk_score": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Risk Score",
             "type": "integer"
           },
@@ -21792,6 +22292,7 @@
           "impact": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 5.0,
                 "minimum": 1.0,
                 "type": "integer"
@@ -21828,6 +22329,7 @@
           "probability": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 5.0,
                 "minimum": 1.0,
                 "type": "integer"
@@ -21898,6 +22400,9 @@
             "title": "Capex Planned"
           },
           "descendant_count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Descendant Count",
             "type": "integer"
           },
@@ -22000,6 +22505,9 @@
             "title": "Capex Planned"
           },
           "descendant_count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Descendant Count",
             "type": "integer"
           },
@@ -22164,6 +22672,9 @@
           "year": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -22640,6 +23151,7 @@
           },
           "sort_order": {
             "default": 0,
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": -2147483648.0,
             "title": "Sort Order",
@@ -22730,6 +23242,9 @@
           },
           "comment_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Comment Count",
             "type": "integer"
           },
@@ -22802,6 +23317,9 @@
             "type": "string"
           },
           "sort_order": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Sort Order",
             "type": "integer"
           },
@@ -22951,6 +23469,7 @@
           "sort_order": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -23123,6 +23642,7 @@
           },
           "sort_order": {
             "default": 0,
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": -2147483648.0,
             "title": "Sort Order",
@@ -23270,6 +23790,9 @@
             "type": "number"
           },
           "sort_order": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Sort Order",
             "type": "integer"
           },
@@ -23288,6 +23811,9 @@
           },
           "task_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Task Count",
             "type": "integer"
           },
@@ -23418,6 +23944,7 @@
           "sort_order": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -23467,14 +23994,23 @@
             "type": "array"
           },
           "limit": {
+            "format": "int32",
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
           "offset": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "Offset",
             "type": "integer"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -23691,6 +24227,9 @@
       "PrincipleImportResponse": {
         "properties": {
           "created": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Created",
             "type": "integer"
           },
@@ -23700,6 +24239,9 @@
             "type": "boolean"
           },
           "failed": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Failed",
             "type": "integer"
           },
@@ -23711,10 +24253,16 @@
             "type": "array"
           },
           "skipped": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Skipped",
             "type": "integer"
           },
           "updated": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Updated",
             "type": "integer"
           }
@@ -23772,6 +24320,9 @@
             "title": "Reference Number"
           },
           "row_index": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
             "title": "Row Index",
             "type": "integer"
           },
@@ -23954,24 +24505,28 @@
             "type": "string"
           },
           "automation": {
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": -2147483648.0,
             "title": "Automation",
             "type": "integer"
           },
           "compliance": {
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": -2147483648.0,
             "title": "Compliance",
             "type": "integer"
           },
           "effectiveness": {
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": -2147483648.0,
             "title": "Effectiveness",
             "type": "integer"
           },
           "efficiency": {
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": -2147483648.0,
             "title": "Efficiency",
@@ -23989,6 +24544,7 @@
             "title": "Notes"
           },
           "overall_score": {
+            "format": "int32",
             "maximum": 2147483647.0,
             "minimum": -2147483648.0,
             "title": "Overall Score",
@@ -24027,6 +24583,7 @@
           "automation": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -24040,6 +24597,7 @@
           "compliance": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -24053,6 +24611,7 @@
           "effectiveness": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -24066,6 +24625,7 @@
           "efficiency": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -24090,6 +24650,7 @@
           "overall_score": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -24257,6 +24818,9 @@
             "type": "string"
           },
           "failed": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Failed",
             "type": "integer"
           },
@@ -24272,6 +24836,9 @@
             "type": "string"
           },
           "succeeded": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Succeeded",
             "type": "integer"
           },
@@ -24324,6 +24891,9 @@
             "type": "boolean"
           },
           "count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Count",
             "type": "integer"
           },
@@ -24349,19 +24919,31 @@
             "type": "array"
           },
           "calculations_failed": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Calculations Failed",
             "type": "integer"
           },
           "calculations_succeeded": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Calculations Succeeded",
             "type": "integer"
           },
           "cards_filled": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Cards Filled",
             "type": "integer"
           },
           "cards_processed": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Cards Processed",
             "type": "integer"
           }
@@ -24540,6 +25122,9 @@
       "RelationBulkResponse": {
         "properties": {
           "deleted": {
+            "format": "int32",
+            "maximum": 5000.0,
+            "minimum": 0.0,
             "title": "Deleted",
             "type": "integer"
           },
@@ -24549,6 +25134,9 @@
             "type": "boolean"
           },
           "failed": {
+            "format": "int32",
+            "maximum": 5000.0,
+            "minimum": 0.0,
             "title": "Failed",
             "type": "integer"
           },
@@ -24560,6 +25148,9 @@
             "type": "array"
           },
           "upserted": {
+            "format": "int32",
+            "maximum": 5000.0,
+            "minimum": 0.0,
             "title": "Upserted",
             "type": "integer"
           }
@@ -24599,6 +25190,9 @@
             "title": "Relation Id"
           },
           "row_index": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
             "title": "Row Index",
             "type": "integer"
           },
@@ -25279,11 +25873,17 @@
         "properties": {
           "bytes": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
             "title": "Bytes",
             "type": "integer"
           },
           "count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Count",
             "type": "integer"
           },
@@ -25324,6 +25924,9 @@
         "description": "Mirrors ``POST /users/bulk-delete``: rows the caller may not touch\nare reported back rather than failing the whole request.",
         "properties": {
           "deleted": {
+            "format": "int32",
+            "maximum": 500.0,
+            "minimum": 0.0,
             "title": "Deleted",
             "type": "integer"
           },
@@ -25347,11 +25950,17 @@
         "properties": {
           "bytes": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
             "title": "Bytes",
             "type": "integer"
           },
           "file_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "File Count",
             "type": "integer"
           },
@@ -25361,6 +25970,9 @@
           },
           "link_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Link Count",
             "type": "integer"
           }
@@ -25396,6 +26008,9 @@
             "type": "string"
           },
           "size": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Size",
             "type": "integer"
           }
@@ -25421,14 +26036,23 @@
             "type": "array"
           },
           "page": {
+            "format": "int32",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Page",
             "type": "integer"
           },
           "page_size": {
+            "format": "int32",
+            "maximum": 200.0,
+            "minimum": 1.0,
             "title": "Page Size",
             "type": "integer"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -25549,6 +26173,9 @@
           "size": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -25664,11 +26291,17 @@
           },
           "card_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Card Count",
             "type": "integer"
           },
           "file_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "File Count",
             "type": "integer"
           },
@@ -25682,11 +26315,17 @@
           },
           "link_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Link Count",
             "type": "integer"
           },
           "total_bytes": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
             "title": "Total Bytes",
             "type": "integer"
           }
@@ -26235,6 +26874,9 @@
       "RiskImportResponse": {
         "properties": {
           "created": {
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Created",
             "type": "integer"
           },
@@ -26244,6 +26886,9 @@
             "type": "boolean"
           },
           "failed": {
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Failed",
             "type": "integer"
           },
@@ -26256,6 +26901,9 @@
           },
           "skipped": {
             "default": 0,
+            "format": "int32",
+            "maximum": 2000.0,
+            "minimum": 0.0,
             "title": "Skipped",
             "type": "integer"
           }
@@ -26305,6 +26953,9 @@
             "title": "Reference"
           },
           "row_index": {
+            "format": "int64",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
             "title": "Row Index",
             "type": "integer"
           },
@@ -26342,14 +26993,23 @@
             "type": "array"
           },
           "page": {
+            "format": "int32",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Page",
             "type": "integer"
           },
           "page_size": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 1.0,
             "title": "Page Size",
             "type": "integer"
           },
           "total": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -26367,6 +27027,9 @@
         "properties": {
           "by_category": {
             "additionalProperties": {
+              "format": "int64",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
               "type": "integer"
             },
             "title": "By Category",
@@ -26374,6 +27037,9 @@
           },
           "by_level": {
             "additionalProperties": {
+              "format": "int64",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
               "type": "integer"
             },
             "title": "By Level",
@@ -26381,6 +27047,9 @@
           },
           "by_status": {
             "additionalProperties": {
+              "format": "int64",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
               "type": "integer"
             },
             "title": "By Status",
@@ -26388,12 +27057,18 @@
           },
           "created_this_month": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Created This Month",
             "type": "integer"
           },
           "initial_matrix": {
             "items": {
               "items": {
+                "format": "int64",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
                 "type": "integer"
               },
               "type": "array"
@@ -26403,12 +27078,18 @@
           },
           "overdue": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Overdue",
             "type": "integer"
           },
           "residual_matrix": {
             "items": {
               "items": {
+                "format": "int64",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
                 "type": "integer"
               },
               "type": "array"
@@ -26418,6 +27099,9 @@
           },
           "total": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total",
             "type": "integer"
           }
@@ -27718,6 +28402,9 @@
           "compliance_by_status": {
             "additionalProperties": {
               "additionalProperties": {
+                "format": "int64",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
                 "type": "integer"
               },
               "type": "object"
@@ -27730,6 +28417,9 @@
           },
           "compliance_scores": {
             "additionalProperties": {
+              "format": "int32",
+              "maximum": 100.0,
+              "minimum": 0.0,
               "type": "integer"
             },
             "title": "Compliance Scores",
@@ -27900,6 +28590,7 @@
             "title": "Fallback User Id"
           },
           "max_cards_per_scan": {
+            "format": "int32",
             "maximum": 20000.0,
             "minimum": 100.0,
             "title": "Max Cards Per Scan",
@@ -27908,6 +28599,7 @@
           "notify_window_minutes": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 1440.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -27957,10 +28649,16 @@
             "title": "Fallback User Id"
           },
           "max_cards_per_scan": {
+            "format": "int32",
+            "maximum": 20000.0,
+            "minimum": 100.0,
             "title": "Max Cards Per Scan",
             "type": "integer"
           },
           "notify_window_minutes": {
+            "format": "int32",
+            "maximum": 1440.0,
+            "minimum": 0.0,
             "title": "Notify Window Minutes",
             "type": "integer"
           },
@@ -28577,6 +29275,9 @@
       "StakeholderBulkResponse": {
         "properties": {
           "added": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Added",
             "type": "integer"
           },
@@ -28585,10 +29286,16 @@
             "type": "boolean"
           },
           "failed": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Failed",
             "type": "integer"
           },
           "removed": {
+            "format": "int32",
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Removed",
             "type": "integer"
           },
@@ -28637,6 +29344,9 @@
           "http_status": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 599.0,
+                "minimum": 400.0,
                 "type": "integer"
               },
               {
@@ -28648,6 +29358,9 @@
           "row_index": {
             "anyOf": [
               {
+                "format": "int64",
+                "maximum": 9007199254740991.0,
+                "minimum": -9007199254740991.0,
                 "type": "integer"
               },
               {
@@ -29347,6 +30060,9 @@
             "type": "array"
           },
           "expires_in": {
+            "format": "int32",
+            "maximum": 300.0,
+            "minimum": 0.0,
             "title": "Expires In",
             "type": "integer"
           }
@@ -30110,26 +30826,41 @@
         "properties": {
           "blocked": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Blocked",
             "type": "integer"
           },
           "creations": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Creations",
             "type": "integer"
           },
           "diagram_changes": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Diagram Changes",
             "type": "integer"
           },
           "links": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Links",
             "type": "integer"
           },
           "selected": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Selected",
             "type": "integer"
           }
@@ -30600,6 +31331,7 @@
           "lead_time_days": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 3650.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -30624,6 +31356,7 @@
           },
           "recurrence_interval": {
             "default": 1,
+            "format": "int32",
             "maximum": 365.0,
             "minimum": 1.0,
             "title": "Recurrence Interval",
@@ -30688,6 +31421,7 @@
           "lead_time_days": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 3650.0,
                 "minimum": 0.0,
                 "type": "integer"
@@ -30701,6 +31435,7 @@
           "recurrence_interval": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 365.0,
                 "minimum": 1.0,
                 "type": "integer"
@@ -30925,6 +31660,7 @@
           "phase": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 2147483647.0,
                 "minimum": -2147483648.0,
                 "type": "integer"
@@ -31142,6 +31878,7 @@
           },
           "selectedRelationIndices": {
             "items": {
+              "format": "int32",
               "maximum": 2147483647.0,
               "minimum": 0.0,
               "type": "integer"
@@ -31215,6 +31952,9 @@
         "properties": {
           "cards_by_type": {
             "additionalProperties": {
+              "format": "int64",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
               "type": "integer"
             },
             "default": {},
@@ -31223,11 +31963,17 @@
           },
           "duplicate_clusters": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Duplicate Clusters",
             "type": "integer"
           },
           "modernization_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Modernization Count",
             "type": "integer"
           },
@@ -31238,16 +31984,25 @@
           },
           "quality_bronze": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Quality Bronze",
             "type": "integer"
           },
           "quality_gold": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Quality Gold",
             "type": "integer"
           },
           "quality_silver": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Quality Silver",
             "type": "integer"
           },
@@ -31262,6 +32017,9 @@
           },
           "total_cards": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Total Cards",
             "type": "integer"
           },
@@ -31272,6 +32030,9 @@
           },
           "vendor_count": {
             "default": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Vendor Count",
             "type": "integer"
           }
@@ -31373,6 +32134,9 @@
       "UnplacedCards": {
         "properties": {
           "count": {
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "title": "Count",
             "type": "integer"
           },
@@ -31901,6 +32665,9 @@
           },
           "app_count": {
             "default": 0,
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "App Count",
             "type": "integer"
           },
@@ -31989,6 +32756,9 @@
           },
           "app_count": {
             "default": 0,
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "App Count",
             "type": "integer"
           },
@@ -32027,6 +32797,9 @@
           },
           "itc_count": {
             "default": 0,
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
             "title": "Itc Count",
             "type": "integer"
           },
@@ -32567,6 +33340,7 @@
         "additionalProperties": false,
         "properties": {
           "h": {
+            "format": "int32",
             "maximum": 100.0,
             "minimum": 1.0,
             "title": "H",
@@ -32575,6 +33349,7 @@
           "minH": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 100.0,
                 "minimum": 1.0,
                 "type": "integer"
@@ -32588,6 +33363,7 @@
           "minW": {
             "anyOf": [
               {
+                "format": "int32",
                 "maximum": 12.0,
                 "minimum": 1.0,
                 "type": "integer"
@@ -32599,18 +33375,21 @@
             "title": "Minw"
           },
           "w": {
+            "format": "int32",
             "maximum": 12.0,
             "minimum": 1.0,
             "title": "W",
             "type": "integer"
           },
           "x": {
+            "format": "int32",
             "maximum": 11.0,
             "minimum": 0.0,
             "title": "X",
             "type": "integer"
           },
           "y": {
+            "format": "int32",
             "maximum": 10000.0,
             "minimum": 0.0,
             "title": "Y",
@@ -32774,6 +33553,9 @@
           "fallback_from": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -32783,6 +33565,9 @@
             "title": "Fallback From"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
@@ -32827,6 +33612,9 @@
           "fallback_from": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -32836,6 +33624,9 @@
             "title": "Fallback From"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
@@ -32883,6 +33674,9 @@
           "fallback_from": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -32892,6 +33686,9 @@
             "title": "Fallback From"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
@@ -32952,6 +33749,9 @@
           "fallback_from": {
             "anyOf": [
               {
+                "format": "int32",
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -32961,6 +33761,9 @@
             "title": "Fallback From"
           },
           "fiscal_year": {
+            "format": "int32",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fiscal Year",
             "type": "integer"
           },
@@ -33547,6 +34350,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -33559,6 +34363,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -34682,6 +35487,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPortalConfigError"
+                }
+              }
+            },
+            "description": "No extension store is configured"
           },
           "401": {
             "content": {
@@ -37603,6 +38418,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -37615,6 +38431,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -39508,6 +40325,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "Authentication failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -39951,6 +40778,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "Authentication failed"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -40216,6 +41053,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "Authentication failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -40297,6 +41144,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoImpersonationError"
+                }
+              }
+            },
+            "description": "No active impersonation session"
           },
           "401": {
             "content": {
@@ -41530,6 +42387,7 @@
             "required": false,
             "schema": {
               "default": 200,
+              "format": "int32",
               "maximum": 500,
               "minimum": 1,
               "title": "Limit",
@@ -42394,6 +43252,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 10000,
               "minimum": 1,
               "title": "Page",
@@ -42406,6 +43265,7 @@
             "required": false,
             "schema": {
               "default": 20,
+              "format": "int32",
               "maximum": 100,
               "minimum": 1,
               "title": "Page Size",
@@ -43340,6 +44200,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -43352,6 +44213,7 @@
             "required": false,
             "schema": {
               "default": 1000,
+              "format": "int32",
               "maximum": 10000,
               "minimum": 1,
               "title": "Page Size",
@@ -46939,6 +47801,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Limit",
@@ -47340,6 +48203,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -47352,6 +48216,7 @@
             "required": false,
             "schema": {
               "default": 10000,
+              "format": "int32",
               "maximum": 10000,
               "minimum": 1,
               "title": "Page Size",
@@ -48143,6 +49008,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Limit",
@@ -48155,6 +49021,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "format": "int32",
               "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
@@ -48227,6 +49094,7 @@
             "required": false,
             "schema": {
               "default": 200,
+              "format": "int32",
               "maximum": 500,
               "minimum": 1,
               "title": "Limit",
@@ -49467,6 +50335,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -49701,6 +50570,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -49784,6 +50654,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -49867,6 +50738,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -49952,6 +50824,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -50056,6 +50929,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -50258,6 +51132,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -50270,6 +51145,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -50883,6 +51759,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -50895,6 +51772,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -51048,6 +51926,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -51131,6 +52010,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -51214,6 +52094,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -51310,6 +52191,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -51425,6 +52307,7 @@
             "name": "fiscal_year",
             "required": true,
             "schema": {
+              "format": "int32",
               "maximum": 2200,
               "minimum": 1900,
               "title": "Fiscal Year",
@@ -54586,6 +55469,7 @@
             "required": false,
             "schema": {
               "default": 100,
+              "format": "int32",
               "maximum": 500,
               "minimum": 1,
               "title": "Limit",
@@ -54598,6 +55482,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "format": "int32",
               "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
@@ -55057,6 +55942,7 @@
             "required": false,
             "schema": {
               "default": 92,
+              "format": "int32",
               "maximum": 366,
               "minimum": 7,
               "title": "Days",
@@ -55355,6 +56241,7 @@
             "required": false,
             "schema": {
               "default": 90,
+              "format": "int32",
               "maximum": 365,
               "minimum": 1,
               "title": "Days",
@@ -55605,6 +56492,7 @@
             "required": false,
             "schema": {
               "default": 3,
+              "format": "int32",
               "maximum": 100,
               "minimum": 1,
               "title": "Min Cards",
@@ -55657,6 +56545,7 @@
             "required": false,
             "schema": {
               "default": 10,
+              "format": "int32",
               "maximum": 50,
               "minimum": 1,
               "title": "Top",
@@ -56309,6 +57198,7 @@
             "required": false,
             "schema": {
               "default": 100,
+              "format": "int32",
               "maximum": 500,
               "minimum": 1,
               "title": "Top",
@@ -56547,6 +57437,7 @@
             "required": false,
             "schema": {
               "default": 20,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Top",
@@ -57742,6 +58633,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "This publication requires a valid SSO session (portal_locked)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -57861,6 +58762,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "Authentication failed"
           },
           "422": {
             "content": {
@@ -60680,6 +61591,7 @@
             "schema": {
               "default": 10,
               "description": "Max results",
+              "format": "int32",
               "maximum": 50,
               "minimum": 1,
               "title": "Limit",
@@ -60905,6 +61817,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -60917,6 +61830,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -60989,6 +61903,7 @@
             "required": false,
             "schema": {
               "default": 20,
+              "format": "int32",
               "maximum": 50,
               "minimum": 1,
               "title": "Limit",
@@ -69464,6 +70379,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "format": "int32",
               "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
@@ -69476,6 +70392,7 @@
             "required": false,
             "schema": {
               "default": 100,
+              "format": "int32",
               "maximum": 10000,
               "minimum": 1,
               "title": "Limit",
@@ -70154,6 +71071,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -70166,6 +71084,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -70240,6 +71159,7 @@
             "schema": {
               "default": 0,
               "description": "Number of rows the wrapper intends to write",
+              "format": "int32",
               "maximum": 2147483647,
               "minimum": 0,
               "title": "Row Count",
@@ -70647,6 +71567,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -70659,6 +71580,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -71711,6 +72633,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -71723,6 +72646,7 @@
             "required": false,
             "schema": {
               "default": 25,
+              "format": "int32",
               "maximum": 100,
               "minimum": 1,
               "title": "Page Size",
@@ -76016,6 +76940,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "format": "int32",
                   "maximum": 2200,
                   "minimum": 1900,
                   "type": "integer"
@@ -76121,6 +77046,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -76133,6 +77059,7 @@
             "required": false,
             "schema": {
               "default": 1000,
+              "format": "int32",
               "maximum": 10000,
               "minimum": 1,
               "title": "Page Size",
@@ -76263,6 +77190,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "format": "int32",
                   "maximum": 2200,
                   "minimum": 1900,
                   "type": "integer"
@@ -76521,6 +77449,7 @@
             "required": false,
             "schema": {
               "default": 200,
+              "format": "int32",
               "maximum": 500,
               "minimum": 1,
               "title": "Limit",
@@ -76621,6 +77550,7 @@
             "required": false,
             "schema": {
               "default": 2,
+              "format": "int32",
               "maximum": 3,
               "minimum": 1,
               "title": "Depth",
@@ -76900,6 +77830,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "format": "int32",
                   "maximum": 2200,
                   "minimum": 1900,
                   "type": "integer"
@@ -77305,6 +78236,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "format": "int32",
                   "maximum": 2200,
                   "minimum": 1900,
                   "type": "integer"
@@ -77339,6 +78271,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -77351,6 +78284,7 @@
             "required": false,
             "schema": {
               "default": 2000,
+              "format": "int32",
               "maximum": 10000,
               "minimum": 1,
               "title": "Page Size",
@@ -77670,6 +78604,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -77682,6 +78617,7 @@
             "required": false,
             "schema": {
               "default": 1000,
+              "format": "int32",
               "maximum": 10000,
               "minimum": 1,
               "title": "Page Size",
@@ -78226,6 +79162,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -78238,6 +79175,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -78824,6 +79762,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -78836,6 +79775,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 1000,
               "minimum": 1,
               "title": "Page Size",
@@ -82284,6 +83224,7 @@
             "required": false,
             "schema": {
               "default": 20,
+              "format": "int32",
               "maximum": 100,
               "minimum": 1,
               "title": "Limit",
@@ -82730,6 +83671,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionConfigError"
+                }
+              }
+            },
+            "description": "Incomplete AI provider configuration"
           },
           "401": {
             "content": {
@@ -83996,6 +84947,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTestConfigError"
+                }
+              }
+            },
+            "description": "Incomplete email configuration"
           },
           "401": {
             "content": {
@@ -85626,6 +86587,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "format": "int32",
               "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
@@ -85638,6 +86600,7 @@
             "required": false,
             "schema": {
               "default": 25,
+              "format": "int32",
               "maximum": 100,
               "minimum": 1,
               "title": "Limit",
@@ -85895,6 +86858,16 @@
               }
             },
             "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinancialFieldReferenceError"
+                }
+              }
+            },
+            "description": "A stored financial field contains an invalid card reference"
           },
           "500": {
             "content": {
@@ -88166,6 +89139,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -88178,6 +89152,7 @@
             "required": false,
             "schema": {
               "default": 50,
+              "format": "int32",
               "maximum": 200,
               "minimum": 1,
               "title": "Page Size",
@@ -94805,6 +95780,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "This publication requires a valid SSO session (portal_locked)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -94864,6 +95849,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "This publication requires a valid SSO session (portal_locked)"
           },
           "422": {
             "content": {
@@ -94944,6 +95939,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "This publication requires a valid SSO session (portal_locked)"
           },
           "422": {
             "content": {
@@ -95150,6 +96155,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "format": "int32",
               "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
@@ -95162,6 +96168,7 @@
             "required": false,
             "schema": {
               "default": 24,
+              "format": "int32",
               "maximum": 100,
               "minimum": 1,
               "title": "Page Size",
@@ -95211,6 +96218,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "This publication requires a valid SSO session (portal_locked)"
           },
           "422": {
             "content": {
@@ -95436,6 +96453,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "This publication requires a valid SSO session (portal_locked)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -95514,6 +96541,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "This publication requires a valid SSO session (portal_locked)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -95581,6 +96618,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "Authentication failed"
           },
           "422": {
             "content": {

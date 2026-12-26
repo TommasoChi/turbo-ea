@@ -19,7 +19,7 @@ Von jeder Berichtsseite aus (Portfolio, Fähigkeitskarte, Lebenszyklus, Abhängi
 
 Für geteilte Berichte können Sie bestimmten Benutzern **Bearbeitungsrechte** gewähren, die es ihnen ermöglichen, die gespeicherte Konfiguration zu aktualisieren.
 
-5. Klicken Sie auf **Speichern** — eine Miniaturansicht wird automatisch von der aktuellen Visualisierung erfasst
+5. Klicken Sie auf **Speichern**. Der Editor erstellt eine Vorschau der aktuellen Visualisierung. Überschreitet die kodierte PNG-Daten-URL **2 MiB**, wird die Berichtskonfiguration ohne die neue Vorschau gespeichert.
 
 ![Dialog Bericht speichern](../assets/img/de/96_bericht_speichern_dialog.png)
 

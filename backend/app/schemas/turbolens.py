@@ -9,7 +9,13 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.date_input import DateText
-from app.schemas.integer_limits import INT32_MAX, INT32_MIN
+from app.schemas.integer_limits import (
+    INT32_MAX,
+    INT32_MIN,
+    OutputCount,
+    OutputNonNegativeInt32,
+    output_range,
+)
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDString
 
@@ -123,16 +129,16 @@ class TurboLensStatusOut(BaseModel):
 
 
 class TurboLensOverviewOut(BaseModel):
-    total_cards: int = 0
-    cards_by_type: dict[str, int] = {}
+    total_cards: OutputCount = 0
+    cards_by_type: dict[str, OutputCount] = {}
     quality_avg: float = 0
-    quality_bronze: int = 0
-    quality_silver: int = 0
-    quality_gold: int = 0
+    quality_bronze: OutputCount = 0
+    quality_silver: OutputCount = 0
+    quality_gold: OutputCount = 0
     total_cost: float = 0
-    vendor_count: int = 0
-    duplicate_clusters: int = 0
-    modernization_count: int = 0
+    vendor_count: OutputCount = 0
+    duplicate_clusters: OutputCount = 0
+    modernization_count: OutputCount = 0
     top_issues: list[dict] = []
 
 
@@ -142,7 +148,7 @@ class VendorAnalysisOut(BaseModel):
     category: Annotated[str, documented_length(200)]
     sub_category: Annotated[str, documented_length(200)] = ""
     reasoning: str = ""
-    app_count: int = 0
+    app_count: OutputNonNegativeInt32 = 0
     total_cost: float = 0
     app_list: list[str] | None = None
     analysed_at: datetime | None = None
@@ -163,8 +169,8 @@ class VendorHierarchyOut(BaseModel):
     aliases: list[str] | None = None
     category: Annotated[str, documented_length(200)] | None = None
     sub_category: Annotated[str, documented_length(200)] | None = None
-    app_count: int = 0
-    itc_count: int = 0
+    app_count: OutputNonNegativeInt32 = 0
+    itc_count: OutputNonNegativeInt32 = 0
     total_cost: float = 0
     confidence: float | None = None
     analysed_at: datetime | None = None
@@ -410,7 +416,7 @@ class ComplianceFindingBulkResult(BaseModel):
     ``reason`` ("not_found", "illegal_transition", "risk_tracked", …).
     """
 
-    updated: int
+    updated: Annotated[int, output_range(0, 10_000)]
     skipped: list[dict[str, str]] = []
 
 
@@ -436,10 +442,13 @@ class SecurityScanRunOut(BaseModel):
     summary: dict[str, object] | None = None
 
 
+ComplianceScore = Annotated[int, output_range(0, 100)]
+
+
 class SecurityOverviewOut(BaseModel):
     compliance_run: SecurityScanRunOut = Field(default_factory=SecurityScanRunOut)
-    compliance_scores: dict[str, int] = Field(default_factory=dict)
-    compliance_by_status: dict[str, dict[str, int]] = Field(default_factory=dict)
+    compliance_scores: dict[str, ComplianceScore] = Field(default_factory=dict)
+    compliance_by_status: dict[str, dict[str, OutputCount]] = Field(default_factory=dict)
 
 
 class ComplianceBundleOut(BaseModel):
@@ -447,5 +456,5 @@ class ComplianceBundleOut(BaseModel):
     label: str | None = None
     is_enabled: bool = True
     is_known: bool = True
-    score: int = 0
+    score: ComplianceScore = 0
     findings: list[ComplianceFindingOut] = Field(default_factory=list)

@@ -1,16 +1,22 @@
 import uuid
+from datetime import MAXYEAR, MINYEAR, datetime
 from datetime import date as date_type
-from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.date_input import DateInput
-from app.schemas.integer_limits import INT32_MAX
+from app.schemas.integer_limits import INT32_MAX, OutputCount, OutputInt32, output_range
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDString
-from app.services.fiscal_year import MAX_FISCAL_YEAR, MIN_FISCAL_YEAR
+from app.services.card_scope import MAX_PAGE
+from app.services.fiscal_year import (
+    FISCAL_YEAR_LOOKAHEAD,
+    FISCAL_YEAR_LOOKBACK,
+    MAX_FISCAL_YEAR,
+    MIN_FISCAL_YEAR,
+)
 from app.services.ppm_external_ref import (
     MAX_EXTERNAL_REF_LENGTH,
     MAX_EXTERNAL_URL_LENGTH,
@@ -115,7 +121,7 @@ class PmlProviderChoice(BaseModel):
 
 class PmlProviderChoicePage(BaseModel):
     items: list[PmlProviderChoice]
-    total: int
+    total: OutputCount
 
 
 class PpmCostLineCreate(BaseModel):
@@ -232,7 +238,7 @@ class PpmBudgetLineOut(BaseModel):
     calculated_values: dict[str, Any] = Field(default_factory=dict)
     id: SerializedUUID
     initiative_id: SerializedUUID
-    fiscal_year: int
+    fiscal_year: OutputInt32
     category: str
     description: str | None = None
     amount: float | None = None
@@ -317,7 +323,7 @@ class PpmFinancialBudgetOut(BaseModel):
     field_values: dict[str, Any] = Field(default_factory=dict)
     calculated_values: dict[str, Any] = Field(default_factory=dict)
     id: SerializedUUID
-    fiscal_year: int
+    fiscal_year: OutputInt32
     category: str
     description: str | None
     amount: str | None = None
@@ -336,7 +342,7 @@ class PpmFinancialTotalsOut(BaseModel):
 
 
 class PpmFinancialSubtotalOut(PpmFinancialTotalsOut):
-    fiscal_year: int
+    fiscal_year: OutputInt32
     category: str
 
 
@@ -394,9 +400,9 @@ class PpmRiskOut(BaseModel):
     initiative_id: SerializedUUID
     title: str
     description: str | None
-    probability: int
-    impact: int
-    risk_score: int
+    probability: OutputInt32
+    impact: OutputInt32
+    risk_score: OutputInt32
     mitigation: str | None
     owner_id: SerializedUUID | None
     owner_name: str | None = None
@@ -477,10 +483,10 @@ class PpmTaskOut(BaseModel):
     assignee_name: str | None = None
     start_date: date_type | None = None
     due_date: date_type | None
-    sort_order: int
+    sort_order: OutputInt32
     tags: list[str]
     wbs_id: SerializedUUID | None = None
-    comment_count: int = 0
+    comment_count: OutputCount = 0
     external_url: Annotated[str, documented_length(MAX_EXTERNAL_URL_LENGTH)] | None = None
     external_ref: Annotated[str, documented_length(MAX_EXTERNAL_REF_LENGTH)] | None = None
     created_at: datetime
@@ -543,13 +549,13 @@ class PpmWbsOut(BaseModel):
     description: str | None
     start_date: date_type | None
     end_date: date_type | None
-    sort_order: int
+    sort_order: OutputInt32
     is_milestone: bool = False
     completion: float = 0
     assignee_id: SerializedUUID | None = None
     assignee_name: str | None = None
     progress: float = 0
-    task_count: int = 0
+    task_count: OutputCount = 0
     external_url: Annotated[str, documented_length(MAX_EXTERNAL_URL_LENGTH)] | None = None
     external_ref: Annotated[str, documented_length(MAX_EXTERNAL_REF_LENGTH)] | None = None
     created_at: datetime
@@ -616,7 +622,7 @@ class PpmRollup(BaseModel):
     (``app.services.ppm_rollup``).
     """
 
-    descendant_count: int
+    descendant_count: OutputCount
     capex_planned: float | None = None
     capex_actual: float | None = None
     opex_planned: float | None = None
@@ -633,7 +639,7 @@ class PpmRollupYear(BaseModel):
     their date falls in (the same rule as ``ppm.byYear``).
     """
 
-    year: int | None
+    year: OutputInt32 | None
     capex_budget: float = 0
     opex_budget: float = 0
     capex_actual: float = 0
@@ -664,7 +670,7 @@ class PpmRollupOut(BaseModel):
     itself; ``by_year`` is ascending with the undated entry last.
     """
 
-    descendant_count: int
+    descendant_count: OutputCount
     capex_planned: float | None = None
     capex_actual: float | None = None
     opex_planned: float | None = None
@@ -733,6 +739,11 @@ class PpmGroupOption(BaseModel):
 # --- Build cost report ---
 
 BuildCostKind = Literal["budget", "cost", "erp"]
+# A fiscal year can end in the next calendar year. Only the picker spans the full window.
+BuildCostYear = Annotated[int, output_range(MINYEAR, MAXYEAR + 1)]
+OfferedBuildCostYear = Annotated[
+    int, output_range(MINYEAR - FISCAL_YEAR_LOOKBACK, MAXYEAR + 1 + FISCAL_YEAR_LOOKAHEAD)
+]
 
 
 class PpmBuildCostRow(BaseModel):
@@ -741,7 +752,7 @@ class PpmBuildCostRow(BaseModel):
     initiative_id: SerializedUUID
     category: str
     amount: float
-    fiscal_year: int | None = None
+    fiscal_year: BuildCostYear | None = None
     date: date_type | None = None
     parent_provider_id: SerializedUUID | None = None
     parent_provider_name: Annotated[str, documented_length(500)] | None = None
@@ -782,14 +793,14 @@ class PpmBuildCostInitiative(BaseModel):
 
 
 class PpmBuildCostOut(BaseModel):
-    fiscal_year: int
-    current_fiscal_year: int
-    fiscal_year_start: int
-    years: list[int]
+    fiscal_year: BuildCostYear
+    current_fiscal_year: BuildCostYear
+    fiscal_year_start: Annotated[int, output_range(1, 12)]
+    years: list[OfferedBuildCostYear]
     narrowed_by_child_provider: bool
     initiatives: list[PpmBuildCostInitiative] | None = None
     radar: PpmRadarCatalogue | None = None
     rows: list[PpmBuildCostRow]
-    total: int
-    page: int
-    page_size: int
+    total: OutputCount
+    page: Annotated[int, output_range(1, MAX_PAGE)]
+    page_size: Annotated[int, output_range(1, 10_000)]

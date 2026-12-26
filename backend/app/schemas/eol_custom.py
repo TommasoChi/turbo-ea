@@ -16,7 +16,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.schemas.integer_limits import SortOrder
+from app.schemas.integer_limits import OutputCount, OutputInt32, SortOrder
 from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 
 #: The slug a card's link stores after ``custom:``. Lower-case so two people
@@ -328,8 +328,8 @@ class EolCustomCycleOut(BaseModel):
     latest_release_date: Annotated[str, documented_length(10)] | None = Field(
         None, serialization_alias="latestReleaseDate"
     )
-    sort_order: int = 0
-    linked_cards: int = 0
+    sort_order: OutputInt32 = 0
+    linked_cards: OutputCount = 0
     updated_at: SerializedTimestamp | None = None
 
 
@@ -344,7 +344,7 @@ class EolCustomProductOut(BaseModel):
     link: Annotated[str, documented_length(500)] | None = None
     eol_category: Annotated[str, documented_length(20)] | None = None
     release_policy_note: str | None = None
-    linked_cards: int = 0
+    linked_cards: OutputCount = 0
     cycles: list[EolCustomCycleOut] = Field(default_factory=list)
     updated_at: SerializedTimestamp | None = None
 
@@ -360,8 +360,8 @@ class EolCustomSwitchRequest(BaseModel):
 
 
 class EolCustomSwitchResult(BaseModel):
-    relinked: int
-    kept: int
+    relinked: OutputCount
+    kept: OutputCount
     deleted: bool
 
 

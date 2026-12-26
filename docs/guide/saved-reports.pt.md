@@ -19,7 +19,7 @@ A partir de qualquer página de relatório (Portfólio, Mapa de Capacidades, Cic
 
 Para relatórios compartilhados, você pode conceder **permissões de edição** a usuários específicos, permitindo que eles atualizem a configuração salva.
 
-5. Clique em **Salvar** — uma miniatura é automaticamente capturada da visualização atual
+5. Clique em **Salvar**. O editor captura uma pré-visualização da visualização atual. Se o URL de dados do PNG codificado ultrapassar **2 MiB**, a configuração do relatório é guardada sem a nova pré-visualização.
 
 ![Diálogo Salvar relatório](../assets/img/pt/96_dialogo_salvar_relatorio.png)
 

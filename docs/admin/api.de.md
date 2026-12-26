@@ -133,7 +133,7 @@ Listen-Endpunkte akzeptieren einheitliche Query-Parameter:
 | Parameter | Beschreibung |
 |-----------|--------------|
 | `page` | Seitenzahl (1-basiert) |
-| `page_size` | Einträge pro Seite (Standard 50, Maximum 200) |
+| `page_size` | Einträge pro Seite. Standardwert und Obergrenze hängen vom Endpunkt ab. Bei `GET /api/v1/cards` sind beide 10.000. |
 | `sort_by` | Feld zum Sortieren (z. B. `name`, `updated_at`) |
 | `sort_dir` | `asc` oder `desc` |
 | `search` | Freitextfilter (sofern unterstützt) |

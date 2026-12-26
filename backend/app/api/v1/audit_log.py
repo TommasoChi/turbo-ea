@@ -46,6 +46,7 @@ from app.database import get_db
 from app.models.audit_log import AuditLogEntry
 from app.models.user import User
 from app.schemas.date_input import DateTimeInput
+from app.schemas.integer_limits import OutputCount, output_range
 from app.schemas.string_limits import documented_length
 from app.services import audit_log
 from app.services.card_scope import MAX_PAGE
@@ -103,9 +104,9 @@ class AuditLogEntryOut(BaseModel):
 
 class AuditLogPage(BaseModel):
     items: list[AuditLogEntryOut]
-    total: int
-    page: int
-    page_size: int
+    total: OutputCount
+    page: Annotated[int, output_range(1, MAX_PAGE)]
+    page_size: Annotated[int, output_range(1, 200)]
 
 
 def build_filters(

@@ -1,10 +1,12 @@
-"""Expose bounds implicit in validated Pydantic types, without adding validators."""
+"""Document string bounds and integer formats without adding validators."""
 
 import re
 from collections.abc import Iterator
 from typing import Any
 
 from pydantic.networks import MAX_EMAIL_LENGTH
+
+from app.schemas.integer_limits import INT32_MAX, INT32_MIN
 
 Schema = dict[str, Any]
 
@@ -35,6 +37,26 @@ def _bound(field: Schema, formats: dict[str, int]) -> None:
         field["maxLength"] = limit
 
 
+def _bound_input(field: Schema) -> None:
+    if field.get("type") != "integer":
+        _bound(field, _INPUT)
+        return
+    low, high = field.get("minimum"), field.get("maximum")
+    if "format" in field or low is None or high is None:
+        return
+    if INT32_MIN <= low <= high <= INT32_MAX:
+        field["format"] = "int32"
+    elif -(2**63) <= low <= high < 2**63:
+        field["format"] = "int64"
+
+
+def _bound_output(field: Schema) -> None:
+    # FastAPI converted the numeric keywords to floats. Restore the exact int64 bounds.
+    if bounds := field.pop("x-output-bounds", None):
+        field["minimum"], field["maximum"] = bounds
+    _bound(field, _OUTPUT)
+
+
 def _fields(node: Schema, models: dict[str, Schema], seen: set[str]) -> Iterator[Schema]:
     """Visit schema keywords only, never examples or defaults. Follow shared models once."""
     ref = node.get("$ref", "")
@@ -59,7 +81,7 @@ def _content(message: Schema) -> Iterator[Schema]:
             yield media["schema"]
 
 
-def document_string_formats(schema: Schema) -> None:
+def document_field_formats(schema: Schema) -> None:
     """Process request models first so shared models keep the wider input contract."""
     models = schema.get("components", {}).get("schemas", {})
     seen: set[str] = set()
@@ -68,14 +90,13 @@ def document_string_formats(schema: Schema) -> None:
         for op in methods.values():
             if not isinstance(op, dict) or "operationId" not in op:
                 continue
-            for param in op.get("parameters", []):
-                for field in _fields(param.get("schema", {}), models, seen):
-                    _bound(field, _INPUT)
-            for body in _content(op.get("requestBody", {})):
-                for field in _fields(body, models, seen):
-                    _bound(field, _INPUT)
+            inputs = [param.get("schema", {}) for param in op.get("parameters", [])]
+            inputs.extend(_content(op.get("requestBody", {})))
+            for node in inputs:
+                for field in _fields(node, models, seen):
+                    _bound_input(field)
             responses.extend(op.get("responses", {}).values())
     for response in responses:
         for body in _content(response):
             for field in _fields(body, models, seen):
-                _bound(field, _OUTPUT)
+                _bound_output(field)

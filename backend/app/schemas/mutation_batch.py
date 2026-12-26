@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.integer_limits import OutputCount, output_range
 from app.schemas.string_limits import documented_length
 
 
@@ -74,6 +75,6 @@ class MutationBatchListPage(BaseModel):
     and the rest of the paginated read endpoints."""
 
     items: list[MutationBatchOut]
-    total: int
-    page: int
-    page_size: int
+    total: OutputCount
+    page: Annotated[int, output_range(1, 1_000_000)]
+    page_size: Annotated[int, output_range(1, 200)]

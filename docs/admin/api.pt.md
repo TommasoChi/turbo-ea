@@ -133,7 +133,7 @@ Endpoints de listagem aceitam um conjunto consistente de parâmetros de consulta
 | Parâmetro | Descrição |
 |-----------|-----------|
 | `page` | Número da página (começa em 1) |
-| `page_size` | Itens por página (padrão 50, máximo 200) |
+| `page_size` | Itens por página. O valor predefinido e o limite variam por endpoint. Para `GET /api/v1/cards`, ambos são 10 000. |
 | `sort_by` | Campo para ordenar (ex.: `name`, `updated_at`) |
 | `sort_dir` | `asc` ou `desc` |
 | `search` | Filtro de texto livre (onde houver suporte) |

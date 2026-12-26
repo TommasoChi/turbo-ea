@@ -37,7 +37,7 @@ python scripts/dump_openapi.py
 $first = (Get-FileHash docs/api/openapi.json).Hash
 python scripts/dump_openapi.py
 if ($first -ne (Get-FileHash docs/api/openapi.json).Hash) { throw "OpenAPI drift" }
-node --test scripts/spectral/noNumericIds.test.cjs scripts/spectral/stringLimit.test.cjs
+node --test scripts/spectral/noNumericIds.test.cjs scripts/spectral/stringLimit.test.cjs scripts/spectral/httpResponses.test.cjs
 $report = Join-Path $env:TEMP 'turbo-ea-spectral.json'
 node (node -p "require.resolve('@stoplight/spectral-cli')") lint docs/api/openapi.json --ruleset .spectral.yaml --format json --output $report --quiet
 if ($LASTEXITCODE -gt 1) { throw "Spectral execution failed" }

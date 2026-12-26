@@ -209,7 +209,7 @@ Each portal has an **access mode** that controls who can open it:
 | Mode | Behaviour |
 |------|-----------|
 | **Anyone with the link** | The portal is world-readable once published — anyone who knows the URL can view it. This is the default and the historical behaviour. |
-| **Sign in with SSO** | Visitors must authenticate with your organization's identity provider before any portal data is shown. |
+| **Sign in with SSO** | Visitors must authenticate with your organization's identity provider before they can see the portal name or its content. |
 
 **SSO mode** reuses the single sign-on you've already configured under **Admin > Settings > Authentication**. It is designed for protecting portals **without** managing extra users:
 

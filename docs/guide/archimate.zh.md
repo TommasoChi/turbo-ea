@@ -232,7 +232,8 @@
 
 - **导出**会把图下载为 ArchiMate Model Exchange File（`.xml`，3.1 格式）。
 - **导入**会在确认后（**替换该图？**）替换当前打开的图中的全部内容。用其他工具（如 Archi）制作的图，只要遵循 The Open Group 格式就可以读取。
-- 超过 5 MB 的文件会被拒绝，含有 DOCTYPE 或实体声明的文件同样会被拒绝。
+- 原生 ArchiMate Exchange XML 文件中所有视图的总大小上限为 **10 MiB**（10,485,760 个 UTF-8 字节）。导入、验证、预览同步和应用同步均使用此限制。系统拒绝含有 DOCTYPE 或实体声明的文件。
+- 即使选择 ArchiMate 表示法，[DrawIO 图表](diagrams.md)使用的格式也不同。
 
 **导入时不会保留的内容：**
 
@@ -248,7 +249,7 @@
 
 | Code | 消息 |
 |---|---|
-| `too_large` | 模型超过 5 MB。 |
+| `too_large` | 模型的 UTF-8 XML 超过 10 MiB。 |
 | `xml_invalid` | 模型不是格式良好的 XML。 |
 | `dtd_forbidden` | 不允许使用 DOCTYPE 和实体声明。 |
 | `wrong_root` | 根元素不是 ArchiMate 模型。 |

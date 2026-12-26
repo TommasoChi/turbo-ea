@@ -133,7 +133,7 @@ Les endpoints de liste acceptent un ensemble cohérent de paramètres de requêt
 | Paramètre | Description |
 |-----------|-------------|
 | `page` | Numéro de page (commence à 1) |
-| `page_size` | Éléments par page (défaut 50, maximum 200) |
+| `page_size` | Éléments par page. La valeur par défaut et la limite varient selon le point de terminaison. Pour `GET /api/v1/cards`, les deux valent 10 000. |
 | `sort_by` | Champ de tri (par exemple `name`, `updated_at`) |
 | `sort_dir` | `asc` ou `desc` |
 | `search` | Filtre plein texte (lorsque pris en charge) |

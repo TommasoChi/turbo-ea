@@ -232,7 +232,8 @@ Værktøjslinjen tilbyder **Eksportér som Exchange-fil** og **Importér en Exch
 
 - **Eksport** henter diagrammet som en ArchiMate Model Exchange File (`.xml`, format 3.1).
 - **Import** erstatter alt i det åbne diagram efter en bekræftelse (**Erstat diagrammet?**). Diagrammer lavet med andre værktøjer (som Archi) kan læses, hvis de følger The Open Groups format.
-- Filer på over 5 MB afvises, det samme gælder filer med en DOCTYPE- eller entitetsdeklaration.
+- Den oprindelige ArchiMate Exchange-XML må højst fylde **10 MiB** (10.485.760 UTF-8-byte) for alle visninger i filen tilsammen. Import, validering, forhåndsvisning og anvendelse af synkronisering har samme grænse. Filer med en DOCTYPE- eller entitetserklæring afvises.
+- [DrawIO-diagrammer](diagrams.md) bruger et andet format, selv når du vælger ArchiMate-notation.
 
 **Hvad der ikke bevares ved import:**
 
@@ -248,7 +249,7 @@ Knappen **Kontrollér modellen** på værktøjslinjen sender det aktuelle diagra
 
 | Code | Meddelelse |
 |---|---|
-| `too_large` | Modellen er større end 5 MB. |
+| `too_large` | Modellens XML fylder mere end 10 MiB i UTF-8. |
 | `xml_invalid` | Modellen er ikke velformet XML. |
 | `dtd_forbidden` | DOCTYPE- og entitetsdeklarationer er ikke tilladt. |
 | `wrong_root` | Rodelementet er ikke en ArchiMate-model. |

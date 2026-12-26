@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.schemas.archimate_version import ProfileVersion, VersionInput
+from app.schemas.integer_limits import INT32_MAX, OutputNonNegativeInt32, output_range
 from app.schemas.payload_sizes import MAX_XML_BYTES, XML_LIMITS, utf8_size
 from app.schemas.string_limits import documented_length
 from app.schemas.uuid_path import UUIDString
@@ -69,14 +70,14 @@ class DiagramVersionAuthor(BaseModel):
 
 class DiagramVersionSummary(BaseModel):
     id: UUID
-    version_no: int
+    version_no: Annotated[int, output_range(1, INT32_MAX)]
     kind: Literal["save", "baseline", "restore"]
-    restored_from: int | None
+    restored_from: Annotated[int, output_range(1, INT32_MAX)] | None
     created_at: datetime
     saved_by: DiagramVersionAuthor | None
     saved_via: Annotated[str, documented_length(20)] | None
-    page_count: int
-    xml_chars: int
+    page_count: OutputNonNegativeInt32
+    xml_chars: OutputNonNegativeInt32
     notation: Literal["standard", "archimate"] = Field(
         description="Draw.io notation for this revision. 'archimate' means ArchiMate 4.0."
     )
@@ -93,4 +94,4 @@ class DiagramRestoreResult(BaseModel):
     card_ids: list[UUID]
     created_via: Annotated[str, documented_length(20)] | None
     updated_via: Annotated[str, documented_length(20)] | None
-    version_no: int
+    version_no: Annotated[int, output_range(1, INT32_MAX)]

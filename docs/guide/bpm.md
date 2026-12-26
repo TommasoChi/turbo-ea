@@ -41,6 +41,8 @@ Charts show distribution by process type, maturity level, and automation level. 
 
 ## Process Flow Editor
 
+![BPM Process Flow Editor](../assets/img/en/47_bpm_process_flow.png)
+
 **Size limits.** The XML can be up to **10 MiB** in UTF-8 for imports, saves and draft versions. The optional SVG preview has its own **10 MiB** limit. If the preview is too large, the editor omits it so you can still save the process.
 
 Bundled Nginx allows **32 MiB** for the complete JSON request when saving a diagram or creating or updating a draft. Escaping characters in JSON adds bytes. File imports use the standard **21 MiB** request limit. If you receive HTTP 413, keep a local copy of the XML before closing the editor.

@@ -67,6 +67,7 @@ from app.core.rate_limit import limiter
 from app.database import async_session, get_db
 from app.models.extension import Extension, ExtensionInstall, ExtensionLicense
 from app.models.user import User
+from app.schemas.integer_limits import OutputInt32, output_range
 from app.schemas.string_limits import documented_length
 from app.services import audit_log
 from app.services.extensions import agent_tools as ext_agent_tools
@@ -190,7 +191,7 @@ class LicenseOut(BaseModel):
     customer_id: str = ""
     key_id: str = ""
     issued_at: datetime | None = None
-    grace_days: int
+    grace_days: OutputInt32
     entitlements: list[dict]
     uploaded_at: datetime | None = None
     # Why the stored license is not in effect (bound to another instance,
@@ -1339,7 +1340,7 @@ class CommunityItemOut(BaseModel):
     version: str
     core_min: str
     capabilities: list[str]
-    size: int
+    size: Annotated[int, output_range(1, community_catalog.MAX_CODE_BUNDLE_BYTES)]
     published_at: str
     installed_version: str | None = None
     update_available: bool = False

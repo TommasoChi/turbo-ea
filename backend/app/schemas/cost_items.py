@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, BeforeValidator, Field
 
 from app.schemas.date_input import MAX_DATE_CHARS, check_date_length
+from app.schemas.integer_limits import OutputInt32, output_range
 from app.schemas.string_limits import SerializedUUID, documented_length
 
 KEY_PATTERN = r"^[A-Za-z][A-Za-z0-9_]{0,63}$"
@@ -30,7 +31,7 @@ class CostItemTypeOut(BaseModel):
     id: SerializedUUID
     key: Annotated[str, documented_length(64)]
     label: Annotated[str, documented_length(100)]
-    sort_order: int
+    sort_order: OutputInt32
     archived: bool
     translations: dict[str, str] = {}
 
@@ -50,11 +51,11 @@ class ProviderCandidateOut(BaseModel):
 
 
 class YearCostsOut(BaseModel):
-    fiscal_year: int
+    fiscal_year: OutputInt32
     is_current: bool
     is_forecast: bool
     confirmed: bool
-    fallback_from: int | None = None
+    fallback_from: OutputInt32 | None = None
     items: list[CostLineOut]
     tco: float
 
@@ -86,12 +87,12 @@ class CostItemWrite(BaseModel):
 
 
 class CostImportIssueOut(BaseModel):
-    row: int
+    row: Annotated[int, output_range(2, 10_001)]
     reason: str
 
 
 class CostImportResultOut(BaseModel):
-    matched: int
-    applied: int
-    clears_renewal_count: int
+    matched: Annotated[int, output_range(0, 10_000)]
+    applied: Annotated[int, output_range(0, 10_000)]
+    clears_renewal_count: Annotated[int, output_range(0, 10_000)]
     skipped: list[CostImportIssueOut]

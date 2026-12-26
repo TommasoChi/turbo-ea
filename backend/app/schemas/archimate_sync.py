@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.card import _validate_jsonb_dict
+from app.schemas.integer_limits import OutputCount
 from app.schemas.payload_sizes import XmlInput
 
 SyncAction = Literal[
@@ -99,11 +100,11 @@ class SyncIssue(BaseModel):
 
 
 class SyncSummary(BaseModel):
-    selected: int = 0
-    blocked: int = 0
-    creations: int = 0
-    links: int = 0
-    diagram_changes: int = 0
+    selected: OutputCount = 0
+    blocked: OutputCount = 0
+    creations: OutputCount = 0
+    links: OutputCount = 0
+    diagram_changes: OutputCount = 0
 
 
 class ArchimateSyncPreviewResponse(BaseModel):

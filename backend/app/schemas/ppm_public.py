@@ -16,6 +16,8 @@ from datetime import date
 
 from pydantic import BaseModel
 
+from app.schemas.integer_limits import OutputCount
+
 
 class PpmPublicPerson(BaseModel):
     """A named person. Carries **no** user id and never an email address."""
@@ -50,7 +52,7 @@ class PpmPublicRollup(BaseModel):
     the dates and the count are published like the row's own dates.
     """
 
-    descendant_count: int
+    descendant_count: OutputCount
     capex_planned: float | None = None
     capex_actual: float | None = None
     opex_planned: float | None = None
@@ -108,8 +110,8 @@ class PpmPublicDashboard(BaseModel):
     on the board, so none of them is published.
     """
 
-    total_initiatives: int
-    health_schedule: dict[str, int] = {}
+    total_initiatives: OutputCount
+    health_schedule: dict[str, OutputCount] = {}
     total_budget: float | None = None
 
 

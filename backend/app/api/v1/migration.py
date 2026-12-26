@@ -67,6 +67,7 @@ from app.database import async_session, get_db
 from app.models.card_type import CardType
 from app.models.migration import Migration, StagedRecord
 from app.models.user import User
+from app.schemas.integer_limits import OutputCount, OutputNonNegativeInt32, output_range
 from app.schemas.payload_sizes import MAX_SNAPSHOT_BYTES
 from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.services import audit_log
@@ -122,7 +123,7 @@ class MigrationOut(BaseModel):
     source_type: Annotated[str, documented_length(20)]
     status: Annotated[str, documented_length(20)]
     file_hash: Annotated[str, documented_length(64)]
-    file_size: int | None
+    file_size: OutputCount | None
     snapshot_version: Annotated[str, documented_length(32)] | None
     stats: dict | None
     metamodel_diff: dict | None
@@ -155,9 +156,9 @@ class StagedRecordOut(BaseModel):
 
 class PreviewPage(BaseModel):
     items: list[StagedRecordOut]
-    total: int
-    offset: int
-    limit: int
+    total: OutputCount
+    offset: OutputNonNegativeInt32
+    limit: Annotated[int, output_range(1, 10_000)]
 
 
 def _migration_to_out(m: Migration) -> MigrationOut:

@@ -47,6 +47,10 @@ Diagrammer viser fordeling efter procestype, modenhedsniveau og automatiseringsn
 
 ![BPM Procesflow-editor](../assets/img/da/47_bpm_process_flow.png)
 
+**Størrelsesgrænser.** XML i UTF-8 må fylde op til **10 MiB** ved import, lagring og i kladder. Den valgfri SVG-forhåndsvisning har sin egen grænse på **10 MiB**. Er den for stor, udelader editoren den, så du stadig kan gemme processen.
+
+Den medfølgende Nginx tillader **32 MiB** for hele JSON-anmodningen, når du gemmer et diagram eller opretter eller opdaterer en kladde. Escape-sekvenser i JSON tilføjer byte. Filimport bruger standardgrænsen på **21 MiB** pr. anmodning. Gem en lokal kopi af XML-filen, før du lukker editoren, hvis du får HTTP 413.
+
 Hvert forretningsproceskort kan have et **BPMN 2.0-procesflowdiagram**. Editoren bruger [bpmn-js](https://bpmn.io/) og tilbyder:
 
 - **Visuel modellering** — Træk og slip BPMN-elementer fra paletten: opgaver, hændelser, gateways, baner, pools og underprocesser. Punktet **…** nederst i paletten åbner en søgbar **Create element**-menu, der når alle BPMN-elementtyper — besked-, timer-, signal-, fejl- og eskaleringshændelser, transaktioner, hændelsesunderprocesser, kaldeaktiviteter, sende-/modtageopgaver, dataobjekter og datalagre (genvej `N`). Punktet **+** i kontekstpanelet for en markeret figur åbner den tilsvarende **Append element**-menu (genvej `A`)

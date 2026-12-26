@@ -19,7 +19,7 @@ Fra enhver rapportside (Portefølje, Kompetencekort, Livscyklus, Afhængigheder,
 
 For delte rapporter kan du give **redigeringstilladelser** til specifikke brugere, hvilket tillader dem at opdatere den gemte konfiguration.
 
-5. Klik på **Gem** — et miniaturebillede fanges automatisk fra den aktuelle visualisering
+5. Klik på **Gem**. Editoren gemmer en forhåndsvisning af den aktuelle visualisering. Hvis data-URL’en for det kodede PNG-billede overstiger **2 MiB**, gemmes rapportkonfigurationen uden den nye forhåndsvisning.
 
 ![Dialogen Gem rapport](../assets/img/da/96_save_report_dialog.png)
 

@@ -133,7 +133,7 @@ Los endpoints de listado aceptan un conjunto coherente de parámetros de consult
 | Parámetro | Descripción |
 |-----------|-------------|
 | `page` | Número de página (empieza en 1) |
-| `page_size` | Elementos por página (por defecto 50, máximo 200) |
+| `page_size` | Elementos por página. El valor predeterminado y el límite varían según el endpoint. Para `GET /api/v1/cards`, ambos son 10 000. |
 | `sort_by` | Campo de ordenación (por ejemplo `name`, `updated_at`) |
 | `sort_dir` | `asc` o `desc` |
 | `search` | Filtro de texto libre (donde se admita) |

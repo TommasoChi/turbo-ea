@@ -232,7 +232,8 @@ Die Symbolleiste bietet **Als Exchange-Datei exportieren** und **Exchange-Datei 
 
 - **Export** lädt das Diagramm als ArchiMate Model Exchange File herunter (`.xml`, Format 3.1).
 - **Import** ersetzt nach einer Bestätigung (**Diagramm ersetzen?**) den gesamten Inhalt des geöffneten Diagramms. Mit anderen Werkzeugen (etwa Archi) erstellte Diagramme lassen sich lesen, wenn sie dem Format der Open Group folgen.
-- Dateien über 5 MB werden abgelehnt, ebenso Dateien mit einer DOCTYPE- oder Entity-Deklaration.
+- Die native ArchiMate Exchange-XML-Datei darf über alle Ansichten hinweg höchstens **10 MiB** (10.485.760 UTF-8-Bytes) umfassen. Dies gilt für Import, Validierung, Vorschau und Anwendung der Synchronisierung. Dateien mit DOCTYPE- oder Entity-Deklarationen werden abgelehnt.
+- [DrawIO-Diagramme](diagrams.md) verwenden auch bei ArchiMate-Notation ein anderes Format.
 
 **Was beim Import nicht erhalten bleibt:**
 
@@ -248,7 +249,7 @@ Die Schaltfläche **Modell prüfen** in der Symbolleiste sendet das aktuelle Dia
 
 | Code | Meldung |
 |---|---|
-| `too_large` | Das Modell ist größer als 5 MB. |
+| `too_large` | Das XML-Modell überschreitet in UTF-8 10 MiB. |
 | `xml_invalid` | Das Modell ist kein wohlgeformtes XML. |
 | `dtd_forbidden` | DOCTYPE- und Entity-Deklarationen sind nicht erlaubt. |
 | `wrong_root` | Das Wurzelelement ist kein ArchiMate-Modell. |

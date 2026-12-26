@@ -128,7 +128,7 @@ Chaque portail possède un **mode d'accès** qui détermine qui peut l'ouvrir :
 | Mode | Comportement |
 |------|--------------|
 | **Toute personne disposant du lien** | Une fois publié, le portail est lisible par tous — toute personne connaissant l'URL peut le consulter. C'est le mode par défaut et le comportement historique. |
-| **Se connecter via SSO** | Les visiteurs doivent s'authentifier auprès du fournisseur d'identité de votre organisation avant qu'aucune donnée ne s'affiche. |
+| **Se connecter via SSO** | Les visiteurs doivent s’authentifier auprès du fournisseur d’identité de votre organisation avant de voir le nom ou le contenu du portail. |
 
 Le **mode SSO** réutilise l'authentification unique déjà configurée sous **Admin > Paramètres > Authentification** et protège les portails **sans** gérer d'utilisateurs supplémentaires :
 

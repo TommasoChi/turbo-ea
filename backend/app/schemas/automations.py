@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 from fastapi import Path
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
 
+from app.schemas.integer_limits import OutputCount, output_range
 from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.services.automations import settings as automation_settings
 from app.services.automations.model import MAX_ACTIONS
@@ -118,7 +119,7 @@ class UseTemplateIn(_StorableText):
 class CardRunsOut(BaseModel):
     """The runs about one card that are still kept; all but ``count`` null when there is none."""
 
-    count: int
+    count: OutputCount
     last_state: str | None = None
     last_rule_name: str | None = None
     last_started_at: SerializedTimestamp | None = None
@@ -142,14 +143,14 @@ class RunNowIn(BaseModel):
 
 
 class HoldsCleared(BaseModel):
-    cleared: int
+    cleared: OutputCount
 
 
 class OverviewOut(BaseModel):
-    rules: int
-    enabled: int
-    executions_30d: int
-    failed_30d: int
+    rules: OutputCount
+    enabled: OutputCount
+    executions_30d: OutputCount
+    failed_30d: OutputCount
 
 
 class JobStarted(BaseModel):
@@ -210,8 +211,15 @@ class RunOut(BaseModel):
 
 class SettingsOut(BaseModel):
     fallback_user_id: uuid.UUID | None = None
-    max_cards_per_scan: int
-    notify_window_minutes: int
+    max_cards_per_scan: Annotated[
+        int,
+        output_range(
+            automation_settings.MIN_MAX_CARDS_PER_SCAN, automation_settings.MAX_MAX_CARDS_PER_SCAN
+        ),
+    ]
+    notify_window_minutes: Annotated[
+        int, output_range(0, automation_settings.MAX_NOTIFY_WINDOW_MINUTES)
+    ]
     webhook_allow_hosts: list[Annotated[str, documented_length(253)]]
 
 

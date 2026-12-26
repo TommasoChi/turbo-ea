@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.date_input import DateText
-from app.schemas.integer_limits import ImportInteger
+from app.schemas.integer_limits import ImportInteger, OutputImportInteger, output_range
 from app.schemas.payload_sizes import MAX_REPORT_THUMBNAIL_BYTES, optional_preview
 from app.schemas.risk_mitigation_task import MAX_LEAD_TIME_DAYS, RecurrenceUnitLiteral
 from app.schemas.string_limits import SerializedUUID, documented_length
@@ -69,19 +69,19 @@ class StakeholderBulkRequest(BaseModel):
 
 
 class StakeholderBulkResult(BaseModel):
-    row_index: int | None = None
+    row_index: OutputImportInteger | None = None
     status: Literal["added", "removed", "noop", "error"]
     error: str | None = None
     error_code: str | None = None
-    http_status: int | None = None
+    http_status: Annotated[int, output_range(400, 599)] | None = None
     stakeholder_id: SerializedUUID | None = None
 
 
 class StakeholderBulkResponse(BaseModel):
     results: list[StakeholderBulkResult]
-    added: int
-    removed: int
-    failed: int
+    added: Annotated[int, output_range(0, 1_000)]
+    removed: Annotated[int, output_range(0, 1_000)]
+    failed: Annotated[int, output_range(0, 1_000)]
     dry_run: bool
 
 
@@ -330,7 +330,7 @@ class CardTagBulkResult(BaseModel):
     or a group rule. ``tag_ids`` is the card's resulting set (empty unless the
     row succeeded)."""
 
-    index: int
+    index: Annotated[int, output_range(0, MAX_CARD_TAG_OPERATIONS - 1)]
     card_id: str
     status: Literal["updated", "unchanged", "not_found", "failed"]
     added: list[SerializedUUID] = []
@@ -341,9 +341,9 @@ class CardTagBulkResult(BaseModel):
 
 class CardTagBulkResponse(BaseModel):
     results: list[CardTagBulkResult]
-    updated: int
-    unchanged: int
-    failed: int
+    updated: Annotated[int, output_range(0, MAX_CARD_TAG_OPERATIONS)]
+    unchanged: Annotated[int, output_range(0, MAX_CARD_TAG_OPERATIONS)]
+    failed: Annotated[int, output_range(0, MAX_CARD_TAG_OPERATIONS)]
     dry_run: bool
 
 

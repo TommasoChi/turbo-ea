@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.date_input import DateText, check_date_length
-from app.schemas.integer_limits import ImportInteger
+from app.schemas.integer_limits import ImportInteger, OutputImportInteger, output_range
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.lifecycle import normalize_relation_lifecycle
@@ -117,7 +117,7 @@ class RelationBulkRequest(BaseModel):
 
 
 class RelationBulkResult(BaseModel):
-    row_index: int
+    row_index: OutputImportInteger
     status: Literal["upserted", "deleted", "noop", "failed"]
     relation_id: SerializedUUID | None = None
     error: str | None = None
@@ -125,7 +125,7 @@ class RelationBulkResult(BaseModel):
 
 class RelationBulkResponse(BaseModel):
     results: list[RelationBulkResult]
-    upserted: int
-    deleted: int
-    failed: int
+    upserted: Annotated[int, output_range(0, 5000)]
+    deleted: Annotated[int, output_range(0, 5000)]
+    failed: Annotated[int, output_range(0, 5000)]
     dry_run: bool = False

@@ -47,6 +47,10 @@ Los gráficos muestran la distribución por tipo de proceso, nivel de madurez y 
 
 ![Editor de flujo de proceso BPM](../assets/img/es/47_bpm_flujo_proceso.png)
 
+**Límites de tamaño.** El XML en UTF-8 admite hasta **10 MiB** en importaciones, guardados y borradores. La vista previa SVG opcional tiene su propio límite de **10 MiB**. Si lo supera, el editor la omite para que pueda guardar el proceso.
+
+Nginx incluido admite **32 MiB** para toda la solicitud JSON al guardar un diagrama o crear o actualizar un borrador. Las secuencias de escape JSON añaden bytes. Las importaciones usan el límite estándar de **21 MiB** por solicitud. Si recibe HTTP 413, guarde una copia local del XML antes de cerrar el editor.
+
 Cada ficha de Proceso de Negocio puede tener un **diagrama de flujo de proceso BPMN 2.0**. El editor utiliza [bpmn-js](https://bpmn.io/) y proporciona:
 
 - **Modelado visual** — Arrastre y suelte elementos BPMN desde la paleta: tareas, eventos, compuertas, carriles, pools y subprocesos. La entrada **…** al final de la paleta abre un menú **Create element** con búsqueda que alcanza todos los tipos de elementos BPMN: eventos de mensaje, temporizador, señal, error y escalado, transacciones, subprocesos de eventos, actividades de llamada, tareas de envío/recepción, objetos y almacenes de datos (atajo `N`). La entrada **+** del panel contextual de una forma seleccionada abre el menú **Append element** correspondiente (atajo `A`)

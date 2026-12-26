@@ -28,6 +28,7 @@ from app.models.servicenow import (
     SnowSyncRun,
 )
 from app.models.user import User
+from app.schemas.integer_limits import OutputCount
 from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDString
 from app.services import audit_labels, audit_log
@@ -80,7 +81,7 @@ class ConnectionOut(BaseModel):
     is_active: bool
     last_tested_at: SerializedTimestamp | None = None
     test_status: Annotated[str, documented_length(20)] | None = None
-    mapping_count: int = 0
+    mapping_count: OutputCount = 0
     created_at: SerializedTimestamp | None = None
     updated_at: SerializedTimestamp | None = None
 

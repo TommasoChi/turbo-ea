@@ -47,6 +47,10 @@ Diagramme zeigen die Verteilung nach Prozesstyp, Reifegrad und Automatisierungsg
 
 ![BPM Prozessfluss-Editor](../assets/img/de/47_bpm_prozessfluss.png)
 
+**Größenlimits.** Beim Importieren, Speichern und für Entwürfe sind bis zu **10 MiB** XML in UTF-8 erlaubt. Die optionale SVG-Vorschau darf separat **10 MiB** groß sein. Ist sie größer, lässt der Editor sie weg, damit Sie den Prozess speichern können.
+
+Das mitgelieferte Nginx erlaubt **32 MiB** für die gesamte JSON-Anfrage beim Speichern eines Diagramms oder Erstellen oder Aktualisieren eines Entwurfs. JSON-Escape-Sequenzen benötigen zusätzliche Bytes. Für Dateiimporte gilt das Standardlimit von **21 MiB** je Anfrage. Speichern Sie bei HTTP 413 eine lokale XML-Kopie, bevor Sie den Editor schließen.
+
 Jede Geschäftsprozess-Karte kann ein **BPMN 2.0 Prozessflussdiagramm** haben. Der Editor verwendet [bpmn-js](https://bpmn.io/) und bietet:
 
 - **Visuelle Modellierung** — BPMN-Elemente per Drag & Drop aus der Palette: Aufgaben, Ereignisse, Gateways, Bahnen, Pools und Teilprozesse. Der Eintrag **…** am unteren Ende der Palette öffnet ein durchsuchbares Menü **Create element**, das jeden BPMN-Elementtyp erreicht — Nachrichten-, Timer-, Signal-, Fehler- und Eskalationsereignisse, Transaktionen, Ereignis-Teilprozesse, Aufrufaktivitäten, Sende-/Empfangsaufgaben, Datenobjekte und Datenspeicher (Tastenkürzel `N`). Der Eintrag **+** im Kontextmenü einer ausgewählten Form öffnet das passende Menü **Append element** (Tastenkürzel `A`)

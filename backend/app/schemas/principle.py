@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.integer_limits import ImportInteger
+from app.schemas.integer_limits import ImportInteger, OutputImportInteger, output_range
 
 
 class PrincipleImportItem(BaseModel):
@@ -36,7 +36,7 @@ class PrincipleImportRequest(BaseModel):
 
 
 class PrincipleImportResult(BaseModel):
-    row_index: int
+    row_index: OutputImportInteger
     status: Literal["created", "updated", "skipped", "failed"]
     id: str | None = None
     reference_number: str | None = None
@@ -47,8 +47,8 @@ class PrincipleImportResult(BaseModel):
 
 class PrincipleImportResponse(BaseModel):
     results: list[PrincipleImportResult]
-    created: int
-    updated: int
-    skipped: int
-    failed: int
+    created: Annotated[int, output_range(0, 1000)]
+    updated: Annotated[int, output_range(0, 1000)]
+    skipped: Annotated[int, output_range(0, 1000)]
+    failed: Annotated[int, output_range(0, 1000)]
     dry_run: bool = False

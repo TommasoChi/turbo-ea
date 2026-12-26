@@ -133,7 +133,7 @@ Gli endpoint di elenco accettano un insieme coerente di parametri di query:
 | Parametro | Descrizione |
 |-----------|-------------|
 | `page` | Numero di pagina (parte da 1) |
-| `page_size` | Elementi per pagina (predefinito 50, massimo 200) |
+| `page_size` | Elementi per pagina. Valore predefinito e limite variano in base all’endpoint. Per `GET /api/v1/cards` entrambi valgono 10.000. |
 | `sort_by` | Campo per l'ordinamento (es. `name`, `updated_at`) |
 | `sort_dir` | `asc` o `desc` |
 | `search` | Filtro testuale (dove supportato) |

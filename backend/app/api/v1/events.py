@@ -24,6 +24,7 @@ from app.models.event import Event
 from app.models.stakeholder import Stakeholder
 from app.models.user import User
 from app.models.user_favorite import UserFavorite
+from app.schemas.integer_limits import output_range
 from app.schemas.uuid_path import UUIDQuery
 from app.services import card_watch, mcp_session_service
 from app.services.bo_relationship import bo_detail_readable_ids
@@ -370,7 +371,7 @@ class StreamWatchRequest(BaseModel):
 
 class StreamWatchResponse(BaseModel):
     card_ids: list[str]
-    expires_in: int
+    expires_in: Annotated[int, output_range(0, card_watch.WATCH_TTL_SECONDS)]
 
 
 @router.put("/stream/{stream_id}/watch", response_model=StreamWatchResponse)

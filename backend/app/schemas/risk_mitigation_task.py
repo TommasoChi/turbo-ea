@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.date_input import DateInput
+from app.schemas.integer_limits import OutputInt32
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDString
 
@@ -84,7 +85,7 @@ class OccurrenceCompleteRequest(BaseModel):
 class MitigationTaskOccurrenceOut(BaseModel):
     id: SerializedUUID
     task_id: SerializedUUID
-    sequence: int
+    sequence: OutputInt32
 
     assigned_owner_id: SerializedUUID | None = None
     assigned_owner_name: str | None = None
@@ -120,8 +121,8 @@ class MitigationTaskOut(BaseModel):
     owner_name: str | None = None
 
     recurrence_unit: RecurrenceUnitLiteral
-    recurrence_interval: int
-    lead_time_days: int
+    recurrence_interval: OutputInt32
+    lead_time_days: OutputInt32
     is_active: bool
 
     created_by: SerializedUUID | None = None

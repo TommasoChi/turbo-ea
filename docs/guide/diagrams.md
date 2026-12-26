@@ -257,7 +257,7 @@ A line you removed can remain absent from the restored drawing. The inventory re
 
 ## Sharing a diagram outside Turbo EA
 
-A diagram can be published as a **read-only link that opens without signing in**, so it can be embedded in a wiki page such as Confluence.
+A diagram can be published as a **read-only link** and embedded in a wiki page such as Confluence. If you require sign-in, visitors see the diagram name and its content only after authentication.
 
 Open the diagram's **⋮** menu in the gallery and choose **Share / embed…**. Publishing requires the *Publish diagrams* permission, which is separate from the permission to edit them — an administrator grants it deliberately.
 

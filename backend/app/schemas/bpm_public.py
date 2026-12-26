@@ -46,6 +46,7 @@ from typing import Annotated
 from pydantic import BaseModel
 
 from app.schemas.bpm import BPMN_ELEMENT_ID_MAX_CHARS
+from app.schemas.integer_limits import OutputCount, OutputInt32
 from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 
 # The only ``cards.attributes`` keys a navigator portal publishes: the four
@@ -123,7 +124,7 @@ class BpmPublicProcess(BaseModel):
     # legacy ``PUT /bpm/processes/{id}/diagram`` writes ``process_elements`` rows
     # itself, with no approval involved, so counting the table would leak the
     # shape of an unapproved flow.
-    step_count: int = 0
+    step_count: OutputCount = 0
 
 
 class BpmPublicProcessMap(BaseModel):
@@ -159,7 +160,7 @@ class BpmPublicStep(BaseModel):
     documentation: str | None = None
     lane_name: Annotated[str, documented_length(200)] | None = None
     is_automated: bool = False
-    sequence_order: int = 0
+    sequence_order: OutputInt32 = 0
     # Event sub-type and the Message / Signal / Error name it refers to —
     # parser-derived, so a portal shows a message start event as one.
     event_definition_type: Annotated[str, documented_length(50)] | None = None
@@ -186,7 +187,7 @@ class BpmPublicFlow(BaseModel):
     renders its empty state.
     """
 
-    revision: int | None = None
+    revision: OutputInt32 | None = None
     published_at: SerializedTimestamp | None = None
     bpmn_xml: str | None = None
     svg_thumbnail: str | None = None

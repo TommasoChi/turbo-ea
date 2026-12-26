@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.schemas.date_input import DateInput
-from app.schemas.integer_limits import ImportInteger
+from app.schemas.integer_limits import ImportInteger, OutputImportInteger, output_range
 from app.schemas.string_limits import documented_length
 from app.schemas.uuid_path import UUIDString
 
@@ -251,7 +251,7 @@ class ADRImportRequest(BaseModel):
 
 
 class ADRImportResult(BaseModel):
-    row_index: int
+    row_index: OutputImportInteger
     status: Literal["created", "skipped", "failed"]
     id: str | None = None
     reference_number: str | None = None
@@ -261,7 +261,7 @@ class ADRImportResult(BaseModel):
 
 class ADRImportResponse(BaseModel):
     results: list[ADRImportResult]
-    created: int
-    skipped: int
-    failed: int
+    created: Annotated[int, output_range(0, 1_000)]
+    skipped: Annotated[int, output_range(0, 1_000)]
+    failed: Annotated[int, output_range(0, 1_000)]
     dry_run: bool = False

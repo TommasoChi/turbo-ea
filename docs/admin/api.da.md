@@ -133,7 +133,7 @@ List-endpoints accepterer et konsistent sæt af query-parametre:
 | Parameter | Beskrivelse |
 |-----------|-------------|
 | `page` | Sidenummer (1-baseret) |
-| `page_size` | Elementer pr. side (standard 50, maks 200) |
+| `page_size` | Elementer pr. side. Standardværdi og grænse varierer efter endepunkt. For `GET /api/v1/cards` er begge 10.000. |
 | `sort_by` | Felt at sortere efter (f.eks. `name`, `updated_at`) |
 | `sort_dir` | `asc` eller `desc` |
 | `search` | Fri tekst-filter (hvor understøttet) |

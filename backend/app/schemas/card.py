@@ -7,10 +7,11 @@ from typing import Annotated, Any, Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
-from app.schemas.integer_limits import ImportInteger
+from app.schemas.integer_limits import ImportInteger, OutputCount, OutputImportInteger, output_range
 from app.schemas.string_limits import SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDBulkItem, UUIDString
 from app.services.card_query_matches import MAX_IDS, MAX_KEY_CHARS, MAX_NODES
+from app.services.card_scope import MAX_PAGE
 
 # M-1: Limits for JSONB dict fields to prevent memory exhaustion
 _MAX_DICT_KEYS = 200
@@ -244,9 +245,9 @@ class CardResponse(BaseModel):
 
 class CardListResponse(BaseModel):
     items: list[CardResponse]
-    total: int
-    page: int
-    page_size: int
+    total: OutputCount
+    page: Annotated[int, output_range(1, MAX_PAGE)]
+    page_size: Annotated[int, output_range(1, 10_000)]
     # Only in `ids=` mode: requested ids that exist but are hidden from the
     # caller by a card-type View deny. Lets a caller that already holds the id
     # (a diagram cell) tell "hidden from me" from "deleted" — without it the
@@ -263,7 +264,7 @@ class CardRelationSummaryEntry(BaseModel):
     label: str
     direction: str  # "outgoing" or "incoming"
     peer_type_key: Annotated[str, documented_length(100)] | None = None
-    count: int
+    count: OutputCount
 
 
 class CardRelationSummaryHierarchy(BaseModel):
@@ -271,7 +272,7 @@ class CardRelationSummaryHierarchy(BaseModel):
     editor can enable/disable the Drill-Down + Roll-Up menu sections without
     a second fetch."""
 
-    children_count: int
+    children_count: OutputCount
     parent_id: SerializedUUID | None = None
     parent_name: Annotated[str, documented_length(500)] | None = None
     parent_type: Annotated[str, documented_length(100)] | None = None
@@ -298,7 +299,7 @@ class DescendantRelationSummaryEntry(BaseModel):
     # The card's side of the type. A self-referencing type yields two entries,
     # one per side — the Relations section renders it as two groups.
     direction: Literal["outgoing", "incoming"]
-    count: int
+    count: OutputCount
 
 
 class DescendantRelationVia(BaseModel):
@@ -322,11 +323,11 @@ class DescendantRelationRow(BaseModel):
 
 class DescendantRelationsResponse(BaseModel):
     rows: list[DescendantRelationRow]
-    total: int
+    total: OutputCount
     # Distinct sub-items contributing across the WHOLE result set, not just the
     # current page — it powers the "N cards · via M sub-items" header, which
     # would be misleading if it only counted the visible rows.
-    via_total: int = 0
+    via_total: OutputCount = 0
 
 
 class MissingStakeholderRole(BaseModel):
@@ -410,8 +411,8 @@ class ApprovalMissingField(BaseModel):
 class ApprovalScoreShortfall(BaseModel):
     """The card's displayed score is below its type's approval minimum."""
 
-    score: int
-    minimum: int
+    score: Annotated[int, output_range(0, 100)]
+    minimum: Annotated[int, output_range(1, 100)]
 
 
 class ApprovalBlockers(BaseModel):
@@ -438,12 +439,12 @@ class ApprovalReadiness(BaseModel):
 
 class CardTypeCount(BaseModel):
     type: Annotated[str, documented_length(100)]
-    count: int
+    count: OutputCount
 
 
 class CardCountsResponse(BaseModel):
     by_type: list[CardTypeCount]
-    total: int
+    total: OutputCount
 
 
 ChildStrategy = Literal["cascade", "disconnect", "reparent"]
@@ -467,7 +468,7 @@ class ArchiveImpactCardRef(BaseModel):
 
 
 class ArchiveImpactChild(ArchiveImpactCardRef):
-    descendants_count: int = 0
+    descendants_count: OutputCount = 0
     approval_status: Annotated[str, documented_length(20)] = "DRAFT"
 
 
@@ -479,9 +480,9 @@ class ArchiveImpactRelatedCard(ArchiveImpactCardRef):
 
 
 class ArchiveImpactResponse(BaseModel):
-    child_count: int
-    descendant_count: int
-    approved_descendant_count: int
+    child_count: OutputCount
+    descendant_count: OutputCount
+    approved_descendant_count: OutputCount
     grandparent: ArchiveImpactCardRef | None = None
     children: list[ArchiveImpactChild]
     related_cards: list[ArchiveImpactRelatedCard]
@@ -517,7 +518,7 @@ class CardBulkSkippedEntry(BaseModel):
 
 
 class CardBulkArchiveResponse(BaseModel):
-    requested: int
+    requested: Annotated[int, output_range(1, 10_000)]
     archived_card_ids: list[SerializedUUID]
     cascaded_card_ids: list[SerializedUUID]
     skipped: list[CardBulkSkippedEntry]
@@ -538,7 +539,7 @@ class CardBulkDeleteRequest(BaseModel):
 
 
 class CardBulkDeleteResponse(BaseModel):
-    requested: int
+    requested: Annotated[int, output_range(1, 10_000)]
     deleted_card_ids: list[SerializedUUID]
     cascaded_card_ids: list[SerializedUUID]
     skipped: list[CardBulkDeleteSkippedEntry]
@@ -557,7 +558,7 @@ class CardBulkRestoreRequest(BaseModel):
 
 
 class CardBulkRestoreResponse(BaseModel):
-    requested: int
+    requested: Annotated[int, output_range(1, 10_000)]
     restored_card_ids: list[SerializedUUID]
     skipped: list[CardBulkRestoreSkippedEntry]
 
@@ -667,7 +668,7 @@ class CardBulkCreateResult(BaseModel):
     On a created row `approval_status` is the status the card was stored with
     and `approval_blocked` is set when that is not the one requested."""
 
-    row_index: int
+    row_index: OutputImportInteger
     status: Literal["created", "failed"]
     id: SerializedUUID | None = None
     error: str | None = None
@@ -677,11 +678,11 @@ class CardBulkCreateResult(BaseModel):
 
 class CardBulkCreateResponse(BaseModel):
     results: list[CardBulkCreateResult]
-    created: int
-    failed: int
+    created: Annotated[int, output_range(0, 2_000)]
+    failed: Annotated[int, output_range(0, 2_000)]
     dry_run: bool = False
     # Created rows stored as DRAFT although another status was requested.
-    approval_downgraded: int = 0
+    approval_downgraded: Annotated[int, output_range(0, 2_000)] = 0
 
 
 class CardRefInput(BaseModel):
@@ -708,7 +709,7 @@ class CardRefCandidate(BaseModel):
 
 
 class CardRefResolveResult(BaseModel):
-    row: int
+    row: OutputImportInteger
     column: str
     status: Literal["resolved", "ambiguous", "missing"]
     id: SerializedUUID | None = None

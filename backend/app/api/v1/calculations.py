@@ -15,6 +15,7 @@ from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.user import User
 from app.schemas.calculation import FillOutcome, TestResult
+from app.schemas.integer_limits import OutputCount, OutputInt32
 from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.schemas.uuid_path import UUIDPath
 from app.services import audit_labels, audit_log
@@ -128,7 +129,7 @@ class CalculationResponse(BaseModel):
     target_field_key: Annotated[str, documented_length(200)]
     formula: str
     is_active: bool
-    execution_order: int
+    execution_order: OutputInt32
     blanks_as_zero: bool = False
     only_when_empty: bool = False
     # Re-run once a day on every active card of the target type, for a formula
@@ -160,7 +161,7 @@ class RecalcFailureGroup(BaseModel):
     """
 
     error: str
-    count: int
+    count: OutputCount
     cards: list[RecalcCardRef] = Field(default_factory=list)
     # True when more cards hit this error than are listed above, so the UI can
     # say "and N more" rather than implying the sample is the whole set.
@@ -171,16 +172,16 @@ class RecalcCalculationReport(BaseModel):
     calculation_id: str
     name: str
     target_field: str
-    succeeded: int
-    failed: int
+    succeeded: OutputCount
+    failed: OutputCount
     failures: list[RecalcFailureGroup] = Field(default_factory=list)
 
 
 class RecalcReport(BaseModel):
-    cards_processed: int
-    calculations_succeeded: int
-    calculations_failed: int
-    cards_filled: int = 0
+    cards_processed: OutputCount
+    calculations_succeeded: OutputCount
+    calculations_failed: OutputCount
+    cards_filled: OutputCount = 0
     # Only calculations that actually ran, in execution order.
     calculations: list[RecalcCalculationReport] = Field(default_factory=list)
 

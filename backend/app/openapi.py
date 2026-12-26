@@ -11,7 +11,7 @@ from app.api.deps import get_current_user, get_optional_user
 from app.api.v1 import diagrams, events, mcp_sessions, web_portals
 from app.core import ops_auth
 from app.schemas.openapi_responses import document_http_responses
-from app.schemas.openapi_strings import document_string_formats
+from app.schemas.openapi_strings import document_field_formats
 from app.schemas.request_limits import document_request_limits
 from app.services.public_access import PUBLIC_ACCESS_COOKIE
 
@@ -103,7 +103,7 @@ class TurboEA(FastAPI):
         if schema is previous:
             return schema
 
-        document_string_formats(schema)
+        document_field_formats(schema)
         document_request_limits(schema)
         schema.setdefault("components", {}).setdefault("securitySchemes", {}).update(_schemes())
         limiter = getattr(self.state, "limiter", None)

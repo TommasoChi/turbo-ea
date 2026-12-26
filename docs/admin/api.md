@@ -133,7 +133,7 @@ List endpoints accept a consistent set of query parameters:
 | Parameter | Description |
 |-----------|-------------|
 | `page` | Page number (1-based) |
-| `page_size` | Items per page (default 50, max 200) |
+| `page_size` | Items per page. Defaults and limits vary by endpoint. For `GET /api/v1/cards`, both are 10,000. |
 | `sort_by` | Field to sort by (e.g. `name`, `updated_at`) |
 | `sort_dir` | `asc` or `desc` |
 | `search` | Free-text filter (where supported) |

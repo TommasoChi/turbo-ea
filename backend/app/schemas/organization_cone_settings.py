@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StrictBool, model_validator
 
+from app.schemas.integer_limits import OutputCount
 from app.schemas.string_limits import documented_length
 
 
@@ -38,4 +39,4 @@ class OrganizationConeRootUpdate(BaseModel):
 
 class OrganizationConeReviewResponse(OrganizationConeSettingsResponse):
     roots: list[OrganizationConeRootResponse]
-    total: int
+    total: OutputCount
