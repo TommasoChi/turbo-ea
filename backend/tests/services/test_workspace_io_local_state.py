@@ -93,6 +93,29 @@ async def local_state(db):
     )
 
 
+async def test_trust_is_instance_local(db, local_state, monkeypatch, tmp_path):
+    from app.config import settings
+    from app.core.extension_signing import publisher_public_keys
+    from tests.teax_helpers import make_keypair, trust_publisher_in_app, use_trust_store
+
+    monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", True)
+    monkeypatch.setattr(settings, "EXTENSION_LOCAL_PUBLIC_KEYS", "")
+    use_trust_store(monkeypatch, tmp_path / "source")
+    source_key = make_keypair()[1]
+    trust_publisher_in_app("source", source_key)
+    assert publisher_public_keys() == {"source": source_key}
+    with parse_bundle(await build_bundle(db)) as bundle:
+        dest = use_trust_store(monkeypatch, tmp_path / "destination")
+        assert publisher_public_keys() == {}
+        dest_key = make_keypair()[1]
+        trust_publisher_in_app("destination", dest_key)
+        before = dest.read_bytes()
+        result = await apply_bundle(db, bundle, local_state.actor)
+        assert result.total_failed == 0, result.as_dict()
+        assert dest.read_bytes() == before
+        assert publisher_public_keys() == {"destination": dest_key}
+
+
 async def _snapshot_local_state(db):
     statements = (
         select(

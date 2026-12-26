@@ -188,6 +188,14 @@ class TestRolePermissionSets:
         for key in ALL_APP_PERMISSION_KEYS:
             assert key in role_perms, f"'{key}' missing from {role_name}_PERMISSIONS"
 
+    def test_only_admin_trusts_publishers_by_default(self):
+        key = "admin.trust_extension_publishers"
+        assert key in APP_PERMISSIONS["admin"]["permissions"]
+        assert ADMIN_PERMISSIONS == {"*": True}
+        for role in (BPM_ADMIN_PERMISSIONS, MEMBER_PERMISSIONS, VIEWER_PERMISSIONS):
+            assert role[key] is False
+        assert not PPM_MANAGER_APP_PERMISSIONS.get(key)
+
     def test_the_automations_keys_are_registered_and_admin_holds_them_by_wildcard(self):
         assert AUTOMATIONS_KEYS <= ALL_APP_PERMISSION_KEYS
         assert ADMIN_PERMISSIONS == {"*": True}

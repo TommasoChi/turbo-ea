@@ -2572,6 +2572,18 @@ class TestLicenseTextAtRest:
             .all()
         )
 
+    async def _active_and_superseded(self, db) -> tuple[ExtensionLicense, ExtensionLicense]:
+        """The one active and the one superseded row, told apart by ``is_active``.
+
+        Never by position: ``created_at`` is ``now()``, which is constant within
+        the test's single outer transaction, so the two rows tie.
+        """
+        rows = await self._stored_rows(db)
+        assert len(rows) == 2
+        (active,) = [r for r in rows if r.is_active]
+        (superseded,) = [r for r in rows if not r.is_active]
+        return active, superseded
+
     async def test_pasted_license_is_stored_encrypted(self, client, db, vendor):
         admin = await make_admin(db)
         text = make_license_text(vendor, renewal_key=self.RENEWAL_KEY)
@@ -2598,22 +2610,22 @@ class TestLicenseTextAtRest:
 
     async def test_superseded_rows_stay_encrypted(self, client, db, vendor):
         admin = await make_admin(db)
-        for key in ("sample-ext", "other-ext"):
+        first, second = (
+            make_license_text(vendor, extension_key=key, renewal_key=self.RENEWAL_KEY)
+            for key in ("sample-ext", "other-ext")
+        )
+        for text in (first, second):
             res = await client.put(
                 "/api/v1/admin/extensions/license",
-                json={
-                    "text": make_license_text(
-                        vendor, extension_key=key, renewal_key=self.RENEWAL_KEY
-                    ),
-                    "confirm": True,
-                },
+                json={"text": text, "confirm": True},
                 headers=auth_headers(admin),
             )
             assert res.status_code == 200, res.text
-        rows = await self._stored_rows(db)
-        assert [r.is_active for r in rows] == [False, True]
-        assert all(is_encrypted(r.raw_text) for r in rows)
-        assert all(self.RENEWAL_KEY not in r.raw_text for r in rows)
+        active, superseded = await self._active_and_superseded(db)
+        assert decrypt_value(active.raw_text) == second
+        assert decrypt_value(superseded.raw_text) == first
+        assert all(is_encrypted(r.raw_text) for r in (active, superseded))
+        assert all(self.RENEWAL_KEY not in r.raw_text for r in (active, superseded))
 
     async def test_legacy_plaintext_row_still_verifies(self, client, db, vendor):
         admin = await make_admin(db)
@@ -2685,9 +2697,9 @@ class TestLicenseTextAtRest:
         assert res.status_code == 200, res.text
         assert extension_registry.license_problem is None
         assert extension_registry.entitlement("sample-ext").usable
-        rows = await self._stored_rows(db)
-        assert [r.is_active for r in rows] == [False, True]
-        assert decrypt_value(rows[-1].raw_text) == text
+        active, superseded = await self._active_and_superseded(db)
+        assert decrypt_value(active.raw_text) == text
+        assert superseded.raw_text == sealed  # kept as it was, not rewritten
 
     async def test_member_cannot_read_the_license(self, client, db, vendor):
         member = await make_member(db)
@@ -2726,7 +2738,70 @@ class TestSelfBuiltExtensions:
         (row,) = res.json()
         assert row["key"] == "local-pack"
         assert row["origin"] == "local"
+        assert row["publisher_trusted"] is None
         assert row["entitlement"]["state"] == "free"
+
+    async def test_revocation_after_preview_blocks_apply(
+        self, client, db, vendor, monkeypatch, tmp_path
+    ):
+        from tests.teax_helpers import trust_publisher_in_app, use_trust_store
+
+        admin = await make_admin(db)
+        use_trust_store(monkeypatch, tmp_path)
+        trust_local_key(monkeypatch)
+        private, public = make_keypair()
+        trust_publisher_in_app("bob", public)
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", True)
+        monkeypatch.setattr(settings, "EXTENSION_COMMUNITY_URL", "https://example.com/catalog")
+        install = await upload_and_preview(client, db, admin, private, key="local-bob--tool")
+        assert install.status == "previewed", install.error_message
+        headers = auth_headers(admin)
+        base = "/api/v1/admin/extensions"
+        url = f"{base}/install/{install.id}/apply"
+        assert (await client.post(url, headers=headers)).status_code == 202
+        removed = await client.delete(f"{base}/community/publishers/bob", headers=headers)
+        assert removed.status_code == 204
+        await ext_api.run_apply(db, install, admin)
+        assert install.status == "failed"
+        assert "signature verification failed" in install.error_message
+        assert (await client.get(base, headers=headers)).json() == []
+
+    async def test_uploaded_publisher_requires_community_and_current_trust(
+        self, client, db, vendor, monkeypatch, tmp_path
+    ):
+        from tests.teax_helpers import trust_publisher_in_app, use_trust_store
+
+        admin = await make_admin(db)
+        use_trust_store(monkeypatch, tmp_path)
+        trust_local_key(monkeypatch)
+        private, public = make_keypair()
+        trust_publisher_in_app("bob", public)
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", True)
+        monkeypatch.setattr(settings, "EXTENSION_COMMUNITY_URL", "")
+        key = "local-bob--tool"
+        refused = await upload_and_preview(client, db, admin, private, key=key)
+        assert refused.status == "failed"
+        assert "distribution is disabled" in refused.error_message
+        monkeypatch.setattr(settings, "EXTENSION_COMMUNITY_URL", "https://example.com/catalog")
+        install = await upload_and_preview(client, db, admin, private, key=key)
+        assert install.status == "previewed", install.error_message
+        headers = auth_headers(admin)
+        base = "/api/v1/admin/extensions"
+        assert (
+            await client.post(f"{base}/install/{install.id}/apply", headers=headers)
+        ).status_code == 202
+        await ext_api.run_apply(db, install, admin)
+        assert install.status == "installed", install.error_message
+        (row,) = (await client.get(base, headers=headers)).json()
+        assert row["publisher_trusted"] is True
+        assert (
+            await client.delete(f"{base}/community/publishers/bob", headers=headers)
+        ).status_code == 204
+        (row,) = (await client.get(base, headers=headers)).json()
+        assert row["publisher_trusted"] is False
+        upgrade = await upload_and_preview(client, db, admin, private, key=key, version="1.1.0")
+        assert upgrade.status == "failed"
+        assert "signature verification failed" in upgrade.error_message
 
     async def test_vendor_bundle_reports_vendor_origin(self, client, db, vendor, local):
         admin = await make_admin(db)

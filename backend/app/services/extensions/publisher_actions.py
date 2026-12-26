@@ -1,0 +1,120 @@
+"""Execute publisher changes and keep their audit rows and sealed records in sync."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.models.user import User
+from app.schemas.extension_publishers import (
+    TrustedPublisherOut,
+    TrustedPublishersOut,
+    TrustPublisherIn,
+)
+from app.services import audit_log
+from app.services.extensions import community_catalog, publisher_trust
+
+logger = logging.getLogger(__name__)
+
+# One sealed file and one backend process. A later mutation must not see a
+# grant or removal that can still be rolled back by an earlier audit failure.
+_mutation_lock = asyncio.Lock()
+
+# Refusals to trust a publisher that look like tampering or a changed key. Not
+# ``REVOKED``: a withdrawn entry is the library saying no.
+_TRUST_TAMPER_CODES = frozenset(
+    {
+        publisher_trust.FINGERPRINT_MISMATCH,
+        publisher_trust.KEY_MISMATCH,
+        publisher_trust.KEY_UNUSABLE,
+    }
+)
+
+
+@asynccontextmanager
+async def _undone_unless_logged(undo: Callable[[], None]) -> AsyncIterator[None]:
+    """Keep the mutation lock through audit and any required compensation."""
+    try:
+        yield
+    except BaseException:
+        logger.exception("Undoing a publisher trust change: it could not be logged")
+        await publisher_trust.compensate(undo)
+        raise
+
+
+async def list_publishers(db: AsyncSession) -> TrustedPublishersOut:
+    installed = await publisher_trust.installed_by_publisher(db)
+    return TrustedPublishersOut(
+        in_app_trust=settings.EXTENSION_IN_APP_PUBLISHER_TRUST,
+        items=[
+            TrustedPublisherOut(**t.as_item(installed.get(t.publisher, [])))
+            for t in publisher_trust.trusted()
+        ],
+    )
+
+
+async def grant(
+    db: AsyncSession, user: User, payload: TrustPublisherIn
+) -> tuple[TrustedPublisherOut, bool]:
+    await db.commit()
+    async with _mutation_lock:
+        try:
+            result = await publisher_trust.trust(
+                settings.EXTENSION_COMMUNITY_URL,
+                payload.key,
+                payload.fingerprint,
+                trusted_by=user.display_name,
+            )
+        except community_catalog.CommunityError as exc:
+            if exc.code in _TRUST_TAMPER_CODES:
+                await audit_log.record(
+                    db,
+                    action="admin.extension.publisher.trusted",
+                    category="admin",
+                    outcome="failure",
+                    actor=user,
+                    # The entry asked for: a refusal does not always know the publisher.
+                    target=("extension", payload.key, payload.key),
+                    context={"refusal": exc.code, "fingerprint": payload.fingerprint},
+                )
+                await db.commit()
+            raise
+        publisher = result.trust.publisher
+        if result.created:
+            async with _undone_unless_logged(lambda: publisher_trust.undo_trust(result)):
+                await audit_log.record(
+                    db,
+                    action="admin.extension.publisher.trusted",
+                    category="admin",
+                    actor=user,
+                    target=("publisher", publisher, publisher),
+                    context={
+                        "fingerprint": payload.fingerprint,
+                        "extension": result.entry["name"],
+                        "reference": result.entry["key"],
+                    },
+                )
+                await db.commit()
+    installed = await publisher_trust.installed_by_publisher(db)
+    return TrustedPublisherOut(**result.trust.as_item(installed.get(publisher, []))), result.created
+
+
+async def remove(db: AsyncSession, user: User, publisher: str) -> None:
+    await db.commit()
+    async with _mutation_lock:
+        removed = await publisher_trust.untrust(publisher)
+        async with _undone_unless_logged(lambda: publisher_trust.undo_untrust(removed)):
+            await audit_log.record(
+                db,
+                action="admin.extension.publisher.untrusted",
+                category="admin",
+                actor=user,
+                target=("publisher", publisher, publisher),
+                context={"fingerprint": community_catalog.fingerprint(removed.key)},
+            )
+            await db.commit()
