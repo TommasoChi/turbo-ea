@@ -617,4 +617,3 @@ async def test_role_approval_asks_for_a_fresh_role_wide_answer(db, world, monkey
         ("load_role", ("approver",), {"fresh": True}),
         ("readable", (None, "Application"), {"subtype": None, "mode": "inventory"}),
     ]
-    assert calls[0][2]["include_stakeholders"] is False

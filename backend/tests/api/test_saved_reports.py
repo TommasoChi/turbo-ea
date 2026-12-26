@@ -767,20 +767,17 @@ class TestUpdateShares:
         )
         assert swapped["shared_with"] == [str(viewer.id)]
 
-    @pytest.mark.parametrize(
-        "body",
-        [
+    async def test_shares_are_cleared(self, client, reports_env):
+        admin, shares = reports_env["admin"], [str(reports_env["member"].id)]
+        for body in (
             {"shared_with": []},
             {"shared_with": ["bad"]},
-            {"visibility": "private", "shared_with": ["MEMBER"]},
-        ],
-    )
-    async def test_shares_are_cleared(self, client, reports_env, body):
-        admin, member = reports_env["admin"], reports_env["member"]
-        made = await _create(client, admin, visibility="shared", shared_with=[str(member.id)])
-        if body["shared_with"] == ["MEMBER"]:
-            body = {**body, "shared_with": [str(member.id)]}
-        assert (await self._patch(client, admin, made["id"], body))["shared_with"] == []
+            {"visibility": "private", "shared_with": shares},
+        ):
+            made = await _create(client, admin, visibility="shared", shared_with=shares)
+            assert made["shared_with"] == shares
+            patched = await self._patch(client, admin, made["id"], body)
+            assert patched["shared_with"] == [], body
 
     async def test_a_bad_visibility_is_400_and_changes_nothing(self, client, reports_env):
         admin = reports_env["admin"]
