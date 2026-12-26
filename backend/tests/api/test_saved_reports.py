@@ -784,6 +784,17 @@ class TestUpdateShares:
             assert patched["shared_with"] == [], body
             assert await _listed(client, reports_env["member"], "shared") == [], body
 
+    @pytest.mark.parametrize(("visibility", "status"), [("private", 403), ("public", 200)])
+    async def test_leaving_shared_drops_the_shares(self, client, reports_env, visibility, status):
+        admin, member = reports_env["admin"], reports_env["member"]
+        made = await _create(client, admin, visibility="shared", shared_with=[str(member.id)])
+        patched = await self._patch(client, admin, made["id"], {"visibility": visibility})
+        assert patched["shared_with"] == []
+        resp = await client.get(f"{BASE}/{made['id']}", headers=auth_headers(member))
+        assert resp.status_code == status
+        assert await _listed(client, member, "shared") == []
+        assert await _listed(client, member, "all") == (["R"] if visibility == "public" else [])
+
     async def test_a_bad_visibility_is_400_and_changes_nothing(self, client, reports_env):
         admin = reports_env["admin"]
         made = await _create(client, admin)

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Saved reports: opening, changing or deleting a report with a malformed id answers "not found" instead of a server error.
 
+### Security
+
+- Saved reports: a report changed from shared to private or public no longer stays readable by the people it was shared with.
+
 ## [2.253.0] - 2026-12-23
 
 ### Added
