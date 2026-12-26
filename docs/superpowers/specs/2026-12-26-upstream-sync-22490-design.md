@@ -78,7 +78,9 @@ The owner chose upstream's user-initiated queue over retaining only individual u
 
 ### 2.3 Acceptance checks
 
-Retain the upstream page, dialog, eligibility, queue and hook tests. Verify the default AREA configuration makes no external Store requests and offers no batch action. Use a simulated Store to cover entitlement filtering, sequential processing, stop and navigation, a known failure followed by success, an uncertain apply and the final summary. Confirm the individual internal-package flow still works with the Store disabled. Check the inherited interface visually with fictitious data. Align the [extension manual](../../admin/extensions.md) and its translations with the disabled default.
+Retain the upstream page, dialog, eligibility, queue and hook tests. Verify the default AREA configuration makes no external Store requests and offers no batch action. Use a simulated Store to cover entitlement filtering, sequential processing, stop and navigation, a known failure followed by success, an uncertain apply and the final summary. Confirm the individual internal-package flow still works with the Store disabled. Align the [extension manual](../../admin/extensions.md) and its translations with the disabled default.
+
+Apply the owner's standing choice for upstream interfaces adopted unchanged. No dedicated mockup is needed for this page or dialog. A customised interface would require a separate mockup decision. Capture successful E2E screenshots on an isolated stack with fictitious data at 1600 × 1000 and, where applicable, 390 × 844. Cover the page with the Store off, eligible updates, confirmation with licence exclusions, progress, stopping, and both successful and mixed summaries. Present the screenshots for owner acceptance or explicit waiver before simplification, then recheck any corrected states.
 
 ## 3. Community publisher trust
 
