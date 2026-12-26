@@ -1,11 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { getContrastRatio, ThemeProvider } from "@mui/material/styles";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import i18n from "@/i18n";
-import { mockApi } from "@/test/apiMock";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invalidateCardTypeCategories } from "@/hooks/useCardTypeCategories";
+import i18n from "@/i18n";
+import { contrastRatio, inkOn } from "@/lib/color";
+import { mockApi } from "@/test/apiMock";
+import { installCanvas } from "@/test/dom";
 import { makeCardType, makeRelationType } from "@/test/fixtures/metamodel";
-import type { CardTypeCategory } from "@/types";
+import { buildTheme } from "@/theme";
+import type { CardTypeCategory, RelationType } from "@/types";
+import { LABEL_H, LAYER_LABEL_W, NODE_H, PAD_Y } from "./constants";
 import MetamodelGraph from "./MetamodelGraph";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -30,11 +35,16 @@ const TYPES = [
 
 /** The layer labels, top to bottom. */
 function layerLabels(): string[] {
-  return Array.from(document.querySelectorAll('svg > g > text[x="16"]')).map((n) => n.textContent ?? "");
+  return Array.from(document.querySelectorAll('svg > g > text[x="16"]')).map(
+    (n) => n.textContent ?? "",
+  );
 }
 
 beforeEach(() => {
   mockApi.reset();
+  const restore = installCanvas();
+  restore.context.measureText.mockImplementation((value: string) => ({ width: value.length * 9 }));
+  return restore;
 });
 
 afterEach(() => {
@@ -57,23 +67,6 @@ describe("MetamodelGraph layers", () => {
     ]);
     // Hidden types are not drawn.
     expect(screen.queryByText("Ghost")).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ["Application", 340],
-    ["Firewall", 266.5],
-    ["Loose", 193],
-  ] as const)("centres the label on the middle segment from Objective to %s", (target, x) => {
-    invalidateCardTypeCategories([]);
-    const relation = makeRelationType({
-      key: "supports",
-      label: "supports",
-      source_type_key: "Objective",
-      target_type_key: target,
-    });
-    render(<MetamodelGraph types={TYPES} relationTypes={[relation]} onNodeClick={() => {}} />);
-    // The node ports line up at x=340. Each intermediate layer forces a detour via x=193.
-    expect(screen.getByText("supports")).toHaveAttribute("x", String(x));
   });
 
   it("translates the layer names", async () => {
@@ -118,14 +111,319 @@ describe("MetamodelGraph layers", () => {
 });
 
 describe("MetamodelGraph keyboard", () => {
-  it("opens a node with Enter and Space and names it by its label", async () => {
+  it.each(["click", "Enter", "Space"])("opens the translated node once on %s", async (action) => {
     const onNodeClick = vi.fn();
-    render(<MetamodelGraph types={TYPES} relationTypes={[]} onNodeClick={onNodeClick} />);
-    const node = screen.getByRole("button", { name: "Application" });
-    node.focus();
-    await userEvent.keyboard("{Enter}");
-    await userEvent.keyboard(" ");
-    expect(onNodeClick).toHaveBeenCalledTimes(2);
-    expect(onNodeClick).toHaveBeenCalledWith("Application");
+    const type = makeCardType({
+      key: "Outcome",
+      translations: { label: { en: "Customer outcome" } },
+    });
+    render(<MetamodelGraph types={[type]} relationTypes={[]} onNodeClick={onNodeClick} />);
+    const node = screen.getByRole("button", { name: "Customer outcome" });
+    expect(node).toBe(screen.getByTestId("metamodel-type-Outcome"));
+    expect(node).toHaveAttribute("tabindex", "0");
+    if (action === "click") await userEvent.click(node);
+    else {
+      node.focus();
+      await userEvent.keyboard(action === "Enter" ? "{Enter}" : " ");
+    }
+    expect(onNodeClick).toHaveBeenCalledTimes(1);
+    expect(onNodeClick).toHaveBeenCalledWith("Outcome");
+  });
+
+  it("resolves long labels before layout", () => {
+    const name = "Long-term customer outcome";
+    const verb = "sets priorities for";
+    const types = [
+      makeCardType({ key: "Outcome", category: "Top", translations: { label: { en: name } } }),
+      makeCardType({
+        key: "internalSlug",
+        label: "Custom team",
+        category: "Lower",
+        built_in: false,
+      }),
+    ];
+    const relations = [
+      makeRelationType({
+        key: "drives",
+        source_type_key: "Outcome",
+        target_type_key: "internalSlug",
+        translations: { label: { en: verb }, reverse_label: { en: "is driven by" } },
+      }),
+      makeRelationType({
+        key: "customVerb",
+        label: "reports to",
+        source_type_key: "internalSlug",
+        target_type_key: "Outcome",
+        built_in: false,
+      }),
+    ];
+    const context = document.createElement("canvas").getContext("2d")!;
+    render(<MetamodelGraph types={types} relationTypes={relations} onNodeClick={vi.fn()} />);
+    expect(screen.getByTitle(i18n.t("admin:metamodel.graph.title"))).toBeInTheDocument();
+    const node = screen.getByRole("button", { name });
+    expect(context.measureText).toHaveBeenCalledWith(name);
+    expect(context.measureText).toHaveBeenCalledWith(verb);
+    expect(node.querySelector("text:last-child")?.textContent).toMatch(/^Long-term.*…$/);
+    expect(screen.getByRole("button", { name: "Custom team" })).toHaveTextContent("Custom team");
+    expect(screen.getByText(/^sets.*…$/)).toHaveAttribute("aria-label", verb);
+    expect(screen.getByText(/^report.*…$/)).toHaveAttribute("aria-label", "reports to");
+    expect(screen.queryByText("is driven by")).not.toBeInTheDocument();
+  });
+});
+
+describe("relation lines", () => {
+  // Three layers: "Top" holds A-D, "Middle" M-P, "Bottom" W-Z.
+  const LAYERED_TYPES = [
+    ...["A", "B", "C", "D"].map((key) => makeCardType({ key, category: "Top" })),
+    ...["M", "N", "O", "P"].map((key) => makeCardType({ key, category: "Middle" })),
+    ...["W", "X", "Y", "Z"].map((key) => makeCardType({ key, category: "Bottom" })),
+    makeCardType({ key: "Hidden", category: "Top", is_hidden: true }),
+  ];
+
+  /** One relation type per "source-target" pair. */
+  const relations = (...pairs: string[]): RelationType[] =>
+    pairs.map((pair, i) => {
+      const [source_type_key, target_type_key] = pair.split("-");
+      return makeRelationType({
+        key: `rel${i}`,
+        label: `verb${i}`,
+        source_type_key,
+        target_type_key,
+      });
+    });
+
+  function renderGraph(relationTypes: RelationType[]) {
+    invalidateCardTypeCategories(
+      ["Top", "Middle", "Bottom"].map((key, i) => cat({ key, sort_order: i })),
+    );
+    render(
+      <MetamodelGraph types={LAYERED_TYPES} relationTypes={relationTypes} onNodeClick={() => {}} />,
+    );
+  }
+
+  const num = (el: Element, name: string) => Number(el.getAttribute(name));
+  const svg = () => document.querySelector("svg")!;
+  const nodeRect = (key: string) => screen.getByText(key).parentElement!.querySelector("rect")!;
+  const nodeY = (key: string) => num(nodeRect(key), "y");
+  const labelRects = () => Array.from(document.querySelectorAll(".mm-edge-label rect"));
+
+  /** The points of each drawn line, in relation order. */
+  const lines = () =>
+    Array.from(document.querySelectorAll(".mm-edge > path[marker-end]")).map((p) =>
+      Array.from(p.getAttribute("d")!.matchAll(/(-?[\d.]+)[, ](-?[\d.]+)/g), (m) => ({
+        x: Number(m[1]),
+        y: Number(m[2]),
+      })),
+    );
+
+  /** Everything drawn for the relations: line points and label corners. */
+  const extent = () => [
+    ...lines().flat(),
+    ...labelRects().flatMap((r) => [
+      { x: num(r, "x"), y: num(r, "y") },
+      { x: num(r, "x") + num(r, "width"), y: num(r, "y") + num(r, "height") },
+    ]),
+  ];
+
+  function expectInsideDrawing(last = "W") {
+    const points = extent();
+    expect(Math.min(...points.map((p) => p.y))).toBeGreaterThanOrEqual(0);
+    expect(Math.min(...points.map((p) => p.x))).toBeGreaterThanOrEqual(LAYER_LABEL_W);
+    expect(Math.max(...points.map((p) => p.x))).toBeLessThanOrEqual(num(svg(), "width"));
+    // The drawing ends with the usual padding below the lowest layer, nothing under it.
+    const bottom = nodeY(last) + NODE_H;
+    expect(Math.max(...points.map((p) => p.y))).toBeLessThanOrEqual(bottom);
+    expect(num(svg(), "height")).toBe(bottom + PAD_Y);
+  }
+
+  it.each(["Application", "Firewall", "Loose"])(
+    "places the label on the route from Objective to %s, clear of nodes",
+    (target) => {
+      invalidateCardTypeCategories([]);
+      render(
+        <MetamodelGraph
+          types={TYPES}
+          relationTypes={relations("Objective-" + target)}
+          onNodeClick={vi.fn()}
+        />,
+      );
+      const [label] = labelRects();
+      const x = num(label, "x");
+      const y = num(label, "y");
+      const w = num(label, "width");
+      const h = num(label, "height");
+      const [points] = lines();
+      expect(
+        points.slice(1).some((b, i) => {
+          const a = points[i];
+          return (
+            x + w / 2 >= Math.min(a.x, b.x) &&
+            x + w / 2 <= Math.max(a.x, b.x) &&
+            y + h / 2 >= Math.min(a.y, b.y) &&
+            y + h / 2 <= Math.max(a.y, b.y)
+          );
+        }),
+      ).toBe(true);
+      for (const node of document.querySelectorAll('g[role="button"] rect')) {
+        expect(
+          x + w <= num(node, "x") ||
+            x >= num(node, "x") + num(node, "width") ||
+            y + h <= num(node, "y") ||
+            y >= num(node, "y") + num(node, "height"),
+        ).toBe(true);
+      }
+      expectInsideDrawing("Loose");
+    },
+  );
+
+  it.each(["light", "dark"] as const)(
+    "uses contrasting strokes, arrows and highlighted text in %s mode",
+    (mode) => {
+      const theme = buildTheme(mode);
+      render(
+        <ThemeProvider theme={theme}>
+          <MetamodelGraph
+            types={LAYERED_TYPES}
+            relationTypes={relations("A-D")}
+            onNodeClick={vi.fn()}
+          />
+        </ThemeProvider>,
+      );
+      expect(contrastRatio(inkOn("#f57c00"), "#f57c00")).toBeGreaterThanOrEqual(4.5);
+      const line = svg().querySelector("path[marker-end]")!.getAttribute("stroke")!;
+      expect(svg().querySelector("#mm-arrow path")).toHaveAttribute("fill", line);
+      const highlight = svg().querySelector("#mm-arrow-hover path")!.getAttribute("fill")!;
+      for (const ink of [line, highlight]) {
+        expect(getContrastRatio(ink, theme.palette.background.paper)).toBeGreaterThanOrEqual(3);
+      }
+      const styles = svg().querySelector("style")!.textContent;
+      expect(styles).toContain("fill: " + inkOn("#f57c00"));
+    },
+  );
+
+  it("keeps every line and label of a crowded top layer inside the drawing (#1556)", () => {
+    renderGraph(relations("A-B", "B-C", "C-D", "A-C", "B-D", "A-D", "A-B", "D-A", "A-A"));
+
+    expect(lines()).toHaveLength(9);
+    expect(labelRects()).toHaveLength(9);
+    expectInsideDrawing();
+    // The room is made above the top layer; the layers below keep their distance.
+    expect(nodeY("A")).toBe(174);
+    expect(nodeY("M") - nodeY("A")).toBe(196);
+    const names = Array.from(document.querySelectorAll('svg > g > text[x="16"]'));
+    expect(names.map((n) => num(n, "y"))).toEqual([207, 403, 599]);
+    expect(names.map((n) => num(n.previousElementSibling!, "y"))).toEqual([158, 354, 550]);
+  });
+
+  it("keeps the lines of a crowded lower layer clear of the layer above", () => {
+    renderGraph(
+      relations("A-M", "M-O", "N-P", "M-P", "P-M", "M-N", "M-N", "M-M", "D-W", "Z-A", "B-P", "O-A"),
+    );
+
+    expect(lines()).toHaveLength(12);
+    expectInsideDrawing();
+    const arcs = lines().slice(1, 8).flat();
+    expect(Math.min(...arcs.map((p) => p.y))).toBeGreaterThan(nodeY("A") + NODE_H);
+    const labels = labelRects().map((r) => num(r, "y"));
+    expect(Math.min(...labels)).toBeGreaterThan(nodeY("A") + NODE_H);
+  });
+
+  it("separates all label boxes across four top arcs and a crowded lower row", () => {
+    const types = ["ABCDE", "MNO", "VWXYZ"].flatMap((keys, i) =>
+      [...keys].map((key) => makeCardType({ key, category: ["Top", "Middle", "Bottom"][i] })),
+    );
+    const links = relations(
+      "A-C",
+      "B-D",
+      "A-C",
+      "C-E",
+      "B-M",
+      "C-N",
+      "D-O",
+      "E-Z",
+      "M-Y",
+      "N-V",
+      "O-W",
+      "O-X",
+      "V-X",
+      "W-Y",
+      "X-X",
+      "V-Z",
+      "W-Z",
+      "Y-V",
+    );
+    render(<MetamodelGraph types={types} relationTypes={links} onNodeClick={vi.fn()} />);
+    const boxes = labelRects();
+    expect(boxes).toHaveLength(18);
+    expectInsideDrawing();
+    boxes.forEach((box, i) => {
+      for (const other of boxes.slice(i + 1)) {
+        const dx = Math.abs(num(box, "x") - num(other, "x"));
+        const dy = Math.abs(num(box, "y") - num(other, "y"));
+        expect(dx >= num(box, "width") || dy >= num(box, "height")).toBe(true);
+      }
+    });
+  });
+
+  it("draws nothing and reserves no room for lineage and hidden types", () => {
+    renderGraph([
+      // Lineage relations, one per type.
+      ...["A", "B", "C", "D"].map((key) =>
+        makeRelationType({ key: `rel${key}Successor`, source_type_key: key, target_type_key: key }),
+      ),
+      // Relations with a type that is not on the graph.
+      ...relations("A-Hidden", "Hidden-A", "Hidden-Hidden"),
+      makeRelationType({
+        key: "removed",
+        source_type_key: "A",
+        target_type_key: "B",
+        is_hidden: true,
+      }),
+    ]);
+
+    expect(document.querySelectorAll(".mm-edge")).toHaveLength(0);
+    expect(["A", "M", "W"].map(nodeY)).toEqual([80, 276, 472]);
+    expect([num(svg(), "width"), num(svg(), "height")]).toEqual([1124, 608]);
+  });
+
+  it("draws one line per relation type of the same pair", () => {
+    renderGraph(relations("A-M", "A-M", "A-B", "A-B"));
+
+    expect(lines()).toHaveLength(4);
+    const starts = lines().map((l) => `${l[0].x},${l[0].y}`);
+    expect(new Set(starts).size).toBe(4);
+    expect(["verb0", "verb1", "verb2", "verb3"].every((v) => screen.getByText(v))).toBe(true);
+  });
+
+  it("ends every line, and so its arrowhead, at the relation's target", () => {
+    renderGraph(relations("B-N", "O-C", "D-D"));
+
+    const [down, up, self] = lines();
+    expect([down[0].y, down[down.length - 1].y]).toEqual([nodeY("B") + NODE_H, nodeY("N")]);
+    expect([up[0].y, up[up.length - 1].y]).toEqual([nodeY("O"), nodeY("C") + NODE_H]);
+    // A self-relation leaves the top of its node and comes back to it.
+    const middle = num(nodeRect("D"), "x") + num(nodeRect("D"), "width") / 2;
+    expect([self[0], self[self.length - 1]]).toEqual([
+      { x: middle - 16, y: nodeY("D") },
+      { x: middle + 16, y: nodeY("D") },
+    ]);
+    const label = labelRects()[2];
+    expect([num(label, "x") + num(label, "width") / 2, num(label, "y") + LABEL_H / 2]).toEqual([
+      middle,
+      nodeY("D") - 28,
+    ]);
+  });
+
+  it("highlights the lines of the hovered type only", () => {
+    renderGraph(relations("B-N", "O-B", "C-D"));
+    const highlighted = () =>
+      Array.from(document.querySelectorAll(".mm-edge")).map((g) =>
+        g.classList.contains("mm-edge-hl"),
+      );
+
+    fireEvent.mouseEnter(screen.getByText("B").parentElement!);
+    expect(highlighted()).toEqual([true, true, false]);
+    fireEvent.mouseLeave(screen.getByText("B").parentElement!);
+    expect(highlighted()).toEqual([false, false, false]);
   });
 });
