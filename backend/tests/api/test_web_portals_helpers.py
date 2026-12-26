@@ -307,12 +307,12 @@ async def test_only_a_published_portal_with_that_slug_loads(db):
 
 
 async def test_navigator_routes_need_the_view_and_the_bpm_module(db):
-    nav = SimpleNamespace(view="process_navigator")
-    await wp._require_navigator_portal(nav, db)  # BPM defaults to on
+    nav = _portal(view="process_navigator")
+    await wp._require_portal_view(nav, db, "process_navigator")  # BPM defaults to on
     for view in ("cards", "ppm_portfolio", None):
-        await _portal_404(wp._require_navigator_portal(SimpleNamespace(view=view), db))
+        await _portal_404(wp._require_portal_view(_portal(view=view), db, "process_navigator"))
     await _settings(db, bpmEnabled=False)
-    await _portal_404(wp._require_navigator_portal(nav, db))
+    await _portal_404(wp._require_portal_view(nav, db, "process_navigator"))
 
 
 async def test_a_public_portal_needs_no_session(db):
