@@ -99,7 +99,9 @@ class TestScoutIsAnObserver:
         script = textwrap.dedent(warn.split("        run: |\n", 1)[1])
         # Git for Windows provides Bash even when the PATH entry starts WSL.
         git_bash = Path(shutil.which("git")).parent.parent / "bin" / "bash.exe"
-        bash = str(git_bash) if git_bash.is_file() else "bash"
+        # Resolve Bash on the runner's PATH before the child gets only IMAGE.
+        bash = str(git_bash) if git_bash.is_file() else shutil.which("bash")
+        assert bash is not None, "Bash is required to run the workflow step"
         result = subprocess.run(
             [bash, "-e", "-c", script],
             cwd=tmp_path,
