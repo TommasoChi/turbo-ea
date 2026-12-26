@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
-- Saved reports: a report changed from shared to private or public no longer stays readable by the people it was shared with.
+- Saved reports: a report changed from shared to private or public no longer stays readable by the people it was shared with. Shares left on such reports are removed on upgrade.
 
 ## [2.253.0] - 2026-12-23
 

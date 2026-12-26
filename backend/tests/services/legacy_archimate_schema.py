@@ -466,6 +466,34 @@ def legacy_schema(revision):
         sa.Column("closed_at", sa.DateTime(timezone=True)),
         *identity(),
     )
+    # Created by 025: 234 reads both.
+    sa.Table(
+        "saved_reports",
+        metadata,
+        sa.Column(
+            "owner_id", sa.UUID, sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("name", sa.String(200), nullable=False),
+        sa.Column("description", sa.Text),
+        sa.Column("report_type", sa.String(50), nullable=False),
+        sa.Column("config", JSONB, nullable=False, server_default="{}"),
+        sa.Column("thumbnail", sa.Text),
+        sa.Column("visibility", sa.String(20), nullable=False, server_default="private"),
+        *identity(),
+    )
+    sa.Table(
+        "saved_report_shares",
+        metadata,
+        sa.Column(
+            "saved_report_id",
+            sa.UUID,
+            sa.ForeignKey("saved_reports.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "user_id", sa.UUID, sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+        ),
+    )
     return metadata
 
 
