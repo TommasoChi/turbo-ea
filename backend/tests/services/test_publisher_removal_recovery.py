@@ -435,3 +435,42 @@ async def test_real_second_connection_absence_cannot_undo_writer_transaction(
     rows = (await db.scalars(select(AuditLogEntry))).all()
     assert len(rows) == 1 and rows[0].id == UUID(pending.audit_id)
     assert store.pending_removal() is None and "bob" not in store.load()
+
+
+async def test_uuid_conflict_logs_fixed_message_without_exposing_pending_data(
+    db, patched_async_session, records, caplog
+):
+    from app.services import audit_log
+
+    pending, _ = await interrupted(db, records)
+    await audit_log.record(
+        db,
+        entry_id=UUID(pending.audit_id),
+        action="admin.extension.publisher.trusted",
+        category="admin",
+        target=("publisher", "private-collision-id", "private-collision-label"),
+    )
+    await db.commit()
+    before = store.TRUST_STORE_PATH.read_bytes()
+    caplog.clear()
+    await startup._recover_publisher_removal()
+    conflict_logs = [row for row in caplog.records if row.name == actions.__name__]
+    assert len(conflict_logs) == 1
+    assert conflict_logs[0].getMessage() == "Pending publisher removal audit UUID conflict"
+    assert not conflict_logs[0].args and conflict_logs[0].exc_info is None
+    for private_value in (
+        pending.audit_id,
+        pending.actor_id,
+        pending.actor_email,
+        pending.fingerprint,
+        pending.publisher,
+        "private-collision-id",
+        "private-collision-label",
+    ):
+        assert private_value not in caplog.text
+    assert store.TRUST_STORE_PATH.read_bytes() == before
+    assert store.pending_removal() == pending
+    assert set(store.load()) == {"alice"}
+    rows = (await db.scalars(select(AuditLogEntry))).all()
+    assert len(rows) == 1 and rows[0].id == UUID(pending.audit_id)
+    assert rows[0].action == "admin.extension.publisher.trusted"

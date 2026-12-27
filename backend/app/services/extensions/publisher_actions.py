@@ -276,6 +276,7 @@ async def recover_pending_removal(sessions: async_sessionmaker[AsyncSession]) ->
                 "admin.extension.publisher.untrusted",
                 pending.publisher,
             ):
+                logger.error("Pending publisher removal audit UUID conflict")
                 raise ValueError("Pending publisher removal audit identity conflicts")
             await db.commit()
         await publisher_trust._finish(
