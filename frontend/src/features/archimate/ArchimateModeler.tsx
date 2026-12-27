@@ -51,7 +51,7 @@ import { downloadText } from "./download";
 import { ArchimateEngine, type UserProperty } from "./engine/ArchimateEngine";
 import { ARCHIMATE_FORMAT, type ArchimateModel, linkedCardIds, readSyncLink, withSyncLink, getCardId } from "./exchange/exchangeModel";
 import {
-  ExchangeParseError, MAX_EXCHANGE_BYTES, exchangeWarnings, readExchange, requireView,
+  ExchangeParseError, MAX_EXCHANGE_BYTES, readExchangeWithWarnings, requireView,
 } from "./exchange/readExchange";
 import { writeExchange } from "./exchange/writeExchange";
 import { readViewAppearance } from "./exchange/viewAppearance";
@@ -86,9 +86,9 @@ type Load =
 
 /** Everything a file or a stored diagram can do wrong, as ExchangeParseError (or a plain Error). */
 function parse(xml: string): { model: ArchimateModel; warnings: string[] } {
-  const model = readExchange(xml);
-  requireView(model);
-  return { model, warnings: exchangeWarnings(xml) };
+  const result = readExchangeWithWarnings(xml);
+  requireView(result.model);
+  return result;
 }
 
 const isNativeDenial = (error: unknown) => error instanceof ApiError && (error.status === 403 || error.status === 404);

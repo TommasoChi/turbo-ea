@@ -268,6 +268,7 @@ async def process_dependencies(
 async def capability_heatmap(
     metric: str = Query(
         "process_count",
+        max_length=64,
         description="Metric: process_count, maturity, strategicImportance",
     ),
     db: AsyncSession = Depends(get_db),

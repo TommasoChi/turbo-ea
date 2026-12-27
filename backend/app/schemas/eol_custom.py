@@ -12,9 +12,12 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.schemas.integer_limits import OutputCount, OutputInt32, SortOrder
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 
 #: The slug a card's link stores after ``custom:``. Lower-case so two people
 #: typing "Acme ERP" and "acme erp" cannot mint two products.
@@ -103,11 +106,13 @@ def check_category(value: Any) -> str | None:
 class _CycleFields(BaseModel):
     model_config = {"populate_by_name": True}
 
-    release_date: str | None = Field(None, alias="releaseDate")
-    support: str | bool | None = None
-    eol: str | bool | None = None
-    latest: str | None = None
-    latest_release_date: str | None = Field(None, alias="latestReleaseDate")
+    release_date: Annotated[str, documented_length(10)] | None = Field(None, alias="releaseDate")
+    support: Annotated[str, documented_length(10)] | bool | None = None
+    eol: Annotated[str, documented_length(10)] | bool | None = None
+    latest: Annotated[str, documented_length(100)] | None = None
+    latest_release_date: Annotated[str, documented_length(10)] | None = Field(
+        None, alias="latestReleaseDate"
+    )
 
     @field_validator("release_date", "latest_release_date", mode="before")
     @classmethod
@@ -134,11 +139,13 @@ def _check_order(release: str | None, end: Any, label: str) -> None:
 
 
 class EolCustomCycleCreate(_CycleFields):
-    cycle: str
-    sort_order: int | None = None
+    cycle: Annotated[str, documented_length(100)]
+    sort_order: SortOrder | None = None
     #: Required, as on endoflife.date: a date, ``false`` (none announced) or
     #: ``true`` (already ended). ``support`` may stay unknown.
-    eol: str | bool = Field(..., description="A date, false (none announced) or true (ended)")
+    eol: Annotated[str, documented_length(10)] | bool = Field(
+        ..., description="A date, false (none announced) or true (ended)"
+    )
 
     @field_validator("cycle", mode="before")
     @classmethod
@@ -167,8 +174,8 @@ class EolCustomCycleCreate(_CycleFields):
 class EolCustomCycleUpdate(_CycleFields):
     """Partial update; a field left out of the body is left alone."""
 
-    cycle: str | None = None
-    sort_order: int | None = None
+    cycle: Annotated[str, documented_length(100)] | None = None
+    sort_order: SortOrder | None = None
 
     @field_validator("cycle", mode="before")
     @classmethod
@@ -205,14 +212,16 @@ def product_key_from_title(title: str) -> str:
 
 class EolCustomProductCreate(BaseModel):
     #: Generated from the title when absent (see ``product_key_from_title``).
-    key: str | None = None
-    title: str
-    description: str | None = None
-    link: str | None = None
+    key: Annotated[str, documented_length(100)] | None = None
+    title: Annotated[str, documented_length(200)]
+    description: Annotated[str, documented_length(5000)] | None = None
+    link: Annotated[str, documented_length(500)] | None = None
     #: What the endoflife.date proposal file needs beyond the cycles.
-    eol_category: str | None = None
-    release_policy_note: str | None = None
-    cycles: list[EolCustomCycleCreate] = Field(default_factory=list)
+    eol_category: Annotated[str, documented_length(20)] | None = None
+    release_policy_note: Annotated[str, documented_length(5000)] | None = None
+    cycles: list[EolCustomCycleCreate] = Field(
+        default_factory=list, json_schema_extra={"maxItems": MAX_CYCLES_PER_PRODUCT}
+    )
 
     @field_validator("key", mode="before")
     @classmethod
@@ -268,11 +277,11 @@ class EolCustomProductUpdate(BaseModel):
     """Title, description, link and the proposal fields. The key is
     immutable: cards store it."""
 
-    title: str | None = None
-    description: str | None = None
-    link: str | None = None
-    eol_category: str | None = None
-    release_policy_note: str | None = None
+    title: Annotated[str, documented_length(200)] | None = None
+    description: Annotated[str, documented_length(5000)] | None = None
+    link: Annotated[str, documented_length(500)] | None = None
+    eol_category: Annotated[str, documented_length(20)] | None = None
+    release_policy_note: Annotated[str, documented_length(5000)] | None = None
 
     @field_validator("title", mode="before")
     @classmethod
@@ -308,30 +317,36 @@ class EolCustomProductUpdate(BaseModel):
 class EolCustomCycleOut(BaseModel):
     model_config = {"populate_by_name": True}
 
-    id: str
-    cycle: str
-    release_date: str | None = Field(None, serialization_alias="releaseDate")
+    id: SerializedUUID
+    cycle: Annotated[str, documented_length(100)]
+    release_date: Annotated[str, documented_length(10)] | None = Field(
+        None, serialization_alias="releaseDate"
+    )
     support: str | bool | None = None
     eol: str | bool | None = None
-    latest: str | None = None
-    latest_release_date: str | None = Field(None, serialization_alias="latestReleaseDate")
-    sort_order: int = 0
-    linked_cards: int = 0
-    updated_at: str | None = None
+    latest: Annotated[str, documented_length(100)] | None = None
+    latest_release_date: Annotated[str, documented_length(10)] | None = Field(
+        None, serialization_alias="latestReleaseDate"
+    )
+    sort_order: OutputInt32 = 0
+    linked_cards: OutputCount = 0
+    updated_at: SerializedTimestamp | None = None
 
 
 class EolCustomProductOut(BaseModel):
-    id: str
-    key: str
-    product: str = Field(description='The value a card stores: "custom:<key>"')
-    title: str
+    id: SerializedUUID
+    key: Annotated[str, documented_length(100)]
+    product: Annotated[str, documented_length(107)] = Field(
+        description='The value a card stores: "custom:<key>"'
+    )
+    title: Annotated[str, documented_length(200)]
     description: str | None = None
-    link: str | None = None
-    eol_category: str | None = None
+    link: Annotated[str, documented_length(500)] | None = None
+    eol_category: Annotated[str, documented_length(20)] | None = None
     release_policy_note: str | None = None
-    linked_cards: int = 0
+    linked_cards: OutputCount = 0
     cycles: list[EolCustomCycleOut] = Field(default_factory=list)
-    updated_at: str | None = None
+    updated_at: SerializedTimestamp | None = None
 
 
 class EolCustomSwitchRequest(BaseModel):
@@ -345,8 +360,8 @@ class EolCustomSwitchRequest(BaseModel):
 
 
 class EolCustomSwitchResult(BaseModel):
-    relinked: int
-    kept: int
+    relinked: OutputCount
+    kept: OutputCount
     deleted: bool
 
 

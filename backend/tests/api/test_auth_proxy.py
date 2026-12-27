@@ -120,6 +120,7 @@ async def test_enabled_without_any_secret_is_a_configuration_error(client, monke
     monkeypatch.setattr(settings, "PROXY_AUTH_TRUST_PLATFORM_HEADERS", False)
     response = await client.post(ENDPOINT, headers={"X-Forwarded-Email": "alice@example.com"})
     assert response.status_code == 500
+    assert response.json() == {"detail": "Internal Server Error"}
 
 
 async def test_no_identity_headers_is_rejected(client, proxy_enabled):
@@ -200,6 +201,7 @@ async def test_missing_allowlist_is_a_configuration_error(client, monkeypatch, p
     monkeypatch.setattr(settings, "PROXY_AUTH_ALLOW_ANY_DOMAIN", False)
     response = await client.post(ENDPOINT, headers=hdrs("alice@example.com"))
     assert response.status_code == 500
+    assert response.json() == {"detail": "Internal Server Error"}
 
 
 async def test_email_is_lowercased_before_matching(client, db, proxy_enabled):
@@ -388,7 +390,9 @@ async def seed_other_admin(db):
 
 async def role_of(db, email: str) -> str:
     result = await db.execute(select(User).where(User.email == email))
-    return result.scalar_one().role
+    role = result.scalar_one().role
+    assert isinstance(role, str)
+    return role
 
 
 async def test_mapped_claim_promotes_on_sign_in(client, db, proxy_enabled, role_map):

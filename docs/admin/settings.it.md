@@ -115,7 +115,7 @@ Turbo EA invia e-mail di invito, notifiche dei sondaggi, reimpostazioni della pa
 | Campo | Descrizione |
 |-------|-------------|
 | **Indirizzo mittente** | L'indirizzo del mittente per i messaggi in uscita |
-| **URL di base dell'app** | L'URL pubblico della tua istanza (usato nei collegamenti delle e-mail) |
+| **URL di base dell'app** | L’URL usato per aprire l’applicazione. Inseriscilo prima di inviare gli inviti o le email per impostare o reimpostare la password. Se il campo è vuoto, l’applicazione non invia questi messaggi. |
 
 ### SMTP (nome utente e password)
 

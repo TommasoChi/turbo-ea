@@ -232,7 +232,8 @@ La barre d'outils propose **Exporter en fichier Exchange** et **Importer un fich
 
 - **Exporter** télécharge le diagramme sous forme d'ArchiMate Model Exchange File (`.xml`, format 3.1).
 - **Importer** remplace tout le contenu du diagramme ouvert, après confirmation (**Remplacer le diagramme ?**). Les diagrammes créés avec d'autres outils (comme Archi) peuvent être lus s'ils respectent le format de The Open Group.
-- Les fichiers de plus de 5 Mo sont refusés, de même que ceux qui contiennent une déclaration DOCTYPE ou d'entité.
+- Le XML natif ArchiMate Exchange est limité à **10 MiB** (10 485 760 octets UTF-8) pour toutes les vues du fichier. Cette limite vaut pour l’importation, la validation, l’aperçu et l’application de la synchronisation. Les fichiers contenant une déclaration DOCTYPE ou d’entité sont refusés.
+- Les [diagrammes DrawIO](diagrams.md) utilisent un autre format, même en notation ArchiMate.
 
 **Ce qui n'est pas conservé à l'importation :**
 
@@ -248,7 +249,7 @@ Le bouton **Vérifier le modèle** de la barre d'outils envoie le diagramme cour
 
 | Code | Message |
 |---|---|
-| `too_large` | Le modèle dépasse 5 Mo. |
+| `too_large` | Le modèle XML dépasse 10 MiB en UTF-8. |
 | `xml_invalid` | Le modèle n'est pas un XML bien formé. |
 | `dtd_forbidden` | Les déclarations DOCTYPE et d'entité ne sont pas autorisées. |
 | `wrong_root` | L'élément racine n'est pas un modèle ArchiMate. |

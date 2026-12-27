@@ -21,9 +21,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.user import User
+from app.schemas.uuid_path import UUIDPath
 from app.services import document_image_service
 from app.services.attachment_upload import require_uploads_enabled
 from app.services.attachment_validation import (
@@ -93,13 +94,14 @@ async def upload_document_image(
 @router.get("/{kind}/{image_id}")
 async def get_document_image(
     kind: DocumentKind,
-    image_id: str,
+    image_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Response:
     """One picture of a ``kind`` document, inline."""
     await _require_view(db, user, kind)
-    found = await document_image_service.load(db, kind, image_id)
+    image_uuid = path_uuid_or_404(image_id, detail=NOT_FOUND)
+    found = await document_image_service.load(db, kind, image_uuid)
     # The stored type is sent as the response type. The route serves the four
     # raster types only and answers a row of any other type as not found.
     if found is None or found.mime_type not in RASTER_IMAGE_MIME_TYPES:

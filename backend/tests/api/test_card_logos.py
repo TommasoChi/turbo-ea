@@ -9,13 +9,18 @@ import pytest
 from sqlalchemy import select
 
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.models.card_cost import CardCost
+from app.models.card_license import CardLicense
 from app.models.card_logo import CardLogo
+from app.models.card_type import CardType
 from app.models.event import Event
+from app.models.stakeholder import Stakeholder
 from tests.conftest import (
     auth_headers,
     create_card,
     create_card_type,
     create_role,
+    create_stakeholder_role_def,
     create_user,
 )
 
@@ -171,38 +176,130 @@ class TestUploadCardLogo:
 
 
 # -------------------------------------------------------------------
-# GET /cards/{card_id}/logo  (public)
+# GET /cards/{card_id}/logo
 # -------------------------------------------------------------------
 
 
 class TestServeCardLogo:
-    async def test_serves_bytes_without_authentication(self, client, db, logo_env):
-        """Portals are viewed with no account, and <img> cannot send the token."""
-        await _upload(client, logo_env["card"].id, logo_env["admin"])
-
-        resp = await client.get(f"/api/v1/cards/{logo_env['card'].id}/logo")
+    async def test_requires_authentication_and_serves_viewer(self, client, logo_env):
+        card = logo_env["card"]
+        await _upload(client, card.id, logo_env["admin"])
+        url = f"/api/v1/cards/{card.id}/logo"
+        assert (await client.get(url)).status_code == 401
+        resp = await client.get(url, headers=auth_headers(logo_env["viewer"]))
         assert resp.status_code == 200
         assert resp.content == PNG_BYTES
         assert resp.headers["content-type"] == "image/png"
         assert resp.headers["cache-control"] == "public, max-age=300"
         assert resp.headers["x-content-type-options"] == "nosniff"
 
+    async def test_stakeholder_can_only_read_their_own_card_logo(self, client, db, logo_env):
+        await create_role(db, key="assigned", permissions={})
+        user = await create_user(db, role="assigned")
+        await create_stakeholder_role_def(db, permissions={"card.view": True})
+        held = logo_env["card"]
+        other = await create_card(db, name="Unrelated")
+        db.add(Stakeholder(card_id=held.id, user_id=user.id, role="responsible"))
+        await db.flush()
+        for card in (held, other):
+            assert (await _upload(client, card.id, logo_env["admin"])).status_code == 200
+        headers = auth_headers(user)
+        visible = await client.get(f"/api/v1/cards/{held.id}/logo", headers=headers)
+        assert visible.status_code == 200
+        assert visible.content == PNG_BYTES
+        hidden = await client.get(f"/api/v1/cards/{other.id}/logo", headers=headers)
+        assert hidden.status_code == 404
+
+    @pytest.mark.parametrize("role", ["viewer", "reporter"])
+    @pytest.mark.parametrize("deny", [False, {"value": False, "subtypes": ["Private"]}])
+    async def test_view_deny_hides_logo_in_inventory_and_reports(
+        self, client, db, logo_env, role, deny
+    ):
+        await create_role(db, key="reporter", permissions={"reports.ea_dashboard": True})
+        user = await create_user(db, role=role)
+        await create_card_type(
+            db,
+            key="Restricted",
+            allow_card_logo=True,
+            subtypes=[{"key": "Private", "label": "Private"}],
+            role_permissions={role: {"inventory.view": deny}},
+        )
+        card = await create_card(db, card_type="Restricted", subtype="Private")
+        assert (await _upload(client, card.id, logo_env["admin"])).status_code == 200
+        resp = await client.get(f"/api/v1/cards/{card.id}/logo", headers=auth_headers(user))
+        assert resp.status_code == 404
+
+    async def test_dashboard_reader_without_inventory_can_see_active_logo(
+        self, client, db, logo_env
+    ):
+        await create_role(db, key="reporter", permissions={"reports.ea_dashboard": True})
+        user = await create_user(db, role="reporter")
+        card = logo_env["card"]
+        await _upload(client, card.id, logo_env["admin"])
+        url = f"/api/v1/cards/{card.id}/logo"
+        headers = auth_headers(user)
+        assert (await client.get(url, headers=headers)).status_code == 200
+        card.status = "ARCHIVED"
+        await db.flush()
+        assert (await client.get(url, headers=headers)).status_code == 404
+
+    async def test_ppm_only_reads_initiative_logo(self, client, db, logo_env):
+        await create_role(db, key="planner", permissions={"ppm.view": True})
+        user = await create_user(db, role="planner")
+        await create_card_type(db, key="Initiative", allow_card_logo=True)
+        initiative = await create_card(db, card_type="Initiative")
+        for card, expected in ((initiative, 200), (logo_env["card"], 404)):
+            assert (await _upload(client, card.id, logo_env["admin"])).status_code == 200
+            resp = await client.get(f"/api/v1/cards/{card.id}/logo", headers=auth_headers(user))
+            assert resp.status_code == expected
+
+    @pytest.mark.parametrize(
+        ("permission", "model", "items"),
+        [
+            ("costs.view", CardCost, {"lic": {"amount": 0}}),
+            ("licenses.view", CardLicense, {"users": {"admin": {"licensed": 0}}}),
+        ],
+    )
+    async def test_report_reader_needs_a_matching_item(
+        self, client, db, logo_env, permission, model, items
+    ):
+        await create_role(db, key="reader", permissions={permission: True})
+        user = await create_user(db, role="reader")
+        card = logo_env["card"]
+        ct = await db.scalar(select(CardType).where(CardType.key == card.type))
+        ct.fields_schema = [
+            {"section": "Cost", "fields": [{"key": "costTotalAnnual", "type": "cost"}]}
+        ]
+        await db.flush()
+        assert (await _upload(client, card.id, logo_env["admin"])).status_code == 200
+        url = f"/api/v1/cards/{card.id}/logo"
+        headers = auth_headers(user)
+        assert (await client.get(url, headers=headers)).status_code == 404
+        db.add(model(card_id=card.id, fiscal_year=2025, items=items))
+        await db.flush()
+        assert (await client.get(url, headers=headers)).status_code == 200
+
     async def test_404_when_card_has_no_logo(self, client, db, logo_env):
-        resp = await client.get(f"/api/v1/cards/{logo_env['card'].id}/logo")
+        resp = await client.get(
+            f"/api/v1/cards/{logo_env['card'].id}/logo", headers=auth_headers(logo_env["viewer"])
+        )
         assert resp.status_code == 404
 
     async def test_404_for_unknown_card(self, client, db, logo_env):
-        resp = await client.get("/api/v1/cards/00000000-0000-0000-0000-000000000000/logo")
+        resp = await client.get(
+            "/api/v1/cards/00000000-0000-0000-0000-000000000000/logo",
+            headers=auth_headers(logo_env["viewer"]),
+        )
         assert resp.status_code == 404
 
     async def test_404_for_malformed_id_rather_than_500(self, client, db, logo_env):
-        resp = await client.get("/api/v1/cards/not-a-uuid/logo")
+        resp = await client.get(
+            "/api/v1/cards/not-a-uuid/logo", headers=auth_headers(logo_env["viewer"])
+        )
         assert resp.status_code == 404
 
     async def test_still_served_when_type_toggle_is_off(self, client, db, logo_env):
         """Flipping the type switch off must not 404 images already on screen."""
-        from app.models.card_type import CardType
-
         card = logo_env["card"]
         await _upload(client, card.id, logo_env["admin"])
 
@@ -210,7 +307,9 @@ class TestServeCardLogo:
         ct.allow_card_logo = False
         await db.flush()
 
-        resp = await client.get(f"/api/v1/cards/{card.id}/logo")
+        resp = await client.get(
+            f"/api/v1/cards/{card.id}/logo", headers=auth_headers(logo_env["viewer"])
+        )
         assert resp.status_code == 200
 
 
@@ -228,7 +327,11 @@ class TestDeleteCardLogo:
             f"/api/v1/cards/{card.id}/logo", headers=auth_headers(logo_env["admin"])
         )
         assert resp.status_code == 204
-        assert (await client.get(f"/api/v1/cards/{card.id}/logo")).status_code == 404
+        assert (
+            await client.get(
+                f"/api/v1/cards/{card.id}/logo", headers=auth_headers(logo_env["viewer"])
+            )
+        ).status_code == 404
 
     async def test_404_when_no_logo(self, client, db, logo_env):
         resp = await client.delete(
@@ -247,8 +350,6 @@ class TestDeleteCardLogo:
 
     async def test_allowed_after_type_toggle_is_switched_off(self, client, db, logo_env):
         """Turning the feature off must never strand an image as undeletable."""
-        from app.models.card_type import CardType
-
         card = logo_env["card"]
         await _upload(client, card.id, logo_env["admin"])
         ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
@@ -343,8 +444,6 @@ class TestLogoUpdatedAtInPayloads:
     async def test_omitted_when_type_toggle_is_off(self, client, db, logo_env):
         """Switching the type off must make every surface render as before,
         without the client needing a rule of its own."""
-        from app.models.card_type import CardType
-
         card = logo_env["card"]
         await _upload(client, card.id, logo_env["admin"])
         ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()

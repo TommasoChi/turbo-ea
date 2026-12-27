@@ -15,18 +15,19 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.auth import generate_setup_token
 from app.config import APP_VERSION
 from app.core.ops_auth import verify_ops_request
+from app.core.password_links import generate_setup_token, token_digest
 from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
+from app.schemas.date_input import DateTimeInput
 from app.services import audit_log, notification_service
 from app.services.data_quality import rescore_stakeholder_users
 from app.services.event_bus import event_bus
@@ -43,7 +44,7 @@ class RescueAccessRequest(BaseModel):
     operator_email: str = Field(max_length=320)
     operator_name: str = Field(max_length=200)
     reason: str = Field(max_length=2000)
-    expires_at: datetime
+    expires_at: DateTimeInput
     break_glass: bool = False
 
 
@@ -109,7 +110,10 @@ def _operator_label(name: str | None, email: str) -> str:
     return f"{name} <{email}>" if name else email
 
 
-@router.post("/rescue-access")
+@router.post(
+    "/rescue-access",
+    responses={409: {"description": "The rescue address belongs to a non-local account"}},
+)
 async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Depends(get_db)):
     """Create (or refresh) a time-boxed admin account for a control-plane operator.
 
@@ -128,13 +132,18 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
         )
     ).scalar_one_or_none()
 
+    if existing and existing.auth_provider != "local":
+        raise HTTPException(409, "The rescue address belongs to a non-local account")
+
     token = generate_setup_token()
     if existing:
         user = existing
         user.is_active = True
         user.role = "admin"
         user.password_hash = None
-        user.password_setup_token = token
+        user.password_setup_token = token_digest(token)
+        user.password_reset_token = None
+        user.password_reset_expires_at = None
         user.access_expires_at = body.expires_at
     else:
         user = User(
@@ -143,7 +152,7 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
             role="admin",
             is_active=True,
             auth_provider="local",
-            password_setup_token=token,
+            password_setup_token=token_digest(token),
             access_expires_at=body.expires_at,
         )
         db.add(user)
@@ -201,7 +210,7 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
     return {
         "user_id": str(user.id),
         "admin_email": email,
-        "setup_path": f"/auth/set-password?token={token}",
+        "setup_path": f"/auth/set-password#token={token}",
         "expires_at": body.expires_at.isoformat(),
     }
 

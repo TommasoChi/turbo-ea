@@ -163,27 +163,24 @@ class TestGetCurrentUser:
 
 class TestGetOptionalUser:
     async def test_public_endpoint_no_auth(self, client, db, deps_env):
-        """Public endpoints work without auth (get_optional_user returns None)."""
-        # /settings/currency is public — no auth needed
-        resp = await client.get("/api/v1/settings/currency")
+        """Login branding is available before sign-in."""
+        resp = await client.get("/api/v1/settings/login-branding")
         assert resp.status_code == 200
 
     async def test_public_endpoint_with_valid_auth(self, client, db, deps_env):
         """Public endpoints also work with valid auth."""
         resp = await client.get(
-            "/api/v1/settings/currency",
+            "/api/v1/settings/login-branding",
             headers=auth_headers(deps_env["admin"]),
         )
         assert resp.status_code == 200
 
     async def test_public_endpoint_with_garbage_auth(self, client, db, deps_env):
-        """Public endpoints silently ignore invalid tokens (optional auth)."""
+        """A stale bearer token must not block the sign-in page."""
         resp = await client.get(
-            "/api/v1/settings/currency",
+            "/api/v1/settings/login-branding",
             headers={"Authorization": "Bearer garbage-token"},
         )
-        # Depends on whether the endpoint uses get_optional_user or no auth
-        # Currency is public so it should still work
         assert resp.status_code == 200
 
 

@@ -318,6 +318,17 @@ describe("auth helpers", () => {
     });
   });
 
+  it("sends a reset token only in the validation request body", async () => {
+    const reply = { email: "ada@example.com" };
+    mockFetch.mockReturnValueOnce(jsonResponse(reply));
+
+    expect(await auth.validateResetToken("a/b+c")).toEqual(reply);
+    const [url, options] = mockFetch.mock.calls[0];
+    expect(url).toBe("/api/v1/auth/validate-reset-token");
+    expect(options.method).toBe("POST");
+    expect(JSON.parse(options.body)).toEqual({ token: "a/b+c" });
+  });
+
   it("auth.register calls POST /auth/register", async () => {
     mockFetch.mockReturnValueOnce(jsonResponse({ access_token: "jwt-456" }));
 

@@ -27,7 +27,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function renderPage(query = `?token=${TOKEN}`) {
+function renderPage(query = `#token=${TOKEN}`) {
   return renderWithProviders(<ResetPasswordPage />, {
     route: `/auth/reset-password${query}`,
     routes: [
@@ -85,9 +85,15 @@ describe("ResetPasswordPage — token validation on mount", () => {
     expect(screen.queryByLabelText(new RegExp(`^${t("resetPassword.newPassword")}`))).not.toBeInTheDocument();
   });
 
+  it("ignores old query-string tokens", async () => {
+    renderPage("?token=legacy");
+    expect(await screen.findByText(t("resetPassword.invalidLink.title"))).toBeInTheDocument();
+    expect(mockApi.auth.validateResetToken).not.toHaveBeenCalled();
+  });
+
   it("shows the invalid-link state when the server rejects the token", async () => {
     mockApi.auth.validateResetToken.mockRejectedValue(new Error("expired"));
-    renderPage("?token=stale");
+    renderPage("#token=stale");
     expect(await screen.findByText(t("resetPassword.invalidLink.title"))).toBeInTheDocument();
     expect(mockApi.auth.validateResetToken).toHaveBeenCalledWith("stale");
   });

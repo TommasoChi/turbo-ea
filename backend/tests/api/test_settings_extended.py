@@ -395,9 +395,10 @@ class TestSsoEndpoints:
         )
         assert get_resp.json()["client_secret"] == "••••••••"
 
-    async def test_sso_status_public(self, client, db, ext_settings_env):
-        """SSO status is a public endpoint (no auth required)."""
-        resp = await client.get("/api/v1/settings/sso/status")
+    async def test_viewer_can_read_sso_status(self, client, db, ext_settings_env):
+        resp = await client.get(
+            "/api/v1/settings/sso/status", headers=auth_headers(ext_settings_env["viewer"])
+        )
         assert resp.status_code == 200
         assert "enabled" in resp.json()
 
@@ -743,11 +744,13 @@ class TestSsoRoleMapping:
         data = await self._get(client, ext_settings_env)
         assert (data["role_claim"], data["role_map"]) == ("roles", MAP[::-1])
 
-    async def test_the_public_status_carries_nothing_of_the_map(self, client, db, ext_settings_env):
+    async def test_sso_status_carries_nothing_of_the_map(self, client, db, ext_settings_env):
         await self._patch(
             client, ext_settings_env, role_claim="groups", role_map=MAP, extra_scopes="groups"
         )
-        resp = await client.get("/api/v1/settings/sso/status")
+        resp = await client.get(
+            "/api/v1/settings/sso/status", headers=auth_headers(ext_settings_env["viewer"])
+        )
         assert resp.json() == {"enabled": True}
 
 
@@ -758,8 +761,9 @@ class TestSsoRoleMapping:
 
 class TestBpmRowOrder:
     async def test_get_default_row_order(self, client, db, ext_settings_env):
-        """Public endpoint returns default row order."""
-        resp = await client.get("/api/v1/settings/bpm-row-order")
+        resp = await client.get(
+            "/api/v1/settings/bpm-row-order", headers=auth_headers(ext_settings_env["viewer"])
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["row_order"] == ["management", "core", "support"]
@@ -775,7 +779,7 @@ class TestBpmRowOrder:
         assert resp.status_code == 200
         assert resp.json()["ok"] is True
 
-        get_resp = await client.get("/api/v1/settings/bpm-row-order")
+        get_resp = await client.get("/api/v1/settings/bpm-row-order", headers=auth_headers(admin))
         assert get_resp.json()["row_order"] == new_order
 
     async def test_member_cannot_set_row_order(self, client, db, ext_settings_env):
@@ -987,13 +991,17 @@ class TestEmailTestEndpoint:
 
 class TestArchiveRetentionDays:
     async def test_get_default_is_30(self, client, db, ext_settings_env):
-        """Public endpoint defaults to 30 days when unset."""
-        resp = await client.get("/api/v1/settings/archive-retention-days")
+        resp = await client.get(
+            "/api/v1/settings/archive-retention-days",
+            headers=auth_headers(ext_settings_env["viewer"]),
+        )
         assert resp.status_code == 200
         assert resp.json()["days"] == 30
 
     async def test_bootstrap_includes_retention(self, client, db, ext_settings_env):
-        resp = await client.get("/api/v1/settings/bootstrap")
+        resp = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(ext_settings_env["viewer"])
+        )
         assert resp.status_code == 200
         assert resp.json()["archive_retention_days"] == 30
 
@@ -1007,9 +1015,11 @@ class TestArchiveRetentionDays:
         assert resp.status_code == 200
         assert resp.json()["days"] == 90
 
-        get_resp = await client.get("/api/v1/settings/archive-retention-days")
+        get_resp = await client.get(
+            "/api/v1/settings/archive-retention-days", headers=auth_headers(admin)
+        )
         assert get_resp.json()["days"] == 90
-        boot = await client.get("/api/v1/settings/bootstrap")
+        boot = await client.get("/api/v1/settings/bootstrap", headers=auth_headers(admin))
         assert boot.json()["archive_retention_days"] == 90
 
     async def test_zero_means_indefinite(self, client, db, ext_settings_env):
@@ -1069,7 +1079,9 @@ class TestAuditLogRetentionDays:
         from app.config import settings as app_config
 
         monkeypatch.setattr(app_config, "MUTATION_BATCH_RETENTION_DAYS", 7)
-        resp = await client.get("/api/v1/settings/bootstrap")
+        resp = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(ext_settings_env["viewer"])
+        )
         assert resp.status_code == 200
         body = resp.json()
         assert body["audit_log_retention_days"] == 365
@@ -1081,7 +1093,9 @@ class TestAuditLogRetentionDays:
         from app.config import settings as app_config
 
         monkeypatch.setattr(app_config, "MUTATION_BATCH_RETENTION_DAYS", 0)
-        resp = await client.get("/api/v1/settings/bootstrap")
+        resp = await client.get(
+            "/api/v1/settings/bootstrap", headers=auth_headers(ext_settings_env["viewer"])
+        )
         assert resp.json()["mutation_batch_retention_days"] == 1
 
     async def test_admin_can_set_retention(self, client, db, ext_settings_env):
@@ -1098,7 +1112,7 @@ class TestAuditLogRetentionDays:
             "/api/v1/settings/audit-log-retention-days", headers=auth_headers(admin)
         )
         assert get_resp.json()["days"] == 90
-        boot = await client.get("/api/v1/settings/bootstrap")
+        boot = await client.get("/api/v1/settings/bootstrap", headers=auth_headers(admin))
         assert boot.json()["audit_log_retention_days"] == 90
 
     async def test_zero_means_forever(self, client, db, ext_settings_env):
@@ -1110,7 +1124,7 @@ class TestAuditLogRetentionDays:
         )
         assert resp.status_code == 200
         assert resp.json()["days"] == 0
-        boot = await client.get("/api/v1/settings/bootstrap")
+        boot = await client.get("/api/v1/settings/bootstrap", headers=auth_headers(admin))
         assert boot.json()["audit_log_retention_days"] == 0
 
     async def test_the_maximum_is_accepted(self, client, db, ext_settings_env):

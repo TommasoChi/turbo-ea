@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ea_principle import EAPrinciple
+from app.schemas.integer_limits import next_sort_order
 
 REFERENCE_PREFIX = "P-"
 _REFERENCE_RE = re.compile(r"^P-(\d+)$", re.IGNORECASE)
@@ -176,7 +177,6 @@ async def import_principle_rows(
         by_title.setdefault(principle.title.strip().casefold(), []).append(principle)
 
     max_sort = (await db.execute(select(func.max(EAPrinciple.sort_order)))).scalar_one() or 0
-    next_sort = max_sort + 10
     next_seq = await highest_reference_sequence(db)
 
     # What earlier rows of the file already used: a reference, a principle
@@ -302,8 +302,8 @@ async def import_principle_rows(
         new_reference = format_reference(next_seq)
         principle = EAPrinciple(reference_number=new_reference, **values)
         if "sort_order" not in values:
-            principle.sort_order = next_sort
-            next_sort += 10
+            max_sort = next_sort_order(max_sort, step=10)
+            principle.sort_order = max_sort
         db.add(principle)
         await db.flush()
         outcomes.append(

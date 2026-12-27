@@ -178,6 +178,20 @@ describe("BpmnModeler", () => {
     expect(screen.getByText(/unsaved/i)).toBeInTheDocument();
   });
 
+  it("saves the draft without an SVG larger than 10 MiB in UTF-8", async () => {
+    const user = userEvent.setup();
+    renderModeler();
+    await waitFor(() => expect(modelerState.instances).toHaveLength(1));
+    const modeler = modelerState.instances[0];
+    vi.spyOn(modeler, "saveSVG").mockResolvedValueOnce({ svg: "é".repeat(5 * 1024 * 1024) + "x" });
+    triggerCommandStackChanged(modeler);
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(mockApi.calls.some((c) => c.method === "patch")).toBe(true));
+    const body = mockApi.calls.find((c) => c.method === "patch")!.body as { bpmn_xml: string; svg_thumbnail?: string | null };
+    expect(body.bpmn_xml).toBe(modelerState.saveXmlResult.xml);
+    expect(body.svg_thumbnail).toBeNull();
+  });
+
   it("clicking Save writes the exported XML and SVG, then shows a success snackbar", async () => {
     const user = userEvent.setup();
     renderModeler();

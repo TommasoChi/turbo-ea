@@ -123,10 +123,26 @@ class TestGate:
         await _create_portal(client, portals_env["admin"])
         resp = await client.get("/api/v1/web-portals/public/catalog/gate")
         assert resp.status_code == 200
-        data = resp.json()
-        assert data["access_mode"] == "public"
-        assert data["name"] == "Catalog"
-        assert "sso" not in data
+        assert resp.json() == {"access_mode": "public", "name": "Catalog"}
+
+    async def test_legacy_empty_mode_remains_public(self, client, db, portals_env):
+        from app.models.web_portal import WebPortal
+
+        await _create_portal(client, portals_env["admin"])
+        portal = await db.scalar(select(WebPortal).where(WebPortal.slug == "catalog"))
+        portal.access_mode = ""
+        await db.flush()
+        gate = await client.get("/api/v1/web-portals/public/catalog/gate")
+        assert gate.status_code == 200
+        assert gate.json() == {"access_mode": "public", "name": "Catalog"}
+
+    async def test_sso_gate_without_provider_omits_name(self, client, db, portals_env):
+        await _set_sso_config(db, enabled=True)
+        await _create_portal(client, portals_env["admin"], access_mode="sso")
+        await _set_sso_config(db, enabled=False)
+        gate = await client.get("/api/v1/web-portals/public/catalog/gate")
+        assert gate.status_code == 200
+        assert gate.json() == {"access_mode": "sso"}
 
     async def test_sso_portal_gate_exposes_provider_only(self, client, db, portals_env):
         await _set_sso_config(db, enabled=True)
@@ -134,6 +150,7 @@ class TestGate:
         resp = await client.get("/api/v1/web-portals/public/catalog/gate")
         assert resp.status_code == 200
         data = resp.json()
+        assert set(data) == {"access_mode", "sso"}
         assert data["access_mode"] == "sso"
         assert data["sso"]["provider"] == "microsoft"
         assert data["sso"]["client_id"] == "test-client-id"
@@ -253,6 +270,10 @@ class TestSsoCallback:
         # Account-less: no users row was created for the visitor.
         after = (await db.execute(select(func.count()).select_from(User))).scalar()
         assert after == before
+
+        gate = await client.get("/api/v1/web-portals/public/catalog/gate")
+        assert gate.status_code == 200
+        assert set(gate.json()) == {"access_mode", "sso"}
 
         # The cookie set on the callback now unlocks the data endpoints.
         unlocked = await client.get("/api/v1/web-portals/public/catalog")

@@ -19,14 +19,13 @@ over the stored canonical marker and parses every hit before it counts
 
 from __future__ import annotations
 
-import uuid
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
+from app.schemas.uuid_path import UUIDPath, parse_path_uuid
 from app.services import document_collab as collab
 from app.services import mention_service
 from app.services.card_read_scope import require_card_readable
@@ -37,13 +36,13 @@ router = APIRouter(prefix="/mentions", tags=["document-collaboration"])
 
 @router.get("/cards/{card_id}")
 async def card_mentioned_in(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """``{decisions: [...], soaws: [...]}`` that mention the card."""
     try:
-        cid = uuid.UUID(card_id)
+        cid = parse_path_uuid(card_id)
     except ValueError:
         raise HTTPException(404, "Card not found") from None
     await require_card_readable(db, user, cid, mode="module")
@@ -52,7 +51,7 @@ async def card_mentioned_in(
 
 @router.get("/decisions/{adr_id}")
 async def decision_mentioned_in(
-    adr_id: str,
+    adr_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

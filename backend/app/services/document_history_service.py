@@ -50,6 +50,7 @@ from app.models.architecture_decision import ArchitectureDecision
 from app.models.document_history import DocumentHistoryEntry
 from app.models.soaw import SoAW
 from app.models.user import User
+from app.schemas.uuid_path import parse_path_uuid
 from app.services import (
     adr_service,
     decision_people_service,
@@ -698,7 +699,7 @@ async def load_version(
     """The version ``entry_id`` of ``doc``; 404 when it is malformed, unknown,
     another document's, or a row without content."""
     try:
-        parsed = uuid.UUID(entry_id)
+        parsed = parse_path_uuid(entry_id)
     except (ValueError, TypeError):
         raise HTTPException(404, NOT_A_VERSION) from None
     entry = await db.get(DocumentHistoryEntry, parsed)

@@ -6,6 +6,8 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from app.schemas.cost_items import INT32_MAX, KEY_PATTERN
+from app.schemas.integer_limits import OutputInt32, output_range
+from app.schemas.string_limits import SerializedUUID, documented_length
 
 # Stripped before the length check: "   " is no label.
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -44,20 +46,20 @@ class LicenseTypeUpdate(BaseModel):
 
 
 class LicenseTypeOut(BaseModel):
-    id: str
-    metric_key: str
-    key: str
-    label: str
-    sort_order: int
+    id: SerializedUUID
+    metric_key: Annotated[str, documented_length(64)]
+    key: Annotated[str, documented_length(64)]
+    label: Annotated[str, documented_length(100)]
+    sort_order: OutputInt32
     archived: bool
     translations: dict[str, str] = {}
 
 
 class LicenseMetricOut(BaseModel):
-    id: str
-    key: str
-    label: str
-    sort_order: int
+    id: SerializedUUID
+    key: Annotated[str, documented_length(64)]
+    label: Annotated[str, documented_length(100)]
+    sort_order: OutputInt32
     archived: bool
     translations: dict[str, str] = {}
     types: list[LicenseTypeOut]
@@ -70,8 +72,8 @@ class LicenseCellWrite(BaseModel):
 
 class LicenseTypeResultOut(BaseModel):
     key: str
-    licensed: int
-    actual: int | None
+    licensed: Annotated[int, output_range(0, 1_000_000_000)]
+    actual: Annotated[int, output_range(0, 1_000_000_000)] | None
     pct: float | None
     no_licence: bool
     status: str
@@ -89,11 +91,11 @@ class MetricResultOut(BaseModel):
 
 
 class YearLicensesOut(BaseModel):
-    fiscal_year: int
+    fiscal_year: OutputInt32
     is_current: bool
     is_forecast: bool
     confirmed: bool
-    fallback_from: int | None
+    fallback_from: OutputInt32 | None
     metrics: list[MetricResultOut]
     status: str | None
     pair_keys: list[str]
@@ -118,10 +120,10 @@ class ReportMetric(BaseModel):
 
 
 class ReportRow(BaseModel):
-    id: str
-    name: str
-    type: str
-    alias: str | None
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
+    type: Annotated[str, documented_length(100)]
+    alias: Annotated[str, documented_length(500)] | None
     logo_updated_at: datetime | None = None
     attributes: dict
     group: str | None = None
@@ -133,16 +135,16 @@ class ReportRow(BaseModel):
 
 
 class ReportAggregate(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
     type: str
 
 
 class LicenseReportOut(BaseModel):
-    fiscal_year: int
-    current_fiscal_year: int
-    fiscal_year_start: int
-    years: list[int]
+    fiscal_year: OutputInt32
+    current_fiscal_year: Annotated[int, output_range(1, 10_000)]
+    fiscal_year_start: Annotated[int, output_range(1, 12)]
+    years: list[OutputInt32]
     aggregate: ReportAggregate | None
     rows: list[ReportRow]
     metrics_in_year: list[str]
@@ -158,6 +160,6 @@ class ImportIssueOut(BaseModel):
 
 
 class ImportResultOut(BaseModel):
-    matched: int
-    applied: int
+    matched: Annotated[int, output_range(0, 10_000)]
+    applied: Annotated[int, output_range(0, 10_000)]
     skipped: list[ImportIssueOut]

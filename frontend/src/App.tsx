@@ -7,6 +7,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Box from "@mui/material/Box";
 import i18n, { dirForLocale } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { useScrubPasswordLink } from "@/features/auth/usePasswordLink";
 import { AuthProvider } from "@/hooks/AuthContext";
 import { ThemeModeContext, useThemeModeState } from "@/hooks/useThemeMode";
 import DocumentTitle from "@/components/DocumentTitle";
@@ -118,6 +119,7 @@ function PageLoader() {
 
 /** Inner component that handles authenticated vs public routes. */
 function AppRoutes() {
+  useScrubPasswordLink();
   const {
     user,
     loading,

@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router";
+import { useState } from "react";
+import { useNavigate } from "react-router";
 import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import TextField from "@mui/material/TextField";
@@ -11,40 +11,23 @@ import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { NAVBAR_DEFAULTS, RAG_COLORS, brand } from "@/theme/tokens";
 import { auth } from "@/api/client";
+import { usePasswordToken, usePasswordValidation } from "./usePasswordLink";
 
 export default function ResetPasswordPage() {
-  const { t } = useTranslation("auth");
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const token = searchParams.get("token") || "";
+  const token = usePasswordToken();
+  return <ResetPasswordForm key={token} token={token} />;
+}
 
-  const [validating, setValidating] = useState(true);
-  const [email, setEmail] = useState("");
-  const [invalid, setInvalid] = useState(false);
+function ResetPasswordForm({ token }: { token: string }) {
+  const { t } = useTranslation("auth");
+  const navigate = useNavigate();
+  const user = usePasswordValidation(token, auth.validateResetToken);
   const [success, setSuccess] = useState(false);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!token) {
-      setInvalid(true);
-      setValidating(false);
-      return;
-    }
-    auth
-      .validateResetToken(token)
-      .then((data) => {
-        setEmail(data.email);
-        setValidating(false);
-      })
-      .catch(() => {
-        setInvalid(true);
-        setValidating(false);
-      });
-  }, [token]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +53,7 @@ export default function ResetPasswordPage() {
     }
   };
 
-  if (validating) {
+  if (user === undefined) {
     return (
       <Box
         sx={{
@@ -86,7 +69,7 @@ export default function ResetPasswordPage() {
     );
   }
 
-  if (invalid) {
+  if (user === null) {
     return (
       <Box
         sx={{
@@ -133,7 +116,7 @@ export default function ResetPasswordPage() {
             {t("resetPassword.title")}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {t("resetPassword.welcomeUser", { email })}
+            {t("resetPassword.welcomeUser", { email: user.email })}
           </Typography>
         </Box>
 

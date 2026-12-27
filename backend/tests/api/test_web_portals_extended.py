@@ -100,17 +100,13 @@ class TestPublicPortalCards:
         assert data["page"] == 1
         assert data["page_size"] == 24
 
-    async def test_exposes_card_logo_when_the_type_allows_it(self, client, db, portal_env):
-        """An anonymous visitor gets logo_updated_at, which is all the viewer
-        needs — the image itself comes from the unauthenticated logo route."""
-        from sqlalchemy import select
-
+    @pytest.fixture
+    async def portal_logo(self, db, portal_env):
         from app.models.card_logo import CardLogo
-        from app.models.card_type import CardType
 
         admin = portal_env["admin"]
-        card = await create_card(db, card_type="Application", name="Kafka", user_id=admin.id)
-        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        card = await create_card(db, name="Kafka", user_id=admin.id, subtype="Microservice")
+        ct = await db.scalar(select(CardType).where(CardType.key == card.type))
         ct.allow_card_logo = True
         db.add(
             CardLogo(
@@ -122,11 +118,21 @@ class TestPublicPortalCards:
             )
         )
         await db.flush()
+        return card, ct, f"/api/v1/web-portals/public/app-portal/cards/{card.id}/logo"
 
+    async def test_exposes_card_logo_when_the_type_allows_it(self, client, db, portal_logo):
+        _, ct, logo_url = portal_logo
         resp = await client.get("/api/v1/web-portals/public/app-portal/cards")
         assert resp.status_code == 200
         item = next(i for i in resp.json()["items"] if i["name"] == "Kafka")
         assert item["logo_updated_at"] is not None
+
+        logo = await client.get(logo_url)
+        assert logo.status_code == 200
+        assert logo.content == b"\x89PNG\r\n\x1a\n"
+        assert logo.headers["content-type"] == "image/png"
+        assert logo.headers["cache-control"] == "public, max-age=300"
+        assert logo.headers["x-content-type-options"] == "nosniff"
 
         # Switching the type off returns the portal to type-icon rendering.
         ct.allow_card_logo = False
@@ -134,6 +140,68 @@ class TestPublicPortalCards:
         resp = await client.get("/api/v1/web-portals/public/app-portal/cards")
         item = next(i for i in resp.json()["items"] if i["name"] == "Kafka")
         assert item["logo_updated_at"] is None
+        assert (await client.get(logo_url)).status_code == 404
+
+    @pytest.mark.parametrize("reason", ["unpublished", "board", "archived", "type", "preset"])
+    async def test_portal_logo_obeys_the_publication_scope(
+        self, client, db, portal_env, portal_logo, reason
+    ):
+        card, _, url = portal_logo
+        portal = portal_env["portal"]
+        if reason == "unpublished":
+            portal.is_published = False
+        elif reason == "board":
+            portal.view = "ppm_portfolio"
+        elif reason == "archived":
+            card.status = "ARCHIVED"
+        elif reason == "type":
+            portal.card_type = "ITComponent"
+            ct = await db.scalar(select(CardType).where(CardType.key == portal.card_type))
+            ct.allow_card_logo = True
+        else:
+            portal.filters = {"card_filters": {"subtypeFilters": ["__empty__"]}}
+        await db.flush()
+        assert (await client.get(url)).status_code == 404
+
+    async def test_preset_keeps_visible_logos(self, client, db, portal_env, portal_logo):
+        portal_env["portal"].filters = {"card_filters": {"subtypeFilters": ["Microservice"]}}
+        await db.flush()
+        _, _, url = portal_logo
+        assert (await client.get(url)).status_code == 200
+
+    async def test_portal_logo_requires_the_matching_sso_session(
+        self, client, db, portal_env, portal_logo
+    ):
+        from app.core.security import create_portal_token
+        from app.services.public_access import PUBLIC_ACCESS_COOKIE
+
+        portal = portal_env["portal"]
+        portal.access_mode = "sso"
+        await db.flush()
+        _, _, url = portal_logo
+        response = await client.get(url)
+        assert response.status_code == 401
+        assert response.json()["detail"] == "portal_locked"
+        for resource_id, resource, expected in (
+            (uuid.uuid4(), "portal", 401),
+            (portal.id, "diagram", 401),
+            (portal.id, "portal", 200),
+        ):
+            token = create_portal_token(
+                resource_id, portal.slug, "user@example.com", resource=resource
+            )
+            client.cookies.set(
+                PUBLIC_ACCESS_COOKIE, token, path=f"/api/v1/web-portals/public/{portal.slug}"
+            )
+            assert (await client.get(url)).status_code == expected
+
+    async def test_portal_logo_missing_or_invalid(self, client, db, portal_logo):
+        card = await create_card(db, name="No logo")
+        for card_id in (card.id, "invalid"):
+            response = await client.get(
+                f"/api/v1/web-portals/public/app-portal/cards/{card_id}/logo"
+            )
+            assert response.status_code == 404
 
     async def test_empty_portal(self, client, portal_env):
         resp = await client.get("/api/v1/web-portals/public/app-portal/cards")

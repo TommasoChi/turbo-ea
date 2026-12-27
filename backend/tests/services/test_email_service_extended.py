@@ -93,6 +93,21 @@ class TestHtmlEscaping:
 
 
 class TestLinkConstruction:
+    async def test_invite_uses_the_base_checked_before_issuing_the_token(self, monkeypatch):
+        _configure(monkeypatch, _app_base_url="")
+        send = patch("app.services.email_service.send_email", return_value=True)
+        with send as transport:
+            await send_notification_email(
+                to="user@test.com",
+                title="Invitation",
+                message="Set your password",
+                link="/auth/set-password#token=synthetic",
+                base_url="https://ea.test",
+            )
+        _, _, html, plain = transport.await_args.args
+        for part in (html, plain):
+            assert "https://ea.test/auth/set-password#token=synthetic" in part
+
     async def test_link_uses_app_base_url(self, monkeypatch):
         """When _app_base_url is set, link should use it."""
         _configure(monkeypatch, _app_base_url="https://my-ea.company.com")

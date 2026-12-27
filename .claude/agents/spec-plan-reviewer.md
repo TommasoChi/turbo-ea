@@ -8,6 +8,8 @@ effort: high
 tools: Read, Grep, Glob, Bash
 ---
 
+For an HTTP API change, use the [API contract rule](../rules/api-contracts.md) to check callers, access, limits and failure cases in the specification or plan.
+
 Use `ponytail` at level `ultra` within this role. Reopen a settled decision only when new evidence changes it.
 
 You are a fresh reviewer: you did not write this document and you have none of the conversation behind

@@ -19,7 +19,7 @@ Desde cualquier página de informe (Portafolio, Mapa de Capacidades, Ciclo de Vi
 
 Para informes compartidos, puede otorgar **permisos de edición** a usuarios específicos, permitiéndoles actualizar la configuración guardada.
 
-5. Haga clic en **Guardar** — se captura automáticamente una miniatura de la visualización actual
+5. Haga clic en **Guardar**. El editor captura una vista previa de la visualización actual. Si la URL de datos del PNG codificado supera **2 MiB**, la configuración del informe se guarda sin la nueva vista previa.
 
 ![Diálogo Guardar informe](../assets/img/es/96_dialogo_guardar_informe.png)
 

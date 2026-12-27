@@ -243,6 +243,7 @@ RUN apk del --no-cache nginx-module-image-filter nginx-module-xslt nginx-module-
 RUN addgroup -g ${APP_GID} -S appgroup && adduser -S -D -H -u ${APP_UID} -G appgroup appuser
 
 COPY nginx/default.conf /etc/nginx/turboea-templates/default.conf.template
+COPY nginx/payload-limits.conf /etc/nginx/turboea-templates/payload-limits.conf
 
 RUN cat <<'EOF' > /usr/local/bin/turboea-nginx-entrypoint
 #!/bin/sh
@@ -540,6 +541,8 @@ ${nginx_real_ip_lines}
     add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;
 
     location /api/ {
+        include /etc/nginx/turboea-templates/payload-limits.conf;
+
         proxy_pass \$backend_upstream\$request_uri;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
@@ -811,6 +814,8 @@ ${nginx_real_ip_lines}
     add_header X-XSS-Protection \"1; mode=block\" always;
 
     location /api/ {
+        include /etc/nginx/turboea-templates/payload-limits.conf;
+
         proxy_pass \$backend_upstream\$request_uri;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;

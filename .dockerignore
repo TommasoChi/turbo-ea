@@ -16,6 +16,10 @@ frontend/coverage-e2e
 frontend/coverage-merged
 frontend/.e2e-coverage
 frontend/.vitest-reports
+# Playwright stores test sessions and browser traces outside the application.
+frontend/e2e/.auth
+frontend/test-results
+frontend/playwright-report
 backend/__pycache__
 backend/.pytest_cache
 backend/venv

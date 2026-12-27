@@ -11,12 +11,19 @@ counted in another peer's bucket.
 from __future__ import annotations
 
 import inspect
+import logging
+import os
+import runpy
+from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from starlette.requests import Request
 
 from app.config import settings
+from app.core import rate_limit
 from app.core.rate_limit import limiter, rate_limit_key
 
 
@@ -128,3 +135,32 @@ def test_the_limiter_uses_the_per_client_key():
     # named ``request`` (``inspect.signature`` in ``Limiter._evaluate_limits``);
     # any other name would make it call the function with no argument.
     assert "request" in inspect.signature(rate_limit_key).parameters
+
+
+@pytest.mark.parametrize("enabled, second_status", [(None, 429), ("true", 429), ("false", 200)])
+async def test_rate_limit_enabled(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, enabled: str | None, second_status: int
+) -> None:
+    # SlowAPI reads .env and registers a logger handler when the limiter is built.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(logging.getLogger("slowapi"), "handlers", [])
+    for key in list(os.environ):
+        if key.startswith("RATELIMIT_"):
+            monkeypatch.delenv(key)
+    if enabled is not None:
+        monkeypatch.setenv("RATELIMIT_ENABLED", enabled)
+    # Mutmut wraps the key function in another file and tracks calls by module name.
+    isolated = runpy.run_path(rate_limit.__file__, run_name=rate_limit.__name__)["limiter"]
+    app = FastAPI()
+    app.state.limiter = isolated
+
+    @app.get("/probe")
+    @isolated.limit("1/minute")
+    async def probe(request: Request) -> dict[str, bool]:
+        return {"ok": True}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        assert (await client.get("/probe")).status_code == 200
+        assert (await client.get("/probe")).status_code == second_status

@@ -47,6 +47,8 @@ El estado del filtro, las columnas visibles, el ancho de las columnas, el ancho 
 - También se crea un registro de invitación SSO, de modo que si el usuario inicia sesión a través de SSO, recibirá automáticamente el rol preasignado
 - Si no se establece una contraseña (una cuenta «Configuración pendiente»), se genera un token de un solo uso para configurar la contraseña. Si marca «Enviar correo de invitación», se entrega como un enlace para configurar la contraseña; de lo contrario, el usuario establece su contraseña en el primer inicio de sesión mediante la opción «Olvidé mi contraseña» de la página de inicio de sesión, que funciona aunque nunca haya tenido una contraseña
 
+En las cuentas locales, el enlace para establecer la contraseña es válido durante **24 horas** y el de restablecimiento durante **1 hora**. Cada enlace se puede usar una sola vez. Solicitar un enlace nuevo invalida el anterior. Si la página se vuelve a cargar antes de que termine, abra de nuevo el último correo recibido. Si el enlace ha caducado, seleccione **Olvidé mi contraseña** para solicitar otro.
+
 #### Editar un Usuario
 
 Haga clic en el **icono de edición** en cualquier fila de usuario para abrir el diálogo de edición. Puede cambiar:

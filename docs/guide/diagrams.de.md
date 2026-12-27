@@ -30,6 +30,8 @@ Gruppieren Sie zusammengehörige Diagramme in **Gruppen** — gemeinsame, arbeit
 
 ## Der Diagramm-Editor
 
+**Größenlimits.** DrawIO-Diagramme erlauben bis zu **10 MiB** XML in UTF-8 einschließlich eingebetteter Bilder, sowohl in Standard- als auch in ArchiMate-Notation. Das mitgelieferte Nginx erlaubt **21 MiB** für die gesamte Speicheranfrage einschließlich JSON-Kodierung. Für [native ArchiMate-Diagramme](archimate.md) gilt dasselbe XML-Limit bei anderem Format.
+
 Beim Öffnen eines Diagramms startet der DrawIO-Editor im Vollbildmodus in einem Same-Origin-iframe. Die native DrawIO-Symbolleiste steht für Formen, Verbinder, Text und Layout zur Verfügung -- jede Turbo-EA-Aktion ist über das Rechtsklick-Kontextmenü, die Sync-Schaltfläche in der Symbolleiste und das Chevron-Overlay über jeder Karte erreichbar.
 
 ![Diagramm-Editor mit nach Geschäftskritikalität eingefärbten Karten](../assets/img/de/99_diagramm_editor.png)
@@ -254,7 +256,7 @@ Eine entfernte Linie kann auch im wiederhergestellten Diagramm fehlen. Beim erne
 
 ## Ein Diagramm außerhalb von Turbo EA teilen
 
-Ein Diagramm kann als **schreibgeschützter Link veröffentlicht werden, der sich ohne Anmeldung öffnet** — so lässt es sich in eine Wiki-Seite wie Confluence einbetten.
+Ein Diagramm kann als **schreibgeschützter Link** veröffentlicht und in eine Wiki-Seite wie Confluence eingebettet werden. Ist die Anmeldung erforderlich, sehen Besucher den Namen und Inhalt erst nach der Authentifizierung.
 
 Öffnen Sie in der Galerie das **⋮**-Menü des Diagramms und wählen Sie **Teilen / einbetten…**. Das Veröffentlichen erfordert die Berechtigung *Diagramme veröffentlichen*, die getrennt von der Bearbeitungsberechtigung vergeben wird — eine Administratorin erteilt sie bewusst.
 

@@ -31,7 +31,7 @@ from app.models.relation_type import RelationType
 from app.models.stakeholder import Stakeholder
 from app.models.user import User
 from app.schemas.common import DocumentCreate
-from app.schemas.diagrams import DiagramUpdate
+from app.schemas.diagrams import DiagramUpdate, drawio_xml_error
 from app.services.archimate.native_data import stored_version
 from app.services.archimate.permissions import require_archimate_permission
 from app.services.archimate.sync_access import acquire_diagram_lock, authorize_snapshot
@@ -1744,6 +1744,8 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
         normalized = name.strip()
         if not normalized:
             raise ExtensionBridgeError("invalid_diagram", "Diagram name is required")
+        if error := drawio_xml_error(data):
+            raise ExtensionBridgeError("invalid_diagram", error)
         if await self._db.get(DiagramGroup, group_id) is None:
             raise ExtensionBridgeError("diagram_group_not_found", "Diagram group was not found")
         unique_card_ids = tuple(dict.fromkeys(card_ids))

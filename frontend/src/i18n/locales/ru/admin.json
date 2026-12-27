@@ -1170,7 +1170,7 @@
   "settings.smtp.fromAddress": "Адрес отправителя",
   "settings.smtp.useTls": "Использовать TLS",
   "settings.smtp.appBaseUrl": "Базовый URL приложения",
-  "settings.smtp.appBaseUrlHelper": "Используется в ссылках в уведомлениях по email. Оставьте пустым для localhost.",
+  "settings.smtp.appBaseUrlHelper": "Укажите URL, по которому пользователи открывают приложение. Он нужен для отправки приглашений и писем для установки или сброса пароля.",
   "settings.smtp.sendTest": "Отправить тестовое письмо",
   "settings.smtp.sending": "Отправка...",
   "settings.smtp.testSent": "Тестовое письмо отправлено на {{email}}",

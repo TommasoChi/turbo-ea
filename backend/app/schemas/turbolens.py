@@ -4,8 +4,20 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.date_input import DateText
+from app.schemas.integer_limits import (
+    INT32_MAX,
+    INT32_MIN,
+    OutputCount,
+    OutputNonNegativeInt32,
+    output_range,
+)
+from app.schemas.string_limits import SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDString
 
 # ---------------------------------------------------------------------------
 # Requests
@@ -18,26 +30,44 @@ class TurboLensAnalyseRequest(BaseModel):
     pass
 
 
+# Use the LDV graph creation limits for architecture selections and commits.
+_MAX_ARCHITECT_CARDS = 1000
+_MAX_ARCHITECT_RELATIONS = 3000
+
+
 class TurboLensArchitectRequest(BaseModel):
     model_config = {"populate_by_name": True}
 
-    phase: int | None = None
+    # The route selects the phase. Older clients also send a numeric hint.
+    phase: int | None = Field(default=None, ge=INT32_MIN, le=INT32_MAX)
     requirement: str | None = None
-    phase1_qa: dict | list | None = Field(None, alias="phase1QA")
-    all_qa: dict | list | None = Field(None, alias="allQA")
+    phase1_qa: dict | Annotated[list, Field(max_length=100)] | None = Field(
+        default=None, alias="phase1QA"
+    )
+    all_qa: dict | Annotated[list, Field(max_length=200)] | None = Field(
+        default=None, alias="allQA"
+    )
     selected_option: dict | None = Field(None, alias="selectedOption")
-    selected_recommendations: list[dict] | None = Field(None, alias="selectedRecommendations")
-    selected_products: list[dict] | None = Field(None, alias="selectedProducts")
-    objective_ids: list[str] | None = Field(None, alias="objectiveIds")
-    selected_capabilities: list[dict] | None = Field(None, alias="selectedCapabilities")
+    selected_recommendations: list[dict] | None = Field(
+        default=None, alias="selectedRecommendations", max_length=_MAX_ARCHITECT_CARDS
+    )
+    selected_products: list[dict] | None = Field(
+        default=None, alias="selectedProducts", max_length=_MAX_ARCHITECT_CARDS
+    )
+    objective_ids: list[UUIDString] | None = Field(
+        default=None, alias="objectiveIds", max_length=_MAX_ARCHITECT_CARDS
+    )
+    selected_capabilities: list[dict] | None = Field(
+        default=None, alias="selectedCapabilities", max_length=_MAX_ARCHITECT_CARDS
+    )
 
 
 class TurboLensDuplicateStatusUpdate(BaseModel):
-    status: str  # pending | confirmed | investigating | dismissed
+    status: Annotated[str, documented_length(50)]  # pending | confirmed | investigating | dismissed
 
 
 class TurboLensModernizeRequest(BaseModel):
-    target_type: str = "Application"
+    target_type: Annotated[str, documented_length(100)] = "Application"
     modernization_type: str = "general"
 
 
@@ -46,7 +76,7 @@ class TurboLensAssessmentCreate(BaseModel):
 
     model_config = {"populate_by_name": True}
 
-    title: str
+    title: Annotated[str, documented_length(500)]
     requirement: str
     session_data: dict = Field(..., alias="sessionData")
 
@@ -56,7 +86,7 @@ class TurboLensAssessmentUpdate(BaseModel):
 
     model_config = {"populate_by_name": True}
 
-    title: str | None = None
+    title: Annotated[str, documented_length(500)] | None = None
     requirement: str | None = None
     session_data: dict | None = Field(default=None, alias="sessionData")
 
@@ -66,14 +96,21 @@ class TurboLensCommitRequest(BaseModel):
 
     model_config = {"populate_by_name": True}
 
-    assessment_id: str = Field(..., alias="assessmentId")
-    initiative_name: str = Field(..., alias="initiativeName")
-    start_date: str = Field(..., alias="startDate")
-    end_date: str = Field(..., alias="endDate")
-    selected_card_ids: list[str] = Field(..., alias="selectedCardIds")
-    selected_relation_indices: list[int] = Field(..., alias="selectedRelationIndices")
-    objective_ids: list[str] = Field(default_factory=list, alias="objectiveIds")
-    renamed_cards: dict[str, str] = Field(
+    assessment_id: UUIDString = Field(..., alias="assessmentId")
+    initiative_name: str = Field(..., alias="initiativeName", max_length=500)
+    start_date: DateText = Field(..., alias="startDate")
+    end_date: DateText = Field(..., alias="endDate")
+    # Newly proposed cards use provisional keys such as new_app_1.
+    selected_card_ids: list[Annotated[str, Field(max_length=500)]] = Field(
+        ..., alias="selectedCardIds", max_length=_MAX_ARCHITECT_CARDS
+    )
+    selected_relation_indices: list[Annotated[int, Field(ge=0, le=INT32_MAX)]] = Field(
+        ..., alias="selectedRelationIndices", max_length=_MAX_ARCHITECT_RELATIONS
+    )
+    objective_ids: list[UUIDString] = Field(
+        default_factory=list, alias="objectiveIds", max_length=_MAX_ARCHITECT_CARDS
+    )
+    renamed_cards: dict[str, Annotated[str, Field(max_length=500)]] = Field(
         default_factory=dict,
         alias="renamedCards",
         description="Map of card ID → new name for cards renamed by the user",
@@ -92,26 +129,26 @@ class TurboLensStatusOut(BaseModel):
 
 
 class TurboLensOverviewOut(BaseModel):
-    total_cards: int = 0
-    cards_by_type: dict[str, int] = {}
+    total_cards: OutputCount = 0
+    cards_by_type: dict[str, OutputCount] = {}
     quality_avg: float = 0
-    quality_bronze: int = 0
-    quality_silver: int = 0
-    quality_gold: int = 0
+    quality_bronze: OutputCount = 0
+    quality_silver: OutputCount = 0
+    quality_gold: OutputCount = 0
     total_cost: float = 0
-    vendor_count: int = 0
-    duplicate_clusters: int = 0
-    modernization_count: int = 0
+    vendor_count: OutputCount = 0
+    duplicate_clusters: OutputCount = 0
+    modernization_count: OutputCount = 0
     top_issues: list[dict] = []
 
 
 class VendorAnalysisOut(BaseModel):
-    id: str
-    vendor_name: str
-    category: str
-    sub_category: str = ""
+    id: SerializedUUID
+    vendor_name: Annotated[str, documented_length(500)]
+    category: Annotated[str, documented_length(200)]
+    sub_category: Annotated[str, documented_length(200)] = ""
     reasoning: str = ""
-    app_count: int = 0
+    app_count: OutputNonNegativeInt32 = 0
     total_cost: float = 0
     app_list: list[str] | None = None
     analysed_at: datetime | None = None
@@ -125,15 +162,15 @@ class VendorAnalysisOut(BaseModel):
 
 
 class VendorHierarchyOut(BaseModel):
-    id: str
-    canonical_name: str
-    vendor_type: str = "vendor"
-    parent_id: str | None = None
+    id: SerializedUUID
+    canonical_name: Annotated[str, documented_length(500)]
+    vendor_type: Annotated[str, documented_length(50)] = "vendor"
+    parent_id: SerializedUUID | None = None
     aliases: list[str] | None = None
-    category: str | None = None
-    sub_category: str | None = None
-    app_count: int = 0
-    itc_count: int = 0
+    category: Annotated[str, documented_length(200)] | None = None
+    sub_category: Annotated[str, documented_length(200)] | None = None
+    app_count: OutputNonNegativeInt32 = 0
+    itc_count: OutputNonNegativeInt32 = 0
     total_cost: float = 0
     confidence: float | None = None
     analysed_at: datetime | None = None
@@ -147,15 +184,15 @@ class VendorHierarchyOut(BaseModel):
 
 
 class DuplicateClusterOut(BaseModel):
-    id: str
-    cluster_name: str
-    card_type: str
-    functional_domain: str | None = None
+    id: SerializedUUID
+    cluster_name: Annotated[str, documented_length(500)]
+    card_type: Annotated[str, documented_length(100)]
+    functional_domain: Annotated[str, documented_length(500)] | None = None
     card_ids: list[str] | None = None
     card_names: list[str] | None = None
     evidence: str = ""
     recommendation: str = ""
-    status: str = "pending"
+    status: Annotated[str, documented_length(50)] = "pending"
     analysed_at: datetime | None = None
 
     model_config = {"from_attributes": True}
@@ -167,17 +204,17 @@ class DuplicateClusterOut(BaseModel):
 
 
 class ModernizationOut(BaseModel):
-    id: str
-    target_type: str
-    cluster_id: str | None = None
-    card_id: str | None = None
-    card_name: str | None = None
+    id: SerializedUUID
+    target_type: Annotated[str, documented_length(100)]
+    cluster_id: SerializedUUID | None = None
+    card_id: SerializedUUID | None = None
+    card_name: Annotated[str, documented_length(500)] | None = None
     current_tech: str = ""
-    modernization_type: str = ""
+    modernization_type: Annotated[str, documented_length(200)] = ""
     recommendation: str = ""
-    effort: str = "medium"
-    priority: str = "medium"
-    status: str = "pending"
+    effort: Annotated[str, documented_length(50)] = "medium"
+    priority: Annotated[str, documented_length(50)] = "medium"
+    status: Annotated[str, documented_length(50)] = "pending"
     analysed_at: datetime | None = None
 
     model_config = {"from_attributes": True}
@@ -189,9 +226,9 @@ class ModernizationOut(BaseModel):
 
 
 class TurboLensAnalysisRunOut(BaseModel):
-    id: str
-    analysis_type: str
-    status: str
+    id: SerializedUUID
+    analysis_type: Annotated[str, documented_length(50)]
+    status: Annotated[str, documented_length(20)]
     started_at: datetime | None = None
     completed_at: datetime | None = None
     results: dict | None = None
@@ -235,36 +272,38 @@ class TurboLensAssessmentOut(BaseModel):
 class SecurityScanRequest(BaseModel):
     """Options for an on-demand compliance scan."""
 
-    regulations: list[str] | None = None
+    regulations: list[Annotated[str, Field(max_length=100)]] | None = Field(
+        default=None, max_length=500
+    )
 
 
 class ComplianceFindingOut(BaseModel):
-    id: str
-    run_id: str
-    regulation: str
-    regulation_article: str | None = None
-    card_id: str | None = None
-    card_name: str | None = None
-    card_type: str | None = None
+    id: SerializedUUID
+    run_id: SerializedUUID
+    regulation: Annotated[str, documented_length(32)]
+    regulation_article: Annotated[str, documented_length(128)] | None = None
+    card_id: SerializedUUID | None = None
+    card_name: Annotated[str, documented_length(500)] | None = None
+    card_type: Annotated[str, documented_length(100)] | None = None
     card_has_ai_features: bool | None = None
-    scope_type: str = "landscape"
-    category: str = ""
+    scope_type: Annotated[str, documented_length(16)] = "landscape"
+    category: Annotated[str, documented_length(64)] = ""
     requirement: str = ""
-    status: str = "review_needed"
-    severity: str = "info"
+    status: Annotated[str, documented_length(24)] = "review_needed"
+    severity: Annotated[str, documented_length(16)] = "info"
     gap_description: str = ""
     evidence: str | None = None
     remediation: str | None = None
     ai_detected: bool = False
-    risk_id: str | None = None
-    risk_reference: str | None = None
-    decision: str = "new"
-    reviewed_by: str | None = None
+    risk_id: SerializedUUID | None = None
+    risk_reference: Annotated[str, documented_length(16)] | None = None
+    decision: Annotated[str, documented_length(24)] = "new"
+    reviewed_by: SerializedUUID | None = None
     reviewer_name: str | None = None
     reviewed_at: datetime | None = None
     review_note: str | None = None
     auto_resolved: bool = False
-    last_seen_run_id: str | None = None
+    last_seen_run_id: SerializedUUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -294,13 +333,13 @@ class ComplianceFindingCreate(BaseModel):
     as scanner-emitted findings.
     """
 
-    regulation: str
-    regulation_article: str | None = None
-    card_id: str | None = None
-    category: str = ""
+    regulation: Annotated[str, documented_length(32)]
+    regulation_article: Annotated[str, documented_length(128)] | None = None
+    card_id: UUIDString | None = None
+    category: Annotated[str, documented_length(64)] = ""
     requirement: str
-    status: str
-    severity: str
+    status: Annotated[str, documented_length(24)]
+    severity: Annotated[str, documented_length(16)]
     gap_description: str = ""
     evidence: str | None = None
     remediation: str | None = None
@@ -319,7 +358,7 @@ class ComplianceFindingDecisionUpdate(BaseModel):
     Neither is user-settable.
     """
 
-    decision: str
+    decision: Annotated[str, documented_length(24)]
     review_note: str | None = None
 
 
@@ -333,13 +372,13 @@ class ComplianceFindingDetailUpdate(BaseModel):
     optional so callers can send a partial update.
     """
 
-    regulation: str | None = None
-    regulation_article: str | None = None
-    card_id: str | None = None
-    category: str | None = None
+    regulation: Annotated[str, documented_length(32)] | None = None
+    regulation_article: Annotated[str, documented_length(128)] | None = None
+    card_id: UUIDString | None = None
+    category: Annotated[str, documented_length(64)] | None = None
     requirement: str | None = None
-    status: str | None = None
-    severity: str | None = None
+    status: Annotated[str, documented_length(24)] | None = None
+    severity: Annotated[str, documented_length(16)] | None = None
     gap_description: str | None = None
     evidence: str | None = None
     remediation: str | None = None
@@ -352,7 +391,7 @@ class ComplianceFindingBulkDelete(BaseModel):
     don't exist) are reported in the response's ``skipped`` list.
     """
 
-    ids: list[str]
+    ids: list[UUIDString] = Field(max_length=10_000)
 
 
 class ComplianceFindingBulkDecisionUpdate(BaseModel):
@@ -364,8 +403,8 @@ class ComplianceFindingBulkDecisionUpdate(BaseModel):
     in the response's ``skipped`` list with a reason — the rest succeed.
     """
 
-    ids: list[str]
-    decision: str
+    ids: list[UUIDString] = Field(max_length=10_000)
+    decision: Annotated[str, documented_length(24)]
     review_note: str | None = None
 
 
@@ -377,7 +416,7 @@ class ComplianceFindingBulkResult(BaseModel):
     ``reason`` ("not_found", "illegal_transition", "risk_tracked", …).
     """
 
-    updated: int
+    updated: Annotated[int, output_range(0, 10_000)]
     skipped: list[dict[str, str]] = []
 
 
@@ -395,7 +434,7 @@ class SecurityScanRunOut(BaseModel):
     """Summary of the latest compliance scan run."""
 
     run_id: str | None = None
-    status: str | None = None
+    status: Annotated[str, documented_length(20)] | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
     error: str | None = None
@@ -403,10 +442,13 @@ class SecurityScanRunOut(BaseModel):
     summary: dict[str, object] | None = None
 
 
+ComplianceScore = Annotated[int, output_range(0, 100)]
+
+
 class SecurityOverviewOut(BaseModel):
     compliance_run: SecurityScanRunOut = Field(default_factory=SecurityScanRunOut)
-    compliance_scores: dict[str, int] = Field(default_factory=dict)
-    compliance_by_status: dict[str, dict[str, int]] = Field(default_factory=dict)
+    compliance_scores: dict[str, ComplianceScore] = Field(default_factory=dict)
+    compliance_by_status: dict[str, dict[str, OutputCount]] = Field(default_factory=dict)
 
 
 class ComplianceBundleOut(BaseModel):
@@ -414,5 +456,5 @@ class ComplianceBundleOut(BaseModel):
     label: str | None = None
     is_enabled: bool = True
     is_known: bool = True
-    score: int = 0
+    score: ComplianceScore = 0
     findings: list[ComplianceFindingOut] = Field(default_factory=list)

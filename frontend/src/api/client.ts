@@ -234,9 +234,7 @@ export const auth = {
   forgotPassword: (email: string) =>
     api.post<{ ok: boolean }>("/auth/forgot-password", { email }),
   validateResetToken: (token: string) =>
-    api.get<{ email: string }>(
-      `/auth/validate-reset-token?token=${encodeURIComponent(token)}`,
-    ),
+    api.post<{ email: string }>("/auth/validate-reset-token", { token }),
   resetPassword: (token: string, password: string) =>
     api.post<{ ok: boolean }>("/auth/reset-password", { token, password }),
 };

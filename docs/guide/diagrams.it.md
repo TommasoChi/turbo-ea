@@ -30,6 +30,8 @@ Raggruppa i diagrammi correlati in **gruppi** — etichette condivise a livello 
 
 ## L'editor di diagrammi
 
+**Limiti di dimensione.** I diagrammi DrawIO accettano fino a **10 MiB** di XML in UTF-8, immagini incorporate incluse, sia con la notazione standard sia con ArchiMate. Nginx incluso consente **21 MiB** per l’intera richiesta di salvataggio, codifica JSON compresa. I [diagrammi ArchiMate nativi](archimate.md) hanno lo stesso limite XML in un formato diverso.
+
 Aprire un diagramma avvia l'editor DrawIO a schermo intero in un iframe della stessa origine. La barra degli strumenti nativa di DrawIO è disponibile per forme, connettori, testo e layout -- ogni azione propria di Turbo EA è esposta tramite il menu contestuale del clic destro, il pulsante Sync della barra strumenti e il chevron sopra ogni scheda.
 
 ![Editor di diagrammi con schede colorate per criticità aziendale](../assets/img/it/99_editor_diagramma.png)
@@ -254,7 +256,7 @@ Una linea rimossa può rimanere assente dal disegno ripristinato. Quando riaprit
 
 ## Condividere un diagramma fuori da Turbo EA
 
-Un diagramma può essere pubblicato come **collegamento in sola lettura che si apre senza accedere**, così da poter essere incorporato in una pagina wiki come Confluence.
+Un diagramma può essere pubblicato come **collegamento in sola lettura** e incorporato in una pagina wiki come Confluence. Se richiedete l’accesso, i visitatori vedono il nome e il contenuto del diagramma solo dopo l’autenticazione.
 
 Apri il menu **⋮** del diagramma nella galleria e scegli **Condividi / incorpora…**. La pubblicazione richiede il permesso *Pubblicare diagrammi*, distinto da quello per modificarli: un amministratore lo concede deliberatamente.
 

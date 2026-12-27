@@ -39,6 +39,7 @@ from app.schemas.automations import (
     TemplateOut,
     UseTemplateIn,
     WebhookSecretIn,
+    WebhookSecretNamePath,
     WebhookSecretsOut,
 )
 from app.services import audit_changes as changes_of
@@ -179,7 +180,7 @@ async def _record_enabled(db: AsyncSession, user: User, rule: dict) -> None:
 
 @router.get("/vocabulary")
 async def get_vocabulary(
-    card_type: str = Query(alias="type"),
+    card_type: str = Query(max_length=100, alias="type"),
     user: User = Depends(require_permission("automations.view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
@@ -773,7 +774,7 @@ async def list_webhook_secrets(
 @limiter.limit("30/minute")
 async def put_webhook_secret(
     request: Request,
-    name: str,
+    name: WebhookSecretNamePath,
     body: WebhookSecretIn,
     user: User = Depends(require_permission("automations.manage")),
     scope: CardReadScope = Depends(get_card_read_scope),
@@ -799,7 +800,7 @@ async def put_webhook_secret(
 @limiter.limit("30/minute")
 async def delete_webhook_secret(
     request: Request,
-    name: str,
+    name: WebhookSecretNamePath,
     user: User = Depends(require_permission("automations.manage")),
     scope: CardReadScope = Depends(get_card_read_scope),
     db: AsyncSession = Depends(get_db),

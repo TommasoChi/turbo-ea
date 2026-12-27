@@ -30,6 +30,8 @@ Gruppér relaterede diagrammer i **grupper** — delte etiketter på tværs af a
 
 ## Diagramredaktøren
 
+**Størrelsesgrænser.** DrawIO-diagrammer tillader op til **10 MiB** XML i UTF-8 med indlejrede billeder i både standard- og ArchiMate-notation. Den medfølgende Nginx tillader **21 MiB** for hele lagringsanmodningen inklusive JSON-kodning. [Oprindelige ArchiMate-diagrammer](archimate.md) har samme XML-grænse i et andet format.
+
 Når du åbner et diagram, starter den fuldskærms DrawIO-editor i en same-origin iframe. Den oprindelige DrawIO-værktøjslinje er tilgængelig for figurer, forbindelser, tekst og layout — hver Turbo EA-handling eksponeres via højrekliks-kontekstmenuen, synkroniseringsknappen i værktøjslinjen og chevron-overlejringen, der ligger oven på hvert kort.
 
 ![Diagrameditor med kort farvelagt efter forretningskritikalitet](../assets/img/da/99_diagram_editor.png)
@@ -254,7 +256,7 @@ En linje, du har fjernet, kan fortsat mangle i det gendannede diagram. Køen med
 
 ## Del et diagram uden for Turbo EA
 
-Et diagram kan udgives som et **skrivebeskyttet link, der åbnes uden login**, så det kan indlejres på en wiki-side som Confluence.
+Et diagram kan udgives som et **skrivebeskyttet link** og indlejres på en wikiside som Confluence. Hvis du kræver login, ser besøgende først diagrammets navn og indhold efter godkendelse.
 
 Åbn diagrammets **⋮**-menu i galleriet, og vælg **Del / indlejr…**. Udgivelse kræver rettigheden *Udgiv diagrammer*, som er adskilt fra rettigheden til at redigere dem — en administrator tildeler den bevidst.
 

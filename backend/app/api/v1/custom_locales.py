@@ -11,7 +11,7 @@ in ``services/custom_locale_store.py`` / ``language_pack.py`` /
 from __future__ import annotations
 
 import json
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
@@ -26,6 +26,7 @@ from app.database import get_db
 from app.models.app_settings import AppSettings
 from app.models.custom_locale import CustomLocale
 from app.models.user import User
+from app.schemas.string_limits import documented_length
 from app.services import audit_log
 from app.services import custom_locale_store as store
 from app.services import custom_locale_translate as translate
@@ -112,7 +113,9 @@ class CatalogueInstall(BaseModel):
 
 class TranslateRequest(BaseModel):
     mode: Literal["missing", "all"] = "missing"
-    namespaces: list[str] | None = None
+    namespaces: list[Annotated[str, documented_length(50)]] | None = Field(
+        default=None, max_length=50
+    )
     include_manual: StrictBool = False
 
 
@@ -396,7 +399,7 @@ async def list_custom_locale_strings(
     status: Literal["missing", "stale", "translated", "untranslated", "all"] = "all",
     search: str = Query(default="", max_length=200),
     limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=2**31 - 1),
     collapse: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

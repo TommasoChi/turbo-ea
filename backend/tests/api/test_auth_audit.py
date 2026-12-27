@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 import app.services.sso_service as sso
 from app.config import settings
+from app.core.password_links import generate_setup_token, token_digest
 from app.core.permissions import MEMBER_PERMISSIONS
 from app.core.security import create_access_token
 from app.models.audit_log import AuditLogEntry
@@ -758,6 +759,34 @@ class TestRegisterAndPasswords:
         assert row.subject_email == "sso-reset@test.com"
         assert row.details == {"context": {"account_matched": True, "email_sent": False}}
 
+    async def test_password_recovery_hides_accounts_above_the_address_byte_limit(self, client, db):
+        domain = ".".join(("b" * 62, "c" * 62, "d" * 60, "com"))
+        address = "\u00e9" + "a" * 61 + "@" + domain
+        assert len(address.encode()) == 254
+        await create_user(db, email=address, role="member")
+        await create_user(db, email="x" + address, role="member")
+        send = AsyncMock(return_value=True)
+        with (
+            patch("app.api.v1.auth.email_service._is_configured", return_value=True),
+            patch(
+                "app.api.v1.auth.email_service.resolve_app_base_url", return_value="https://ea.test"
+            ),
+            patch("app.api.v1.auth.email_service.send_email", new=send),
+        ):
+            for email in (address, "x" + address, ""):
+                response = await client.post("/api/v1/auth/forgot-password", json={"email": email})
+                assert response.status_code == 200
+                assert response.json() == {"ok": True}
+
+        assert [call.args[0] for call in send.await_args_list] == [address]
+        rows = await _committed(db)
+        assert len(rows) == 3
+        generic = [row for row in rows if row.subject_email is None]
+        assert len(generic) == 2
+        for row in generic:
+            assert row.action == "auth.password.reset_requested"
+            assert row.details == {"context": {"account_matched": False, "email_sent": False}}
+
     async def test_reset_requested_without_email_records_no_subject(self, client, db):
         resp = await client.post("/api/v1/auth/forgot-password", json={"email": "   "})
         assert resp.status_code == 200
@@ -770,7 +799,7 @@ class TestRegisterAndPasswords:
 
     async def test_reset_password_records(self, client, db):
         user = await create_user(db, email="reset@test.com", role="member")
-        user.password_reset_token = "reset-token-1"
+        user.password_reset_token = token_digest("reset-token-1")
         user.password_reset_expires_at = datetime.now(UTC) + timedelta(minutes=30)
         await db.flush()
         uid = user.id
@@ -794,7 +823,7 @@ class TestRegisterAndPasswords:
 
     async def test_expired_reset_token_names_the_account(self, client, db):
         user = await create_user(db, email="stale@test.com", role="member")
-        user.password_reset_token = "stale-token"
+        user.password_reset_token = token_digest("stale-token")
         user.password_reset_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         await db.flush()
 
@@ -810,7 +839,8 @@ class TestRegisterAndPasswords:
     async def test_set_password_records(self, client, db):
         user = await create_user(db, email="invited@test.com", role="member")
         user.password_hash = None
-        user.password_setup_token = "setup-token-1"
+        token = generate_setup_token()
+        user.password_setup_token = token_digest(token)
         await db.flush()
         uid = user.id
 
@@ -820,7 +850,7 @@ class TestRegisterAndPasswords:
         assert bad.status_code == 404
         assert bad.json() == {"detail": "Invalid or expired setup token"}
         ok = await client.post(
-            "/api/v1/auth/set-password", json={"token": "setup-token-1", "password": STRONG}
+            "/api/v1/auth/set-password", json={"token": token, "password": STRONG}
         )
         assert ok.status_code == 200
 

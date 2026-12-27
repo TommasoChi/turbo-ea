@@ -8,18 +8,21 @@ from datetime import UTC
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.router import api_router
 from app.config import _DEFAULT_SECRET_KEYS, APP_VERSION, settings
-from app.core.logging_config import configure_logging
+from app.core.logging_config import configure_logging, log_field
 from app.core.rate_limit import limiter
 from app.database import engine
 from app.models import Base
+from app.openapi import TurboEA
 from app.services.startup_lock import startup_lock
 
 configure_logging(environment=settings.ENVIRONMENT)
@@ -1541,6 +1544,22 @@ async def _cancel_tasks(*tasks: asyncio.Task) -> None:
             logger.exception("Background task %s failed during shutdown", task.get_name())
 
 
+async def http_error_handler(request: Request, exc: Exception) -> Response:
+    """Keep FastAPI's status-specific responses and hide internal errors."""
+    if isinstance(exc, StarletteHTTPException) and exc.status_code != 500:
+        return await http_exception_handler(request, exc)
+
+    # Only the registered template is safe here. A path, query or exception
+    # message can contain a token, a provider response or other private data.
+    route = request.scope.get("route")
+    logger.error(
+        "HTTP 500 on %s (%s)",
+        log_field(getattr(route, "path", "<unmatched>")),
+        log_field(type(exc).__name__),
+    )
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
+
+
 async def validation_error_handler(_request: Request, exc: RequestValidationError):
     """Default 422 body, except what JSON cannot carry back: a non-finite float is echoed as
     its text, an unpaired surrogate as ``?``.
@@ -1556,10 +1575,21 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
         },
     )
     # A rejected full layout or map query may contain a now-private branch.
+    # A missing field can make Pydantic echo the entire body, including a password or link.
+    password_form = _request.url.path.endswith(
+        (
+            "/auth/validate-setup-token",
+            "/auth/validate-reset-token",
+            "/auth/set-password",
+            "/auth/reset-password",
+        )
+    )
     # A webhook secret is write-only: not even a refused one is echoed.
     route = _request.scope.get("route")
-    if "dashboards" in getattr(route, "tags", ()) or getattr(route, "path", "").endswith(
-        "/webhook-secrets/{name}"
+    if (
+        password_form
+        or "dashboards" in getattr(route, "tags", ())
+        or getattr(route, "path", "").endswith("/webhook-secrets/{name}")
     ):
         for error in errors:
             error.pop("input", None)
@@ -1567,7 +1597,7 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
 
 
 # ── H6: Conditionally disable OpenAPI docs in production ──
-app = FastAPI(
+app = TurboEA(
     title=settings.PROJECT_NAME,
     version=APP_VERSION,
     lifespan=lifespan,
@@ -1580,6 +1610,10 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
+# ServerErrorMiddleware handles uncaught exceptions. Raised HTTP errors
+# (including explicit 500s) go through Starlette's inner ExceptionMiddleware.
+app.add_exception_handler(Exception, http_error_handler)
+app.add_exception_handler(StarletteHTTPException, http_error_handler)
 
 # ── C1: CORS — restrict origins instead of wildcard ──
 app.add_middleware(
@@ -1668,9 +1702,6 @@ async def capture_request_origin(request, call_next):
     raw_token = (
         raw_auth[7:] if raw_auth.startswith("Bearer ") else request.cookies.get("access_token", "")
     )
-    if request.url.path.endswith("/events/stream"):
-        # The stream (EventSource cannot set a header) reads ``?token=`` before the cookie.
-        raw_token = request.query_params.get("token") or request.cookies.get("access_token", "")
     impersonation_pair: tuple[str, str] | None = None
     if raw_token:
         payload = _decode_token_for_impersonation(raw_token)

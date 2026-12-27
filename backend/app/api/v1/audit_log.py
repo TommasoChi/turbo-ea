@@ -32,7 +32,7 @@ import io
 import json
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
@@ -41,10 +41,15 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.api.v1.query_limits import MAX_SEARCH_CHARS
 from app.database import get_db
 from app.models.audit_log import AuditLogEntry
 from app.models.user import User
+from app.schemas.date_input import DateTimeInput
+from app.schemas.integer_limits import OutputCount, output_range
+from app.schemas.string_limits import documented_length
 from app.services import audit_log
+from app.services.card_scope import MAX_PAGE
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/admin/audit-log", tags=["audit-log"])
@@ -78,20 +83,20 @@ _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 class AuditLogEntryOut(BaseModel):
     id: uuid.UUID
     created_at: datetime | None
-    category: str
-    action: str
-    outcome: str
+    category: Annotated[str, documented_length(16)]
+    action: Annotated[str, documented_length(100)]
+    outcome: Annotated[str, documented_length(16)]
     actor_user_id: uuid.UUID | None = None
-    actor_email: str | None = None
-    subject_email: str | None = None
-    target_type: str | None = None
-    target_id: str | None = None
-    target_label: str | None = None
-    ip: str | None = None
-    user_agent: str | None = None
-    origin: str | None = None
+    actor_email: Annotated[str, documented_length(255)] | None = None
+    subject_email: Annotated[str, documented_length(255)] | None = None
+    target_type: Annotated[str, documented_length(50)] | None = None
+    target_id: Annotated[str, documented_length(100)] | None = None
+    target_label: Annotated[str, documented_length(255)] | None = None
+    ip: Annotated[str, documented_length(45)] | None = None
+    user_agent: Annotated[str, documented_length(255)] | None = None
+    origin: Annotated[str, documented_length(20)] | None = None
     impersonator_user_id: uuid.UUID | None = None
-    impersonated_role: str | None = None
+    impersonated_role: Annotated[str, documented_length(100)] | None = None
     details: dict[str, Any] | None = None
 
     model_config = {"from_attributes": True}
@@ -99,9 +104,9 @@ class AuditLogEntryOut(BaseModel):
 
 class AuditLogPage(BaseModel):
     items: list[AuditLogEntryOut]
-    total: int
-    page: int
-    page_size: int
+    total: OutputCount
+    page: Annotated[int, output_range(1, MAX_PAGE)]
+    page_size: Annotated[int, output_range(1, 200)]
 
 
 def build_filters(
@@ -211,16 +216,16 @@ def build_csv(entries: list[Any]) -> str:
 async def list_audit_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    category: str | None = Query(None),
-    action: str | None = Query(None),
-    outcome: str | None = Query(None),
+    category: str | None = Query(None, max_length=16),
+    action: str | None = Query(None, max_length=100),
+    outcome: str | None = Query(None, max_length=16),
     actor_user_id: uuid.UUID | None = Query(None),
-    actor_email: str | None = Query(None),
-    q: str | None = Query(None),
-    ip: str | None = Query(None),
-    since: datetime | None = Query(None),
-    until: datetime | None = Query(None),
-    page: int = Query(1, ge=1),
+    actor_email: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
+    q: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
+    ip: str | None = Query(None, max_length=64),
+    since: DateTimeInput | None = Query(None),
+    until: DateTimeInput | None = Query(None),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
 ) -> AuditLogPage:
     """Security & admin audit log rows, newest first, in a
@@ -268,15 +273,15 @@ async def list_audit_log_actions(
 async def export_audit_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    category: str | None = Query(None),
-    action: str | None = Query(None),
-    outcome: str | None = Query(None),
+    category: str | None = Query(None, max_length=16),
+    action: str | None = Query(None, max_length=100),
+    outcome: str | None = Query(None, max_length=16),
     actor_user_id: uuid.UUID | None = Query(None),
-    actor_email: str | None = Query(None),
-    q: str | None = Query(None),
-    ip: str | None = Query(None),
-    since: datetime | None = Query(None),
-    until: datetime | None = Query(None),
+    actor_email: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
+    q: str | None = Query(None, max_length=MAX_SEARCH_CHARS),
+    ip: str | None = Query(None, max_length=64),
+    since: DateTimeInput | None = Query(None),
+    until: DateTimeInput | None = Query(None),
 ) -> Response:
     """The filtered log as CSV (newest first, at most ``AUDIT_EXPORT_MAX_ROWS``).
 

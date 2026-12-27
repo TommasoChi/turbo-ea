@@ -14,6 +14,7 @@ from xml.etree.ElementTree import Element, ParseError
 from defusedxml import ElementTree as SafeET
 from defusedxml.common import DefusedXmlException
 
+from app.schemas.payload_sizes import MAX_XML_BYTES, utf8_size
 from app.services.archimate.appearance import read_appearance
 from app.services.archimate.exchange_properties import CARD_ID_DEFINITION, property_values
 from app.services.archimate.sync_exchange import sync_property_errors
@@ -24,7 +25,6 @@ from app.services.archimate.taxonomy import (
     is_relationship_allowed,
 )
 
-MAX_XML_BYTES = 5 * 1024 * 1024
 MAX_ISSUES = 100
 MAX_ECHO = 80
 NS = "{http://www.opengroup.org/xsd/archimate/3.0/}"
@@ -197,7 +197,7 @@ def validate_exchange(xml: str) -> list[ValidationIssue]:
     Returns [] when valid, else at most MAX_ISSUES issues; never raises on bad input.
     An xsi:type with a QName prefix (e.g. "archimate:Foo") is reported as
     unknown_element_type: unrecognised spellings fail closed."""
-    if len(xml.encode("utf-8", "replace")) > MAX_XML_BYTES:
+    if utf8_size(xml) > MAX_XML_BYTES:
         return [_issue("too_large", f"XML exceeds {MAX_XML_BYTES} bytes")]
     try:
         root = SafeET.fromstring(xml, forbid_dtd=True)

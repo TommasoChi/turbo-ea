@@ -12,10 +12,14 @@ repository-wide view of the same data at ``GET /resources``.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.schemas.integer_limits import OutputCount, OutputInt32, OutputInt64, output_range
+from app.schemas.string_limits import documented_length
+from app.services.card_scope import MAX_PAGE
 
 ResourceKind = Literal["file", "link"]
 
@@ -32,16 +36,16 @@ class ResourceOut(BaseModel):
     id: UUID
     kind: ResourceKind
     card_id: UUID
-    card_name: str
-    card_type: str
+    card_name: Annotated[str, documented_length(500)]
+    card_type: Annotated[str, documented_length(100)]
     card_archived: bool
-    name: str
-    category: str | None = None
-    mime_type: str | None = None
-    size: int | None = None
+    name: Annotated[str, documented_length(500)]
+    category: Annotated[str, documented_length(50)] | None = None
+    mime_type: Annotated[str, documented_length(200)] | None = None
+    size: OutputInt32 | None = None
     url: str | None = None
     created_by: UUID | None = None
-    creator_name: str | None = None
+    creator_name: Annotated[str, documented_length(200)] | None = None
     created_at: datetime | None = None
 
 
@@ -51,11 +55,12 @@ class ResourceListPage(BaseModel):
     and the rest of the paginated read endpoints."""
 
     items: list[ResourceOut]
-    total: int
-    page: int
-    page_size: int
+    total: OutputCount
+    page: Annotated[int, output_range(1, MAX_PAGE)]
+    page_size: Annotated[int, output_range(1, 200)]
 
 
+# PostgreSQL returns bigint for SUM(integer), including sizes imported from a workspace.
 class ResourceBucket(BaseModel):
     """Count (and, for files, byte total) grouped by a single key.
 
@@ -63,25 +68,25 @@ class ResourceBucket(BaseModel):
     """
 
     key: str | None = None
-    count: int = 0
-    bytes: int = 0
+    count: OutputCount = 0
+    bytes: OutputInt64 = 0
 
 
 class ResourceCardTypeBucket(BaseModel):
     """Per-card-type rollup — files and links counted separately."""
 
     key: str
-    file_count: int = 0
-    link_count: int = 0
-    bytes: int = 0
+    file_count: OutputCount = 0
+    link_count: OutputCount = 0
+    bytes: OutputInt64 = 0
 
 
 class ResourceLargestFile(BaseModel):
     id: UUID
-    name: str
-    size: int
+    name: Annotated[str, documented_length(500)]
+    size: OutputInt32
     card_id: UUID
-    card_name: str
+    card_name: Annotated[str, documented_length(500)]
 
 
 class ResourceStats(BaseModel):
@@ -91,10 +96,10 @@ class ResourceStats(BaseModel):
     describe what the caller is currently looking at.
     """
 
-    file_count: int = 0
-    link_count: int = 0
-    total_bytes: int = 0
-    card_count: int = 0
+    file_count: OutputCount = 0
+    link_count: OutputCount = 0
+    total_bytes: OutputInt64 = 0
+    card_count: OutputCount = 0
     by_category: list[ResourceBucket] = []
     by_link_type: list[ResourceBucket] = []
     by_card_type: list[ResourceCardTypeBucket] = []
@@ -123,5 +128,5 @@ class ResourceBulkDeleteResult(BaseModel):
     """Mirrors ``POST /users/bulk-delete``: rows the caller may not touch
     are reported back rather than failing the whole request."""
 
-    deleted: int
+    deleted: Annotated[int, output_range(0, 500)]
     skipped: list[ResourceSkipped] = []

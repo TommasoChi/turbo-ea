@@ -16,6 +16,8 @@ Customers moving from one of the supported source platforms to Turbo EA. Each so
 
 ### LeanIX
 
+**Snapshot size.** Upload a Full Snapshot workbook (`.xlsx`) of up to **40 MiB**. Bundled Nginx allows **41 MiB** for the entire migration upload, including form fields and multipart headers. If you receive HTTP 413 for a smaller workbook, check the request limit on any external proxy or ingress. Workspace transfer uses a separate upload route.
+
 The LeanIX adapter accepts the **Full Snapshot** xlsx workbook — the multi-sheet export with one sheet per fact-sheet type, one sheet per relation type, plus `TagGroups`, `Tags`, `Documents`, `Comments`, `Types`, and a `ReadMe` reference sheet. Files that fail the adapter's payload check are rejected at the upload step with a clear error.
 
 ## How to obtain the export

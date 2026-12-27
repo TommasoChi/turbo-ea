@@ -8,7 +8,7 @@ import { describeSourceScan } from "@/test/sourceScan";
 import { EXCHANGE_NS } from "./exchangeModel";
 import { writeExchange } from "./writeExchange";
 import {
-  EXCHANGE_ERROR_CODES, ExchangeParseError, MAX_EXCHANGE_BYTES, exchangeWarnings, readExchange, requireView,
+  EXCHANGE_ERROR_CODES, ExchangeParseError, MAX_EXCHANGE_BYTES, readExchange, readExchangeWithWarnings, requireView,
   type ExchangeErrorCode,
 } from "./readExchange";
 
@@ -91,8 +91,8 @@ describe("readExchange: fixtures", () => {
     const m = readExchange(xml);
 
     it("ignores organizations but warns about them", () => {
-      expect(exchangeWarnings(xml)).toEqual(["organizations"]);
-      expect(exchangeWarnings(fixture("minimal.xml"))).toEqual([]);
+      expect(readExchangeWithWarnings(xml).warnings).toEqual(["organizations"]);
+      expect(readExchangeWithWarnings(fixture("minimal.xml")).warnings).toEqual([]);
       expect(m.elements).toHaveLength(5);
     });
 
@@ -256,6 +256,15 @@ describe("readExchange: hostile and invalid input", () => {
     expect(parse).toHaveBeenCalledOnce();
   });
 
+  it("accepts exactly 10 MiB of UTF-8 XML and rejects one additional byte", () => {
+    const limit = 10 * 1024 * 1024;
+    const base = doc("<documentation>é</documentation>");
+    const padding = "x".repeat(limit - new TextEncoder().encode(base).length);
+    const xml = base.replace("é", "é" + padding);
+    expect(readExchange(xml).documentation).toHaveLength(padding.length + 1);
+    expect(failure(xml + " ").code).toBe("too_large");
+  });
+
   it("accepts a document just under the size limit", () => {
     const padding = `<documentation>${"x".repeat(1024 * 1024)}</documentation>`;
     expect(readExchange(doc(padding)).documentation).toHaveLength(1024 * 1024);
@@ -269,7 +278,7 @@ describe("readExchange: hostile and invalid input", () => {
     vi.restoreAllMocks();
     expect(() => readExchange(undefined as unknown as string)).toThrow(ExchangeParseError);
     expect(() => readExchange(42 as unknown as string)).toThrow(ExchangeParseError);
-    expect(() => exchangeWarnings(null as unknown as string)).toThrow(ExchangeParseError);
+    expect(() => readExchangeWithWarnings(null as unknown as string)).toThrow(ExchangeParseError);
   });
 
   it("survives deeply nested nodes (iterative walk: no stack overflow)", () => {
@@ -320,7 +329,7 @@ describe("readExchange: structure", () => {
   it("ignores unknown containers and attributes", () => {
     const xml = doc('<foo identifierRef="x"><bar/></foo>' + elements(el("e1")) + "<organizations/>");
     expect(readExchange(xml).elements).toHaveLength(1);
-    expect(exchangeWarnings(xml)).toEqual(["organizations"]);
+    expect(readExchangeWithWarnings(xml).warnings).toEqual(["organizations"]);
   });
 });
 

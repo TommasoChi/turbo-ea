@@ -1,9 +1,12 @@
 """Admin review and activation contracts for Organization visibility cones."""
 
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StrictBool, model_validator
+
+from app.schemas.integer_limits import OutputCount
+from app.schemas.string_limits import documented_length
 
 
 class OrganizationConeSettingsUpdate(BaseModel):
@@ -17,7 +20,7 @@ class OrganizationConeSettingsResponse(BaseModel):
 
 class OrganizationConeRootResponse(BaseModel):
     id: UUID
-    name: str
+    name: Annotated[str, documented_length(500)]
     confirmed: bool
 
 
@@ -36,4 +39,4 @@ class OrganizationConeRootUpdate(BaseModel):
 
 class OrganizationConeReviewResponse(OrganizationConeSettingsResponse):
     roots: list[OrganizationConeRootResponse]
-    total: int
+    total: OutputCount

@@ -115,7 +115,7 @@ O Turbo EA envia e-mails de convite, notificações de pesquisas, redefinições
 | Campo | Descrição |
 |-------|-----------|
 | **Endereço do remetente** | O endereço do remetente das mensagens enviadas |
-| **URL base do aplicativo** | A URL pública da sua instância (usada nos links dos e-mails) |
+| **URL base do aplicativo** | O URL que os utilizadores usam para abrir a aplicação. Indique-o antes de enviar convites ou e-mails para definir ou repor a palavra-passe. Se o campo ficar em branco, a aplicação não envia estas mensagens. |
 
 ### SMTP (usuário e senha)
 

@@ -1108,7 +1108,7 @@
   "settings.smtp.fromAddress": "From Address",
   "settings.smtp.useTls": "Use TLS",
   "settings.smtp.appBaseUrl": "Application Base URL",
-  "settings.smtp.appBaseUrlHelper": "Used in email notification links. Leave empty for localhost.",
+  "settings.smtp.appBaseUrlHelper": "Enter the URL people use to open the app. Invitations and password emails require this URL.",
   "settings.smtp.sendTest": "Send Test Email",
   "settings.smtp.sending": "Sending...",
   "settings.smtp.testSent": "Test email sent to {{email}}",

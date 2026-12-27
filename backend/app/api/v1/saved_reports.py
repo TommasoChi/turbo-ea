@@ -8,11 +8,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.saved_report import SavedReport, saved_report_shares
 from app.models.user import User
 from app.schemas.common import SavedReportCreate, SavedReportUpdate
+from app.schemas.uuid_path import UUIDPath, parse_path_uuid
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/saved-reports", tags=["saved-reports"])
@@ -43,6 +44,16 @@ def _is_valid_report_type(value: str) -> bool:
         return True
     # The column is String(50); the regex parts alone could exceed that.
     return len(value) <= 50 and bool(_EXT_REPORT_TYPE_RE.match(value))
+
+
+def _shared_user_ids(values: list[str]) -> list[uuid.UUID]:
+    user_ids = []
+    for value in values:
+        try:
+            user_ids.append(parse_path_uuid(value))
+        except ValueError:
+            continue
+    return user_ids
 
 
 async def _load_report(db: AsyncSession, report_id: uuid.UUID) -> SavedReport | None:
@@ -168,12 +179,7 @@ async def create_saved_report(
     )
     # Handle shared users via ORM relationship
     if body.shared_with and body.visibility == "shared":
-        user_ids = []
-        for uid_str in body.shared_with:
-            try:
-                user_ids.append(uuid.UUID(uid_str))
-            except ValueError:
-                continue
+        user_ids = _shared_user_ids(body.shared_with)
         if user_ids:
             user_result = await db.execute(select(User).where(User.id.in_(user_ids)))
             report.shared_with_users = list(user_result.scalars().all())
@@ -188,11 +194,11 @@ async def create_saved_report(
 
 @router.get("/{report_id}")
 async def get_saved_report(
-    report_id: str,
+    report_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = parse_uuid(report_id, detail="Saved report not found")
+    rid = path_uuid_or_404(report_id, detail="Saved report not found")
     report = await _load_report(db, rid)
     if not report:
         raise HTTPException(404, "Saved report not found")
@@ -209,12 +215,12 @@ async def get_saved_report(
 
 @router.patch("/{report_id}")
 async def update_saved_report(
-    report_id: str,
+    report_id: UUIDPath,
     body: SavedReportUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = parse_uuid(report_id, detail="Saved report not found")
+    rid = path_uuid_or_404(report_id, detail="Saved report not found")
     # Locked so an overlapping PATCH sees a committed unshare before writing shares.
     result = await db.execute(
         select(SavedReport)
@@ -243,12 +249,7 @@ async def update_saved_report(
         # A share row grants access, so rows exist only while the item is shared.
         report.shared_with_users = []
     elif shared_with is not None:
-        user_ids = []
-        for uid_str in shared_with:
-            try:
-                user_ids.append(uuid.UUID(uid_str))
-            except ValueError:
-                continue
+        user_ids = _shared_user_ids(shared_with)
         if user_ids:
             user_result = await db.execute(select(User).where(User.id.in_(user_ids)))
             report.shared_with_users = list(user_result.scalars().all())
@@ -264,11 +265,11 @@ async def update_saved_report(
 
 @router.delete("/{report_id}", status_code=204)
 async def delete_saved_report(
-    report_id: str,
+    report_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = parse_uuid(report_id, detail="Saved report not found")
+    rid = path_uuid_or_404(report_id, detail="Saved report not found")
     result = await db.execute(select(SavedReport).where(SavedReport.id == rid))
     report = result.scalar_one_or_none()
     if not report:

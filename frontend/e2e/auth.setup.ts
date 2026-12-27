@@ -1,8 +1,7 @@
 /**
- * The API logins of the run. `/auth/login` is rate-limited and locks an
- * account after five failures, so every spec reuses these saved sessions (the
- * admin's, and a read-only viewer's for the "a lesser role cannot" specs); only
- * `login.spec.ts` goes through the form, with a fresh context.
+ * Save the demo admin and viewer sessions once. Reuse them to stay within the
+ * sign-in rate limit. `login.spec.ts` tests the sign-in form and
+ * `password-mailpit.spec.ts` checks the old and new passwords via the API.
  */
 import { expect, test as setup } from "@playwright/test";
 

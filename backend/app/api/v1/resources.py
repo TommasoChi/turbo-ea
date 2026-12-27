@@ -38,18 +38,22 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import Field
 from sqlalchemy import Integer, Select, String, Text, cast, func, literal, null, or_, select
 from sqlalchemy import union_all as sa_union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.api.v1.query_limits import MAX_QUERY_VALUES, MAX_SORT_CHARS
 from app.database import get_db
 from app.models.card import Card
 from app.models.document import Document
 from app.models.file_attachment import FileAttachment
 from app.models.user import User
+from app.schemas.date_input import DateTimeInput
 from app.schemas.resource import (
     ResourceBucket,
     ResourceBulkDelete,
@@ -62,6 +66,7 @@ from app.schemas.resource import (
     ResourceStats,
 )
 from app.services.card_read_scope import CardReadScope
+from app.services.card_scope import MAX_PAGE
 from app.services.entity_resources import is_extension_owned
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
@@ -289,20 +294,26 @@ async def list_resources(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     search: str | None = Query(None, max_length=200),
-    kind: list[str] | None = Query(None, description='Repeatable: "file" and/or "link"'),
-    card_id: uuid.UUID | None = Query(None),
-    card_type: list[str] | None = Query(None, description="Repeatable card-type keys"),
-    category: list[str] | None = Query(
-        None, description="Repeatable file-category / link-type keys"
+    kind: list[Annotated[str, Field(max_length=20)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES, description='Repeatable: "file" and/or "link"'
     ),
-    mime_type: list[str] | None = Query(None, description="Repeatable, files only"),
+    card_id: uuid.UUID | None = Query(None),
+    card_type: list[Annotated[str, Field(max_length=100)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES, description="Repeatable card-type keys"
+    ),
+    category: list[Annotated[str, Field(max_length=50)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES, description="Repeatable file-category / link-type keys"
+    ),
+    mime_type: list[Annotated[str, Field(max_length=200)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES, description="Repeatable, files only"
+    ),
     created_by: uuid.UUID | None = Query(None),
-    since: datetime | None = Query(None),
-    until: datetime | None = Query(None),
+    since: DateTimeInput | None = Query(None),
+    until: DateTimeInput | None = Query(None),
     archived: str = Query("any", pattern="^(any|active|archived)$"),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
-    sort_by: str = Query(_DEFAULT_SORT),
+    sort_by: str = Query(_DEFAULT_SORT, max_length=MAX_SORT_CHARS),
     sort_dir: str = Query("desc", pattern="^(asc|desc)$"),
 ) -> ResourceListPage:
     """Every file attachment and document link in the repository, paginated.
@@ -380,14 +391,22 @@ async def resource_stats(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     search: str | None = Query(None, max_length=200),
-    kind: list[str] | None = Query(None),
+    kind: list[Annotated[str, Field(max_length=20)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
     card_id: uuid.UUID | None = Query(None),
-    card_type: list[str] | None = Query(None),
-    category: list[str] | None = Query(None),
-    mime_type: list[str] | None = Query(None),
+    card_type: list[Annotated[str, Field(max_length=100)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    category: list[Annotated[str, Field(max_length=50)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
+    mime_type: list[Annotated[str, Field(max_length=200)]] | None = Query(
+        None, max_length=MAX_QUERY_VALUES
+    ),
     created_by: uuid.UUID | None = Query(None),
-    since: datetime | None = Query(None),
-    until: datetime | None = Query(None),
+    since: DateTimeInput | None = Query(None),
+    until: DateTimeInput | None = Query(None),
     archived: str = Query("any", pattern="^(any|active|archived)$"),
 ) -> ResourceStats:
     """Storage and usage rollup over the *same* filter set as the list, so

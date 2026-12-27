@@ -416,7 +416,7 @@ async def test_the_report_endpoint_still_answers_with_the_module_off(client, db,
     flag_url = "/api/v1/settings/value-chain-enabled"
     off = await client.patch(flag_url, json={"enabled": False}, headers=auth_headers(admin))
     assert off.status_code == 200
-    assert (await client.get(flag_url)).json() == {"enabled": False}
+    assert (await client.get(flag_url, headers=auth_headers(admin))).json() == {"enabled": False}
     resp = await client.get("/api/v1/reports/value-chain", headers=auth_headers(admin))
     assert resp.status_code == 200
 

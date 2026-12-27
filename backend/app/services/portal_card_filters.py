@@ -824,6 +824,17 @@ def _legacy_conditions(filters: Mapping[str, Any]) -> list[ColumnElement[bool]]:
     return conditions
 
 
+async def published_card_conditions(
+    db: AsyncSession, card_type: str, filters: object
+) -> list[ColumnElement[bool]]:
+    """Shared publication boundary for the card list and its images, before visitor filters."""
+    return [
+        Card.type == card_type,
+        Card.status == "ACTIVE",
+        *await preset_conditions(db, card_type, filters),
+    ]
+
+
 async def preset_conditions(
     db: AsyncSession,
     card_type: str,

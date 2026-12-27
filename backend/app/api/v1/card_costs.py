@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
@@ -23,6 +23,7 @@ from app.schemas.cost_items import (
     YearCostsDetailOut,
     YearCostsOut,
 )
+from app.schemas.uuid_path import UUIDPath
 from app.services import (
     audit_log,
     card_costs,
@@ -124,7 +125,7 @@ async def download_cost_import_template(
 async def _load_for_edit(db: AsyncSession, user: User, card_id: str) -> Card:
     """Writing takes the right to see the card's costs, plus `costs.edit` or a `card.edit_costs`
     stakeholder role on it."""
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type = await require_card_readable(db, user, card_uuid, mode="module")
     if card_type not in COST_ITEM_TYPES:
         raise HTTPException(404, "Card not found")
@@ -134,7 +135,7 @@ async def _load_for_edit(db: AsyncSession, user: User, card_id: str) -> Card:
 
 
 async def _load_for_read(db: AsyncSession, user: User, card_id: str) -> tuple[uuid.UUID, bool]:
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type = await require_card_readable(db, user, card_uuid, mode="module")
     can_view, can_edit = await PermissionService.cost_permissions(db, user, card_uuid)
     if not can_view:
@@ -200,7 +201,7 @@ async def _write(
 
 @router.get("/cards/{card_id}/costs", response_model=CardCostsOut)
 async def get_card_costs(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -211,7 +212,7 @@ async def get_card_costs(
 
 @router.get("/cards/{card_id}/cost-providers", response_model=list[ProviderCandidateOut])
 async def get_cost_provider_candidates(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -223,7 +224,7 @@ async def get_cost_provider_candidates(
 
 @router.get("/cards/{card_id}/costs/{fiscal_year}", response_model=YearCostsDetailOut)
 async def get_card_costs_year(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = _FY,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -238,7 +239,7 @@ async def get_card_costs_year(
 
 @router.put("/cards/{card_id}/costs/{fiscal_year}/items/{key}", response_model=YearCostsOut)
 async def put_card_cost_item(
-    card_id: str,
+    card_id: UUIDPath,
     body: CostItemWrite,
     fiscal_year: int = _FY,
     key: str = _KEY,
@@ -267,7 +268,7 @@ async def put_card_cost_item(
 
 @router.delete("/cards/{card_id}/costs/{fiscal_year}/items/{key}", status_code=204)
 async def delete_card_cost_item(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = _FY,
     key: str = _KEY,
     db: AsyncSession = Depends(get_db),
@@ -285,7 +286,7 @@ async def delete_card_cost_item(
 
 @router.post("/cards/{card_id}/costs/{fiscal_year}/confirm", response_model=YearCostsOut)
 async def confirm_card_cost_year(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = _FY,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -300,7 +301,7 @@ async def confirm_card_cost_year(
     response_model=YearCostsOut,
 )
 async def copy_card_cost_to_forecast(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = _FY,
     key: str = _KEY,
     db: AsyncSession = Depends(get_db),

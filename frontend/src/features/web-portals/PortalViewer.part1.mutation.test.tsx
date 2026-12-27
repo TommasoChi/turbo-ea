@@ -411,7 +411,8 @@ describe("PortalViewer SSO gate edge configs", () => {
     serve(SLUG, { gate: { access_mode: "sso", name: "Locked Portal" }, portal: httpError(401) });
     renderPortal();
     expect(await screen.findByText(/single sign-on isn't available/i)).toBeInTheDocument();
-    expect(screen.getByText("Locked Portal")).toBeInTheDocument();
+    expect(screen.queryByText("Locked Portal")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
   });
 
@@ -719,6 +720,17 @@ describe("PortalViewer card query", () => {
     renderPortal();
     expect(await screen.findByRole("button", { name: "Go to page 2" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Go to page 3" })).toBeNull();
+  });
+
+  it("keeps the first 200 Unicode characters of a paste in the search box and query", async () => {
+    const user = await renderLoaded();
+    const input = screen.getByPlaceholderText("Search Application...");
+    const atLimit = "a".repeat(199) + "🔎";
+    await user.click(input);
+    await user.paste(atLimit + "extra");
+
+    expect(input).toHaveValue(atLimit);
+    await waitFor(() => expect(lastCardParams().get("search")).toBe(atLimit));
   });
 
   it("debounces the search to the last keystroke and goes back to page one", async () => {

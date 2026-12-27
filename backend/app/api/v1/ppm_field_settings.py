@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -26,6 +26,7 @@ from app.schemas.ppm_fields import (
     PmlRowKind,
     PmlSectionConfig,
 )
+from app.schemas.string_limits import documented_length
 from app.services.card_read_scope import CardReadScope
 from app.services.permission_service import PermissionService
 from app.services.ppm_fields import (
@@ -54,13 +55,15 @@ class FieldSettingsUpdate(BaseModel):
     fields: list[PmlFieldDefinition | ProtectedFieldMarker] = Field(
         default_factory=list, max_length=100
     )
-    visible_columns: list[str] = Field(default_factory=list, max_length=150)
+    visible_columns: list[Annotated[str, documented_length(100)]] = Field(
+        default_factory=list, max_length=150
+    )
     provider_source: PmlProviderSource | None = None
 
 
 class PreviewRequest(BaseModel):
     configuration: PmlSectionConfig
-    field_key: str
+    field_key: str = Field(max_length=100)
     sample_values: dict[str, Any]
 
 

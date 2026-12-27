@@ -1,4 +1,4 @@
-# Monthly automated dependency bump for the embedded UI engines:
+# Monthly updates for the embedded UI engines and offline GeoNames data.
 # DrawIO (Dockerfile git-clone tag → always latest upstream release),
 # AG Grid / bpmn-js / bpmn-js-color-picker (npm → latest patch/minor
 # within the installed major; newly available majors are only listed in
@@ -53,6 +53,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Check the GeoNames updater
+        run: python -B -m unittest discover -s scripts -p test_update_geonames.py
+
       - name: Bump dependencies
         id: bump
         env:
@@ -67,7 +74,7 @@ jobs:
           token: ${{ secrets.DEPENDENCY_BUMP_TOKEN }}
           branch: chore/monthly-dependency-bump
           delete-branch: true
-          commit-message: "Monthly dependency bump (DrawIO / AG Grid / bpmn-js)"
-          title: "Monthly dependency bump (DrawIO / AG Grid / bpmn-js)"
+          commit-message: "Monthly dependency bump (DrawIO / AG Grid / bpmn-js / GeoNames)"
+          title: "Monthly dependency bump (DrawIO / AG Grid / bpmn-js / GeoNames)"
           labels: dependencies
           body-path: ${{ runner.temp }}/bump-report.md

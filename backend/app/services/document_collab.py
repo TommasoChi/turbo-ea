@@ -32,6 +32,7 @@ from app.models.architecture_decision import ArchitectureDecision
 from app.models.document_history import DocumentHistoryEntry
 from app.models.soaw import SoAW
 from app.models.user import User
+from app.schemas.uuid_path import parse_path_uuid
 from app.services import decision_standing as ds
 from app.services import document_image_service, mention_service
 from app.services.card_read_scope import CardReadScope
@@ -382,7 +383,7 @@ NOT_FOUND: dict[str, str] = {
 async def load_document(db: AsyncSession, doc_kind: str, doc_id: str) -> Document:
     """The document, or 404 — for an unknown id and for a malformed one alike."""
     try:
-        parsed = uuid.UUID(doc_id)
+        parsed = parse_path_uuid(doc_id)
     except (ValueError, TypeError):
         raise HTTPException(404, NOT_FOUND[doc_kind]) from None
     doc: Document | None

@@ -127,7 +127,7 @@ Cada portal tiene un **modo de acceso** que controla quién puede abrirlo:
 | Modo | Comportamiento |
 |------|----------------|
 | **Cualquiera con el enlace** | Una vez publicado, el portal es de lectura pública: cualquiera que conozca la URL puede verlo. Es el modo predeterminado y el comportamiento histórico. |
-| **Iniciar sesión con SSO** | Los visitantes deben autenticarse con el proveedor de identidad de tu organización antes de mostrar cualquier dato. |
+| **Iniciar sesión con SSO** | Los visitantes deben autenticarse con el proveedor de identidad de su organización antes de ver el nombre o el contenido del portal. |
 
 El **modo SSO** reutiliza el inicio de sesión único ya configurado en **Admin > Configuración > Autenticación** y protege los portales **sin** gestionar usuarios adicionales:
 

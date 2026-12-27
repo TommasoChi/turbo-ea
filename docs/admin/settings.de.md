@@ -115,7 +115,7 @@ Turbo EA versendet Einladungs-E-Mails, Umfrage-Benachrichtigungen, Passwort-Zur�
 | Feld | Beschreibung |
 |------|--------------|
 | **Absenderadresse** | Die Absenderadresse für ausgehende Nachrichten |
-| **App-Basis-URL** | Die öffentliche URL Ihrer Instanz (für Links in E-Mails) |
+| **App-Basis-URL** | Die URL, über die Ihre Benutzer die Anwendung öffnen. Geben Sie sie ein, bevor Sie Einladungen oder E-Mails zum Festlegen oder Zurücksetzen des Passworts versenden. Ist das Feld leer, sendet die Anwendung diese Nachrichten nicht. |
 
 ### SMTP (Benutzername & Passwort)
 

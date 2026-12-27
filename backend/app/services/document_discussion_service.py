@@ -67,6 +67,7 @@ from app.models.document_comment import DocumentComment
 from app.models.document_history import DocumentHistoryEntry
 from app.models.soaw import SoAW
 from app.models.user import User
+from app.schemas.uuid_path import parse_path_uuid
 from app.services import adr_service, mention_service, notification_service, soaw_service
 from app.services import decision_standing as ds
 from app.services import document_collab as collab
@@ -854,7 +855,7 @@ async def load_comment(
     """The comment of ``doc`` named ``comment_id``; 404 for an unknown id, a
     malformed one, or a comment of another document (R12)."""
     try:
-        parsed = uuid.UUID(comment_id)
+        parsed = parse_path_uuid(comment_id)
     except (ValueError, TypeError):
         raise HTTPException(404, NOT_FOUND) from None
     comment = await db.get(DocumentComment, parsed)

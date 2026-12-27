@@ -89,8 +89,10 @@ async def env(db):
 
 
 class _FakeRequest:
-    def __init__(self) -> None:
-        self.cookies: dict[str, str] = {}
+    def __init__(self, token: str) -> None:
+        self.cookies = {"access_token": token}
+        self.headers: dict[str, str] = {}
+        self.query_params: dict[str, str] = {}
 
     async def is_disconnected(self) -> bool:
         return False
@@ -103,7 +105,7 @@ async def _open_stream(db, monkeypatch, user, **kwargs):
 
     monkeypatch.setattr(events, "async_session", session_factory_for(db))
     token = create_access_token(user.id, user.role)
-    response = await events.event_stream(_FakeRequest(), token=token, **kwargs)
+    response = await events.event_stream(_FakeRequest(token), **kwargs)
     body = response.body_iterator
     hello = await _next(body)
     return body, hello
@@ -231,6 +233,22 @@ class TestWatchRoute:
         resp = await _watch(client, env["viewer"], sid, [env["app"].id])
         assert resp.status_code == 404
         assert not card_watch.watchers_exist(env["app"].id)
+
+    async def test_stream_length_is_checked_before_ownership(self, client, env, monkeypatch):
+        viewer = env["viewer"]
+        sid = _stream_for(viewer)
+        assert len(sid) == 43
+        accepted = await _watch(client, viewer, sid, [env["app"].id])
+        assert accepted.status_code == 200
+
+        def unexpected_lookup(*args):
+            pytest.fail("An overlong stream id must not reach the registry")
+
+        monkeypatch.setattr(card_watch, "owns_stream", unexpected_lookup)
+        rejected = await _watch(client, viewer, sid + "x", [])
+        assert rejected.status_code == 404
+        assert rejected.json()["detail"] == "Stream not found"
+        assert card_watch.watched_ids(sid) == [env["app"].id]
 
     async def test_unknown_stream_is_404(self, client, env):
         resp = await _watch(client, env["viewer"], "not-a-stream", [env["app"].id])

@@ -1232,7 +1232,7 @@
   "settings.smtp.fromAddress": "عنوان المُرسِل",
   "settings.smtp.useTls": "استخدام TLS",
   "settings.smtp.appBaseUrl": "عنوان URL الأساسي للتطبيق",
-  "settings.smtp.appBaseUrlHelper": "يُستخدم في روابط إشعارات البريد الإلكتروني. اتركه فارغًا لـ localhost.",
+  "settings.smtp.appBaseUrlHelper": "أدخل عنوان URL الذي يستخدمه الأشخاص لفتح التطبيق. هذا العنوان مطلوب لإرسال الدعوات ورسائل تعيين كلمة المرور أو إعادة تعيينها.",
   "settings.smtp.sendTest": "إرسال بريد اختبار",
   "settings.smtp.sending": "جارٍ الإرسال...",
   "settings.smtp.testSent": "تم إرسال بريد اختبار إلى {{email}}",

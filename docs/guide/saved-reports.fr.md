@@ -19,7 +19,7 @@ Depuis n'importe quelle page de rapport (Portefeuille, Carte de capacités, Cycl
 
 Pour les rapports partages, vous pouvez accorder des **permissions de modification** à des utilisateurs spécifiques, leur permettant de mettre à jour la configuration sauvegardée.
 
-5. Cliquez sur **Sauvegarder** -- une miniature est automatiquement capturee à partir de la visualisation actuelle
+5. Cliquez sur **Sauvegarder**. L’éditeur capture un aperçu de la visualisation actuelle. Si l’URL de données du PNG encodé dépasse **2 MiB**, la configuration du rapport est enregistrée sans le nouvel aperçu.
 
 ![Boîte de dialogue Enregistrer le rapport](../assets/img/fr/96_dialogue_enregistrer_rapport.png)
 
